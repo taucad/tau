@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { LayoutPanelTop, RotateCcw, XCircle } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { LayoutPanelTop, RotateCcw } from 'lucide-react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import type { toolName } from '@taucad/chat/constants';
@@ -8,16 +8,17 @@ import { workbenchPaths, workbenchTabSchema } from '@taucad/workbench';
 import type { WorkbenchNode, WorkbenchTab } from '@taucad/workbench';
 import { viewerLaneInputSchema, workbenchLaneInputSchema } from '@taucad/chat/schemas/tools/arrange-workbench';
 import { Button } from '@taucad/ui/components/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardContent,
   ChatToolCardIcon,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
+import { isFailedErrorText } from '@taucad/chat-ui/utils/tool-outcome';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { useProject } from '#hooks/use-project.js';
 import { useWorkbenchLayoutController } from '#routes/w.$workspace.$project/project-workspace-context.js';
@@ -58,29 +59,35 @@ const tabsOf = (value: unknown): WorkbenchTab[] =>
       })
     : [];
 
+type Lanes = Readonly<{ viewer?: WorkbenchNode; workbench?: WorkbenchNode }>;
+
 /**
  * The miniatures the card draws: each lane tree the call sent, placed as sent; otherwise the tabs it showed
  * (or asked to open, before it has a result), viewer and workbench apart.
  */
-function ArrangementGrids({
-  input,
-  shown,
-  views,
-}: {
-  readonly input: Readonly<Record<string, unknown>> | undefined;
-  readonly shown: unknown;
-  readonly views: ReadonlyMap<string, ViewLabelSource>;
-}): React.JSX.Element | undefined {
+const lanesOf = (input: Readonly<Record<string, unknown>> | undefined, shown: unknown): Lanes => {
   const tabs = tabsOf(shown);
   const viewer = laneOf(viewerLaneInputSchema, input?.['viewer']) ?? rowOf(tabs.filter((tab) => tab.kind === 'view'));
   const workbench =
     laneOf(workbenchLaneInputSchema, input?.['workbench']) ?? rowOf(tabs.filter((tab) => tab.kind !== 'view'));
+  return { ...(viewer ? { viewer } : {}), ...(workbench ? { workbench } : {}) };
+};
+
+const hasLanes = ({ viewer, workbench }: Lanes): boolean => Boolean(viewer ?? workbench);
+
+function ArrangementGrids({
+  lanes: { viewer, workbench },
+  views,
+}: {
+  readonly lanes: Lanes;
+  readonly views: ReadonlyMap<string, ViewLabelSource>;
+}): React.JSX.Element | undefined {
   if (!viewer && !workbench) {
     return undefined;
   }
   const isBoth = Boolean(viewer && workbench);
   return (
-    <div className='flex flex-col gap-2 py-2 text-xs'>
+    <div className='flex flex-col gap-2 py-1'>
       {viewer ? <WorkbenchLayoutGrid node={viewer} caption={isBoth ? 'Viewer' : undefined} views={views} /> : undefined}
       {workbench ? (
         <WorkbenchLayoutGrid node={workbench} caption={isBoth ? 'Workbench' : undefined} views={views} />
@@ -89,8 +96,30 @@ function ArrangementGrids({
   );
 }
 
+/** What a failed arrangement means for the person, by the host's code (closeout blueprint, `arrange_workbench`). */
+const failureExplanation = (code: string | undefined): string => {
+  switch (code) {
+    case 'RECORD_CONFLICT': {
+      return 'The workbench changed while it was being arranged. Part of the arrangement may already be in place.';
+    }
+    case 'INVALID_RECORD': {
+      return 'A saved workbench record couldn’t be read, so it was left as it was.';
+    }
+    case 'FILE_NOT_FOUND': {
+      return 'A file in the arrangement doesn’t exist.';
+    }
+    case 'VALIDATION_ERROR':
+    case 'TOOL_INPUT_VALIDATION_FAILED': {
+      return 'The arrangement that was asked for wasn’t valid. Nothing changed.';
+    }
+    default: {
+      return 'It isn’t clear whether the arrangement was applied. Part of it may already be in place.';
+    }
+  }
+};
+
 /**
- * Why Restore is off, said on hover and focus: done already, this page has yet to show the arrangement, the layout
+ * Why Restore is off, said beside it: done already, this page has yet to show the arrangement, the layout
  * moved on since, or nothing earlier is saved.
  */
 const restoreUnavailable = ({
@@ -112,7 +141,7 @@ const restoreUnavailable = ({
     // Written but not yet acknowledged by this page is not the same as replaced by a later layout.
     const awaitingPage = current === undefined || (layoutDigest !== undefined && layoutDigest === current.layoutDigest);
     return awaitingPage
-      ? "This page hasn't shown this arrangement yet."
+      ? 'This page hasn’t shown this arrangement yet.'
       : 'The layout has changed since this arrangement.';
   }
   return current?.restoreUnavailable ?? (current?.restoreTarget ? undefined : 'There is no earlier layout to restore.');
@@ -175,32 +204,20 @@ export function ChatMessageToolArrangeWorkbench({
   const [restored, setRestored] = useState(false);
   const [restoreError, setRestoreError] = useState<string>();
   const views = viewLabelSources(project?.viewRecords, part.input?.views);
+  const reasonId = useId();
 
   if (part.state === 'output-error') {
     const code = parseToolErrorEnvelope(part.errorText)?.errorCode;
-    const consequence =
-      code === 'RECORD_CONFLICT'
-        ? 'Read the current workbench before retrying. Earlier records may already have been written.'
-        : code === 'INVALID_RECORD'
-          ? 'Keep the existing record. Inspect its diagnostic before resetting or updating it.'
-          : code === 'FILE_NOT_FOUND'
-            ? 'Check the missing file in the diagnostic before retrying.'
-            : code === 'VALIDATION_ERROR' || code === 'TOOL_INPUT_VALIDATION_FAILED'
-              ? 'Correct the request before retrying.'
-              : 'The arrangement outcome is unconfirmed. Inspect the current workbench before retrying; some records may have been written.';
+    /* A step the person stopped keeps the stop's own sentence. */
+    const isFailure = isFailedErrorText(part.errorText);
     return (
-      <div>
-        <ChatToolError
-          errorText={part.errorText}
-          icon={XCircle}
-          noun='workbench arrangement'
-          isOpen={isOpen}
-          onOpenChange={setIsOpen}
-        />
-        <p role='alert' className='py-1 text-xs text-muted-foreground'>
-          {consequence}
-        </p>
-      </div>
+      <ChatToolError
+        errorText={part.errorText}
+        action='arrange the workbench'
+        {...(isFailure ? { explanation: failureExplanation(code) } : {})}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+      />
     );
   }
 
@@ -208,31 +225,39 @@ export function ChatMessageToolArrangeWorkbench({
     const denied = part.state === 'output-denied';
     const approval = part.state === 'approval-requested';
     const responded = part.state === 'approval-responded';
+    const lanes = lanesOf(part.input, part.input?.open);
+    const note = denied
+      ? 'The arrangement was not approved.'
+      : approval
+        ? 'Use the existing approval request to respond.'
+        : undefined;
+    /* A chevron promises content: a row with no miniature and no note has none. */
+    const isCollapsible = hasLanes(lanes) || note !== undefined;
     return (
       <ChatToolCard
         variant='minimal'
         status={denied || approval ? 'warning' : 'loading'}
-        isOpen={isOpen}
+        isCollapsible={isCollapsible}
+        isOpen={isCollapsible && isOpen}
         onOpenChange={setIsOpen}
       >
         <ChatToolCardHeader>
           <ChatToolCardIcon icon={LayoutPanelTop} />
           <ChatToolCardTitle>
-            <ChatToolLabel
+            <ChatToolHeadline
               verb={denied ? 'Denied' : approval ? 'Awaiting approval' : responded ? 'Awaiting result' : 'Arranging'}
-            >
-              <ChatToolDescription>workbench</ChatToolDescription>
-            </ChatToolLabel>
+              target='workbench'
+            />
           </ChatToolCardTitle>
         </ChatToolCardHeader>
-        <ChatToolCardContent>
-          {denied || approval ? (
-            <p className='py-1 text-xs text-muted-foreground'>
-              {denied ? 'The arrangement was not approved.' : 'Use the existing approval request to respond.'}
-            </p>
-          ) : undefined}
-          <ArrangementGrids input={part.input} shown={part.input?.open} views={views} />
-        </ChatToolCardContent>
+        {isCollapsible ? (
+          <ChatToolCardContent>
+            <ChatToolCardBody variant={hasLanes(lanes) ? 'plain' : 'ruled'}>
+              {note === undefined ? undefined : <p>{note}</p>}
+              <ArrangementGrids lanes={lanes} views={views} />
+            </ChatToolCardBody>
+          </ChatToolCardContent>
+        ) : undefined}
       </ChatToolCard>
     );
   }
@@ -243,9 +268,9 @@ export function ChatMessageToolArrangeWorkbench({
   const files = part.output.visible.filter((tab) => tab.kind === 'file').length;
   const summary =
     [
-      ...(viewCount ? [`${viewCount} ${viewCount === 1 ? 'view' : 'views'}`] : []),
+      ...(viewCount ? [countOf(viewCount, 'view')] : []),
       ...part.output.visible.flatMap((tab) => (tab.kind === 'pane' ? [paneTitle(tab.pane)] : [])),
-      ...(files ? [`${files} ${files === 1 ? 'file' : 'files'}`] : []),
+      ...(files ? [countOf(files, 'file')] : []),
     ].join(', ') || 'workbench';
   const unchanged =
     part.output.revisions.length > 0 &&
@@ -258,86 +283,91 @@ export function ChatMessageToolArrangeWorkbench({
   });
   const isRestoring = restoring || current?.restoring === true;
   const restoreFailed = 'The previous layout could not be restored. Try again.';
+  const refused = adoptedSnapshot?.refused ?? [];
 
   return (
     <ChatToolCard
       variant='minimal'
-      status={adoptedSnapshot?.refused.length ? 'warning' : 'ready'}
+      status={refused.length > 0 ? 'warning' : 'ready'}
       isOpen={isOpen}
       onOpenChange={setIsOpen}
     >
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={LayoutPanelTop} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb={unchanged ? 'Unchanged' : 'Arranged'}>
-            <ChatToolDescription>{unchanged ? 'workbench' : summary}</ChatToolDescription>
-          </ChatToolLabel>
+          <ChatToolHeadline
+            verb={unchanged ? 'Unchanged' : 'Arranged'}
+            target={unchanged ? 'workbench' : summary}
+            {...(refused.length > 0 ? { outcome: `${formatCount(refused.length)} not shown` } : {})}
+          />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       <ChatToolCardContent>
-        <ArrangementGrids input={part.input} shown={part.output.visible} views={views} />
-        <div className='pb-2'>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* aria-disabled, not disabled: the button keeps focus, so its reason is reachable by keyboard. */}
-              <Button
-                type='button'
-                variant='outline'
-                size='xs'
-                className='bg-transparent hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:bg-transparent dark:hover:bg-transparent'
-                aria-disabled={Boolean(unavailable) || isRestoring}
-                aria-busy={isRestoring}
-                onClick={async () => {
-                  if (restorePending.current || isRestoring || unavailable !== undefined || !current?.restoreTarget) {
-                    return;
-                  }
-                  restorePending.current = true;
-                  setRestoring(true);
-                  setRestoreError(undefined);
-                  try {
-                    const saved =
-                      controller.snapshot() === current &&
-                      (await controller.restorePreviousArrangement({
-                        layoutDigest: current.layoutDigest,
-                        target: current.restoreTarget,
-                        eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
-                      }));
-                    if (saved) {
-                      setRestored(true);
-                    } else {
-                      setRestoreError(restoreFailed);
-                    }
-                  } catch {
+        <ChatToolCardBody variant='plain'>
+          <ArrangementGrids lanes={lanesOf(part.input, part.output.visible)} views={views} />
+          {/*
+           * History is silent (blueprint R10): only what the person just did here speaks, and only while the row is
+           * open, where they pressed it.
+           */}
+          {refused.length > 0 ? (
+            <p>
+              {refused.map(({ tab }) => tabLabel(tab, views).title).join(', ')} can’t be shown while debug mode is off.
+            </p>
+          ) : undefined}
+          <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+            {/* aria-disabled, not disabled: the button keeps focus, so its reason is reachable by keyboard. */}
+            <Button
+              type='button'
+              variant='outline'
+              size='xs'
+              className='bg-transparent hover:bg-transparent aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:bg-transparent dark:hover:bg-transparent'
+              aria-disabled={Boolean(unavailable) || isRestoring}
+              aria-busy={isRestoring}
+              {...(unavailable === undefined ? {} : { 'aria-describedby': reasonId })}
+              onClick={async () => {
+                if (restorePending.current || isRestoring || unavailable !== undefined || !current?.restoreTarget) {
+                  return;
+                }
+                restorePending.current = true;
+                setRestoring(true);
+                setRestoreError(undefined);
+                try {
+                  const saved =
+                    controller.snapshot() === current &&
+                    (await controller.restorePreviousArrangement({
+                      layoutDigest: current.layoutDigest,
+                      target: current.restoreTarget,
+                      eligible: () => isAdopted(part, controller.snapshot(), projectRef.current),
+                    }));
+                  if (saved) {
+                    setRestored(true);
+                  } else {
                     setRestoreError(restoreFailed);
-                  } finally {
-                    restorePending.current = false;
-                    setRestoring(false);
                   }
-                }}
-              >
-                <RotateCcw aria-hidden='true' /> Restore previous layout
-              </Button>
-            </TooltipTrigger>
-            {unavailable ? <TooltipContent side='bottom'>{unavailable}</TooltipContent> : undefined}
-          </Tooltip>
-        </div>
+                } catch {
+                  setRestoreError(restoreFailed);
+                } finally {
+                  restorePending.current = false;
+                  setRestoring(false);
+                }
+              }}
+            >
+              <RotateCcw aria-hidden='true' /> Restore previous layout
+            </Button>
+            {unavailable === undefined || restored ? undefined : (
+              <span id={reasonId} data-slot='restore-reason'>
+                {unavailable}
+              </span>
+            )}
+          </div>
+          {restored ? (
+            <p id={unavailable === undefined ? undefined : reasonId} role='status'>
+              Restored the previous layout.
+            </p>
+          ) : undefined}
+          {restoreError ? <p role='alert'>{restoreError}</p> : undefined}
+        </ChatToolCardBody>
       </ChatToolCardContent>
-      {adoptedSnapshot?.refused.length ? (
-        <p role='alert' className='py-1 text-xs text-muted-foreground'>
-          Debug mode is off: {adoptedSnapshot.refused.map(({ tab }) => tabLabel(tab, views).title).join(', ')} could not
-          be shown.
-        </p>
-      ) : undefined}
-      {restored ? (
-        <p role='status' className='py-1 text-xs text-muted-foreground'>
-          Restored the previous layout.
-        </p>
-      ) : undefined}
-      {restoreError ? (
-        <p role='alert' className='py-1 text-xs text-muted-foreground'>
-          {restoreError}
-        </p>
-      ) : undefined}
     </ChatToolCard>
   );
 }

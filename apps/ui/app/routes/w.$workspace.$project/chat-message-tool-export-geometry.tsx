@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle, ChevronDown, Download, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ChevronDown, Download, FileOutput } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import { waitFor } from 'xstate';
 import { toast } from 'sonner';
@@ -11,35 +11,39 @@ import { randomUuid } from '@taucad/utils/id';
 
 import {
   ChatToolCard,
+  ChatToolCardBody,
+  ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
+  ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { useExportToDisk } from '@taucad/files-ui/components/files/use-export-to-disk';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ExportFormatComboboxLabel, getExportFormatValue } from '@taucad/files-ui/components/files/export-selector';
 import { groupExportFormatsByFidelity } from '@taucad/workbench-panes/export/export-source';
-import { Button, buttonVariants } from '@taucad/ui/components/button';
-import { ButtonBase } from '@taucad/ui/components/button-base';
+import { Button } from '@taucad/ui/components/button';
+import { ButtonGroup } from '@taucad/ui/components/button-group';
+import { Loader } from '@taucad/ui/components/loader';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useProject } from '#hooks/use-project.js';
 import { deriveAvailableFormats } from '@taucad/files-ui/utils/export-formats.utils';
-import { cn } from '@taucad/ui/utils/cn';
 import { downloadExportArtifactSet } from '@taucad/ui-core/utils/export-artifact-set.utils';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
-import { InlineProse } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 
-/** Matches {@link chat-tool-file-operation.tsx} action buttons — label hidden until `@xs/code`. */
 /** Largest artifact one download reads, the RPC binary read's own bound. */
 const exportArtifactReadBytes = 256 * 1024 * 1024;
-const exportActionLabelClassName = '**:data-[slot=label]:hidden @xs/code:**:data-[slot=label]:flex';
+
+/** The Download label shows from the row's `@xs` width; below it the control is its icon alone. */
+const downloadLabelClassName = 'hidden @xs/export:inline';
 
 function getBasename(path: string): string {
   const index = path.lastIndexOf('/');
@@ -71,61 +75,137 @@ function exportedFormatFor(to: string, primaryName: string | undefined): FileExt
     .sort((first, second) => second.length - first.length)[0];
 }
 
-function ExportTargetLink({ targetFile }: { readonly targetFile: string }): React.JSX.Element {
-  const basename = getBasename(targetFile);
+/**
+ * How a sentence names what an export was asked to make: a catalogue file format upper-case (`STL`, `STEP`), any other
+ * export id in words as given (`netlist`), never the file's extension.
+ *
+ * @param to - The export the call asked for.
+ * @returns The format's words.
+ */
+export const exportFormatWords = (to: string): string =>
+  fileExtensions.some((format) => format === to.toLowerCase()) ? to.toUpperCase() : to;
 
-  return <ViewerLink path={targetFile}>{basename}</ViewerLink>;
-}
+type ExportOutput = Extract<AdmittedToolPart<typeof toolName.exportModel>, { state: 'output-available' }>['output'];
+type ExportedFile = ExportOutput['files'][number];
+type ExportWarning = NonNullable<ExportOutput['warnings']>[number];
 
-function ExportGeometryDownloadSplitButton({
+/** Every run of digits, so two warnings that differ only in a number read as one kind. */
+const digitRuns = /\d+/gu;
+
+/** One kind of warning: the first message seen of it, and how many warnings share it. */
+type ExportWarningGroup = Readonly<{ message: string; count: number }>;
+
+/**
+ * Folds an export's warnings into kinds, in the order each kind is first seen: two warnings are the same kind when
+ * their messages are equal once every run of digits is replaced ("Port pin1 on LED1 is missing a trace" and "Port pin2
+ * on LED3 is missing a trace"). The counts add up to the warnings given.
+ *
+ * @param warnings - The export's warnings.
+ * @returns One group per kind, with its first message and its count.
+ */
+export const groupExportWarnings = (warnings: ReadonlyArray<Pick<ExportWarning, 'message'>>): ExportWarningGroup[] => {
+  const groups = new Map<string, { message: string; count: number }>();
+  for (const { message } of warnings) {
+    const kind = message.replaceAll(digitRuns, '#');
+    const group = groups.get(kind);
+    if (group === undefined) {
+      groups.set(kind, { message, count: 1 });
+    } else {
+      group.count += 1;
+    }
+  }
+  return [...groups.values()];
+};
+
+/**
+ * What an export made, as its headline names it: the file made and the file it was made from.
+ *
+ * @param files - The files the export wrote.
+ * @param targetFile - The source file.
+ * @returns `netlist.txt from main.tsx`, `part-1.stl and 11 more from main.tsx`.
+ */
+export const exportTarget = (files: ReadonlyArray<Pick<ExportedFile, 'name'>>, targetFile: string): string => {
+  const source = getBasename(targetFile);
+  const [first] = files;
+  if (first === undefined) {
+    return source;
+  }
+  return files.length === 1
+    ? `${first.name} from ${source}`
+    : `${first.name} and ${formatCount(files.length - 1)} more from ${source}`;
+};
+
+/**
+ * The headline's outcome: the files' size, then whether a mesh is not closed, then how many warnings the build carries.
+ *
+ * @param output - The export.
+ * @returns For example `1.0 KB · 29 warnings` or `14.0 MB · not watertight`.
+ */
+export const exportOutcome = (output: Pick<ExportOutput, 'files' | 'validation' | 'warnings'>): string => {
+  const bytes = output.files.reduce((total, file) => total + file.byteLength, 0);
+  const warnings = output.warnings?.length ?? 0;
+  return [
+    formatBytes(bytes),
+    ...(output.validation?.watertight === false ? ['not watertight'] : []),
+    ...(warnings === 0 ? [] : [countOf(warnings, 'warning')]),
+  ].join(' · ');
+};
+
+/**
+ * The row's own controls, beside its trigger: "Download" always saves the files this step made, under a name and a
+ * label that never change; the menu beside it makes a new file in another format from the same source and downloads it
+ * at once, remembering nothing on the row.
+ */
+function ExportDownloadControl({
   files,
   targetFile,
   exportedFormat,
+  exportId,
 }: {
-  readonly files: ReadonlyArray<{
-    readonly name: string;
-    readonly artifactPath: string;
-    readonly mimeType: string;
-    readonly byteLength: number;
-  }>;
+  readonly files: readonly ExportedFile[];
   readonly targetFile: string;
   readonly exportedFormat: FileExtension | undefined;
+  readonly exportId: string;
 }): React.JSX.Element {
   const fileManager = useFileManager();
   const { geometryUnits, projectRef } = useProject();
   const { openPanel } = useProjectWorkspace();
+  const source = getBasename(targetFile);
   const filenameBase = useMemo(() => filenameBaseFromTargetFile(targetFile), [targetFile]);
   const { exportToDisk, isExporting } = useExportToDisk(filenameBase);
-  const [isArtifactDownloadBusy, setIsArtifactDownloadBusy] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [selectedFormat, setSelectedFormat] = useState<FileExtension | undefined>(exportedFormat);
-  const isDownloadBusy = isArtifactDownloadBusy || isExporting;
-
-  useEffect(() => {
-    queueMicrotask(() => {
-      setSelectedFormat(exportedFormat);
-    });
-  }, [exportedFormat]);
+  const [isReading, setIsReading] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const cadActor = geometryUnits.get(targetFile);
-
   const availableFormats = useSelector(cadActor, (state) =>
     deriveAvailableFormats(state?.context.kernelClient, state?.context.activeKernelId),
   );
-
   const groupedFormats = useMemo(() => groupExportFormatsByFidelity(availableFormats), [availableFormats]);
 
-  const selectedFormatEntry = useMemo(
-    () => availableFormats.find((entry) => entry.format === selectedFormat),
-    [availableFormats, selectedFormat],
-  );
-
-  const onOpenExporter = useCallback(() => {
-    openPanel('export');
-  }, [openPanel]);
-
   const onDownload = useCallback(async () => {
-    if (selectedFormat !== undefined && selectedFormat !== exportedFormat) {
+    setIsReading(true);
+    try {
+      const artifacts = await Promise.all(
+        /* An artifact is binary (STEP, GLB, STL, 3MF) and can pass the open-time limit: it is read raw (L3 D-3). */
+        files.map(async (file) => ({
+          ...file,
+          bytes: await fileManager.readRawBytes(file.artifactPath, { sizeLimit: exportArtifactReadBytes }),
+        })),
+      );
+      await downloadExportArtifactSet(artifacts, {
+        singleFileName: files[0]!.name,
+        archiveName: `${filenameBase}-${exportedFormat ?? exportId}.zip`,
+      });
+    } catch {
+      toast.error('Couldn’t read the exported file. Export it again.');
+    } finally {
+      setIsReading(false);
+    }
+  }, [exportId, exportedFormat, fileManager, filenameBase, files]);
+
+  const onExportAs = useCallback(
+    async (format: FileExtension) => {
+      const failed = `Couldn’t export ${source} as ${exportFormatWords(format)}. Try again.`;
       const claimId = randomUuid();
       projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath: targetFile });
       try {
@@ -138,174 +218,149 @@ function ExportGeometryDownloadSplitButton({
           claimedActor = projectState.context.geometryUnits.get(targetFile);
         }
         if (!claimedActor) {
-          toast.error('Export failed');
+          toast.error(failed);
           return;
         }
         // The document export pins its own evaluation; a view may be absent or fail independently.
-        await exportToDisk(claimedActor, selectedFormat);
+        await exportToDisk(claimedActor, format);
       } catch {
-        toast.error('Export failed');
+        toast.error(failed);
       } finally {
         projectRef.send({ type: 'releaseGeometryUnit', claimId });
       }
-      return;
-    }
-
-    setIsArtifactDownloadBusy(true);
-
-    try {
-      const artifacts = await Promise.all(
-        /* An artifact is binary (STEP, GLB, STL, 3MF) and can pass the open-time limit: it is read raw (L3 D-3). */
-        files.map(async (file) => ({
-          ...file,
-          bytes: await fileManager.readRawBytes(file.artifactPath, { sizeLimit: exportArtifactReadBytes }),
-        })),
-      );
-      await downloadExportArtifactSet(artifacts, {
-        singleFileName: files[0]!.name,
-        archiveName: `${filenameBase}-${exportedFormat ?? 'export'}.zip`,
-      });
-    } catch {
-      toast.error('Failed to read exported file');
-    } finally {
-      setIsArtifactDownloadBusy(false);
-    }
-  }, [exportToDisk, exportedFormat, fileManager, filenameBase, files, projectRef, selectedFormat, targetFile]);
-
-  const handleFormatSelect = useCallback((formatValue: string) => {
-    setSelectedFormat(formatValue as FileExtension);
-  }, []);
-
-  const formatLabel = selectedFormat?.toUpperCase() ?? 'files';
-
-  const downloadTooltip = useMemo(() => {
-    if (selectedFormat === exportedFormat) {
-      return `Download ${formatLabel}`;
-    }
-
-    return `Export and download as ${formatLabel}`;
-  }, [exportedFormat, formatLabel, selectedFormat]);
-
-  const splitButtonClassName = cn(
-    buttonVariants({ variant: 'outline', size: 'xs' }),
-    'h-6 gap-0 p-0 hover:bg-background',
+    },
+    [exportToDisk, projectRef, source, targetFile],
   );
 
+  const onFormatSelect = useCallback(
+    (formatValue: string) => {
+      setIsMenuOpen(false);
+      void onExportAs(formatValue as FileExtension);
+    },
+    [onExportAs],
+  );
+
+  /* The two halves are the smallest standard sizes (`xs`, `icon-xs`), joined by the shared ButtonGroup; the row's
+     actions slot owns their place and height. */
   return (
-    <div className={splitButtonClassName}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <ButtonBase
-            aria-label={`Download ${formatLabel}`}
-            className={cn(
-              'inline-flex h-full min-w-0 items-center justify-center gap-1 rounded-l-md px-2 hover:bg-accent',
-              exportActionLabelClassName,
-            )}
-            disabled={isDownloadBusy}
-            onClick={() => {
-              void onDownload();
-            }}
-            type='button'
-          >
-            <Download className='size-3.5 shrink-0' />
-            <span data-slot='label'>Download </span>
-            <span className='uppercase @max-sm/code:hidden'>{selectedFormat ?? 'files'}</span>
-          </ButtonBase>
-        </TooltipTrigger>
-        <TooltipContent side='top'>{downloadTooltip}</TooltipContent>
-      </Tooltip>
-      <div aria-hidden className='w-px self-stretch bg-border' />
-      <Tooltip>
-        <ComboBoxResponsive
-          className="data-[slot='popover-content']:w-55"
-          description='Choose an export format or open the full Export panel.'
-          emptyListMessage='No export formats available.'
-          footer={
-            <>
-              <div className='border-t' />
-              <div className='p-1'>
-                <MenuItemButton
-                  onClick={() => {
-                    setExportMenuOpen(false);
-                    onOpenExporter();
-                  }}
-                >
-                  Open Export
-                </MenuItemButton>
-              </div>
-            </>
-          }
-          getValue={getExportFormatValue}
-          groupedItems={groupedFormats}
-          isOpen={exportMenuOpen}
-          onOpenChange={setExportMenuOpen}
-          onSelect={handleFormatSelect}
-          popoverProperties={{ align: 'end' }}
-          renderLabel={(item, selectedItem) => <ExportFormatComboboxLabel item={item} selectedItem={selectedItem} />}
-          searchPlaceHolder='Filter formats…'
-          title='Export formats'
-          value={selectedFormatEntry}
+    <ButtonGroup aria-label='Download'>
+      <Button
+        aria-label={files.length === 1 ? `Download ${files[0]!.name}` : `Download ${formatCount(files.length)} files`}
+        aria-busy={isReading}
+        variant='outline'
+        size='xs'
+        disabled={isReading || files.length === 0}
+        onClick={() => {
+          void onDownload();
+        }}
+        type='button'
+      >
+        {isReading ? <Loader /> : <Download />}
+        <span className={downloadLabelClassName}>Download</span>
+      </Button>
+      <ComboBoxResponsive
+        className="data-[slot='popover-content']:w-55"
+        description={`Makes a new file from ${source} and downloads it.`}
+        emptyListMessage='No other formats for this model.'
+        footer={
+          <>
+            <div className='border-t' />
+            <div className='p-1'>
+              <MenuItemButton
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  openPanel('export');
+                }}
+              >
+                Open Export
+              </MenuItemButton>
+            </div>
+          </>
+        }
+        getValue={getExportFormatValue}
+        groupedItems={groupedFormats}
+        isOpen={isMenuOpen}
+        onOpenChange={setIsMenuOpen}
+        onSelect={onFormatSelect}
+        popoverProperties={{ align: 'end' }}
+        renderLabel={(item) => <ExportFormatComboboxLabel item={item} selectedItem={undefined} />}
+        searchPlaceHolder='Filter formats…'
+        title='Export in another format'
+      >
+        <Button
+          aria-expanded={isMenuOpen}
+          aria-haspopup='listbox'
+          aria-label='Export in another format'
+          aria-busy={isExporting}
+          variant='outline'
+          size='icon-xs'
+          type='button'
         >
-          <TooltipTrigger asChild>
-            <Button
-              aria-expanded={exportMenuOpen}
-              aria-haspopup='listbox'
-              aria-label='More export options'
-              variant='ghost'
-              size='icon-xs'
-              glyph='sm'
-              className='h-full rounded-l-none hover:bg-accent dark:hover:bg-accent'
-              type='button'
-            >
-              <ChevronDown className='text-muted-foreground' />
-            </Button>
-          </TooltipTrigger>
-        </ComboBoxResponsive>
-        <TooltipContent side='top'>Choose export format</TooltipContent>
-      </Tooltip>
-    </div>
+          {isExporting ? <Loader /> : <ChevronDown />}
+        </Button>
+      </ComboBoxResponsive>
+    </ButtonGroup>
   );
 }
 
-type ExportOutput = Extract<AdmittedToolPart<typeof toolName.exportModel>, { state: 'output-available' }>['output'];
+/** What an opened export row holds: where it came from, the files of a set, a mesh that is not closed, the warnings. */
+function ExportBody({
+  output,
+  targetFile,
+}: {
+  readonly output: ExportOutput;
+  readonly targetFile: string;
+}): React.JSX.Element {
+  const groups = groupExportWarnings(output.warnings ?? []);
+  return (
+    <ChatToolCardBody>
+      <p>
+        From <ViewerLink path={targetFile}>{getBasename(targetFile)}</ViewerLink>
+      </p>
+      {output.files.length > 1 ? (
+        <ChatToolCappedList
+          label='Exported files'
+          rows={output.files.map((file) => (
+            <ChatToolCardListItem key={file.artifactPath} icon={FileOutput}>
+              <span className='text-foreground'>{file.name}</span> · {formatBytes(file.byteLength)}
+            </ChatToolCardListItem>
+          ))}
+        />
+      ) : undefined}
+      {output.validation?.watertight === false ? (
+        <ChatToolCardListItem icon={AlertTriangle} iconClassName='text-warning'>
+          The mesh isn’t watertight: some edges aren’t shared by exactly two triangles.
+        </ChatToolCardListItem>
+      ) : undefined}
+      {groups.length === 0 ? undefined : (
+        <ChatToolCappedList
+          label='Warnings'
+          rows={groups.map((group) => (
+            <ChatToolCardListItem key={group.message} icon={AlertTriangle} iconClassName='text-warning'>
+              <span className='text-foreground'>
+                <ChatToolProse text={group.message} isInline />
+              </span>
+              {group.count > 1 ? ` · and ${formatCount(group.count - 1)} similar` : undefined}
+            </ChatToolCardListItem>
+          ))}
+        />
+      )}
+    </ChatToolCardBody>
+  );
+}
 
 /**
- * What an export made, after the file it was made from: its format, how many files when more than one, and their size.
+ * The transcript's record of one `export_model` call: the file it made and what it was made from, its size, and how many
+ * warnings the build carries, with a Download control beside the line and the warnings, grouped by kind, on opening.
  *
- * @param output - The export.
- * @param format - The format the files are in, when known.
- * @returns For example `as STL · 12 files · 14.0 MB`.
- */
-export const exportFacts = (output: Pick<ExportOutput, 'to' | 'files'>, format: string | undefined): string => {
-  const bytes = output.files.reduce((total, file) => total + file.byteLength, 0);
-  return [
-    `as ${(format ?? output.to).toUpperCase()}`,
-    ...(output.files.length > 1 ? [`${String(output.files.length)} files`] : []),
-    formatBytes(bytes),
-  ].join(' · ');
-};
-
-/** Warnings a person acts on, kept to a few lines; the rest is counted. */
-const exportNoteLimit = 3;
-
-/**
- * What the export's own checks say needs a look: a mesh that is not closed, and the warnings the export raised.
+ * The glyph reports the step (closeout R14): an export that wrote what was asked keeps its own glyph with no tone,
+ * whatever the model's warnings; only a mesh that is not closed, the one check the export makes on its own bytes, takes
+ * the warning triangle.
  *
- * @param output - The export.
- * @returns One line each, or none when the files are as asked.
+ * @param props - The tool part this message carries.
+ * @param props.part - The `export_model` invocation, in whatever state it is in.
+ * @returns The row.
  */
-export const exportNotes = (output: Pick<ExportOutput, 'validation' | 'warnings'>): readonly string[] => {
-  const notes = [
-    ...(output.validation?.watertight === false
-      ? ['The mesh isn’t watertight: some edges aren’t shared by exactly two triangles.']
-      : []),
-    ...(output.warnings ?? []).map((warning) => warning.message),
-  ];
-  return notes.length > exportNoteLimit
-    ? [...notes.slice(0, exportNoteLimit - 1), `${String(notes.length - exportNoteLimit + 1)} more warnings`]
-    : notes;
-};
-
 export function ChatMessageToolExportGeometry({
   part,
 }: {
@@ -315,23 +370,18 @@ export function ChatMessageToolExportGeometry({
     case 'input-streaming':
     case 'input-available': {
       const targetFile = part.input?.targetFile;
+      const to = part.input?.to;
+      const target =
+        targetFile === undefined || targetFile === ''
+          ? 'model…'
+          : `${getBasename(targetFile)}${to === undefined || to === '' ? '' : ` as ${exportFormatWords(to)}`}…`;
 
       return (
         <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
           <ChatToolCardHeader>
-            <ChatToolCardIcon icon={Download} />
+            <ChatToolCardIcon icon={FileOutput} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Exporting'>
-                <ChatToolDescription>
-                  {targetFile === undefined || targetFile === '' ? (
-                    'model…'
-                  ) : (
-                    <>
-                      <ExportTargetLink targetFile={targetFile} />…
-                    </>
-                  )}
-                </ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline verb='Exporting' target={target} />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -340,53 +390,54 @@ export function ChatMessageToolExportGeometry({
 
     case 'output-available': {
       const { output, input } = part;
-      const exportedFormat = exportedFormatFor(output.to, output.files[0]?.name);
-      const notes = exportNotes(output);
+      const isLeaky = output.validation?.watertight === false;
 
       return (
-        <ChatToolCard className='@container/code' variant='minimal' status='ready' isCollapsible={false}>
-          <ChatToolCardHeader className='min-w-0 gap-2'>
+        <ChatToolCard
+          className='@container/export'
+          variant='minimal'
+          status={isLeaky ? 'warning' : 'ready'}
+          isDefaultOpen={false}
+        >
+          <ChatToolCardHeader
+            actions={
+              <ExportDownloadControl
+                exportId={output.exportId}
+                exportedFormat={exportedFormatFor(output.to, output.files[0]?.name)}
+                files={output.files}
+                targetFile={input.targetFile}
+              />
+            }
+          >
             <ChatToolCardIcon
-              icon={notes.length === 0 ? CheckCircle : AlertTriangle}
-              tone={notes.length === 0 ? undefined : 'warning'}
+              icon={isLeaky ? AlertTriangle : FileOutput}
+              {...(isLeaky ? { tone: 'warning' as const } : {})}
             />
-            <ChatToolCardTitle className='min-w-0 flex-1'>
-              <ChatToolLabel verb='Exported'>
-                <ChatToolDescription>
-                  <ExportTargetLink targetFile={input.targetFile} /> {exportFacts(output, exportedFormat)}
-                </ChatToolDescription>
-              </ChatToolLabel>
+            <ChatToolCardTitle>
+              <ChatToolHeadline
+                verb='Exported'
+                target={exportTarget(output.files, input.targetFile)}
+                outcome={exportOutcome(output)}
+              />
             </ChatToolCardTitle>
-            <ExportGeometryDownloadSplitButton
-              exportedFormat={exportedFormat}
-              files={output.files}
-              targetFile={input.targetFile}
-            />
           </ChatToolCardHeader>
-          {notes.length === 0 ? undefined : (
-            <ul className='space-y-0.5 pb-1 pl-4.5 text-xs text-muted-foreground'>
-              {notes.map((note) => (
-                <li key={note} className='wrap-break-word'>
-                  <InlineProse text={note} />
-                </li>
-              ))}
-            </ul>
-          )}
+          <ChatToolCardContent>
+            <ExportBody output={output} targetFile={input.targetFile} />
+          </ChatToolCardContent>
         </ChatToolCard>
       );
     }
 
     case 'output-error': {
       const targetFile = part.input?.targetFile;
+      const to = part.input?.to;
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={XCircle}
-          noun='geometry export'
           action={
             targetFile === undefined || targetFile === ''
               ? 'export the model'
-              : `export ${getBasename(targetFile)}${part.input?.to === undefined ? '' : ` as ${part.input.to.toUpperCase()}`}`
+              : `export ${getBasename(targetFile)}${to === undefined || to === '' ? '' : ` as ${exportFormatWords(to)}`}`
           }
         />
       );

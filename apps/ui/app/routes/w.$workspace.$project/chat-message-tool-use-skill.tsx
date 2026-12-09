@@ -7,12 +7,16 @@ import type { FileProvenance } from '@taucad/types';
 import { Badge } from '@taucad/ui/components/badge';
 import {
   ChatToolCard,
+  ChatToolCardBody,
+  ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { loadedSystemSkillBundles, subscribeSystemSkillBundles } from '#lib/lazy-skill-resolver.js';
@@ -126,35 +130,53 @@ function ReadSkillRow({
 }): React.JSX.Element {
   const isSystem = source === 'system';
   const systemSkillBundles = useSystemSkillBundles(isSystem);
+  const hasChanged = isSystem && hasBundleChanged(skillName, fingerprint, systemSkillBundles);
+  /* The slug the pending line named stays reachable on the done line, as the title's tooltip. */
   const label = skillPath ? (
-    <FileLink path={skillPath} provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}>
-      {title}
-    </FileLink>
+    <span title={skillName}>
+      <FileLink
+        path={skillPath}
+        provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}
+        underline='hover'
+        className='focus-visible:underline'
+      >
+        {title}
+      </FileLink>
+    </span>
   ) : (
-    <span>{title}</span>
+    <span title={skillName}>{title}</span>
   );
 
   return (
-    <ChatToolCard variant='minimal' status='ready' isCollapsible={false}>
+    <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasChanged}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={Wrench} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb='Read'>
-            <ChatToolDescription>
-              {label}
-              {' skill'}
-              {isSystem && (
-                <Badge variant='secondary' className='ml-1.5 px-1.5 py-0 font-normal'>
-                  system
-                </Badge>
-              )}
-              {isSystem && hasBundleChanged(skillName, fingerprint, systemSkillBundles) && (
-                <span className='ml-1.5 text-muted-foreground'>This bundle changed since the chat read it</span>
-              )}
-            </ChatToolDescription>
-          </ChatToolLabel>
+          <ChatToolHeadline
+            verb='Read'
+            target={
+              <>
+                {label}
+                {' skill'}
+                {isSystem && (
+                  <Badge variant='secondary' className='ml-1.5 px-1.5 py-0 font-normal'>
+                    system
+                  </Badge>
+                )}
+              </>
+            }
+            targetText={`${title} skill`}
+            outcome={hasChanged ? 'changed since' : undefined}
+          />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
+      {hasChanged ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody>
+            <ChatToolProse text='This skill has changed since the chat read it.' />
+          </ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
     </ChatToolCard>
   );
 }
@@ -187,9 +209,7 @@ export function ChatMessageToolUseSkill({
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={Wrench}
-          noun='skill read'
-          action={skillName === '' ? 'load a skill' : `load skill ${skillName}`}
+          action={skillName === '' ? 'read a skill' : `read skill ${skillName}`}
         />
       );
     }

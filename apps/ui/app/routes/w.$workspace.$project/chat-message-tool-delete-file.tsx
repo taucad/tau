@@ -5,7 +5,6 @@ import {
   CollapsibleFileOperation,
   countTextLines,
   fileAction,
-  fileOperationIcons,
 } from '#components/chat/chat-tool-file-operation.js';
 
 export function ChatMessageToolDeleteFile({
@@ -37,12 +36,7 @@ export function ChatMessageToolDeleteFile({
 
     case 'output-error': {
       return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={fileOperationIcons.delete}
-          noun='file deletion'
-          action={fileAction('delete', part.input?.targetFile)}
-        />
+        <ChatToolError errorText={part.errorText} action={fileAction('delete', part.input?.targetFile)} />
       );
     }
 

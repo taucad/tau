@@ -34,6 +34,9 @@ vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCardContent({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
     return <div>{children}</div>;
   },
+  ChatToolCardBody({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+    return <div data-slot='tool-card-body'>{children}</div>;
+  },
 }));
 
 vi.mock('@taucad/chat-ui/components/requirement-indicator', () => ({
@@ -357,6 +360,39 @@ describe('ChatMessageToolTestModel — multi-file rendering', () => {
 
     expect(screen.getByText('1 of 10 requirements failed')).toBeTruthy();
     expect(screen.getByTestId('chat-tool-card-icon').dataset['tone']).toBe('error');
+  });
+
+  /* The e2e specs find the row by the phrase as one element's whole text, and the headline never cuts it. */
+  it('should keep the phrase whole in one element and its details after it, with no list of its own height', () => {
+    const part = buildPart({
+      passed: 1,
+      total: 3,
+      passes: [{ id: 'p1', requirement: 'is closed', targetFile: 'main.scad' }],
+      failures: [
+        {
+          id: 'f1',
+          requirement: 'width = 100mm',
+          reason: 'Width is 80mm',
+          suggestion: '',
+          targetFile: 'main.scad',
+        },
+        {
+          id: 'f2',
+          requirement: 'height = 10mm',
+          reason: 'Could not decide.',
+          suggestion: '',
+          targetFile: 'main.scad',
+          status: 'inconclusive',
+        },
+      ],
+    });
+
+    render(<ChatMessageToolTestModel part={admittedForTest(admittedForTest(part))} />);
+
+    const phrase = screen.getByText('1 of 3 requirements failed');
+    expect(phrase.dataset['slot']).toBe('tool-headline-verb');
+    expect(phrase.parentElement).toHaveTextContent('1 of 3 requirements failed · 1 inconclusive');
+    expect(document.querySelector('[data-slot="tool-card-body"] .max-h-80')).toBeNull();
   });
 
   it('should NOT apply the error icon tone when every requirement passes', () => {

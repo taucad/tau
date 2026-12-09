@@ -1,11 +1,12 @@
-import { SquareTerminal, XCircle } from 'lucide-react';
-import type { ShellNotStartedCode, ShellOutput, ToolInvocation } from '@taucad/chat';
+import { SquareTerminal } from 'lucide-react';
+import type { MyMessagePart, ShellNotStartedCode, ShellOutput, ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { shellNotStartedCodes, shellOutputSchema } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
 import { isRecord } from '@taucad/utils/schema';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
@@ -13,6 +14,7 @@ import {
 } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { failedOutcomeOf } from '@taucad/chat-ui/utils/tool-outcome';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { CodeBlockContent, Pre } from '@taucad/editor-ui/components/code/code-block';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
@@ -42,13 +44,6 @@ type StoppedEnding = { readonly status: 'stopped'; readonly message: string };
 
 /** How a call ended: the shell's own result, or the person's stop. */
 type ShellEnding = ShellOutput | StoppedEnding;
-
-/** Whether a call's ending is the command failing, not succeeding or being stopped. */
-const isFailedEnding = (ending: ShellEnding): boolean =>
-  (ending.status === 'completed' && ending.exitCode !== 0) ||
-  ending.status === 'timed-out' ||
-  ending.status === 'signalled' ||
-  ending.status === 'not-started';
 
 /**
  * The closed row's verb, which says how the command ended: it never opens itself, so a command that did not succeed
@@ -115,14 +110,15 @@ const timingOf = (ending: ShellEnding): string | undefined => {
 
 /**
  * A failed call's ending, read back from the error text the transcript carries: the whole result when it is one, the
- * refusal's code and message, which the projection keeps for a coded failure, or the person's stop.
+ * refusal's code and message, which the projection keeps for a coded failure, or the person's stop. Any other text,
+ * plain words included, is no ending of the command's own: the row reads it as a failure that could not run it.
  */
 const failedOutputOf = (errorText: string): ShellEnding | undefined => {
   let value: unknown;
   try {
     value = JSON.parse(errorText);
   } catch {
-    return { status: 'interrupted', message: errorText };
+    return undefined;
   }
   const parsed = shellOutputSchema.safeParse(value).data;
   if (parsed !== undefined) {
@@ -176,6 +172,17 @@ function StreamTail({
   );
 }
 
+/** The whole command, as written: the header line truncates to its width, so the body always carries it whole. */
+function CommandBlock({ command }: { readonly command: string }): React.JSX.Element {
+  return (
+    <CodeBlockContent>
+      <Pre className='max-h-40 overflow-auto font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap'>
+        {command}
+      </Pre>
+    </CodeBlockContent>
+  );
+}
+
 function ShellBody({
   input,
   ending,
@@ -193,13 +200,9 @@ function ShellBody({
       : [ran.approval.approvedBy === 'bypass' ? 'extra access granted by Bypass' : 'extra access allowed by you']),
   ];
   return (
-    <div className='space-y-2 px-2 py-2 text-xs/5'>
+    <ChatToolCardBody className='text-xs/5'>
       {/* Always whole here: the header line truncates to its width, whatever the command's length. */}
-      <CodeBlockContent>
-        <Pre className='max-h-40 overflow-auto font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap'>
-          {input?.command ?? ''}
-        </Pre>
-      </CodeBlockContent>
+      <CommandBlock command={input?.command ?? ''} />
       <p className='text-muted-foreground'>{facts.join(' · ')}</p>
       {input?.access === undefined ? undefined : (
         <p className='[overflow-wrap:anywhere]'>
@@ -239,7 +242,7 @@ function ShellBody({
           <p className='text-muted-foreground'>The full output could not be saved: {ending.log.message}</p>
         )
       ) : undefined}
-    </div>
+    </ChatToolCardBody>
   );
 }
 
@@ -261,8 +264,10 @@ export function ChatMessageToolShell({
     case 'input-streaming':
     case 'input-available': {
       const command = commandLine(part.input?.command);
+      const whole = part.input?.command ?? '';
+      /* An approval or a wait can hold a command here: it opens, closed by default, to the whole text it will run. */
       return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
+        <ChatToolCard variant='minimal' status='loading' isDefaultOpen={false} isCollapsible={whole.trim() !== ''}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={SquareTerminal} />
             <ChatToolCardTitle>
@@ -275,6 +280,13 @@ export function ChatMessageToolShell({
               </ChatToolLabel>
             </ChatToolCardTitle>
           </ChatToolCardHeader>
+          {whole.trim() === '' ? undefined : (
+            <ChatToolCardContent>
+              <ChatToolCardBody className='text-xs/5'>
+                <CommandBlock command={whole} />
+              </ChatToolCardBody>
+            </ChatToolCardContent>
+          )}
         </ChatToolCard>
       );
     }
@@ -287,13 +299,13 @@ export function ChatMessageToolShell({
         return (
           <ChatToolError
             errorText={part.state === 'output-error' ? part.errorText : ''}
-            icon={XCircle}
-            noun='command'
-            {...(command === '' ? {} : { action: `run ${command}` })}
+            action={command === '' ? 'run the command' : `run ${command}`}
           />
         );
       }
-      const isFailed = isFailedEnding(ending);
+      /* The tone is the activity line's count (blueprint R4): one predicate decides both, read as this tool's part. */
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- an admitted shell part is this message part.
+      const isFailed = failedOutcomeOf({ ...part, type: `tool-${toolName.shell}` } as MyMessagePart);
       return (
         <ChatToolCard variant='minimal' status={isFailed ? 'error' : 'ready'} isDefaultOpen={false}>
           <ChatToolCardHeader>

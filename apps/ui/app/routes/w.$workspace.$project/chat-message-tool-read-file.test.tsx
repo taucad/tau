@@ -82,13 +82,24 @@ describe('ChatMessageToolReadFile', () => {
   it('should read a cached re-read as unchanged, with no range', () => {
     renderRead(read({ content: fileUnchangedMarker.build('call-1'), totalLines: 1 }));
 
-    expect(rowText()).toBe('Read main.scad again, unchanged');
+    expect(rowText()).toBe('Read main.scad · again, unchanged');
   });
 
   it('should read an empty file as empty', () => {
     renderRead(read({ targetFile: 'notes/empty.md', content: '', totalLines: 1 }));
 
-    expect(rowText()).toBe('Read empty.md (empty)');
+    expect(rowText()).toBe('Read empty.md · empty');
+  });
+
+  it('should keep the verb whole and hold the outcome in its own slot, the file named in full on hover', () => {
+    renderRead(read({ targetFile: 'enclosure/a-very-long-file-name-for-a-narrow-pane.scad', content: `${lines(1, 2400)}\n` }));
+
+    expect(document.querySelector('[data-slot="tool-headline-verb"]')?.textContent).toBe('Read');
+    expect(document.querySelector('[data-slot="tool-headline-outcome"]')?.textContent).toBe(' · 2,400 lines');
+    expect(document.querySelector('[data-slot="tool-headline-target"]')).toHaveAttribute(
+      'title',
+      'a-very-long-file-name-for-a-narrow-pane.scad',
+    );
   });
 
   it('should show only the verb while the path streams, then the requested range in the same style', () => {

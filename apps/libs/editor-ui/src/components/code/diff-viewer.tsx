@@ -286,7 +286,7 @@ export function DiffViewer({
             '[&_.diff.add]:bg-success/20',
             '[&_.diff.add]:border-l-success',
             // Diff remove styles
-            '[&_.diff.remove]:bg-destructive/20 [&_.diff.remove]:opacity-70',
+            '[&_.diff.remove]:bg-destructive/20',
             // Dashed marker painted in the reserved border.
             "[&_.diff.remove]:before:absolute [&_.diff.remove]:before:inset-y-0 [&_.diff.remove]:before:-left-0.5 [&_.diff.remove]:before:w-0.5 [&_.diff.remove]:before:content-['']",
             '[&_.diff.remove]:before:bg-[repeating-linear-gradient(to_bottom,var(--destructive)_0_1px,transparent_1px_2px)]',

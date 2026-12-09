@@ -1,4 +1,5 @@
 import { CircleAlert, Package, XCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
@@ -9,11 +10,13 @@ import {
   ChatToolCardIcon,
   ChatToolCardListItem,
   ChatToolCardTitle,
+  ChatToolCardBody,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
+import { isRefusedInstall } from '@taucad/chat-ui/utils/tool-outcome';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { CappedRowList, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 
 type InstallPackagesInvocation = ToolInvocation<typeof toolName.installPackages>;
 type InstallPackagesOutput = Extract<InstallPackagesInvocation, { state: 'output-available' }>['output'];
@@ -96,14 +99,13 @@ export const packagesReading = (input: InstallPackagesInput, output: InstallPack
   /* A skipped install script is a warning beside a written lock, never why a change was refused. */
   const blockingIssue = output.issues.find((issue) => !warningIssueCodes.has(issue.code));
   const issueCount = output.issues.length;
-  const changesManifest = add.length + remove.length > 0;
   /*
    * A refusal writes nothing: an asked-for change left package.json as it was, or no package is locked. A dependency
-   * added again at its current range also leaves package.json as it was, so only a blocking issue refuses.
+   * added again at its current range also leaves package.json as it was, so only a blocking issue refuses. The test is
+   * the one the activity line counts failures by, so the error tone and "· 1 failed" never disagree (R4).
    */
-  const isRefused =
-    blockingIssue !== undefined && (changesManifest ? !output.manifestChanged : output.packages.length === 0);
-  if (isRefused) {
+  const isRefused = isRefusedInstall(input, output);
+  if (isRefused && blockingIssue !== undefined) {
     return { verb: 'Couldn’t', detail: `${packageAction(input)} · ${issueWords[blockingIssue.code]}`, isRefused };
   }
   const clauses = [
@@ -146,6 +148,105 @@ const pendingPhrase = (input: InstallPackagesInput): Readonly<{ verb: string; de
   return { verb: 'Installing', detail: 'packages…' };
 };
 
+/** Splits a reading's detail at its first " · ": the headline's target, then its outcome. */
+const headlineParts = (detail: string): Readonly<{ target: string; outcome?: string }> => {
+  const separator = detail.indexOf(' · ');
+  return separator === -1
+    ? { target: detail }
+    : { target: detail.slice(0, separator), outcome: detail.slice(separator + ' · '.length) };
+};
+
+/** A package row: its name, its version when known, and what the call did to it when the call named it. */
+function PackageRow({
+  name,
+  version,
+  change,
+}: {
+  readonly name: string;
+  readonly version?: string;
+  readonly change?: 'added' | 'removed' | 'upgraded';
+}): ReactNode {
+  return (
+    <ChatToolCardListItem icon={Package}>
+      <span className='font-mono'>
+        <span className='text-foreground'>{name}</span>
+        {version === undefined ? undefined : ` ${version}`}
+      </span>
+      {change === undefined ? undefined : ` · ${change}`}
+    </ChatToolCardListItem>
+  );
+}
+
+/**
+ * The opened card's rows, in the order a person reads them (M1): the issues, then the packages the call named with
+ * what happened to each, then the other locked packages behind "Show 11 unchanged". A plain install or check lists every
+ * locked package behind the usual "Show N more".
+ */
+function InstallRows({
+  input,
+  output,
+  isRefused,
+}: {
+  readonly input: InstallPackagesInput;
+  readonly output: InstallPackagesOutput;
+  readonly isRefused: boolean;
+}): React.JSX.Element {
+  const { add, remove, upgrade } = requestOf(input);
+  const isChange = add.length + remove.length + upgrade.length > 0;
+  const issueRows = output.issues.map((issue) => (
+    <ChatToolCardListItem
+      key={`${issue.code}:${issue.name ?? issue.message}`}
+      icon={CircleAlert}
+      iconClassName='text-warning'
+    >
+      {issue.message}
+    </ChatToolCardListItem>
+  ));
+  if (!isChange) {
+    return (
+      <ChatToolCappedList
+        label='Packages'
+        rows={[
+          ...issueRows,
+          ...output.packages.map((item) => <PackageRow key={item.path} name={item.name} version={item.version} />),
+        ]}
+      />
+    );
+  }
+  const versionOf = (name: string): string | undefined => output.packages.find((item) => item.name === name)?.version;
+  /* A refused call changed nothing, so it names no package as changed. */
+  const changed = isRefused
+    ? []
+    : [
+        ...add.map((name) => ({ name, change: 'added' as const })),
+        ...remove.map((name) => ({ name, change: 'removed' as const })),
+        ...upgrade.map((name) => ({ name, change: 'upgraded' as const })),
+      ];
+  const changedNames = new Set(changed.map((item) => item.name));
+  const changedRows = changed.map(({ name, change }) => {
+    const version = change === 'removed' ? undefined : versionOf(name);
+    return (
+      <PackageRow
+        key={`${change}:${name}`}
+        name={name}
+        change={change}
+        {...(version === undefined ? {} : { version })}
+      />
+    );
+  });
+  const unchangedRows = output.packages
+    .filter((item) => !changedNames.has(item.name))
+    .map((item) => <PackageRow key={item.path} name={item.name} version={item.version} />);
+  return (
+    <ChatToolCappedList
+      label='Packages'
+      rows={[...issueRows, ...changedRows, ...unchangedRows]}
+      limit={issueRows.length + changedRows.length}
+      moreLabel={(hidden) => `Show ${formatCount(hidden)} unchanged`}
+    />
+  );
+}
+
 /**
  * The transcript's record of one `install_packages` call: what it added, removed or upgraded, the issues it met, and
  * the direct dependencies as they are locked now.
@@ -168,9 +269,7 @@ export function ChatMessageToolInstallPackages({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Package} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={verb}>
-                <ChatToolDescription>{detail}</ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline verb={verb} target={detail} />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -180,48 +279,31 @@ export function ChatMessageToolInstallPackages({
     case 'output-available': {
       const { packages, issues } = part.output;
       const reading = packagesReading(part.input, part.output);
+      const { target, outcome } = headlineParts(reading.detail);
+      /* A change with nothing else to list would only repeat the line. */
       const hasBody = packages.length + issues.length > 0;
       return (
         <ChatToolCard
           variant='minimal'
-          status={issues.length > 0 ? 'warning' : 'ready'}
+          status={reading.isRefused ? 'error' : issues.length > 0 ? 'warning' : 'ready'}
           isCollapsible={hasBody}
           /* Outside a transcript (the Packages panel) the report answers the Install press, so a refusal shows. */
           isDefaultOpen={issues.length > 0}
         >
           <ChatToolCardHeader>
             <ChatToolCardIcon
-              icon={reading.isRefused ? CircleAlert : Package}
-              tone={reading.isRefused ? 'warning' : undefined}
+              icon={reading.isRefused ? XCircle : Package}
+              {...(reading.isRefused ? { tone: 'error' as const } : {})}
             />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={reading.verb}>
-                {reading.detail === '' ? undefined : <ChatToolDescription>{reading.detail}</ChatToolDescription>}
-              </ChatToolLabel>
+              <ChatToolHeadline verb={reading.verb} target={target} outcome={outcome} />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
           {hasBody ? (
             <ChatToolCardContent>
-              <CappedRowList
-                rows={[
-                  ...issues.map((issue) => (
-                    <ChatToolCardListItem
-                      key={`${issue.code}:${issue.name ?? issue.message}`}
-                      icon={CircleAlert}
-                      iconClassName='text-warning'
-                    >
-                      {issue.message}
-                    </ChatToolCardListItem>
-                  )),
-                  ...packages.map((item) => (
-                    <ChatToolCardListItem key={item.path} icon={Package}>
-                      <span className='font-mono'>
-                        <span className='text-foreground'>{item.name}</span> {item.version}
-                      </span>
-                    </ChatToolCardListItem>
-                  )),
-                ]}
-              />
+              <ChatToolCardBody>
+                <InstallRows input={part.input} output={part.output} isRefused={reading.isRefused} />
+              </ChatToolCardBody>
             </ChatToolCardContent>
           ) : undefined}
         </ChatToolCard>
@@ -229,14 +311,7 @@ export function ChatMessageToolInstallPackages({
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={XCircle}
-          noun='package install'
-          action={packageAction(part.input)}
-        />
-      );
+      return <ChatToolError errorText={part.errorText} action={packageAction(part.input)} />;
     }
 
     case 'approval-requested':

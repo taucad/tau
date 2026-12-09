@@ -10,15 +10,17 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
+  ChatToolCardBody,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import type { ChatToolCardStatus, ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { CappedRowList, InlineProse, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 
 const severityIcons = {
   error: XCircle,
@@ -67,7 +69,7 @@ export const renderFacts = (output: Pick<EvaluateModelOutput, 'summary' | 'build
 
 type Reading = Readonly<{
   verb: string;
-  /** Follows the file, kept whole: truncation takes the file name first. */
+  /** The headline's outcome after the file, held while the file name gives way: `29 warnings`, `1 error`. */
   suffix?: string;
   status: ChatToolCardStatus;
   icon: typeof XCircle;
@@ -79,7 +81,9 @@ const isGeometryInvalid = (issue: KernelIssue): boolean =>
 
 /**
  * How a settled evaluation reads in its header. The verdict is the output's `status`, never its issues' severities: a
- * ready model may carry error-severity notes, and a model whose geometry is invalid rendered but is not usable.
+ * ready model may carry error-severity notes, and a model whose geometry is invalid rendered but is not usable. A
+ * ready render keeps its success glyph with no tone however many warnings the model carries, and says their count
+ * (closeout R14): the glyph reports the step, the words report the model.
  *
  * @param output - The evaluation.
  * @returns The header's parts.
@@ -93,7 +97,7 @@ export const readingOf = (output: Pick<EvaluateModelOutput, 'status' | 'kernelIs
       verb: 'Rendered',
       ...(warnings === 0 ? {} : { suffix: countOf(warnings, 'warning') }),
       status: 'ready',
-      icon: warnings === 0 ? CheckCircle : AlertTriangle,
+      icon: CheckCircle,
     };
   }
   /* Only an invalid body failed: the model rendered, and the viewer holds its mesh. */
@@ -111,7 +115,7 @@ export const readingOf = (output: Pick<EvaluateModelOutput, 'status' | 'kernelIs
     ...(warnings === 0 ? [] : [countOf(warnings, 'warning')]),
   ];
   return {
-    verb: 'Failed to render',
+    verb: 'Couldn’t render',
     ...(counts.length === 0 ? {} : { suffix: counts.join(', ') }),
     status: 'error',
     icon: XCircle,
@@ -156,28 +160,31 @@ function IssueRow({ issue, targetFile }: { readonly issue: KernelIssue; readonly
     <ChatToolCardListItem icon={severityIcons[severity]} iconClassName={severityIconClass[severity]}>
       {location === undefined ? undefined : <IssueLocation location={location} targetFile={targetFile} />}
       {location !== undefined && isSameFile ? ' ' : undefined}
-      <InlineProse text={issue.message} />
+      <ChatToolProse text={issue.message} isInline />
     </ChatToolCardListItem>
   );
 }
 
 function PendingCard({ targetFile }: { readonly targetFile: string | undefined }): React.JSX.Element {
+  const hasFile = targetFile !== undefined && targetFile !== '';
   return (
     <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={CircleDashed} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb='Rendering'>
-            <ChatToolDescription>
-              {targetFile === undefined || targetFile === '' ? (
-                'model…'
-              ) : (
+          <ChatToolHeadline
+            verb='Rendering'
+            target={
+              hasFile ? (
                 <>
                   <FilenameLink targetFile={targetFile} />…
                 </>
-              )}
-            </ChatToolDescription>
-          </ChatToolLabel>
+              ) : (
+                'model…'
+              )
+            }
+            targetText={hasFile ? `${targetFile}…` : 'model…'}
+          />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
     </ChatToolCard>
@@ -216,37 +223,33 @@ export function ChatMessageToolGetKernelResult({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={reading.icon} {...(reading.tone === undefined ? {} : { tone: reading.tone })} />
             {/* The verb and the count hold their room; a narrow pane cuts the file name between them. */}
-            <ChatToolLabel verb={reading.verb} className='shrink-0 whitespace-nowrap' />
-            <ChatToolCardTitle className='-ml-0.5'>
-              <ChatToolDescription>
-                <FilenameLink targetFile={targetFile} />
-              </ChatToolDescription>
+            <ChatToolCardTitle>
+              <ChatToolHeadline
+                verb={reading.verb}
+                target={<FilenameLink targetFile={targetFile} />}
+                targetText={targetFile}
+                outcome={reading.suffix}
+              />
             </ChatToolCardTitle>
-            {reading.suffix === undefined ? undefined : (
-              <ChatToolDescription className='-ml-0.5 max-w-[45%] shrink-0 truncate'>
-                · {reading.suffix}
-              </ChatToolDescription>
-            )}
           </ChatToolCardHeader>
           {hasBody ? (
             <ChatToolCardContent>
-              {facts === undefined ? undefined : (
-                <div className='border-l border-foreground/20 pl-4'>
-                  <ChatToolCardListItem>{facts}</ChatToolCardListItem>
-                </div>
-              )}
-              {issues.length === 0 ? undefined : (
-                <CappedRowList
-                  rows={issues.map((issue, index) => (
-                    <IssueRow
-                      // oxlint-disable-next-line react/no-array-index-key -- two issues can share place and words
-                      key={`${String(index)}-${issue.message}`}
-                      issue={issue}
-                      targetFile={targetFile}
-                    />
-                  ))}
-                />
-              )}
+              <ChatToolCardBody>
+                {facts === undefined ? undefined : <ChatToolCardListItem>{facts}</ChatToolCardListItem>}
+                {issues.length === 0 ? undefined : (
+                  <ChatToolCappedList
+                    label='Issues'
+                    rows={issues.map((issue, index) => (
+                      <IssueRow
+                        // oxlint-disable-next-line react/no-array-index-key -- two issues can share place and words
+                        key={`${String(index)}-${issue.message}`}
+                        issue={issue}
+                        targetFile={targetFile}
+                      />
+                    ))}
+                  />
+                )}
+              </ChatToolCardBody>
             </ChatToolCardContent>
           ) : undefined}
         </ChatToolCard>
@@ -258,8 +261,6 @@ export function ChatMessageToolGetKernelResult({
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={XCircle}
-          noun='kernel render'
           action={targetFile === undefined || targetFile === '' ? 'render the model' : `render ${targetFile}`}
         />
       );

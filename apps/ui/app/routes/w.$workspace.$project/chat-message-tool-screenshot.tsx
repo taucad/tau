@@ -1,4 +1,4 @@
-import { Camera, XCircle } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
@@ -8,9 +8,11 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
+  ChatToolCardBody,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { useProject } from '#hooks/use-project.js';
@@ -18,7 +20,6 @@ import { viewName } from '#workbench-records/view-titles.js';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ChatMessageMedia, ChatMessageMediaThumbnails } from '#routes/w.$workspace.$project/chat-message-media.js';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { InlineProse, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 
 function FilenameLink({ targetFile }: { readonly targetFile: string }): React.JSX.Element {
   return <ViewerLink path={targetFile}>{targetFile}</ViewerLink>;
@@ -109,27 +110,32 @@ function CaptureHeader({
 }): React.JSX.Element {
   const hasFile = targetFile !== undefined && targetFile !== '';
   const ellipsis = verb === 'Capturing' ? '…' : '';
+  const subjectOf = subject === undefined ? '' : `${subject} of `;
+  const targetText =
+    savedView === undefined
+      ? hasFile
+        ? `${subjectOf}${targetFile}${ellipsis}`
+        : `${subject ?? 'model'}${ellipsis}`
+      : `${savedView}${ellipsis}`;
   return (
     <ChatToolCardHeader {...(trailing === undefined ? {} : { trailing })}>
       <ChatToolCardIcon icon={Camera} />
       <ChatToolCardTitle>
-        <ChatToolLabel verb={verb}>
-          <ChatToolDescription>
-            {savedView === undefined ? (
-              hasFile ? (
-                <>
-                  {subject === undefined ? undefined : `${subject} of `}
-                  <FilenameLink targetFile={targetFile} />
-                  {ellipsis}
-                </>
-              ) : (
-                `${subject ?? 'model'}${ellipsis}`
-              )
+        <ChatToolHeadline
+          verb={verb}
+          target={
+            savedView === undefined && hasFile ? (
+              <>
+                {subjectOf}
+                <FilenameLink targetFile={targetFile} />
+                {ellipsis}
+              </>
             ) : (
-              `${savedView}${ellipsis}`
-            )}
-          </ChatToolDescription>
-        </ChatToolLabel>
+              targetText
+            )
+          }
+          targetText={targetText}
+        />
       </ChatToolCardTitle>
     </ChatToolCardHeader>
   );
@@ -194,13 +200,17 @@ function CaptureCard({
         }
       />
       {hasBody ? (
-        <ChatToolCardContent>
+        <ChatToolCardContent className='flex flex-col gap-1.5'>
           {message === undefined || message === '' ? undefined : (
-            <p className='pb-1.5 text-xs wrap-break-word text-muted-foreground'>
-              <InlineProse text={message} />
-            </p>
+            <ChatToolCardBody>
+              <ChatToolProse text={message} />
+            </ChatToolCardBody>
           )}
-          {images.length === 0 ? undefined : <CaptureImages images={images} media={media} />}
+          {images.length === 0 ? undefined : (
+            <ChatToolCardBody variant='plain'>
+              <CaptureImages images={images} media={media} />
+            </ChatToolCardBody>
+          )}
         </ChatToolCardContent>
       ) : undefined}
     </ChatToolCard>
@@ -243,8 +253,6 @@ export function ChatMessageToolScreenshot({ part }: { readonly part: ScreenshotP
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={XCircle}
-          noun='screenshot'
           action={`capture ${savedView ?? (targetFile === undefined || targetFile === '' ? 'the model' : targetFile)}`}
         />
       );

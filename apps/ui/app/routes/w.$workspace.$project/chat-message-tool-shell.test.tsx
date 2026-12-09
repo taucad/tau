@@ -7,7 +7,13 @@ import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolShell, formatShellDuration } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
-vi.mock('#components/chat/chat-tool-error.js', () => ({ ChatToolError: () => <div role='alert' /> }));
+vi.mock('#components/chat/chat-tool-error.js', () => ({
+  ChatToolError: ({ action, errorText }: { readonly action: string; readonly errorText: string }) => (
+    <div data-testid='tool-error' data-action={action}>
+      {errorText}
+    </div>
+  ),
+}));
 vi.mock('@taucad/files-ui/components/files/file-link', () => ({
   FileLink: ({ children }: { readonly children: React.ReactNode }) => <span>{children}</span>,
 }));
@@ -75,6 +81,67 @@ describe('ChatMessageToolShell', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Stopped pnpm test' })).toBeVisible();
+  });
+
+  it('should read an error that is not a shell result as a failure to run the command, never as Interrupted', () => {
+    render(
+      <ChatMessageToolShell
+        part={admittedForTest({
+          toolCallId: 'shell-1',
+          state: 'output-error',
+          input: { command: 'npm test', cwd: '' },
+          errorText: 'The host dropped the call before it ran.',
+        } as ShellInvocation)}
+      />,
+    );
+
+    expect(screen.getByTestId('tool-error')).toHaveAttribute('data-action', 'run npm test');
+    expect(document.body.textContent).not.toMatch(/Interrupted/u);
+  });
+
+  it('should name the command generically when the gate cleared its input', () => {
+    render(
+      <ChatMessageToolShell
+        part={admittedForTest({
+          toolCallId: 'shell-1',
+          state: 'output-error',
+          input: undefined,
+          errorText: 'Rejected by the gate.',
+        } as unknown as ShellInvocation)}
+      />,
+    );
+
+    expect(screen.getByTestId('tool-error')).toHaveAttribute('data-action', 'run the command');
+  });
+
+  it('should let a running command open, closed by default, to its whole text', async () => {
+    const user = userEvent.setup();
+    const command = 'pnpm test \\\n  --filter ui';
+    render(
+      <ChatMessageToolShell
+        part={admittedForTest({
+          toolCallId: 'shell-1',
+          state: 'input-available',
+          input: { command, cwd: '' },
+        } as ShellInvocation)}
+      />,
+    );
+
+    const header = screen.getByRole('button', { name: /^Running pnpm test/u });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await user.click(header);
+    expect(screen.getByText(/--filter ui/u).tagName).toBe('PRE');
+    expect(screen.getByText(/--filter ui/u).textContent).toBe(command);
+  });
+
+  it('should not offer to open a running command that has no text yet', () => {
+    render(
+      <ChatMessageToolShell
+        part={admittedForTest({ toolCallId: 'shell-1', state: 'input-streaming', input: {} } as ShellInvocation)}
+      />,
+    );
+
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('should say how long it ran once, in human units, and keep the whole command in the body', async () => {

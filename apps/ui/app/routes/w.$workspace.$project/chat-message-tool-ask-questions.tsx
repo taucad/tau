@@ -1,4 +1,4 @@
-import { CircleCheck, MessageCircleQuestionMark, XCircle } from 'lucide-react';
+import { CircleCheck, MessageCircleQuestionMark } from 'lucide-react';
 import type { AdmittedDynamicToolPart, AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { AskQuestionsOutput } from '@taucad/chat';
@@ -6,6 +6,7 @@ import { isRecord } from '@taucad/utils/schema';
 import { cn } from '@taucad/ui/utils/cn';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
@@ -135,8 +136,10 @@ export function ChatMessageToolAskQuestions({
       }
       const { output, input } = part;
       const outcome = askOutcomeOf(output, input.questions);
+      /* With no answer there is nothing to open: the line already says so. */
+      const hasAnswers = output.answers.length > 0;
       return (
-        <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false}>
+        <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasAnswers}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={MessageCircleQuestionMark} />
             <ChatToolCardTitle>
@@ -145,21 +148,25 @@ export function ChatMessageToolAskQuestions({
               </ChatToolLabel>
             </ChatToolCardTitle>
           </ChatToolCardHeader>
-          <ChatToolCardContent>
-            <ChatToolCardList maxHeight='max-h-48'>
-              {output.answers.map((answer) => (
-                <ChatToolCardListItem
-                  key={answer.id}
-                  icon={CircleCheck}
-                  iconClassName={cn(answer.source === 'person' && 'text-success')}
-                >
-                  {input.questions.find((question) => question.id === answer.id)?.question ?? answer.id} —{' '}
-                  {answer.answer}
-                  {answer.source === 'recommended' ? ' (recommended)' : ''}
-                </ChatToolCardListItem>
-              ))}
-            </ChatToolCardList>
-          </ChatToolCardContent>
+          {hasAnswers ? (
+            <ChatToolCardContent>
+              <ChatToolCardBody>
+                <ChatToolCardList maxHeight='max-h-48'>
+                  {output.answers.map((answer) => (
+                    <ChatToolCardListItem
+                      key={answer.id}
+                      icon={CircleCheck}
+                      iconClassName={cn(answer.source === 'person' && 'text-success')}
+                    >
+                      {input.questions.find((question) => question.id === answer.id)?.question ?? answer.id} —{' '}
+                      {answer.answer}
+                      {answer.source === 'recommended' ? ' (recommended)' : ''}
+                    </ChatToolCardListItem>
+                  ))}
+                </ChatToolCardList>
+              </ChatToolCardBody>
+            </ChatToolCardContent>
+          ) : undefined}
         </ChatToolCard>
       );
     }
@@ -169,8 +176,6 @@ export function ChatMessageToolAskQuestions({
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={XCircle}
-          noun='question'
           action={topics.length === 0 ? 'ask you' : `ask about ${topics.join(', ')}`}
         />
       );

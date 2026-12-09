@@ -5,7 +5,6 @@ import {
   CollapsibleFileOperation,
   countTextLines,
   fileAction,
-  fileOperationIcons,
 } from '#components/chat/chat-tool-file-operation.js';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
@@ -78,19 +77,14 @@ export function ChatMessageToolCreateFile({
           toolStatus={part.state}
           content={diffStats.modifiedContent}
           diffStats={diffStats}
-          {...(isEmpty ? { note: 'now empty' } : {})}
+          {...(isEmpty ? { note: 'now empty' } : { copyContent: diffStats.modifiedContent })}
         />
       );
     }
 
     case 'output-error': {
       return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={fileOperationIcons.create}
-          noun='file creation'
-          action={fileAction('create', part.input?.targetFile)}
-        />
+        <ChatToolError errorText={part.errorText} action={fileAction('create', part.input?.targetFile)} />
       );
     }
 

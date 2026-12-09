@@ -1,4 +1,4 @@
-import { Bot, FileDiff, FilePlus, FileX, History, XCircle } from 'lucide-react';
+import { Bot, FileDiff, FilePlus, FileX, GitBranch, History } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
@@ -9,10 +9,12 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
+  ChatToolCardBody,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { useProject } from '#hooks/use-project.js';
 import { revisionWho } from '@taucad/revisions-ui/lib/revision-who';
@@ -24,7 +26,6 @@ import {
   needsDecision,
   versionLabel,
 } from '#routes/w.$workspace.$project/revision-vocabulary.js';
-import { CappedRowList, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 
 /**
  * Who made a revision, from the same resolver History reads: never a model id or an account id (HQ4).
@@ -65,7 +66,7 @@ const changeIcons = {
 /** The `where` line a project with no entries reads, as the host writes it. */
 const noHistory = 'No history yet';
 
-/** A header: its verb, what follows it, and a count kept whole after it, so a narrow pane cuts the name first. */
+/** A header: its verb, what follows it, and an outcome kept whole after it, so a narrow pane cuts the name first. */
 type Reading = Readonly<{ verb: string; detail?: string; suffix?: string }>;
 
 /**
@@ -111,6 +112,37 @@ export const historyReading = (input: Partial<RevisionsInput> | undefined, outpu
   return where === noHistory ? { verb: noHistory } : { verb: 'On', detail: where };
 };
 
+/** Whether two moments fall on the same local calendar day. */
+const isSameDay = (first: Date, second: Date): boolean =>
+  first.getFullYear() === second.getFullYear() &&
+  first.getMonth() === second.getMonth() &&
+  first.getDate() === second.getDate();
+
+/**
+ * When an entry was made, as the card's row says it (M5): the time for today's entries, the short date ("Dec 4") for
+ * older ones, with the full date and time as its `title`. History's own {@link entryTime} is untouched.
+ *
+ * @param props - The entry's creation time.
+ * @param props.createdAt - Milliseconds since the Unix epoch.
+ * @returns The time element, or nothing for an entry with no time.
+ */
+function EntryWhen({ createdAt }: { readonly createdAt: number }): React.JSX.Element | undefined {
+  if (createdAt <= 0) {
+    return undefined;
+  }
+  const date = new Date(createdAt);
+  return (
+    <time
+      dateTime={date.toISOString()}
+      title={date.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}
+    >
+      {isSameDay(date, new Date())
+        ? entryTime(createdAt)
+        : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+    </time>
+  );
+}
+
 function ChangeRow({ change }: { readonly change: NonNullable<RevisionsOutput['changes']>[number] }): ReactNode {
   return (
     <ChatToolCardListItem icon={changeIcons[change.kind]} className='[&>span]:flex-1'>
@@ -140,11 +172,12 @@ const revisionRows = (output: RevisionsOutput): ReactNode => {
   if (conflict !== undefined) {
     return (
       <>
-        <p className='border-l border-foreground/20 py-0.5 pl-4 text-xs text-muted-foreground'>
+        <p className='py-0.5 text-xs text-muted-foreground'>
           Ours: <span className='text-foreground'>{conflict.labels.ours}</span> · Theirs:{' '}
           <span className='text-foreground'>{conflict.labels.theirs}</span>
         </p>
-        <CappedRowList
+        <ChatToolCappedList
+          label='Conflicting files'
           rows={conflict.files.map((file) => (
             <ChatToolCardListItem key={file.path} icon={FileDiff} className='[&>span]:flex-1'>
               <span className='flex min-w-0 items-baseline gap-1'>
@@ -162,13 +195,14 @@ const revisionRows = (output: RevisionsOutput): ReactNode => {
 
   if (revisions !== undefined) {
     return revisions.length === 0 ? undefined : (
-      <CappedRowList
+      <ChatToolCappedList
+        label='History entries'
         rows={revisions.map((revision) => (
           <ChatToolCardListItem key={revision.revisionId} className='[&>span]:flex-1'>
             <span className='flex min-w-0 items-start gap-2'>
               <span className='w-16 shrink-0 tabular-nums'>
                 {revision.version === undefined ? (
-                  entryTime(revision.createdAt)
+                  <EntryWhen createdAt={revision.createdAt} />
                 ) : (
                   <span className='font-medium text-foreground'>{versionLabel(revision.version.number)}</span>
                 )}
@@ -187,7 +221,8 @@ const revisionRows = (output: RevisionsOutput): ReactNode => {
 
   if (changes !== undefined) {
     return changes.length === 0 ? undefined : (
-      <CappedRowList
+      <ChatToolCappedList
+        label='Changed files'
         rows={changes.map((change) => (
           <ChangeRow key={`${change.kind}-${change.path}`} change={change} />
         ))}
@@ -197,9 +232,10 @@ const revisionRows = (output: RevisionsOutput): ReactNode => {
 
   if (branches !== undefined) {
     return (
-      <CappedRowList
+      <ChatToolCappedList
+        label='Branches'
         rows={branches.map((candidate) => (
-          <ChatToolCardListItem key={candidate.name} icon={History}>
+          <ChatToolCardListItem key={candidate.name} icon={GitBranch}>
             <span className='min-w-0 truncate'>{candidate.name}</span>
             {candidate.name === branch ? <span className='ml-1 text-muted-foreground/70'>current</span> : undefined}
           </ChatToolCardListItem>
@@ -237,9 +273,10 @@ export function ChatMessageToolRevisions({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={History} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={action === 'diff' ? 'Comparing' : 'Reading'}>
-                <ChatToolDescription>{pendingPhrases[action ?? 'log']}…</ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline
+                verb={action === 'diff' ? 'Comparing' : 'Reading'}
+                target={`${pendingPhrases[action ?? 'log']}…`}
+              />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -254,15 +291,8 @@ export function ChatMessageToolRevisions({
         <ChatToolCardHeader>
           <ChatToolCardIcon icon={History} />
           <ChatToolCardTitle>
-            <ChatToolLabel verb={reading.verb}>
-              {reading.detail === undefined ? undefined : <ChatToolDescription>{reading.detail}</ChatToolDescription>}
-            </ChatToolLabel>
+            <ChatToolHeadline verb={reading.verb} target={reading.detail} outcome={reading.suffix} />
           </ChatToolCardTitle>
-          {reading.suffix === undefined ? undefined : (
-            <ChatToolDescription className='-ml-0.5 max-w-[45%] shrink-0 truncate'>
-              · {reading.suffix}
-            </ChatToolDescription>
-          )}
         </ChatToolCardHeader>
       );
 
@@ -277,13 +307,15 @@ export function ChatMessageToolRevisions({
       return (
         <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false}>
           {header}
-          <ChatToolCardContent>{rows}</ChatToolCardContent>
+          <ChatToolCardContent>
+            <ChatToolCardBody>{rows}</ChatToolCardBody>
+          </ChatToolCardContent>
         </ChatToolCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={XCircle} noun='history' action='read history' />;
+      return <ChatToolError errorText={part.errorText} action='read history' />;
     }
 
     case 'approval-requested':

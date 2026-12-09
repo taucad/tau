@@ -56,21 +56,40 @@ describe('ChatTaskCard', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('shows five items from the done one before the item in progress, and opens and closes the rest', () => {
+  it('shows five items from the done one before the item in progress, and opens each side on its own', () => {
     render(<ChatTaskCard items={list(9, 3)} />);
 
     expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7']);
     expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toHaveAttribute('aria-expanded', 'false');
-    const button = screen.getByRole('button', { name: 'Show 2 more' });
-    expect(button).toHaveAttribute('aria-expanded', 'false');
+    const more = screen.getByRole('button', { name: 'Show 2 more' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
 
-    fireEvent.click(button);
-    expect(screen.getAllByRole('listitem')).toHaveLength(9);
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    // "Show more" opens only the later items, and stays below the list as "Show less".
+    fireEvent.click(more);
+    expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7', 'Task 8', 'Task 9']);
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Show 2 earlier', 'Show less']);
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
-    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7']);
+  });
+
+  it('opens only the earlier items from above, and closes them from the same place', () => {
+    render(<ChatTaskCard items={list(9, 3)} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 earlier' }));
+    expect(titles()).toEqual(['Task 1', 'Task 2', 'Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7']);
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Hide 2 earlier',
+      'Show 2 more',
+    ]);
+    expect(screen.getByRole('button', { name: 'Hide 2 earlier' })).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(9);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 2 earlier' }));
+    expect(titles()).toEqual(['Task 3', 'Task 4', 'Task 5', 'Task 6', 'Task 7', 'Task 8', 'Task 9']);
   });
 
   it('shows every item in progress, bordered by the done item before and the next item after', () => {
@@ -113,13 +132,15 @@ describe('ChatTaskCard', () => {
     expect(screen.queryByRole('button', { name: /more/u })).toBeNull();
   });
 
-  it('heads the list with how far it has got', () => {
+  it('heads the list with what it is and how far it has got, and keeps the region name', () => {
     render(<ChatTaskCard items={list(12, 4)} />);
-    expect(screen.getByText('4 of 12 done')).toBeInTheDocument();
+    expect(screen.getByText('Tasks · 4 of 12 done')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Tasks, 4 of 12 done' })).toBeInTheDocument();
     cleanup();
 
     render(<ChatTaskCard items={list(6, 6)} />);
-    expect(screen.getByText('All 6 done')).toBeInTheDocument();
+    expect(screen.getByText('Tasks · all 6 done')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Tasks, 6 of 6 done' })).toBeInTheDocument();
   });
 
   it("shows an item's note beneath its title", () => {

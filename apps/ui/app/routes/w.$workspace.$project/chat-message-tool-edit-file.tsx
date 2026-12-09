@@ -4,9 +4,9 @@ import {
   CollapsibleFileOperation,
   FileName,
   fileAction,
+  fileNameOf,
   fileOperationIcons,
 } from '#components/chat/chat-tool-file-operation.js';
-import { CopyButton } from '@taucad/ui/components/copy-button';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import {
   ChatToolCard,
@@ -14,8 +14,7 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 
 type EditPart = AdmittedToolPart<typeof toolName.editFile>;
 
@@ -63,19 +62,16 @@ export function ChatMessageToolFileEdit({
             <ChatToolCardHeader>
               <ChatToolCardIcon icon={fileOperationIcons.edit} />
               <ChatToolCardTitle>
-                <ChatToolLabel verb='No change to'>
-                  <ChatToolDescription>
-                    <FileName isLink path={targetFile} />
-                  </ChatToolDescription>
-                </ChatToolLabel>
+                <ChatToolHeadline
+                  verb='No change to'
+                  target={<FileName isLink path={targetFile} />}
+                  targetText={fileNameOf(targetFile)}
+                />
               </ChatToolCardTitle>
             </ChatToolCardHeader>
           </ChatToolCard>
         );
       }
-
-      // Use the actual edited content for display
-      const displayContent = diffStats.modifiedContent;
 
       return (
         <CollapsibleFileOperation
@@ -83,28 +79,16 @@ export function ChatMessageToolFileEdit({
           enableFileLink
           targetFile={targetFile}
           toolStatus={part.state}
-          content={displayContent}
+          content={diffStats.modifiedContent}
           diffStats={diffStats}
-          actions={
-            <CopyButton
-              aria-label='Copy'
-              size='xs'
-              className='**:data-[slot=label]:hidden @xs/code:**:data-[slot=label]:flex'
-              getText={() => displayContent}
-            />
-          }
+          copyContent={diffStats.modifiedContent}
         />
       );
     }
 
     case 'output-error': {
       return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={fileOperationIcons.edit}
-          noun='file edit'
-          action={fileAction('edit', part.input?.targetFile)}
-        />
+        <ChatToolError errorText={part.errorText} action={fileAction('edit', part.input?.targetFile)} />
       );
     }
 

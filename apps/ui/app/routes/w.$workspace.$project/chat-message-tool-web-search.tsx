@@ -1,26 +1,24 @@
-import { useState } from 'react';
-import { ChevronRight, Globe } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
-import { WebFavicon } from '#routes/w.$workspace.$project/web-favicon.js';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { WebSourceLink } from '#routes/w.$workspace.$project/web-source-link.js';
-import { cn } from '@taucad/ui/utils/cn';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-
-const maxVisibleSources = 5;
 
 /** Longest query an error's action names before it is cut. */
 const actionQueryLimit = 60;
+
+/** Longest query a row with no results can show whole on its line; a longer one opens to it. */
+const wholeQueryLimit = 40;
 
 type WebSource = {
   url: string;
@@ -28,50 +26,23 @@ type WebSource = {
   content: string;
 };
 
-function SourcesList({ sources }: { readonly sources: WebSource[] }): React.JSX.Element {
-  const [isExpanded, setIsExpanded] = useState(false);
+/** The query as the line quotes it, upright in every state: `“M3 insert hole”`. */
+const quoted = (query: string): string => `“${query}”`;
 
-  const visibleSources = sources.slice(0, maxVisibleSources);
-  const hiddenSources = sources.slice(maxVisibleSources);
-  const hasMoreSources = hiddenSources.length > 0;
-
-  return (
-    <div className='flex flex-col'>
-      {visibleSources.map((source) => (
-        <WebSourceLink key={source.url} url={source.url} title={source.title} />
-      ))}
-
-      {hasMoreSources ? (
-        <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-          <CollapsibleTrigger className='group flex w-full items-center gap-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground'>
-            <ChevronRight
-              className={cn('size-3 shrink-0 transition-transform duration-200', isExpanded && 'rotate-90')}
-            />
-            <span>{hiddenSources.length} more</span>
-            <div className='flex items-center gap-0.5'>
-              {hiddenSources.slice(0, 6).map((source) => (
-                <WebFavicon key={source.url} url={source.url} className='size-3.5 rounded-sm opacity-60' />
-              ))}
-              {hiddenSources.length > 6 ? (
-                <span className='ml-0.5 text-[10px] text-muted-foreground/50'>+{hiddenSources.length - 6}</span>
-              ) : undefined}
-            </div>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className='flex flex-col pl-4'>
-              {hiddenSources.map((source) => (
-                <WebSourceLink key={source.url} url={source.url} title={source.title} />
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : undefined}
-    </div>
-  );
+/** The whole query, which every opened card leads with: the line cuts a long one to its width. */
+function WholeQuery({ query }: { readonly query: string }): React.JSX.Element {
+  return <p className='break-words text-foreground/80'>{quoted(query)}</p>;
 }
 
-function Query({ query }: { readonly query: string }): React.JSX.Element {
-  return <span className='italic'>{query}</span>;
+function SourcesList({ sources }: { readonly sources: readonly WebSource[] }): React.JSX.Element {
+  return (
+    <ChatToolCappedList
+      label='Sources'
+      rows={sources.map((source) => (
+        <WebSourceLink key={source.url} url={source.url} title={source.title} />
+      ))}
+    />
+  );
 }
 
 /**
@@ -96,17 +67,11 @@ export function ChatMessageToolWebSearch({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Globe} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Searching'>
-                <ChatToolDescription>
-                  {query === '' ? (
-                    'the web…'
-                  ) : (
-                    <>
-                      the web for <Query query={query} />…
-                    </>
-                  )}
-                </ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline
+                verb='Searching'
+                target={query === '' ? 'the web…' : `${quoted(query)}…`}
+                targetText={query === '' ? 'the web' : quoted(query)}
+              />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -119,8 +84,6 @@ export function ChatMessageToolWebSearch({
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={Globe}
-          noun='web search'
           action={shown === '' ? 'search the web' : `search for “${shown}”`}
         />
       );
@@ -130,40 +93,30 @@ export function ChatMessageToolWebSearch({
       const sources = part.output;
       const query = part.input.query.trim();
 
-      if (sources.length === 0) {
-        return (
-          <ChatToolCard variant='minimal' status='ready' isCollapsible={false}>
-            <ChatToolCardHeader>
-              <ChatToolCardIcon icon={Globe} />
-              <ChatToolCardTitle>
-                <ChatToolLabel verb='No results'>
-                  <ChatToolDescription>
-                    for <Query query={query} />
-                  </ChatToolDescription>
-                </ChatToolLabel>
-              </ChatToolCardTitle>
-            </ChatToolCardHeader>
-          </ChatToolCard>
-        );
-      }
+      const isEmpty = sources.length === 0;
+      /* An empty result has nothing to open unless its line cut the query. */
+      const hasBody = !isEmpty || query.length > wholeQueryLimit;
 
       return (
-        <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false}>
+        <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasBody}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Globe} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Searched'>
-                <ChatToolDescription>
-                  the web for <Query query={query} />
-                </ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline
+                verb='Searched'
+                target={query === '' ? 'the web' : quoted(query)}
+                outcome={isEmpty ? 'no results' : undefined}
+              />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
-          <ChatToolCardContent className='border-l-0'>
-            <div className='border-l border-foreground/20 pl-4'>
-              <SourcesList sources={sources} />
-            </div>
-          </ChatToolCardContent>
+          {hasBody ? (
+            <ChatToolCardContent>
+              <ChatToolCardBody>
+                {query === '' ? undefined : <WholeQuery query={query} />}
+                {isEmpty ? undefined : <SourcesList sources={sources} />}
+              </ChatToolCardBody>
+            </ChatToolCardContent>
+          ) : undefined}
         </ChatToolCard>
       );
     }

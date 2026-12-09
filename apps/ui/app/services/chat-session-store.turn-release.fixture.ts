@@ -76,7 +76,15 @@ const chatRecord = (device: Device, chatId: string): ChatEntity =>
     updatedAt: 0,
   };
 
-/** One tab: the real store over the device, with the machine's real admission. */
+/**
+ * One tab: the real store over the device, with the machine's real admission.
+ *
+ * Tabs made here share one module realm, so they also share module-level registries, such as the chat's turn
+ * admission. Browser tabs never share them. A store that disposes a chat's session clears that chat's admission for
+ * every tab in the realm. A two-tab row that keeps the other tab's store alive must not depend on its own admission
+ * after the other store disposes the session. `reloadOverWaitingSend` loads its first page in a fresh realm for this
+ * reason.
+ */
 export const createStore = (device: Device, chatId: Session['chatId']): Store => {
   const store = new ChatSessionStore({
     projectSessions: projectSessionsStandIn(),
@@ -500,11 +508,13 @@ export const chatRunLive = (command: HostCommand): Answer => ({
 
 /**
  * A send waiting for its host, then a reload: a new store over the same device replays the prepared send, its host
- * answers with `answer`, and the new page holds no turn for it.
+ * answers with `answer`, and the new page holds no turn for it. With `firstRead: false` the new page observes the chat
+ * but its first read stays pending: a replay is not a `deliver`, so difference 8 does not hold it.
  */
 export const reloadOverWaitingSend = async (
   chatId: Session['chatId'],
   answer: Respond,
+  { firstRead = true }: Readonly<{ firstRead?: boolean }> = {},
 ): Promise<Readonly<{ tab: Tab; log: Log }>> => {
   const device = createDevice();
   /* The first load is another page, so it gets its own module realm. A browser ends that page at the reload; here its
@@ -519,9 +529,14 @@ export const reloadOverWaitingSend = async (
     expect(sent(first)).toEqual(['req_s']);
   });
   first.close();
-  const tab = await openTab(device, chatId, { answer });
+  const tab = await openTab(device, chatId, { answer, observed: !firstRead });
   const log = createLog(tab.store, chatId);
-  log.read([]);
+  if (firstRead) {
+    log.read([]);
+  } else {
+    /* With no read to wake the outbox, the turn host's refresh after it publishes does (chat-turn-host.tsx). */
+    tab.store.refreshMessageQueue(chatId);
+  }
   await vi.waitFor(
     () => {
       expect(sent(tab)).toContain('req_s');

@@ -218,6 +218,57 @@ describe('a Stop’s take-back of a waiting send, its remaining legs', () => {
     });
   });
 
+  it.each([
+    { name: 'an edit', second: undefined, delivered: 'req_edit' },
+    { name: 'an edit, then a regenerate made inside the take-back', second: regenerate('f'), delivered: 'req_f' },
+  ] as const)(
+    'a gesture held unread before the first read, whose read lands while the take-back is written ($name): one cancel',
+    async ({ second, delivered }) => {
+      /* A reloaded page whose first read is pending: S's replay waits for its host, so the page holds no turn. */
+      const { tab, log } = await reloadOverWaitingSend(`chat_take_back_unread_${delivered}`, answer, {
+        firstRead: false,
+      });
+      try {
+        await vi.waitFor(() => {
+          expect(tab.store.getChatStatus(tab.chatId)).toBe('submitted');
+        }, bound);
+        expect(runState(tab)).toBe('idle');
+        const stops = vi.fn();
+        tab.session.stateActorRef.on('stopTurnRequest', stops);
+        await tab.store.requestTurn(tab.chatId, edit);
+        expect(runState(tab)).toBe('holding.log.unread');
+        const gate = gateNextWrite(tab);
+        tab.store.stopRun(tab.chatId, 'stop-button');
+        await gate.reached;
+        if (second !== undefined) {
+          const fields = requestFields(tab);
+          await tab.store.requestTurn(tab.chatId, second);
+          expect(fields()).toEqual(['unknown']);
+          expect(runState(tab)).toBe('holding.log.unread');
+        }
+        log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+        await settle();
+        expect(stops).not.toHaveBeenCalled();
+        expect(cancels(tab)).toEqual([]);
+        gate.open();
+        await vi.waitFor(() => {
+          expect(cancels(tab)).toEqual(['run_b']);
+        }, bound);
+        log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+        await vi.waitFor(() => {
+          expect(turnsSent(tab).at(-1)).toBe(delivered);
+        }, bound);
+        await settle();
+        expect(turnsSent(tab)).toEqual(['req_s', delivered]);
+        expect(cancels(tab)).toEqual(['run_b']);
+        /* The one stop request is the held gesture's, once the take-back has let go and the read shows `run_b` live. */
+        expect(stops).toHaveBeenCalledTimes(1);
+      } finally {
+        tab.close();
+      }
+    },
+  );
+
   it.each(['idle', 'refused'] as const)(
     'a second gesture made inside the take-back from %s: its field is unknown, nothing is emitted, and one cancel follows the end',
     async (from) => {

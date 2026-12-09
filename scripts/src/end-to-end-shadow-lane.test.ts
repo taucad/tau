@@ -97,7 +97,7 @@ describe('main-e2e.yml shadow rows (ring 1, CI flake strategy reset WP6)', () =>
     expect(step(lane, 'Run the end-to-end suite')?.['continue-on-error']).toBeUndefined();
     expect(step(lane, 'Validate captured chat logs')?.['continue-on-error']).toBeUndefined();
     // Every lane's result reaches the report, which annotates a red one.
-    expect(ringOne.jobs['report']?.needs).toEqual(['plan', 'e2e-shadow', 'windows-unit']);
+    expect(ringOne.jobs['report']?.needs).toEqual(['plan', 'e2e-shadow', 'e2e-main', 'shell', 'windows-unit']);
     expect(ringOne.jobs['report']?.if).toBe(expression('always()'));
   });
 
@@ -154,6 +154,8 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
   const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
   // Ring 2 (CI flake strategy reset, WP5): the red and slow rows left the shadow lane for the nightly's list.
   const nightlyRows = (targets['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
+  /** Ring 1's wide set (CI flake strategy reset WP7): suites that left the gate for `main-e2e.yml`. */
+  const ringOne = (targets['test:e2e:main']?.dependsOn ?? []) as readonly string[];
   const families = Object.keys(targets).filter((name) => name.startsWith('test:e2e:journey-'));
   const config = read('apps/ui-e2e/vitest.config.ts');
   /** The `include` list of the Vitest browser instance `name` in vitest.config.ts. */
@@ -172,7 +174,7 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
       .filter((command) => command.startsWith('vitest run '))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
 
-  it('should register every journey family and the service worker suite as a row, each a shadow, gating or nightly one', () => {
+  it('should register every journey family and the service worker suite as a row: shadow, gating, ring 1 or nightly', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
     // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace, and
     // #2890 browser-agent-host as three rows.
@@ -190,13 +192,20 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
     // Each list names a suite once, or the plan would run it as two rows.
     expect(new Set(shadow).size).toBe(shadow.length);
     expect(new Set(queued).size).toBe(queued.length);
+    expect(new Set(ringOne).size).toBe(ringOne.length);
     for (const row of rows) {
-      expect(Number(shadow.includes(row)) + Number(queued.includes(row)) + Number(nightlyRows.includes(row)), row).toBe(
-        1,
-      );
+      expect(
+        Number(shadow.includes(row)) +
+          Number(queued.includes(row)) +
+          Number(ringOne.includes(row)) +
+          Number(nightlyRows.includes(row)),
+        row,
+      ).toBe(1);
     }
     // The shadow list holds these rows and no other, in this order: a promotion removes rows and moves none.
-    expect(shadow).toEqual(rows.filter((row) => !queued.includes(row) && !nightlyRows.includes(row)));
+    expect(shadow).toEqual(
+      rows.filter((row) => !queued.includes(row) && !ringOne.includes(row) && !nightlyRows.includes(row)),
+    );
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
     expect(targets[queueTarget]?.executor).toBe('nx:noop');
   });
@@ -663,10 +672,13 @@ describe('the rows held by ruling 4 at their bar, split by spec family', () => {
       }
       const files = Object.values(rows).flat();
       expect(files.length, retired).toBe(new Set(files).size);
-      // Each new row is a shadow, gating or nightly (ring 2) one; the family tests above keep each file in one row.
-      const listed = [targets[shadowTarget], targets[queueTarget], targets['test:e2e:nightly']].flatMap((row) =>
-        (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'),
-      );
+      // Each new row is a shadow, gating, ring 1 or nightly (ring 2) one; the family tests above keep each file in one row.
+      const listed = [
+        targets[shadowTarget],
+        targets[queueTarget],
+        targets['test:e2e:main'],
+        targets['test:e2e:nightly'],
+      ].flatMap((row) => (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'));
       expect(listed, retired).not.toContain(retired);
       for (const name of Object.keys(rows)) {
         expect(

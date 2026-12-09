@@ -22,21 +22,15 @@
       "dependsOn": [
         "test:e2e:adaptive",
         "test:e2e:browser-agent-host-1",
-        "test:e2e:browser-agent-host-2",
         "test:e2e:browser-host-isolated-workspace",
         "test:e2e:daemon-host",
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
         "test:e2e:journey-chat-2",
-        "test:e2e:journey-chat-4",
         "test:e2e:journey-project-5",
-        "test:e2e:journey-project-6",
         "test:e2e:journey-viewer-6",
-        "test:e2e:journey-viewer-7",
-        "test:e2e:journey-viewer-8",
-        "test:e2e:non-isolated",
-        "test:e2e:service-worker"
+        "test:e2e:non-isolated"
       ],
       "metadata": {
         "description": "The merge-queue e2e ratchet: the suites of this project that passed five consecutive e2e-nightly runs (two before 2026-11-17). ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A suite joins by being added to dependsOn (a target of this project) once green on five consecutive nightlies, and never moves back. Running this target runs them all."
@@ -76,6 +70,21 @@
       "metadata": {
         "description": "Ring 2 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, WP5, ruling O2): the suites of this project that e2e-nightly.yml runs on its schedule, each as its own job (jobPerDependency; a dependency that declares metadata.shards runs as that many jobs). The red or slow former shadow rows left test:e2e:shadow for this list, so they no longer run in the merge queue; test:e2e:timing-budgets left timing-budgets.yml, and its metadata.samples runs each spec that many times against the rolling baseline of earlier nightlies (scripts/src/timing-budget-report.ts). test:e2e:filesystem-scenarios also gates in the merge queue through test:e2e:queue; the nightly runs it with TAU_FS_SCENARIO_WALL_CLOCK=assert, so its wall-clock gates are asserted here and only reported in the queue. A suite listed here runs in the nightly even when test:e2e:queue or test:e2e:shadow also lists it. Each suite has one owner in .github/e2e-nightly-owners.json; the nightly watchdog alerts when one has been red for 14 days, and at 30 days it is fixed, rewritten or deleted by decision. Running this target runs them all.",
         "jobPerDependency": true
+      }
+    },
+    "test:e2e:main": {
+      "executor": "nx:noop",
+      "dependsOn": [
+        "test:e2e:browser-agent-host-2",
+        "test:e2e:journey-chat-4",
+        "test:e2e:journey-project-6",
+        "test:e2e:journey-viewer-7",
+        "test:e2e:journey-viewer-8",
+        "test:e2e:non-isolated-firefox",
+        "test:e2e:service-worker"
+      ],
+      "metadata": {
+        "description": "Ring 1's wide set (CI flake strategy reset blueprint, WP7, ruling O1): suites that passed the ratchet and no longer gate. main-e2e.yml runs each one as its own row after every push to main that affects this project, the release gate runs them on every candidate as it runs test:e2e:queue, and e2e-nightly.yml leaves them out of its matrix. The six rows from #3268 here had no catch and no flake in their first gating week; the queue keeps journey-chat-2, journey-project-5 and journey-viewer-6 as the journey smoke. non-isolated-firefox is the Firefox half of test:e2e:non-isolated (#2788, #3467). A suite is in at most one of this list, test:e2e:queue and test:e2e:shadow. Running this target runs them all."
       }
     },
     "queue-build": {
@@ -733,15 +742,30 @@
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["ui"], "target": "build" }],
       "metadata": {
-        "description": "The degraded mode of T2.9: the snapshot production server without COOP/COEP, so kernels must fall back to their single-threaded builds, say why, and still export exact bytes. Its own PORT keeps it from reusing an isolated server another e2e target started."
+        "description": "The degraded mode of T2.9 on Chromium: the snapshot production server without COOP/COEP, so kernels must fall back to their single-threaded builds, say why, and still export exact bytes. Its own PORT keeps it from reusing an isolated server another e2e target started. The Firefox half is test:e2e:non-isolated-firefox, which runs after the merge (CI flake strategy reset WP7)."
       },
       "options": {
         "cwd": "{workspaceRoot}/apps/ui-e2e",
         "parallel": false,
-        "commands": [
-          "vitest run --config vitest.config.ts --project chromium src/picovoxel-multi.spec.ts",
-          "vitest run --config vitest.config.ts --project firefox src/picovoxel-multi.spec.ts"
-        ],
+        "commands": ["vitest run --config vitest.config.ts --project chromium src/picovoxel-multi.spec.ts"],
+        "env": {
+          "PORT": "3015",
+          "TAU_E2E_UI_SNAPSHOT": "true",
+          "TAU_E2E_DISABLE_COI": "true"
+        }
+      }
+    },
+    "test:e2e:non-isolated-firefox": {
+      "executor": "nx:run-commands",
+      "dependsOn": [{ "projects": ["ui"], "target": "build" }],
+      "metadata": {
+        "description": "The Firefox half of test:e2e:non-isolated: the same spec, server and env on the firefox Vitest instance. It runs in ring 1 (main-e2e.yml, test:e2e:main), never in the merge queue: its failures are a Firefox product defect (#2788, #3467), not a verdict on a pull request (CI flake strategy reset WP7).",
+        "browsers": ["firefox"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "parallel": false,
+        "commands": ["vitest run --config vitest.config.ts --project firefox src/picovoxel-multi.spec.ts"],
         "env": {
           "PORT": "3015",
           "TAU_E2E_UI_SNAPSHOT": "true",

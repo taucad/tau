@@ -169,7 +169,9 @@ jobs:
           # (operator decision D-DS1 (b), `desktop-packaged.yml`), so the lane is informational and
           # `lanes.json` records it for the observed desktop lane rate.
           # Shell lane: a `tag:ci:shell` project (the sandbox, native-process-core, the shell service, the
-          # host and the Terminal concern), in the merge queue only; `shell-projects` names the rows' projects.
+          # host and the Terminal concern), in the merge queue only, and only for the shell projects the entry itself
+          # touches (`queue: touched`, CI flake strategy reset WP7); `main-e2e.yml` runs every affected one after the
+          # merge. `shell-projects` names the rows' projects.
           # SHELL_LANE_PATHS select it too (with `sandbox`): the fixture producers and the workflow the graph
           # does not see, checked here rather than as target `inputs`, which would mark `sandbox` and every
           # project that depends on it affected in the ordinary lanes (shell split blueprint rows 15, 17).
@@ -218,7 +220,7 @@ jobs:
              "native-darwin": {"targets": ["test:native-darwin"], "pr": "queue"},
              "viewer-parity": {"targets": ["test:viewer-parity"], "pr": "paths", "queue": "never"},
              "desktop": {"tags": ["ci:desktop"]},
-             "shell": {"tags": ["ci:shell"], "pr": "queue", "queue": "any-touched"},
+             "shell": {"tags": ["ci:shell"], "pr": "queue", "queue": "touched"},
              "windows-unit": {"tags": ["ci:windows-unit"], "pr": "touched", "queue": "never"},
              "e2e-queue": {"targets": ["test:e2e:queue"], "pr": "touched"},
              "compute-qualify": {"targets": ["compute-qualify-ci"]},
@@ -1376,7 +1378,8 @@ jobs:
       ref: ${{ github.sha }}
 
   # The shell conformance rows (`shell-conformance.yml`, semantics tier), in the merge queue only,
-  # when the plan finds a `tag:ci:shell` project affected or a shell lane path changed: the affected
+  # when the entry touches a `tag:ci:shell` project or a shell lane path (WP7: ring 1, `main-e2e.yml`, runs the
+  # projects affected only through a dependency): the touched
   # projects' targets on the three stock Linux guests and MAC-A, with no Electron build or application
   # tier. MAC-X runs at the desktop candidate gate. A pull request keeps the `shell-conformance` label for
   # early signal; a push to `main` reuses the queue verdict, and the candidate gate runs the full tier fresh.

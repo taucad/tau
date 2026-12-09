@@ -9,6 +9,11 @@
 #   (operator ruling Q1, CI flake quarantine blueprint FQ-13). One job per suite, under the name, command and artifact
 #   names they had as `ci.yml`'s `e2e-shadow` lane, so the flake ledger counts each against the 100-run bar and
 #   `shadow-row-promotion.yml` proposes a promotion from these runs as it did from the queue's.
+# - Ring 1's wide set (WP7): the suites a project lists in its `test:e2e:main` `dependsOn`, which passed the ratchet and
+#   no longer gate (six journey and service-worker rows of `ui-e2e`, and the Firefox half of `non-isolated`), set up as
+#   a shadow row under the name `Main end-to-end (<project> <target>)`.
+# - Shell conformance (`shell-conformance.yml`, semantics tier, WP7): the affected `tag:ci:shell` projects. The merge
+#   queue runs it only for the shell projects an entry itself touches (`ci.yml`, `queue: touched`).
 # - Windows unit rows (`windows-unit.yml`): the `test` target of each `tag:ci:windows-unit` project on `windows-2025`,
 #   one row per `test:shard-<n>` target where a project declares them, as `ci.yml`'s plan deals them. A pull request
 #   still runs them for the projects its diff touches (`ci.yml`), or on the `windows-unit` label; the merge queue never
@@ -57,6 +62,10 @@ jobs:
       base: ${{ steps.plan.outputs.base }}
       e2e-shadow: ${{ steps.plan.outputs.e2e-shadow }}
       e2e-shadow-suites: ${{ steps.plan.outputs.e2e-shadow-suites }}
+      e2e-main: ${{ steps.plan.outputs.e2e-main }}
+      e2e-main-suites: ${{ steps.plan.outputs.e2e-main-suites }}
+      shell: ${{ steps.plan.outputs.shell }}
+      shell-projects: ${{ steps.plan.outputs.shell-projects }}
       windows-unit: ${{ steps.plan.outputs.windows-unit }}
       windows-unit-rows: ${{ steps.plan.outputs.windows-unit-rows }}
     steps:
@@ -85,21 +94,33 @@ jobs:
           fi
           pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
           echo "Projects: $projects"
-          # One row per shadow suite of the selected projects, checked as the ratchet's rows are, and never a suite its
-          # project also lists in `test:e2e:queue` (a suite gates or is on probation, never both). `browsers` is what the
-          # row installs: the suite's `metadata.browsers`, else all three, as an `e2e-queue` row.
-          e2e_shadow_suites=$(jq -c --argjson projects "$projects" '
-            .graph.nodes as $nodes
-            | [$projects[] as $project | ($nodes[$project].data.targets // {}) as $targets
-                | $targets["test:e2e:shadow"].dependsOn // [] | .[]
-                | if type != "string" or ($targets[.] == null) then
-                    error("\($project):test:e2e:shadow depends on \(tojson), which is not a target of \($project)")
-                  elif (. as $suite | $targets["test:e2e:queue"].dependsOn // [] | index([$suite])) != null then
-                    error("\($project):\(.) is in both test:e2e:shadow and test:e2e:queue")
-                  elif ($targets[.].metadata.shards // 1) > 1 then
-                    error("\($project):\(.) declares shards; a shadow row runs a suite as one job")
-                  else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
-                    browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' \
+          # One row per suite a selected project lists in `$list` (`test:e2e:shadow` or `test:e2e:main`), checked as the
+          # ratchet's rows are, and never a suite its project lists in another of the three lists (a suite gates, is on
+          # probation or runs in ring 1). `browsers` is what the row installs: the suite's `metadata.browsers`, else all
+          # three, as an `e2e-queue` row.
+          rows() {
+            jq -c --argjson projects "$projects" --arg list "$1" '
+              .graph.nodes as $nodes
+              | [$projects[] as $project | ($nodes[$project].data.targets // {}) as $targets
+                  | $targets[$list].dependsOn // [] | .[]
+                  | . as $suite
+                  | ([["test:e2e:queue", "test:e2e:shadow", "test:e2e:main"][] | select(. != $list)
+                      | select(($targets[.].dependsOn // []) | index([$suite]) != null)] | first) as $other
+                  | if type != "string" or ($targets[.] == null) then
+                      error("\($project):\($list) depends on \(tojson), which is not a target of \($project)")
+                    elif $other != null then
+                      error("\($project):\(.) is in both \($list) and \($other)")
+                    elif ($targets[.].metadata.shards // 1) > 1 then
+                      error("\($project):\(.) declares shards; a ring 1 row runs a suite as one job")
+                    else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
+                      browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' \
+              "$RUNNER_TEMP/graph.json"
+          }
+          e2e_shadow_suites=$(rows test:e2e:shadow)
+          e2e_main_suites=$(rows test:e2e:main)
+          # Shell conformance: the selected `tag:ci:shell` projects, as `ci.yml`'s shell lane names them.
+          shell_projects=$(jq -c --argjson projects "$projects" '
+            .graph.nodes as $nodes | [$projects[] | select(($nodes[.].data.tags // []) | index(["ci:shell"]) != null)]' \
             "$RUNNER_TEMP/graph.json")
           # Windows unit rows: one per selected `tag:ci:windows-unit` project's `test`, a project with `test:shard-<n>`
           # targets as one row per shard instead (CI decomposition P-E C, the 240 s rule).
@@ -116,11 +137,17 @@ jobs:
                    | {task: "\($project):\(.)", label: "\($project) \(ltrimstr("test:shard-"))/\($count)"}
                  else {task: "\($project):test", label: $project} end]' "$RUNNER_TEMP/graph.json")
           echo "Shadow rows: $e2e_shadow_suites"
+          echo "Ring 1 rows: $e2e_main_suites"
+          echo "Shell projects: $shell_projects"
           echo "Windows unit rows: $windows_unit_rows"
           {
             echo "base=${NX_BASE:-}"
             echo "e2e-shadow=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_shadow_suites")"
             echo "e2e-shadow-suites=$e2e_shadow_suites"
+            echo "e2e-main=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_main_suites")"
+            echo "e2e-main-suites=$e2e_main_suites"
+            echo "shell=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$shell_projects")"
+            echo "shell-projects=$shell_projects"
             echo "windows-unit=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$windows_unit_rows")"
             echo "windows-unit-rows=$windows_unit_rows"
           } >> "$GITHUB_OUTPUT"
@@ -144,7 +171,7 @@ jobs:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.e2e-shadow-suites) }}
-    steps:
+    steps: &ring-one-steps
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -233,9 +260,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # FQ-1 and FQ-13: the rows `@taucad/vitest-ci` wrote, which the flake ledger counts against the shadow bar. The
-      # `shadow-test-outcomes-` prefix marks them non-gating: their flake events never count toward the quarantine entry
-      # rule (FQ-6).
+      # FQ-1 and FQ-13: the rows `@taucad/vitest-ci` wrote, which the flake ledger counts against the shadow bar for a
+      # shadow row. The `shadow-test-outcomes-` prefix marks every ring 1 row's outcomes non-gating: their flake events
+      # never count toward the quarantine entry rule (FQ-6) or a release bar.
       - name: Upload test outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -245,7 +272,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Report the shadow row
+      - name: Report the row
         if: always()
         env:
           LABEL: ${{ matrix.suite.label }}
@@ -254,9 +281,40 @@ jobs:
           CAPTURED: ${{ steps.chat-logs.outputs.captured }}
         run: |
           {
-            echo "### Shadow row $LABEL: suite $SUITE"
-            echo "Chat log validation: $CHAT_LOGS${CAPTURED:+ (captured none)}. The flake ledger counts this row's runs against the 100-run bar."
+            echo "### Ring 1 row $LABEL: suite $SUITE"
+            echo "Chat log validation: $CHAT_LOGS${CAPTURED:+ (captured none)}. The flake ledger counts a shadow row's runs against the 100-run bar."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Ring 1's wide set (`test:e2e:main`, WP7): suites that passed the ratchet and left the gate, run as a shadow row
+  # runs, under a name of their own.
+  e2e-main:
+    name: Main end-to-end (${{ matrix.suite.label }})
+    needs: [plan]
+    if: ${{ needs.plan.outputs.e2e-main == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.e2e-main-suites) }}
+    steps: *ring-one-steps
+
+  # Shell conformance, semantics tier, for the affected `tag:ci:shell` projects: what the merge queue ran for every
+  # entry that touched any shell project until WP7. A call from here is a fresh run (no reuse, no cache write).
+  shell:
+    name: Shell conformance
+    needs: [plan]
+    if: ${{ needs.plan.outputs.shell == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shell-conformance.yml
+    with:
+      ref: ${{ github.sha }}
+      tier: semantics
+      projects: ${{ needs.plan.outputs.shell-projects }}
 
   # The Windows unit rows on the pushed commit. Each row uploads `test-outcomes-windows-<row>` for the flake ledger,
   # which keeps its history under the `win32-x64` variant.
@@ -281,7 +339,7 @@ jobs:
   # `flake-repro.yml` with the test's identity at each commit of the range.
   report:
     name: Report
-    needs: [plan, e2e-shadow, windows-unit]
+    needs: [plan, e2e-shadow, e2e-main, shell, windows-unit]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -291,6 +349,8 @@ jobs:
         env:
           PLAN: ${{ needs.plan.result }}
           SHADOW: ${{ needs.e2e-shadow.result }}
+          MAIN: ${{ needs.e2e-main.result }}
+          SHELL: ${{ needs.shell.result }}
           WINDOWS_UNIT: ${{ needs.windows-unit.result }}
           BASE: ${{ needs.plan.outputs.base }}
           SERVER: ${{ github.server_url }}
@@ -304,11 +364,11 @@ jobs:
             echo
             echo "| Lane | Result |"
             echo "| --- | --- |"
-            for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Windows unit:$WINDOWS_UNIT"; do
+            for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Main end-to-end:$MAIN" "Shell conformance:$SHELL" "Windows unit:$WINDOWS_UNIT"; do
               echo "| ${lane%%:*} | ${lane#*:} |"
             done
           } >> "$GITHUB_STEP_SUMMARY"
-          for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Windows unit:$WINDOWS_UNIT"; do
+          for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Main end-to-end:$MAIN" "Shell conformance:$SHELL" "Windows unit:$WINDOWS_UNIT"; do
             case "${lane#*:}" in failure|cancelled) red+=("${lane%%:*}") ;; esac
           done
           if [ "${#red[@]}" -eq 0 ]; then

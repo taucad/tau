@@ -108,9 +108,11 @@ jobs:
           # A project's `test:e2e:nightly` (ring 2, WP5) names the suites that run here on purpose, one job each, even
           # one a queue or shadow list also names (`filesystem-scenarios`, whose wall-clock gates are asserted only here).
           # A suite whose target declares `metadata.samples` runs that many times in its job (the timing budgets).
+          # A ring 1 suite (`test:e2e:main`, CI flake strategy reset WP7) runs in `main-e2e.yml` after every push to
+          # `main`, so it is not run here unless `test:e2e:nightly` names it.
           pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
           ratcheted=$(jq -c '[.graph.nodes[] | .name as $project | .data.targets as $targets
-            | ["test:e2e:queue", "test:e2e:shadow"][] as $list | $targets[$list].dependsOn // [] | .[]
+            | ["test:e2e:queue", "test:e2e:shadow", "test:e2e:main"][] as $list | $targets[$list].dependsOn // [] | .[]
             | if type == "string" then "\($project):\(.)" else error("\($project):\($list) depends on \(tojson), not a target name") end]' \
             "$RUNNER_TEMP/graph.json")
           echo "Ratcheted into the merge queue: $ratcheted"

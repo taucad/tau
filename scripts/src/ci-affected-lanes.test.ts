@@ -177,7 +177,7 @@ describe('ci.yml affected-only lanes', () => {
       'native-darwin': { targets: ['test:native-darwin'], pr: 'queue' },
       'viewer-parity': { targets: ['test:viewer-parity'], pr: 'paths', queue: 'never' },
       desktop: { tags: ['ci:desktop'] },
-      shell: { tags: ['ci:shell'], pr: 'queue', queue: 'any-touched' },
+      shell: { tags: ['ci:shell'], pr: 'queue', queue: 'touched' },
       'windows-unit': { tags: ['ci:windows-unit'], pr: 'touched', queue: 'never' },
       'e2e-queue': { targets: ['test:e2e:queue'], pr: 'touched' },
       'compute-qualify': { targets: ['compute-qualify-ci'] },
@@ -766,7 +766,7 @@ describe('ci.yml shell lane (shell split blueprint PR 4)', () => {
     "!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.shell == 'true' && github.event_name == 'merge_group'";
 
   it('should plan the shell lane from tag:ci:shell, in the merge queue only', () => {
-    expect(laneSelectors['shell']).toEqual({ tags: ['ci:shell'], pr: 'queue', queue: 'any-touched' });
+    expect(laneSelectors['shell']).toEqual({ tags: ['ci:shell'], pr: 'queue', queue: 'touched' });
     expect(affectedPlanOutputs()).toContain('shell');
     expect(planScript).toContain('shell=$(flag shell)');
     expect(planScript).toContain(`shell_projects=$(jq -c '.shell' <<< "$lanes")`);
@@ -1722,7 +1722,8 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     const queue = plan('merge_group', { affected: ['host'], files: [file] });
     expect(queue.status, queue.stderr).toBe(0);
     expect(queue.outputs['shell']).toBe('true');
-    expect(queue.outputs['shell-projects']).toBe('["host","sandbox"]');
+    // Only the rows the path check forces: `host` is affected, not touched, and runs in ring 1 (WP7).
+    expect(queue.outputs['shell-projects']).toBe('["sandbox"]');
     // The pull-request rule still leaves the lane to the queue.
     const pullRequest = plan('pull_request', { affected: [], files: [file] });
     expect(pullRequest.status, pullRequest.stderr).toBe(0);
@@ -1751,17 +1752,22 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(unrelated.outputs['formal-nightly']).toBe('false');
   });
 
-  it('should run the whole shell selection in the merge queue only when the entry touches a shell project', () => {
+  it('should run the shell rows in the merge queue only for the shell projects the entry touches (flake reset WP7)', () => {
     // A hub change (`agent-host` reaching `host`) selects no shell row (merge-queue defects MQ-2).
     const hub = plan('merge_group', { affected: ['host', 'sandbox'], files: ['packages/core/src/index.ts'] });
     expect(hub.status, hub.stderr).toBe(0);
     expect(hub.outputs['shell']).toBe('false');
     expect(hub.outputs['shell-projects']).toBe('[]');
-    expect(hub.stdout).toContain('Merge queue (any-touched) shell: []');
-    // A shell change keeps every affected shell project, as before.
+    expect(hub.stdout).toContain('Merge queue (touched) shell: []');
+    // A shell change keeps the shell projects it touches; `main-e2e.yml` runs the others after the merge.
     const shell = plan('merge_group', { affected: ['host', 'sandbox'], files: ['libs/sandbox/src/shell/run.ts'] });
     expect(shell.status, shell.stderr).toBe(0);
-    expect(shell.outputs['shell-projects']).toBe('["host","sandbox"]');
+    expect(shell.outputs['shell-projects']).toBe('["sandbox"]');
+    const both = plan('merge_group', {
+      affected: ['host', 'sandbox'],
+      files: ['libs/sandbox/src/shell/run.ts', 'packages/host/src/acp/server.ts'],
+    });
+    expect(both.outputs['shell-projects']).toBe('["host","sandbox"]');
   });
 
   it('should run the native host rows in the merge queue only for the projects the entry touches', () => {

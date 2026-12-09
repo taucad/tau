@@ -581,12 +581,16 @@ describe('TscircuitKernel', () => {
         `,
       });
 
-      expect((await render(client, 'main.tsx')).success).toBe(true);
+      const result = await render(client, 'main.tsx');
+      expect(result.success).toBe(true);
       const circuitJson = await readSettledCircuitJson(client);
       // KiCad's 5 mm LED outlines its body with a 2.5 mm circle; the mirror writes it as a silkscreen circle.
       const bodyOutline = circuitJson
-        .filter((element) => element.type === 'pcb_silkscreen_path')
-        .map((element) => (element as { route: Array<{ x: number; y: number }> }).route)
+        .flatMap((element) =>
+          element.type === 'pcb_silkscreen_path' && 'route' in element && Array.isArray(element.route)
+            ? [element.route as Array<{ x: number; y: number }>]
+            : [],
+        )
         .find((route) => {
           const centre = {
             x: route.slice(1).reduce((sum, point) => sum + point.x, 0) / (route.length - 1),

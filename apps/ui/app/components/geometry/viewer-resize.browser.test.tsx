@@ -81,6 +81,9 @@ declare module 'vitest/internal/browser' {
   }
 }
 
+/** Milliseconds the viewer's canvas holds a resize before it presents: `canvasResizeSettle` in `@taucad/viewer`. */
+const resizeSettle = 150;
+
 const frame = async (): Promise<void> =>
   new Promise((resolve) => {
     requestAnimationFrame(() => {
@@ -100,7 +103,7 @@ afterEach(async () => {
 
 describe('rendered viewer resize', () => {
   it.each(['webgl', 'webgpu'] as const)(
-    'should present the first resize of a %s drag at once, stretch its held frame and present the settled size',
+    'should stretch every resize of a %s drag, the first included, and present the settled size once',
     async (backend) => {
       await page.viewport(1280, 800);
       const actor = createActor(
@@ -174,7 +177,7 @@ describe('rendered viewer resize', () => {
         milliseconds: number;
       }> = [];
       /* oxlint-disable eslint/no-await-in-loop -- Each sample observes a distinct displayed frame during one drag. */
-      for (const width of [880, 840, 800, 760, 720, 680, 640, 600, 660, 720, 780, 840, 900]) {
+      for (const width of [880, 840, 800, 760, 720, 680, 640, 600, 660, 720, 780, 840, 860]) {
         await frame();
         const start = performance.now();
         const beforeRenders = renders;
@@ -211,23 +214,31 @@ describe('rendered viewer resize', () => {
           2,
         ),
       );
-      /* The first step of a drag presents its size in the same frame. */
-      const [first, ...held] = samples;
-      expect(first).toMatchObject({ rendered: 880, buffer: 880, box: 880 });
-      expect(first!.sizeCalls).toBeLessThanOrEqual(1);
-      expect(first!.aspect).toBeCloseTo(880 / 550, 6);
       /*
-       * Each step that follows either keeps the last presented buffer, its frame stretched over the new layout box, or,
-       * when a slow frame let the layout settle first, presents its own size in one resize. A drag at frame rate holds.
+       * The first step of a drag stretches the frame presented at the mount's size over the new layout box: no buffer
+       * reallocation or draw lands inside the delivery that starts the drag. Only a step slower than the settle window
+       * lets a held size present within it.
        */
-      let presented = 880;
+      const [first, ...held] = samples;
+      expect(first!.box).toBe(880);
+      if (first!.milliseconds < resizeSettle) {
+        expect(first).toMatchObject({ rendered: 900, buffer: 900, sizeCalls: 0 });
+        expect(first!.aspect).toBeCloseTo(900 / 550, 6);
+      }
+      /*
+       * Each step keeps the last presented buffer, its frame stretched over the new layout box. When a slow frame let
+       * the layout settle, one resize presents a size the drag has already reached, and the next step stretches that.
+       */
+      const reached = new Set([900, first!.expected]);
+      let presented = first!.buffer;
       const strays = held.filter((sample) => {
+        reached.add(sample.expected);
         const isHeld = sample.buffer === presented && sample.sizeCalls === 0;
-        const isPresented = sample.buffer === sample.expected && sample.sizeCalls <= 1;
-        if (isPresented && !isHeld) {
-          presented = sample.expected;
+        const isSettled = reached.has(sample.buffer) && sample.sizeCalls <= 1;
+        if (isSettled && !isHeld) {
+          presented = sample.buffer;
         }
-        return sample.box !== sample.expected || !(isHeld || isPresented);
+        return sample.box !== sample.expected || !(isHeld || isSettled);
       });
       expect(strays).toEqual([]);
       /* A resize that follows the last well inside the settle window must be held; a slow runner may never do so. */
@@ -238,10 +249,12 @@ describe('rendered viewer resize', () => {
       /* Once the layout is still, the last size presents with its own aspect, in one resize. */
       const beforeSettle = sizeSpy.mock.calls.length;
       await vi.waitFor(() => {
-        expect(renderedWidth).toBe(900);
+        expect(renderedWidth).toBe(860);
       });
-      expect(renderer.domElement.width / renderer.getPixelRatio()).toBe(900);
-      expect(renderedAspect).toBeCloseTo(900 / 550, 6);
+      expect(renderer.domElement.width / renderer.getPixelRatio()).toBe(860);
+      /* The stretch is off: the canvas shows its own buffer at its own size. */
+      expect(renderer.domElement.style).toMatchObject({ width: '860px', objectFit: '' });
+      expect(renderedAspect).toBeCloseTo(860 / 550, 6);
       expect(sizeSpy.mock.calls.length - beforeSettle).toBeLessThanOrEqual(1);
       const cameraAfter = rig!.actorRef.getSnapshot().context.view;
       expect(cameraAfter.target).toEqual(cameraBefore.target);

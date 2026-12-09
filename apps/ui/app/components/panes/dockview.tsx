@@ -161,23 +161,26 @@ export function Dockview({
     if (!root) {
       return;
     }
-    const layout = (): void => {
+    /* A hidden shell (`display: none` on it or an ancestor) has an empty box: keep its last layout. */
+    const layout = (width: number, height: number): void => {
       const api = apiRef.current;
-      if (!api || !root.isConnected || !root.offsetParent) {
-        return;
-      }
-      const width = root.clientWidth;
-      const height = root.clientHeight;
-      if (width > 0 && height > 0 && (api.width !== width || api.height !== height)) {
+      if (api && width > 0 && height > 0 && (api.width !== width || api.height !== height)) {
         api.layout(width, height);
       }
     };
     // Observe the externally sized shell, not a child whose layout we change.
     // Dockview's automatic observer delays through RAF, exposing stale group
     // widths for a paint whenever an outer pane opens or its sash moves.
-    const observer = new ResizeObserver(layout);
+    // A delivery takes the size from its entry: reading layout there would
+    // force a pass over whatever another observer wrote in the same delivery.
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) {
+        layout(entry.contentRect.width, entry.contentRect.height);
+      }
+    });
     observer.observe(root);
-    layout();
+    layout(root.clientWidth, root.clientHeight);
     return () => {
       observer.disconnect();
       // Dockview retains its API across StrictMode/Activity effect replay without another onReady call.

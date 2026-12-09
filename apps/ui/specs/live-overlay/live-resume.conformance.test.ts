@@ -86,7 +86,8 @@ describe('LiveResume.tla implementation correspondence', () => {
           // Subscribe and Publish: what a subscriber is sent, and from when.
           [`${fanOut}#createFanOut`]: sliceHash(fanOut, 'const createFanOut = ', '\n};\n'),
           // The conflation the model treats as transparent: offset-less deltas of one block merge, nothing else.
-          // The tail and its retirement (`KeepTail`, `StartOnly`, `BlockRetire`, `DropOnHandover`, `DropAtCap`).
+          // The tail, its retirement and its subscriber budget (`KeepTail`, `StartOnly`, `BlockRetire`, `DropOnHandover`,
+          // `DropAtCap`, `SubBudget`).
           ...hashFiles(workspace, [
             'packages/agent-host/src/launchers/live-conflater.ts',
             'packages/agent-host/src/launchers/live-tail.ts',

@@ -1,7 +1,7 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "5b1d0db56dbbe204173f9837dd28e28136493e928cf359d5b177fcc07189f519",
+    "LiveResume.tla": "fde2b4fa1ab2bc29e3cf3408c30fd8dda25194bd6fde4332c23d836cf4fde56a",
     "LiveResumeRelayGraph.tla": "1215ec41f3cc08f7ab4ea8e76044f4cd4567965fdea04a59facda469f0aaac87"
   },
   "tables": {
@@ -18,16 +18,17 @@
     "LiveResume.relay-fence-ShownIsPrefix.cfg": "f051d3083ff06a8f41532df3fc882593167f8c19391019ccea9208796ac6f6de",
     "LiveResume.relay-nosync-NoGivingUpWithATail.cfg": "8546aa97de2ff03e8ff67d2aa65bb63dd9805053d9ac6f57f5b8ec96fc79d492",
     "LiveResume.tail-only-ShownIsPrefix.cfg": "d4d503a438061475e6ca0c23c4e3fc545348ace9a443895f6f561806fbf5123d",
-    "LiveResume.target-direct-wide.cfg": "cf70b1d8b321ccad330c68b13b0244c049ef7ab3fc41e156e56c4fc670d0f454",
+    "LiveResume.target-direct-fits.cfg": "c6a16e44727ca39d08ade9a7733c97276756a20526689abf75a5f9dcd0d5f5ce",
+    "LiveResume.target-direct-wide.cfg": "fff951b37a67bedeec9e667e6305913cf662459dfbd3697fff513fb6b40bf516",
     "LiveResume.target-direct.cfg": "a08f101b2477c611c78e1e0559cbd45a1c1828650155c18e2a148b87b59fe04a",
     "LiveResume.target-handover-wide.cfg": "106b0ff52210869f4c622f4ddc0dc38f414df4d2e9e9dc67d579febc2e98856c",
-    "LiveResume.target-handover.cfg": "a9d59a16fbb5f1d51d97dc5559a6d6430806704e410967e45d94eee1f38530d8",
-    "LiveResume.target-long.cfg": "cbe16773ec0deb0374f55be065313b12093587f7fc67dfbf494d38fa42fe9323",
+    "LiveResume.target-handover.cfg": "f6e5194cd5c60fe10853435b8faf51171b4518f0757b27236de268052da06dbb",
+    "LiveResume.target-long.cfg": "5282613148a111938c782665749130e6d886672ae35ac136dff3c1756ae5eb4d",
     "LiveResume.target-wide.cfg": "770174bf94be72d73fc577f0085a5e093e3af5ed992951e613793942b7b25b86",
     "LiveResume.target.cfg": "86cdf176f6355db673e5f7711b98412619ab185563865d73fbedd3f91ea631bd",
     "LiveResume.today-Converges.cfg": "f6c53c1bb54bb9632871bf9b2a1ce68d792115e3d329cc196ecfc5b97ea279b6",
     "LiveResume.today-ShownIsPrefix.cfg": "e483b78557e6c0bc20748de83e733227939796ea287dc322cb6f70db76208a70",
     "LiveResumeRelayGraph.export.cfg": "e284419b933fd76d39a5f47d7393a79f894c9ef6fce8a527fa55b659effc1049",
-    "expected.json#LiveResume": "1df87c598d48ae275220cce795f40754ea46511663f969e8cc0843cf60146d9c"
+    "expected.json#LiveResume": "e11b41bc12c348c42a4d969794fda086e1f8bcd60cc16b9fc15053251b1dca02"
   }
 }

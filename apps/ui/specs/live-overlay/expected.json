@@ -51,6 +51,11 @@
       "expect": "pass",
       "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on the writer's own worker, one live generation, one unit of content per block (two in target-direct-wide)"
     },
+    "LiveResume.target-direct-fits.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "target-direct with SubBudget at the cap (2): every subscribe is sent its whole tail, so a two-block tail with content in both reaches the subscriber; target-direct's budget of 1 explores the withheld branch"
+    },
     "LiveResume.today-Converges.cfg": {
       "tier": "pr",
       "expect": {

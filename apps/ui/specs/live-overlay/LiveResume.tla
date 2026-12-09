@@ -657,12 +657,14 @@ Quiescent ==
   /\ \A b \in Blocks : ~gap[b]
   /\ ~await
 
-Converged == \A b \in Blocks : shown[b] = produced[b]
+Converged == \A b \in Blocks : ~withheld[b] => shown[b] = produced[b]
 
-\* I6: with a subscriber attached from some point on, one live generation throughout, no overflow and a subscription
-\* that was sent its tail (no block `withheld`), the page's live text reaches the host's. The host takes finitely many steps, so it is idle from some point on in every behaviour.
+\* I6: with a subscriber attached from some point on, one live generation throughout and no overflow, the page's live
+\* text of every block its subscription was sent (not `withheld`) reaches the host's. A withheld block is read as
+\* without a tail, as in NoGivingUpWithATail. The host takes finitely many steps, so it is idle from some point on in
+\* every behaviour.
 \* The #2297 lasso as built: one delta, then a subscriber with no tail, then the host idle, Quiescent with
 \* shown < produced.
-Converges == <>[](sub /\ ~disturbed /\ \A b \in Blocks : ~withheld[b]) => <>[](Quiescent /\ Converged)
+Converges == <>[](sub /\ ~disturbed) => <>[](Quiescent /\ Converged)
 
 =============================================================================

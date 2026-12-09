@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T03:56:34.892Z",
+  "updatedAt": "2026-12-09T03:58:25.620Z",
   "ingested": [
     {
       "run": 45550541990,
@@ -21410,6 +21410,19 @@
       "counted": 508,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48224024292,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3486",
+      "sha": "87174e7aa128bd130dc080f785f079ed8b36dabf",
+      "at": "2026-12-09T03:57:32Z",
+      "conclusion": "cancelled",
+      "artifacts": 4,
+      "counted": 2047,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21800,14 +21813,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 605,
-      "tests": 30855,
+      "executions": 606,
+      "tests": 30906,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "targets": {
-        "test linux-x64": 576
+        "test linux-x64": 577
       }
     },
     "billing-ui:test": {
@@ -22983,14 +22996,14 @@
       }
     },
     "scripts:test": {
-      "executions": 698,
-      "tests": 1110955,
+      "executions": 699,
+      "tests": 1112706,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "targets": {
-        "test linux-x64": 652
+        "test linux-x64": 653
       }
     },
     "scripts:test:e2e": {
@@ -23182,14 +23195,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 715,
-      "tests": 73227,
+      "executions": 716,
+      "tests": 73342,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "targets": {
-        "test linux-x64": 715
+        "test linux-x64": 716
       }
     },
     "ui-e2e:test:e2e:adaptive": {
@@ -23751,14 +23764,14 @@
       }
     },
     "ui:verify-browser": {
-      "executions": 706,
-      "tests": 93279,
+      "executions": 707,
+      "tests": 93409,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "targets": {
-        "verify-browser linux-x64 browser=chromium": 669
+        "verify-browser linux-x64 browser=chromium": 670
       }
     },
     "units:test": {
@@ -61086,18 +61099,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 658,
+      "executions": 659,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 653,
+      "passStreak": 654,
       "variants": {
         "linux-x64": {
-          "executions": 658,
+          "executions": 659,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-09T03:55:37Z"
+          "lastSeen": "2026-12-09T03:57:32Z"
         }
       },
       "events": [],
@@ -61140,14 +61153,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 440906871239078828",
         "linux-x64 16910435451253382304",
         "linux-x64 9840365082237115336",
         "linux-x64 7865067800878745709",
         "linux-x64 10092159744916024357",
         "linux-x64 6920268999481607958",
         "linux-x64 8845038842343824043",
-        "linux-x64 1651349840990107192"
+        "linux-x64 1651349840990107192",
+        "linux-x64 8705732994835286447"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -61520,15 +61533,15 @@
     },
     "ui › app/hooks/attachment-image.browser.test.ts > composer image conversion through the attachment worker > should start no worker for a canonical image, one for the first image to convert, and none once idle": {
       "project": "ui",
-      "targetKey": "test:e2e:attachment-image-engines",
+      "targetKey": "verify-browser",
       "file": "app/hooks/attachment-image.browser.test.ts",
       "firstSeen": "2026-12-03T03:20:31Z",
-      "lastSeen": "2026-12-09T03:55:37Z",
+      "lastSeen": "2026-12-09T03:57:32Z",
       "lastFailure": "2026-12-03T03:20:31Z",
-      "executions": 569,
+      "executions": 570,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 568,
+      "passStreak": 569,
       "variants": {
         "linux-x64 browser=webkit": {
           "executions": 190,
@@ -61538,10 +61551,10 @@
           "stableBefore": 438
         },
         "linux-x64 browser=chromium": {
-          "executions": 190,
+          "executions": 191,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:55:37Z",
+          "lastSeen": "2026-12-09T03:57:32Z",
           "stableBefore": 477
         },
         "linux-x64 browser=firefox": {
@@ -61569,14 +61582,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 browser=webkit 14787151019588304574",
         "linux-x64 browser=chromium 10788088136721900630",
         "linux-x64 browser=firefox 3327643466494506067",
         "linux-x64 browser=webkit 3327643466494506067",
         "linux-x64 browser=chromium 14000133011885539526",
         "linux-x64 browser=chromium 9008942434508198326",
         "linux-x64 browser=firefox 18205365457689830682",
-        "linux-x64 browser=webkit 18205365457689830682"
+        "linux-x64 browser=webkit 18205365457689830682",
+        "linux-x64 browser=chromium 7851238171232655151"
       ],
       "failureShas": [],
       "aliases": [],
@@ -249912,9 +249925,9 @@
     },
     "ui › app/hooks/attachment-image.browser.test.ts > composer image conversion through the attachment worker > should start no worker for a canonical image, one for the first image to convert, and none once idle": {
       "since": "2026-12-03T03:14:44Z",
-      "executions": 567,
+      "executions": 568,
       "failures": 0,
-      "streak": 300,
+      "streak": 301,
       "streakRuns": [
         {
           "run": 47665998373,
@@ -250515,6 +250528,12 @@
           "attempt": 1,
           "at": "2026-12-09T03:37:20Z",
           "passes": 3
+        },
+        {
+          "run": 48224024292,
+          "attempt": 1,
+          "at": "2026-12-09T03:51:23Z",
+          "passes": 1
         }
       ]
     },

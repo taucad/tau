@@ -8,14 +8,15 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import {
   FileName,
-  countOf,
   countTextLines,
   fileAction,
+  fileNameOf,
   formatLineRange,
 } from '#components/chat/chat-tool-file-operation.js';
 
@@ -33,10 +34,10 @@ const requestedRange = (offset?: number, limit?: number): string | undefined => 
 
 type ReadSummary = Readonly<{
   verb: string;
-  /** What follows the file's name. */
+  /** What follows the file's name, as part of the target: a range. */
   detail?: string;
-  /** A muted cue after the detail, such as `partial`. */
-  cue?: string;
+  /** The headline's outcome, read after " · ": `42 lines`, `partial`, `again, unchanged`, `empty`. */
+  outcome?: string;
 }>;
 
 /**
@@ -46,7 +47,7 @@ type ReadSummary = Readonly<{
  */
 export const summarizeRead = (output: ReadFileOutput, input: { offset?: number; limit?: number }): ReadSummary => {
   if (fileUnchangedMarker.matches(output.content)) {
-    return { verb: 'Read', cue: 'again, unchanged' };
+    return { verb: 'Read', outcome: 'again, unchanged' };
   }
   // The host appends its hint only to a capped slice, and flags it; a whole file may end in those words itself.
   const isTruncated = output.truncated === true;
@@ -55,38 +56,34 @@ export const summarizeRead = (output: ReadFileOutput, input: { offset?: number; 
   // A slice that reaches the file's end carries its final newline: that ends the last line, it is not one more.
   const lines = isTruncated ? content.split('\n').length : countTextLines(content);
   if (lines === 0) {
-    return start <= 1 ? { verb: 'Read', cue: 'empty' } : { verb: 'Read', detail: `nothing from L${String(start)}` };
+    return start <= 1 ? { verb: 'Read', outcome: 'empty' } : { verb: 'Read', detail: `nothing from L${String(start)}` };
   }
   const end = start + lines - 1;
   if (isTruncated) {
     return {
       verb: 'Read',
       detail: `${formatLineRange(start, end)} of ${countOf(output.totalLines, 'line')}`,
-      cue: 'partial',
+      outcome: 'partial',
     };
   }
   const isWholeFile = start === 1 && input.offset === undefined && input.limit === undefined;
   return isWholeFile
-    ? { verb: 'Read', detail: `· ${countOf(lines, 'line')}` }
+    ? { verb: 'Read', outcome: countOf(lines, 'line') }
     : { verb: 'Read', detail: formatLineRange(start, end) };
 };
 
 function ReadRow({
   status,
-  verb,
   children,
 }: {
   readonly status: 'loading' | 'ready';
-  readonly verb: string;
-  readonly children?: React.ReactNode;
+  readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
     <ChatToolCard variant='minimal' status={status} isCollapsible={false}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={FileText} />
-        <ChatToolCardTitle>
-          <ChatToolLabel verb={verb}>{children}</ChatToolLabel>
-        </ChatToolCardTitle>
+        <ChatToolCardTitle>{children}</ChatToolCardTitle>
       </ChatToolCardHeader>
     </ChatToolCard>
   );
@@ -103,15 +100,26 @@ function PendingRead({
   // A path still streaming in is half a name: the row names the file once the call is complete.
   const input = part.state === 'input-available' ? part.input : undefined;
   if (input === undefined || input.targetFile === '') {
-    return <ReadRow status='loading' verb='Reading a file…' />;
+    return (
+      <ReadRow status='loading'>
+        <ChatToolLabel verb='Reading a file…' />
+      </ReadRow>
+    );
   }
   const range = requestedRange(input.offset, input.limit);
+  const rest = `${range === undefined ? '' : ` ${range}`}…`;
   return (
-    <ReadRow status='loading' verb='Reading'>
-      <ChatToolDescription>
-        <FileName path={input.targetFile} />
-        {range === undefined ? '' : ` ${range}`}…
-      </ChatToolDescription>
+    <ReadRow status='loading'>
+      <ChatToolHeadline
+        verb='Reading'
+        target={
+          <>
+            <FileName path={input.targetFile} />
+            {rest}
+          </>
+        }
+        targetText={`${fileNameOf(input.targetFile)}${rest}`}
+      />
     </ReadRow>
   );
 }
@@ -130,31 +138,26 @@ export function ChatMessageToolReadFile({
     case 'output-available': {
       const { input, output } = part;
       const summary = summarizeRead(output, input);
+      const detail = summary.detail === undefined ? '' : ` ${summary.detail}`;
       return (
-        <ReadRow status='ready' verb={summary.verb}>
-          <ChatToolDescription>
-            <FileName isLink path={input.targetFile} lineNumber={output.startLine ?? input.offset ?? 1} />
-            {summary.detail === undefined ? undefined : ` ${summary.detail}`}
-            {summary.cue === undefined ? undefined : (
-              <span className='text-muted-foreground'>
-                {summary.detail === undefined ? ' ' : ' · '}
-                {summary.cue === 'empty' ? '(empty)' : summary.cue}
-              </span>
-            )}
-          </ChatToolDescription>
+        <ReadRow status='ready'>
+          <ChatToolHeadline
+            verb={summary.verb}
+            target={
+              <>
+                <FileName isLink path={input.targetFile} lineNumber={output.startLine ?? input.offset ?? 1} />
+                {detail}
+              </>
+            }
+            targetText={`${fileNameOf(input.targetFile)}${detail}`}
+            outcome={summary.outcome}
+          />
         </ReadRow>
       );
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={FileText}
-          noun='file read'
-          action={fileAction('read', part.input?.targetFile)}
-        />
-      );
+      return <ChatToolError errorText={part.errorText} action={fileAction('read', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

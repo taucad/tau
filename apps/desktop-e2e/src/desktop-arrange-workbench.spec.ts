@@ -152,7 +152,6 @@ test('opens a named view through the desktop utility MCP endpoint and renders it
     await expectVisible(arrangeCard, 60_000);
     await arrangeCard.getByRole('button', { name: /^Arranged 1 view/u }).click();
     await expectVisible(arrangeCard.getByRole('button', { name: 'Restore previous layout' }));
-    await expect.poll(async () => arrangeCard.getByRole('status').textContent(), { timeout: 60_000 }).toBe('Shown');
     expect(await page.getByText(/Explored .*front/u).count()).toBe(0);
     expect(fixture.gatewayRequests.length).toBe(gatewayRequestsBefore);
   } catch (error) {

@@ -7,11 +7,17 @@ import { ChatMessageToolCheckJob } from '#routes/w.$workspace.$project/chat-mess
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
     </div>
   ),
+}));
+
+vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
+  ViewerLink({ children, path }: { readonly children: React.ReactNode; readonly path: string }): React.JSX.Element {
+    return <a href={`#${path}`}>{children}</a>;
+  },
 }));
 
 const program = {
@@ -34,26 +40,41 @@ const phraseOf = (verb: string): string | undefined => screen.getByText(verb).pa
 afterEach(cleanup);
 
 describe('ChatMessageToolCheckJob', () => {
-  it('should say a program is ready on its machine, with its layers and time one click away', () => {
+  it('should say a program is ready, with its layers and time one click away, and never the machine id', () => {
     render(<ChatMessageToolCheckJob part={checked({ status: 'ready', simulated: false, program })} />);
 
-    expect(phraseOf('Ready to print')).toBe('Ready to print pyramid.gcode.3mf on workshop-x1c');
-    fireEvent.click(screen.getByRole('button', { name: 'Ready to print pyramid.gcode.3mf on workshop-x1c' }));
+    expect(phraseOf('Ready to print')).toBe('Ready to print pyramid.gcode.3mf');
+    fireEvent.click(screen.getByRole('button', { name: 'Ready to print pyramid.gcode.3mf' }));
     expect(screen.getByText('125 layers · about 1 h 5 min')).toBeVisible();
+    expect(screen.queryByText(/workshop-x1c/u)).not.toBeInTheDocument();
   });
 
-  it('should say a simulator is simulated, and Ready to run for a machine that does not print', () => {
+  it('should name the machine by the name the answer gives it', () => {
     render(
+      <ChatMessageToolCheckJob
+        part={checked({ status: 'ready', simulated: false, program, machineName: 'Workshop X1C' } as CheckJobOutput)}
+      />,
+    );
+
+    expect(phraseOf('Ready to print')).toBe('Ready to print pyramid.gcode.3mf on Workshop X1C');
+  });
+
+  it('should say Ready to simulate for a simulator, and Ready to run for a machine that does not print', () => {
+    const { rerender } = render(
+      <ChatMessageToolCheckJob part={checked({ status: 'ready', simulated: true, program })} />,
+    );
+    expect(phraseOf('Ready to simulate')).toBe('Ready to simulate pyramid.gcode.3mf');
+
+    rerender(
       <ChatMessageToolCheckJob
         part={checked({
           status: 'ready',
-          simulated: true,
+          simulated: false,
           program: { name: 'sign.nc', facts: { process: 'milling' } },
         })}
       />,
     );
-
-    expect(phraseOf('Ready to run')).toBe('Ready to run sign.nc on workshop-x1c (simulated)');
+    expect(phraseOf('Ready to run')).toBe('Ready to run sign.nc');
   });
 
   it('should open a blocked check on what blocks the start, without agent tool references', () => {
@@ -81,15 +102,17 @@ describe('ChatMessageToolCheckJob', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Not ready · pyramid.gcode.3mf on workshop-x1c' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Not ready · pyramid.gcode.3mf' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+    /* The remedy reads on its own line, as an instruction (M8). */
     expect(screen.getByText('Build plate clear').parentElement).toHaveTextContent(
-      'Build plate clear · A print is still on the plate · clears with a person: Remove the last print.',
+      'Build plate clear · A print is still on the plate',
     );
-    expect(screen.getByText('Homed').parentElement).toHaveTextContent('Homed · clears with Home');
-    expect(screen.queryByText(/machine_action/u)).not.toBeInTheDocument();
+    expect(screen.getByText('To fix: Remove the last print.')).toHaveAttribute('data-slot', 'machine-remedy');
+    expect(screen.getByText('To fix: run “Home” first.')).toBeVisible();
+    expect(screen.queryByText(/machine_action|clears with/u)).not.toBeInTheDocument();
   });
 
   it('should open a refused program on the reason, naming the file the call checked', () => {
@@ -103,15 +126,16 @@ describe('ChatMessageToolCheckJob', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Program refused · main.scad on workshop-x1c' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Program refused · main.scad' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
+    /* The machine's words stay; the code it appends for the agent does not. */
     expect(
-      screen.getByText(
-        'Workshop X1C refused the program, so nothing was recorded or sent: The model is too tall. (TOO_TALL)',
-      ),
+      screen.getByText('Workshop X1C refused the program, so nothing was recorded or sent: The model is too tall.'),
     ).toBeVisible();
+    expect(screen.queryByText(/TOO_TALL/u)).not.toBeInTheDocument();
   });
 
   it('should show the file being checked from partial input while it streams', () => {
@@ -121,7 +145,8 @@ describe('ChatMessageToolCheckJob', () => {
       />,
     );
 
-    expect(phraseOf('Checking')).toBe('Checking a job for main.scad');
+    expect(phraseOf('Checking')).toBe('Checking a job for main.scad…');
+    expect(screen.getByRole('link', { name: 'main.scad' })).toBeInTheDocument();
   });
 
   it('should hand a failure to the shared tool error', () => {
@@ -136,6 +161,6 @@ describe('ChatMessageToolCheckJob', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('job check: This host cannot prepare jobs.');
+    expect(screen.getByRole('alert')).toHaveTextContent('check a job for main.scad: This host cannot prepare jobs.');
   });
 });

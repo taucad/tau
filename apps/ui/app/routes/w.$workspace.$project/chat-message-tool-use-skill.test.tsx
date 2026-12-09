@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import type React from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
@@ -124,7 +125,64 @@ describe('ChatMessageToolUseSkill', () => {
     });
   });
 
-  it('names the skill it could not load, and why', () => {
+  it('says a system skill changed since the chat read it on its line, and opens to why', async () => {
+    const user = userEvent.setup();
+    const bundle = systemSkillBundles[0]!;
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-available',
+          input: { skillName: bundle.slug },
+          output: {
+            skillName: bundle.slug,
+            resourceUri: `system:skills/${bundle.slug}/SKILL.md`,
+            skillPath: `.agents/skills/${bundle.slug}/SKILL.md`,
+            source: 'system',
+            fingerprint: `${bundle.fingerprint}-older`,
+            frontmatter: {},
+            content: bundle.body,
+            supportingFiles: [],
+          },
+        })}
+      />,
+    );
+
+    // The bundles load on demand (LB4c); once they do, the row knows the skill changed.
+    const header = await screen.findByRole('button', { name: /· changed since$/u });
+    expect(header).toHaveTextContent(`Read ${bundle.slug} skillsystem · changed since`);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await user.click(header);
+    expect(screen.getByText('This skill has changed since the chat read it.')).toBeVisible();
+  });
+
+  it('keeps the slug on the title as its tooltip, and underlines the link on focus as on hover', () => {
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-available',
+          input: { skillName: 'sheet-metal-enclosures' },
+          output: {
+            skillName: 'sheet-metal-enclosures',
+            resourceUri: 'user:skills/sheet-metal-enclosures/SKILL.md',
+            skillPath: '.agents/skills/sheet-metal-enclosures/SKILL.md',
+            source: 'user',
+            frontmatter: { title: 'Sheet-metal enclosures' },
+            content: '# Enclosures',
+            supportingFiles: [],
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Sheet-metal enclosures' }).parentElement).toHaveAttribute(
+      'title',
+      'sheet-metal-enclosures',
+    );
+  });
+
+  it('names the skill it could not read, and why', () => {
     render(
       <ChatMessageToolUseSkill
         part={admittedForTest({
@@ -135,7 +193,7 @@ describe('ChatMessageToolUseSkill', () => {
         })}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Couldn’t load skill cad-picogk · no such skill' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Couldn’t read skill cad-picogk · no such skill' })).toBeInTheDocument();
   });
 
   it("uses the skill's own title when its front matter has one", () => {

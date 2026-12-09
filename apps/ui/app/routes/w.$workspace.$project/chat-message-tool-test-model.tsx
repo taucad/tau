@@ -17,14 +17,17 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
+  ChatToolCardBody,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
+import { isFailedTestRun } from '@taucad/chat-ui/utils/tool-outcome';
 import { RequirementIndicator } from '@taucad/chat-ui/components/requirement-indicator';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { InlineProse, countOf } from '#routes/w.$workspace.$project/chat-tool-rows.js';
 import { useFeature } from '#flags/use-feature.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 
@@ -68,14 +71,14 @@ function TestFailureItem({
           {failure.requirement}
         </div>
         <div className='wrap-break-word whitespace-pre-wrap text-muted-foreground'>
-          <InlineProse text={failure.reason} />
+          <ChatToolProse text={failure.reason} isInline />
         </div>
         {failure.suggestion.trim() === '' ? undefined : (
           <div className='flex min-w-0 items-start gap-1.5 text-muted-foreground'>
             <Lightbulb aria-hidden className='mt-0.5 size-3 shrink-0 text-warning' />
             <span className='sr-only'>Suggestion: </span>
             <span className='min-w-0 flex-1 wrap-break-word'>
-              <InlineProse text={failure.suggestion} />
+              <ChatToolProse text={failure.suggestion} isInline />
             </span>
           </div>
         )}
@@ -170,7 +173,7 @@ function FileGroupSection({
   const isPassesOpen = failures.length === 0 && passes.length <= unfoldedPassLimit;
 
   return (
-    <div data-target-file={targetFile} className='min-w-0'>
+    <div data-target-file={targetFile} className='min-w-0 pb-2 last:pb-0'>
       {/* Always named: nothing else on the card says which source was tested or opens it. */}
       <div className='flex min-w-0 items-center justify-between gap-2 py-0.5 text-xs'>
         <FileLink asChild path={targetFile} className='min-w-0 truncate font-medium text-foreground'>
@@ -288,7 +291,8 @@ function TestResultCard({
   const groups = numberGroups(groupByTargetFile(passes, failures));
   const summary = summarizeTestModelOutput(result);
   const outcome = testOutcome(result);
-  const hasFailures = summary.counts.failed > 0;
+  /* The one predicate the activity line counts by, so the tone and "· 1 failed" never disagree (R4, R5). */
+  const hasFailures = isFailedTestRun(result);
   const isAllPassed = !hasFailures && summary.decided && result.passed === result.total;
   const fullResult = isDebug ? result.fullResult : undefined;
   const omitted = omittedText(result);
@@ -299,24 +303,24 @@ function TestResultCard({
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={FlaskConical} tone={hasFailures ? 'error' : isAllPassed ? undefined : 'warning'} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb={outcome.phrase}>
-            {outcome.detail === undefined ? undefined : <ChatToolDescription>· {outcome.detail}</ChatToolDescription>}
-          </ChatToolLabel>
+          {/* The phrase is the verb: one element whose whole text is "1 of 3 requirements failed", never cut. */}
+          <ChatToolHeadline verb={outcome.phrase} outcome={outcome.detail} />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       {hasBody ? (
         <ChatToolCardContent forceMount>
-          <div className='border-l border-foreground/20 pl-4'>
+          <ChatToolCardBody>
             {groups.length === 0 ? undefined : (
-              <div className='max-h-80 space-y-2 overflow-y-auto'>
-                {groups.map((group) => (
+              <ChatToolCappedList
+                label='Tested files'
+                rows={groups.map((group) => (
                   <FileGroupSection key={group.targetFile} group={group} isCounted={groups.length > 1} />
                 ))}
-              </div>
+              />
             )}
             {omitted === undefined ? undefined : <p className='py-0.5 text-xs text-muted-foreground'>{omitted}</p>}
             {fullResult ? <FullReportDownload summary={summary} fullResult={fullResult} /> : null}
-          </div>
+          </ChatToolCardBody>
         </ChatToolCardContent>
       ) : undefined}
     </ChatToolCard>
@@ -338,9 +342,7 @@ export function ChatMessageToolTestModel({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={FlaskConical} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Running'>
-                <ChatToolDescription>tests…</ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline verb='Running' target='tests…' />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -354,12 +356,7 @@ export function ChatMessageToolTestModel({
     case 'output-error': {
       const file = part.input?.files?.[0];
       return (
-        <ChatToolError
-          errorText={part.errorText}
-          icon={FlaskConical}
-          noun='model test'
-          action={file === undefined ? 'run the tests' : `test ${file}`}
-        />
+        <ChatToolError errorText={part.errorText} action={file === undefined ? 'run the tests' : `test ${file}`} />
       );
     }
 

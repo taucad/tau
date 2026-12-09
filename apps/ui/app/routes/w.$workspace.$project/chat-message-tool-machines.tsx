@@ -1,21 +1,25 @@
-import { AlertTriangle, OctagonX, Printer, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, OctagonX, Printer, XCircle, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
-  ChatToolCardList,
   ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import type { ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
+import { MachineCheckRow } from '#routes/w.$workspace.$project/chat-message-tool-check-job.js';
+import { forPerson } from '#routes/w.$workspace.$project/machine-remedy.js';
 
 /*
  * `list_machines` and `get_machine` answer in the compact lines the machine host writes for the agent
@@ -32,8 +36,8 @@ const humanize = (id: string): string => {
   return spaced === '' ? id : `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
 };
 
-const countOf = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+/** An empty icon slot, so a row without a glyph starts where its siblings' words do. */
+const emptyIconSlot = <span aria-hidden='true' className='mt-0.5 size-3 shrink-0' />;
 
 /** How a machine's controller status reads, beside a run's own state. */
 const statusWords: Readonly<Record<string, string>> = {
@@ -140,31 +144,32 @@ export function ChatMessageToolListMachines({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return <LoadingCard icon={Printer} verb='Finding machines' />;
+      return <LoadingCard icon={Printer} verb='Finding' target='machines' />;
     }
 
     case 'output-available': {
       const machines = listedMachines(part.output);
       if (machines.length === 0) {
         return (
-          <SettledCard icon={Printer} verb='Found no machines'>
-            <p className='text-xs text-muted-foreground'>Add a machine in Settings › Machines.</p>
+          <SettledCard icon={Printer} verb='Found' target='no machines'>
+            <p>Add a machine in Settings › Machines.</p>
           </SettledCard>
         );
       }
       return (
-        <SettledCard icon={Printer} verb={`Found ${countOf(machines.length, 'machine')}`} isDefaultOpen={false}>
-          <ChatToolCardList maxHeight='max-h-48'>
-            {machines.map((machine) => (
+        <SettledCard icon={Printer} verb='Found' target={countOf(machines.length, 'machine')} isDefaultOpen={false}>
+          <ChatToolCappedList
+            label='Machines'
+            rows={machines.map((machine) => (
               <MachineRow key={machine.key} machine={machine} />
             ))}
-          </ChatToolCardList>
+          />
         </SettledCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Printer} noun='machine list' />;
+      return <ChatToolError errorText={part.errorText} action='list machines' />;
     }
 
     case 'approval-requested':
@@ -180,9 +185,7 @@ export function ChatMessageToolListMachines({
 /** The registry's words for a result it watched the machine report. */
 const observedDone = / shows .+ done\.$/u;
 
-/** Parenthesized tool references, such as "(machine_action motion motion.home)", are for the agent. */
-const forPerson = (message: string): string =>
-  message.replaceAll(/\s*\((?:machine_action|stop_machine|get_machine|request_job)\b[^)]*\)/gu, '').trim();
+type MachineCheck = Parameters<typeof MachineCheckRow>[0]['check'];
 
 type MachineRead = Readonly<{
   name?: string;
@@ -192,6 +195,8 @@ type MachineRead = Readonly<{
   alerts: readonly string[];
   activities: ReadonlyArray<Readonly<{ label: string; detail: string }>>;
   components: ReadonlyArray<Readonly<{ id: string; label: string; value?: string }>>;
+  /** Checks that have not passed, each with what clears it. */
+  checks: readonly MachineCheck[];
   /** Lines the card has no place for, such as a check that has not passed, kept as the host wrote them. */
   notes: readonly string[];
 }>;
@@ -206,6 +211,9 @@ const runProgress =
 const componentLine = /^- (?<id>\S+) \([^,]+, (?<label>.+?)\)(?:: (?<value>.+))?$/u;
 const alertLine = /^- \S+ (?<code>\S+?)(?::? (?<message>.+?))?; blocks /u;
 const activityLine = /^- (?<label>.+?) on \S+: (?<state>[a-z-]+)(?: (?<percent>\d+%))?(?<rest>;.*)?$/u;
+/* `checkText`: "<label>: <state>[ (<detail>)][; clears with <remedy>]". */
+const checkLine =
+  /^- (?<label>.+?): (?<state>passed|attention|blocked|unknown)(?: \((?<detail>.+?)\))?(?:; clears with (?<remedy>.+))?$/u;
 
 /** The sections of a machine read, by their heading line: `Components:` and its `- ` lines. */
 const sectionsOf = (lines: readonly string[]): ReadonlyMap<string, readonly string[]> => {
@@ -250,6 +258,28 @@ const componentOf = (line: string): MachineRead['components'][number] => {
       };
 };
 
+/**
+ * One check that has not passed, read from its line; a line in another shape stays a note.
+ *
+ * @param line - One `Checks:` line.
+ * @returns The check, or `undefined` for a line in another shape.
+ */
+const checkOf = (line: string): MachineCheck | undefined => {
+  const groups = checkLine.exec(line)?.groups;
+  const state = groups?.['state'];
+  if (groups === undefined || (state !== 'attention' && state !== 'blocked' && state !== 'unknown')) {
+    return undefined;
+  }
+  const label = groups['label'] ?? line;
+  return {
+    id: label,
+    label,
+    state,
+    ...(groups['detail'] === undefined ? {} : { detail: groups['detail'] }),
+    ...(groups['remedy'] === undefined ? {} : { remedy: groups['remedy'] }),
+  };
+};
+
 /** Sections the card draws in their own rows. */
 const placedSections: ReadonlySet<string> = new Set(['Components', 'Alerts', 'Activities']);
 
@@ -271,7 +301,8 @@ const notesOf = (lines: readonly string[], isHeadPlaced: boolean): string[] => {
       continue;
     }
     if (line.startsWith('- ')) {
-      if (section !== undefined && !placedSections.has(section) && !isForAgent(section)) {
+      const isPlacedCheck = section === 'Checks' && checkOf(line) !== undefined;
+      if (section !== undefined && !placedSections.has(section) && !isForAgent(section) && !isPlacedCheck) {
         notes.push(line.slice(2));
       }
       continue;
@@ -328,40 +359,140 @@ const machineRead = (output: string): MachineRead => {
     alerts: (sections.get('Alerts') ?? []).map((line) => alertText(line)),
     activities: (sections.get('Activities') ?? []).map((line) => activityOf(line)),
     components: (sections.get('Components') ?? []).map((line) => componentOf(line)),
+    checks: (sections.get('Checks') ?? []).flatMap((line) => {
+      const check = checkOf(line);
+      return check === undefined ? [] : [check];
+    }),
     notes: notesOf(lines, head.name !== undefined),
   };
 };
 
-function MachineReadRows({ read }: { readonly read: MachineRead }): React.JSX.Element {
+const temperatureUnit = /^-?\d+(?:\.\d+)? ?°[CF]$/u;
+
+/**
+ * One reading as a person reads it: "220 °C" when it is at its target, "215 °C, heating to 220 °C" on its way up and
+ * "cooling to" on its way down; a reading that is not a temperature keeps its arrow.
+ *
+ * @param reading - The host's reading, its label already dropped: "215 °C → 220 °C".
+ * @returns The reading in words.
+ */
+const readingText = (reading: string): string => {
+  const [from, to, ...rest] = reading.split(' → ');
+  if (from === undefined || to === undefined || rest.length > 0) {
+    return reading;
+  }
+  if (from === to) {
+    return from;
+  }
+  if (temperatureUnit.test(from) && temperatureUnit.test(to)) {
+    return `${from}, ${Number.parseFloat(from) < Number.parseFloat(to) ? 'heating' : 'cooling'} to ${to}`;
+  }
+  return reading;
+};
+
+/** A reading that starts with its component's label ("Nozzle 220 °C" on the Nozzle row) drops the repeat. */
+const withoutLabel = (text: string, label: string): string =>
+  text.toLowerCase().startsWith(`${label.toLowerCase()} `) ? text.slice(label.length + 1) : text;
+
+/* `valueText` for a material system: "<unit>/<slot> <state>[ <material> <colour>][ <n>% left]", slots joined by "; ". */
+const materialSlot =
+  /^\S+\/\S+ (?<state>[a-z-]+)(?: (?<material>.+?) (?<color>#[\dA-Fa-f]{3,8}))?(?: (?<left>\d+)% left)?$/u;
+
+type Slot = Readonly<{ state: string; material?: string; color?: string; left?: string }>;
+
+const slotsOf = (value: string): readonly Slot[] | undefined => {
+  const slots = value.split('; ').map((part) => materialSlot.exec(part)?.groups);
+  return slots.every((groups) => groups !== undefined)
+    ? slots.map((groups) => ({
+        state: groups['state'] ?? 'unknown',
+        ...(groups['material'] === undefined ? {} : { material: groups['material'] }),
+        ...(groups['color'] === undefined ? {} : { color: groups['color'] }),
+        ...(groups['left'] === undefined ? {} : { left: groups['left'] }),
+      }))
+    : undefined;
+};
+
+/** One material slot: a colour swatch (its hex in the title), the material and what is left; never the slot's id. */
+function SlotText({ slot }: { readonly slot: Slot }): React.JSX.Element {
+  const words = [
+    ...(slot.material === undefined ? [] : [slot.material]),
+    ...(slot.material !== undefined && slot.state === 'loaded' ? [] : [humanize(slot.state)]),
+    ...(slot.left === undefined ? [] : [`${slot.left}% left`]),
+  ];
   return (
-    <ChatToolCardList maxHeight='max-h-56'>
-      {read.run === undefined ? undefined : (
-        <ChatToolCardListItem icon={Printer}>
-          <span className='text-foreground'>{read.run}</span>
-        </ChatToolCardListItem>
+    <span data-slot='machine-material'>
+      {slot.color === undefined ? undefined : (
+        <span
+          data-slot='material-swatch'
+          title={slot.color}
+          className='mr-1 inline-block size-2 rounded-full border border-foreground/20 align-baseline'
+          style={{ backgroundColor: slot.color }}
+        />
       )}
-      {read.alerts.map((alert) => (
-        <ChatToolCardListItem key={`alert-${alert}`} icon={AlertTriangle} iconClassName='text-warning'>
-          <span className='text-foreground'>{alert}</span>
-        </ChatToolCardListItem>
-      ))}
-      {read.activities.map(({ label, detail }) => (
-        <ChatToolCardListItem key={`activity-${label}`}>
-          <span className='text-foreground'>{label}</span>
-          {detail === '' ? '' : ` · ${detail}`}
-        </ChatToolCardListItem>
-      ))}
-      {read.components.map(({ id, label, value }) => (
-        <ChatToolCardListItem key={`component-${id}`}>
-          <span className='text-foreground'>{label}</span>
-          {value === undefined ? '' : ` · ${value}`}
-        </ChatToolCardListItem>
-      ))}
-      {read.notes.map((note) => (
-        <ChatToolCardListItem key={`note-${note}`}>{forPerson(note)}</ChatToolCardListItem>
-      ))}
-    </ChatToolCardList>
+      {words.join(' · ')}
+    </span>
   );
+}
+
+/**
+ * A component's value in words: its readings without the label repeated and with their targets said, its materials
+ * by name and what is left, anything else as the host wrote it.
+ *
+ * @param label - The component's label.
+ * @param value - The host's value text.
+ * @returns The value.
+ */
+const valueOf = (label: string, value: string): ReactNode => {
+  const slots = slotsOf(value);
+  if (slots !== undefined) {
+    return slots.map((slot, index) => (
+      // oxlint-disable-next-line react/no-array-index-key -- slots keep the machine's own order
+      <span key={index}>
+        {index === 0 ? '' : ', '}
+        <SlotText slot={slot} />
+      </span>
+    ));
+  }
+  return value
+    .split(', ')
+    .map((reading) => readingText(withoutLabel(reading, label)))
+    .join(', ');
+};
+
+function MachineReadRows({ read }: { readonly read: MachineRead }): React.JSX.Element {
+  const rows = [
+    ...(read.run === undefined
+      ? []
+      : [
+          <ChatToolCardListItem key='run' icon={Printer}>
+            <span className='text-foreground'>{read.run}</span>
+          </ChatToolCardListItem>,
+        ]),
+    ...read.alerts.map((alert) => (
+      <ChatToolCardListItem key={`alert-${alert}`} icon={AlertTriangle} iconClassName='text-warning'>
+        <span className='text-foreground'>{alert}</span>
+      </ChatToolCardListItem>
+    )),
+    ...read.checks.map((check) => <MachineCheckRow key={`check-${check.id}`} check={check} />),
+    ...read.activities.map(({ label, detail }) => (
+      <ChatToolCardListItem key={`activity-${label}`} iconNode={emptyIconSlot}>
+        <span className='text-foreground'>{label}</span>
+        {detail === '' ? '' : ` · ${detail}`}
+      </ChatToolCardListItem>
+    )),
+    ...read.components.map(({ id, label, value }) => (
+      <ChatToolCardListItem key={`component-${id}`} iconNode={emptyIconSlot}>
+        <span className='text-foreground'>{label}</span>
+        {value === undefined ? undefined : <> · {valueOf(label, value)}</>}
+      </ChatToolCardListItem>
+    )),
+    ...read.notes.map((note) => (
+      <ChatToolCardListItem key={`note-${note}`} iconNode={emptyIconSlot}>
+        {forPerson(note)}
+      </ChatToolCardListItem>
+    )),
+  ];
+  return <ChatToolCappedList label='Machine state' rows={rows} />;
 }
 
 /**
@@ -380,22 +511,22 @@ export function ChatMessageToolGetMachine({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const machineId = part.input?.machineId;
-      return <LoadingCard icon={Printer} verb='Reading' detail={machineId ?? 'the machine'} />;
+      /* The input names the machine by its id, which says little to a person: the output names it. */
+      return <LoadingCard icon={Printer} verb='Reading' target='the machine' />;
     }
 
     case 'output-available': {
       const read = machineRead(part.output);
-      const name = read.name ?? part.input.machineId ?? 'the machine';
-      const detail = `${name}${read.simulated ? ' (simulated)' : ''}${read.state === undefined ? '' : ` · ${read.state}`}`;
       const hasRows =
         read.run !== undefined ||
-        read.alerts.length + read.activities.length + read.components.length + read.notes.length > 0;
+        read.alerts.length + read.checks.length + read.activities.length + read.components.length + read.notes.length >
+          0;
       return (
         <SettledCard
           icon={Printer}
           verb='Read'
-          detail={detail}
+          target={`${read.name ?? 'the machine'}${read.simulated ? ' (simulated)' : ''}`}
+          {...(read.state === undefined ? {} : { outcome: read.state })}
           {...(read.alerts.length > 0 ? { tone: 'warning' } : {})}
           isDefaultOpen={false}
         >
@@ -405,7 +536,7 @@ export function ChatMessageToolGetMachine({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Printer} noun='machine read' />;
+      return <ChatToolError errorText={part.errorText} action='read the machine' />;
     }
 
     case 'approval-requested':
@@ -522,12 +653,17 @@ const actionPhraseOf = (input: unknown): ActionPhrase => {
 };
 
 type Settled = Readonly<{
+  icon?: typeof Printer;
   verb: string;
-  detail: string;
+  target?: string;
+  outcome?: string;
   tone?: ChatToolIconTone;
   /** The host's own words, shown open: a person must see why nothing (or something uncertain) happened. */
   showsMessage: boolean;
 }>;
+
+/** An action as a clause after another verb: "turn on Chamber light". */
+const clauseOf = (words: ActionPhrase): string => `${words.base.toLowerCase()} ${words.object}`;
 
 /**
  * How an action that ended reads: its past tense when the machine took it, otherwise what became of the request.
@@ -537,32 +673,40 @@ type Settled = Readonly<{
  * @returns The header and whether the host's message is shown.
  */
 const actionPresentation = (status: ActionStatus, words: ActionPhrase, message: string): Settled => {
-  const request = `· ${words.base} ${words.object}`;
+  const request = `${words.base} ${words.object}`;
   switch (status) {
     case 'done': {
       /* `done` also covers a machine that only took the request or reports nothing; only an observed result
        * ("… shows … done.") earns the past tense, and otherwise the host's own words say how far it got. */
       return observedDone.test(message)
-        ? { verb: words.past, detail: words.object, tone: 'success', showsMessage: false }
-        : { verb: 'Sent', detail: request, showsMessage: true };
+        ? { verb: words.past, target: words.object, tone: 'success', showsMessage: false }
+        : { verb: 'Sent', outcome: request, showsMessage: true };
     }
     case 'confirming': {
-      return { verb: words.progressive, detail: `${words.object} · not confirmed yet`, showsMessage: false };
+      return { verb: words.progressive, target: words.object, outcome: 'not confirmed yet', showsMessage: false };
     }
     case 'needs-approval': {
-      return { verb: 'Needs approval', detail: request, tone: 'warning', showsMessage: true };
+      return { verb: 'Needs approval', outcome: request, tone: 'warning', showsMessage: true };
     }
     case 'denied': {
-      return { verb: 'Declined', detail: request, showsMessage: false };
+      return { verb: 'Declined', outcome: request, showsMessage: false };
     }
     case 'refused': {
-      return { verb: 'Not sent', detail: request, tone: 'warning', showsMessage: true };
+      return { verb: 'Not sent', outcome: request, tone: 'warning', showsMessage: true };
     }
     case 'rejected': {
-      return { verb: 'Machine refused', detail: request, tone: 'error', showsMessage: true };
+      /* A failed row has one glyph and one sentence (blueprint R2, R3). */
+      return {
+        icon: XCircle,
+        verb: 'Couldn’t',
+        target: clauseOf(words),
+        outcome: 'machine refused',
+        tone: 'error',
+        showsMessage: true,
+      };
     }
     case 'unknown': {
-      return { verb: 'Not confirmed', detail: request, tone: 'warning', showsMessage: true };
+      return { verb: 'Not confirmed', outcome: request, tone: 'warning', showsMessage: true };
     }
   }
 };
@@ -584,24 +728,25 @@ export function ChatMessageToolMachineAction({
     case 'input-streaming':
     case 'input-available': {
       const words = actionPhraseOf(part.input);
-      return <LoadingCard icon={SlidersHorizontal} verb={words.progressive} detail={words.object} />;
+      return <LoadingCard icon={Zap} verb={words.progressive} target={words.object} />;
     }
 
     case 'output-available': {
-      const { verb, detail, tone, showsMessage } = actionPresentation(
-        part.output.status,
-        actionPhraseOf(part.input),
-        part.output.message,
-      );
+      const {
+        icon = Zap,
+        showsMessage,
+        ...header
+      } = actionPresentation(part.output.status, actionPhraseOf(part.input), part.output.message);
+      const message = forPerson(part.output.message);
       return (
-        <SettledCard icon={SlidersHorizontal} verb={verb} detail={detail} {...(tone === undefined ? {} : { tone })}>
-          {showsMessage ? <p className='text-xs text-muted-foreground'>{forPerson(part.output.message)}</p> : undefined}
+        <SettledCard icon={icon} {...header}>
+          {showsMessage && message !== '' ? <ChatToolProse text={message} /> : undefined}
         </SettledCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={SlidersHorizontal} noun='machine action' />;
+      return <ChatToolError errorText={part.errorText} action={clauseOf(actionPhraseOf(part.input))} />;
     }
 
     case 'approval-requested':
@@ -628,21 +773,29 @@ const stoppedName = /^(?:Whether )?(?<name>.+?) (?:took the stop|refused the sto
 const stopPresentation = (status: ActionStatus, name: string): Settled => {
   switch (status) {
     case 'done': {
-      return { verb: 'Stopped', detail: name, tone: 'warning', showsMessage: false };
+      return { verb: 'Stopped', target: name, tone: 'warning', showsMessage: false };
     }
     case 'confirming': {
-      return { verb: 'Stopping', detail: `${name} · not confirmed yet`, tone: 'warning', showsMessage: true };
+      return { verb: 'Stopping', target: name, outcome: 'not confirmed yet', tone: 'warning', showsMessage: true };
     }
     case 'rejected': {
-      return { verb: 'Stop refused', detail: `· ${name}`, tone: 'error', showsMessage: true };
+      /* The machine may still be moving: the line says plainly that the stop did not happen. */
+      return {
+        icon: XCircle,
+        verb: 'Couldn’t',
+        target: `stop ${name}`,
+        outcome: 'machine refused',
+        tone: 'error',
+        showsMessage: true,
+      };
     }
     case 'unknown': {
-      return { verb: 'Stop not confirmed', detail: `· ${name}`, tone: 'warning', showsMessage: true };
+      return { verb: 'Stop not confirmed', outcome: name, tone: 'warning', showsMessage: true };
     }
     case 'refused':
     case 'needs-approval':
     case 'denied': {
-      return { verb: 'Stop not sent', detail: `· ${name}`, tone: 'warning', showsMessage: true };
+      return { verb: 'Stop not sent', outcome: name, tone: 'warning', showsMessage: true };
     }
   }
 };
@@ -671,31 +824,31 @@ export function ChatMessageToolStopMachine({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return (
-        <LoadingCard icon={OctagonX} verb='Stopping' detail={part.input?.machineId ?? 'the machine'} tone='warning' />
-      );
+      /* The input names the machine by its id, which says little to a person: the output names it. */
+      return <LoadingCard icon={OctagonX} verb='Stopping' target='the machine' tone='warning' />;
     }
 
     case 'output-available': {
       const { status, message } = part.output;
-      const name = stoppedName.exec(message)?.groups?.['name'] ?? part.input.machineId ?? 'the machine';
-      const { verb, detail, tone, showsMessage } = stopPresentation(status, name);
+      const name = stoppedName.exec(message)?.groups?.['name'] ?? 'the machine';
+      const { icon = OctagonX, showsMessage, ...header } = stopPresentation(status, name);
       const body = showsMessage ? forPerson(message) : stopAftermath(message);
       return (
-        <SettledCard
-          icon={OctagonX}
-          verb={verb}
-          detail={detail}
-          {...(tone === undefined ? {} : { tone })}
-          isDefaultOpen={showsMessage}
-        >
-          {body === '' ? undefined : <p className='text-xs text-muted-foreground'>{body}</p>}
+        <SettledCard icon={icon} {...header} isDefaultOpen={showsMessage}>
+          {body === '' ? undefined : <ChatToolProse text={body} />}
         </SettledCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={OctagonX} noun='stop' />;
+      /* Whatever the failure, the stop may not have reached the machine: say so, never leave it sounding done. */
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          action='stop the machine'
+          explanation='The machine may still be moving. Check it now, and stop it at the machine if it is.'
+        />
+      );
     }
 
     case 'approval-requested':
@@ -711,18 +864,21 @@ export function ChatMessageToolStopMachine({
 type CardShellProps = Readonly<{
   icon: typeof Printer;
   verb: string;
-  detail?: string;
+  target?: string;
+  outcome?: string;
   tone?: ChatToolIconTone;
 }>;
 
-function CardHeader({ icon, verb, detail, tone }: CardShellProps): React.JSX.Element {
+function CardHeader({ icon, verb, target, outcome, tone }: CardShellProps): React.JSX.Element {
   return (
     <ChatToolCardHeader>
       <ChatToolCardIcon icon={icon} {...(tone === undefined ? {} : { tone })} />
       <ChatToolCardTitle>
-        <ChatToolLabel verb={verb}>
-          {detail === undefined ? undefined : <ChatToolDescription>{detail}</ChatToolDescription>}
-        </ChatToolLabel>
+        <ChatToolHeadline
+          verb={verb}
+          {...(target === undefined ? {} : { target })}
+          {...(outcome === undefined ? {} : { outcome })}
+        />
       </ChatToolCardTitle>
     </ChatToolCardHeader>
   );
@@ -746,7 +902,11 @@ function SettledCard({
   return (
     <ChatToolCard variant='minimal' status='ready' isCollapsible={hasBody} {...(hasBody ? { isDefaultOpen } : {})}>
       <CardHeader {...header} />
-      {hasBody ? <ChatToolCardContent>{children}</ChatToolCardContent> : undefined}
+      {hasBody ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody>{children}</ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
     </ChatToolCard>
   );
 }

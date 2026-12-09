@@ -150,7 +150,8 @@ const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRo
  *
  * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
  * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
- * only test_model, and a group of one still has its own summary line, "Ran tests", like every other run of tools.
+ * only test_model, and a group of one still has its own summary line, "Ran tests", like every other run of tools. The
+ * run's failed requirement counts as the group's one failed step, so the line ends " · 1 failed".
  *
  * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
  */
@@ -159,7 +160,10 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
   const narrative = await openLastWorkedFold();
   await target.click(
-    narrative.getByRole('button', { name: isRetry ? 'Ran tests' : 'Edited files, ran tests', exact: true }),
+    narrative.getByRole('button', {
+      name: isRetry ? 'Ran tests · 1 failed' : 'Edited files, ran tests · 1 failed',
+      exact: true,
+    }),
   );
   const testRow = narrative.getByRole('button', { name: '1 of 3 requirements failed', exact: true });
   await target.expectCount(testRow, 1);
@@ -211,9 +215,9 @@ const expectCaptureTurn = async (): Promise<void> => {
     expect(wire).not.toContain('dataUrl');
     return;
   }
-  /* Without WebGPU both captures fail with the image service's IO_ERROR, and a coded failure's row names its code
-   * ("io error screenshot") rather than the generic "Attempted" (455d663a10). */
-  await target.expectCount(selectors.getByRole('button', { name: /^io error screenshot\b/u }), 2, 60_000);
+  /* Without WebGPU both captures fail with the image service's IO_ERROR; a failure with an action reads as the work it
+   * could not do ("Couldn’t capture …"), never as its code. */
+  await target.expectCount(selectors.getByRole('button', { name: /^Couldn.t capture /u }), 2, 60_000);
 };
 
 const expectWorkspaceSuccess = async (): Promise<void> => {

@@ -27,11 +27,11 @@ import {
   Terminal,
   Trash2,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DynamicToolUIPart } from 'ai';
+import type { MyMessagePart } from '@taucad/chat';
 import type { AdmittedDynamicToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { isRecord } from '@taucad/utils/schema';
 // The subpath, not the `@taucad/chat/rpc` barrel: the barrel carries every RPC handler into the transcript.
@@ -39,6 +39,7 @@ import { createFileEditDiffStats } from '@taucad/chat/rpc/client-text-mutation';
 import { parseToolErrorEnvelope } from '@taucad/chat/utils';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
@@ -46,15 +47,18 @@ import {
   ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { failedOutcomeOf } from '@taucad/chat-ui/utils/tool-outcome';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
 import { CodeBlockContent, Pre } from '@taucad/editor-ui/components/code/code-block';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
 import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { summarizeExternalCall, summaryNoun } from '@taucad/chat-ui/utils/external-call-summary';
+import { summarizeExternalCall } from '@taucad/chat-ui/utils/external-call-summary';
 import { externalMcpTool, toolIdWords } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { McpToolName } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { externalToolOutputText } from '@taucad/chat-ui/utils/external-tool-output';
@@ -345,8 +349,33 @@ const bodyText = (facts: AcpFacts, output: unknown): string => {
   return blocks.join('\n');
 };
 
-const exitCodeOf = (output: unknown): number | undefined =>
-  isRecord(output) && typeof output['exit_code'] === 'number' ? output['exit_code'] : undefined;
+/** A command's exit code, as either adapter reports it: `exit_code` (Codex, Claude) or `exitCode` (a shell result). */
+const exitCodeOf = (output: unknown): number | undefined => {
+  if (!isRecord(output)) {
+    return undefined;
+  }
+  const code = output['exit_code'] ?? output['exitCode'];
+  return typeof code === 'number' ? code : undefined;
+};
+
+/**
+ * A failed command's verb, the shell card's for the same ending: "Failed (exit 2)", "Timed out", "Ended by SIGKILL".
+ *
+ * @param output - The command's result.
+ * @returns The verb.
+ */
+const failedCommandVerbOf = (output: unknown): string => {
+  const exitCode = exitCodeOf(output);
+  if (exitCode !== undefined) {
+    return `Failed (exit ${String(exitCode)})`;
+  }
+  const status = isRecord(output) ? output['status'] : undefined;
+  const signal = isRecord(output) ? output['signal'] : undefined;
+  if (status === 'timed-out') {
+    return 'Timed out';
+  }
+  return status === 'signalled' && typeof signal === 'string' ? `Ended by ${sanitizeAgentText(signal, 20)}` : 'Failed';
+};
 
 const isPreliminary = (part: DynamicToolUIPart): boolean => Reflect.get(part, 'preliminary') === true;
 
@@ -369,8 +398,6 @@ type ExternalHeading = {
   readonly bodyPrefix: string;
   /** Files the call read, linked in its body. */
   readonly locations: readonly string[];
-  /** What a failed call attempted, for the error card whose code owns the verb. */
-  readonly noun: string;
   /** Alternative text for media the call produced: the agent's own name for the action. */
   readonly mediaAlt: string;
 };
@@ -398,7 +425,6 @@ const headingOf = (part: DynamicToolUIPart, facts: AcpFacts, label: string): Ext
       icon: externalToolPresentation(summary.kind).icon,
       isCommand: false,
       bodyPrefix: command === undefined ? '' : `$ ${command}\n`,
-      noun: summaryNoun(summary),
       mediaAlt: label,
     };
   }
@@ -419,7 +445,6 @@ const headingOf = (part: DynamicToolUIPart, facts: AcpFacts, label: string): Ext
     isCommand: body === 'command',
     bodyPrefix: '',
     locations: facts.locations,
-    noun: label,
     mediaAlt: detail === '' ? label : detail,
   };
 };
@@ -497,6 +522,17 @@ const mcpResultOf = (output: unknown): McpResult => {
   };
 };
 
+/** What a call that reported its own failure said: its `error` beside the result, then the result's text. */
+const reportedFailureText = (output: unknown): string => {
+  const result = mcpResultOf(output);
+  return sanitizeAgentBlock(
+    [result.error, ...result.blocks.map((block) => stringAt(block, 'text'))]
+      .filter((text): text is string => text !== undefined && text.trim() !== '')
+      .join('\n') || 'The tool reported a failure without saying why.',
+    400,
+  );
+};
+
 const parseJson = (text: string): unknown => {
   const trimmed = text.trim();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
@@ -560,7 +596,7 @@ type StructuredSummary = { readonly heading?: string; readonly lines: readonly s
 
 const countPhrase = (count: number, noun: string): string => {
   const singular = noun.endsWith('ies') ? `${noun.slice(0, -3)}y` : noun.endsWith('s') ? noun.slice(0, -1) : noun;
-  return `${String(count)} ${count === 1 ? singular : noun}`;
+  return countOf(count, singular, noun);
 };
 
 /** Longest field name a structured result's line carries; a server names its own fields. */
@@ -588,9 +624,6 @@ const structuredSummaryOf = (value: unknown): StructuredSummary | undefined => {
   });
   return lines.length === 0 ? undefined : { lines };
 };
-
-/** Rows a structured result shows before the rest are counted. */
-const mcpRowLimit = 6;
 
 type McpBody = { readonly summary?: StructuredSummary; readonly text: string };
 
@@ -642,18 +675,16 @@ const hasMcpBody = (body: McpBody, locations: readonly string[]): boolean =>
 
 function McpSummaryList({ summary }: { readonly summary: StructuredSummary }): React.JSX.Element {
   const lines = summary.lines.filter((line) => line !== '');
-  const shown = lines.slice(0, mcpRowLimit);
-  const hidden = lines.length - shown.length;
   return (
     <div className='text-xs'>
       {summary.heading === undefined ? null : <p className='pb-0.5 text-muted-foreground'>{summary.heading}</p>}
-      <ChatToolCardList maxHeight='max-h-48'>
-        {shown.map((line, index) => (
+      <ChatToolCappedList
+        label={summary.heading ?? 'Result'}
+        rows={lines.map((line, index) => (
           // oxlint-disable-next-line eslint/no-array-index-key -- result rows have no id of their own and may repeat.
           <ChatToolCardListItem key={`row-${String(index)}`}>{line}</ChatToolCardListItem>
         ))}
-      </ChatToolCardList>
-      {hidden > 0 ? <p className='pt-0.5 pl-4 text-muted-foreground'>{hidden} more</p> : null}
+      />
     </div>
   );
 }
@@ -671,7 +702,7 @@ function LocationList({ locations }: { readonly locations: readonly string[] }):
   );
 }
 
-/** Agent text as written, on its own lines, wrapped and bounded in height; nothing scrolls sideways. */
+/** A command's output as written, in the code face, on its own lines, wrapped and bounded in height. */
 export function AgentTextBlock({ text }: { readonly text: string }): React.JSX.Element {
   return (
     <CodeBlockContent>
@@ -679,6 +710,74 @@ export function AgentTextBlock({ text }: { readonly text: string }): React.JSX.E
     </CodeBlockContent>
   );
 }
+
+/**
+ * Words an agent or a server wrote, in the reading face, on their own lines and bounded in height. Chosen by the call's
+ * kind, never by sniffing the text: command output stays in {@link AgentTextBlock}.
+ */
+function AgentProseBlock({ text }: { readonly text: string }): React.JSX.Element {
+  return (
+    <div className='max-h-64 scroll-shadows-y overflow-y-auto'>
+      <ChatToolProse text={text} />
+    </div>
+  );
+}
+
+/**
+ * An MCP line's outcome: `no results` for an empty settled call, else what it acted on, still running with an ellipsis.
+ *
+ * @param subject - The argument the call acted on, when one is plain.
+ * @param isLoading - Whether the call is still running.
+ * @param isEmpty - Whether it settled with nothing to show.
+ * @returns The outcome, or `undefined`.
+ */
+const mcpOutcomeOf = (subject: string | undefined, isLoading: boolean, isEmpty: boolean): string | undefined => {
+  if (isEmpty) {
+    return 'no results';
+  }
+  return subject === undefined ? undefined : `${subject}${isLoading ? '…' : ''}`;
+};
+
+/**
+ * A settled or running ACP call's line: its verb and what it acted on. A failed command says how it ended where the eye
+ * lands, as the shell card does ("Failed (exit 2) npm test"), and names the command it ran.
+ *
+ * @param heading - The call's heading in both tenses.
+ * @param call - The call's input and result, and whether it is running or a failed command.
+ * @param call.input - The call's input, for a failed command's text.
+ * @param call.output - The call's result, for a failed command's ending.
+ * @param call.isLoading - The call is still running.
+ * @param call.isFailedCommand - The call is a command that failed.
+ * @returns The verb, the target and whether the target is code.
+ */
+const externalLineOf = (
+  heading: ExternalHeading,
+  {
+    input,
+    output,
+    isLoading,
+    isFailedCommand,
+  }: {
+    readonly input: unknown;
+    readonly output: unknown;
+    readonly isLoading: boolean;
+    readonly isFailedCommand: boolean;
+  },
+): { readonly verb: string; readonly detail: string; readonly isCode: boolean } => {
+  const failedCommand = isFailedCommand ? externalCommandOf(input) : undefined;
+  if (isFailedCommand) {
+    return {
+      verb: failedCommandVerbOf(output),
+      detail: sanitizeAgentText(failedCommand ?? heading.detail),
+      isCode: failedCommand !== undefined || heading.isCommand,
+    };
+  }
+  return {
+    verb: isLoading ? heading.activeVerb : heading.verb,
+    detail: sanitizeAgentText(isLoading ? heading.activeDetail : heading.detail),
+    isCode: heading.isCommand,
+  };
+};
 
 /**
  * A foreign MCP server's tool call: "Called list issues on linear", with the argument it acted on when one is plain,
@@ -699,6 +798,7 @@ function McpToolCall({
   const tool = sanitizeAgentText(toolIdWords(mcp.tool), 80);
   const server = sanitizeAgentText(mcp.server, 60);
   const subject = mcpSubjectOf(part.input);
+  const target = `${tool} on ${server}`;
   const detail = `${tool}${subject === undefined ? '' : ` ${subject}`} on ${server}`;
   const action = `call ${tool} on ${server}`;
   const result = mcpResultOf(output);
@@ -706,30 +806,24 @@ function McpToolCall({
 
   if (part.state === 'output-error' || result.isError || result.error !== undefined) {
     const errorText =
-      part.state === 'output-error'
-        ? sanitizeAgentFailure(part.errorText)
-        : sanitizeAgentBlock(
-            [result.error, ...result.blocks.map((block) => stringAt(block, 'text'))]
-              .filter((text): text is string => text !== undefined && text.trim() !== '')
-              .join('\n') || 'The tool reported a failure without saying why.',
-            400,
-          );
-    return <ChatToolError errorText={errorText} icon={XCircle} noun={action} action={action} />;
+      part.state === 'output-error' ? sanitizeAgentFailure(part.errorText) : reportedFailureText(output);
+    return <ChatToolError errorText={errorText} action={action} />;
   }
 
   const body = isLoading ? { text: '' } : mcpBodyOf(result, bodyText(facts, output));
   const hasBody = hasMcpBody(body, facts.locations);
-  const isEmpty = !isLoading && !hasBody && media.length === 0;
+  const outcome = mcpOutcomeOf(subject, isLoading, !isLoading && !hasBody && media.length === 0);
   const header = (
     <ChatToolCardHeader>
       <ChatToolCardIcon icon={Plug} />
       <ChatToolCardTitle>
-        <ChatToolLabel verb={isLoading ? 'Calling' : 'Called'}>
-          <ChatToolDescription>
-            {detail}
-            {isLoading ? '…' : isEmpty ? ' · no results' : ''}
-          </ChatToolDescription>
-        </ChatToolLabel>
+        <ChatToolHeadline
+          verb={isLoading ? 'Calling' : 'Called'}
+          target={isLoading && subject === undefined ? `${target}…` : target}
+          targetText={target}
+          targetFloor={40}
+          outcome={outcome}
+        />
       </ChatToolCardTitle>
     </ChatToolCardHeader>
   );
@@ -757,11 +851,11 @@ function McpToolCall({
       <ChatToolCard variant='minimal' status={status} isDefaultOpen={false}>
         {header}
         <ChatToolCardContent>
-          <div className='space-y-2 py-1'>
+          <ChatToolCardBody>
             {facts.locations.length === 0 ? null : <LocationList locations={facts.locations} />}
             {body.summary === undefined ? null : <McpSummaryList summary={body.summary} />}
-            {body.text === '' ? null : <AgentTextBlock text={body.text} />}
-          </div>
+            {body.text === '' ? null : <AgentProseBlock text={body.text} />}
+          </ChatToolCardBody>
         </ChatToolCardContent>
       </ChatToolCard>
       {mediaList}
@@ -790,18 +884,32 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
   const heading = headingOf(part, facts, label);
   const { icon } = heading;
 
+  const activeDetail = sanitizeAgentText(heading.activeDetail);
+  /* What the call set out to do, in the words of its running line: "finish reading main.ts". */
+  const action = `finish ${`${heading.activeVerb.toLowerCase()} ${activeDetail}`.trim()}`;
   if (part.state === 'output-error') {
-    return (
-      <ChatToolError
-        errorText={sanitizeAgentFailure(part.errorText)}
-        icon={icon}
-        noun={sanitizeAgentText(heading.noun)}
-      />
-    );
+    return <ChatToolError errorText={sanitizeAgentFailure(part.errorText)} action={action} />;
   }
 
-  const displayVerb = isLoading ? heading.activeVerb : heading.verb;
-  const detail = sanitizeAgentText(isLoading ? heading.activeDetail : heading.detail);
+  /* The tone is the activity line's count (blueprint R4): one predicate decides both. */
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- an admitted dynamic part is this message part.
+  const isFailed = failedOutcomeOf({ ...part, type: 'dynamic-tool' } as MyMessagePart);
+  const isFailedCommand = isFailed && body === 'command';
+  if (isFailed && !isFailedCommand) {
+    /* A call that reported its own failure reads as one, as an MCP call's does. */
+    return <ChatToolError errorText={reportedFailureText(output)} action={action} />;
+  }
+
+  const {
+    verb: displayVerb,
+    detail,
+    isCode,
+  } = externalLineOf(heading, {
+    input: part.input,
+    output,
+    isLoading,
+    isFailedCommand,
+  });
 
   const diffs = diffBlocks(facts.content);
   if (body === 'diff' && diffs.length > 0) {
@@ -817,6 +925,8 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
             targetFile={sanitizeAgentPath(diff.path)}
             toolStatus={part.state}
             diffStats={createFileEditDiffStats(diff.oldText ?? '', diff.newText)}
+            /* Like a Tau edit's row: the file's new text, to copy, unless the edit emptied it. */
+            {...(diff.newText === '' ? {} : { copyContent: diff.newText })}
           />
         ))}
       </>
@@ -824,7 +934,6 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
   }
 
   const text = `${heading.bodyPrefix}${bodyText(facts, output)}`;
-  const exitCode = exitCodeOf(output);
   const hasBody = text !== '' || heading.locations.length > 0;
   /* A parsed read links its files just as an adapter-labelled read does. */
   const locationItems = heading.locations.map((path) => (
@@ -846,11 +955,9 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
 
   const header = (
     <ChatToolCardHeader>
-      <ChatToolCardIcon icon={icon} {...(exitCode !== undefined && exitCode !== 0 ? { tone: 'error' } : {})} />
+      <ChatToolCardIcon icon={icon} {...(isFailed ? ({ tone: 'error' } as const) : {})} />
       <ChatToolCardTitle>
-        <ChatToolLabel verb={displayVerb}>
-          <ChatToolDescription className={heading.isCommand ? 'font-mono' : undefined}>{detail}</ChatToolDescription>
-        </ChatToolLabel>
+        <ChatToolHeadline verb={displayVerb} target={detail} isCode={isCode} />
       </ChatToolCardTitle>
     </ChatToolCardHeader>
   );
@@ -871,23 +978,29 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
       <ChatToolCard variant='minimal' status={status} isDefaultOpen={false}>
         {header}
         <ChatToolCardContent>
-          {body === 'command' || body === 'text' ? (
-            <>
-              {locationItems.length === 0 ? null : <ChatToolCardList>{locationItems}</ChatToolCardList>}
-              <AgentTextBlock text={sanitizeAgentBlock(text)} />
-            </>
-          ) : (
-            <ChatToolCardList>
-              {locationItems}
-              {text
-                .split('\n')
-                .filter((line) => line.trim() !== '')
-                .map((line, index) => (
-                  // oxlint-disable-next-line eslint/no-array-index-key -- agent output lines have no id and repeat.
-                  <ChatToolCardListItem key={`line-${String(index)}`}>{sanitizeAgentText(line)}</ChatToolCardListItem>
-                ))}
-            </ChatToolCardList>
-          )}
+          <ChatToolCardBody>
+            {body === 'command' || body === 'text' ? (
+              <>
+                {locationItems.length === 0 ? null : <ChatToolCardList>{locationItems}</ChatToolCardList>}
+                {body === 'command' ? (
+                  <AgentTextBlock text={sanitizeAgentBlock(text)} />
+                ) : (
+                  <AgentProseBlock text={sanitizeAgentBlock(text)} />
+                )}
+              </>
+            ) : (
+              <ChatToolCardList>
+                {locationItems}
+                {text
+                  .split('\n')
+                  .filter((line) => line.trim() !== '')
+                  .map((line, index) => (
+                    // oxlint-disable-next-line eslint/no-array-index-key -- agent output lines have no id and repeat.
+                    <ChatToolCardListItem key={`line-${String(index)}`}>{sanitizeAgentText(line)}</ChatToolCardListItem>
+                  ))}
+              </ChatToolCardList>
+            )}
+          </ChatToolCardBody>
         </ChatToolCardContent>
       </ChatToolCard>
       {mediaList}

@@ -78,36 +78,35 @@ const noteOf = (note: string | undefined): string | undefined => {
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
  * Only the chat's latest list draws this card, with no heading: the items' own glyphs show how far it has got, and only
- * the card's accessible name counts it ("Tasks, 4 of 12 done"). Each item shows a dashed ring for pending, a half-speed spinner for in progress while the agent works (a
- * still ellipsis ring once it is not), and a muted filled tick with muted, struck-through text for done, which reads
- * plainly while pointed at; an item's note sits beneath its title as a muted second line. A list longer than
- * {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item in progress with its neighbours, at least
- * that many, with "Show n earlier" above when items before the window are hidden, "Show n more" below for the rest, and
- * "Show less" to close it.
+ * the card's accessible name counts it ("Tasks, 4 of 12 done"). Each item shows a dashed ring for pending, a half-speed
+ * spinner for in progress while the agent works (a still ellipsis ring once it is not), and a muted filled tick with
+ * muted, struck-through text for done, which reads plainly while pointed at; an item's note sits beneath its title as a
+ * muted second line. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item in
+ * progress with its neighbours, at least that many. Two disclosures open the rest, each on its own side and each
+ * staying where it was pressed: "Show n earlier" / "Hide n earlier" above, "Show n more" / "Show less" below.
  *
  * @param props - The list as written.
  * @param props.items - The items in order.
  * @returns The card.
  */
 export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] }): React.JSX.Element {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isEarlierShown, setIsEarlierShown] = useState(false);
+  const [isLaterShown, setIsLaterShown] = useState(false);
   const listId = useId();
   const done = items.filter((item) => item.status === 'done').length;
   const closed = items.length > collapsedItemLimit ? collapsedWindow(items) : items;
   const earlier = closed.length === 0 ? 0 : items.indexOf(closed[0]!);
   const later = items.length - closed.length - earlier;
-  const shown = isExpanded ? items : closed;
-  const toggle = (): void => {
-    setIsExpanded((value) => !value);
-  };
-  const disclosure = (label: string): React.JSX.Element => (
+  const shown = items.slice(isEarlierShown ? 0 : earlier, isLaterShown ? items.length : earlier + closed.length);
+  /* Each control opens only its own side and stays where it was pressed (APG disclosure). */
+  const disclosure = (label: string, isExpanded: boolean, onToggle: () => void): React.JSX.Element => (
     <div className='pl-6.5'>
       <Button
         variant='nested'
         aria-controls={listId}
         aria-expanded={isExpanded}
         className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal text-muted-foreground'
-        onClick={toggle}
+        onClick={onToggle}
       >
         {label}
       </Button>
@@ -117,9 +116,13 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}
       data-testid='chat-task-card'
-      className='my-2.5 rounded-xl bg-muted/60 px-3 py-1.5'
+      className='rounded-xl bg-muted/60 px-3 py-1.5'
     >
-      {!isExpanded && earlier > 0 ? disclosure(`Show ${String(earlier)} earlier`) : undefined}
+      {earlier > 0
+        ? disclosure(`${isEarlierShown ? 'Hide' : 'Show'} ${String(earlier)} earlier`, isEarlierShown, () => {
+            setIsEarlierShown(!isEarlierShown);
+          })
+        : undefined}
       <ul id={listId} className='flex flex-col'>
         {shown.map((item) => {
           const { Icon, icon, text } = statusStyles[item.status];
@@ -141,8 +144,11 @@ export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] })
           );
         })}
       </ul>
-      {isExpanded && earlier + later > 0 ? disclosure('Show less') : undefined}
-      {!isExpanded && later > 0 ? disclosure(`Show ${String(later)} more`) : undefined}
+      {later > 0
+        ? disclosure(isLaterShown ? 'Show less' : `Show ${String(later)} more`, isLaterShown, () => {
+            setIsLaterShown(!isLaterShown);
+          })
+        : undefined}
     </section>
   );
 }

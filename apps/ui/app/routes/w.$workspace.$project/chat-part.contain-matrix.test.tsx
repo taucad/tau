@@ -250,7 +250,7 @@ const renderChat = (): ReturnType<typeof render> =>
 /** Every activity line rests closed, one row or many: open each so its cards mount (and throw, when forced to). */
 const openActivityLines = (): void => {
   for (const trigger of document.querySelectorAll<HTMLElement>(
-    '[data-slot="activity-group"] > button[aria-expanded="false"]',
+    '[data-slot="activity-group"] > [data-slot="chat-row"] > button[aria-expanded="false"]',
   )) {
     fireEvent.click(trigger);
   }
@@ -319,7 +319,7 @@ const renderMatrix = async (
   expect(screen.getByRole('button', { name: 'Make a bracket' })).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();
-  expect(screen.queryByText("Tau couldn't show this message.", { exact: false })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Couldn’t show this message' })).not.toBeInTheDocument();
 
   const all = captures();
   expect(all.every((capture) => capture.boundary === undefined || capture.boundary === 'part')).toBe(true);
@@ -338,7 +338,7 @@ const renderMatrix = async (
   // Exactly one unreadable capture for each demoted part, and none for any other.
   expect(new Set(unreadable.keys())).toEqual(demoted);
   // Each part that threw shows its compact failure in its own place.
-  expect(document.querySelectorAll('[data-slot="chat-part-failed"]')).toHaveLength(failed.size);
+  expect(screen.queryAllByRole('button', { name: 'Couldn’t show this step' })).toHaveLength(failed.size);
   return { parts, demoted, thrown: new Set(failed.keys()) };
 };
 

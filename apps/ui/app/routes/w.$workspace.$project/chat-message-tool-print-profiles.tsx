@@ -4,15 +4,16 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
-  ChatToolCardList,
   ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
 type PrintProfilesOutput = Extract<
@@ -22,9 +23,6 @@ type PrintProfilesOutput = Extract<
 
 /** One row of the answer: what it is, and its value. */
 type Row = Readonly<{ label: string; value: string }>;
-
-const countOf = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
 
 /** How many presets the host listed under one key: the catalog travels with the answer beyond its typed fields. */
 const listedCount = (output: PrintProfilesOutput, key: 'printers' | 'processes' | 'filaments'): number => {
@@ -45,7 +43,7 @@ const bambuRows = (output: PrintProfilesOutput): readonly Row[] => {
   const { defaults, version } = output;
   const available = [
     countOf(listedCount(output, 'printers'), 'printer'),
-    countOf(listedCount(output, 'processes'), 'process').replace('processs', 'processes'),
+    countOf(listedCount(output, 'processes'), 'process', 'processes'),
     countOf(listedCount(output, 'filaments'), 'filament'),
   ];
   const saved = savedProfileOf(output);
@@ -107,9 +105,7 @@ export function ChatMessageToolGetPrintProfiles({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Layers} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Reading'>
-                <ChatToolDescription>print profiles</ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline verb='Reading' target='print profiles' />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
         </ChatToolCard>
@@ -120,38 +116,35 @@ export function ChatMessageToolGetPrintProfiles({
       const { output } = part;
       const isBambu = output.engine === 'bambu-studio';
       const rows = isBambu ? bambuRows(output) : referenceRows(output);
-      const detail =
-        isBambu && output.defaults !== undefined
-          ? `print profiles for ${output.defaults.printer}`
-          : isBambu
-            ? 'print profiles'
-            : 'print profiles · reference slicer';
+      const target =
+        isBambu && output.defaults !== undefined ? `print profiles for ${output.defaults.printer}` : 'print profiles';
       return (
         <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Layers} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Read'>
-                <ChatToolDescription>{detail}</ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline verb='Read' target={target} {...(isBambu ? {} : { outcome: 'reference slicer' })} />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
           <ChatToolCardContent>
-            <ChatToolCardList maxHeight='max-h-48'>
-              {rows.map(({ label, value }) => (
-                <ChatToolCardListItem key={label}>
-                  <span className='text-muted-foreground/70'>{label}</span>{' '}
-                  <span className='text-foreground'>{value}</span>
-                </ChatToolCardListItem>
-              ))}
-            </ChatToolCardList>
+            <ChatToolCardBody>
+              <ChatToolCappedList
+                label='Print profiles'
+                rows={rows.map(({ label, value }) => (
+                  <ChatToolCardListItem key={label}>
+                    <span className='text-muted-foreground/70'>{label}</span>{' '}
+                    <span className='text-foreground'>{value}</span>
+                  </ChatToolCardListItem>
+                ))}
+              />
+            </ChatToolCardBody>
           </ChatToolCardContent>
         </ChatToolCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Layers} noun='print profile read' />;
+      return <ChatToolError errorText={part.errorText} action='read print profiles' />;
     }
 
     case 'approval-requested':

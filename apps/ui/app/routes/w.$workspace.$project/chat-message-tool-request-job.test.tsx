@@ -124,10 +124,32 @@ describe('ChatMessageToolRequestJob', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: 'Machine rejected the start · pyramid.gcode.3mf on Workshop X1C' }),
+      screen.getByRole('button', {
+        name: 'Couldn’t start the print of pyramid.gcode.3mf on Workshop X1C · machine rejected it',
+      }),
     ).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
     expect(screen.getByText('The machine is busy with another job.')).toBeVisible();
     expect(screen.queryByText(/MACHINE_BUSY/u)).not.toBeInTheDocument();
+  });
+
+  it('should say a failed job could not start, with its reason after the program', () => {
+    render(
+      <ChatMessageToolRequestJob
+        part={admittedForTest(
+          settled(
+            { state: 'failed', failure: { code: 'X', message: 'The upload stopped halfway. Try a shorter cable.' } },
+            { machineName: 'Workshop X1C' },
+          ),
+        )}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Couldn’t start the print of pyramid.gcode.3mf on Workshop X1C · The upload stopped halfway',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('should show the checks that did not pass', () => {
@@ -139,7 +161,13 @@ describe('ChatMessageToolRequestJob', () => {
               state: 'awaiting-start',
               checks: [
                 { id: 'bed', label: 'Bed clear', state: 'passed' },
-                { id: 'door', label: 'Door closed', state: 'attention', detail: 'The door is open' },
+                {
+                  id: 'door',
+                  label: 'Door closed',
+                  state: 'attention',
+                  detail: 'The door is open',
+                  remedy: 'a person: Close the door.',
+                },
               ],
             },
             { machineName: 'Workshop X1C' },
@@ -150,6 +178,7 @@ describe('ChatMessageToolRequestJob', () => {
 
     expect(screen.getByText('Door closed')).toBeVisible();
     expect(screen.queryByText('Bed clear')).not.toBeInTheDocument();
+    expect(screen.getByText('To fix: Close the door.')).toBeVisible();
     expect(screen.getByText('Press start at the machine to begin.')).toBeVisible();
   });
 

@@ -3,5 +3,5 @@ Turn reduction W6c: the store's own copies of the turn go. `activeCommand`, `wat
 Against `MessageQueue.tla`: nothing here is a queued item, a command, an acknowledgement, a barrier, the outbox move or `DropApplied`. The model's `turn[t]` was already the machine's turn (W6b); the deleted fields were the store's copies of it, which the model never had, and `CommandInFlight(t)` is unchanged. The release function, the gate's `machine-live` hold and the advance's hold are not edited. The session machine is not edited, so the alphabet, the actions and the version are unchanged. Every verdict is unchanged; the model is unchanged and TLC was not run for this note.
 
 ```sha256
-6aee330c4299fe33cc733a1934a8d5350b6a7b7fcee6363070f6ddd087a027b9  apps/ui/app/services/chat-session-store.ts
+d786019f13dabf8e1aa947d547e63bab34eaa688d879ef369d3d0d4e594d3890  apps/ui/app/services/chat-session-store.ts
 ```

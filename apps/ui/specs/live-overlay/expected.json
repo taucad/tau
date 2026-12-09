@@ -146,7 +146,7 @@
     "LiveResume.target-handover-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 90 s wall, 120 s CPU at W1b round 2)"
+      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations, SubBudget at the cap so every tail is sent (about 90 s wall, 120 s CPU at W1b round 2)"
     },
     "LiveResume.relay-fence-ShownIsPrefix.cfg": {
       "tier": "pr",

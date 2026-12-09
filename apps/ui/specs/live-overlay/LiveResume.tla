@@ -352,7 +352,9 @@ AskFrom(a, h) ==
 
 \* The writer's `createFanOut` sends the whole tail only while it fits the page's early staging (W2, #3540,
 \* `liveTailSubscriberBytes`), here SubBudget units of content; past it the subscriber is sent no tail at all, as
-\* without KeepTail, and the blocks it was not sent are marked `withheld` for this subscription.
+\* without KeepTail, and the blocks it was not sent are marked `withheld` for this subscription. The targets set it
+\* below their cap, so both branches are explored, except `target-direct-fits` and `target-handover-wide`, which set it
+\* at the cap so that every tail, the two-block tail with content in both included, is sent.
 Withhold == KeepTail /\ TailSize(tail) > SubBudget
 
 DoSubscribe ==

@@ -1,7 +1,7 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "fde2b4fa1ab2bc29e3cf3408c30fd8dda25194bd6fde4332c23d836cf4fde56a",
+    "LiveResume.tla": "d247e8cebd708772b906ffedd924bc248858d7f0ff8233b5064ccd2c820e410d",
     "LiveResumeRelayGraph.tla": "1215ec41f3cc08f7ab4ea8e76044f4cd4567965fdea04a59facda469f0aaac87"
   },
   "tables": {
@@ -21,7 +21,7 @@
     "LiveResume.target-direct-fits.cfg": "c6a16e44727ca39d08ade9a7733c97276756a20526689abf75a5f9dcd0d5f5ce",
     "LiveResume.target-direct-wide.cfg": "fff951b37a67bedeec9e667e6305913cf662459dfbd3697fff513fb6b40bf516",
     "LiveResume.target-direct.cfg": "a08f101b2477c611c78e1e0559cbd45a1c1828650155c18e2a148b87b59fe04a",
-    "LiveResume.target-handover-wide.cfg": "106b0ff52210869f4c622f4ddc0dc38f414df4d2e9e9dc67d579febc2e98856c",
+    "LiveResume.target-handover-wide.cfg": "3fb2fa51258373dad52bd443dae59bf7db711dbb6cfeecbad9fa3f5e6bad0989",
     "LiveResume.target-handover.cfg": "f6e5194cd5c60fe10853435b8faf51171b4518f0757b27236de268052da06dbb",
     "LiveResume.target-long.cfg": "5282613148a111938c782665749130e6d886672ae35ac136dff3c1756ae5eb4d",
     "LiveResume.target-wide.cfg": "770174bf94be72d73fc577f0085a5e093e3af5ed992951e613793942b7b25b86",
@@ -29,6 +29,6 @@
     "LiveResume.today-Converges.cfg": "f6c53c1bb54bb9632871bf9b2a1ce68d792115e3d329cc196ecfc5b97ea279b6",
     "LiveResume.today-ShownIsPrefix.cfg": "e483b78557e6c0bc20748de83e733227939796ea287dc322cb6f70db76208a70",
     "LiveResumeRelayGraph.export.cfg": "e284419b933fd76d39a5f47d7393a79f894c9ef6fce8a527fa55b659effc1049",
-    "expected.json#LiveResume": "e11b41bc12c348c42a4d969794fda086e1f8bcd60cc16b9fc15053251b1dca02"
+    "expected.json#LiveResume": "e77ccd9c35c627e7af223b778ad9f0719b53a20bb80747eeb356a7e199a88b76"
   }
 }

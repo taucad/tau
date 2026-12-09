@@ -208,14 +208,6 @@ const scenarioRows: readonly ScenarioDefinition[] = [
         description: "1 head-metadata compare of the root's Project Index per warm open (production `index.compare`)",
       },
       {
-        id: 'S5.reopen-reads',
-        metric: 'reopenReads',
-        comparison: 'equals',
-        limit: 0,
-        description:
-          "0 versioned files read by a reopen's checkout comparison after a cold fill (STO-25 E1b ruling 2; trust on)",
-      },
-      {
         id: 'S5.compares',
         metric: 'metadataRequests',
         comparison: 'at-most',
@@ -549,34 +541,11 @@ const scenarioRows: readonly ScenarioDefinition[] = [
     id: 'S21',
     title: 'First reopen after a cold fill',
     model:
-      "A project filled from a revision through the revisions package's own tree write (each changeset carrying the target's ids), its tree recorded as the head; then a fresh authority's revision effects compare the checkout once (`captureTree`, the `tau.worker.capture.tree` span). The k-saves variant answers that comparison, saves k files through the authority (rows with no ids) and compares again. Reads are versioned files the comparison read itself or measured; the store's objects and ignore files are not counted (STO-25 E1b rulings 10 and 23).",
-    times: [
-      { metric: 'compareMilliseconds', limit: 1000, description: 'tau.worker.capture.tree ≤ 1 s (E1b ruling 14)' },
-    ],
-    gates: [
-      {
-        id: 'S21.reopen-reads',
-        metric: 'reopenReads',
-        comparison: 'equals',
-        limit: 0,
-        description: '0 versioned files read by the first reopen after a cold fill (trust on)',
-      },
-      {
-        id: 'S21.k-save-reads',
-        metric: 'kSaveReads',
-        comparison: 'at-most',
-        limit: 'kSaves',
-        description: 'at most k files read after k saves not yet cut (trust on)',
-      },
-    ],
+      "A project filled from a revision through the revisions package's own tree write (each changeset carrying the target's ids), its tree recorded as the head; then a fresh authority's revision effects compare the checkout once (`captureTree`, the `tau.worker.capture.tree` span). The k-saves variant answers that comparison, saves k files through the authority (rows with no ids) and compares again. Reads are versioned files the comparison read; the store's objects and ignore files are not counted (STO-25 E1b rulings 10 and 23). Reported, not gated: the first reopen's comparison, which later comparison wins are judged on (STO-25 close-out ruling R-2).",
+    times: [],
+    gates: [],
   },
 ];
-
-/**
- * The gates the row comparison drives (STO-25 E1b): asserted on the `TAU_FS_TRUST=on` row only. With trust off the
- * comparison runs today's path, which reads what changed or walks (ruling 1), so they are reported there.
- */
-export const trustGates: ReadonlySet<string> = new Set(['S5.reopen-reads', 'S21.reopen-reads', 'S21.k-save-reads']);
 
 /**
  * The writer table's two gates (STO-25 E1a; Tau Brain `research/filesystem-speed-unified-design.md`, End state A):

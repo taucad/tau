@@ -311,11 +311,13 @@ describe('assimp transcoder integration', () => {
   // convert at the format boundary, so tau green stays #00987C instead of darkening to #005033.
   it('keeps a display colour through OBJ -> GLB -> 3MF', async () => {
     const encoder = new TextEncoder();
-    const obj = 'mtllib tau.mtl\nusemtl TauGreen\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+    // A closed tetrahedron: 3MF export rejects a mesh with zero signed volume.
+    const objectText =
+      'mtllib tau.mtl\nusemtl TauGreen\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n';
     const mtl = 'newmtl TauGreen\nKd 0 0.596078 0.486275\n';
     const imported = await fullAssimp.convert(
       [
-        { name: 'tau.obj', bytes: encoder.encode(obj) },
+        { name: 'tau.obj', bytes: encoder.encode(objectText) },
         { name: 'tau.mtl', bytes: encoder.encode(mtl) },
       ],
       { to: 'glb' },
@@ -331,8 +333,8 @@ describe('assimp transcoder integration', () => {
       .find((material) => material.getName() === 'TauGreen');
     const [red, greenChannel, blue] = green?.getBaseColorFactor() ?? [];
     expect(red).toBeCloseTo(0, 5);
-    expect(greenChannel).toBeCloseTo(0.313_989, 4);
-    expect(blue).toBeCloseTo(0.201_556, 4);
+    expect(greenChannel).toBeCloseTo(0.313989, 4);
+    expect(blue).toBeCloseTo(0.201556, 4);
 
     const result = await definition.transcode(
       { from: 'glb', to: '3mf', files: toExportFiles(imported.files), options: {} },

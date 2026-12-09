@@ -222,7 +222,9 @@ function Drawer({
 }
 
 /**
- * Creates a drawer nested inside another drawer.
+ * Creates a drawer nested inside another drawer. The drawer under it keeps its size and position: vaul's
+ * `Drawer.NestedRoot` scales the parent back while a nested drawer is open, so this renders a plain root marked
+ * `nested` and never calls the parent's nested callbacks. Mobile drawers never shrink.
  *
  * @public
  * @example <caption>Render a nested drawer root.</caption>
@@ -245,7 +247,8 @@ function DrawerNestedRoot({
   return (
     <DrawerSnapContext.Provider value={snaps}>
       <DrawerReachContext.Provider value={reach}>
-        <DrawerPrimitive.NestedRoot
+        <DrawerPrimitive.Root
+          nested
           data-slot='drawer-nested-root'
           container={container}
           repositionInputs={repositionInputs}

@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { CanaryStore } from '#backend/canary.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { tauPathPolicy } from '#path-registry.js';
 import {
@@ -11,19 +10,16 @@ import {
   openTrustTable,
   trustDeadlineMilliseconds,
 } from '#backend/trust-table.js';
-import type { MarkRequest, PathKey, RowFlag, RowIds, TrustMark, TrustTable } from '#backend/trust-table.js';
-import { entryIdsKey } from '#entry-ids.js';
+import type { MarkRequest, PathKey, RowFlag, TrustMark, TrustTable } from '#backend/trust-table.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
 import { treeWriteOriginKey } from '#tree-write.js';
 import { applyBatchWithPrimitives, noteUnsettledEntries } from '#backend/batch.js';
 import type { BatchEntry, Changeset } from '#changeset.js';
-import { batchWriteScope, bindTrust, recoverOwner, rootOf, trustBindingOf, withWriteScope } from '#write-seam.js';
-import type { OpenWriteScope } from '#write-seam.js';
+import { batchWriteScope, bindTrust, recoverOwner, rootOf, withWriteScope } from '#write-seam.js';
 
 /*
- * STO-25 E1b-1, rows carry ids and the measure (Tau Brain `runs/e1b/plan.md`): the ids a writer hands the write seam
- * reach its rows, a mark records what each path's write does so recovery records a dead realm's finished delete, and
- * tombstones read as no file and are compacted.
+ * STO-25 E1b-1 (Tau Brain `runs/e1b/plan.md`): a mark records what each path's write does so recovery records a dead
+ * realm's finished delete, and tombstones read as no file and are compacted. Rows carry no ids (STO-25 D4).
  */
 
 let databaseSequence = 0;
@@ -83,23 +79,12 @@ const flagOf = async (table: TrustTable, root: string, path: string): Promise<Ro
   return row?.flag;
 };
 
-/** A row's ids, or `undefined` with none. */
-const idsOf = async (table: TrustTable, root: string, path: string): Promise<RowIds | undefined> => {
-  const row = await table.row(root, path);
-  return row?.ids;
-};
-
 /** Root `r`'s row paths, each with its version. */
 const versionsOf = async (table: TrustTable): Promise<Array<[string, number]>> => {
   const rows = await table.rows('r');
   return rows.map(({ path, version }) => [path, version]);
 };
 
-/** Ids with neither id, as untyped storage might hold them: a writer's handover never records them. */
-// oxlint-disable-next-line tau-lint/id-declaration -- the malformed value ruling 20 refuses, which no type admits.
-const neither = JSON.parse('{}') as RowIds;
-
-/** STO-25 E1b-1: tombstones read as no file, and are compacted below the oldest open mark. */
 describe('E1b-1: tombstones', () => {
   /** One record of `rows` in root `r` through its own mark, as the seam makes it. */
   const recordRows = async (table: TrustTable, rows: ReadonlyArray<Readonly<{ path: string; file: boolean }>>) => {
@@ -313,99 +298,8 @@ describe('E1b-1: a dead realm’s finished delete', () => {
   );
 });
 
-/** STO-25 E1b-1: the ids a writer hands the seam reach its rows, and the open scope tells its committed version. */
-describe('E1b-1: ids into rows', () => {
-  const blobOid = 'b'.repeat(40);
-  const sha256 = 'c'.repeat(64);
-
-  it('puts a scope’s entry ids in the rows of the files it leaves, never in a tombstone, never as neither id', async () => {
-    const { provider, table } = boundProject();
-    await write(provider, 'gone.ts', 'x');
-    const root = await rootIdOf(provider);
-
-    await withWriteScope(
-      provider,
-      {
-        paths: ['a.ts', 'big.bin', 'gone.ts', 'none.ts'],
-        [entryIdsKey]: {
-          'a.ts': { blobOid },
-          'big.bin': { sha256 },
-          'gone.ts': { blobOid },
-          'none.ts': neither,
-        },
-      },
-      async () => {
-        await provider.writeFile('a.ts', 'a');
-        await provider.writeFile('big.bin', 'big');
-        await provider.writeFile('none.ts', 'n');
-        await provider.unlink('gone.ts');
-      },
-    );
-
-    const rows = await table.rows(root);
-    const ids = Object.fromEntries(rows.map(({ path, ids: named }) => [path, named]));
-    expect(ids).toEqual({ 'a.ts': { blobOid }, 'big.bin': { sha256 }, 'gone.ts': undefined, 'none.ts': undefined });
-  });
-
-  it('puts a checked write’s digest in its destination’s row once it applied or found it so, and nothing else', async () => {
-    const { provider, table } = boundProject();
-    const checked = async (status: string, digest?: string): Promise<void> => {
-      await withWriteScope(provider, { paths: ['a.ts'], digestOf: 'a.ts' }, async () => {
-        await provider.writeFile('a.ts', status);
-        return { status, ...(digest === undefined ? {} : { sha256: digest }) };
-      });
-    };
-
-    await checked('applied', sha256);
-    const root = await rootIdOf(provider);
-    expect(await idsOf(table, root, 'a.ts')).toEqual({ sha256 });
-    await checked('conflict', sha256);
-    expect(await idsOf(table, root, 'a.ts')).toBeUndefined();
-    await checked('unchanged', sha256);
-    expect(await idsOf(table, root, 'a.ts')).toEqual({ sha256 });
-    await checked('applied');
-    expect(await idsOf(table, root, 'a.ts')).toBeUndefined();
-  });
-
-  it('tells the open scope each root’s committed version once its record committed', async () => {
-    const { provider } = boundProject();
-    await write(provider, 'a.ts', 'a');
-    const root = await rootIdOf(provider);
-    let open: OpenWriteScope | undefined;
-
-    await withWriteScope(provider, { paths: ['a.ts'] }, async (scope) => {
-      open = scope;
-      await provider.writeFile('a.ts', 'b');
-    });
-
-    expect(open?.committed).toEqual(new Map([[root, 2]]));
-  });
-});
-
-/** STO-25 E1b-1: the seam's binding and roots. */
-describe('E1b-1: the seam’s binding and roots', () => {
-  it('hands out a bound provider’s binding, and none for a provider not bound', () => {
-    const { provider, table } = boundProject();
-
-    expect(trustBindingOf(provider)).toMatchObject({
-      table,
-      realm: 'realm-a',
-      key: exactPathKey,
-      layout: 'project',
-      storageRootKey: 'memory:rows',
-      provider,
-    });
-    expect(trustBindingOf(new MemoryProvider())).toBeUndefined();
-  });
-
-  it('types the bound provider as the canary store, so rule 2 reads its canary with no cast', () => {
-    const { provider } = boundProject();
-    const store: CanaryStore | undefined = trustBindingOf(provider)?.provider;
-
-    expectTypeOf(trustBindingOf(provider)!.provider).toExtend<CanaryStore>();
-    expect(store).toBe(provider);
-  });
-
+/** STO-25 E1b-1: the seam's roots. */
+describe('E1b-1: the seam’s roots', () => {
   it.each([
     ['project', 'src/a.ts', ''],
     ['project-directories', 'proj/src/a.ts', 'proj'],
@@ -568,70 +462,6 @@ describe('E1b-1 review', () => {
     expect(rows.filter((row) => isTombstone(row)).map(({ path }) => path)).toEqual(['f/10.ts']);
     expect(rows).toHaveLength(20_000 + 1 - 10);
   }, 60_000);
-
-  it('F7: never records an empty id by a writer’s handover', async () => {
-    const { provider, table } = boundProject();
-    await withWriteScope(provider, { paths: ['a.ts'], [entryIdsKey]: { 'a.ts': { blobOid: '' } } }, async () =>
-      provider.writeFile('a.ts', 'a'),
-    );
-
-    expect(await idsOf(table, await rootIdOf(provider), 'a.ts')).toBeUndefined();
-  });
-
-  it('F7: tells no committed version for a record that commits only after its deadline', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const provider = new MemoryProvider();
-    const gate = Promise.withResolvers<void>();
-    let committed = false;
-    const table = {
-      ...newTable(),
-      mark: async ({ realm, requests, origin }): Promise<TrustMark[]> =>
-        requests.map((request, index) => ({ ...request, realm, origin, sequence: index, version: 0 })),
-      record: async (): Promise<ReadonlyMap<string, number>> => {
-        await gate.promise;
-        committed = true;
-        return new Map([['root', 1]]);
-      },
-    } satisfies TrustTable;
-    await provider.writeFile('.tau/index/root-id', 'root');
-    bindTrust(provider, {
-      table,
-      realm: 'realm-a',
-      key: exactPathKey,
-      layout: 'project',
-      policy: tauPathPolicy,
-      storageRootKey: 'memory:rows',
-    });
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    let open: OpenWriteScope | undefined;
-
-    const saved = withWriteScope(provider, { paths: ['a.ts'] }, async (scope) => {
-      open = scope;
-      await provider.writeFile('a.ts', 'a');
-    });
-    await vi.advanceTimersByTimeAsync(trustDeadlineMilliseconds);
-    await saved;
-    gate.resolve();
-    await vi.runAllTimersAsync();
-    vi.useRealTimers();
-
-    expect(committed).toBe(true);
-    expect(open?.committed).toBeUndefined();
-  });
-
-  it('F7: a record of a path with no file never keeps ids on its tombstone', async () => {
-    const table = newTable();
-
-    await table.record({
-      own: [],
-      rows: [{ root: 'r', path: 'a.ts', ids: { blobOid: 'b'.repeat(40) } }],
-      prefixes: [],
-    });
-
-    const row = await table.row('r', 'a.ts');
-    expect(row).toMatchObject({ size: -1 });
-    expect(row).not.toHaveProperty('ids');
-  });
 });
 
 describe('E1b-1 review P1: a prefix this realm saw applied', () => {

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T04:52:08.331Z",
+  "updatedAt": "2026-12-09T04:56:53.274Z",
   "ingested": [
     {
       "run": 45550541990,
@@ -21503,6 +21503,18 @@
       "rejected": 0
     },
     {
+      "run": 48224657024,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "d047184782dcb92d6a1eb3e6ab5b3b751a39d0c6",
+      "at": "2026-12-09T04:55:11Z",
+      "conclusion": "failure",
+      "artifacts": 4,
+      "counted": 334,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 48224798956,
       "attempt": 1,
       "event": "merge_group",
@@ -21695,6 +21707,31 @@
       "artifacts": 19,
       "counted": 21268,
       "replayed": 7894,
+      "rejected": 0
+    },
+    {
+      "run": 48230517381,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "e1cf5f33c767a0f860187c22f072c9e8e8538252",
+      "at": "2026-12-09T04:54:37Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48231249882,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "4e4abe012adb5e7d013c31b00b37e8879b905ec6",
+      "at": "2026-12-09T04:54:32Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
       "rejected": 0
     },
     {
@@ -22055,14 +22092,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 455,
-      "tests": 455,
+      "executions": 456,
+      "tests": 456,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-09T04:42:35Z",
+      "lastSeen": "2026-12-09T04:54:32Z",
       "targets": {
-        "vitest linux-x64 project=suites": 422
+        "vitest linux-x64 project=suites": 423
       }
     },
     "archive-core:test": {
@@ -22143,16 +22180,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1023,
-      "tests": 99293,
+      "executions": 1024,
+      "tests": 99391,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T04:51:58Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
         "test linux-x64": 538,
         "test linux-arm64": 303,
-        "test darwin-x64": 145
+        "test darwin-x64": 146
       }
     },
     "build123d:test:native-darwin": {
@@ -22465,15 +22502,15 @@
       }
     },
     "desktop-services-host:test:terminal-conformance": {
-      "executions": 395,
-      "tests": 5530,
+      "executions": 397,
+      "tests": 5558,
       "failures": 11,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 248,
-        "test:terminal-conformance darwin-x64": 142
+        "test:terminal-conformance darwin-arm64": 249,
+        "test:terminal-conformance darwin-x64": 143
       }
     },
     "desktop-terminal:test": {
@@ -22488,15 +22525,15 @@
       }
     },
     "desktop-terminal:test:terminal-conformance": {
-      "executions": 351,
-      "tests": 4914,
+      "executions": 353,
+      "tests": 4942,
       "failures": 10,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:terminal-conformance darwin-arm64": 207,
-        "test:terminal-conformance darwin-x64": 142
+        "test:terminal-conformance darwin-arm64": 208,
+        "test:terminal-conformance darwin-x64": 143
       }
     },
     "desktop:test": {
@@ -22712,27 +22749,27 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 418,
-      "tests": 1254,
+      "executions": 420,
+      "tests": 1260,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 268,
-        "test:shell-conformance darwin-x64": 145
+        "test:shell-conformance darwin-arm64": 269,
+        "test:shell-conformance darwin-x64": 146
       }
     },
     "host:test:shell-qualification": {
-      "executions": 379,
-      "tests": 15331,
+      "executions": 381,
+      "tests": 15413,
       "failures": 8,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:shell-qualification darwin-arm64": 232,
-        "test:shell-qualification darwin-x64": 142
+        "test:shell-qualification darwin-arm64": 233,
+        "test:shell-qualification darwin-x64": 143
       }
     },
     "ids:test": {
@@ -22813,14 +22850,14 @@
       }
     },
     "libs-sandbox:vitest": {
-      "executions": 81,
-      "tests": 162,
+      "executions": 82,
+      "tests": 164,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-12-04T06:42:25Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "vitest win32-x64": 81
+        "vitest win32-x64": 82
       }
     },
     "lsp-fs:test": {
@@ -23269,16 +23306,16 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 500,
-      "tests": 11765,
+      "executions": 503,
+      "tests": 11841,
       "failures": 10,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 173,
-        "test:shell-conformance win32-x64": 179,
-        "test:shell-conformance darwin-x64": 144
+        "test:shell-conformance darwin-arm64": 174,
+        "test:shell-conformance win32-x64": 180,
+        "test:shell-conformance darwin-x64": 145
       }
     },
     "scripts:test": {
@@ -23337,15 +23374,15 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 378,
-      "tests": 2646,
+      "executions": 380,
+      "tests": 2660,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 231,
-        "test:shell-conformance darwin-x64": 145
+        "test:shell-conformance darwin-arm64": 232,
+        "test:shell-conformance darwin-x64": 146
       }
     },
     "skills:test": {
@@ -57211,25 +57248,25 @@
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57248,45 +57285,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T02: the shell sees the size after a resize": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57305,45 +57343,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T03: Ctrl-C interrupts the foreground job and the shell survives": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-11-30T20:45:23Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 272,
+      "executions": 274,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 119,
+          "executions": 120,
           "failures": 2,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 23
         },
         "darwin-arm64": {
-          "executions": 153,
+          "executions": 154,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 95
         }
       },
@@ -57376,13 +57415,13 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
@@ -57390,32 +57429,33 @@
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-09T03:40:02Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 4,
-      "passStreak": 2,
+      "passStreak": 4,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 3,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57487,45 +57527,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T05: Ctrl-D at an empty prompt ends the shell with its own status": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57544,45 +57585,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T06: closing the pane leaves no writer": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57601,45 +57643,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T07: a pane that disconnects (renderer gone) leaves no writer": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57658,45 +57701,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T08: a revoked project grant ends the session and leaves no writer": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57715,45 +57759,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T09: one Terminal per project and window": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57772,45 +57817,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T10: quitting the services host leaves no writer": {
       "project": "desktop-services-host",
       "targetKey": "test:terminal-conformance",
       "file": "src/services-host.terminal.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T04:34:41Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 250,
+      "executions": 252,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 249,
+      "passStreak": 251,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T04:34:41Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 106
         }
       },
@@ -57829,45 +57875,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 7395189016959589001",
         "darwin-x64 7395189016959589001",
         "darwin-arm64 11916545628680350038",
         "darwin-x64 9142084455472954574",
         "darwin-arm64 9142084455472954574",
         "darwin-arm64 8501643802832232815",
         "darwin-x64 8501643802832232815",
+        "darwin-x64 14192307159676530845",
         "darwin-arm64 14192307159676530845"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T01: the shell reads a TTY and starts in the project": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -57886,45 +57933,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T02: the shell sees the size after a resize": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -57943,45 +57991,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T03: Ctrl-C interrupts the foreground job and the shell survives": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58000,45 +58049,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T08:31:43Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T11:02:27Z",
-      "executions": 310,
+      "executions": 312,
       "failures": 1,
       "retriedPasses": 2,
-      "passStreak": 227,
+      "passStreak": 229,
       "variants": {
         "darwin-arm64": {
-          "executions": 168,
+          "executions": 169,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 39
         },
         "darwin-x64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 0
         }
       },
@@ -58084,45 +58134,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T05: Ctrl-D at an empty prompt ends the shell with its own status": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58141,45 +58192,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T06: closing the pane leaves no writer": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58198,45 +58250,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T07: a pane that disconnects (renderer gone) leaves no writer": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58255,45 +58308,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T08: a revoked project grant ends the session and leaves no writer": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58312,45 +58366,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T09: one Terminal per project and window": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58369,45 +58424,46 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-terminal › src/terminal-concern.conformance.test.ts > terminal concern conformance > T10: quitting the services host leaves no writer": {
       "project": "desktop-terminal",
       "targetKey": "test:terminal-conformance",
       "file": "src/terminal-concern.conformance.test.ts",
       "firstSeen": "2026-12-01T05:57:42Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 238,
+      "executions": 240,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 237,
+      "passStreak": 239,
       "variants": {
         "darwin-x64": {
-          "executions": 108,
+          "executions": 109,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 34
         },
         "darwin-arm64": {
-          "executions": 130,
+          "executions": 131,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 77
         }
       },
@@ -58426,20 +58482,21 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 11276428547228018591",
-        "darwin-arm64 16445534441385659844",
         "darwin-arm64 16826188700554209151",
         "darwin-x64 2081331105068830560",
         "darwin-x64 6612854771393783935",
         "darwin-arm64 1350315173309487113",
         "darwin-arm64 1181361487555109093",
-        "darwin-x64 17058750250386407060"
+        "darwin-x64 17058750250386407060",
+        "darwin-x64 14575785971749924882",
+        "darwin-arm64 1800740352837564741"
       ],
       "failureShas": [
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should never watch above the served folder once it is deleted under an open watch": {
       "project": "filesystem",
@@ -59846,25 +59903,25 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-01T05:57:42Z",
-      "executions": 314,
+      "executions": 316,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 245,
+      "passStreak": 247,
       "variants": {
         "darwin-arm64": {
-          "executions": 172,
+          "executions": 173,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 0
         }
       },
@@ -59894,21 +59951,22 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 17817101342002408265",
-        "darwin-arm64 14269878507095746827",
         "darwin-x64 14639901065603937082",
         "darwin-arm64 4667049475597070796",
         "darwin-x64 11230703112711241116",
         "darwin-arm64 10914984836040155232",
         "darwin-arm64 11484053391348292026",
-        "darwin-x64 2411233801858333547"
+        "darwin-x64 2411233801858333547",
+        "darwin-x64 15010332741063544311",
+        "darwin-arm64 15012033502836824591"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61",
         "7f4a83712be960494225fdb2606d25f34d9a0262"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "host › src/shell/shell-qualification.conformance.test.ts > shell qualification > E14: git log, diff, show and blame read history through a view of branches and tags; every write fails": {
       "project": "host",
@@ -60000,25 +60058,25 @@
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 314,
+      "executions": 316,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 313,
+      "passStreak": 315,
       "variants": {
         "darwin-arm64": {
-          "executions": 172,
+          "executions": 173,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 0
         }
       },
@@ -60037,45 +60095,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 17817101342002408265",
-        "darwin-arm64 14269878507095746827",
         "darwin-x64 14639901065603937082",
         "darwin-arm64 4667049475597070796",
         "darwin-x64 11230703112711241116",
         "darwin-arm64 10914984836040155232",
         "darwin-arm64 11484053391348292026",
-        "darwin-x64 2411233801858333547"
+        "darwin-x64 2411233801858333547",
+        "darwin-x64 15010332741063544311",
+        "darwin-arm64 15012033502836824591"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "host › src/shell/shell-qualification.conformance.test.ts > shell qualification > S02 (attempt 1): 50 create, run, cancel and dispose cycles leak no process, scratch folder or runtime directory": {
       "project": "host",
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-29T21:18:33Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-11-29T21:18:33Z",
-      "executions": 314,
+      "executions": 316,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 313,
+      "passStreak": 315,
       "variants": {
         "darwin-arm64": {
-          "executions": 172,
+          "executions": 173,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 60
         },
         "darwin-x64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 0
         }
       },
@@ -60094,45 +60153,46 @@
         }
       ],
       "passHashes": [
-        "darwin-arm64 17817101342002408265",
-        "darwin-arm64 14269878507095746827",
         "darwin-x64 14639901065603937082",
         "darwin-arm64 4667049475597070796",
         "darwin-x64 11230703112711241116",
         "darwin-arm64 10914984836040155232",
         "darwin-arm64 11484053391348292026",
-        "darwin-x64 2411233801858333547"
+        "darwin-x64 2411233801858333547",
+        "darwin-x64 15010332741063544311",
+        "darwin-arm64 15012033502836824591"
       ],
       "failureShas": [
         "e8cce62612cad11a49d5ee6b3b0078fe661aca61"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "host › src/shell/shell-qualification.conformance.test.ts > shell qualification > S04 (attempt 1): eight concurrent executions across two roots stay separate; oversubscription queues within the limit": {
       "project": "host",
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-12-04T00:23:17Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T00:23:17Z",
-      "executions": 176,
+      "executions": 178,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 175,
+      "passStreak": 177,
       "variants": {
         "darwin-x64": {
-          "executions": 78,
+          "executions": 79,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 64
         },
         "darwin-arm64": {
-          "executions": 98,
+          "executions": 99,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 134
         }
       },
@@ -60153,81 +60213,83 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 17817101342002408265",
-        "darwin-arm64 14269878507095746827",
         "darwin-x64 14639901065603937082",
         "darwin-arm64 4667049475597070796",
         "darwin-x64 11230703112711241116",
         "darwin-arm64 10914984836040155232",
         "darwin-arm64 11484053391348292026",
-        "darwin-x64 2411233801858333547"
+        "darwin-x64 2411233801858333547",
+        "darwin-x64 15010332741063544311",
+        "darwin-arm64 15012033502836824591"
       ],
       "failureShas": [],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "host › src/shell/shell-qualification.conformance.test.ts > shell qualification > T12-custody: a run placed in an agent candidate checkout changes and verifies it; the live project changes only on adoption, once": {
       "project": "host",
       "targetKey": "test:shell-qualification",
       "file": "src/shell/shell-qualification.conformance.test.ts",
       "firstSeen": "2026-11-27T10:11:37Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-11-27T10:11:37Z",
-      "executions": 360,
+      "executions": 362,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 359,
+      "passStreak": 361,
       "variants": {
         "darwin-arm64": {
-          "executions": 218,
+          "executions": 219,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 14
         },
         "darwin-x64": {
-          "executions": 142,
+          "executions": 143,
           "failures": 0,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 0
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "darwin-arm64 17817101342002408265",
-        "darwin-arm64 14269878507095746827",
         "darwin-x64 14639901065603937082",
         "darwin-arm64 4667049475597070796",
         "darwin-x64 11230703112711241116",
         "darwin-arm64 10914984836040155232",
         "darwin-arm64 11484053391348292026",
-        "darwin-x64 2411233801858333547"
+        "darwin-x64 2411233801858333547",
+        "darwin-x64 15010332741063544311",
+        "darwin-arm64 15012033502836824591"
       ],
       "failureShas": [
         "c41bb16713a5492f9b4a5eb721c91266bff34b7f"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "libs-sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > NW04: a crashed worker is restored by restore while another worker over the same runtime root stays live and keeps its grants": {
       "project": "libs-sandbox",
       "targetKey": "vitest",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-06T15:17:15Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-06T15:17:15Z",
-      "executions": 53,
+      "executions": 54,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 52,
+      "passStreak": 53,
       "variants": {
         "win32-x64": {
-          "executions": 53,
+          "executions": 54,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 28
         }
       },
@@ -60251,25 +60313,26 @@
         "945c368b7f65acfc9051273a3b65d6da1b977fb0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "libs-sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > W04: baseline outbound is refused, judged by TCP and UDP listeners on an interface and on loopback": {
       "project": "libs-sandbox",
       "targetKey": "vitest",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-06T15:17:15Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-06T15:17:15Z",
-      "executions": 53,
+      "executions": 54,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 52,
+      "passStreak": 53,
       "variants": {
         "win32-x64": {
-          "executions": 53,
+          "executions": 54,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 28
         }
       },
@@ -60293,7 +60356,8 @@
         "945c368b7f65acfc9051273a3b65d6da1b977fb0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "middleware › src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys": {
       "project": "middleware",
@@ -61628,18 +61692,18 @@
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 82,
+      "executions": 83,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 81,
+      "passStreak": 82,
       "variants": {
         "win32-x64": {
-          "executions": 82,
+          "executions": 83,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61660,38 +61724,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > MU02: the second person's sandbox account cannot read a root granted in the first person's live launch": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 82,
+      "executions": 83,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 81,
+      "passStreak": 82,
       "variants": {
         "win32-x64": {
-          "executions": 82,
+          "executions": 83,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61712,38 +61777,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P01: a standard user cannot create the install folder before setup or replace the runner after it; the old ProgramData layout is never written or run": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "win32-x64": {
-          "executions": 83,
+          "executions": 84,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61764,38 +61830,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P02: setup refuses an install folder that is a junction, changing nothing, and a standard user cannot make one": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "win32-x64": {
-          "executions": 83,
+          "executions": 84,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61816,38 +61883,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P02b: setup refuses a junction or symbolic link one level up, at Tau, changing nothing, and a standard user cannot make one": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "win32-x64": {
-          "executions": 83,
+          "executions": 84,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61868,38 +61936,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > P03: after a clean setup none of nine tamper attempts by the standard user changes the runner, record, credential or their folders": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "win32-x64": {
-          "executions": 83,
+          "executions": 84,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -61920,38 +61989,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > T02-cache-ps51: the same module analysis cache on Windows PowerShell 5.1 at its fixed path": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-09T01:24:29Z",
-      "executions": 5,
+      "executions": 6,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 4,
+      "passStreak": 5,
       "variants": {
         "win32-x64": {
-          "executions": 5,
+          "executions": 6,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 174
         }
       },
@@ -61973,31 +62043,33 @@
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > T02-ps51: the same grammar on Windows PowerShell 5.1 at its fixed path": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-09T01:24:29Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-09T01:24:29Z",
-      "executions": 5,
+      "executions": 6,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 4,
+      "passStreak": 5,
       "variants": {
         "win32-x64": {
-          "executions": 5,
+          "executions": 6,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 174
         }
       },
@@ -62019,31 +62091,33 @@
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "886849083a9ab2aae9d4c493cbd50deb1400ffa6"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > W04b: the network fence holds for the second person's sandbox account: no listener but the permitted proxy port": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-05T02:22:49Z",
-      "executions": 82,
+      "executions": 83,
       "failures": 1,
       "retriedPasses": 1,
-      "passStreak": 69,
+      "passStreak": 70,
       "variants": {
         "win32-x64": {
-          "executions": 82,
+          "executions": 83,
           "failures": 1,
           "events": 2,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -62077,38 +62151,39 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "sandbox › src/shell/shell.conformance.windows.test.ts > Windows shell conformance > W07: after every launch, each path the suite touched has exactly its original ACL": {
       "project": "sandbox",
       "targetKey": "test:shell-conformance",
       "file": "src/shell/shell.conformance.windows.test.ts",
       "firstSeen": "2026-12-04T06:15:07Z",
-      "lastSeen": "2026-12-09T03:40:02Z",
+      "lastSeen": "2026-12-09T04:55:11Z",
       "lastFailure": "2026-12-04T06:15:07Z",
-      "executions": 83,
+      "executions": 84,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 82,
+      "passStreak": 83,
       "variants": {
         "win32-x64": {
-          "executions": 83,
+          "executions": 84,
           "failures": 1,
           "events": 1,
-          "lastSeen": "2026-12-09T03:40:02Z",
+          "lastSeen": "2026-12-09T04:55:11Z",
           "stableBefore": 96
         }
       },
@@ -62129,20 +62204,21 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "win32-x64 16346873034009063956",
         "win32-x64 10264676943159446456",
         "win32-x64 10289419619005327046",
         "win32-x64 10336211706461551485",
         "win32-x64 13847623303883395717",
         "win32-x64 3592577547179089982",
         "win32-x64 4541034225319935895",
-        "win32-x64 17519297251133360103"
+        "win32-x64 17519297251133360103",
+        "win32-x64 12794320687635269891"
       ],
       "failureShas": [
         "fcffeed313b5bde3957e5e5c2f1a1a8399e847c0"
       ],
       "aliases": [],
-      "lastOutcome": "passed"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "scripts › src/flake-regression-workflow.test.ts > flake regression workflow > should check out every module the CLI imports, and the project roots": {
       "project": "scripts",

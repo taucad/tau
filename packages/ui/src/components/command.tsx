@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { SearchIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
+import { useIsCoarsePointer } from '#hooks/use-coarse-pointer.js';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '#components/dialog.js';
 import {
   menuGroupHeadingSelectorClass,
@@ -57,7 +58,35 @@ type CommandItemProps = Omit<PrimitiveDivProps, 'onSelect'> &
  * createElement(Command);
  * ```
  */
-function Command({ className, ...properties }: CommandProps): React.JSX.Element {
+function Command({
+  className,
+  value,
+  onValueChange,
+  onKeyDownCapture,
+  onInputCapture,
+  ...properties
+}: CommandProps): React.JSX.Element {
+  /* Under a finger no row is highlighted when the list opens (re-review sN5): the fill reads as "selected", and cmdk
+     would light the first row on its own. A list whose caller owns the highlight (`value`) decides for itself; any
+     other holds cmdk's pick back until the keyboard moves the highlight or a search is typed, after which cmdk
+     highlights the best match so Enter or Go runs it. */
+  const isCoarsePointer = useIsCoarsePointer();
+  /* A ref as well as state: the arrow key or keystroke that releases the hold is the same event in which cmdk picks a
+     row, before React re-renders. */
+  const releasedRef = React.useRef(false);
+  const [isHighlightReleased, setIsHighlightReleased] = React.useState(false);
+  /* The cmdk store records its own pick even when the list is controlled, and only re-reads `value` when the prop
+     changes. So the list owns the highlight under a finger: a held list answers each pick by flipping between two blank
+     values ('' and ' ', both trimmed to ''), which makes cmdk clear the row it just lit; a released one keeps cmdk's pick. */
+  const [heldValue, setHeldValue] = React.useState('');
+  const [highlighted, setHighlighted] = React.useState('');
+  const isOwnHighlight = isCoarsePointer && value === undefined;
+  const ownValue = isHighlightReleased ? highlighted : heldValue;
+  const release = (): void => {
+    releasedRef.current = true;
+    setIsHighlightReleased(true);
+  };
+
   return (
     <CommandPrimitive
       data-slot='command'
@@ -66,6 +95,33 @@ function Command({ className, ...properties }: CommandProps): React.JSX.Element 
         className,
       )}
       {...properties}
+      {...(isOwnHighlight ? { value: ownValue } : value === undefined ? {} : { value })}
+      onValueChange={(next) => {
+        if (isOwnHighlight) {
+          if (!releasedRef.current) {
+            if (next.trim() !== '') {
+              setHeldValue((current) => (current === '' ? ' ' : ''));
+            }
+
+            return;
+          }
+
+          setHighlighted(next);
+        }
+
+        onValueChange?.(next);
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          release();
+        }
+
+        onKeyDownCapture?.(event);
+      }}
+      onInputCapture={(event) => {
+        release();
+        onInputCapture?.(event);
+      }}
     />
   );
 }

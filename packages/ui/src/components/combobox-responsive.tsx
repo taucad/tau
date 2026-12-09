@@ -26,6 +26,7 @@ import {
 } from '#components/drawer.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { cn } from '#utils/cn.js';
+import { useIsCoarsePointer } from '#hooks/use-coarse-pointer.js';
 import {
   comboboxViewTriggerClass,
   menuGroupHeadingClass,
@@ -54,26 +55,6 @@ const tabbableSelector =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const drawerListHeight = 'calc(100dvh - env(safe-area-inset-top) - var(--drawer-bar-height) - var(--spacing) * 6)';
-
-const coarsePointerQuery = '(pointer: coarse)';
-const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
-  if (typeof globalThis.matchMedia !== 'function') {
-    return () => undefined;
-  }
-  const query = globalThis.matchMedia(coarsePointerQuery);
-  query.addEventListener('change', onChange);
-  return () => {
-    query.removeEventListener('change', onChange);
-  };
-};
-const readCoarsePointer = (): boolean =>
-  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarsePointerQuery).matches;
-const readNoCoarsePointer = (): boolean => false;
-
-/** Whether the primary pointer is a finger: a touch sheet opens with no highlighted row (re-review sN5). */
-function useIsCoarsePointer(): boolean {
-  return React.useSyncExternalStore(subscribeCoarsePointer, readCoarsePointer, readNoCoarsePointer);
-}
 
 type GroupedItems<T> = {
   /** The group's heading, and its key unless it has one; empty for a group with no heading. */

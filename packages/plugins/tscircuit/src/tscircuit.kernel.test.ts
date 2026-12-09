@@ -442,8 +442,9 @@ describe('TscircuitKernel', () => {
             runtime,
             context,
           );
-          expect(result.content).toContain(name === 'Power' ? 'R1' : 'LED1');
-          expect(result.content).not.toContain(name === 'Power' ? 'LED1' : 'R1');
+          // Text content only: the SVG also embeds a base64 font, whose characters can spell a designator.
+          expect(result.content).toContain(name === 'Power' ? '>R1<' : '>LED1<');
+          expect(result.content).not.toContain(name === 'Power' ? '>LED1<' : '>R1<');
         }),
       );
       await expect(
@@ -564,6 +565,92 @@ describe('TscircuitKernel', () => {
       expectUserFacingCopy(result.success ? result.issues : []);
     });
 
+    it('routes a board whose part overhangs the edge: placement checks never gate routing', async () => {
+      // J1 sits half off the board edge, as an edge connector does; core's pre-route placement check flags it.
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm">
+              <pinheader name="J1" pinCount={2} footprint="pinrow2" pcbX={10} pcbY={0} pcbRotation={90} />
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} pcbY={2} />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={-5} pcbY={-2} />
+              <trace from=".J1 > .pin1" to=".R1 > .pin1" />
+              <trace from=".J1 > .pin2" to=".R2 > .pin1" />
+            </board>
+          );
+        `,
+      });
+
+      const circuitJson = await readSettledCircuitJson(client);
+      const counts = countElementTypes(circuitJson);
+      expect(counts['pcb_trace'] ?? 0).toBeGreaterThan(0);
+      expect(counts['pcb_autorouting_error']).toBeUndefined();
+      expect(counts['pcb_port_not_connected_error']).toBeUndefined();
+    });
+
+    it('respects an author who turns every design-rule check off', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm" drcChecksDisabled>
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={5} />
+              <trace from=".R1 > .pin2" to=".R2 > .pin1" />
+            </board>
+          );
+        `,
+      });
+
+      const circuitJson = await readSettledCircuitJson(client);
+      expect(circuitJson.some((element) => element.type.endsWith('_error'))).toBe(false);
+      expect(countElementTypes(circuitJson)['pcb_trace'] ?? 0).toBeGreaterThan(0);
+    });
+
+    it('warns once per element type and prop that this engine ignores, with the count', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm">
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} futureProp="a" />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={5} futureProp="b" />
+              <capacitor name="C1" capacitance="1uF" footprint="0402" pcbY={4} />
+            </board>
+          );
+        `,
+      });
+
+      const result = await render(client, 'main.tsx');
+      const ignored = result.success
+        ? result.issues.filter((issue) => isRecordObject(issue.details) && issue.details['kind'] === 'ignored-prop')
+        : [];
+      /* oxlint-disable @typescript-eslint/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any in structured assertions. */
+      expect(ignored).toEqual([
+        expect.objectContaining({
+          code: 'RUNTIME',
+          severity: 'warning',
+          message: expect.stringMatching(
+            /^<resistor> futureProp is not supported by this tscircuit engine .* 2 components\.$/u,
+          ),
+          details: expect.objectContaining({
+            producer: 'tscircuit',
+            element: 'resistor',
+            prop: 'futureProp',
+            count: 2,
+          }),
+        }),
+      ]);
+      /* oxlint-enable @typescript-eslint/no-unsafe-assignment */
+    });
+
+    it('reports no ignored prop for the fixture board', async () => {
+      const client = createClient({ 'main.tsx': fixtureBoard });
+      const result = await render(client, 'main.tsx');
+      expect(
+        result.success &&
+          result.issues.filter((issue) => isRecordObject(issue.details) && issue.details['kind'] === 'ignored-prop'),
+      ).toEqual([]);
+    });
+
     it('resolves a kicad: footprint and its real 3D model from the local pack without the network', async () => {
       const client = createClient({
         'main.tsx': `
@@ -658,7 +745,7 @@ describe('TscircuitKernel', () => {
       const cad = circuitJson.filter((element) => element.type === 'cad_component');
       expect(cad.map((element): unknown => Reflect.get(element, 'footprinter_string'))).toEqual([
         undefined,
-        '0603',
+        'diode0603',
         'pinrow2_p5.08mm_id1.3mm_od2.4mm',
       ]);
       const io = await createNodeIo();
@@ -1089,8 +1176,11 @@ describe('TscircuitKernel', () => {
       const withOrigin = await build();
       vi.stubGlobal('self', undefined);
 
-      expect(withOrigin.handle).toBe(withoutOrigin.handle);
-      expect(withOrigin.circuit).toBe(withoutOrigin.circuit);
+      // Core numbers every component it creates in the process (`<chip#69 …>` in diagnostic messages), so a second
+      // evaluation in the same worker differs there and nowhere else.
+      const withoutRenderIds = (text: string) => text.replaceAll(/#\d+(?=[ (])/gu, '#');
+      expect(withoutRenderIds(withOrigin.handle)).toBe(withoutRenderIds(withoutOrigin.handle));
+      expect(withoutRenderIds(withOrigin.circuit)).toBe(withoutRenderIds(withoutOrigin.circuit));
       expect(withOrigin.handle).not.toContain('cachebust_origin');
       expect(withOrigin.circuit).toContain(`${cdn}/part.obj?uuid=0"`);
     }, 20_000);
@@ -1348,7 +1438,7 @@ describe('TscircuitKernel', () => {
       const cells = rows;
       expect(cells.map((row) => row[0])).toEqual(['R1', 'R2', 'LED1', 'U1']);
       expect(cells.map((row) => row[2])).toEqual(['1k', '10k', '', '']);
-      expect(cells.map((row) => row[3])).toEqual(['res0402', 'res0402', '0603', 'soic8']);
+      expect(cells.map((row) => row[3])).toEqual(['res0402', 'res0402', 'diode0603', 'soic8']);
     });
 
     it('should export a readable netlist naming each net and component', async () => {

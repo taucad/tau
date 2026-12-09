@@ -1,0 +1,12 @@
+diff --git a/lib/with-references.ts b/lib/with-references.ts
+index 85575c4..11e5893 100644
+--- a/lib/with-references.ts
++++ b/lib/with-references.ts
+@@ -2,7 +2,6 @@ import { cleanupSubtraction } from "./cleanup-subtraction"
+ import modeling from "@jscad/modeling"
+ import type {
+   CompatibleJscad,
+-  NativeGeometry,
+   NativeReference,
+   ReferenceApi,
+ } from "./types"

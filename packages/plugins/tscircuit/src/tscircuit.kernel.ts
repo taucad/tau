@@ -78,8 +78,8 @@ import {
  * their manifests; `tscircuit-package-identity.test.ts` fails when these differ from the installed
  * packages.
  */
-const corePackage = { name: '@tscircuit/core', version: '0.0.1844' } as const;
-const propsPackage = { name: '@tscircuit/props', version: '0.0.646' } as const;
+const corePackage = { name: '@tscircuit/core', version: '0.0.2513' } as const;
+const propsPackage = { name: '@tscircuit/props', version: '0.0.751' } as const;
 const reactPackage = { name: 'react', version: '19.3.1' } as const;
 
 /** `circuit-json-to-gltf` writes Y-up millimetres; Tau's GLB space is Y-up metres. */
@@ -186,7 +186,12 @@ type TscircuitContext = {
   renderCircuit: (
     module: unknown,
     parameters: Record<string, unknown>,
-  ) => Promise<{ circuitJson: CircuitElement[]; authoredSheets: ReadonlyMap<string, string> }>;
+  ) => Promise<{
+    circuitJson: CircuitElement[];
+    authoredSheets: ReadonlyMap<string, string>;
+    /** Props the engine's schemas dropped, as `element\0prop` mapped to the number of components. */
+    ignoredProps?: ReadonlyMap<string, number>;
+  }>;
 };
 
 type CircuitComponent = ComponentType<Record<string, unknown>>;
@@ -316,6 +321,69 @@ const collectCircuitIssues = (circuitJson: CircuitElement[]): KernelIssue[] => {
   }
   return issues;
 };
+
+// =============================================================================
+// Ignored props
+// =============================================================================
+
+/** Keys React or the reconciler put on a component's props; never schema props. */
+const reactPropertyKeys = new Set(['children', 'key', 'ref']);
+
+/** The fields of a core component the ignored-prop comparison reads. */
+type ComponentProps = {
+  lowercaseComponentName?: unknown;
+  componentName?: unknown;
+  props?: unknown;
+  _parsedProps?: unknown;
+};
+
+/**
+ * Counts, per element type and prop, the props an author passed that the engine's schema dropped: zod strips an
+ * unknown key without a diagnostic, so a prop from a newer tscircuit release would otherwise be ignored silently.
+ *
+ * @param components - Every component of the settled circuit.
+ * @returns `element\0prop` mapped to the number of components that passed it.
+ */
+const countIgnoredProps = (components: Iterable<ComponentProps>): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const component of components) {
+    const { props: raw, _parsedProps: parsed } = component;
+    if (!isRecordObject(raw) || !isRecordObject(parsed)) {
+      continue;
+    }
+    const element = component.lowercaseComponentName ?? component.componentName;
+    for (const [key, value] of Object.entries(raw)) {
+      if (value === undefined || reactPropertyKeys.has(key) || key in parsed) {
+        continue;
+      }
+      const id = `${String(element)}\0${key}`;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
+const ignoredPropertyIssues = (ignoredProps: ReadonlyMap<string, number> | undefined): KernelIssue[] =>
+  [...(ignoredProps ?? [])].map(([id, count]) => {
+    const [element = '', property = ''] = id.split('\0');
+    const where = count === 1 ? 'one component' : `${count} components`;
+    return {
+      message:
+        `<${element}> ${property} is not supported by this tscircuit engine (${corePackage.name} ${corePackage.version}) ` +
+        `and was ignored on ${where}.`,
+      code: 'RUNTIME',
+      type: 'runtime',
+      severity: 'warning',
+      details: {
+        producer: 'tscircuit',
+        kind: 'ignored-prop',
+        element,
+        prop: property,
+        count,
+        engine: corePackage.version,
+      },
+    };
+  });
 
 // =============================================================================
 // Offline guard
@@ -891,36 +959,37 @@ export const tscircuitKernel = defineKernel({
     '@tscircuit/props': propsPackage,
     react: reactPackage,
     'react-dom': { name: 'react-dom', version: reactPackage.version },
-    // The connectivity-map dependency accepts newer Biome releases whose platform binaries may be unpublished.
-    '@biomejs/biome': { name: '@biomejs/biome', version: '2.5.15' },
     // The published core requires wildcard peers. Projects own the same exact versions as the vendored engine.
-    '@tscircuit/capacity-autorouter': { name: '@tscircuit/capacity-autorouter', version: '0.0.879' },
-    '@tscircuit/checks': { name: '@tscircuit/checks', version: '0.0.183' },
-    '@tscircuit/circuit-json-util': { name: '@tscircuit/circuit-json-util', version: '0.0.111' },
+    '@tscircuit/cableprinter': { name: '@tscircuit/cableprinter', version: '0.0.6' },
+    '@tscircuit/capacity-autorouter': { name: '@tscircuit/capacity-autorouter', version: '0.0.1171' },
+    '@tscircuit/checks': { name: '@tscircuit/checks', version: '0.0.285' },
+    '@tscircuit/circuit-json-util': { name: '@tscircuit/circuit-json-util', version: '0.0.135' },
     '@tscircuit/create-fdm-enclosure': { name: '@tscircuit/create-fdm-enclosure', version: '0.0.7' },
-    '@tscircuit/footprinter': { name: '@tscircuit/footprinter', version: '0.0.426' },
+    '@tscircuit/footprinter': { name: '@tscircuit/footprinter', version: '0.0.451' },
     '@tscircuit/infgrid-ijump-astar': { name: '@tscircuit/infgrid-ijump-astar', version: '0.0.35' },
-    '@tscircuit/math-utils': { name: '@tscircuit/math-utils', version: '0.0.38' },
+    '@tscircuit/manifold-2d': { name: '@tscircuit/manifold-2d', version: '0.0.8' },
+    '@tscircuit/math-utils': { name: '@tscircuit/math-utils', version: '0.0.39' },
+    '@tscircuit/modelprinter': { name: '@tscircuit/modelprinter', version: '0.0.37' },
     '@tscircuit/schematic-match-adapt': { name: '@tscircuit/schematic-match-adapt', version: '0.0.22' },
     'circuit-json-to-bpc': { name: 'circuit-json-to-bpc', version: '0.0.14' },
     'bpc-graph': { name: 'bpc-graph', version: '0.0.67' },
-    '@tscircuit/matchpack': { name: '@tscircuit/matchpack', version: '0.0.91' },
-    'circuit-json': { name: 'circuit-json', version: '0.0.485' },
-    'circuit-json-to-connectivity-map': { name: 'circuit-json-to-connectivity-map', version: '0.0.30' },
-    'circuit-json-to-spice': { name: 'circuit-json-to-spice', version: '0.0.46' },
-    'schematic-symbols': { name: 'schematic-symbols', version: '0.0.244' },
-    spicets: { name: 'spicets', version: '0.0.5' },
+    '@tscircuit/matchpack': { name: '@tscircuit/matchpack', version: '0.0.100' },
+    'circuit-json': { name: 'circuit-json', version: '0.0.567' },
+    'circuit-json-to-connectivity-map': { name: 'circuit-json-to-connectivity-map', version: '0.0.38' },
+    'circuit-json-to-spice': { name: 'circuit-json-to-spice', version: '0.0.52' },
+    'schematic-symbols': { name: 'schematic-symbols', version: '0.0.252' },
+    spicets: { name: 'spicets', version: '0.0.6' },
     typescript: { name: 'typescript', version: '5.9.3' },
     '@tscircuit/soup-util': { name: '@tscircuit/soup-util', version: '0.0.41' },
-    'connectivity-map': { name: 'connectivity-map', version: '1.0.0' },
     // These runtime imports are incorrectly declared as dev dependencies by the published core.
-    '@tscircuit/copper-pour-solver': { name: '@tscircuit/copper-pour-solver', version: '0.0.52' },
+    '@tscircuit/copper-pour-solver': { name: '@tscircuit/copper-pour-solver', version: '0.0.74' },
     '@tscircuit/image-utils': { name: '@tscircuit/image-utils', version: '0.0.10' },
-    '@tscircuit/infer-cable-insertion-point': { name: '@tscircuit/infer-cable-insertion-point', version: '0.0.4' },
+    '@tscircuit/infer-cable-insertion-point': { name: '@tscircuit/infer-cable-insertion-point', version: '0.0.5' },
     '@tscircuit/miniflex': { name: '@tscircuit/miniflex', version: '0.0.4' },
-    '@tscircuit/schematic-trace-solver': { name: '@tscircuit/schematic-trace-solver', version: '0.0.184' },
     '@tscircuit/solver-utils': { name: '@tscircuit/solver-utils', version: '0.0.21' },
     'calculate-elbow': { name: 'calculate-elbow', version: '0.0.13' },
+    'circuit-json-to-gltf': { name: 'circuit-json-to-gltf', version: '0.0.169' },
+    earcut: { name: 'earcut', version: '3.2.4' },
     'graphics-debug': { name: 'graphics-debug', version: '0.0.100' },
     minicssgrid: { name: 'minicssgrid', version: '0.0.9' },
     spicey: { name: 'spicey', version: '0.0.14' },
@@ -928,8 +997,8 @@ export const tscircuitKernel = defineKernel({
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
   name: 'TscircuitKernel',
-  // 1.4: canonical model references in the handle; placeholder bodies for models that cannot be loaded.
-  version: `1.4.0+kicad.${kicadPackVersion}`,
+  // 1.5: @tscircuit/core 0.0.2513 and circuit-json-to-gltf 0.0.169; routing never gated by placement checks.
+  version: `1.5.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1004,29 +1073,34 @@ export const tscircuitKernel = defineKernel({
         }
         // No `partsEngine` and the local autorouter keep the render offline (charter D4); `kicad:`
         // footprints resolve from the local pack, and from kicad-mod-cache when online.
+        // Routing is never gated (blueprint R11, D7): core skips autorouting when its pre-route placement checks
+        // find an error unless `placementDrcChecksDisabled` is set, and reads the platform's value before any
+        // board's. An author's own `drcChecksDisabled` or `placementDrcChecksDisabled` still turns checks off.
         const circuit = new core.RootCircuit({
           platform: {
             autorouter: 'auto',
+            placementDrcChecksDisabled: true,
             footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name, online) },
           },
         });
         circuit.add(react.createElement(component, parameters));
         await circuit.renderUntilSettled();
         const authoredSheets = new Map<string, string>();
-        for (const child of circuit.children) {
-          for (const component of [child, ...child.getDescendants()]) {
-            if (component.componentName !== 'SchematicSheet') {
-              continue;
-            }
-            const props: unknown = Reflect.get(component, '_parsedProps');
-            const name = isRecordObject(props) && typeof props['name'] === 'string' ? props['name'] : undefined;
-            const converterId: unknown = Reflect.get(component, 'schematic_sheet_id');
-            if (name && typeof converterId === 'string') {
-              authoredSheets.set(converterId, name);
-            }
+        const components = circuit.children.flatMap((child) => [child, ...child.getDescendants()]);
+        for (const component of components) {
+          if (component.componentName !== 'SchematicSheet') {
+            continue;
+          }
+          const props: unknown = Reflect.get(component, '_parsedProps');
+          const name = isRecordObject(props) && typeof props['name'] === 'string' ? props['name'] : undefined;
+          const converterId: unknown = Reflect.get(component, 'schematic_sheet_id');
+          if (name && typeof converterId === 'string') {
+            authoredSheets.set(converterId, name);
           }
         }
-        return { circuitJson: circuit.getCircuitJson(), authoredSheets };
+        // Blueprint R6: report every prop the engine's schemas dropped, after settling, as core no longer warns.
+        const ignoredProps = countIgnoredProps(components);
+        return { circuitJson: circuit.getCircuitJson(), authoredSheets, ignoredProps };
       },
     };
   },
@@ -1083,9 +1157,10 @@ export const tscircuitKernel = defineKernel({
     let circuitJson: CircuitElement[];
     let authoredSheets: ReadonlyMap<string, string>;
     let networkIssues: KernelIssue[];
+    let ignoredProps: ReadonlyMap<string, number> | undefined;
     try {
       ({
-        value: { circuitJson, authoredSheets },
+        value: { circuitJson, authoredSheets, ignoredProps },
         issues: networkIssues,
       } = await withOfflineFetch(async () => context.renderCircuit(executeResult.value, parameters), {
         online: context.online,
@@ -1120,7 +1195,12 @@ export const tscircuitKernel = defineKernel({
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
     return {
       handle,
-      issues: [...collectCircuitIssues(circuitJson), ...orphanPartIssues(circuitJson), ...networkIssues],
+      issues: [
+        ...collectCircuitIssues(circuitJson),
+        ...orphanPartIssues(circuitJson),
+        ...ignoredPropertyIssues(ignoredProps),
+        ...networkIssues,
+      ],
       views: hasBoard ? undefined : hasSchematic ? (['schematic'] as const) : ([] as const),
       exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
       ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),

@@ -186,6 +186,15 @@
         "pcbVia": 121,
         "probeRouteSha256": "e26a94b43bccd37abd2b2978bc7eb503777806b91094129cfd9a8b572d1246aa",
         "evidence": "runs/2026-12-09-review/evidence/core2507-gateoff.json"
+      },
+      "0.0.2513": {
+        "errors": {
+          "pcb_pad_pad_clearance_error": 13
+        },
+        "pcbTrace": 158,
+        "pcbVia": 121,
+        "probeRouteSha256": "e26a94b43bccd37abd2b2978bc7eb503777806b91094129cfd9a8b572d1246aa",
+        "evidence": "WP3 engine bump, 2026-12-09: acceptance.mts --upstream with core 0.0.2513 and its declared release set under bun; same routes as the 0.0.2507 probe"
       }
     },
     "tau": {
@@ -198,6 +207,16 @@
         "pcbTrace": 0,
         "pcbVia": 0,
         "evidence": "runs/2026-12-08-reproduction/evidence/probe-local.json"
+      },
+      "0.0.2513": {
+        "errors": {
+          "pcb_pad_pad_clearance_error": 13
+        },
+        "pcbTrace": 158,
+        "pcbVia": 121,
+        "routeSha256": "6aca6584cf3cb064b213a88924148621fbe1aab79b267ec74faebe5cce9237ce",
+        "probeRouteSha256": "98a8c1624be361aa89875ce95ef7e73e6d0f9ce956560013120da323102c1adc",
+        "evidence": "WP3 engine bump, 2026-12-09: acceptance.mts through Tau's kernel. Every trace and via matches the upstream bun run; 4 route coordinates differ by at most 1.8e-15 mm (Node and bun floating point), which changes the hash"
       }
     }
   }

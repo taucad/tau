@@ -4,12 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { GitHubError } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 import {
+  artifactPrefix,
   artifactRows,
   comparesFor,
   confirmCandidate,
   gateCutMinutes,
   isGateCut,
+  isShadowArtifact,
   queueChain,
+  shadowArtifactPrefix,
 } from '#ci-flake-ledger-ingest-cli.js';
 import { emptyState, ingestRun, parseOutcomes } from '#ci-flake-ledger-state.js';
 import { narrowVariant } from '#ci-flake-quarantine-entry.js';
@@ -324,5 +327,20 @@ describe('the staging candidate gate as a source (staging CD R5)', () => {
 
   it('should list only runs on the ledger branch', () => {
     expect(isGateCut(run('2026-12-02T02:00:00Z', '2026-12-02T03:14:31Z', 'claude/other'), 'main')).toBe(false);
+  });
+});
+
+describe('shadow artifacts (CI flake strategy reset blueprint WP1)', () => {
+  const row = { kind: 'test', id: 'a', state: 'passed' } as unknown as OutcomeRow;
+
+  it('should mark rows from the shadow prefix, and from the name shadow rows carried before WP1, as shadow', () => {
+    expect(artifactRows('shadow-test-outcomes-journey-chat-1', [row])[0]?.shadow).toBe(true);
+    expect(artifactRows('test-outcomes-shadow-journey-chat-1', [row])[0]?.shadow).toBe(true);
+    expect(artifactRows('test-outcomes-test-3', [row])[0]?.shadow).toBeUndefined();
+  });
+
+  it('should keep the shadow prefix outside the gating prefix the required gate downloads', () => {
+    expect(isShadowArtifact('shadow-test-outcomes-journey-mobile-2')).toBe(true);
+    expect(`${shadowArtifactPrefix}x`.startsWith(artifactPrefix)).toBe(false);
   });
 });

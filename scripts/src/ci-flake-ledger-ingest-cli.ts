@@ -88,8 +88,16 @@ import type { ShadowRow } from '#ci-shadow-rows.js';
  * Windows unit rows, whose rows carry their own `win32-x64` variant.
  */
 export const artifactPrefix = 'test-outcomes-';
-/** The outcome artifacts of the non-gating shadow rows (DC-25): `test-outcomes-shadow-<suite>`. */
-export const shadowArtifactPrefix = `${artifactPrefix}shadow-`;
+/**
+ * The outcome artifacts of the non-gating shadow rows (DC-25): `shadow-test-outcomes-<suite>`, outside the required
+ * gate's `test-outcomes-*` download, since the gate does not wait for them (CI flake strategy reset blueprint WP1).
+ */
+export const shadowArtifactPrefix = `shadow-${artifactPrefix}`;
+/** The shadow rows' artifact name before WP1, which runs still inside the artifacts' retention carry. */
+export const legacyShadowArtifactPrefix = `${artifactPrefix}shadow-`;
+/** Whether an artifact holds a shadow row's outcomes, under either name. */
+export const isShadowArtifact = (name: string): boolean =>
+  name.startsWith(shadowArtifactPrefix) || name.startsWith(legacyShadowArtifactPrefix);
 /** The largest unzipped outcome text one artifact may hold. */
 const maximumArtifactBytes = 512 * 1024 * 1024;
 
@@ -98,7 +106,7 @@ const maximumArtifactBytes = 512 * 1024 * 1024;
  * their events never count toward the entry rule (FQ-6).
  */
 export const artifactRows = (name: string, rows: readonly OutcomeRow[]): OutcomeRow[] =>
-  name.startsWith(shadowArtifactPrefix) ? rows.map((row) => ({ ...row, shadow: true })) : [...rows];
+  isShadowArtifact(name) ? rows.map((row) => ({ ...row, shadow: true })) : [...rows];
 
 type Artifact = { readonly id: number; readonly name: string; readonly expired: boolean };
 
@@ -212,7 +220,10 @@ type RunOutcomes = { readonly artifacts: number; readonly rows: OutcomeRow[]; re
 /** Every outcome row of a run's `test-outcomes-*` artifacts, and the lines that were not a valid row. */
 const readRun = async (github: Client, runId: number, directory: string): Promise<RunOutcomes> => {
   const listed = await listArtifacts(github, runId);
-  const artifacts = listed.filter((artifact) => artifact.name.startsWith(artifactPrefix) && !artifact.expired);
+  const artifacts = listed.filter(
+    (artifact) =>
+      (artifact.name.startsWith(artifactPrefix) || artifact.name.startsWith(shadowArtifactPrefix)) && !artifact.expired,
+  );
   const rows: OutcomeRow[] = [];
   const problems: string[] = [];
   for (const artifact of artifacts) {

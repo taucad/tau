@@ -126,19 +126,22 @@ describe('ci.yml shadow lane (operator ruling Q1)', () => {
     expect(upload?.uses).toBe(queued?.uses);
     expect(upload?.with).toEqual({
       ...queued?.with,
-      name: `test-outcomes-shadow-${expression('matrix.suite.slug')}`,
+      name: `shadow-test-outcomes-${expression('matrix.suite.slug')}`,
     });
-    // The flake ledger reads every `test-outcomes-*` artifact, the shadow rows' included.
-    expect(read('scripts/src/ci-flake-ledger-ingest-cli.ts')).toContain(
-      "export const artifactPrefix = 'test-outcomes-';",
-    );
+    // The flake ledger reads the shadow rows' prefix beside `test-outcomes-*`.
+    const ingest = read('scripts/src/ci-flake-ledger-ingest-cli.ts');
+    expect(ingest).toContain("export const artifactPrefix = 'test-outcomes-';");
+    expect(ingest).toContain('export const shadowArtifactPrefix = `shadow-');
     // The gate's retried-pass budget (§ 16.2, RT-4) counts gating lanes only.
     const gate = ci.jobs['affected'];
+    // The gate's pattern never matches a shadow row's artifact: the gate does not wait for shadow rows, and an artifact
+    // still being written when the gate listed the run's artifacts failed its download (WP1).
     const download = step(gate, 'Download test outcomes');
     expect(download?.with?.['pattern']).toBe('test-outcomes-*');
+    expect(upload?.with?.['name']).not.toMatch(/^test-outcomes-/u);
+    expect(gate?.needs).not.toContain('e2e-shadow');
     const check = step(gate, "Check the run's retried passes")?.run ?? '';
-    expect(check).toContain('rm -rf "$dir"/test-outcomes-shadow-*');
-    expect(check.indexOf('rm -rf "$dir"/test-outcomes-shadow-*')).toBeLessThan(check.indexOf('find "$dir"'));
+    expect(check).not.toContain('shadow');
   });
 });
 

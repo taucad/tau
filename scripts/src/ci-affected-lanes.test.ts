@@ -561,7 +561,6 @@ describe('ci.yml native-host and viewer-parity lanes', () => {
       ['FORMAL', 'formal', 'formal'],
       ['API', 'api', 'api'],
       ['BILLING', 'billing-e2e', 'billing'],
-      ['WINDOWS_UNIT', 'windows-unit', 'windows-unit'],
       ['COMPUTE_QUALIFY', 'compute-qualify', 'compute-qualify'],
       ['NODE_FLOOR', 'node-floor', 'node-floor'],
     ] as const) {
@@ -569,6 +568,15 @@ describe('ci.yml native-host and viewer-parity lanes', () => {
       expect(gateStep?.env?.[`${key}_RESULT`]).toBe(expression(`needs.${job}.result`));
       expect(check).toContain(`if [ "$${key}_REQUIRED" = true ]; then test "$${key}_RESULT" = success; fi`);
     }
+  });
+
+  it('should require the Windows unit rows on a pull request and report them in the merge queue (flake reset WP2)', () => {
+    const check = gateStep?.run ?? '';
+    expect(gateStep?.env?.['WINDOWS_UNIT_REQUIRED']).toBe(expression('needs.plan.outputs.windows-unit'));
+    expect(gateStep?.env?.['WINDOWS_UNIT_RESULT']).toBe(expression('needs.windows-unit.result'));
+    expect(check).toContain(
+      'if [ "$WINDOWS_UNIT_REQUIRED" = true ] && [ "$EVENT" != merge_group ]; then test "$WINDOWS_UNIT_RESULT" = success; fi',
+    );
   });
 
   it('should run the native host rows and viewer parity on a push only when the queue did not prove it', () => {

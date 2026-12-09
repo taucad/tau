@@ -288,10 +288,11 @@ const listen = (registry: Map<string, Set<() => void>>, chatId: string, listener
   };
 };
 
-const rootOf = (chatId: string): ChatSessionActorRef | undefined =>
-  Object.values(fakeRegistry.chatReferences)
-    .map((roots) => roots[chatId])
-    .find((root) => root !== undefined);
+/** The working copy's chat root (project identity W8): the sidebar names a chat by its route key and its id. */
+type CopyChat = Readonly<{ routeKey: string; chatId: string }>;
+
+const rootOf = ({ routeKey, chatId }: CopyChat): ChatSessionActorRef | undefined =>
+  fakeRegistry.chatReferences[routeKey]?.[chatId];
 
 const persistenceStandIn = { subscribe: () => ({ unsubscribe: () => undefined }) };
 
@@ -300,12 +301,13 @@ const fakeChats = {
   chatRootsOf: (projectId: string) => new Map(Object.entries(fakeRegistry.chatReferences[projectId] ?? {})),
   observedChatIdsOf: () => [],
   getProjection: () => undefined,
-  get: (chatId: string) => {
-    const root = rootOf(chatId);
+  get: (chat: CopyChat) => {
+    const root = rootOf(chat);
     return root === undefined ? undefined : { stateActorRef: root, persistenceActorRef: persistenceStandIn };
   },
-  getChatPageFacts: (chatId: string) =>
-    rootOf(chatId) === undefined
+  getChatPageFacts: (chat: CopyChat) => {
+    const { chatId } = chat;
+    return rootOf(chat) === undefined
       ? undefined
       : {
           projection: logs.facts.has(chatId) ? logs.projections.get(chatId) : undefined,
@@ -313,11 +315,12 @@ const fakeChats = {
           queued: false,
           awaiting: false,
           error: undefined,
-        },
+        };
+  },
   subscribeChat: (chatId: string, listener: () => void) => listen(chatListeners, chatId, listener),
   subscribeProjection: (chatId: string, listener: () => void) => listen(logs.listeners, chatId, listener),
   subscribeMembership: () => () => undefined,
-  isUnread: (chatId: string) => fakeRegistry.unread.has(chatId),
+  isUnread: (chat: string | CopyChat) => fakeRegistry.unread.has(typeof chat === 'string' ? chat : chat.chatId),
   isReconnecting: (chatId: string) => reconnecting.has(chatId),
   subscribeUnread: () => () => undefined,
 } as unknown as ChatSessionStore;
@@ -424,7 +427,11 @@ const foldLog = (chatId: string, event: LogEvent): void => {
       break;
     }
     case 'interruptRecorded': {
-      logs.facts.set(chatId, { ...facts, approvals: event.count });
+      /* As the machine counts one: an absent count is one more open approval when requested, none when resolved. */
+      logs.facts.set(chatId, {
+        ...facts,
+        approvals: event.count ?? (event.state === 'requested' ? Math.max(facts.approvals, 1) : 0),
+      });
       break;
     }
   }
@@ -761,7 +768,7 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
         if (unread === true) {
           fakeRegistry.unread.add(sidebarChat.id);
         }
-        const status = selectSessionChatStatus(fakeChats, sidebarChat.id)!;
+        const status = selectSessionChatStatus(fakeChats, { routeKey: sidebarProject.id, chatId: sidebarChat.id })!;
         expect(status.state).toBe(state);
         expect(chatStatusLabel(status)).toBe(label);
         render(<ProjectChatList project={sidebarProject} isProjectActive={false} />);
@@ -814,14 +821,16 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from the
       { type: 'runLifecycle', phase: 'running' },
       { type: 'runLifecycle', phase: 'completed' },
     ]);
-    const status = selectSessionChatStatus(fakeChats, 'arm')!;
+    const status = selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!;
     expect(status.state).toBe('done');
     expect(chatStatusLabel(status)).toBe('Done');
   });
 
   it('carries a failed run its reason', () => {
     driveChat('bracket', 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' }]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, 'arm')!)).toBe('Failed · kernel crashed while meshing');
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!)).toBe(
+      'Failed · kernel crashed while meshing',
+    );
   });
 
   /* HA-I8: the row says "Reconnecting…" exactly while the store's transient cause fact holds, and its run state else. */
@@ -1045,7 +1054,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     const facts = (events: readonly ChatSessionMachineEvent[]) => {
       logs.facts.delete('probe');
       driveChat('bracket', 'probe', events);
-      return selectChatFacts(selectSessionChatStatus(fakeChats, 'probe')!);
+      return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'probe' })!);
     };
     expect(facts([{ type: 'runLifecycle', phase: 'paused' }])).toEqual({
       mark: 'attention',
@@ -1230,7 +1239,9 @@ describe('use-sidebar-status — pin (P64): sync remains a project fact', () => 
       { type: 'syncState', state: 'conflicted' },
       { type: 'runLifecycle', phase: 'running' },
     ]);
-    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, 'one')!)).toBe('Working…');
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'enclosure', chatId: 'one' })!)).toBe(
+      'Working…',
+    );
   });
 });
 

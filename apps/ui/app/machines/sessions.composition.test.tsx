@@ -169,14 +169,15 @@ const {
     runtimeShutdown: vi.fn(async (_projectId: string): Promise<void> => undefined),
 
     chatStore: {
-      get(chatId: string) {
+      /* The sidebar names the working copy's chat (project identity W8): its route key and its id. */
+      get({ routeKey, chatId }: Readonly<{ routeKey: string; chatId: string }>) {
         return {
           persistenceActorRef: {
             getSnapshot: () => ({ matches: () => true }),
             subscribe: () => ({ unsubscribe: () => undefined }),
           },
           /* The chat's root, whose `revision` region still carries the branch and dirty facets. */
-          stateActorRef: [...this.roots.values()].map((roots) => roots.get(chatId)).find((root) => root !== undefined),
+          stateActorRef: this.roots.get(routeKey)?.get(chatId),
         };
       },
       stopRun: vi.fn(),
@@ -196,7 +197,7 @@ const {
         string,
         { getSnapshot: () => { context: unknown }; subscribe: (listener: () => void) => { unsubscribe: () => void } }
       >(),
-      getChatPageFacts(chatId: string) {
+      getChatPageFacts({ chatId }: Readonly<{ routeKey: string; chatId: string }>) {
         return {
           projection: this.logs.get(chatId)?.getSnapshot().context,
           stopped: false,

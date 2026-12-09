@@ -1146,7 +1146,9 @@ const retainsLiveRun = (phase: ProjectedRunPhase): boolean => opensRun(phase) ||
 /** A stamp written after the press (TD4 rule 1): the log's current run when it is not live, otherwise none. */
 const laterStamp = (projection: ChatProjection): StopOver => {
   const run = selectCurrentRun(projection);
-  return { kind: 'run', runId: run === undefined || retainsLiveRun(run.lifecycle) ? undefined : run.runId };
+  /* The ledger makes a run current only at its first lifecycle row, so its phase is set; `none` as `selectRunPhase`
+   * reads it. */
+  return { kind: 'run', runId: run === undefined || retainsLiveRun(run.lifecycle ?? 'none') ? undefined : run.runId };
 };
 
 /** A run that has ended in the ledger: completed, failed or cancelled (a pause is not an end). */
@@ -3361,7 +3363,10 @@ export class ChatSessionStore {
       return this.#commandAwaitsRun(session);
     }
     const run = projection === undefined ? undefined : selectCurrentRun(projection);
-    return (run === undefined || !retainsLiveRun(run.lifecycle)) && projection?.ledger.runs[wait.runId] === undefined;
+    return (
+      (run === undefined || !retainsLiveRun(run.lifecycle ?? 'none')) &&
+      projection?.ledger.runs[wait.runId] === undefined
+    );
   }
 
   /**

@@ -650,7 +650,8 @@ const readStoredStatus = ({
   listedError,
 }: StatusSource): ChatSidebarStatus | undefined => {
   if (ref !== undefined) {
-    return selectSessionChatStatus(chats, chatId, listedError !== false);
+    /* This working copy's chat (project identity W8): a bare chat id resolves to whichever copy was opened last. */
+    return selectSessionChatStatus(chats, { routeKey: projectId, chatId }, listedError !== false);
   }
   const projection = chats.getProjection(chatId);
   return projection === undefined
@@ -802,7 +803,7 @@ const bindProject = ({
         /* TD4's wakes: the pending Stop and the awaiting fact (rules 1 and 2), and the saved error the open chat's
          * persistence actor re-reads whenever any tab writes its `chat.json` (rule 3). */
         bound.push(chats.subscribeChat(id, listener));
-        const persistence = chats.get(id)?.persistenceActorRef.subscribe(listener);
+        const persistence = chats.get({ routeKey: projectId, chatId: id })?.persistenceActorRef.subscribe(listener);
         if (persistence !== undefined) {
           bound.push(() => {
             persistence.unsubscribe();

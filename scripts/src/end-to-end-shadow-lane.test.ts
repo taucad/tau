@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { queueTarget, shadowTarget } from '#ci-shadow-rows.js';
@@ -43,7 +43,11 @@ type Target = {
   readonly executor?: string;
   readonly dependsOn?: readonly unknown[];
   readonly metadata?: { readonly browsers?: readonly string[]; readonly shards?: number };
-  readonly options?: { readonly commands?: readonly Command[]; readonly env?: Record<string, string> };
+  readonly options?: {
+    readonly command?: string;
+    readonly commands?: readonly Command[];
+    readonly env?: Record<string, string>;
+  };
 };
 
 const ci = load(read('.github/workflows/ci.yml')) as Workflow;
@@ -253,6 +257,43 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
   });
 });
 
+describe('viewer shadow rows (DC-26)', () => {
+  const { targets } = JSON.parse(read('packages/viewer/project.json')) as { readonly targets: Record<string, Target> };
+  const suites = (targets['test:e2e']?.dependsOn ?? []) as readonly string[];
+  const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
+  const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+
+  it('should register every task of test:e2e as a row, each a shadow row or a gating one', () => {
+    expect(suites.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(shadow).size).toBe(shadow.length);
+    for (const suite of suites) {
+      expect(Number(shadow.includes(suite)) + Number(queued.includes(suite)), suite).toBe(1);
+    }
+    // The shadow list holds test:e2e's tasks and no other, in its order: a promotion removes rows and moves none.
+    expect(shadow).toEqual(suites.filter((suite) => !queued.includes(suite)));
+    expect(targets[shadowTarget]?.executor).toBe('nx:noop');
+    // The real-GPU rows run on a GPU host (e2e-gpu-smoke.yml), never in a software row.
+    expect(shadow).not.toContain('test:e2e:webgpu');
+  });
+
+  it('should run each row unsharded on the Chromium its Vitest config launches, and no other browser', () => {
+    for (const suite of suites) {
+      const target = targets[suite];
+      expect(target?.metadata?.shards, suite).toBeUndefined();
+      expect(target?.metadata?.browsers, suite).toEqual(['chromium']);
+      const config = /--config (\S+)/u.exec(target?.options?.command ?? '')?.[1] ?? '';
+      expect(config, suite).toMatch(/\.vitest\.browser\.config\.ts$/u);
+      const source = read(`packages/viewer/${config}`);
+      // A config that extends another (post-processing-antialias, the viewer-resize harness) launches its instances.
+      const instances = /instances: (\[[^\]]*\])/u.exec(source)?.[1];
+      const base = /^import \w+ from '\.\/([\w.-]+)\.js';$/mu.exec(source)?.[1];
+      const launched =
+        instances ?? /instances: (\[[^\]]*\])/u.exec(read(`packages/viewer/${dirname(config)}/${base}.ts`))?.[1];
+      expect(launched, suite).toMatch(/^\[\{ browser: 'chromium'(?:, [^}]*)? \}\]$/u);
+    }
+  });
+});
+
 describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const desktop = (JSON.parse(read('apps/desktop-e2e/project.json')) as { readonly targets: Record<string, Target> })
     .targets;
@@ -328,6 +369,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const ownRows: Record<string, string> = {
     'test:e2e:print': 'src/desktop-print-dry-run.spec.ts',
     'test:e2e:sync-refusals': 'src/sync-refusals.spec.ts',
+    'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
   };
 
   it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {

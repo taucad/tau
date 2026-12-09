@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 import {
   alertPayload,
+  cadenceAlertUid,
+  cadenceVerdicts,
   candidateRunNumber,
   judge,
   judgeCandidates,
@@ -13,11 +17,12 @@ import {
   judgeNeverQuarantine,
   judgeQuarantine,
   judgeRuns,
+  judgeStagingCadence,
   maxAge,
   scheduledWorkflows,
   judgeInbox,
 } from '#nightly-watchdog.js';
-import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow } from '#nightly-watchdog.js';
+import type { CandidateRun, LedgerRun, RunJob, ScheduledRun, ScheduledWorkflow, Verdict } from '#nightly-watchdog.js';
 import { emptyState } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
@@ -272,6 +277,179 @@ describe('nightly watchdog', () => {
         now,
       });
       expect(verdicts).toEqual([]);
+    });
+  });
+
+  describe('desktop staging cadence (staging CD R1)', () => {
+    // A run's id is its number here, so the jobs tables below are keyed by run number.
+    const cut = (number: number, createdAt: string, outcome: string): CandidateRun => ({
+      id: number,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      run_number: number,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      created_at: createdAt,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+      html_url: `https://github.com/taucad/tau/actions/runs/${number}`,
+      status: outcome === 'in_progress' ? 'in_progress' : 'completed',
+      ...(outcome === 'in_progress' ? {} : { conclusion: outcome }),
+    });
+    const job = (name: string, conclusion: string | undefined, status = 'completed'): RunJob => ({
+      name,
+      status,
+      conclusion,
+    });
+    const redRehearsal = [
+      job('Select the staging desktop candidate', 'success'),
+      job('Shell gate / Shell conformance on LNX-U (stock ubuntu guest)', 'success'),
+      job('Packaged desktop gate / Packaged desktop end-to-end (darwin-arm64)', 'success'),
+      job("Rehearsal gate / Rehearsal over the base release's profile (T-REH.2)", 'failure'),
+      job('Tag the staging desktop candidate', 'skipped'),
+    ];
+    const redShell = [
+      job('Select the staging desktop candidate', 'success'),
+      job('Shell gate / Shell conformance on LNX-D (stock debian guest)', 'failure'),
+      job('Packaged desktop gate', 'skipped'),
+      job('Tag the staging desktop candidate', 'skipped'),
+    ];
+    // A green CI run while a release build is in flight: the selection runs, every gate is skipped.
+    const noCut = [job('Select the staging desktop candidate', 'success'), job('Shell gate', 'skipped')];
+    const tags = ['desktop-staging@0.6.0-staging.1984', 'desktop-staging@0.6.0-staging.1995'];
+
+    it('should fail when no tag is newer than 12 hours and two or more cuts after it failed', () => {
+      const runs = [
+        cut(1995, '2026-11-08T00:00:00Z', 'success'),
+        cut(2008, '2026-11-08T06:00:00Z', 'failure'),
+        cut(2040, '2026-11-08T12:00:00Z', 'failure'),
+        cut(2041, '2026-11-08T13:00:00Z', 'success'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = {
+        2008: redShell,
+        2040: redRehearsal,
+        2041: noCut,
+      };
+      const verdict = judgeStagingCadence({
+        tags,
+        runs,
+        jobsOf: (run) => jobs[run.id] ?? [],
+        now,
+      });
+      expect(verdict.workflow.name).toBe('Desktop staging cadence');
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toBe(
+        'no tag for 18 h (newest desktop-staging@0.6.0-staging.1995); 2 cuts failed since in the last 36 h, newest 2040 red in Rehearsal gate',
+      );
+      expect(verdict.url).toBe('https://github.com/taucad/tau/actions/runs/2040');
+    });
+
+    it('should pass a recent tag, a single failed cut, a quiet day and runs that never cut', () => {
+      const judgeWith = (runs: readonly CandidateRun[], jobs: Record<number, readonly RunJob[]>): string =>
+        judgeStagingCadence({
+          tags,
+          runs,
+          jobsOf: (run) => jobs[run.id] ?? [],
+          now,
+        }).state;
+      // Tagged 6 h ago, two cuts failed since: not yet a stall.
+      expect(
+        judgeWith(
+          [
+            cut(1995, '2026-11-08T12:30:00Z', 'success'),
+            cut(2008, '2026-11-08T14:00:00Z', 'failure'),
+            cut(2009, '2026-11-08T15:00:00Z', 'failure'),
+          ],
+          { 2008: redShell, 2009: redShell },
+        ),
+      ).toBe('ok');
+      // Tagged 18 h ago, one failed cut: the next green push retries.
+      expect(
+        judgeWith([cut(1995, '2026-11-08T00:30:00Z', 'success'), cut(2008, '2026-11-08T06:00:00Z', 'failure')], {
+          2008: redShell,
+        }),
+      ).toBe('ok');
+      // Tagged 18 h ago, nothing merged since.
+      expect(judgeWith([cut(1995, '2026-11-08T00:30:00Z', 'success')], {})).toBe('ok');
+      // Failed selections that never started a gate, and a cut still running, are not failed cuts.
+      expect(
+        judgeWith(
+          [
+            cut(1995, '2026-11-08T00:30:00Z', 'success'),
+            cut(2008, '2026-11-08T06:00:00Z', 'failure'),
+            cut(2009, '2026-11-08T07:00:00Z', 'cancelled'),
+            cut(2010, '2026-11-08T08:00:00Z', 'in_progress'),
+          ],
+          {
+            2008: [job('Select the staging desktop candidate', 'failure')],
+            2009: [],
+            2010: redShell,
+          },
+        ),
+      ).toBe('ok');
+    });
+
+    it('should count a cut a red gate ended early (R7) and name the gate that failed, not those it cancelled', () => {
+      const failFast = [
+        job('Select the staging desktop candidate', 'success'),
+        job('Shell gate / Shell conformance on LNX-U (stock ubuntu guest)', 'success'),
+        job("Rehearsal gate / Rehearsal over the base release's profile (T-REH.2)", 'failure'),
+        job('Packaged desktop gate / Packaged desktop end-to-end (darwin-arm64)', 'cancelled'),
+        job('End the cut on a red rehearsal gate', 'success'),
+        job('Tag the staging desktop candidate', 'skipped'),
+      ];
+      const runs = [
+        cut(1995, '2026-11-08T00:00:00Z', 'success'),
+        cut(2008, '2026-11-08T06:00:00Z', 'cancelled'),
+        cut(2040, '2026-11-08T12:00:00Z', 'cancelled'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = { 2008: failFast, 2040: failFast };
+      const verdict = judgeStagingCadence({ tags, runs, jobsOf: (run) => jobs[run.id] ?? [], now });
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toContain('2 cuts failed since in the last 36 h, newest 2040 red in Rehearsal gate');
+      expect(verdict.detail).not.toContain('Packaged desktop gate');
+    });
+
+    it('should count cuts that failed in the 36-hour window when the newest tag is older than every listed run', () => {
+      const runs = [
+        cut(2100, '2026-11-06T00:00:00Z', 'failure'),
+        cut(2101, '2026-11-08T01:00:00Z', 'failure'),
+        cut(2102, '2026-11-08T02:00:00Z', 'cancelled'),
+      ];
+      const jobs: Record<number, readonly RunJob[]> = {
+        2100: redShell,
+        2101: redShell,
+        2102: redRehearsal,
+      };
+      const verdict = judgeStagingCadence({
+        tags,
+        runs,
+        jobsOf: (run) => jobs[run.id] ?? [],
+        now,
+      });
+      expect(verdict.state).toBe('failed');
+      expect(verdict.detail).toBe(
+        'no tag for over 66 h (newest desktop-staging@0.6.0-staging.1995); 2 cuts failed since in the last 36 h, newest 2102 red in Rehearsal gate',
+      );
+    });
+  });
+
+  describe('the 6-hourly cadence-only run (staging CD R2)', () => {
+    it('should keep only the staging cadence row and alert under its own daily id', () => {
+      const cadence = judgeStagingCadence({ tags: [], runs: [], jobsOf: () => [], now });
+      const gateRow: Verdict = { workflow: daily, state: 'failed', detail: 'failure' };
+      expect(cadenceVerdicts([gateRow, cadence])).toEqual([cadence]);
+      expect(cadenceAlertUid(now)).toBe('tau-staging-cadence-2026-11-08');
+      expect(cadenceAlertUid(now)).not.toBe(alertPayload([gateRow], now, '').alert_uid);
+    });
+
+    it('should run cadence-only from the 6-hourly crons and everything from the 18:30 one', () => {
+      const workflow = load(
+        readFileSync(resolve(import.meta.dirname, '../../.github/workflows/nightly-watchdog.yml'), 'utf8'),
+      ) as {
+        readonly on: { readonly schedule: ReadonlyArray<{ readonly cron: string }> };
+        readonly jobs: { readonly watch: { readonly steps: ReadonlyArray<{ readonly env?: Record<string, string> }> } };
+      };
+      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *']);
+      const env = workflow.jobs.watch.steps.find((step) => step.env?.['CADENCE_ONLY'])?.env;
+      expect(env?.['CADENCE_ONLY']).toContain("github.event.schedule == '47 0,6,12 * * *' && '--cadence-only'");
     });
   });
 

@@ -14,6 +14,8 @@ import {
 } from '#components/navigation-menu.js';
 import { Command } from '#components/command.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 Element.prototype.scrollIntoView = vi.fn();
 
@@ -103,5 +105,28 @@ describe('popover-style primitives', () => {
     render(<Command>Command content</Command>);
 
     expect(screen.getByText('Command content')).toHaveClass('rounded-[inherit]');
+  });
+
+  it('merges asChild content onto the caller element and still resets the opener surface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Popover open>
+          <PopoverTrigger>Open popover</PopoverTrigger>
+          <PopoverContent asChild>
+            <section>
+              <Button variant='outline' size='sm'>
+                Inside
+              </Button>
+            </section>
+          </PopoverContent>
+        </Popover>
+      </ControlSurface>,
+    );
+
+    // Radix gives the content the dialog role, so the caller's section is found from inside it.
+    const section = screen.getByRole('button', { name: 'Inside' }).closest('section')!;
+    expect(section).toHaveAttribute('data-slot', 'popover-content');
+    expectSurfaceAppearance(section, 'panel');
+    expect(screen.getByRole('button', { name: 'Inside' }).className).not.toMatch(/max-md:(?:h-|shape-round|bg-)/);
   });
 });

@@ -16,6 +16,26 @@ export type ResizeHandle = {
 };
 
 /**
+ * Set an attribute only when its value changes, and remove it for `undefined`. The layout pass runs at every frame of a
+ * drag, and a rewritten attribute, even an equal one, invalidates style for every `[aria-*]` and `[role]` rule.
+ *
+ * @param element - The sash.
+ * @param name - The attribute.
+ * @param value - Its value; `undefined` removes it.
+ */
+function writeAttribute(element: HTMLElement, name: string, value: string | undefined): void {
+  if (value === undefined) {
+    if (element.hasAttribute(name)) {
+      element.removeAttribute(name);
+    }
+    return;
+  }
+  if (element.getAttribute(name) !== value) {
+    element.setAttribute(name, value);
+  }
+}
+
+/**
  * Adds separator semantics and pressed feedback without replacing native drag or size persistence.
  *
  * @public
@@ -137,34 +157,21 @@ export function useResizeHandles(
         .map((sash) => ({ sash, handle: describeRef.current(sash) }));
       for (const { sash, handle } of handles) {
         const isDisabled = !handle || handle.maximum <= handle.minimum || sash.matches('.sash-disabled, .dv-disabled');
-        sash.setAttribute('role', handle ? 'separator' : 'presentation');
-        if (!handle) {
-          for (const name of [
-            'aria-label',
-            'aria-orientation',
-            'aria-valuemin',
-            'aria-valuemax',
-            'aria-valuenow',
-            'aria-valuetext',
-            'aria-description',
-          ]) {
-            sash.removeAttribute(name);
-          }
-        }
-        sash.setAttribute('aria-disabled', String(isDisabled));
-        sash.tabIndex = isDisabled ? -1 : 0;
-        if (handle) {
-          sash.setAttribute('aria-label', handle.label);
-          sash.setAttribute('aria-orientation', handle.orientation);
-          sash.setAttribute('aria-valuemin', String(Math.round(handle.minimum)));
-          sash.setAttribute('aria-valuemax', String(Math.round(handle.maximum)));
-          sash.setAttribute('aria-valuenow', String(Math.round(handle.value)));
-          sash.setAttribute('aria-valuetext', `${Math.round(handle.value)} pixels`);
-          sash.setAttribute(
-            'aria-description',
-            'Use arrow keys to resize, Shift for larger steps, Home or End for resize limits.',
-          );
-        }
+        writeAttribute(sash, 'role', handle ? 'separator' : 'presentation');
+        writeAttribute(sash, 'aria-disabled', String(isDisabled));
+        writeAttribute(sash, 'tabindex', isDisabled ? '-1' : '0');
+        const value = handle === undefined ? undefined : Math.round(handle.value);
+        writeAttribute(sash, 'aria-label', handle?.label);
+        writeAttribute(sash, 'aria-orientation', handle?.orientation);
+        writeAttribute(sash, 'aria-valuemin', handle && String(Math.round(handle.minimum)));
+        writeAttribute(sash, 'aria-valuemax', handle && String(Math.round(handle.maximum)));
+        writeAttribute(sash, 'aria-valuenow', value === undefined ? undefined : String(value));
+        writeAttribute(sash, 'aria-valuetext', value === undefined ? undefined : `${value} pixels`);
+        writeAttribute(
+          sash,
+          'aria-description',
+          handle && 'Use arrow keys to resize, Shift for larger steps, Home or End for resize limits.',
+        );
         if (isDisabled && pressed === sash) {
           end();
         }

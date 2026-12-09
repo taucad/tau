@@ -19,6 +19,7 @@ export {
   checkProjectManifestReplacement,
   convertLegacyProjectManifestBytes,
   describeProjectManifestIssue,
+  migratedWorkingCopyId,
   parseProjectManifestBytes,
   projectIdSchema,
   projectManifestMaxBytes,
@@ -30,10 +31,12 @@ export {
   serializeProjectManifest,
 } from '#schemas/project-manifest.schema.js';
 export type {
+  ProjectId,
   ProjectManifest,
   ProjectManifestParseIssue,
   ProjectManifestParseResult,
   ProjectManifestReadResult,
+  WorkingCopyId,
 } from '#schemas/project-manifest.schema.js';
 export {
   parseWorkspaceMarker,

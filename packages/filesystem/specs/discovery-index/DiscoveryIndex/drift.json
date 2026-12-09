@@ -1,14 +1,7 @@
 {
   "alphabet": [],
-  "sources": {
-    "external-change-ingest.ts": "e26973e04eb8d71346726b9d1a14730c883a03ceb8fe48c50af970a25c6d8f0d",
-    "project-directories.ts": "41d12c7aaf8256fbcddee87077d74e0771a8a03a67fc33383192bd5bad56af68",
-    "project-directory-index.ts": "8e327d7e5c76394bf1e348e1967928431479daf9e94d65b4b3ceaf52223f1761",
-    "provider-registry.ts": "c81b8af36261dc7e91a4a3dc4c1132774d792ca6bbe8a460b94ceb30476dd0e7",
-    "remote-changes.ts": "ebc68b16410668908d6db6ec1de960ce9be0f95f8943f8d3bc16793dc125538d"
-  },
   "specs": {
-    "DiscoveryIndex.tla": "0b57c109604ffeb3c0662075af81da8d66837b0879a985197afb19e591195f6d"
+    "DiscoveryIndex.tla": "1b670e75c246e14d954aae1b9ce96c36e60d0da843c9c2a1e74a9793ee2251af"
   },
   "tables": {
     "DiscoveryIndex.clear-unconditional.cfg": "ae5f8ccff48d6df9915b53466edc6f3ddd04d478ebbbf77950d9007feb3b82f2",

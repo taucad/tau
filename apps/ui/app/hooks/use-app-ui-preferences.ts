@@ -2,14 +2,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export const appUiPreferencesQueryKey = ['app-ui-preferences'] as const;
 
 type AppUiPreferencesResult = {
   readonly preferences: AppUiPreferences;
-  readonly isProjectExpanded: (projectId: string, isActive: boolean) => boolean;
+  readonly isProjectExpanded: (workingCopyId: WorkingCopyId, isActive: boolean) => boolean;
   readonly setProjectDisclosure: (
-    projectId: string,
+    workingCopyId: WorkingCopyId,
     expanded: boolean | undefined,
   ) => Promise<AppUiPreferences | undefined>;
   readonly isLoading: boolean;
@@ -31,14 +32,16 @@ export function useAppUiPreferences(): AppUiPreferencesResult {
   });
   const preferences: AppUiPreferences = data ?? { id: 'singleton', projectDisclosure: {} };
 
+  /* Disclosure is a working copy's (project identity blueprint, audit row 15): two copies expand on their own. */
   const isProjectExpanded = useCallback(
-    (projectId: string, isActive: boolean): boolean => preferences.projectDisclosure[projectId] ?? isActive,
+    (workingCopyId: WorkingCopyId, isActive: boolean): boolean =>
+      preferences.projectDisclosure[workingCopyId] ?? isActive,
     [preferences.projectDisclosure],
   );
 
   const setProjectDisclosure = useCallback(
-    async (projectId: string, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
-      const updated = await setProjectDisclosureInManager(projectId, expanded);
+    async (workingCopyId: WorkingCopyId, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
+      const updated = await setProjectDisclosureInManager(workingCopyId, expanded);
       if (updated) {
         void queryClient.invalidateQueries({ queryKey: appUiPreferencesQueryKey });
       }

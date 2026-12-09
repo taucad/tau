@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { definePythonKernelAdopter } from '#python-kernel-adopter.js';
 import type { PythonClosureOptions } from '#python-closure.js';
 import { pythonKernelModules } from '#python-kernel.js';
+import { pythonInterpreterPath } from '#python-closure.js';
 
 const row = (path: string, digit: string): InstalledFile => ({
   path,
@@ -19,7 +20,8 @@ const closure: ClosureLaunch = {
   root: '/store/closures/sha256/abc',
   closureIntegrity: 'sha256-AAAA',
   files: [
-    row('python/bin/python3', 'a'),
+    /* The interpreter where this host's closures carry it: the mapping reads the host's own path. */
+    row(pythonInterpreterPath(), 'a'),
     row('tau-worker/example_worker.py', 'b'),
     ...pythonKernelModules.map((module) => row(`tau-worker/${module}`, 'c')),
   ],

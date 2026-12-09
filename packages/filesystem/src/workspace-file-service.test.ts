@@ -17,8 +17,11 @@ import {
   encoder,
   waitFor,
 } from '#testing/workspace-service-harness.js';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { tauPathPolicy } from '#path-registry.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 describe('WorkspaceFileService', () => {
   let service: WorkspaceFileService;
@@ -35,7 +38,7 @@ describe('WorkspaceFileService', () => {
   });
 
   describe('checkout routes', () => {
-    const projectId = 'proj_kkkkkkkkkkkkkkkkkkkkk';
+    const projectId = projectIdSchema.parse('proj_kkkkkkkkkkkkkkkkkkkkk');
     const checkoutId = 'chk_bracket_fillet';
     const checkoutBasePath = `.tau/checkouts/${projectId}/${checkoutId}`;
 
@@ -67,13 +70,15 @@ describe('WorkspaceFileService', () => {
         serializeProjectIdentity({ version: 1, projectId }),
       );
       const configuration = {
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
-        checkouts: [{ checkoutId, projectId, backend: 'indexeddb', providerBasePath: checkoutBasePath }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
+        checkouts: [
+          { checkoutId, ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: checkoutBasePath },
+        ],
         roots: [{ backend: 'indexeddb' }],
       } as const;
       await service.configureProjectRoots(configuration);
 
-      const view = service.createRootedFileSystem(`/checkouts/${checkoutId}`);
+      const view = service.createRootedFileSystem(`/checkouts/${projectId}/${checkoutId}`);
       await view.writeFile('main.ts', 'export const bracket = 1;');
 
       expect(decoder.decode(await provider.readFile(`${checkoutBasePath}/main.ts`))).toBe('export const bracket = 1;');
@@ -84,6 +89,39 @@ describe('WorkspaceFileService', () => {
       await expect(view.readFile('main.ts')).rejects.toMatchObject({ code: 'ESTALE' });
     });
 
+    /* Project identity OQ6, I7, I14: two working copies of one project, each with a linked checkout of one branch, mount
+       two routes over two trees; neither reads the other's. */
+    it('should mount one checkout id of two working copies of one project at two routes over their own trees', async () => {
+      const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
+      const first = workingCopyIdSchema.parse('wc_FirstCopyAAAAAAAAAAAA');
+      const second = workingCopyIdSchema.parse('wc_SecondCopyAAAAAAAAAAA');
+      const copy = (routeId: WorkingCopyId, directory: string) =>
+        ({ routeId, projectId, backend: 'indexeddb', providerBasePath: directory }) as const;
+      await service.configureProjectRoots({
+        projects: [copy(first, 'home-copy'), copy(second, 'disk-copy')],
+        checkouts: [
+          { ...copy(first, `.tau/checkouts/${projectId}/${checkoutId}-a1`), checkoutId },
+          { ...copy(second, `.tau/checkouts/${projectId}/${checkoutId}-b2`), checkoutId },
+        ],
+        roots: [{ backend: 'indexeddb' }],
+      });
+
+      await service.createRootedFileSystem(`/checkouts/${first}/${checkoutId}`).writeFile('main.ts', 'first');
+      await service.createRootedFileSystem(`/checkouts/${second}/${checkoutId}`).writeFile('main.ts', 'second');
+
+      expect(decoder.decode(await provider.readFile(`.tau/checkouts/${projectId}/${checkoutId}-a1/main.ts`))).toBe(
+        'first',
+      );
+      expect(decoder.decode(await provider.readFile(`.tau/checkouts/${projectId}/${checkoutId}-b2/main.ts`))).toBe(
+        'second',
+      );
+      /* The directory above them is the mounts' alone, and lists both copies. */
+      const listed = await service.readdir('/checkouts');
+      expect(listed.toSorted()).toEqual([first, second].toSorted());
+      expect(await service.readdir(`/checkouts/${first}`)).toEqual([checkoutId]);
+      expect(await service.stat(`/checkouts/${first}`)).toMatchObject({ type: 'dir' });
+    });
+
     /* The capture walk itself is `@taucad/revisions/algorithms` (D9/W8), and its
        own suite pins that it takes kinds from `readdirEntries` and stats
        nothing. What is this service's claim is the half below: a rooted view
@@ -92,11 +130,13 @@ describe('WorkspaceFileService', () => {
     it('should list a checkout from its entry kinds without a stat per file', async () => {
       const provider = await providerRegistry.getProvider({ backend: 'indexeddb' });
       await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
-        checkouts: [{ checkoutId, projectId, backend: 'indexeddb', providerBasePath: checkoutBasePath }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
+        checkouts: [
+          { checkoutId, ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: checkoutBasePath },
+        ],
         roots: [{ backend: 'indexeddb' }],
       } as const);
-      const view = service.createRootedFileSystem(`/checkouts/${checkoutId}`);
+      const view = service.createRootedFileSystem(`/checkouts/${projectId}/${checkoutId}`);
       await view.writeFile('main.ts', 'export const bracket = 1;\n');
       await view.writeFile('parts/fillet.ts', 'export const fillet = 2;\n');
       const stat = vi.spyOn(provider, 'stat');
@@ -124,11 +164,11 @@ describe('WorkspaceFileService', () => {
        id would install a route nested under another checkout's prefix. */
     it('should refuse a checkout id that is more than one path segment', async () => {
       const result = await service.configureProjectRoots({
-        projects: [{ projectId, backend: 'indexeddb', providerBasePath: projectId }],
+        projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
         checkouts: [
           {
             checkoutId: `${checkoutId}/nested`,
-            projectId,
+            ...migratedRouteKeys(projectId),
             backend: 'indexeddb',
             providerBasePath: `${checkoutBasePath}/nested`,
           },
@@ -137,7 +177,7 @@ describe('WorkspaceFileService', () => {
       } as const);
       /* Skipped with its rule (blueprint B3) and never mounted. */
       expect(result.skipped).toEqual([{ kind: 'checkout', reason: 'checkout-rule' }]);
-      await expect(service.exists(`/checkouts/${checkoutId}/nested`)).resolves.toBe(false);
+      await expect(service.exists(`/checkouts/${projectId}/${checkoutId}/nested`)).resolves.toBe(false);
     });
   });
 

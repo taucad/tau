@@ -5,7 +5,8 @@ import * as target from '#support/external-target.js';
 /**
  * Metal morph loader backend evidence (`shader-policy.ts` site `metal-morph-loader`).
  *
- * The `/loader` route exposes `__TAU_METAL_MORPH__` under `TAU_DEBUG`; the spec drives both node-renderer
+ * The `/loader` route, which only a debug-routes build serves (`TAU_DEBUG_ROUTES=1`, set by this spec's tiers;
+ * `apps/ui/app/lib/debug-routes-gate.ts`), exposes `__TAU_METAL_MORPH__` under `TAU_DEBUG`; the spec drives both node-renderer
  * backends through the `?graphicsBackend=` override, reads the generated shader stages, reads a frame back
  * through each backend for a chrome signature (independent of canvas presentation, which headless WebGPU
  * adapters may not provide), samples the presented WebGL canvas, and checks the loop keeps advancing without
@@ -169,7 +170,7 @@ const governorFloor = 3;
 const governorFrameRate = 30;
 /** Milliseconds; at most three steps of two slow statistics windows, each at least five clamped frames. */
 const governorTimeout = 90_000;
-/** Milliseconds; the median frame interval a real GPU must hold (the hardware profile, run by the GPU smoke). */
+/** Milliseconds; the median frame interval a real GPU must hold (the hardware profile, whose home is the release gate). */
 const hardwareFrameIntervalBudget = 400;
 
 /** Poll from the runner rather than `target.waitFor`: the command transport drops the optional timeout. */
@@ -417,7 +418,7 @@ test.describe('metal morph loader', () => {
   /*
    * A frame interval in milliseconds is a real-GPU claim. On the software profile (SwiftShader) the browser rasterizes and
    * composites every frame on the CPU, so the median measured CI's CPU (416 to 750 ms on the timing-budget lane), not the
-   * loader. The GPU smoke runs this row on the hardware profile, where the budget holds. On every profile the row asserts
+   * loader. On the hardware profile, on a real GPU, the budget holds. On every profile the row asserts
    * the work the loop does when frames run long: its governor sheds the reduced pixel ratio, bloom and the frame rate in
    * turn, and the loop keeps drawing the sequence at that floor.
    */

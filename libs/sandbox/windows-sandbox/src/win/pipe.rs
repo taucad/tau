@@ -1,7 +1,7 @@
 //! Byte I/O over raw handles, and the launcher ↔ runner named-pipe channel.
 //!
 //! Two one-way pipes (synchronous I/O on one duplex handle would serialise reads behind writes). Each pipe
-//! has a protected DACL naming only the person running `launch` and the `TauSandbox` account, rejects
+//! has a protected DACL naming only the person running `launch` and their own sandbox account, rejects
 //! remote clients, and is created with `FILE_FLAG_FIRST_PIPE_INSTANCE` so nobody can pre-create the name.
 //! The launcher checks the connected client's PID is the runner it started; the runner checks the server's
 //! PID is the launcher named on its command line.

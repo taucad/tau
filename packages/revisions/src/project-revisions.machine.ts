@@ -1765,6 +1765,7 @@ const selectBranches = (snapshot: SnapshotFrom<typeof projectRevisionsMachine>):
         head: context.checkoutStatus[checkout.id]?.headRevisionId ?? checkout.headRevisionId,
         checkoutId: checkout.id,
         checkoutRoot: checkout.root,
+        ...(checkout.tree === undefined ? {} : { checkoutTree: checkout.tree }),
         /* The registry's own record, not the root's routing memory: a chip
            that came from `chatCheckouts` was gone the moment the page
            reloaded, because nothing on disk said it (I3; review R9). */

@@ -1,7 +1,12 @@
 import { Heading } from '@taucad/ui/components/heading';
-import { createContext, useContext, useId } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
+import { ChevronRight, Info } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Card } from '@taucad/ui/components/card';
+import { DrawerPushPage } from '@taucad/ui/components/drawer';
+import { usePushPageHost } from '@taucad/ui/components/view-stack';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { Label } from '@taucad/ui/components/label';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -132,6 +137,9 @@ export function SettingsInfo({
       <InfoTooltip
         label={`About ${label.toLowerCase()}`}
         side='bottom'
+        // A 36 px circle at phone width (OP1, sN6); desktop keeps its 24 px glyph button. Under a coarse pointer its tap
+        // reaches into the row's padding, 44 px at a touch tablet too (Rule 1).
+        className='touch-reach-2.5 max-md:size-9 max-md:shape-round'
         contentClassName='max-w-80 space-y-1.5 p-3 text-left'
       >
         {children}
@@ -139,6 +147,75 @@ export function SettingsInfo({
     </TooltipProvider>
   );
 }
+
+/**
+ * A setting's About item on a phone (OP78): one compact line inside its row, under the description and aligned with the
+ * title, that pushes the detail as its own page in the Settings host (OP19). Its glyph is 14 px and its target 44 px
+ * tall, apart from the row's control.
+ *
+ * @param props - The setting's label, which names the page, and the detail.
+ * @returns The line and, while open, its page.
+ */
+export function SettingsAbout({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const title = `About ${label.toLowerCase()}`;
+  return (
+    <>
+      <ButtonBase
+        data-slot='settings-about'
+        aria-label={title}
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        className='-my-2.5 flex min-h-11 items-center gap-1 self-start rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:focus-outline'
+        onClick={() => {
+          setIsOpen(true);
+        }}
+      >
+        <Info aria-hidden data-slot='settings-about-glyph' className='size-3.5 shrink-0' />
+        <span>About</span>
+        <ChevronRight aria-hidden className='size-3 shrink-0' />
+      </ButtonBase>
+      {isOpen ? (
+        <DrawerPushPage
+          title={title}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div data-slot='settings-about-page' className='flex flex-col gap-3 p-4 text-sm text-muted-foreground'>
+            {children}
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </>
+  );
+}
+
+/*
+ * Under a coarse pointer, a row line that holds a switch is the switch's target: it positions the switch's row-wide
+ * strip, and lifts the line's other links and buttons (the About line, the info glyph, a description link) above it so
+ * each keeps its own tap. A fine pointer and a row without a switch are unchanged.
+ */
+const switchRowClassName = cn(
+  'pointer-coarse:has-[[data-slot=switch]]:relative',
+  'pointer-coarse:has-[[data-slot=switch]]:[&_a]:relative pointer-coarse:has-[[data-slot=switch]]:[&_a]:z-10',
+  'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
+);
+
+/*
+ * The line also takes in the row's own 14 px padding above it, and below it when nothing follows, with a negative
+ * margin its padding cancels: the switch's target spans the row's full height and nothing moves.
+ */
+const switchRowReachClassName = {
+  alone: 'pointer-coarse:has-[[data-slot=switch]]:-my-3.5 pointer-coarse:has-[[data-slot=switch]]:py-3.5',
+  followed: 'pointer-coarse:has-[[data-slot=switch]]:-mt-3.5 pointer-coarse:has-[[data-slot=switch]]:pt-3.5',
+} as const;
 
 type SettingsRowProps = {
   /** Registers the row as a search destination. */
@@ -180,6 +257,10 @@ export function SettingsRow({
   className,
 }: SettingsRowProps): React.JSX.Element | undefined {
   const id = useId();
+  // On a phone inside Settings the detail is an About line that pushes its page (OP78); elsewhere a glyph's tooltip.
+  const isMobile = useIsMobile();
+  const pageHost = usePushPageHost();
+  const isAboutLine = isMobile && pageHost !== undefined && info !== undefined && typeof title === 'string';
   // The row is a group named by its title and described by its description, so the control is announced in context.
   const row = (
     <div
@@ -188,8 +269,17 @@ export function SettingsRow({
       aria-describedby={description === undefined ? undefined : `${id}-description`}
       className={cn('flex flex-col gap-2 py-3.5', className)}
     >
-      {/* The control wraps under the text and may shrink, so a 16 rem select fits a 320 px viewport (V12). */}
-      <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+      {/* The control wraps under the text and may shrink, so a 16 rem select fits a 320 px viewport (V12). Under a
+          coarse pointer a switch takes this whole line as its target (the shared switch's row host, Mobile UI Policy
+          Rule 1), and every other link and button on it stays above that target. */}
+      <div
+        data-switch-row=''
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+          switchRowClassName,
+          switchRowReachClassName[children === undefined ? 'alone' : 'followed'],
+        )}
+      >
         {/* A 12 rem basis keeps a long description beside its control until the row is too narrow for both. */}
         <div className='flex min-w-0 flex-1 basis-48 flex-col gap-0.5'>
           <div className='flex items-center gap-1.5 text-sm font-medium'>
@@ -202,7 +292,7 @@ export function SettingsRow({
                 </Label>
               )}
             </span>
-            {info === undefined || typeof title !== 'string' ? undefined : (
+            {isAboutLine || info === undefined || typeof title !== 'string' ? undefined : (
               <SettingsInfo label={title}>{info}</SettingsInfo>
             )}
           </div>
@@ -217,9 +307,12 @@ export function SettingsRow({
               )}
             </div>
           )}
+          {isAboutLine && typeof title === 'string' ? <SettingsAbout label={title}>{info}</SettingsAbout> : undefined}
         </div>
         {control === undefined ? undefined : (
-          <div className='flex max-w-full min-w-0 items-center gap-2'>{control}</div>
+          /* The row's 14 px padding is free room above and below its controls: 8 px of it is their block reach, so a 32 px
+             select or button takes a 44 px tap on a touch tablet (Rule 1); the gap gives each its reach along the row. */
+          <div className='flex max-w-full min-w-0 items-center touch-gap-2 touch-reach-y-2'>{control}</div>
         )}
       </div>
       {children}

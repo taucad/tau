@@ -8,11 +8,12 @@ import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { projectChatUrl, projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 
-const hasSlugs = (
-  project: ProjectListItem,
-): project is ProjectListItem & { slugs: NonNullable<ProjectListItem['slugs']> } => project.slugs !== undefined;
+type NavigableProject = ProjectListItem & { slugs: NonNullable<ProjectListItem['slugs']> };
+
+const hasSlugs = (project: ProjectListItem): project is NavigableProject => project.slugs !== undefined;
 
 function ProjectThumbnail({ projectId }: { readonly projectId: string }): React.JSX.Element {
   const thumbnail = useProjectThumbnail(projectId);
@@ -51,8 +52,10 @@ export function ProjectNavigationCommandItems(): undefined {
         .sort((left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id)),
     [projects],
   );
-  const projectsById = useMemo(
-    () => new Map(navigableProjects.map((project) => [project.id, project] as const)),
+  /* A chat opens in the copy that holds it: the all-chats read names each chat's working copy, which is a row's key.
+   * Its record's `resourceId` names only the project, which two copies share (project identity, audit row 24). */
+  const projectsByWorkingCopy = useMemo(
+    () => new Map<WorkingCopyId, NavigableProject>(navigableProjects.map((project) => [project.id, project])),
     [navigableProjects],
   );
 
@@ -66,6 +69,7 @@ export function ProjectNavigationCommandItems(): undefined {
               label: 'Retry project updates',
               detail: projectError.message,
               group: 'Projects',
+              isRecovery: true,
               icon: <Folder aria-hidden />,
               action: () => {
                 void retryProjects();
@@ -80,6 +84,7 @@ export function ProjectNavigationCommandItems(): undefined {
               label: 'Retry chat updates',
               detail: chatError.message,
               group: 'Chats',
+              isRecovery: true,
               icon: <MessageSquare aria-hidden />,
               action: () => {
                 void retryChats();
@@ -96,25 +101,30 @@ export function ProjectNavigationCommandItems(): undefined {
         group: 'Projects',
         icon: <ProjectThumbnail projectId={project.id} />,
         link: projectUrl(project.slugs),
+        // The phone search sheet lists projects at rest, most recent first (OP95).
+        isRecent: true,
       })),
-      ...[...chats].sort(compareChatsByRecency).flatMap((chat): CommandPaletteItem[] => {
-        const project = projectsById.get(chat.resourceId);
-        if (!project?.slugs) {
-          return [];
-        }
-        return [
-          {
-            id: `chat-${chat.id}`,
-            label: chat.name,
-            searchValue: `${chat.name} ${project.name}`,
-            group: 'Chats',
-            icon: <MessageSquare aria-hidden />,
-            link: projectChatUrl(project.slugs, chat.id),
-          },
-        ];
-      }),
+      ...[...chats]
+        .sort((left, right) => compareChatsByRecency(left.chat, right.chat))
+        .flatMap(({ workingCopyId, chat }): CommandPaletteItem[] => {
+          const project = projectsByWorkingCopy.get(workingCopyId);
+          if (!project?.slugs) {
+            return [];
+          }
+          return [
+            {
+              /* Two copies of one project hold the same chat ids: the copy keeps each destination's id its own. */
+              id: `chat-${workingCopyId}-${chat.id}`,
+              label: chat.name,
+              searchValue: `${chat.name} ${project.name}`,
+              group: 'Chats',
+              icon: <MessageSquare aria-hidden />,
+              link: projectChatUrl(project.slugs, chat.id),
+            },
+          ];
+        }),
     ],
-    [chats, navigableProjects, projectsById, projectError, chatError, retryProjects, retryChats],
+    [chats, navigableProjects, projectsByWorkingCopy, projectError, chatError, retryProjects, retryChats],
   );
 
   return undefined;

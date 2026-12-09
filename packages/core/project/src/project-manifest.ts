@@ -1,12 +1,11 @@
 import { z } from 'zod';
+import { projectIdSchema } from '#project-id-schema.js';
+import type { ProjectId } from '#project-id-schema.js';
 
 /** Canonical JSON Schema URL embedded in every `tau.json`. @public */
 export const projectManifestSchemaUrl = 'https://tau.new/schemas/tau-v1.json';
 /** Maximum accepted encoded manifest size in bytes. @public */
 export const projectManifestMaxBytes = 256 * 1024;
-
-/** Runtime validator for stable Tau project identifiers. @public */
-export const projectIdSchema = z.string().regex(/^proj_[\dA-Za-z]{21}$/);
 
 /** Runtime validator for normalized project-relative POSIX paths. @public */
 export const projectRelativePathSchema = z
@@ -195,7 +194,7 @@ export const serializeProjectManifest = (manifest: ProjectManifest): Uint8Array<
 
 /** Result of explicitly converting the previous prerelease manifest contract. @public */
 export type LegacyProjectManifestConversionResult =
-  | { readonly success: true; readonly data: { readonly projectId: string; readonly manifest: ProjectManifest } }
+  | { readonly success: true; readonly data: { readonly projectId: ProjectId; readonly manifest: ProjectManifest } }
   | { readonly success: false; readonly issue: ProjectManifestParseIssue };
 
 const legacyManifestSchemaUrl = 'https://tau.new/schemas/tau-schema-v1.json';

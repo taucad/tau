@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { ChangeSet, ChangeSetReset } from '#change-event-bus.js';
 import type { CheckoutRootConfig, ProjectRootConfig, StorageRootConfig } from '#mount-table.js';
 import type { ProjectIndexes } from '#project-index/project-indexes.js';
@@ -10,6 +10,7 @@ import type { FileSystemProvider, WatchEvent } from '#types.js';
 import { WatchRegistry } from '#watch-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
 import { createIdbWorkspaceFileService, createWorkspaceFileService } from '#testing/workspace-service-harness.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * Scoped invalidation in the authority (project-library fast-path FW5): a topology change resets the watches that can
@@ -18,9 +19,9 @@ import { createIdbWorkspaceFileService, createWorkspaceFileService } from '#test
  * a consumer that re-reads what its resets name must end with the same view either way: the view a fresh read gives.
  */
 
-const x = 'proj_xxxxxxxxxxxxxxxxxxxxx';
-const y = 'proj_yyyyyyyyyyyyyyyyyyyyy';
-const z = 'proj_zzzzzzzzzzzzzzzzzzzzz';
+const x = projectIdSchema.parse('proj_xxxxxxxxxxxxxxxxxxxxx');
+const y = projectIdSchema.parse('proj_yyyyyyyyyyyyyyyyyyyyy');
+const z = projectIdSchema.parse('proj_zzzzzzzzzzzzzzzzzzzzz');
 const projectsRoot = 'memory:scoped-projects';
 const previewRoot = 'memory:preview:p1';
 
@@ -52,7 +53,7 @@ const useMode = (mode: Mode): void => {
 };
 
 const route = (projectId: string, directory: string): ProjectRootConfig => ({
-  projectId,
+  ...migratedRouteKeys(projectId),
   backend: 'memory',
   storageRootKey: projectsRoot,
   providerBasePath: directory,
@@ -300,7 +301,7 @@ describe.each<Mode>(['scoped', 'global'])('a topology change with %s resets', (m
 
     expect(result.skipped).toEqual([]);
     await expectCurrent(mirrors);
-    expect(await entryOf(mirrors.checkouts, '/checkouts/chk_c1/main.ts')).toBe('file:c1');
+    expect(await entryOf(mirrors.checkouts, `/checkouts/${x}/chk_c1/main.ts`)).toBe('file:c1');
     if (scoped) {
       expect(resetPrefixes(mirrors.checkouts)).toEqual(['/checkouts']);
       expect(resetPrefixes(mirrors.root)).toEqual(['/checkouts']);
@@ -421,7 +422,7 @@ describe('a permanent delete', () => {
     await writeProject(rootProvider, 'x', x);
     await writeProject(rootProvider, 'y', y);
     const durable = (projectId: string, directory: string): ProjectRootConfig => ({
-      projectId,
+      ...migratedRouteKeys(projectId),
       backend: 'indexeddb',
       providerBasePath: directory,
     });
@@ -439,8 +440,8 @@ describe('a permanent delete', () => {
     const roots = [
       `/projects/${x}`,
       `/projects/${y}`,
-      '/checkouts/chk_x',
-      '/checkouts/chk_y',
+      `/checkouts/${x}/chk_x`,
+      `/checkouts/${y}/chk_y`,
       '/x',
       '/x/src',
       '/y',
@@ -461,7 +462,7 @@ describe('a permanent delete', () => {
 
     await expect(
       service.permanentlyDeleteProjectDirectory({
-        projectId: x,
+        ...migratedRouteKeys(x),
         providerBasePath: 'x',
         scope: { backend: 'indexeddb' },
       }),
@@ -470,7 +471,7 @@ describe('a permanent delete', () => {
     for (const root of [`/projects/${x}`, '/x', '/x/src']) {
       expect(indexes.get(root)).toBeUndefined();
     }
-    for (const root of [`/projects/${y}`, '/checkouts/chk_x', '/checkouts/chk_y', '/y', '/.tau']) {
+    for (const root of [`/projects/${y}`, `/checkouts/${x}/chk_x`, `/checkouts/${y}/chk_y`, '/y', '/.tau']) {
       expect(indexes.get(root)?.entry('main.ts') ?? indexes.get(root)?.entry('checkouts')).toBeDefined();
     }
     expect(indexes.get('/y/src')?.entry('part.ts')).toBeDefined();
@@ -491,7 +492,7 @@ describe.each<Mode>(['scoped', 'global'])('a bound permanent delete seen through
     await writeProject(rootProvider, 'x', x);
     await writeProject(rootProvider, 'y', y);
     const durable = (projectId: string, directory: string): ProjectRootConfig => ({
-      projectId,
+      ...migratedRouteKeys(projectId),
       backend: 'indexeddb',
       providerBasePath: directory,
     });
@@ -538,7 +539,7 @@ describe.each<Mode>(['scoped', 'global'])('a bound permanent delete seen through
 
     await expect(
       service.permanentlyDeleteProjectDirectory({
-        projectId: x,
+        ...migratedRouteKeys(x),
         providerBasePath: 'x',
         scope: { backend: 'indexeddb' },
       }),
@@ -628,7 +629,7 @@ describe.each(['bound', 'unbound'] as const)('a permanent delete whose removal f
     await writeProject(rootProvider, 'x', x);
     await writeProject(rootProvider, 'y', y);
     const durable = (projectId: string, directory: string): ProjectRootConfig => ({
-      projectId,
+      ...migratedRouteKeys(projectId),
       backend: 'indexeddb',
       providerBasePath: directory,
     });
@@ -653,7 +654,11 @@ describe.each(['bound', 'unbound'] as const)('a permanent delete whose removal f
     });
 
     const outcome = await service
-      .permanentlyDeleteProjectDirectory({ projectId: x, providerBasePath: 'x', scope: { backend: 'indexeddb' } })
+      .permanentlyDeleteProjectDirectory({
+        ...migratedRouteKeys(x),
+        providerBasePath: 'x',
+        scope: { backend: 'indexeddb' },
+      })
       .then(
         (result) => result.status,
         () => 'threw',
@@ -705,7 +710,7 @@ describe('a permanent delete whose closing existence check throws', () => {
 
     await expect(
       service.permanentlyDeleteProjectDirectory({
-        projectId: x,
+        ...migratedRouteKeys(x),
         providerBasePath: 'x',
         scope: { backend: 'indexeddb' },
       }),
@@ -730,7 +735,7 @@ describe('a permanently deleted directory a deeper mount shadows', () => {
 
     await expect(
       service.permanentlyDeleteProjectDirectory({
-        projectId: x,
+        ...migratedRouteKeys(x),
         providerBasePath: 'p1',
         scope: { backend: 'indexeddb' },
       }),

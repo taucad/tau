@@ -21,8 +21,7 @@
         "devTargetName": "dev",
         "startTargetName": "serve",
         "watchDepsTargetName": "watch-deps",
-        "buildDepsTargetName": "build-deps",
-        "typecheckTargetName": "typecheck"
+        "buildDepsTargetName": "build-deps"
       }
     },
     {
@@ -222,6 +221,7 @@
       "!{projectRoot}/specs/**/*",
       "!{projectRoot}/**/react-event-layer.ceiling.json",
       "!{projectRoot}/**/raw-ui-element.ceiling.json",
+      "!{projectRoot}/**/button-override.ceiling.json",
       "!{projectRoot}/quarantine.json"
     ]
   },
@@ -235,13 +235,15 @@
         "**/*.md",
         "packages/plugins/picogk/browser-host.pin.json",
         "**/react-event-layer.ceiling.json",
-        "**/raw-ui-element.ceiling.json"
+        "**/raw-ui-element.ceiling.json",
+        "**/button-override.ceiling.json"
       ]
     },
     "version": {
       "preVersionCommand": "pnpm nx run-many -t build --projects=tag:type:package",
       "currentVersionResolver": "git-tag",
-      "fallbackCurrentVersionResolver": "disk"
+      "fallbackCurrentVersionResolver": "disk",
+      "adjustSemverBumpsForZeroMajorVersion": false
     },
     "changelog": {
       "workspaceChangelog": {
@@ -273,5 +275,8 @@
       "projectsAffectedByDependencyUpdates": "auto"
     }
   },
-  "analytics": true
+  "analytics": true,
+  "affected": {
+    "legacy": true
+  }
 }

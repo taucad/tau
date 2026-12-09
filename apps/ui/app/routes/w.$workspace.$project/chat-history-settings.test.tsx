@@ -33,6 +33,10 @@ vi.mock('#hooks/use-chat-records.js', () => ({
 }));
 vi.mock('@taucad/utils/file', () => ({ downloadBlob }));
 vi.mock('#utils/chat.utils.js', () => ({ serializeTranscript }));
+const openNewChat = vi.fn(async () => undefined);
+vi.mock('#routes/w.$workspace.$project/use-open-new-chat.js', () => ({
+  useOpenNewChat: () => ({ openNewChat, isReady: true }),
+}));
 vi.mock('#routes/w.$workspace.$project/chat-options-meta.js', () => ({
   ChatOptionsMeta: () => <div data-testid='chat-options-meta'>Activity · Runs on · Credits</div>,
 }));
@@ -67,14 +71,16 @@ describe('ChatHistorySettings', () => {
     chatState.activeChatId = 'chat_active';
   });
 
-  it('should open a menu of Rename, Export transcript and the read-only meta block, in that order', async () => {
+  it('should open the Options menu of New chat, Rename, Export transcript, Archived chats and the meta block (OP53)', async () => {
     const user = userEvent.setup();
     renderMenu();
 
-    await user.click(screen.getByRole('button', { name: 'Chat options' }));
+    expect(screen.queryByRole('button', { name: 'Chat options' })).toBeNull();
+    const trigger = screen.getByRole('button', { name: 'Options' });
+    await user.click(trigger);
 
     const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
-    expect(items).toEqual(['Rename', 'Export transcript', 'Archived chats']);
+    expect(items).toEqual(['New chat', 'Rename', 'Export transcript', 'Archived chats']);
     const meta = screen.getByTestId('chat-options-meta');
     expect(screen.getByRole('menu')).toContainElement(meta);
     expect(screen.getByRole('menuitem', { name: 'Export transcript' }).compareDocumentPosition(meta)).toBe(
@@ -82,10 +88,42 @@ describe('ChatHistorySettings', () => {
     );
   });
 
+  it('should hide Export transcript below md by class, keeping New chat, Rename and Archived chats (OP53)', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+
+    expect(screen.getByRole('menuitem', { name: 'Export transcript' })).toHaveClass('max-md:hidden');
+    for (const name of ['New chat', 'Rename', 'Archived chats']) {
+      expect(screen.getByRole('menuitem', { name })).not.toHaveClass('max-md:hidden');
+    }
+  });
+
+  it('should start a new chat from the menu (OP53)', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+    await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
+
+    expect(openNewChat).toHaveBeenCalledOnce();
+  });
+
+  it('should light the trigger while its menu is open (F7, Rule 8)', async () => {
+    const user = userEvent.setup();
+    renderMenu();
+    const trigger = screen.getByRole('button', { name: 'Options' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger.className).toContain('trigger-open:bg-accent');
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('opens the project archive while preserving the current chat and other query state', async () => {
     const user = userEvent.setup();
     renderMenu();
-    await user.click(screen.getByRole('button', { name: 'Chat options' }));
+    await user.click(screen.getByRole('button', { name: 'Options' }));
     const menu = screen.getByRole('menu');
     expect(menu.querySelector('[role=separator]')).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Archived chats' }));
@@ -99,7 +137,7 @@ describe('ChatHistorySettings', () => {
     const user = userEvent.setup();
     const { onRename } = renderMenu();
 
-    await user.click(screen.getByRole('button', { name: 'Chat options' }));
+    await user.click(screen.getByRole('button', { name: 'Options' }));
     expect(screen.getByRole('menuitem', { name: 'Export transcript' })).toHaveAttribute('aria-disabled', 'true');
 
     await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
@@ -112,7 +150,7 @@ describe('ChatHistorySettings', () => {
     chatState.messages = [{ id: 'm1', role: 'assistant', parts: [{ type: 'text', text: 'Authoritative history' }] }];
     renderMenu();
 
-    await user.click(screen.getByRole('button', { name: 'Chat options' }));
+    await user.click(screen.getByRole('button', { name: 'Options' }));
     await user.click(screen.getByRole('menuitem', { name: 'Export transcript' }));
 
     expect(serializeTranscript).toHaveBeenCalledExactlyOnceWith(chatState.messages, 'Bracket design');

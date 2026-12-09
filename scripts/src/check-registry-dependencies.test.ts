@@ -213,4 +213,23 @@ describe('collectModuleExportNames', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('should report the packages a module re-exports with export *, beside its own names', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'tau-star-exports-'));
+    try {
+      await writeFile(join(directory, 'index.mjs'), "export * from 'dockview';\nexport * from './own.mjs';\n");
+      await writeFile(
+        join(directory, 'own.mjs'),
+        "export * from '@scope/core/sub';\nexport const PaneviewReact = 1;\n",
+      );
+      const packageStars = new Set<string>();
+
+      expect(collectModuleExportNames(join(directory, 'index.mjs'), new Set(), packageStars)).toEqual([
+        'PaneviewReact',
+      ]);
+      expect([...packageStars].sort()).toEqual(['@scope/core/sub', 'dockview']);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });

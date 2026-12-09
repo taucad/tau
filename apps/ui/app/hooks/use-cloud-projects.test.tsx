@@ -1,6 +1,7 @@
 import { holdFirstTurnBackup, releaseFirstTurnBackup } from '#lib/first-turn-backup-gate.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { mock } from 'vitest-mock-extended';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
@@ -58,6 +59,7 @@ vi.stubGlobal(
 );
 
 const { canOpenCloudProject, tauCloudIntent } = await import('#lib/tau-cloud-intent.js');
+const { rememberWorkingCopies } = await import('@taucad/files-ui/filesystem/working-copy-row');
 const {
   backupByDefaultNotice,
   cloudOpenContinuationTestApi,
@@ -254,6 +256,57 @@ describe('tauCloudIntent', () => {
     tauCloudIntent.set('proj_aaaaaaaaaaaaaaaaaaaaa', undefined);
 
     expect(tauCloudIntent.get('proj_aaaaaaaaaaaaaaaaaaaaa')).toBeUndefined();
+  });
+
+  /* W5 review obligations, W7: keys are minted now, so a key no longer names its project. */
+  describe('a minted key', () => {
+    const mintedKey = 'wc_mintedintentcopy00000';
+    const projectId = 'proj_mintedintentproject00';
+    const remember = (): void => {
+      rememberWorkingCopies([
+        {
+          workingCopyId: workingCopyIdSchema.parse(mintedKey),
+          projectId: projectIdSchema.parse(projectId),
+          origin: 'created',
+          backend: 'opfs',
+          providerBasePath: 'p',
+        },
+      ]);
+    };
+
+    it("should fence an intent by the project the key's row holds, though the caller names none", () => {
+      remember();
+      setRevisionSessionUser({ id: 'account-a', name: 'A' });
+      localStorage.setItem(
+        'tau:cloud-project-deletions:account-a',
+        JSON.stringify([{ id: projectId, state: 'deleted' }]),
+      );
+
+      tauCloudIntent.set(mintedKey, 'noticed');
+
+      expect(tauCloudIntent.get(mintedKey)).toBeUndefined();
+      expect(canOpenCloudProject(mintedKey)).toBe(false);
+      setRevisionSessionUser(undefined);
+    });
+
+    it('should store no intent whose project could not be recorded, so a cloud deletion always finds the copy', () => {
+      const storage = globalThis.localStorage;
+      const original = storage.setItem.bind(storage);
+      const setItem = vi.spyOn(storage, 'setItem').mockImplementation((key: string, value: string) => {
+        if (key.endsWith(':project')) {
+          throw new Error('quota');
+        }
+        original(key, value);
+      });
+
+      tauCloudIntent.set(mintedKey, 'default', projectId);
+      setItem.mockRestore();
+
+      /* Nothing a reload would read as an intent naming no project. */
+      expect(localStorage.getItem(`tau:tau-cloud-intent:${mintedKey}`)).toBeNull();
+      tauCloudIntent.clearProject(projectId);
+      expect(tauCloudIntent.get(mintedKey)).toBeUndefined();
+    });
   });
 
   it('should read a value it did not write as nothing owed', () => {

@@ -40,6 +40,21 @@ describe('Cookie consent banner', () => {
     });
   });
 
+  it('should stand above the phone tab bar and bottom capsule rather than cover them', () => {
+    render(<CookieConsentBanner />);
+
+    const banner = screen.getByRole('complementary', { name: 'Optional analytics' });
+    // Desktop keeps its corner; below md the bottom edge clears the safe area, the tab bar's `--nav-offset` and the
+    // page's 44px primary capsule, each keyed on the slot that bar renders.
+    expect(banner).toHaveClass(
+      'bottom-2',
+      'max-md:bottom-[calc(var(--spacing)*2+env(safe-area-inset-bottom))]',
+      'max-md:[body:has([data-slot=workbench-tab-bar]:not([hidden]))_&]:bottom-[calc(var(--nav-offset)+var(--spacing)*2)]',
+      'max-md:[body:has([data-slot=page-action-bar])_&]:bottom-[calc(var(--chrome-size)+var(--spacing)*6+env(safe-area-inset-bottom))]',
+    );
+    expect(banner.className).toContain('[--nav-offset:');
+  });
+
   it('should record a decline and then stay hidden', async () => {
     render(<CookieConsentBanner />);
 

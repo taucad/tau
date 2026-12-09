@@ -70,6 +70,11 @@
     "reason": "reads another app's local .env (names only) for its configuration"
   },
   {
+    "file": "apps/desktop-e2e/scripts/qualification-renderer.mts",
+    "target": "apps/ui/app/components/nav/desktop-update.qualification.js",
+    "reason": "drives the update notice with the steps the UI tests against the shipping notice; the module imports nothing"
+  },
+  {
     "file": "apps/desktop-e2e/scripts/run-completed-artifact.mts",
     "target": "apps/api/dist/**",
     "reason": "reads another project's build output"
@@ -110,6 +115,11 @@
     "reason": "reads another project's build output"
   },
   {
+    "file": "apps/desktop-e2e/src/desktop-chat-reattach.spec.ts",
+    "target": "apps/ui-e2e/src/support/tau-serve-fixture.ts",
+    "reason": "desktop e2e reuses a ui-e2e support module by relative path"
+  },
+  {
     "file": "apps/desktop-e2e/src/desktop-flag-state.spec.ts",
     "target": "apps/ui-e2e/src/support/flag-state.ts",
     "reason": "desktop e2e reuses a ui-e2e support module by relative path"
@@ -123,6 +133,11 @@
     "file": "apps/desktop-e2e/src/desktop-native-payload.spec.ts",
     "target": "packages/plugins/gltf/src/fixtures/cube.glb",
     "reason": "test fixture read from another project"
+  },
+  {
+    "file": "apps/libs/api-git-core/src/version-skew/provenance-corpus.test.ts",
+    "target": "packages/revisions/src/provenance/corpus/**",
+    "reason": "pushes the provenance golden corpus, which the revisions package owns, through the pre-receive hook (P8)"
   },
   {
     "file": "apps/libs/project-library/src/discovery-budget.test.ts",
@@ -470,6 +485,11 @@
     "reason": "reads another project's build output"
   },
   {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
     "file": "apps/ui-e2e/src/stale-deploy-recovery.test.ts",
     "target": "apps/libs/api-llm-gateway/src/models/model.constants.js",
     "reason": "imports another project's source by relative path instead of its package"
@@ -543,6 +563,11 @@
     "file": "apps/ui-e2e/vitest.config.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
+  },
+  {
+    "file": "apps/ui/app/db/device-state-keys.boundary.test.ts",
+    "target": "apps/libs",
+    "reason": "enumerates the client libraries under apps/libs to scan every device-state key and key path the browser app's sources write for a project id"
   },
   {
     "file": "apps/ui/app/lib/critical-graph.node.test.ts",

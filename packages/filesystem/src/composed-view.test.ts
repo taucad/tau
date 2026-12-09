@@ -11,6 +11,7 @@ import type { ComposedViewOverlay } from '#composed-view.js';
 import type { Changeset, ChangesetEntryReceipt, ChangesetReceipt } from '#changeset.js';
 import type { FileReadStreamOptions, WatchEvent, WatchRequest } from '#types.js';
 import type { IndexChanges } from '#project-index/project-index.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const encoder = new TextEncoder();
 const contents = {
@@ -582,7 +583,9 @@ describe('composeView path policy', () => {
             await context.provider.mkdir(providerBasePath, { recursive: true });
             await context.provider.writeFile(`${providerBasePath}/${path}`, 'project data');
             await context.service.configureProjectRoots({
-              projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:0', providerBasePath }],
+              projects: [
+                { ...migratedRouteKeys(projectId), backend: 'memory', storageRootKey: 'memory:0', providerBasePath },
+              ],
               roots: [],
             });
             const classify = vi.fn(tauPathPolicy.classify);

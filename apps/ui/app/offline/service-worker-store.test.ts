@@ -8,10 +8,12 @@ import {
   installPrecache,
   readStoredBuildFloor,
   readStoredUrls,
+  readVersionState,
   storeBuildFloor,
   subresourceKey,
 } from '#offline/service-worker-store.js';
 import type { FloorStorage, PrecacheItem, StoreCache } from '#offline/service-worker-store.js';
+import { versionStateMessageType } from '#offline/pwa-messages.js';
 
 const origin = 'https://tau.new';
 const shell = `${origin}/w/__shell/__shell/index.html`;
@@ -36,6 +38,35 @@ describe('readStoredUrls', () => {
   });
 });
 
+describe('readVersionState (R7)', () => {
+  const build = 1_792_730_113_029;
+  const keys = items.map((item) => item.cacheKey);
+  const precacheHolding = (urls: readonly string[]): StoreCache => {
+    const stored = mock<StoreCache>();
+    stored.keys.mockResolvedValue(urls.map((url) => new Request(url)));
+    return stored;
+  };
+
+  it('should answer whole, with its build, when the precache holds every entry of the list', async () => {
+    await expect(
+      readVersionState(precacheHolding([...keys, `${origin}/assets/older-0.js`]), keys, build),
+    ).resolves.toStrictEqual({ type: versionStateMessageType, whole: true, buildId: build });
+  });
+
+  it('should answer not whole when an entry was deleted from the precache, or the precache is gone', async () => {
+    await expect(readVersionState(precacheHolding([shellKey, root]), keys, build)).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+    });
+    await expect(readVersionState(undefined, keys, build)).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+    });
+  });
+});
+
 describe('installPrecache', () => {
   it('should store what it can fetch, report the rest and never reject (D2)', async () => {
     const put = vi.fn<(key: string, response: Response) => Promise<void>>().mockResolvedValue();
@@ -56,14 +87,61 @@ describe('installPrecache', () => {
     expect(put.mock.calls.map(([key]) => key)).toStrictEqual([shellKey, root]);
   });
 
-  it('should fetch documents past the HTTP cache and every entry without credentials', async () => {
-    const fetchFile = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValue(new Response('file'));
-    await installPrecache({ items, stored: new Set(), fetchFile, cache: { put: async () => undefined }, origin });
-    expect(fetchFile.mock.calls.map(([request]) => [request.url, request.cache, request.credentials])).toStrictEqual([
-      [shell, 'reload', 'omit'],
-      [root, 'default', 'omit'],
-      [consent, 'default', 'omit'],
+  it('should read a hashed file from the HTTP cache only, fetch a miss past it, and never take an HTTP cache entry (R1, A1)', async () => {
+    const fetchFile = vi.fn<(request: Request) => Promise<Response>>(async (request) => {
+      if (request.cache === 'only-if-cached') {
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response('file');
+    });
+    const report = await installPrecache({
+      items,
+      stored: new Set(),
+      fetchFile,
+      cache: { put: async () => undefined },
+      origin,
+    });
+    expect(
+      fetchFile.mock.calls.map(([request]) => [request.url, request.cache, request.mode, request.credentials]),
+    ).toStrictEqual([
+      [shell, 'no-store', 'cors', 'omit'],
+      [root, 'only-if-cached', 'same-origin', 'omit'],
+      [consent, 'only-if-cached', 'same-origin', 'omit'],
+      [root, 'no-store', 'cors', 'omit'],
+      [consent, 'no-store', 'cors', 'omit'],
     ]);
+    expect(fetchFile.mock.calls.map(([request]) => request.cache)).not.toContain('default');
+    expect(report.stored).toStrictEqual([shellKey, root, consent]);
+  });
+
+  it('should store a hashed file the page already loaded from the HTTP cache, with no second request', async () => {
+    const put = vi.fn<(key: string, response: Response) => Promise<void>>().mockResolvedValue();
+    const fetchFile = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValue(new Response('file'));
+    const report = await installPrecache({
+      items: [{ url: root, cacheKey: root, revisioned: false }],
+      stored: new Set(),
+      fetchFile,
+      cache: { put },
+      origin,
+    });
+    expect(fetchFile.mock.calls.map(([request]) => request.cache)).toStrictEqual(['only-if-cached']);
+    expect(put.mock.calls.map(([key]) => key)).toStrictEqual([root]);
+    expect(report.failed).toStrictEqual([]);
+  });
+
+  it('should fetch a hashed file past the HTTP cache when the cached copy is not a 200', async () => {
+    const fetchFile = vi.fn<(request: Request) => Promise<Response>>(async (request) =>
+      request.cache === 'only-if-cached' ? new Response('gateway', { status: 504 }) : new Response('file'),
+    );
+    const report = await installPrecache({
+      items: [{ url: root, cacheKey: root, revisioned: false }],
+      stored: new Set(),
+      fetchFile,
+      cache: { put: async () => undefined },
+      origin,
+    });
+    expect(fetchFile.mock.calls.map(([request]) => request.cache)).toStrictEqual(['only-if-cached', 'no-store']);
+    expect(report.stored).toStrictEqual([root]);
   });
 
   it('should not fetch an entry already stored under its key', async () => {

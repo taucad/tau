@@ -4,7 +4,7 @@ import {
   searchSettings as searchCatalogue,
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import type {
-  SettingDefinition,
+  SettingSearchEntry,
   SettingId,
   SettingsSectionDefinition,
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
@@ -68,12 +68,10 @@ const platformSections: readonly SettingsSectionDefinition[] = isDesktopTarget()
         ),
       }));
 
-const fundedSections: readonly SettingsSectionDefinition[] = platformSections
-  .filter((section) => section.id !== 'machines' || featureFlagDefaults.machines)
-  .map((section) => ({
-    ...section,
-    entries: section.entries.filter((entry) => entry.id !== 'automatic-reload' || featureFlagDefaults.automaticReload),
-  }));
+const fundedSections: readonly SettingsSectionDefinition[] = platformSections.map((section) => ({
+  ...section,
+  entries: section.entries.filter((entry) => entry.id !== 'automatic-reload' || featureFlagDefaults.automaticReload),
+}));
 
 const unfundedSections = withoutCloud(fundedSections);
 
@@ -96,7 +94,11 @@ export const settingsSections: readonly SettingsSectionDefinition[] = settingsSe
  * hydration), so these are filtered by {@link useSettingsSections} rather than at module load like the build-time
  * gates above. With the flag off the section, its search results and its deep link are absent.
  */
-const flaggedSections: Readonly<Partial<Record<SettingsSection, FeatureFlagName>>> = { viewer: 'viewerControls' };
+const flaggedSections: Readonly<Partial<Record<SettingsSection, FeatureFlagName>>> = {
+  viewer: 'viewerControls',
+  /* Off by default; turned on from Experimental. Desktop only: the web build has no machine host (above). */
+  machines: 'machines',
+};
 
 /** Entries inside an ungated section that exist only while a runtime flag is on, filtered the same way. */
 const flaggedEntries: ReadonlyMap<string, FeatureFlagName> = new Map<SettingId, FeatureFlagName>([
@@ -171,12 +173,13 @@ export function availableSettingsSections(
 export function useSettingsSections(): readonly SettingsSectionDefinition[] {
   const viewerControls = useFeatureState('viewerControls') === 'on';
   const onboarding = useFeatureState('onboarding') === 'on';
+  const machines = useFeatureState('machines') === 'on';
   const isFunded = useDeploymentMode().state === 'funded';
   const hasFolderAccess = useHasFolderAccess();
   return useMemo(() => {
-    const flags: Readonly<Partial<Record<FeatureFlagName, boolean>>> = { viewerControls, onboarding };
+    const flags: Readonly<Partial<Record<FeatureFlagName, boolean>>> = { viewerControls, onboarding, machines };
     return availableSettingsSections((flag) => flags[flag] === true, isFunded, hasFolderAccess);
-  }, [viewerControls, onboarding, isFunded, hasFolderAccess]);
+  }, [viewerControls, onboarding, machines, isFunded, hasFolderAccess]);
 }
 
 /**
@@ -190,6 +193,6 @@ export function useSettingsSections(): readonly SettingsSectionDefinition[] {
 export function searchSettings(
   query: string,
   sections: readonly SettingsSectionDefinition[] = availableSettingsSections(() => false),
-): Array<{ section: SettingsSectionDefinition; entries: SettingDefinition[] }> {
+): Array<{ section: SettingsSectionDefinition; entries: SettingSearchEntry[] }> {
   return searchCatalogue(query, sections);
 }

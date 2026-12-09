@@ -1,23 +1,25 @@
 import { Wrench } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { SystemSkillBundle } from '@taucad/skills/resources';
 import type { FileProvenance } from '@taucad/types';
 import { Badge } from '@taucad/ui/components/badge';
 import {
   ChatToolCard,
+  ChatToolCardBody,
+  ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { loadedSystemSkillBundles, subscribeSystemSkillBundles } from '#lib/lazy-skill-resolver.js';
-
-type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
 function LoadingSkillRow({ skillName }: { readonly skillName: string }): React.JSX.Element {
   return (
@@ -91,53 +93,98 @@ function useSystemSkillBundles(isSystem: boolean): readonly SystemSkillBundle[] 
   );
 }
 
+/** Longest skill title the header carries before it is cut. */
+const skillTitleLimit = 80;
+
+/**
+ * The skill's own title, when its front matter gives one; otherwise its name, which is how the catalog lists it.
+ *
+ * @param skillName - The skill's name.
+ * @param frontmatter - The front matter the tool read.
+ * @returns The words the header shows for the skill.
+ */
+export const skillTitleOf = (skillName: string, frontmatter: Readonly<Record<string, unknown>> | undefined): string => {
+  const title = frontmatter?.['title'];
+  if (typeof title !== 'string') {
+    return skillName;
+  }
+  const folded = title.replaceAll(/\s+/gu, ' ').trim();
+  if (folded === '') {
+    return skillName;
+  }
+  return folded.length > skillTitleLimit ? `${folded.slice(0, skillTitleLimit - 1)}…` : folded;
+};
+
 function ReadSkillRow({
   skillName,
+  title,
   skillPath,
   source,
   fingerprint,
 }: {
   readonly skillName: string;
+  readonly title: string;
   readonly skillPath?: string;
   readonly source: string;
   readonly fingerprint?: string;
 }): React.JSX.Element {
   const isSystem = source === 'system';
   const systemSkillBundles = useSystemSkillBundles(isSystem);
+  const hasChanged = isSystem && hasBundleChanged(skillName, fingerprint, systemSkillBundles);
+  /* The slug the pending line named stays reachable on the done line, as the title's tooltip. */
   const label = skillPath ? (
-    <FileLink path={skillPath} provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}>
-      {skillName}
-    </FileLink>
+    <span title={skillName}>
+      <FileLink
+        path={skillPath}
+        provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}
+        underline='hover'
+      >
+        {title}
+      </FileLink>
+    </span>
   ) : (
-    <span>{skillName}</span>
+    <span title={skillName}>{title}</span>
   );
 
   return (
-    <ChatToolCard variant='minimal' status='ready' isCollapsible={false}>
+    <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasChanged}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={Wrench} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb='Read'>
-            <ChatToolDescription>
-              {label}
-              {' skill'}
-              {isSystem && (
-                <Badge variant='secondary' className='ml-1.5 px-1.5 py-0 font-normal'>
-                  system
-                </Badge>
-              )}
-              {isSystem && hasBundleChanged(skillName, fingerprint, systemSkillBundles) && (
-                <span className='ml-1.5 text-muted-foreground'>This bundle changed since the chat read it</span>
-              )}
-            </ChatToolDescription>
-          </ChatToolLabel>
+          <ChatToolHeadline
+            verb='Read'
+            target={
+              <>
+                {label}
+                {' skill'}
+                {isSystem && (
+                  <Badge variant='secondary' className='ml-1.5 px-1.5 py-0 font-normal'>
+                    system
+                  </Badge>
+                )}
+              </>
+            }
+            targetText={`${title} skill`}
+            outcome={hasChanged ? 'changed since' : undefined}
+          />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
+      {hasChanged ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody>
+            <ChatToolProse text='This skill has changed since the chat read it.' />
+          </ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
     </ChatToolCard>
   );
 }
 
-export function ChatMessageToolUseSkill({ part }: { readonly part: UseSkillInvocation }): React.JSX.Element {
+export function ChatMessageToolUseSkill({
+  part,
+}: {
+  readonly part: AdmittedToolPart<typeof toolName.useSkill>;
+}): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
@@ -148,6 +195,7 @@ export function ChatMessageToolUseSkill({ part }: { readonly part: UseSkillInvoc
       return (
         <ReadSkillRow
           skillName={part.output.skillName}
+          title={skillTitleOf(part.output.skillName, part.output.frontmatter)}
           skillPath={part.output.skillPath}
           source={part.output.source}
           fingerprint={part.output.fingerprint}
@@ -156,7 +204,13 @@ export function ChatMessageToolUseSkill({ part }: { readonly part: UseSkillInvoc
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={Wrench} noun='skill read' />;
+      const skillName = part.input?.skillName.trim() ?? '';
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          action={skillName === '' ? 'read a skill' : `read skill ${skillName}`}
+        />
+      );
     }
 
     case 'approval-requested':

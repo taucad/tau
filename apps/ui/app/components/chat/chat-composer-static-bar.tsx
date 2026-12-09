@@ -1,13 +1,13 @@
 import { ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
-import { cn } from '@taucad/ui/utils/cn';
 import {
-  chatComposerAddTriggerClassName,
+  chatComposerAddMenuTitle,
+  chatComposerAddTriggerProps,
   chatComposerBarClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
   chatComposerCollapsibleControlsClassName,
-  chatComposerModelTriggerClassName,
+  chatComposerModelPillProps,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ChatTextareaSubmitButton } from '#components/chat/chat-textarea-submit-button.js';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
@@ -43,7 +43,7 @@ function StaticModelTrigger(): React.JSX.Element {
   const isPending = !isTau || isModelNamePending(model);
   const level = effort !== undefined && offeredReasoningLevels(model.model).includes(effort) ? effort : undefined;
   return (
-    <Button variant='ghost' size='sm' data-slot='agent-trigger' className={chatComposerModelTriggerClassName}>
+    <Button {...chatComposerModelPillProps} data-slot='agent-trigger'>
       {isPending ? (
         <span
           data-slot='trigger-model-placeholder'
@@ -86,17 +86,14 @@ export function ChatComposerStaticBar({ isEmpty }: { readonly isEmpty: boolean }
   return (
     <div inert data-slot='composer-bar' className={chatComposerBarClassName}>
       <div data-slot='composer-left' className={chatComposerBarLeftClassName}>
-        <Button variant='ghost' size='sm' aria-label='Add' className={chatComposerAddTriggerClassName}>
+        <Button {...chatComposerAddTriggerProps} aria-label={chatComposerAddMenuTitle}>
           <Plus className='size-4' aria-hidden='true' />
         </Button>
-      </div>
-      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
-        <div
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
-        >
+        <div data-slot='composer-collapsible' className={chatComposerCollapsibleControlsClassName}>
           <StaticModelTrigger />
         </div>
+      </div>
+      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <ChatTextareaSubmitButton
           status='ready'
           isSubmitting={false}

@@ -56,6 +56,9 @@ import { ActionButton } from '@taucad/ui/components/actions';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
 import {
   cloudUnavailableSentence,
+  engineUnavailableSentence,
+  engineWaitingSentence,
+  showsEngineState,
   asksTauSignIn,
   backupCopy,
   isGithubRemote,
@@ -229,9 +232,12 @@ const syncFailureAction = (
     }
     /* A plan cannot carry large files to a Git remote (D18): the sentence names
        the files to move, and the push is tried again once they are gone. */
+    /* The engine states too (I8): *Try again* makes one real attempt even while the host waits git out (M4 M2 (b)). */
     case 'largeFiles':
     case 'rejected':
-    case 'offline': {
+    case 'offline':
+    case 'engineWaiting':
+    case 'engineUnavailable': {
       return 'syncNow';
     }
     case 'unknown': {
@@ -331,9 +337,9 @@ function PlanWaitNote({ wait, onRetry }: { readonly wait: PlanWait; readonly onR
       <Button type='button' variant='link' size='inline' onClick={onRetry}>
         Retry
       </Button>{' '}
-      <Link to='?settings=billing' className='underline-offset-2 hover:underline'>
-        Settings
-      </Link>
+      <Button asChild variant='link' size='inline'>
+        <Link to='?settings=billing'>Settings</Link>
+      </Button>
     </span>
   );
 }
@@ -588,8 +594,18 @@ export function RevisionSyncRegion({
   const syncState = backupCopy(sync, viewer, remote);
   const failureAction = syncFailureAction(sync, remote, viewer);
   /* W2a: a damaged cloud copy is terminal; the client has nothing to offer but the truth (I12). */
+  /* I8: the engine states are said in the page's words only; offline says why first and the engine waits (M2 (f)). */
+  const isEngineReason = sync.reason === 'engineUnavailable' || sync.reason === 'engineWaiting';
   const failureSentence =
-    sync.reason === 'damaged' ? describeRevisionFailure('backup', 'REMOTE_DAMAGED').description : sync.error;
+    sync.reason === 'damaged'
+      ? describeRevisionFailure('backup', 'REMOTE_DAMAGED').description
+      : isEngineReason
+        ? showsEngineState(sync)
+          ? sync.reason === 'engineUnavailable'
+            ? engineUnavailableSentence
+            : engineWaitingSentence
+          : undefined
+        : sync.error;
   const manageRef = useRef<HTMLButtonElement>(null);
   const backUpRef = useRef<HTMLButtonElement>(null);
   const [isManaging, setIsManaging] = useState(false);
@@ -850,7 +866,7 @@ export function RevisionSyncRegion({
     role === 'revoked' || sync.reason === 'safeMode'
       ? CloudOff
       : sync.online
-        ? sync.reason === 'damaged'
+        ? sync.reason === 'damaged' || (sync.reason === 'engineUnavailable' && showsEngineState(sync))
           ? CircleAlert
           : sync.state === 'failed' || sync.state === 'queued'
             ? CloudAlert
@@ -1404,7 +1420,8 @@ export function RevisionSyncRegion({
       className={cn('flex shrink-0 flex-col border-t border-border bg-sidebar text-xs', className)}
     >
       {above.length === 0 ? null : <div className='flex flex-col gap-3 border-b px-3 py-2'>{above}</div>}
-      <div className='flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 px-3 py-1.5'>{line}</div>
+      {/* The status and its trailing action (Manage, Back up) share one centre line, as a phone row does. */}
+      <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5'>{line}</div>
       {/* I11: disconnecting is the one backup action that asks first. */}
       <AlertDialog
         open={confirmingDisconnect && isConnected}

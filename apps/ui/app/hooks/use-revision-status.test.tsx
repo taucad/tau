@@ -37,6 +37,8 @@ import { startSessionRevisionsStandIn } from '#runtime/session-revisions.fixture
 import type { fileManagerMachine as realFileManagerMachine } from '#machines/file-manager.machine.js';
 import type { GitRemoteCredential } from '@taucad/revisions';
 import type { AgentChannelClient, JsonValue } from '@taucad/agent-host';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 type RevisionAnswer = Awaited<ReturnType<AgentChannelClient['revision']>>;
 
@@ -80,6 +82,12 @@ const fileManagerMachine = setup({
 const fileManagerRef = createActor(fileManagerMachine).start();
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId }) }));
+/* What the page stores on a copy's row from its status (OQ5, OQ7). */
+const factsStored = vi.hoisted(() => vi.fn(async (_facts: unknown) => undefined));
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  setWorkingCopyFacts: factsStored,
+}));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ fileManagerRef }),
 }));
@@ -161,15 +169,19 @@ const controlledWorker = (): Readonly<{
   worker: Worker;
   ports: ControlledMessagePort[];
   messages: unknown[];
+  connects: unknown[];
 }> => {
   vi.stubGlobal('MessageChannel', ControlledMessageChannel);
   const ports: ControlledMessagePort[] = [];
   const messages: unknown[] = [];
+  const connects: unknown[] = [];
   const worker = {
     postMessage: (message: { type: string; port: MessagePort }) => {
       if (message.type !== 'revisionsConnect') {
         return;
       }
+      const { port: _port, ...frame } = message;
+      connects.push(frame);
       const port = message.port as unknown as ControlledMessagePort;
       ports.push(port);
       port.start();
@@ -197,7 +209,7 @@ const controlledWorker = (): Readonly<{
       });
     },
   } as unknown as Worker;
-  return { worker, ports, messages };
+  return { worker, ports, messages, connects };
 };
 
 const harness = (
@@ -244,13 +256,13 @@ const harness = (
      * is a new registry, because the old one died with the thread it ran in. */
     worker: () => {
       const registry = createWorkerRevisionRegistry({
-        createPort: async (id, credential) => {
+        createPort: async (copy, credential) => {
           held = credential;
           const port = createIsomorphicGitRevisionPort({
-            filesystem: service.createRootedFileSystem(`/projects/${id}`),
+            filesystem: service.createRootedFileSystem(`/projects/${copy.key}`),
             /* The same routes `file-manager.worker.ts` gives the real port, so
              * a branch made here gets a checkout of its own (P24). */
-            checkouts: createCheckoutRoutes({ mountTable, fileService: service })(id),
+            checkouts: createCheckoutRoutes({ mountTable, fileService: service })(copy),
             /* A client with no transport throws on a push, which is what an
              * unreachable remote does; the row below wants a *remote*, not a
              * working one. */
@@ -618,6 +630,157 @@ describe('the page client of the worker revision root', () => {
     };
   };
 
+  /* OQ5, OQ7: a copy's row keeps whether it has a cloud remote and whether the cloud has taken its changes, from the
+   * status the page already observes, written only when either changes. */
+  it('should keep a copy’s cloud remote and untaken changes on its row as its status changes', async () => {
+    factsStored.mockClear();
+    const copyKey = 'wc_factsfactsfactsfactsf';
+    /* The host names the project the copy holds, as it is dialed with it (W8), never the copy's key. */
+    const frame = (state: 'pending' | 'backedUp', pendingCount: number): JsonValue => ({
+      projectId: 'proj_xxxxxxxxxxxxxxxxxxxxx',
+      projectDirty: false,
+      remote: { kind: 'tau', phase: 'connected', url: 'https://api.test/v1/git/proj_x.git' },
+      sync: { state, pendingCount, online: true },
+    });
+    const pushed = Promise.withResolvers<void>();
+    const channel = revisionChannel({
+      revision: async () => ({ result: null, status: frame('pending', 1) }),
+      async *revisionEvents() {
+        yield { kind: 'status', value: frame('pending', 2) };
+        await pushed.promise;
+        yield { kind: 'status', value: frame('backedUp', 0) };
+      },
+      close: vi.fn(),
+    });
+    /* The route's row, as this realm read it before the route opened (W7). */
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'gearbox',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse('proj_xxxxxxxxxxxxxxxxxxxxx'),
+        origin: 'cloned',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(factsStored).toHaveBeenCalledWith([{ workingCopyId: copyKey, cloudRemote: true, unsyncedAtClose: true }]);
+    });
+    pushed.resolve();
+    await waitFor(() => {
+      expect(factsStored).toHaveBeenLastCalledWith([
+        { workingCopyId: copyKey, cloudRemote: true, unsyncedAtClose: false },
+      ]);
+    });
+    expect(factsStored).toHaveBeenCalledTimes(2);
+    client.close();
+  });
+
+  /* Project identity W8: the desktop host is dialed with the project id the copy's row holds, so its frames name that
+   * id, never the copy's minted route key, as the worker root's frames do. Refusing them failed every quit's flush. */
+  it('should take a host frame that names the project the copy holds, and refuse one naming another', async () => {
+    const copyKey = 'wc_quiescequiescequiesce';
+    const heldProject = 'proj_heldheldheldheldheldh';
+    const named = { projectId: heldProject };
+    const revision = vi.fn(
+      async (): Promise<RevisionAnswer> => ({ result: null, status: { ...named, branch: 'main' } }),
+    );
+    const channel = revisionChannel({
+      revision,
+      async *revisionEvents() {
+        yield { kind: 'status', value: { projectId: heldProject, branch: 'main' } };
+      },
+      close: vi.fn(),
+    });
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'quiesce',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse(heldProject),
+        origin: 'created',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ projectId: heldProject, branch: 'main' });
+    });
+    await expect(client.quiesce()).resolves.toBeUndefined();
+
+    named.projectId = 'proj_otherotherotherotherx';
+    await expect(client.quiesce()).rejects.toMatchObject({ code: 'INVALID_REVISION_RESPONSE' });
+    client.close();
+  });
+
+  /* Project identity W8: the daemon that served the page serves one folder by its project id and routes its checkouts
+   * `/projects/<projectId>` and `/checkouts/<projectId>/<id>`, while the page mounts a minted copy's under its route key.
+   * Rooting the file manager at the host's route left the served folder's Files pane at an unmounted root. */
+  it('should route a host frame’s checkouts by the copy’s key when the host names them by the project id', async () => {
+    const copyKey = 'wc_servedservedservedser';
+    const heldProject = 'proj_folderfolderfolderfol';
+    const routed: JsonValue = {
+      projectId: heldProject,
+      checkoutRoot: `/projects/${heldProject}`,
+      branches: [
+        { name: 'main', checkoutId: 'live', checkoutRoot: `/projects/${heldProject}`, leaseChatIds: [] },
+        { name: 'side', checkoutId: 'c1', checkoutRoot: `/checkouts/${heldProject}/c1`, leaseChatIds: [] },
+        { name: 'gone', leaseChatIds: [] },
+      ],
+    };
+    const channel = revisionChannel({
+      revision: vi.fn(
+        async (request: JsonValue): Promise<RevisionAnswer> => ({
+          result:
+            typeof request === 'object' &&
+            request !== null &&
+            'command' in request &&
+            request['command'] === 'createBranch'
+              ? { checkoutId: 'c2', checkoutRoot: `/checkouts/${heldProject}/c2` }
+              : null,
+          status: routed,
+        }),
+      ),
+      async *revisionEvents() {
+        yield { kind: 'status', value: routed };
+      },
+      close: vi.fn(),
+    });
+    rememberWorkingCopies([
+      {
+        backend: 'indexeddb',
+        providerBasePath: 'served',
+        workingCopyId: workingCopyIdSchema.parse(copyKey),
+        projectId: projectIdSchema.parse(heldProject),
+        origin: 'created',
+      },
+    ]);
+    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({
+        projectId: heldProject,
+        checkoutRoot: `/projects/${copyKey}`,
+        branches: [
+          { name: 'main', checkoutRoot: `/projects/${copyKey}` },
+          { name: 'side', checkoutRoot: `/checkouts/${copyKey}/c1` },
+          { name: 'gone' },
+        ],
+      });
+    });
+    expect(client.status()?.branches[2]).not.toHaveProperty('checkoutRoot');
+    await expect(client.createBranch('side-2')).resolves.toEqual({
+      branch: 'side-2',
+      checkoutId: 'c2',
+      checkoutRoot: `/checkouts/${copyKey}/c2`,
+    });
+    client.close();
+  });
+
   it('projects and drives a host-owned revision root without opening a worker store', async () => {
     const seen: JsonValue[] = [];
     const revision = vi.fn(async (request: JsonValue): Promise<RevisionAnswer> => {
@@ -802,6 +965,19 @@ describe('the page client of the worker revision root', () => {
       { command: 'telemetryConsent' },
       { command: 'setDeviceId', deviceId: 'device-1' },
       { command: 'remoteCredential', origin: 'https://github.com' },
+    ]);
+    revisionClient.close();
+  });
+
+  it('should open the root with the copy’s two keys and no hold before the working-copies store (W4)', () => {
+    const { worker, connects } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+
+    revisionClient.open();
+
+    /* The route's key is its project id's migrated key until W7; nothing is held before W7 detects a byte copy. */
+    expect(connects).toEqual([
+      { type: 'revisionsConnect', workingCopyId: projectId, projectId, hostServesRevisions: false },
     ]);
     revisionClient.close();
   });
@@ -1034,6 +1210,52 @@ describe('the page client of the worker revision root', () => {
     });
 
     expect(client.status()?.remote).toBe(first?.remote);
+    client.close();
+  });
+
+  it('should tell its listeners only of a status frame that changed the projection (U2)', () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const frame = (headRevisionId: string) => ({
+      type: 'status',
+      status: { projectId, headRevisionId, remote: { kind: 'none' }, branches: [{ name: 'main' }] },
+    });
+    const listener = vi.fn();
+    const unsubscribe = revisionClient.subscribe(listener);
+
+    ports[0]?.postMessage(frame('revision-1'));
+    ports[0]?.postMessage(frame('revision-1'));
+    expect(listener).toHaveBeenCalledOnce();
+    ports[0]?.postMessage(frame('revision-2'));
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    revisionClient.close();
+  });
+
+  it('should tell its listeners only of a host status that changed the projection (U2)', async () => {
+    const value = { projectId, headRevisionId: 'revision-1', remote: { kind: 'none' } };
+    /* The status answer, the stream's replayed first frame and each request's answer all carry the same projection. */
+    const revision = vi.fn(async () => ({ result: null, status: value }));
+    const channel = revisionChannel({
+      revision,
+      async *revisionEvents() {
+        yield { kind: 'status', value };
+      },
+      close: vi.fn(),
+    });
+    const client = createHostRevisionClient({ projectId, connect: async () => channel });
+    const listener = vi.fn();
+    const unsubscribe = client.subscribe(listener);
+    client.open();
+    await waitFor(() => {
+      expect(client.status()).toMatchObject({ headRevisionId: 'revision-1' });
+    });
+    await client.log({ limit: 1 });
+
+    expect(revision).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
     client.close();
   });
 

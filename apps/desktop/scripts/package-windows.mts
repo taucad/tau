@@ -6,7 +6,8 @@
  * TAU_WINDOWS_SIGNING_METADATA. Signing paths are protected CI inputs, never renderer input.
  * Optional: TAU_DESKTOP_PACKAGE_OUTPUT_ROOT; --unsigned permits isolated CI assembly only.
  * Usage: pnpm nx run desktop:make-windows-installer --args=--unsigned
- * Exit: nonzero on missing identity, signing/verification failure or unexpected installer bytes.
+ * Exit: nonzero on missing identity, signing/verification failure, unexpected installer bytes, or a Windows sandbox
+ * whose executables are not the ones its manifest names (a release requires the sandbox).
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,6 +37,73 @@ const sha256 = async (path: string): Promise<string> => {
     hash.update(Buffer.from(chunk));
   }
   return hash.digest('hex');
+};
+
+const positive = z.number().int().positive();
+/* What `libs/sandbox/scripts/build-windows-sandbox.mts` stages beside the app; extra fields are allowed. */
+const sandboxManifestSchema = z.object({
+  sha256: z.string().regex(/^[a-f\d]{64}$/u),
+  launcherProtocol: positive,
+  component: z.object({
+    file: z.literal('tau-sandbox-component.exe'),
+    componentVersion: positive,
+    protocol: positive,
+    oldestSupportedLauncher: positive,
+    sha256: z.string().regex(/^[a-f\d]{64}$/u),
+    sourceDigest: z.string().regex(/^sha256:[a-f\d]{64}$/u),
+  }),
+});
+
+/**
+ * The Windows sandbox the staged app ships (`resources/windows-sandbox/win32-x64`), checked against its manifest
+ * before anything is signed: the launcher's protocol (`launcherProtocol`, which the promotion gate reads to find the
+ * protocol of the build a route serves, Windows sandbox target state C03) and the component's version, protocol range
+ * and unsigned digest (D12). `undefined` when the app ships none, which only an unsigned fixture may.
+ */
+const windowsSandboxOf = async (
+  stage: string,
+): Promise<
+  | Readonly<{
+      launcherProtocol: number;
+      componentVersion: number;
+      protocol: number;
+      oldestSupportedLauncher: number;
+      componentUnsignedSha256: string;
+      componentSourceDigest: string;
+    }>
+  | undefined
+> => {
+  const root = join(stage, 'resources', 'windows-sandbox', 'win32-x64');
+  let text: string;
+  try {
+    text = await readFile(join(root, 'manifest.json'), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
+  }
+  const manifest = sandboxManifestSchema.parse(JSON.parse(text));
+  if ((await sha256(join(root, 'tau-sandbox-launcher.exe'))) !== manifest.sha256) {
+    throw new Error('The staged Windows sandbox launcher is not the one its manifest names');
+  }
+  if ((await sha256(join(root, manifest.component.file))) !== manifest.component.sha256) {
+    throw new Error('The staged Windows sandbox component is not the one its manifest names');
+  }
+  if (
+    manifest.launcherProtocol > manifest.component.protocol ||
+    manifest.launcherProtocol < manifest.component.oldestSupportedLauncher
+  ) {
+    throw new Error('The staged Windows sandbox launcher is outside the protocol range of the component it ships with');
+  }
+  return {
+    launcherProtocol: manifest.launcherProtocol,
+    componentVersion: manifest.component.componentVersion,
+    protocol: manifest.component.protocol,
+    oldestSupportedLauncher: manifest.component.oldestSupportedLauncher,
+    componentUnsignedSha256: manifest.component.sha256,
+    componentSourceDigest: manifest.component.sourceDigest,
+  };
 };
 
 /* oxlint-disable no-await-in-loop -- Sign and inspect the PE closure serially to bound memory and signing-service requests. */
@@ -175,6 +243,11 @@ const main = async (): Promise<void> => {
   if (!peFiles.includes(join(stage, 'Tau.exe'))) {
     throw new Error('Staged application has no Tau.exe');
   }
+  // Read before signing: the manifest names the unsigned bytes.
+  const windowsSandbox = await windowsSandboxOf(stage);
+  if (!unsigned && windowsSandbox === undefined) {
+    throw new Error('A signed Windows installer must ship the Windows sandbox (resources/windows-sandbox/win32-x64)');
+  }
   // Sign the prepackaged PE closure ourselves; builder skips this phase.
   for (const path of peFiles) {
     if (!unsigned) {
@@ -276,6 +349,7 @@ const main = async (): Promise<void> => {
         sourceCommit,
         trust: unsigned ? 'test' : 'release',
         installer: { name: artifactName, sha256: await sha256(installer) },
+        windowsSandbox: windowsSandbox ?? null,
         peFiles: peFiles.length,
         signed,
       },

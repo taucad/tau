@@ -17,6 +17,20 @@ internal static partial class Program
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly object ProtocolGate = new();
     private static TextWriter protocol = Console.Out;
+#if !PICOGK_BROWSER
+    // PG-14: the last successful build's scene, until the next build, shutdown or the end of input releases it.
+    // Per thread: one request loop dispatches every frame on its own thread, so each loop keeps its own scene.
+    [ThreadStatic]
+    private static RetainedScene? retainedScene;
+
+    /// <summary>Releases the kept scene, if any, before work that would hold a second one.</summary>
+    internal static void ReleaseRetainedScene()
+    {
+        var scene = retainedScene;
+        retainedScene = null;
+        scene?.Dispose();
+    }
+#endif
 
 #if !PICOGK_BROWSER
     private static int Main(string[] args) => args switch
@@ -107,6 +121,7 @@ internal static partial class Program
         }
         finally
         {
+            ReleaseRetainedScene();
             Console.SetOut(originalOutput);
         }
     }
@@ -192,6 +207,12 @@ internal static partial class Program
             }
             case "build":
             {
+#if !PICOGK_BROWSER
+                // Before anything is compiled or allocated, so a build never holds two scenes at once.
+                ReleaseRetainedScene();
+#endif
+                // The worker's held compute records outlive only a build that delivers a compute result.
+                using var held = ComputeWorkerResidency.Process.Scope();
                 var entryPath = ValidateEntryPath(request.Params, arguments.Workspace);
                 var parameters = request.Params.GetProperty("parameters");
                 // A build superseded before it started pays nothing beyond its own frame.
@@ -200,9 +221,11 @@ internal static partial class Program
                 ComputeWorkerSession? compute = null;
                 if(request.Params.TryGetProperty("computeReuse",out var computeRequest)) {
                     // Disposable cache metadata cannot make an otherwise valid model fail.
-                    try{compute=new ComputeWorkerSession(computeRequest,arguments.Artifacts,cancellation);}
+                    try{compute=new ComputeWorkerSession(computeRequest,arguments.Artifacts,cancellation,ComputeWorkerResidency.Process);}
                     catch(Exception error) when(ComputeWorkerSession.IsDisposableFailure(error)){ComputeWorkerSession.ReportBypass("preload",error);}
                 }
+                // A build without compute reuse names no held record, so it does not carry them through its own peak.
+                else ComputeWorkerResidency.Process.Clear();
                 var meshing = ParseMeshing(request.Params);
                 // Both runtimes collect the author's own geometry files, so a desktop build offers the
                 // same STL and VDB exports a browser build does. It also gives the model its own output
@@ -219,7 +242,9 @@ internal static partial class Program
                 var execution = await ModelRunner.ExecuteAsync(compiled, authored.OutputRoot, parameters, cancellation, compute, meshing);
 #endif
 #else
-                var execution = ModelRunner.Execute(compiled, authored.OutputRoot, parameters, cancellation, compute, meshing);
+                var execution = ModelRunner.Execute(compiled, authored.OutputRoot, parameters, cancellation, compute, meshing, retainScene: true);
+                // The scene is kept only once the response naming it is written; any failure before that releases it.
+                using var handoff = new SceneHandoff(execution);
 #endif
                 var result = MeshArtifactWriter.Write(
                     arguments.Artifacts,
@@ -280,13 +305,57 @@ internal static partial class Program
                     catch(Exception error) when(ComputeWorkerSession.IsDisposableFailure(error)){ComputeWorkerSession.ReportBypass("publication",error);}
                 }
                 cancellation.ThrowIfCancellationRequested();
-                Write(new { protocolVersion = ProtocolVersion, requestId = request.RequestId, result });
 #if !PICOGK_BROWSER
+                result = result with { SceneToken = handoff.Token };
+#endif
+                Write(new { protocolVersion = ProtocolVersion, requestId = request.RequestId, result });
+                if (result.ComputeReuseManifest is not null) held.Keep();
+#if !PICOGK_BROWSER
+                retainedScene = handoff.Take();
                 ModelRunner.CollectReleased();
 #endif
                 return false;
             }
+#if !PICOGK_BROWSER
+            case "remesh":
+            {
+                // PG-14: the kept scene at another meshing, as a build of the same inputs would deliver it. The host
+                // asks only when nothing the build read has changed; the worker checks the scene is the one named and
+                // that no shown Voxels changed since.
+                var token = request.Params.TryGetProperty("sceneToken", out var named) && named.ValueKind == JsonValueKind.String
+                    ? named.GetString()
+                    : null;
+                var meshing = ParseMeshing(request.Params);
+                cancellation.ThrowIfCancellationRequested();
+                if (retainedScene is not { } scene || token != scene.Token)
+                    throw new WorkerException(new Issue("The PicoGK scene to mesh again is no longer kept.", "CS_TAU_SCENE_RELEASED", "runtime", "error"));
+                var execution = scene.Remesh(meshing);
+                if (execution is null)
+                {
+                    ReleaseRetainedScene();
+                    throw new WorkerException(new Issue("A shown Voxels changed after it was shown; the scene cannot be meshed again.", "CS_TAU_SCENE_CHANGED", "runtime", "error"));
+                }
+                var result = MeshArtifactWriter.Write(
+                    arguments.Artifacts,
+                    execution,
+                    new WorkerDiagnostics(
+                        new WorkerTimings(true, 0, 0, 0, 0, 0, 0,
+                            execution.Timings.MeshConstruction,
+                            execution.Timings.MeshExtraction,
+                            execution.Timings.NormalGeneration,
+                            0,
+                            0),
+                        new WorkerMetrics(ManagedHeapBytesAfterCollection(), execution.PicoGkNativeBytes, Environment.WorkingSet)))
+                    with { SceneToken = scene.Token };
+                cancellation.ThrowIfCancellationRequested();
+                Write(new { protocolVersion = ProtocolVersion, requestId = request.RequestId, result });
+                return false;
+            }
+#endif
             case "shutdown":
+#if !PICOGK_BROWSER
+                ReleaseRetainedScene();
+#endif
                 Write(new { protocolVersion = ProtocolVersion, requestId = request.RequestId, result = new { shutdown = true } });
                 return true;
             default:

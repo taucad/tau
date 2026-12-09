@@ -1,4 +1,4 @@
-import { chatComposerGhostPillClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerModelPillProps } from '@taucad/chat-ui/components/chat-input-styles';
 /**
  * The composer's one agent control: who runs the next turn, on which model,
  * how hard it thinks, and where (D5, Direction 1).
@@ -54,6 +54,7 @@ import {
 } from '@taucad/ui/components/drawer';
 import { menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
+import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '@taucad/ui/components/combobox-search';
 import { stepBackOnEmptySearch, ViewStackBack, viewStackEnterClass } from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { SwitchRow } from '@taucad/ui/components/switch';
@@ -96,9 +97,6 @@ export const reasoningLevelNames: Readonly<Record<ReasoningLevel, string>> = {
 
 /** Opens the sheet from the composer being typed in (F6). @public */
 export const openModelSelectorKeyCombination = { key: '/', modKey: true } satisfies KeyCombination;
-
-/** The ghost pill every composer control shares: h-7, round, no boundary at rest, muted until hover. @public */
-export const ghostPillClass = chatComposerGhostPillClassName;
 
 type Option = { readonly id: string; readonly name: string; readonly isDisabled?: boolean };
 
@@ -551,7 +549,11 @@ const useSheetModel = (current: SheetAgent, agentConfig: AgentConfig): SheetMode
   };
 };
 
-/** The trigger's accessible name: the agent when it is not Tau, the model, the level, Fast mode. */
+/** Whether the level in use is the model's default, so it carries the Recommended badge (E4). */
+const isLevelRecommended = (model: SheetModel): boolean =>
+  model.isLevelShown && model.level !== undefined && model.level.id === model.recommended;
+
+/** The trigger's accessible name: the agent when it is not Tau, the model, the level, Fast mode. Recommended is named only inside the sheet (OP77). */
 const triggerName = (current: SheetAgent, model: SheetModel): string =>
   [
     current.kind === 'acp' ? current.name : undefined,
@@ -627,7 +629,7 @@ function EffortList({
                     <span className='flex min-w-0 items-center gap-2'>
                       <span className='truncate'>{level.name}</span>
                       {isRecommended ? (
-                        <Badge variant='secondary' data-slot='effort-recommended' className='py-0 font-normal'>
+                        <Badge variant='muted' data-slot='effort-recommended'>
                           Recommended
                         </Badge>
                       ) : null}
@@ -831,7 +833,8 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
             <Button
               variant='outline'
               size='sm'
-              className='h-7 gap-1.5 text-xs'
+              glyph='sm'
+              className='h-7'
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(refusal.command ?? '');
@@ -841,11 +844,7 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
                 }
               }}
             >
-              {copyState === 'copied' ? (
-                <Check aria-hidden='true' className='size-3.5' />
-              ) : (
-                <Copy aria-hidden='true' className='size-3.5' />
-              )}
+              {copyState === 'copied' ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
               {copyState === 'copied' ? 'Copied' : 'Copy command'}
             </Button>
             {copyState === 'failed' ? (
@@ -897,6 +896,9 @@ function ModelList({
   onMore,
   onChoose,
   onBack,
+  title,
+  backLabel,
+  searchCloseRef,
 }: {
   readonly agent: SheetAgent;
   readonly current: SheetAgent;
@@ -907,17 +909,25 @@ function ModelList({
   /** `modelId` is absent only for an external agent that runs on its own default. */
   readonly onChoose: (agent: SheetAgent, modelId: string | undefined) => void;
   readonly onBack: () => void;
+  /** The view's title and the Back label a sheet's header shows (OP91). */
+  readonly title: string;
+  readonly backLabel: string;
+  /** Escape closes an open header search before it steps back: set while one is open. */
+  readonly searchCloseRef: React.RefObject<(() => boolean) | undefined>;
 }): React.JSX.Element {
   const {
     model: { modelId },
   } = useChatComposer();
+  const isInsideDrawer = useIsInsideDrawer();
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { open: openSettings } = useSettingsDialog();
   const [query, setQuery] = useState('');
   /* On a phone the sheet is a drawer, and focusing search there raises the keyboard over a list the
      user came to tap. */
-  const autoFocusSearch = !useIsInsideDrawer();
+  const autoFocusSearch = !isInsideDrawer;
   /* The list's height when a search starts, so filtering never shrinks the card under the pointer. */
   const listRef = useRef<HTMLDivElement>(null);
+  const commandRef = useRef<HTMLDivElement>(null);
   const [searchFloor, setSearchFloor] = useState<number | undefined>(undefined);
   const search = (next: string): void => {
     if (query === '' && next !== '') {
@@ -955,23 +965,63 @@ function ModelList({
   /* A search covers every model, as the kernel picker's does; otherwise this page's cut. */
   const cut = query === '' ? (isMore ? 'more' : 'top') : 'all';
   const hasMore = cut === 'top' && (acpLineup ?? tauLineup).more.length > 0;
+  /* R3-4, OP91: search shows above 8 models across this view and More models; a header magnifier in a sheet. */
+  const isSearchEnabled =
+    !(agent.kind === 'acp' && agent.models.length === 0) &&
+    resolveSearchEnabled('auto', { groupedItems: (acpLineup ?? tauLineup)[isMore ? 'more' : 'all'] });
+  const closeSearch = (): void => {
+    search('');
+    setIsSearchOpen(false);
+  };
+  /* Without a field to take focus, the list itself does, so arrows, Enter and Shift+Enter reach its rows. */
+  const isListFocused = autoFocusSearch && !isSearchEnabled;
+  useEffect(() => {
+    if (isListFocused) {
+      commandRef.current?.focus();
+    }
+  }, [isListFocused]);
+  useEffect(() => {
+    searchCloseRef.current = isSearchOpen
+      ? () => {
+          closeSearch();
+          return true;
+        }
+      : undefined;
+    return () => {
+      searchCloseRef.current = undefined;
+    };
+  });
 
   if (agent.kind === 'acp' && agent.refusal !== undefined) {
     return <Unavailable agent={{ ...agent, refusal: agent.refusal }} />;
   }
   return (
     <Command
-      className='min-h-0 flex-1 bg-transparent'
+      ref={commandRef}
+      className='min-h-0 flex-1 bg-transparent outline-none'
       /* Open on the model in use, as the agent list opens on the agent in use; More models opens on its first row. */
       defaultValue={isMore ? undefined : inUseValue}
       onKeyDown={onKeyDown}
     >
-      <CommandInput
-        autoFocus={autoFocusSearch}
-        placeholder={agent.kind === 'tau' ? 'Search models…' : `Search ${agent.displayName} models…`}
-        value={query}
-        onValueChange={search}
-      />
+      {isInsideDrawer ? (
+        <ComboBoxSearchHeader
+          title={title}
+          start={<ComboBoxBackAction label={`Back to ${backLabel}`} onBack={onBack} />}
+          isSearchEnabled={isSearchEnabled}
+          isSearchOpen={isSearchOpen}
+          search={query}
+          placeholder={agent.kind === 'tau' ? 'Search models…' : `Search ${agent.displayName} models…`}
+          onSearchOpenChange={setIsSearchOpen}
+          onSearchChange={search}
+        />
+      ) : isSearchEnabled ? (
+        <CommandInput
+          autoFocus={autoFocusSearch}
+          placeholder={agent.kind === 'tau' ? 'Search models…' : `Search ${agent.displayName} models…`}
+          value={query}
+          onValueChange={search}
+        />
+      ) : null}
       <CommandList
         ref={listRef}
         className='max-h-none min-h-0 flex-1'
@@ -1196,6 +1246,7 @@ function Sheet({
   const effortRowRef = useRef<HTMLButtonElement>(null);
   const optionsRowRef = useRef<HTMLButtonElement>(null);
   /* One level still shows when "Default" names none: it is then the only way to choose it. */
+  const isEffortRecommended = isLevelRecommended(sheetModel);
   const isEffortRowShown =
     sheetModel.levels.length > 1 || (sheetModel.levels.length === 1 && sheetModel.level === undefined);
   const hasChoice = canSelectExecution && agents.some((agent) => agent.key !== current.key);
@@ -1233,9 +1284,20 @@ function Sheet({
     }
     go('settings');
   };
+  /* An open header search closes on Escape before the view steps back (OP91). */
+  const searchCloseRef = useRef<(() => boolean) | undefined>(undefined);
   useEffect(() => {
-    backRef.current = view === 'settings' ? undefined : back;
+    backRef.current =
+      view === 'settings'
+        ? undefined
+        : () => {
+            if (!searchCloseRef.current?.()) {
+              back();
+            }
+          };
   });
+  const isInsideDrawer = useIsInsideDrawer();
+  const isModelView = view === 'models' || view === 'more-models';
 
   const choose = (agent: SheetAgent, modelId: string | undefined): void => {
     if (agent.kind === 'tau') {
@@ -1326,7 +1388,7 @@ function Sheet({
               <MenuItemButton
                 ref={effortRowRef}
                 data-slot='sheet-effort'
-                aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}. Change`}
+                aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}${isEffortRecommended ? ', recommended' : ''}. Change`}
                 highlight='focus'
                 className='gap-2'
                 onClick={() => {
@@ -1334,9 +1396,15 @@ function Sheet({
                   go('effort');
                 }}
               >
-                <span className='shrink-0 text-muted-foreground'>Effort</span>
-                <span data-slot='sheet-effort-value' className='ml-auto min-w-0 truncate'>
-                  {sheetModel.level?.name}
+                <span className='min-w-0 truncate text-muted-foreground'>Effort</span>
+                <span data-slot='sheet-effort-value' className='ml-auto flex shrink-0 items-center gap-2'>
+                  {isEffortRecommended ? (
+                    <Badge variant='muted' data-slot='sheet-effort-recommended' className='shrink-0'>
+                      Recommended
+                    </Badge>
+                  ) : null}
+                  {/* OP81: the value is never cut; the label gives way first. */}
+                  <span className='shrink-0 whitespace-nowrap'>{sheetModel.level?.name}</span>
                 </span>
                 <ChevronRight aria-hidden='true' className='size-3.5 shrink-0 text-muted-foreground' />
               </MenuItemButton>
@@ -1372,13 +1440,16 @@ function Sheet({
           /* Both lists are as tall as their rows, up to the cap, then scroll. */
           className={cn('flex max-h-[min(25rem,70vh)] flex-col', viewStackEnterClass('forward'))}
         >
-          {/* A full-width back row as tall as the list rows below it. */}
-          <div className={cn('flex', menuViewHeaderClass)}>
-            <ViewStackBack
-              parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
-              onBack={back}
-            />
-          </div>
+          {/* A full-width back row as tall as the list rows below it; in a sheet the models views carry Back in their
+              header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row. */}
+          {isInsideDrawer && isModelView && !(browsed.kind === 'acp' && browsed.refusal !== undefined) ? null : (
+            <div className={cn('flex', menuViewHeaderClass)}>
+              <ViewStackBack
+                parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
+                onBack={back}
+              />
+            </div>
+          )}
           {view === 'options' ? (
             <SettingsPage settings={settings} />
           ) : view === 'effort' ? (
@@ -1415,6 +1486,9 @@ function Sheet({
               }}
               onChoose={choose}
               onBack={back}
+              title={view === 'more-models' ? 'More models' : 'Models'}
+              backLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
+              searchCloseRef={searchCloseRef}
             />
           )}
         </div>
@@ -1483,13 +1557,11 @@ export function ChatAgentSheet({
 
   const trigger = (
     <Button
-      variant='ghost'
-      size='sm'
+      {...chatComposerModelPillProps}
       data-slot='agent-trigger'
       data-chat-textarea-focustrap
       aria-label={`Agent and model: ${name}`}
       aria-keyshortcuts={ariaKeyShortcuts(openModelSelectorKeyCombination, platform)}
-      className={cn(ghostPillClass, 'max-w-64 min-w-0 shrink gap-1 pr-2 text-foreground')}
     >
       {sheetModel.glyph}
       {sheetModel.isNamePending ? (

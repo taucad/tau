@@ -4,6 +4,15 @@ import type { ChatStorage } from '@taucad/project-library/types/chat-storage.typ
 import { QueryClient } from '@tanstack/react-query';
 import type { ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
 import { ensureFocusedChatForProject, isKnownChatId, mayCreateChat } from '#runtime/project-runtime.helpers.js';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { generatePrefixedId } from '@taucad/utils/id';
+import { idPrefix } from '@taucad/types/constants';
+
+/* The project route's working copy, with a minted key distinct from its project id (project identity W3). */
+const copy = {
+  workingCopyId: workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy)),
+  projectId: projectIdSchema.parse('proj_test00000000000000000'),
+};
 
 const makeChat = (overrides: Partial<Chat> & { id: string }): Chat => ({
   resourceId: 'project_test',
@@ -54,7 +63,7 @@ describe('ensureFocusedChatForProject', () => {
   it('does not repair an empty chat list until cloud discovery authorizes creation', async () => {
     const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>();
     const result = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: undefined,
       persistedChatId: undefined,
       worker: { getChatRecordsForResource: async () => [], createNavigationRepairChat },
@@ -79,7 +88,7 @@ describe('ensureFocusedChatForProject', () => {
     };
 
     const result = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: undefined,
       persistedChatId: undefined,
       worker,
@@ -87,14 +96,16 @@ describe('ensureFocusedChatForProject', () => {
     });
 
     expect(result).toEqual({ type: 'focusedChatEnsured', focusedChatId: 'chat_created' });
-    expect(createNavigationRepairChat).toHaveBeenCalledWith('project_test');
+    /* The route's working copy is read, and the new chat's record names the project that copy holds. */
+    expect(getChatRecordsForResource).toHaveBeenCalledWith(copy.workingCopyId);
+    expect(createNavigationRepairChat).toHaveBeenCalledWith(copy.workingCopyId, copy.projectId);
     expect(onCreatedChat).toHaveBeenCalledOnce();
   });
 
   it('hands the chat it created empty to its caller, which tells the chat store (A12, I21)', async () => {
     const onCreatedChat = vi.fn<(chatId: string) => void>();
     await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: undefined,
       persistedChatId: undefined,
       worker: {
@@ -115,7 +126,7 @@ describe('ensureFocusedChatForProject', () => {
     const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>();
 
     const result = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: 'chat_requested',
       persistedChatId: 'chat_persisted',
       worker: {
@@ -132,7 +143,7 @@ describe('ensureFocusedChatForProject', () => {
     const persisted = makeChat({ id: 'chat_persisted' });
 
     const result = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: id,
       persistedChatId: persisted.id,
       worker: {
@@ -153,7 +164,7 @@ describe('ensureFocusedChatForProject', () => {
     ];
 
     const newestActivity = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: 'chat_missing',
       persistedChatId: 'chat_stale',
       worker: {
@@ -162,7 +173,7 @@ describe('ensureFocusedChatForProject', () => {
       },
     });
     const deterministicTie = await ensureFocusedChatForProject({
-      projectId: 'project_test',
+      copy,
       requestedChatId: undefined,
       persistedChatId: undefined,
       worker: {

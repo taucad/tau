@@ -10,8 +10,8 @@
  *
  * The worker is the only place in the browser that can own it. It already holds
  * the mount table, so it can hand the effects module a rooted provider per
- * checkout route (`/projects/<id>` live, `/checkouts/<id>` linked — W2's
- * routes), and it already sees every content change, which is what feeds the
+ * checkout route (`/projects/<key>` live, `/checkouts/<key>/<id>` linked —
+ * W2's and W4's routes), and it already sees every content change, which is what feeds the
  * `changed` seam.
  */
 
@@ -61,10 +61,14 @@ import type {
   RevisionStreamHandlers,
   RevisionTag,
   RevisionUserActor,
+  CloudHoldGuard,
+  WorkingCopyOpened,
 } from '@taucad/revisions';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
+  guardCloudHold,
+  hasCloudHold,
   PendingError,
   publishFailureMessage,
   publishOverHttp,
@@ -95,6 +99,8 @@ import type {
   WorkspaceFileService,
 } from '@taucad/filesystem';
 import { workerTimings } from '@taucad/filesystem';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
 import type { ChangeEvent } from '@taucad/types';
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
@@ -141,55 +147,93 @@ const compareWaitMilliseconds = 10_000;
 /** The sentence a lost compare-and-swap reads as, in the log (the page's words come from its code). */
 const casLostMessage = 'Something else changed this project first. Try again.';
 
+/** What the device saw when it found a copy a byte copy: the record devices it shared (OQ20); W7's row field. @public */
+export type CloudHeldDetection = Readonly<{ devices: readonly string[] }>;
+
 /**
- * Where this document materializes one project's linked checkouts (S4, D4, W2 review R4).
+ * The keys one working copy's revision root is opened under (project identity blueprint, W4): the device's key for the
+ * directory, which names its routes, locks and marks, and the project the directory is a copy of, which names it to
+ * the cloud. `cloudHeld` carries the record devices the device saw when it found the copy a byte copy (OQ19, OQ20);
+ * W7's row field.
+ *
+ * @public
+ */
+export type WorkerRevisionCopy = Readonly<{
+  workingCopyId: WorkingCopyId;
+  projectId: string;
+  cloudHeld?: CloudHeldDetection;
+}>;
+
+/* A linked checkout's route: its working copy's key, then its id (OQ6), as `@taucad/filesystem` spells it. */
+const checkoutRouteOf = (key: string, checkoutId: string): string => `/checkouts/${key}/${checkoutId}`;
+
+/**
+ * Where this document materializes one working copy's linked checkouts (S4, D4, W2 review R4; project identity OQ6).
  *
  * The browser port asks for a checkout's provider *while it creates it*, before
  * any projection has reported it, so the route cannot come from the page's
  * `configureProjectRoots` — that call arrives after. The worker installs it
- * directly on the mount table instead, at `.tau/checkouts/<projectId>/<id>` on
+ * directly on the mount table instead, at `/checkouts/<workingCopyId>/<id>`, over
+ * the tree the copy's registry records under `.tau/checkouts/<projectId>/` on
  * the **project's own** provider: the dot-prefixed space project discovery
  * never scans, no new storage root, no new capability. The page's own re-issue
  * then re-installs the same route from the projection and makes it durable
- * across every later configuration read.
+ * across every later configuration read. Each tree carries its owner's marker,
+ * the copy's directory in the root, so two copies of one project in one root
+ * never read each other's trees (I14).
  *
  * @param options - The document's mount table and file service.
- * @returns The port option for one project.
+ * @returns The port option for one working copy.
  * @public
  */
 export const createCheckoutRoutes = (options: {
   readonly mountTable: MountTable;
   readonly fileService: Pick<WorkspaceFileService, 'createRootedFileSystem'>;
-}): ((projectId: string) => IsomorphicGitCheckoutOptions) => {
+}): ((copy: WorkerOpenedCopy) => IsomorphicGitCheckoutOptions) => {
   const { mountTable, fileService } = options;
-  return (projectId) => ({
-    projectId,
-    root: (id) => {
-      const prefix = `/checkouts/${id}`;
-      const project = mountTable.getExactMount(`/projects/${projectId}`);
+  return ({ key, projectId, workingCopyId }) => {
+    const projectOf = (): NonNullable<ReturnType<MountTable['getExactMount']>> => {
+      /* The copy's own route, by its key: a second copy of the project has another (W2, W4). */
+      const project = mountTable.getExactMount(`/projects/${key}`);
       if (project === undefined) {
         throw new Error(`Project ${projectId} has no route, so its checkouts have nowhere to live.`);
       }
-      if (mountTable.getExactMount(prefix) === undefined) {
-        mountTable.mount(prefix, project.provider, {
-          backend: project.backend,
-          ...(project.storageRootKey === undefined ? {} : { storageRootKey: project.storageRootKey }),
-          providerBasePath: `.tau/checkouts/${projectId}/${id}`,
-          class: 'authored',
-        });
-      }
-      /* The revision layer owns the pointers: its views read placeholders as they are (slice a). */
-      return fileService.createRootedFileSystem(prefix, undefined, { placeholders: 'raw' });
-    },
-  });
+      return project;
+    };
+    return {
+      projectId,
+      ...(workingCopyId === undefined ? {} : { workingCopyId }),
+      routePrefix: `/checkouts/${key}`,
+      root: (id, tree) => {
+        const prefix = checkoutRouteOf(key, id);
+        const project = projectOf();
+        if (mountTable.getExactMount(prefix) === undefined) {
+          mountTable.mount(prefix, project.provider, {
+            backend: project.backend,
+            ...(project.storageRootKey === undefined ? {} : { storageRootKey: project.storageRootKey }),
+            providerBasePath: tree,
+            class: 'authored',
+          });
+        }
+        /* The revision layer owns the pointers: its views read placeholders as they are (slice a). */
+        return fileService.createRootedFileSystem(prefix, undefined, { placeholders: 'raw' });
+      },
+      /* Trees are placed and owned in the root the copy's route rides (OQ6), read when asked: the route may mount after
+       * the port is built. A copy with no route yet keeps the derived places. */
+      trees: () => {
+        const opened = mountTable.getExactMount(`/projects/${key}`);
+        return opened === undefined ? undefined : { files: opened.provider, owner: opened.providerBasePath };
+      },
+    };
+  };
 };
 
 /**
  * The authority's source for pending entries (slice a): a read that meets a
  * placeholder goes through to its object, fetched by oid through the project's
  * revisions and written nowhere. A project root is its live checkout; a
- * `/checkouts/<id>` mount belongs to whichever open project knows that
- * checkout. No open project serving it rejects, which the authority answers
+ * `/checkouts/<key>/<id>` mount belongs to the open working copy whose key it
+ * names. No open project serving it rejects, which the authority answers
  * with `PENDING`, never pointer text.
  *
  * @param roots - The registry's live roots.
@@ -213,22 +257,18 @@ export const createPendingObjectSource =
       const revisions = await live;
       return revisions.resolvePlaceholder(undefined, path, request);
     }
-    const checkoutId = /^\/checkouts\/([^/]+)$/u.exec(root)?.[1];
-    if (checkoutId !== undefined) {
-      for (const pending of open.values()) {
-        let resolved: Uint8Array<ArrayBuffer> | undefined;
-        try {
-          // oxlint-disable-next-line no-await-in-loop -- the one project that knows the checkout answers
-          const revisions = await pending;
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          resolved = await revisions.resolvePlaceholder(checkoutId, path, request);
-        } catch (error) {
-          if (error instanceof PendingError) {
-            throw error;
-          }
-          continue;
+    /* A linked checkout's route names its working copy, whose root alone knows it (OQ6). */
+    const checkout = /^\/checkouts\/([^/]+)\/([^/]+)$/u.exec(root);
+    const owner = checkout === null ? undefined : open.get(checkout[1]!);
+    if (owner !== undefined && checkout !== null) {
+      try {
+        const revisions = await owner;
+        return await revisions.resolvePlaceholder(checkout[2], path, request);
+      } catch (error) {
+        /* Waiting for the object is the authority's to answer; any other failure is the copy not serving it. */
+        if (error instanceof PendingError) {
+          throw error;
         }
-        return resolved;
       }
     }
     throw new Error(`No open project serves the large object of ${root}/${path}.`);
@@ -345,7 +385,14 @@ export type WorkerProjectRevisions = Readonly<{
 
 /** Dependencies one project's root needs from its worker. @public */
 export type WorkerProjectRevisionsOptions = Readonly<{
+  /** The project the directory is a copy of: every cloud call names it (I5). */
   projectId: string;
+  /** The device's key for the directory: its routes, locks and marks (I7). The project id when absent. */
+  workingCopyId?: WorkingCopyId;
+  /** The byte-copy detection the copy's first-open hold step is owed for (OQ19); see `RevisionActorsOptions.cloudHeld`. */
+  cloudHeld?: CloudHeldDetection;
+  /** Told what each open established about the copy: its own record devices and whether it is held (OQ20). */
+  onOpened?: (opened: WorkingCopyOpened) => void;
   port: RevisionPort;
   /** This page load started in safe mode: nothing reaches Tau Cloud (W9 R5). Known at creation, never read live. */
   safeMode?: boolean;
@@ -556,9 +603,33 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         }
       : given;
   const { projectId } = options;
+  /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
+  const routeKey: string = options.workingCopyId ?? projectId;
+  /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
+  let openConcluded = false;
+  const cloudGuard: CloudHoldGuard = {
+    held: async () =>
+      (options.cloudHeld !== undefined && !openConcluded) ||
+      hasCloudHold(await options.filesystem(`/projects/${routeKey}`)),
+    cloudUrl: () => {
+      const apiBaseUrl = options.apiBaseUrl?.();
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
+    },
+  };
+  /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
+  const candidatePortOf =
+    options.candidatePort === undefined
+      ? undefined
+      : (signal: AbortSignal): RevisionPort => guardCloudHold(options.candidatePort!(signal), cloudGuard);
+  /* A compare's tree reads may fetch a large object from the cloud, so they are held as the candidate transport is. */
+  const comparePort = guardCloudHold(options.port, cloudGuard);
   const candidateStorage = new IndexedDbStorageProvider();
   const candidateConsent = async (): Promise<boolean> => {
-    const state = await candidateStorage.getProjectLibraryState(projectId);
+    /* The copy's own library row (audit row 14): its key, or, for a tree started without one, the migrated key of its
+     * project id. A tree whose key names no row has given no consent. */
+    const parsed = options.workingCopyId === undefined ? projectIdSchema.safeParse(projectId) : undefined;
+    const key = options.workingCopyId ?? (parsed?.success === true ? migratedWorkingCopyId(parsed.data) : undefined);
+    const state = key === undefined ? undefined : await candidateStorage.getProjectLibraryState(key);
     return state?.syncGeoSpecCandidates === true;
   };
   const candidateRemote = async (publishing: boolean): Promise<string> => {
@@ -779,6 +850,12 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   } = createProjectRevisionsActor({
     port: withCommitAuthor(options.port, (who) => (who.id === person?.id ? commitAuthor : undefined)),
     projectId,
+    ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
+    ...(options.cloudHeld === undefined ? {} : { cloudHeld: options.cloudHeld }),
+    onOpened: (opened) => {
+      openConcluded = true;
+      options.onOpened?.(opened);
+    },
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     /* Only a feed that sees every write lets a cut skip the files it did not name (E1). */
@@ -850,7 +927,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }
       let name: string | undefined;
       try {
-        const filesystem = await options.filesystem(`/projects/${id}`);
+        /* The copy's own route, by its key; the cloud is told the project id (I5). */
+        const filesystem = await options.filesystem(`/projects/${routeKey}`);
         const manifest = JSON.parse(await filesystem.readFile('tau.json', 'utf8')) as {
           readonly name?: unknown;
         };
@@ -1550,9 +1628,10 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }, 15_000);
       try {
         return await fetchGeoSpecCandidates({
-          projectId,
-          port: options.candidatePort(controller.signal),
-          filesystem: await options.filesystem(`/projects/${projectId}`),
+          /* The consent lock and its broadcast are this device's, by the copy's key (audit row 23). */
+          projectId: routeKey,
+          port: candidatePortOf!(controller.signal),
+          filesystem: await options.filesystem(`/projects/${routeKey}`),
           remote: await candidateRemote(false),
           readConsent: candidateConsent,
           signal: controller.signal,
@@ -1574,9 +1653,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }, 15_000);
       try {
         return await publishGeoSpecCandidate({
-          projectId,
-          port: options.candidatePort(controller.signal),
-          filesystem: await options.filesystem(`/projects/${projectId}`),
+          projectId: routeKey,
+          port: candidatePortOf!(controller.signal),
+          filesystem: await options.filesystem(`/projects/${routeKey}`),
           remote: await candidateRemote(true),
           candidate,
           identity,
@@ -1900,7 +1979,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
        * revision they are looking at. One round trip, same viewer. */
       /* One path's objects, never two whole trees (S11): the store reads only the compared path. */
       if (compareOptions?.against === 'checkout') {
-        const tree = await options.port.readTree(revisionId(revision), { paths: [path] });
+        const tree = await comparePort.readTree(revisionId(revision), { paths: [path] });
         if (tree === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -1928,8 +2007,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }
       const base = compareOptions?.from ?? record.parents[0];
       const [before, after] = await Promise.all([
-        base === undefined ? undefined : options.port.readTree(revisionId(base), { paths: [path] }),
-        options.port.readTree(revisionId(revision), { paths: [path] }),
+        base === undefined ? undefined : comparePort.readTree(revisionId(base), { paths: [path] }),
+        comparePort.readTree(revisionId(revision), { paths: [path] }),
       ]);
       if (after === undefined || (base !== undefined && before === undefined)) {
         throw new Error('The selected revision tree is unavailable.');
@@ -2043,7 +2122,7 @@ export type WorkerRevisionRegistryOptions = Readonly<{
   safeMode?: boolean;
   /** Browser-only scoped candidate transport; absent on native/host-served roots. */
   createCandidatePort?: (
-    projectId: string,
+    copy: WorkerOpenedCopy,
     credential: () => GitRemoteCredential | undefined,
     signal: AbortSignal,
   ) => RevisionPort;
@@ -2063,10 +2142,12 @@ export type WorkerRevisionRegistryOptions = Readonly<{
    * nothing (runtime observability PR-7 follow-up, AR-W6-02).
    */
   createPort: (
-    projectId: string,
+    copy: WorkerOpenedCopy,
     credential: () => GitRemoteCredential | undefined,
     telemetryConsent: () => ReportingConsent | undefined,
   ) => RevisionPort | Promise<RevisionPort>;
+  /** Told what each open of a copy established: its own record devices and whether it is held (OQ19, OQ20). */
+  opened?: (key: string, opened: WorkingCopyOpened) => void;
   /**
    * Offer one project's last push again under `keepalive`, for `pagehide` (W13).
    *
@@ -2136,9 +2217,27 @@ export type WorkerRevisionRegistryOptions = Readonly<{
 /** A served placement session, as the injected transport hands it back. @public */
 export type PlacementSessionHandle = Readonly<{ onClose: (handler: () => void) => void }>;
 
-/** The worker's revision roots, one per opened project. @public */
+/**
+ * One opened copy as the registry's factories see it: `key` is what every map, route and callback of the registry is
+ * keyed by (its working-copy id; the project id for a caller that names one copy by its project id), and `projectId`
+ * what the cloud is told.
+ *
+ * @public
+ */
+export type WorkerOpenedCopy = Readonly<{
+  key: string;
+  projectId: string;
+  workingCopyId?: WorkingCopyId;
+  cloudHeld?: CloudHeldDetection;
+}>;
+
+/** The worker's revision roots, one per opened working copy. @public */
 export type WorkerRevisionRegistry = Readonly<{
-  connect: (port: MessagePort, projectId: string) => void;
+  /**
+   * Serve one working copy's root on a page port (W4): the copy's keys, or a key alone for a copy whose key is its
+   * project id. The registry's other calls name the copy by its key.
+   */
+  connect: (port: MessagePort, copy: WorkerRevisionCopy | string) => void;
   /**
    * Serve one project's placement session to the resident agent host (W8 TS-S5). The session waits for the page's
    * own revision port, so it never opens a root ahead of the page's routing and credential frames (RV9-F1); while it
@@ -2303,7 +2402,8 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
   /** Each project's release while its last holder's close is in flight. */
   const closing = new Map<string, Promise<void>>();
 
-  const openProject = (projectId: string): ProjectEntry => {
+  const openProject = (copy: WorkerOpenedCopy): ProjectEntry => {
+    const projectId = copy.key;
     const existing = projects.get(projectId);
     if (existing !== undefined) {
       return existing;
@@ -2322,18 +2422,28 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
     const attention = createRemoteAttention();
     const revisions = (async (): Promise<WorkerProjectRevisions> =>
       createWorkerProjectRevisions({
-        projectId,
+        /* The cloud is told the project; the copy's key names its routes and locks (I5, I7). */
+        projectId: copy.projectId,
+        ...(copy.workingCopyId === undefined ? {} : { workingCopyId: copy.workingCopyId }),
+        ...(copy.cloudHeld === undefined ? {} : { cloudHeld: copy.cloudHeld }),
+        ...(options.opened === undefined
+          ? {}
+          : {
+              onOpened: (opened: WorkingCopyOpened) => {
+                options.opened?.(projectId, opened);
+              },
+            }),
         ...(options.safeMode === true ? { safeMode: true } : {}),
         attention,
         port: await options.createPort(
-          projectId,
+          copy,
           () => writeCredential ?? credential,
           () => telemetryConsent,
         ),
         ...(options.createCandidatePort === undefined
           ? {}
           : {
-              candidatePort: (signal: AbortSignal) => options.createCandidatePort!(projectId, () => credential, signal),
+              candidatePort: (signal: AbortSignal) => options.createCandidatePort!(copy, () => credential, signal),
             }),
         filesystem: options.filesystem,
         observe: options.observe,
@@ -2643,7 +2753,17 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
   };
 
   const registry: WorkerRevisionRegistry = {
-    connect: (port, projectId) => {
+    connect: (port, given) => {
+      const copy: WorkerOpenedCopy =
+        typeof given === 'string'
+          ? { key: given, projectId: given }
+          : {
+              key: given.workingCopyId,
+              projectId: given.projectId,
+              workingCopyId: given.workingCopyId,
+              ...(given.cloudHeld === undefined ? {} : { cloudHeld: given.cloudHeld }),
+            };
+      const projectId = copy.key;
       /* P31: nothing here owns a host-served project's revisions, so nothing
        * here opens a store for it. The port is closed rather than answered,
        * because an empty projection would be a second, wrong answer. */
@@ -2653,12 +2773,12 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
       }
       if (
         afterClose(projectId, () => {
-          registry.connect(port, projectId);
+          registry.connect(port, given);
         })
       ) {
         return;
       }
-      const entry = openProject(projectId);
+      const entry = openProject(copy);
       entry.ports.add(port);
       for (const waiting of waitingPlacements.get(projectId) ?? []) {
         // async-iife: bootstrap -- a placement session that waited for this port is served now.

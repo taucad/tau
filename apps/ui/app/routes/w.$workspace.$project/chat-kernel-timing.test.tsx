@@ -150,6 +150,12 @@ describe('GeometryUnitTiming', () => {
     expect(screen.getByRole('region', { name: 'Render pipeline' })).toBeInTheDocument();
   });
 
+  it('keeps the trace picker the 10 px sides its desktop width was drawn with', () => {
+    renderTiming({ cadRef: actor(), query: '' });
+
+    expect(screen.getByRole('button', { name: /^Selected trace:/u })).toHaveClass('h-7', 'px-2.5');
+  });
+
   it('can inspect a historical trace without mixing its spans or metrics', () => {
     renderTiming({ cadRef: actor(), query: '' });
     fireEvent.change(screen.getByRole('combobox', { name: 'Trace history' }), { target: { value: 'p1:render-1' } });

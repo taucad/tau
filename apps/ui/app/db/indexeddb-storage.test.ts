@@ -10,9 +10,20 @@ import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
-const projectOneId = 'proj_one';
-const projectTwoId = 'proj_two';
+const projectOneId = projectIdSchema.parse('proj_one000000000000000000');
+const projectTwoId = projectIdSchema.parse('proj_two000000000000000000');
+const copyOne = migratedWorkingCopyId(projectOneId);
+const copyTwo = migratedWorkingCopyId(projectTwoId);
+const missingCopy = migratedWorkingCopyId(projectIdSchema.parse('proj_missing00000000000000'));
+
+/** A migrated row's library state: its key is its project id (OQ3). */
+const libraryStateOf = (projectId: string, fields: Omit<ProjectLibraryState, 'workingCopyId' | 'projectId'>) => {
+  const parsed = projectIdSchema.parse(projectId);
+  return { workingCopyId: migratedWorkingCopyId(parsed), projectId: parsed, ...fields };
+};
 
 // ===========================================================================
 // Helpers
@@ -20,7 +31,7 @@ const projectTwoId = 'proj_two';
 
 let projectSequence = 0;
 
-const nextProjectId = (): string => `proj_${String(projectSequence++).padStart(21, '0')}`;
+const nextProjectId = (): ProjectId => projectIdSchema.parse(`proj_${String(projectSequence++).padStart(21, '0')}`);
 
 const sampleManifest = (id = nextProjectId()): Project =>
   createProjectFixture({
@@ -32,7 +43,7 @@ const sampleManifest = (id = nextProjectId()): Project =>
   });
 
 async function freshProject(provider: IndexedDbStorageProvider): Promise<ProjectLibraryState> {
-  return provider.createProjectLibraryState({ projectId: nextProjectId(), lastActivityAt: 1 });
+  return provider.createProjectLibraryState(libraryStateOf(nextProjectId(), { lastActivityAt: 1 }));
 }
 
 type TrackedConnection = { readonly db: IDBDatabase; closeCalls: number };
@@ -92,9 +103,10 @@ beforeEach(() => {
 
 describe('IndexedDbStorageProvider', () => {
   // The v12 cut retains device state while removing the old portable editor fields.
-  it('upgrades v9 to v12, preserves domain and device rows, and drops chats and portable fields', async () => {
-    const libraryRow: ProjectLibraryState = { projectId: 'proj_kept0000000000000000', lastActivityAt: 42 };
-    const chatRow = { id: 'cht_kept', resourceId: 'proj_kept0000000000000000', name: 'Kept chat', messages: [] };
+  it('upgrades v9 to v13, preserves domain and device rows, and drops chats and portable fields', async () => {
+    const libraryRow = { projectId: 'proj_kept00000000000000000', lastActivityAt: 42 };
+    const kept = migratedWorkingCopyId(projectIdSchema.parse(libraryRow.projectId));
+    const chatRow = { id: 'cht_kept', resourceId: 'proj_kept00000000000000000', name: 'Kept chat', messages: [] };
     const editorRow = {
       projectId: libraryRow.projectId,
       openFiles: [],
@@ -127,13 +139,13 @@ describe('IndexedDbStorageProvider', () => {
     });
 
     const provider = new IndexedDbStorageProvider();
-    await expect(provider.getProjectLibraryState(libraryRow.projectId)).resolves.toEqual(libraryRow);
-    await expect(provider.getEditorState(libraryRow.projectId)).resolves.toMatchObject({
+    await expect(provider.getProjectLibraryState(kept)).resolves.toEqual({ workingCopyId: kept, ...libraryRow });
+    await expect(provider.getEditorState(kept)).resolves.toMatchObject({
       focusedChatId: chatRow.id,
       fileSidebars: {},
       graphicsBackendPreferences: {},
     });
-    expect(await provider.getEditorState(libraryRow.projectId)).not.toHaveProperty('viewSettings');
+    expect(await provider.getEditorState(kept)).not.toHaveProperty('viewSettings');
     await expect(provider.getAppUiPreferences()).resolves.toEqual({ id: 'singleton', projectDisclosure: {} });
 
     const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -145,7 +157,7 @@ describe('IndexedDbStorageProvider', () => {
         reject(request.error ?? new Error('Failed to reopen the database'));
       });
     });
-    expect(upgraded.version).toBe(12);
+    expect(upgraded.version).toBe(13);
     expect([...upgraded.objectStoreNames]).toContain('appUiPreferences');
     /* No migration and no shim (A31/I15): the chat store is gone, and a chat is
      * `.tau/chats/<id>/chat.json` inside its project. */
@@ -193,9 +205,9 @@ describe('IndexedDbStorageProvider', () => {
       });
     });
     const provider = new IndexedDbStorageProvider();
-    const row = await provider.getEditorState(projectOneId);
+    const row = await provider.getEditorState(copyOne);
     expect(row).toEqual({
-      projectId: projectOneId,
+      workingCopyId: copyOne,
       openFiles: [{ paneId: 'pane-a', path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 }],
       activePaneId: 'pane-a',
       focusedChatId: 'chat-a',
@@ -206,7 +218,7 @@ describe('IndexedDbStorageProvider', () => {
       updatedAt: 42,
     });
     await provider.updateEditorState({ ...row!, focusedChatId: 'chat-b' });
-    expect(await provider.getEditorState(projectOneId)).toEqual({
+    expect(await provider.getEditorState(copyOne)).toEqual({
       ...row,
       focusedChatId: 'chat-b',
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest's asymmetric matcher is intentionally typed any.
@@ -218,7 +230,7 @@ describe('IndexedDbStorageProvider', () => {
   // handler — there is no version-conditional branch left to diverge.
   it('bootstraps every current store on a fresh profile', async () => {
     const provider = new IndexedDbStorageProvider();
-    await provider.getProjectLibraryState('proj_missing');
+    await provider.getProjectLibraryState(missingCopy);
 
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('tau-db');
@@ -229,7 +241,7 @@ describe('IndexedDbStorageProvider', () => {
         reject(request.error ?? new Error('Failed to open the database'));
       });
     });
-    expect(db.version).toBe(12);
+    expect(db.version).toBe(13);
     expect([...db.objectStoreNames].sort()).toEqual([
       'appUiPreferences',
       'editor',
@@ -244,20 +256,20 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
 
       await expect(provider.getAppUiPreferences()).resolves.toEqual({ id: 'singleton', projectDisclosure: {} });
-      await expect(provider.setProjectDisclosure(projectOneId, true)).resolves.toEqual({
+      await expect(provider.setProjectDisclosure(copyOne, true)).resolves.toEqual({
         id: 'singleton',
-        projectDisclosure: { [projectOneId]: true },
+        projectDisclosure: { [copyOne]: true },
       });
       await expect(new IndexedDbStorageProvider().getAppUiPreferences()).resolves.toEqual({
         id: 'singleton',
-        projectDisclosure: { [projectOneId]: true },
+        projectDisclosure: { [copyOne]: true },
       });
-      await expect(provider.setProjectDisclosure(projectOneId, true)).resolves.toBeUndefined();
-      await expect(provider.setProjectDisclosure(projectOneId, undefined)).resolves.toEqual({
+      await expect(provider.setProjectDisclosure(copyOne, true)).resolves.toBeUndefined();
+      await expect(provider.setProjectDisclosure(copyOne, undefined)).resolves.toEqual({
         id: 'singleton',
         projectDisclosure: {},
       });
-      await expect(provider.setProjectDisclosure(projectOneId, undefined)).resolves.toBeUndefined();
+      await expect(provider.setProjectDisclosure(copyOne, undefined)).resolves.toBeUndefined();
     });
 
     it('serialises concurrent field writes to the singleton row', async () => {
@@ -267,13 +279,13 @@ describe('IndexedDbStorageProvider', () => {
         const firstExpanded = iteration % 2 === 0;
         // oxlint-disable-next-line no-await-in-loop -- each iteration verifies one complete serialised update.
         await Promise.all([
-          provider.setProjectDisclosure(projectOneId, firstExpanded),
-          provider.setProjectDisclosure(projectTwoId, !firstExpanded),
+          provider.setProjectDisclosure(copyOne, firstExpanded),
+          provider.setProjectDisclosure(copyTwo, !firstExpanded),
         ]);
         // oxlint-disable-next-line no-await-in-loop -- read after the iteration's writes have settled.
         await expect(provider.getAppUiPreferences()).resolves.toEqual({
           id: 'singleton',
-          projectDisclosure: { [projectOneId]: firstExpanded, [projectTwoId]: !firstExpanded },
+          projectDisclosure: { [copyOne]: firstExpanded, [copyTwo]: !firstExpanded },
         });
       }
     });
@@ -287,7 +299,7 @@ describe('IndexedDbStorageProvider', () => {
     it('closes the connection when another tab requests a version upgrade', async () => {
       const connections = trackConnections();
       const provider = new IndexedDbStorageProvider();
-      await provider.getProjectLibraryState('proj_missing');
+      await provider.getProjectLibraryState(missingCopy);
 
       expect(connections).toHaveLength(1);
       const tracked = connections[0]!;
@@ -301,7 +313,7 @@ describe('IndexedDbStorageProvider', () => {
       const stale = await openStaleLegacyConnection();
       const provider = new IndexedDbStorageProvider();
 
-      await expect(provider.getProjectLibraryState('proj_missing')).rejects.toThrow(/other tau tabs/i);
+      await expect(provider.getProjectLibraryState(missingCopy)).rejects.toThrow(/other tau tabs/i);
       stale.close();
     });
 
@@ -310,12 +322,13 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
 
       await expect(
-        provider.createProjectLibraryState({
-          projectId: nextProjectId(),
-          lastActivityAt: 1,
-          // A function is unclonable, so `add` throws and the transaction aborts.
-          deletedAt: (() => undefined) as unknown as ProjectLibraryState['deletedAt'],
-        }),
+        provider.createProjectLibraryState(
+          libraryStateOf(nextProjectId(), {
+            lastActivityAt: 1,
+            // A function is unclonable, so `put` throws and the transaction aborts.
+            deletedAt: (() => undefined) as unknown as ProjectLibraryState['deletedAt'],
+          }),
+        ),
       ).rejects.toThrow();
 
       expect(connections).toHaveLength(1);
@@ -336,7 +349,7 @@ describe('IndexedDbStorageProvider', () => {
         sourceProjectId: project.projectId,
         projectId: manifest.id,
         manifest: projectToManifest(manifest),
-        library: { projectId: manifest.id, lastActivityAt: 3 },
+        library: libraryStateOf(manifest.id, { lastActivityAt: 3 }),
         files: { 'main.ts': { content: new Uint8Array([1]) } },
         chats: [],
       };
@@ -392,7 +405,7 @@ describe('IndexedDbStorageProvider', () => {
       expect(structuredClone(recovered)).toMatchObject(
         structuredClone({
           projectId: project.id,
-          library: legacy.library,
+          library: { workingCopyId: project.id, ...legacy.library },
           files: legacy.files,
           chats: legacy.chats,
         }),
@@ -407,7 +420,7 @@ describe('IndexedDbStorageProvider', () => {
     it('uses idempotent puts for replayed editor records', async () => {
       const provider = new IndexedDbStorageProvider();
       const editorState: EditorState = {
-        projectId: 'proj_replay',
+        workingCopyId: copyOne,
         openFiles: [],
         activePaneId: undefined,
         focusedChatId: 'chat_replay',
@@ -420,7 +433,7 @@ describe('IndexedDbStorageProvider', () => {
       await provider.putEditorStateRecord(editorState);
       await provider.putEditorStateRecord(editorState);
 
-      expect(await provider.getEditorState(editorState.projectId)).toEqual(editorState);
+      expect(await provider.getEditorState(editorState.workingCopyId)).toEqual(editorState);
     });
 
     it('admits permanent deletion only while the project is atomically trashed', async () => {
@@ -438,12 +451,12 @@ describe('IndexedDbStorageProvider', () => {
       );
       expect(await provider.getPendingProjectOperations()).toEqual([]);
 
-      await provider.trashProject(project.projectId, 42);
+      await provider.trashProject(project.workingCopyId, 42);
       await provider.beginPermanentDeleteProject(operation);
-      await expect(provider.restoreProject(project.projectId)).rejects.toThrow(
+      await expect(provider.restoreProject(project.workingCopyId)).rejects.toThrow(
         'Cannot restore project while permanent deletion is pending',
       );
-      expect(await provider.getProjectLibraryState(project.projectId)).toMatchObject({ deletedAt: 42 });
+      expect(await provider.getProjectLibraryState(project.workingCopyId)).toMatchObject({ deletedAt: 42 });
       expect(await provider.getPendingProjectOperations()).toEqual([operation]);
     });
 
@@ -460,7 +473,7 @@ describe('IndexedDbStorageProvider', () => {
 
       await provider.beginPermanentDeleteProject(operation);
 
-      expect(await provider.getProjectLibraryState(project.projectId)).not.toHaveProperty('deletedAt');
+      expect(await provider.getProjectLibraryState(project.workingCopyId)).not.toHaveProperty('deletedAt');
       expect(await provider.getPendingProjectOperations()).toEqual([operation]);
       await expect(provider.beginPermanentDeleteProject({ ...operation, operationId: 'req_second' })).rejects.toThrow(
         'Permanent delete is already pending',
@@ -471,7 +484,7 @@ describe('IndexedDbStorageProvider', () => {
       const first = new IndexedDbStorageProvider();
       const second = new IndexedDbStorageProvider();
       const project = await freshProject(first);
-      await first.trashProject(project.projectId, 42);
+      await first.trashProject(project.workingCopyId, 42);
       const operation = {
         operationId: 'req_permanent_delete_race',
         kind: 'permanent-delete',
@@ -481,9 +494,9 @@ describe('IndexedDbStorageProvider', () => {
 
       const [begin, restore] = await Promise.allSettled([
         first.beginPermanentDeleteProject(operation),
-        second.restoreProject(project.projectId),
+        second.restoreProject(project.workingCopyId),
       ]);
-      const finalState = await first.getProjectLibraryState(project.projectId);
+      const finalState = await first.getProjectLibraryState(project.workingCopyId);
       const pending = await first.getPendingProjectOperations();
 
       expect([begin.status, restore.status].sort()).toEqual(['fulfilled', 'rejected']);
@@ -512,47 +525,45 @@ describe('IndexedDbStorageProvider', () => {
   describe('project library state', () => {
     it('creates missing library rows in one idempotent batch', async () => {
       const provider = new IndexedDbStorageProvider();
-      await provider.createProjectLibraryState({ projectId: projectOneId, lastActivityAt: 1 });
+      await provider.createProjectLibraryState(libraryStateOf(projectOneId, { lastActivityAt: 1 }));
 
       const states = await provider.createProjectLibraryStates([
-        { projectId: projectOneId, lastActivityAt: 999 },
-        { projectId: projectTwoId, lastActivityAt: 2 },
+        libraryStateOf(projectOneId, { lastActivityAt: 999 }),
+        libraryStateOf(projectTwoId, { lastActivityAt: 2 }),
       ]);
 
       expect(states).toEqual([
-        { projectId: projectOneId, lastActivityAt: 1 },
-        { projectId: projectTwoId, lastActivityAt: 2 },
+        libraryStateOf(projectOneId, { lastActivityAt: 1 }),
+        libraryStateOf(projectTwoId, { lastActivityAt: 2 }),
       ]);
-      await expect(provider.getProjectLibraryStates([projectOneId, projectTwoId])).resolves.toHaveLength(2);
+      await expect(provider.getProjectLibraryStates([copyOne, copyTwo])).resolves.toHaveLength(2);
     });
 
     it('creates idempotently without overwriting an existing row', async () => {
       const provider = new IndexedDbStorageProvider();
       const state = await freshProject(provider);
 
-      const result = await provider.createProjectLibraryState({
-        projectId: state.projectId,
-        lastActivityAt: 999,
-      });
+      const result = await provider.createProjectLibraryState({ ...state, lastActivityAt: 999 });
 
       expect(result).toEqual(state);
-      expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
+      expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
     });
 
     it('keeps activity monotonic and preserves the deletion field', async () => {
       const provider = new IndexedDbStorageProvider();
       const state = await freshProject(provider);
-      await provider.trashProject(state.projectId, 50);
+      await provider.trashProject(state.workingCopyId, 50);
 
-      await provider.touchProjectActivity(state.projectId, 40);
-      expect(await provider.getProjectLibraryState(state.projectId)).toEqual({
+      await provider.touchProjectActivity(state.workingCopyId, 40);
+      expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual({
+        workingCopyId: state.workingCopyId,
         projectId: state.projectId,
         lastActivityAt: 40,
         deletedAt: 50,
       });
 
-      await provider.touchProjectActivity(state.projectId, 30);
-      const stored = await provider.getProjectLibraryState(state.projectId);
+      await provider.touchProjectActivity(state.workingCopyId, 30);
+      const stored = await provider.getProjectLibraryState(state.workingCopyId);
       expect(stored?.lastActivityAt).toBe(40);
     });
 
@@ -560,8 +571,8 @@ describe('IndexedDbStorageProvider', () => {
       const provider = new IndexedDbStorageProvider();
       const state = await freshProject(provider);
 
-      expect(await provider.trashProject(state.projectId, 10)).toEqual({ ...state, deletedAt: 10 });
-      expect(await provider.restoreProject(state.projectId)).toEqual(state);
+      expect(await provider.trashProject(state.workingCopyId, 10)).toEqual({ ...state, deletedAt: 10 });
+      expect(await provider.restoreProject(state.workingCopyId)).toEqual(state);
     });
 
     it('keeps GeoSpec candidate consent device-local and default-off', async () => {
@@ -571,25 +582,25 @@ describe('IndexedDbStorageProvider', () => {
       });
       const first = new IndexedDbStorageProvider();
       const state = await freshProject(first);
-      const initial = await first.getProjectLibraryState(state.projectId);
+      const initial = await first.getProjectLibraryState(state.workingCopyId);
       expect(initial?.syncGeoSpecCandidates).not.toBe(true);
 
-      await first.setGeoSpecCandidateConsent(state.projectId, true);
+      await first.setGeoSpecCandidateConsent(state.workingCopyId, true);
       const reopened = new IndexedDbStorageProvider();
-      const optedIn = await reopened.getProjectLibraryState(state.projectId);
+      const optedIn = await reopened.getProjectLibraryState(state.workingCopyId);
       expect(optedIn?.syncGeoSpecCandidates).toBe(true);
-      await reopened.setGeoSpecCandidateConsent(state.projectId, false);
-      const optedOut = await first.getProjectLibraryState(state.projectId);
+      await reopened.setGeoSpecCandidateConsent(state.workingCopyId, false);
+      const optedOut = await first.getProjectLibraryState(state.workingCopyId);
       expect(optedOut?.syncGeoSpecCandidates).toBe(false);
-      expect(await first.setGeoSpecCandidateConsent('proj_missing', true)).toBeUndefined();
+      expect(await first.setGeoSpecCandidateConsent(missingCopy, true)).toBeUndefined();
     });
 
     it('returns undefined for field mutations on a missing row', async () => {
       const provider = new IndexedDbStorageProvider();
 
-      await expect(provider.touchProjectActivity('proj_missing', 1)).resolves.toBeUndefined();
-      await expect(provider.trashProject('proj_missing', 1)).resolves.toBeUndefined();
-      await expect(provider.restoreProject('proj_missing')).resolves.toBeUndefined();
+      await expect(provider.touchProjectActivity(missingCopy, 1)).resolves.toBeUndefined();
+      await expect(provider.trashProject(missingCopy, 1)).resolves.toBeUndefined();
+      await expect(provider.restoreProject(missingCopy)).resolves.toBeUndefined();
     });
   });
 });
@@ -621,5 +632,290 @@ describe('IndexedDbStorageProvider open deadline (B31)', () => {
       vi.useRealTimers();
       globalThis.indexedDB = original;
     }
+  });
+});
+
+/* Project identity W5 (audit rows 13 and 14, OQ21, I3): the editor and library-state stores are keyed by working copy,
+ * so two copies of one project keep their own layout, recency and Trash state, and a profile stored under project ids
+ * keeps all of it, because a migrated key is its project id. */
+describe('IndexedDbStorageProvider — working copies (project identity W5)', () => {
+  const project = projectIdSchema.parse('proj_W5SharedProjectAAAAAA');
+  const otherProject = projectIdSchema.parse('proj_W5OtherProjectAAAAAAA');
+  const first = workingCopyIdSchema.parse('wc_W5FirstCopyAAAAAAAAAA');
+  const second = workingCopyIdSchema.parse('wc_W5SecondCopyAAAAAAAAA');
+  const editorRowOf = (workingCopyId: WorkingCopyId, focusedChatId: string): EditorState => ({
+    workingCopyId,
+    openFiles: [],
+    activePaneId: undefined,
+    focusedChatId,
+    panelState: defaultPanelState,
+    fileSidebars: {},
+    graphicsBackendPreferences: {},
+    updatedAt: 1,
+  });
+
+  /** Write raw rows into the current database, as another build or a corrupted profile might have left them. */
+  const putRaw = async (storeName: string, rows: readonly unknown[]): Promise<void> => {
+    await new IndexedDbStorageProvider().getPendingProjectOperations();
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('tau-db');
+      request.addEventListener('success', () => {
+        const db = request.result;
+        const transaction = db.transaction(storeName, 'readwrite');
+        for (const row of rows) {
+          transaction.objectStore(storeName).put(row);
+        }
+        transaction.addEventListener('complete', () => {
+          db.close();
+          resolve();
+        });
+        transaction.addEventListener('abort', () => {
+          db.close();
+          reject(transaction.error ?? new Error('Raw write aborted'));
+        });
+      });
+      request.addEventListener('error', () => {
+        reject(request.error ?? new Error('Raw open failed'));
+      });
+    });
+  };
+
+  it('keeps one library row per working copy, any number per project', async () => {
+    const provider = new IndexedDbStorageProvider();
+    await provider.createProjectLibraryStates([
+      { workingCopyId: first, projectId: project, lastActivityAt: 1 },
+      { workingCopyId: second, projectId: project, lastActivityAt: 2 },
+    ]);
+
+    await provider.trashProject(first, 10);
+
+    expect(await provider.getProjectLibraryState(first)).toEqual({
+      workingCopyId: first,
+      projectId: project,
+      lastActivityAt: 1,
+      deletedAt: 10,
+    });
+    expect(await provider.getProjectLibraryState(second)).toEqual({
+      workingCopyId: second,
+      projectId: project,
+      lastActivityAt: 2,
+    });
+    expect(await provider.getProjectLibraryStates([second])).toEqual([
+      { workingCopyId: second, projectId: project, lastActivityAt: 2 },
+    ]);
+  });
+
+  it('keeps one editor layout per working copy, so two open copies never share one', async () => {
+    const provider = new IndexedDbStorageProvider();
+    await provider.updateEditorState(editorRowOf(first, 'chat_first'));
+    await provider.updateEditorState(editorRowOf(second, 'chat_second'));
+
+    await provider.deleteEditorState(first);
+
+    expect(await provider.getEditorState(first)).toBeUndefined();
+    expect(await provider.getEditorState(second)).toMatchObject({
+      workingCopyId: second,
+      focusedChatId: 'chat_second',
+    });
+  });
+
+  it('upgrades a v12 profile keyed by project id so each migrated key finds its layout and library row', async () => {
+    const libraryRow = { projectId: project, lastActivityAt: 42, deletedAt: 7, syncGeoSpecCandidates: true };
+    const editorRow = {
+      projectId: project,
+      openFiles: [],
+      activePaneId: 'pane-a',
+      focusedChatId: 'chat_kept',
+      panelState: defaultPanelState,
+      fileSidebars: { 'main.ts': 300 },
+      graphicsBackendPreferences: {},
+      updatedAt: 42,
+    };
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('tau-db', 12);
+      request.addEventListener('upgradeneeded', () => {
+        const db = request.result;
+        db.createObjectStore('editor', { keyPath: 'projectId' }).put(editorRow);
+        db.createObjectStore('pendingProjectOperations', { keyPath: 'operationId' });
+        db.createObjectStore('projectLibraryStates', { keyPath: 'projectId' }).put(libraryRow);
+        db.createObjectStore('appUiPreferences', { keyPath: 'id' }).put({
+          id: 'singleton',
+          projectDisclosure: { [project]: true },
+        });
+      });
+      request.addEventListener('success', () => {
+        request.result.close();
+        resolve();
+      });
+      request.addEventListener('error', () => {
+        reject(request.error ?? new Error('Failed to create the v12 database fixture'));
+      });
+    });
+
+    const provider = new IndexedDbStorageProvider();
+    const migrated = migratedWorkingCopyId(project);
+    expect(await provider.getProjectLibraryState(migrated)).toEqual({
+      workingCopyId: migrated,
+      projectId: project,
+      lastActivityAt: 42,
+      deletedAt: 7,
+      syncGeoSpecCandidates: true,
+    });
+    const { projectId: _projectId, ...editorFields } = editorRow;
+    expect(await provider.getEditorState(migrated)).toEqual({ workingCopyId: migrated, ...editorFields });
+    expect(await provider.getEditorState(migrated)).not.toHaveProperty('projectId');
+    await expect(provider.getAppUiPreferences()).resolves.toEqual({
+      id: 'singleton',
+      projectDisclosure: { [migrated]: true },
+    });
+
+    const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('tau-db');
+      request.addEventListener('success', () => {
+        resolve(request.result);
+      });
+      request.addEventListener('error', () => {
+        reject(request.error ?? new Error('Failed to reopen the database'));
+      });
+    });
+    const transaction = upgraded.transaction(['editor', 'projectLibraryStates']);
+    expect(upgraded.version).toBe(13);
+    expect(transaction.objectStore('editor').keyPath).toBe('workingCopyId');
+    expect(transaction.objectStore('projectLibraryStates').keyPath).toBe('workingCopyId');
+    expect([...transaction.objectStore('projectLibraryStates').indexNames]).toEqual(['projectId']);
+    upgraded.close();
+  });
+
+  it('reads a library row through its two keys, never a project-id-shaped key that names another project', async () => {
+    await putRaw('projectLibraryStates', [
+      { workingCopyId: otherProject, projectId: project, lastActivityAt: 1 },
+      { workingCopyId: first, projectId: project, lastActivityAt: 2 },
+    ]);
+    const provider = new IndexedDbStorageProvider();
+
+    expect(await provider.getProjectLibraryState(migratedWorkingCopyId(otherProject))).toBeUndefined();
+    expect(await provider.getProjectLibraryStates()).toEqual([
+      { workingCopyId: first, projectId: project, lastActivityAt: 2 },
+    ]);
+    /* A row that fails its keys is no row: a create writes a sound one over it. */
+    const recreated = await provider.createProjectLibraryState({
+      workingCopyId: migratedWorkingCopyId(otherProject),
+      projectId: otherProject,
+      lastActivityAt: 3,
+    });
+    expect(recreated).toEqual({
+      workingCopyId: migratedWorkingCopyId(otherProject),
+      projectId: otherProject,
+      lastActivityAt: 3,
+    });
+    expect(await provider.getProjectLibraryState(migratedWorkingCopyId(otherProject))).toEqual(recreated);
+  });
+
+  it('records where each copy is, writing only a row whose locator changed (OQ21)', async () => {
+    const provider = new IndexedDbStorageProvider();
+    await provider.createProjectLibraryStates([
+      { workingCopyId: first, projectId: project, lastActivityAt: 1 },
+      { workingCopyId: second, projectId: project, lastActivityAt: 2 },
+    ]);
+    const home = { storageRootKey: 'opfs', relativeDirectory: 'walnut' };
+    const elsewhere = { storageRootKey: 'webaccess:wsp_x', relativeDirectory: 'walnut' };
+
+    await expect(
+      provider.setProjectLibraryLocators([
+        { workingCopyId: first, locator: home },
+        { workingCopyId: second, locator: elsewhere },
+        { workingCopyId: migratedWorkingCopyId(otherProject), locator: home },
+      ]),
+    ).resolves.toBe(2);
+    await expect(provider.setProjectLibraryLocators([{ workingCopyId: first, locator: home }])).resolves.toBe(0);
+
+    expect(await provider.getProjectLibraryState(first)).toEqual({
+      workingCopyId: first,
+      projectId: project,
+      lastActivityAt: 1,
+      locator: home,
+    });
+    expect(await provider.getProjectLibraryState(second)).toMatchObject({ locator: elsewhere });
+    expect(await provider.getProjectLibraryState(migratedWorkingCopyId(otherProject))).toBeUndefined();
+  });
+
+  it("admits deleting one copy by its route, against that copy's own Trash state", async () => {
+    const provider = new IndexedDbStorageProvider();
+    await provider.createProjectLibraryStates([
+      { workingCopyId: first, projectId: project, lastActivityAt: 1 },
+      { workingCopyId: second, projectId: project, lastActivityAt: 2 },
+    ]);
+    await provider.trashProject(second, 9);
+    const operation = {
+      operationId: 'req_w5_delete_second',
+      kind: 'permanent-delete',
+      projectId: project,
+      routeId: second,
+      storage: { backend: 'opfs', providerBasePath: 'second' },
+    } as const;
+
+    await provider.beginPermanentDeleteProject(operation);
+
+    await expect(provider.restoreProject(second)).rejects.toThrow('permanent deletion is pending');
+    expect(await provider.restoreProject(first)).toEqual({
+      workingCopyId: first,
+      projectId: project,
+      lastActivityAt: 1,
+    });
+  });
+
+  it('carries a journaled duplicate from before the re-key into its migrated key', async () => {
+    const legacy = {
+      operationId: 'req_w5_legacy_create',
+      kind: 'duplicate',
+      backend: 'opfs',
+      providerBasePath: 'legacy',
+      sourceProjectId: otherProject,
+      projectId: project,
+      manifest: projectToManifest(sampleManifest(project)),
+      library: { projectId: project, lastActivityAt: 5 },
+      editorState: { ...editorRowOf(first, 'chat_legacy'), workingCopyId: undefined, projectId: project },
+      files: {},
+      chats: [],
+    };
+    await putRaw('pendingProjectOperations', [legacy]);
+
+    const recovered = await new IndexedDbStorageProvider().getPendingProjectOperation(legacy.operationId);
+
+    expect(recovered?.kind === 'duplicate' && recovered.library).toEqual({
+      workingCopyId: migratedWorkingCopyId(project),
+      projectId: project,
+      lastActivityAt: 5,
+    });
+    expect(recovered?.kind === 'duplicate' && recovered.editorState).toEqual(
+      editorRowOf(migratedWorkingCopyId(project), 'chat_legacy'),
+    );
+  });
+
+  it('leaves an unparseable journal row as stored, so it never blocks the other pending operations', async () => {
+    const legacyOf = (operationId: string, projectId: string) => ({
+      operationId,
+      kind: 'duplicate',
+      backend: 'opfs',
+      providerBasePath: 'legacy',
+      sourceProjectId: otherProject,
+      projectId,
+      manifest: projectToManifest(sampleManifest(project)),
+      library: { projectId, lastActivityAt: 5 },
+      files: {},
+      chats: [],
+    });
+    const unparseable = legacyOf('req_w5_unparseable', 'not a project id!');
+    await putRaw('pendingProjectOperations', [unparseable, legacyOf('req_w5_parseable', project)]);
+
+    const pending = await new IndexedDbStorageProvider().getPendingProjectOperations();
+
+    expect(pending.find((operation) => operation.operationId === unparseable.operationId)).toEqual(unparseable);
+    const parseable = pending.find((operation) => operation.operationId === 'req_w5_parseable');
+    expect(parseable?.kind === 'duplicate' && parseable.library).toEqual({
+      workingCopyId: migratedWorkingCopyId(project),
+      projectId: project,
+      lastActivityAt: 5,
+    });
   });
 });

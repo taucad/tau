@@ -289,3 +289,10 @@ API Overview (REST) › Resend Events by Type
 API Overview (REST) › Bounces by Type
 API Overview (REST) › Complaints by Kind
 API Overview (REST) › Suppressed by Kind
+
+# Cloud backup admission WP10: empty until a device reports git not starting (consent-gated ingest), the nightly
+# retire-lfs pass marks an orphan, an audit-provenance run reaches the log stream, or a push is refused.
+Storage capability › Pushes that found git not starting (client-reported)
+Storage capability › LFS objects marked as orphans (nightly sweep)
+Storage capability › Provenance audit summaries (WP11)
+Storage capability › Refused pushes (A push was refused)

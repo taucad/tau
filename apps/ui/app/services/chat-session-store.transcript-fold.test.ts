@@ -58,10 +58,12 @@ const createStore = (
     [...files.keys()].flatMap((path) => (path.startsWith(`${directory}/`) ? [path.slice(directory.length + 1)] : []));
   store.setDependencies({
     getChat: async () => ({ id: chatId, resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
-    patchChat: async () => undefined,
-    touchChatRecency: async () => undefined,
-    consumeChatStartupRequest: async () => undefined,
-    commitCancelledDraftRestore: async () => undefined,
+    chatRecordsOf: () => ({
+      patchChat: async () => undefined,
+      touchChatRecency: async () => undefined,
+      consumeChatStartupRequest: async () => undefined,
+      commitCancelledDraftRestore: async () => undefined,
+    }),
     client: {
       readFile: async (path: string) => files.get(path) ?? missing(),
       readdir: async (path: string) => under(path),
@@ -662,7 +664,7 @@ describe('displayed transcript replay cases (T2)', () => {
         close: vi.fn(async () => undefined),
       }),
     );
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async (admitted) => {
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: 'project', chatId }, async (admitted) => {
       const runId = 'run_gesture';
       const command: HostCommand = {
         type: 'start',

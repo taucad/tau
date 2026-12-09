@@ -1,4 +1,4 @@
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { act, render, screen } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 import { createContext, useContext, useState } from 'react';
@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProjectLibraryCard } from '#components/project-library/project-library.js';
 import type { ProjectActions } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 
 const routerContent = createContext<React.ReactNode>(null);
@@ -28,18 +29,14 @@ function TestRouter({
   );
 }
 
-const mockProject: ProjectListItem = {
-  ...createProjectFixture({
-    id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
-    name: 'Library Preview Demo',
-    description: 'Test project',
-    tags: [],
-    assets: { main: { entryPath: 'main.scad' } },
-  }),
-  lastActivityAt: 0,
+const mockProject: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+  name: 'Library Preview Demo',
+  description: 'Test project',
+  assets: { main: { entryPath: 'main.scad' } },
   locator: { backend: 'indexeddb', storageRootKey: 'indexeddb:tau-', relativeDirectory: 'library' },
   slugs: { workspaceSlug: 'home', projectSlug: 'library' },
-};
+});
 
 const mockActions: ProjectActions = {
   handleDelete: vi.fn(),
@@ -48,7 +45,6 @@ const mockActions: ProjectActions = {
   handleRename: vi.fn(async () => undefined),
   handleRestore: vi.fn(),
 };
-let providerMountCount = 0;
 
 vi.mock('#hooks/chat-session-store-provider.js', () => ({
   useChatSessionStore: () => ({ getProjectClosePlan: vi.fn() }),
@@ -73,74 +69,8 @@ vi.mock('#hooks/use-file-manager.js', () => {
     }),
     contentService: undefined,
   };
-  return {
-    useFileManager: () => fileManager,
-    SharedWorkerGate: ({ children }: { readonly children: React.ReactNode }) => (
-      <div data-testid='shared-worker-gate'>{children}</div>
-    ),
-    HomeFileManagerProvider: ({
-      children,
-      projectId,
-      rootDirectory,
-    }: {
-      readonly children: React.ReactNode;
-      readonly projectId: string;
-      readonly rootDirectory: string;
-    }) => (
-      <FileManagerProbe projectId={projectId} rootDirectory={rootDirectory}>
-        {children}
-      </FileManagerProbe>
-    ),
-  };
+  return { useFileManager: () => fileManager };
 });
-
-function FileManagerProbe({
-  children,
-  projectId,
-  rootDirectory,
-}: React.PropsWithChildren<{ projectId: string; rootDirectory: string }>): React.JSX.Element {
-  const [mountToken] = useState(() => ++providerMountCount);
-  return (
-    <div
-      data-testid='file-manager-provider'
-      data-project-id={projectId}
-      data-root-directory={rootDirectory}
-      data-mount-token={mountToken}
-    >
-      {children}
-    </div>
-  );
-}
-
-vi.mock('#hooks/use-cad-preview.js', () => ({
-  CadPreviewProvider: ({
-    children,
-    projectId,
-    mainFile,
-    files,
-    isEnabled,
-  }: {
-    readonly children: React.ReactNode;
-    readonly projectId: string;
-    readonly mainFile: string;
-    readonly files?: Record<string, { content: Uint8Array<ArrayBuffer> }>;
-    readonly isEnabled?: boolean;
-  }) => (
-    <div
-      data-testid='cad-preview-provider'
-      data-project-id={projectId}
-      data-main-file={mainFile}
-      data-has-files={files === undefined ? 'false' : 'true'}
-      data-is-enabled={isEnabled === undefined ? 'true' : String(isEnabled)}
-    >
-      {children}
-    </div>
-  ),
-}));
-
-vi.mock('#components/cad-preview.js', () => ({
-  CadPreviewViewer: () => <div data-testid='cad-preview-viewer' />,
-}));
 
 function LocationProbe(): React.JSX.Element {
   const location = useLocation();
@@ -150,25 +80,22 @@ function LocationProbe(): React.JSX.Element {
 function renderCard(
   properties: {
     readonly project?: ProjectListItem;
-    readonly isSelected?: boolean;
-    readonly onSelect?: () => void;
   } = {},
 ): RenderResult {
-  const { project = mockProject, ...cardProperties } = properties;
+  const { project = mockProject } = properties;
   return render(
     <TestRouter initialEntries={['/projects']}>
       <TooltipProvider>
-        <ProjectLibraryCard project={project} actions={mockActions} {...cardProperties} />
+        <ProjectLibraryCard project={project} actions={mockActions} />
       </TooltipProvider>
       <LocationProbe />
     </TestRouter>,
   );
 }
 
-describe('ProjectLibraryCard live preview', () => {
+describe('ProjectLibraryCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    providerMountCount = 0;
   });
 
   it('should show opening activity until local navigation settles and ignore repeated opens', async () => {
@@ -192,7 +119,9 @@ describe('ProjectLibraryCard live preview', () => {
     try {
       await userEvent.click(screen.getByRole('link', { name: 'Open Library Preview Demo' }));
       const opening = screen.getByRole('link', { name: 'Opening… Library Preview Demo', busy: true });
-      expect(screen.getByText('Opening…')).toBeVisible();
+      // The visible label stays Open while it opens (no layout shift); only the arrow becomes the spinner.
+      expect(screen.queryByText('Opening…')).not.toBeInTheDocument();
+      expect(screen.getByText('Open')).toBeVisible();
       await userEvent.click(opening);
       expect(loader).toHaveBeenCalledOnce();
       await act(async () => {
@@ -227,7 +156,7 @@ describe('ProjectLibraryCard live preview', () => {
     expect(screen.getByRole('button', { name: mockProject.name })).toBeVisible();
   });
 
-  it('should render the static thumbnail and no project-scoped FM until preview is toggled', async () => {
+  it('should render the static thumbnail, the Open link and no live preview', async () => {
     renderCard();
 
     expect(await screen.findByLabelText('No saved preview')).toBeInTheDocument();
@@ -238,9 +167,33 @@ describe('ProjectLibraryCard live preview', () => {
     expect(screen.getByText('Open')).toBeInTheDocument();
     expect(screen.queryByText('Test project')).not.toBeInTheDocument();
     expect(screen.queryByText('Mechanical')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('shared-worker-gate')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('file-manager-provider')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cad-preview-provider')).not.toBeInTheDocument();
+  });
+
+  /* OP8, OP57: no Preview and no selection control on a grid card; its ⋯ takes the card surface (36px, filled under a
+     coarse pointer) and names its menu; the title stays plain text. */
+  it('should draw no Preview or selection control and give its ⋯ the card surface', () => {
+    renderCard();
+
+    expect(screen.queryByRole('button', { name: 'Preview model' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    const actions = screen.getByRole('button', { name: 'Actions for Library Preview Demo' });
+    expect(actions).toHaveAttribute('aria-haspopup', 'menu');
+    expect(actions).toHaveAttribute('aria-expanded', 'false');
+    expect(actions).toHaveClass('max-md:size-(--control-size)', 'max-md:shape-round', 'pointer-coarse:bg-muted');
+    // 36px reaching 4px at phone width, 32px reaching 6px on a touch tablet: 44px either way (Rule 1).
+    expect(actions.parentElement).toHaveClass('*:touch-reach-1', 'md:pointer-coarse:*:touch-reach-1.5');
+    expect(screen.getByRole('button', { name: mockProject.name })).not.toHaveClass('pointer-coarse:bg-muted');
+    // The 28px title of a touch tablet reaches 8px, inside a clip box grown to hold it without moving anything.
+    const title = screen.getByRole('button', { name: mockProject.name });
+    expect(title.closest('[class*="md:pointer-coarse:touch-reach-y-2"]')).not.toBeNull();
+    expect(title.closest('[class*="md:pointer-coarse:py-2"]')).toHaveClass(
+      'overflow-hidden',
+      'md:pointer-coarse:-my-1',
+    );
+    expect(screen.getByRole('link', { name: 'Open Library Preview Demo' }).parentElement).not.toHaveClass(
+      'ring-3',
+      'ring-primary',
+    );
   });
 
   /* C15 (P-g): the "no saved preview" icon says the read settled as absent, so it never stands in while it is pending. */
@@ -282,74 +235,8 @@ describe('ProjectLibraryCard live preview', () => {
     expect(location.querySelector('svg')).toHaveClass('size-3');
   });
 
-  it('should mount project-scoped FM and Case A CadPreviewProvider when preview is toggled on', async () => {
+  it('should keep editing and action controls independent from card navigation', async () => {
     renderCard();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Preview model' }));
-
-    expect(screen.queryByLabelText('No saved preview')).not.toBeInTheDocument();
-    // The live preview is its own chunk (PL5): it mounts once the lazy import settles.
-    expect(await screen.findByTestId('shared-worker-gate')).toBeInTheDocument();
-
-    const fm = screen.getByTestId('file-manager-provider');
-    expect(fm).toHaveAttribute('data-project-id', mockProject.id);
-    expect(fm).toHaveAttribute('data-root-directory', `/projects/${mockProject.id}`);
-
-    const preview = screen.getByTestId('cad-preview-provider');
-    expect(preview).toHaveAttribute('data-project-id', mockProject.id);
-    expect(preview).toHaveAttribute('data-main-file', 'main.scad');
-    expect(preview).toHaveAttribute('data-has-files', 'false');
-    expect(await screen.findByTestId('cad-preview-viewer')).toBeInTheDocument();
-  });
-
-  it('should unmount the preview subtree when preview is toggled off', async () => {
-    renderCard();
-
-    const previewToggle = screen.getByRole('button', { name: 'Preview model' });
-    await userEvent.click(previewToggle);
-    expect(await screen.findByTestId('file-manager-provider')).toBeInTheDocument();
-
-    await userEvent.click(previewToggle);
-    expect(screen.getByLabelText('No saved preview')).toBeInTheDocument();
-    expect(screen.queryByTestId('file-manager-provider')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('cad-preview-provider')).not.toBeInTheDocument();
-  });
-
-  it('should remount the scoped file manager when an open card is retargeted to another project', async () => {
-    const view = renderCard();
-    await userEvent.click(screen.getByRole('button', { name: 'Preview model' }));
-    const firstProvider = await screen.findByTestId('file-manager-provider');
-    const firstToken = firstProvider.dataset['mountToken'];
-    const nextProject: ProjectListItem = {
-      ...mockProject,
-      id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
-      name: 'Second project',
-    };
-
-    view.rerender(
-      <TestRouter initialEntries={['/projects']}>
-        <TooltipProvider>
-          <ProjectLibraryCard project={nextProject} actions={mockActions} />
-        </TooltipProvider>
-        <LocationProbe />
-      </TestRouter>,
-    );
-
-    const provider = screen.getByTestId('file-manager-provider');
-    expect(provider).toHaveAttribute('data-project-id', nextProject.id);
-    expect(provider.dataset['mountToken']).not.toBe(firstToken);
-  });
-
-  it('should keep preview, selection, editing, and action controls independent from card navigation', async () => {
-    const onSelect = vi.fn();
-    renderCard({ onSelect });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Preview model' }));
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects');
-
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Library Preview Demo' }));
-    expect(onSelect).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects');
 
     await userEvent.click(screen.getByRole('button', { name: 'Library Preview Demo' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/projects');

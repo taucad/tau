@@ -2,8 +2,10 @@
  * HA0 regression harness, e2e tier (Brain research/host-attachment-reliability-blueprint.md, "Regression harness
  * (HA0)"). The unit rows live in `apps/ui/app/services/chat-session-store.reattach.regression.test.ts`; a row is here
  * only when it needs a real placement. HA0 deferred row 9 to HA5, which adds the R1 line and its actions. The other
- * e2e rows (1, 4, 12, 13, 14, 17) and why each is covered elsewhere or not built are in Brain
- * `artifacts/host-attachment-reliability/ha0-results.md`.
+ * e2e rows (1, 4, 13, 14) and why each is covered elsewhere are in Brain
+ * `artifacts/host-attachment-reliability/ha0-results.md`. Rows 12 and 17 need the page and `tau serve` to share one
+ * folder on disk, which a browser cannot do under automation, so they run in Tau Desktop
+ * (`apps/desktop-e2e/src/desktop-chat-reattach.spec.ts`).
  *
  * Chromium only: the rows start a real `tau serve` per test, as `daemon-agent-host.spec.ts` does.
  */
@@ -12,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { page as selectors, server } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { openServedProject } from '#support/served-project.js';
+import { queueFollowUps } from '#support/chat-admission.js';
 
 const composer = '[aria-label="Ask Tau to build anything..."]';
 const partialText = 'Tau Host started the workspace change.';
@@ -67,6 +70,8 @@ describe('host attachment regression harness, e2e', () => {
       const { origin } = await target.startTauServeFixture();
       try {
         await target.setViewport({ width: 1440, height: 900 });
+        /* Queueing is a setting, off by default; with it off the follow-up would interrupt the turn instead. */
+        await queueFollowUps();
         /* The served folder is the project, and its turns run on the daemon that served the page (served-folder TS-4). */
         await openServedProject(origin);
         await send('Create the Tau Host proof file.');

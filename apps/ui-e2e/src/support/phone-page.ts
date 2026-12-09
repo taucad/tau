@@ -53,7 +53,11 @@ export const readPhoneBar = async (): Promise<PhoneBar> =>
       title: header.querySelector('[data-slot=page-title]')?.textContent ?? undefined,
       crumb:
         crumb && crumbBox
-          ? { label: crumb.textContent.trim(), height: crumbBox.height, right: crumbBox.right }
+          ? {
+              label: crumb.getAttribute('aria-label') ?? crumb.textContent.trim(),
+              height: crumbBox.height,
+              right: crumbBox.right,
+            }
           : undefined,
     };
   });

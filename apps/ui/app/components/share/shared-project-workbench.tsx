@@ -139,8 +139,8 @@ const SharedRunConsent = ({
           : 'This model is code written by its author. Running it executes that code in this browser, with access to this site and your signed-in session. Run it only if you trust where it came from.'}
       </p>
       <div className='mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center'>
-        <Button type='button' className='flex-1 sm:flex-none' onClick={onRun}>
-          <Play className='size-3.5' aria-hidden />
+        <Button glyph='sm' type='button' className='flex-1 sm:flex-none' onClick={onRun}>
+          <Play aria-hidden />
           Run this model
         </Button>
         <Button type='button' variant='outline' className='flex-1 sm:flex-none' asChild>

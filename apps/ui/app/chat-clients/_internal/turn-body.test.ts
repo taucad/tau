@@ -8,11 +8,18 @@ import {
   dialExecutionHost,
   hostAdmission,
 } from '#chat-clients/_internal/turn-body.js';
-import { buildSnapshotKernel, renderKernelGuidance, renderPersonBlock } from '@taucad/chat/prompts';
+import {
+  buildSnapshotKernel,
+  renderKernelGuidance,
+  renderPersonBlock,
+  userFacingProseSection,
+} from '@taucad/chat/prompts';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
 import type { ResolvedModel } from '#hooks/use-models.js';
 import { AgentHostPlacementError, daemonPlacementOf } from '#lib/agent-host-placement.js';
-import { createAgentHostClient } from '#services/agent-host-client.js';
+import { createAgentHostClient, externalAdmissionConfig } from '#services/agent-host-client.js';
+import { agentHostExternalContextSchema } from '#workers/agent-host.contract.js';
+import { agentChannelAdmissionConfigSchema } from '@taucad/agent-host/wire';
 import { createDaemonAgentHostTransport } from '@taucad/chat-ui/services/daemon-agent-host-client';
 
 const storage = vi.hoisted(() => ({
@@ -161,6 +168,30 @@ describe('chat settings in a Tau admission (U10)', () => {
     expect(note?.metadata?.tauInternal?.['default']).toBeUndefined();
     expect(admit(settings).systemPrompt).not.toContain(marker);
   });
+
+  /* Agent user-facing prose blueprint, C8: the note is rendered for the chat's prose style. */
+  it('should ask a human chat for a plan the person can read, in the state note alone', () => {
+    const human = stateNote({ mode: 'plan', proseStyle: 'human' });
+    const standard = stateNote({ mode: 'plan' });
+
+    expect(human?.content).toContain('Create a `.plan.md` file the person can read and approve:');
+    expect(human?.content).toContain(
+      '- The parts, their key sizes, and each choice you made with what it means for them',
+    );
+    expect(human?.content).not.toContain('file paths');
+    expect(standard?.content).toContain('Create a `.plan.md` file outlining your approach:');
+    expect(standard?.content).toContain('- List of changes with file paths');
+    expect(stateNote({ mode: 'plan', proseStyle: 'standard' })).toEqual(standard);
+    /* Plan mode never edits the prompt, whatever the style. */
+    expect(admit({ mode: 'plan', proseStyle: 'human' }).systemPrompt).toBe(admit({ proseStyle: 'human' }).systemPrompt);
+    expect(admit({ proseStyle: 'human' }).systemPrompt).not.toContain('<plan_mode>');
+  });
+
+  it('should leave the note of a human chat outside plan mode as it is', () => {
+    for (const settings of [{}, { testingEnabled: false }, { toolChoice: 'none' }] as const) {
+      expect(stateNote({ ...settings, proseStyle: 'human' })).toEqual(stateNote(settings));
+    }
+  });
 });
 
 describe('the kernel text an admission freezes (automatic kernel selection D2)', () => {
@@ -190,6 +221,20 @@ describe('the kernel text an admission freezes (automatic kernel selection D2)',
     expect(systemPrompt(entryless)).toContain(entryless.snapshot.kernel.guidance);
     expect(systemPrompt(owned)).toContain(owned.snapshot.kernel.guidance);
     expect(systemPrompt(owned)).not.toContain('### Kernels available here');
+  });
+
+  /* Agent user-facing prose blueprint, C6: the prompt and the snapshot render the kernel text for one style. */
+  it('should render the kernel text for the chat prose style, the same in the prompt and the snapshot', () => {
+    const human = {
+      ...agent('auto'),
+      proseStyle: 'human',
+      snapshot: { kernel: buildSnapshotKernel({ preference: 'auto', profile, proseStyle: 'human' }) },
+    } satisfies CadAgentConfigInput;
+
+    expect(systemPrompt(human)).toContain(human.snapshot.kernel.guidance);
+    expect(systemPrompt(human)).toContain('- Do not announce the kernel or why you chose it.');
+    expect(systemPrompt(human)).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+    expect(systemPrompt(agent('auto'))).toContain('say in one sentence which kernel you chose and why');
   });
 
   it("should keep a manual pick's pin sentence", () => {
@@ -239,5 +284,121 @@ describe('the person block in an admission', () => {
     expect(admission !== undefined && 'context' in admission).toBe(true);
     expect(JSON.stringify(admission)).not.toContain('<person>');
     expect(JSON.stringify(admission)).not.toContain('Makes:');
+  });
+});
+
+describe('the prose style in an admission', () => {
+  const tau: CadAgentConfigInput = {
+    profile: 'cad',
+    execution: { kind: 'tau', model: 'anthropic-claude-sonnet-5.5' },
+    kernel: 'replicad',
+    mode: 'agent',
+    toolChoice: 'auto',
+    testingEnabled: true,
+  };
+  const resolvedModel = { model: undefined } as unknown as ResolvedModel;
+  const admit = (agent: CadAgentConfigInput) => agentHostClientConfig({ agent, chatId: 'chat-prose', resolvedModel });
+
+  it("should end Tau's own agent's prompt with the user-facing prose section for the human style", () => {
+    const { systemPrompt, systemPromptBlocks } = admit({ ...tau, proseStyle: 'human' });
+    const cached = systemPromptBlocks.at(0);
+    const perChat = systemPromptBlocks.at(-1);
+
+    expect(systemPrompt.endsWith(`\n\n${userFacingProseSection}`)).toBe(true);
+    /* The section rides the per-chat block, last; the cached block only names it. */
+    expect(perChat?.text.endsWith(userFacingProseSection)).toBe(true);
+    expect(perChat?.cacheControl).toBeUndefined();
+    expect(cached?.cacheControl).toEqual({ type: 'ephemeral' });
+    expect(cached?.text).not.toContain('</user_facing_prose>');
+    expect(cached?.text).toContain('The final reply follows `<user_facing_prose>`.');
+  });
+
+  it('should reword the texts that asked for workshop detail, in both blocks', () => {
+    const { systemPrompt } = admit({ ...tau, proseStyle: 'human' });
+
+    expect(systemPrompt).toContain('before your first tool call');
+    expect(systemPrompt).toContain('In your reasoning and tool calls, use the exact file paths');
+    for (const absent of [
+      'reference specific file paths',
+      'Architects, engineers',
+      'Format math with LaTeX',
+      'acknowledge the task in your first response',
+    ]) {
+      expect(systemPrompt).not.toContain(absent);
+    }
+  });
+
+  it('should keep the admission as it was for the standard style and for no style', () => {
+    const absent = admit(tau);
+
+    expect(admit({ ...tau, proseStyle: 'standard' })).toEqual(absent);
+    expect(absent.systemPrompt).not.toContain('user_facing_prose');
+    expect(absent.systemPrompt).toContain('reference specific file paths, line numbers, and values');
+    expect(absent.systemPrompt).toContain('Architects, engineers, and product designers');
+  });
+
+  /*
+   * An external agent (agent user-facing prose blueprint, C9). Its admission is a strict object on the wire and a host
+   * built before `proseStyle` refuses a turn that carries it, so the field travels only as `human`, the one value that
+   * overrides the host's default.
+   */
+  describe("on an external agent's turn", () => {
+    const external = (proseStyle?: CadAgentConfigInput['proseStyle']) => {
+      const admission = hostAdmission({
+        agent: {
+          ...tau,
+          execution: { kind: 'acp', hostId: 'origin', agentId: 'codex' },
+          ...(proseStyle === undefined ? {} : { proseStyle }),
+        },
+        chatId: 'chat-prose',
+        resolveModel: () => resolvedModel,
+        trigger: { trigger: 'submit' },
+      })?.('run-1');
+      if (admission === undefined || !('context' in admission)) {
+        throw new Error('an external agent is admitted with a context');
+      }
+      return { context: admission.context, wire: externalAdmissionConfig(admission.agent, admission.context) };
+    };
+    /* The admission as a host built before the field parses it: the same strict object, without the field. */
+    const admissionBeforeTheField = agentChannelAdmissionConfigSchema.omit({ proseStyle: true });
+
+    it('should carry human in the context and on the wire for the human style', () => {
+      const { context, wire } = external('human');
+
+      expect(context.proseStyle).toBe('human');
+      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
+      expect(wire.proseStyle).toBe('human');
+      expect(agentChannelAdmissionConfigSchema.safeParse(wire).success).toBe(true);
+      /* Which is why it is sent only to a host that has the field: one built before it refuses the turn. */
+      expect(admissionBeforeTheField.safeParse(wire).success).toBe(false);
+    });
+
+    it.each([
+      { name: 'no style', proseStyle: undefined },
+      { name: 'the standard style', proseStyle: 'standard' },
+    ] as const)(
+      'should carry no field for $name, so a host built before the field admits the turn',
+      ({ proseStyle }) => {
+        const { context, wire } = external(proseStyle);
+
+        expect('proseStyle' in context).toBe(false);
+        expect('proseStyle' in wire).toBe(false);
+        expect(admissionBeforeTheField.safeParse(wire).success).toBe(true);
+        expect(wire).toEqual(external().wire);
+      },
+    );
+
+    it('should leave the composed system prompt as it was: the host tells an external agent in its own block', () => {
+      expect(external('human').context.systemPrompt).toBe(external().context.systemPrompt);
+      expect(external('human').context.systemPrompt).not.toContain('user_facing_prose');
+    });
+
+    it('should admit only a named style in the context the worker validates', () => {
+      const { context } = external();
+
+      expect(agentHostExternalContextSchema.safeParse(context).success).toBe(true);
+      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'standard' }).success).toBe(true);
+      expect(agentHostExternalContextSchema.safeParse({ ...context, proseStyle: 'plain' }).success).toBe(false);
+    });
   });
 });

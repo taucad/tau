@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isMachinesFeatureEnabled } from '#constants/machines-feature.constants.js';
+import { machinesOffMessage } from '#constants/machines-feature.constants.js';
 
-describe('machine deployment opt-in', () => {
-  it.each([undefined, null, false, '', 'false', '0', 'yes', ' true ', {}, 1])('fails closed for %j', (value) => {
-    expect(isMachinesFeatureEnabled(value)).toBe(false);
+describe('machinesOffMessage', () => {
+  it('points the desktop app to its Experimental setting', () => {
+    expect(machinesOffMessage(true)).toBe('Machines are off. Turn them on in Settings → Experimental.');
   });
-  it.each([true, 'true', 'TRUE', '1'])('accepts explicit opt-in %j', (value) => {
-    expect(isMachinesFeatureEnabled(value)).toBe(true);
+
+  it('names the desktop app elsewhere, which has no Machines setting', () => {
+    expect(machinesOffMessage(false)).toBe('Machines are available in the Tau desktop app.');
   });
 });

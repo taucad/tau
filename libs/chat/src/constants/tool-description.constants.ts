@@ -25,6 +25,13 @@ const writeRevisionRule =
 export const testModelStatusRule =
   "Only a failure row with status failed is a failure, and only category geometry is a claim decided false; inconclusive, unsupported and not-run requirements are undecided, never passes: keep the assertion and follow the row's suggestion.";
 
+// Tool description changelog. Format: // EVAL(<case>): <before> → <after> via <change description>, as in
+// `libs/chat/src/prompts/cad-agent.prompt.ts`. These edits are style-neutral: no description branches by prose style
+// (agent prose policy rule 16), so each one reaches every reader, external agents included.
+// EVAL(todo-titles-person-words): pending benchmark-2026-12-04 — baseline 168 of 202 task titles carry a process word (a file, a kernel, "GeoSpec", "screenshot"; Gemini 4 Hydrogen 161 of 182) on the 99-run part-request experiment → target at most 10% (agent prose policy rule 17) via one clause on `update_todos` and on the `title` and `note` arguments saying a title names what the person gets, never a file, a tool or a test, and a note is not a status report. Must not regress `task-tracking.live.test.ts` (list written before the first change 12/16 on Haiku 5.5).
+// EVAL(ask-questions-option-words): pending benchmark-2026-12-04 — baseline no `ask_questions` call in 145 recorded desktop turns, and one prose question listing internal plate values ("cool, engineering, high-temperature, or textured-pei") → options that name what the person gets via one sentence on `ask_questions`. Must not regress `ask-questions.live.test.ts` (precise request built without asking 6/6 on Haiku 5.5, open-form request asks 10/10 on Opus 5.5).
+// EVAL(export-warnings-plain-words): pending benchmark-2026-12-04 — baseline `export_model` asked the agent to "Report `warnings`" with no reader named, so a limit of the written file reached the person in the tool's own words → warnings told to the person in plain words via one reworded sentence. Validates that a reply after an export with warnings states each limit without a field name or an error code.
+
 /** Canonical provider-facing descriptions shared by API and portable browser hosts. @public */
 export const toolDescriptions = {
   [toolName.testModel]: `Run GeoSpec tests against the current 3D model(s).
@@ -46,7 +53,7 @@ When NOT to use:
 - NOT as a substitute for \`evaluate_model\` when you only need build status; \`test_model\` measures geometry against requirements.`,
   [toolName.evaluateModel]: `Evaluate one CAD source file (\`targetFile\`) and its default view, then list what this build can show and export.
 
-Call it after every \`edit_file\`, \`create_file\` or \`delete_file\`, in the same response or the next; it runs after them. ${parameterOverrideRule} Returns \`status\`, \`kernelIssues\`, offered \`views\`, per-view \`instances\`, and an export-id-to-extension map. A ready build may still report error-severity design issues; inspect them. A default-view render failure is an error, and a valid export-only build can offer zero views. Set \`includeCapabilities: true\` to inspect view/export option schemas, defaults and reachable export targets. ${sourceRevisionRule}
+Call it after every \`edit_file\`, \`create_file\` or \`delete_file\`, in the same response or the next; it runs after them. ${parameterOverrideRule} Returns \`status\`, \`kernelIssues\`, offered \`views\`, per-view \`instances\`, and an export-id-to-extension map. An open solid (a GEOMETRY_INVALID error, often an over-size fillet) makes the status \`error\` though the mesh renders. A ready build may still report other error-severity design issues; inspect them. A default-view render failure is an error, and a valid export-only build can offer zero views. Set \`includeCapabilities: true\` to inspect view/export option schemas, defaults and reachable export targets. ${sourceRevisionRule}
 
 Once 'ready', use \`test_model\` to measure the geometry against requirements.`,
   [toolName.exportModel]: `Export one model artifact set and write its files under \`.tau/artifacts/\` in the active project workspace.
@@ -55,7 +62,7 @@ Give explicit \`targetFile\` and \`to\`: a declared export ID (such as \`bom\`) 
 
 For a design question, text/JSON exports may be used as evidence only when both the declaration and every actual output file are text/JSON: call \`export_model\`, then \`read_file\` on the returned artifact path, and compare \`sourceRevision\` with the current source. A binary or mixed deliverable requires the person's export request.
 
-Returns the resolved \`exportId\`, pinned \`sourceRevision\`, and ordered \`files\` with producer names, persisted paths, MIME types and byte lengths. The first file is primary; later files are required companions. Report \`warnings\` about limits of the written result.
+Returns the resolved \`exportId\`, pinned \`sourceRevision\`, and ordered \`files\` with producer names, persisted paths, MIME types and byte lengths. The first file is primary; later files are required companions. Tell the person about any \`warnings\` on limits of the written result, in plain words.
 
 For deterministic measurement runs, create or edit \`*.geospec.ts\` tests and use \`${toolName.testModel}\` instead.`,
   [toolName.getParameters]: `Read the parameters of one geometry source file and the person's checked parameter record.
@@ -164,14 +171,14 @@ Common glob patterns:
 For searching file contents, use \`grep\`.`,
   [toolName.updateTodos]: `Replace this chat's task list, the one the person watches above the composer while you work.
 
-Send the whole list every time: an item you leave out is removed. Keep one item \`in_progress\` at a time and mark items \`done\` as they finish. Titles are short and outcome-shaped ("Slice the pyramid"), not step narration.
+Send the whole list every time: an item you leave out is removed. Keep one item \`in_progress\` at a time and mark items \`done\` as they finish. Titles are short and outcome-shaped ("Slice the pyramid"), not step narration: each names what the person gets, never a file, a tool or a test.
 
 Returns the written path (\`.tau/chats/<chatId>/todo.yaml\`) and a count per status.`,
   [toolName.askQuestions]: `Ask the person 1–3 multiple-choice questions at a hard fork, keep the turn moving, and get their answers back.
 
 Ask only what the person alone can decide and what changes the work: what to build, scope, intent, or a trade-off with no conventional default, especially a costly or irreversible one. Look up discoverable facts in files, the model and tools instead. Never ask for permission or "should I continue?". Usually ask one question; add another only when it is a second hard fork. Do not ask about what has a sensible default you can state and change later, such as size, detail or print settings.
 
-Ask early, before investing in a direction. Put your recommendation first: it is adopted if nobody answers within waitSeconds. The person can always answer in their own words. Use waitSeconds 0 when you can start on the recommendation now.
+Ask early, before investing in a direction. Put your recommendation first: it is adopted if nobody answers within waitSeconds. Word each option by what the person gets, not by the technique or tool behind it. The person can always answer in their own words. Use waitSeconds 0 when you can start on the recommendation now.
 
 Returns each answer and who settled it. Unless status is "answered", proceed with the recommended option and say once which you assumed; a later answer arrives as a message. Never repeat a question or write a multiple-choice question as prose.`,
   [toolName.installPackages]: `Install the project's npm packages: edit package.json dependencies, write package-lock.json, and unpack each package into node_modules.

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Popper } from 'radix-ui/internal';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 /**
  * What a coach mark can be placed beside: an element, or any object that reports a rectangle (a point on screen, a
@@ -128,7 +129,8 @@ function CoachMark({
           }}
           {...properties}
         >
-          {children}
+          {/* An overlay starts without a surface, so the anchor's never reaches the tip (Mobile UI Policy, Rule 2). */}
+          <ControlSurface surface={undefined}>{children}</ControlSurface>
         </Popper.Content>,
         target,
       )}

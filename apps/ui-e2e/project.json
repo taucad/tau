@@ -14,18 +14,29 @@
       },
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
+        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/support/mobile-probe.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
       }
     },
     "test:e2e:queue": {
       "executor": "nx:noop",
       "dependsOn": [
         "test:e2e:adaptive",
+        "test:e2e:browser-agent-host-1",
+        "test:e2e:browser-agent-host-2",
+        "test:e2e:browser-host-isolated-workspace",
         "test:e2e:daemon-host",
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
-        "test:e2e:non-isolated"
+        "test:e2e:journey-chat-2",
+        "test:e2e:journey-chat-4",
+        "test:e2e:journey-project-5",
+        "test:e2e:journey-project-6",
+        "test:e2e:journey-viewer-6",
+        "test:e2e:journey-viewer-7",
+        "test:e2e:journey-viewer-8",
+        "test:e2e:non-isolated",
+        "test:e2e:service-worker"
       ],
       "metadata": {
         "description": "The merge-queue e2e ratchet: the suites of this project that passed five consecutive e2e-nightly runs (two before 2026-11-17). ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A suite joins by being added to dependsOn (a target of this project) once green on five consecutive nightlies, and never moves back. Running this target runs them all."
@@ -34,11 +45,8 @@
     "test:e2e:shadow": {
       "executor": "nx:noop",
       "dependsOn": [
-        "test:e2e:service-worker",
         "test:e2e:journey-chat-1",
-        "test:e2e:journey-chat-2",
         "test:e2e:journey-chat-3",
-        "test:e2e:journey-chat-4",
         "test:e2e:journey-chat-5",
         "test:e2e:journey-mobile-1",
         "test:e2e:journey-mobile-2",
@@ -46,21 +54,13 @@
         "test:e2e:journey-project-2",
         "test:e2e:journey-project-3",
         "test:e2e:journey-project-4",
-        "test:e2e:journey-project-5",
-        "test:e2e:journey-project-6",
         "test:e2e:journey-shell-1",
         "test:e2e:journey-shell-2",
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
         "test:e2e:journey-viewer-3",
         "test:e2e:journey-viewer-5",
-        "test:e2e:journey-viewer-6",
-        "test:e2e:journey-viewer-7",
-        "test:e2e:journey-viewer-8",
         "test:e2e:browser-host-chat",
-        "test:e2e:browser-host-isolated-workspace",
-        "test:e2e:browser-agent-host-1",
-        "test:e2e:browser-agent-host-2",
         "test:e2e:browser-agent-host-3"
       ],
       "metadata": {
@@ -627,7 +627,7 @@
     "test:e2e:service-worker": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "The web app's service worker on a built app (progressive loading PL7). service-worker.test.ts serves one ui:build as one deploy and checks the worker's offline opens of Home and a local project, their cross-origin isolation, that API, auth, data and marketing requests pass through, and its precache list (shell invariants 8 and 9). service-worker-deploy.test.ts serves it as two deploys (src/support/two-deploys.ts) and checks that a tab the worker controls keeps working and opens the new deploy once the update rule fires (ruling OD3), and that one deploy of the kill switch (TAU_SERVICE_WORKER_KILL_SWITCH) retires an installed worker. A new suite: e2e-nightly.yml runs it, and it joins test:e2e:queue only after five consecutive green nightlies (the end-to-end ratchet). Drives Playwright's Chromium from Node; set TAU_E2E_CHROMIUM_EXECUTABLE to use another installed Chromium."
+        "description": "The web app's service worker on a built app (progressive loading PL7). service-worker.test.ts serves one ui:build as one deploy and checks the worker's offline opens of Home and a local project, their cross-origin isolation, that API, auth, data and marketing requests pass through, and its precache list (shell invariants 8 and 9). service-worker-deploy.test.ts serves it as two deploys (src/support/two-deploys.ts) and checks that a tab the worker controls keeps working and opens the new deploy once the update rule fires (ruling OD3), and that one deploy of the kill switch (TAU_SERVICE_WORKER_KILL_SWITCH) retires an installed worker. Offline PWA blueprint WP1 adds to service-worker.test.ts the guard R4 (in a persistent profile, a project remixed from the builtin replicad.hollow-box, whose kernel ran online, renders its model offline with no failed kernel request) and the report-only U24 probe (whether a context.route sees a navigation the worker answers through navigation preload; it writes service-worker/u24-navigation-preload-probe.json under the ui-e2e test output and a notice, and its reading never fails the suite). A new suite: e2e-nightly.yml runs it, and it joins test:e2e:queue only after five consecutive green nightlies (the end-to-end ratchet). Drives Playwright's Chromium from Node; set TAU_E2E_CHROMIUM_EXECUTABLE to use another installed Chromium."
       },
       "options": {
         "cwd": "{workspaceRoot}",
@@ -653,6 +653,7 @@
         "cwd": "{workspaceRoot}",
         "parallel": false,
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -669,7 +670,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there.",
+        "description": "CI decomposition ruling D-DC17 (operator Q3, option B): the nine timing-budget specs, which measure runner speed as much as the product, run only here and never in the test:e2e nightly shards (vitest.config.ts admits them only with TAU_E2E_TIMING_BUDGET_SPECS=true, which this target sets). timing-budgets.yml runs it, non-gating, on every main push that affects this project, one job per shard under one concurrency group that cancels a superseded run, and updates one comment on each owner issue (metadata.owners, spec to issue) with the run and every spec's result. shards equals the number of files, so Vitest's --shard=<index>/<count> gives each job exactly one spec. The JSON report at out/test-results/timing-budgets/report.json is what the workflow reads. TODO(D-DC17): once every spec is green, the release gate requires this lane; it does not yet. The first command builds ui under the same env fixture as test:e2e, for the reason given there, plus TAU_DEBUG_ROUTES=1: metal-morph-loader.spec.ts and glass-prism-loader.spec.ts visit /loader and /loader/glass, which only a debug-routes build serves (apps/ui/app/lib/debug-routes-gate.ts). test:e2e and every tier that runs as it does build without it, as production does, so they keep the queue-build hash ci.yml builds; test:e2e:webgpu sets it too.",
         "shards": 9,
         "owners": {
           "src/glass-prism-loader.spec.ts": 2287,
@@ -691,6 +692,7 @@
           "vitest run --config apps/ui-e2e/vitest.config.ts --project chromium --reporter=default --reporter=github-actions --reporter=json --outputFile.json=../../out/test-results/timing-budgets/report.json src/glass-prism-loader.spec.ts src/headless-chat-image-capture.performance.spec.ts src/home-load-gate.spec.ts src/metal-morph-loader.spec.ts src/mobile-stability.spec.ts src/parameters-pane.performance.spec.ts src/project-load-frames.spec.ts src/revision-latency.spec.ts src/user-project-thumbnail-generation.spec.ts"
         ],
         "env": {
+          "TAU_DEBUG_ROUTES": "1",
           "TAU_CLOUD_ENABLED": "false",
           "TAU_API_URL": "http://localhost:4000",
           "TAU_WEBSOCKET_URL": "ws://localhost:4001",
@@ -702,6 +704,7 @@
     "test:e2e:development": {
       "executor": "nx:run-commands",
       "metadata": {
+        "queueBuild": false,
         "description": "global-setup starts `react-router dev` itself rather than through ui:dev, so this target carries ui:dev's copy-assets and csharp-language:prepare dependencies: without them a clean checkout serves the SPA fallback for the vendored fonts and esbuild.wasm, and the UI's Vite config refuses to start without the staged C# language server."
       },
       "dependsOn": ["^copy-assets", "csharp-language:prepare"],
@@ -1068,6 +1071,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
+        "queueBuild": false,
         "description": "Filesystem capability charter W0: the S1–S20 scenario harness on real OPFS in Playwright's Chromium, with no UI server. Writes one timing + count row per scenario (fixture, browser, server and network named) to out/test-results/filesystem-scenarios and asserts the count gates against src/filesystem-scenarios/baseline/known-red.json. The default is the small (1/20) fixture (vitest.config.ts's default; an options-level env would override the full configuration's); the full configuration is the STO-25 shape. TAU_FS_SCENARIO_RUNS sets samples per scenario, TAU_FS_SCENARIO_RECORD=true rewrites the committed baseline without loosening a known-red gate (force records the observed values as they are), TAU_FS_SCENARIO_ENGINES adds firefox/webkit where installed, and TAU_E2E_CHROMIUM_EXECUTABLE points at another Chromium."
       },
       "configurations": {

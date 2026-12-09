@@ -10,6 +10,7 @@ import { ExperimentalSettings } from '#components/settings/experimental-settings
 import { ModelSettings } from '#components/settings/model-settings.js';
 import { AgentSettings } from '#components/settings/agent-settings.js';
 import { SettingsAuthGate } from '#components/settings/settings-auth-gate.js';
+import { useSectionsOpenedOnline } from '#components/settings/settings-offline-notice.js';
 import { RemoteComputeSettings } from '#components/settings/remote-compute-settings.js';
 import { ComputeReuseSettings } from '#components/settings/compute-reuse-settings.js';
 import { MachinesSettings } from '#components/settings/machines-settings.js';
@@ -22,16 +23,33 @@ import { DeploymentSettingsProvider } from '#components/settings/deployment-sett
 /**
  * Keep authenticated sections behind their existing gate and mount only the active section. Its settings render
  * only when this deployment offers them, so the section receives the gated catalogue.
+ *
+ * Offline, what reads the server shows Tau's offline notice in place (the auth gate, which wraps
+ * `SettingsNeedConnection`): Account, Security, Repositories and Compute's Tau host row. Billing shows the notice only
+ * when not yet shown online in this dialog session; shown online once, it opens and stays mounted offline and disables
+ * what would send a request, saying so once.
+ * Data controls' Improve Tau and Close account rows are disabled and say so in their own descriptions. Every other section keeps its
+ * settings on this device and works offline: General, Browser, the rest of Data controls, Viewer, Compute reuse,
+ * Machines, Agents, Filesystem, Experimental and Models, which reads the model catalog the shell carries and says it
+ * is offline only when that catalog has no rows (`ModelSettings`).
  */
 export function SettingsContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
+  // Per Settings dialog session: Billing shown online once stays open offline, even after another section.
+  const openedOnline = useSectionsOpenedOnline(section);
   return (
     <DeploymentSettingsProvider>
-      <SectionContent section={section} />
+      <SectionContent section={section} isBillingOpenedOnline={openedOnline.has('billing')} />
     </DeploymentSettingsProvider>
   );
 }
 
-function SectionContent({ section }: { readonly section: SettingsSection }): React.JSX.Element {
+function SectionContent({
+  section,
+  isBillingOpenedOnline,
+}: {
+  readonly section: SettingsSection;
+  readonly isBillingOpenedOnline: boolean;
+}): React.JSX.Element {
   switch (section) {
     case 'browser': {
       return (
@@ -68,7 +86,9 @@ function SectionContent({ section }: { readonly section: SettingsSection }): Rea
     }
     case 'billing': {
       return (
-        <SettingsAuthGate>
+        // Shown online once in this dialog session, Billing opens and stays mounted offline, so a payment the Add
+        // credits dialog follows keeps its result.
+        <SettingsAuthGate hasOpenedOnline={isBillingOpenedOnline}>
           <CloudBillingSettings />
         </SettingsAuthGate>
       );
@@ -105,6 +125,7 @@ function SectionContent({ section }: { readonly section: SettingsSection }): Rea
       );
     }
     case 'models': {
+      // Works offline from the catalog the shell carries; it says it is offline only when it has no rows.
       return (
         <SettingsItem settingId='model-picker'>
           <ModelSettings />

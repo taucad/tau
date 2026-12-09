@@ -15,7 +15,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 
 /**
@@ -46,7 +46,8 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     // The displayed view outlives a pending candidate, including rapid A → B → C switches.
     acquired.store.acquire(acquired.session.chatId, acquired.projectId);
     return () => {
-      acquired.store.release(acquired.session.chatId);
+      /* By the session's key: another working copy may hold the same chat id (audit row 22). */
+      acquired.store.release(acquired.session.key);
     };
   }, [acquired]);
 
@@ -70,10 +71,10 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
       previous?.store === store &&
       previous.projectId === projectId &&
       previous.session.chatId !== chatId &&
-      store.get(previous.session.chatId) === previous.session;
+      store.get(previous.session.key) === previous.session;
     if (isHandOff) {
       const prepare = async (): Promise<void> => {
-        await store.preparePresentation(chatId, controller.signal);
+        await store.preparePresentation(session.key, controller.signal);
         publish();
       };
       // async-iife: bootstrap -- the layout effect cannot await; cleanup aborts the pending handoff.
@@ -84,7 +85,7 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     }
     return () => {
       controller.abort();
-      store.release(chatId);
+      store.release(session.key);
     };
   }, [store, chatId, projectId]);
 
@@ -95,7 +96,7 @@ export function useChatSession(chatId: string | undefined, projectId: string): C
     if (!import.meta.env.DEV || acquired === undefined || publishing.current) {
       return;
     }
-    if (acquired.store.get(acquired.session.chatId) !== acquired.session) {
+    if (acquired.store.get(acquired.session.key) !== acquired.session) {
       throw new Error(`useChatSession served chat ${acquired.session.chatId}'s disposed session.`);
     }
   }, [acquired]);
@@ -147,12 +148,17 @@ function shallowEqual<T>(a: T, b: T): boolean {
  * synthesise fresh objects in their selector — `useSyncExternalStore`
  * still sees a stable reference when no field actually changed and won't
  * thrash the render loop.
+ *
+ * Given a working copy's chat key it reads that copy's session, never another copy's chat of the same id; given a chat
+ * id alone it reads the copy that last opened the chat.
  */
 export function useChatSessionSnapshot<T>(
-  chatId: string | undefined,
+  chat: string | ChatKey | undefined,
   selector: (session: ChatSession | undefined) => T,
 ): T {
   const store = useChatSessionStore();
+  /* Heard by chat id, read by the copy's key when given one (project identity W8). */
+  const chatId = typeof chat === 'string' ? chat : chat?.chatId;
   const cacheRef = useRef<{ readonly value: T } | undefined>(undefined);
 
   return useSyncExternalStore(
@@ -163,7 +169,7 @@ export function useChatSessionSnapshot<T>(
           }
         : store.subscribeChat(chatId, listener),
     () => {
-      const next = selector(chatId === undefined ? undefined : store.get(chatId));
+      const next = selector(chat === undefined ? undefined : store.get(chat));
       const previous = cacheRef.current;
       if (previous && shallowEqual(previous.value, next)) {
         return previous.value;

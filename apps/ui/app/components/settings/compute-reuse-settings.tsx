@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSelector } from '@xstate/react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { SettingsGroup, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
+import { SettingsChoice } from '@taucad/settings-ui/components/settings/settings-choice';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { setComputeReuseMode, useComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
 import type { ComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
@@ -121,24 +121,14 @@ export function ComputeReuseSettings(): React.JSX.Element {
           </dl>
         }
         control={
-          <Select
-            size='md'
+          <SettingsChoice
+            label='Reuse results'
+            description='Skip recomputing CAD work that has not changed'
+            options={modes.map((mode) => ({ value: mode.value, name: mode.label, description: mode.description }))}
             value={selected}
-            onValueChange={(value) => {
-              setComputeReuseMode(value as ComputeReuseMode);
-            }}
-          >
-            <SelectTrigger aria-label='Reuse results' className='w-40'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {modes.map((mode) => (
-                <SelectItem key={mode.value} value={mode.value}>
-                  {mode.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            triggerClassName='w-40'
+            onValueChange={setComputeReuseMode}
+          />
         }
       />
       <SettingsRow

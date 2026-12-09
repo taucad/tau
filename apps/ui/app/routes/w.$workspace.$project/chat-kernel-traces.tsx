@@ -372,6 +372,7 @@ function TreeRow({
                   type='button'
                   variant='nested'
                   size='icon-2xs'
+                  glyph='sm'
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} children for ${node.entry.name}`}
                   aria-expanded={!isCollapsed}
                   onClick={(event) => {
@@ -380,9 +381,9 @@ function TreeRow({
                   }}
                 >
                   {isCollapsed ? (
-                    <ChevronRight className='size-3.5' style={{ color: categorySvgColors[category] }} />
+                    <ChevronRight style={{ color: categorySvgColors[category] }} />
                   ) : (
-                    <ChevronDown className='size-3.5' style={{ color: categorySvgColors[category] }} />
+                    <ChevronDown style={{ color: categorySvgColors[category] }} />
                   )}
                 </Button>
               ) : (
@@ -529,6 +530,7 @@ function TimelineRow({
                   type='button'
                   variant='nested'
                   size='icon-2xs'
+                  glyph='sm'
                   aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} children for ${node.entry.name}`}
                   aria-expanded={!isCollapsed}
                   onClick={(event) => {
@@ -537,9 +539,9 @@ function TimelineRow({
                   }}
                 >
                   {isCollapsed ? (
-                    <ChevronRight className='size-3.5' style={{ color: categorySvgColors[category] }} />
+                    <ChevronRight style={{ color: categorySvgColors[category] }} />
                   ) : (
-                    <ChevronDown className='size-3.5' style={{ color: categorySvgColors[category] }} />
+                    <ChevronDown style={{ color: categorySvgColors[category] }} />
                   )}
                 </Button>
               ) : (

@@ -699,6 +699,8 @@ export type SessionWiring = Readonly<{
   choices: () => ProjectChoices;
   /** Open a session file manager's root synchronisation; `gone` aborts when its owner ends. */
   rootSync: (fileManagerRef: FileManagerRef, gone: AbortSignal) => SessionRootSync;
+  /** The app runtime's clock, which bounds the connector's rating answers (I15); the default clock without one. */
+  clock?: ActorOptions<AnyActorLogic>['clock'];
 }>;
 
 /** A lazy child's callback, as its module provides it: the child's input, its `sendBack` and its `receive`. */
@@ -827,6 +829,7 @@ const hostConnectorOn = (wiring: SessionWiring) =>
         chatSessions: wiring.chatSessions,
         choices: wiring.choices,
         reportFault: reportAppRuntimeFault,
+        ...(wiring.clock === undefined ? {} : { clock: wiring.clock }),
       });
       return ({ input }) => callback({ input });
     }),
@@ -1159,6 +1162,7 @@ const computeRegionOn = (sharedWorker: () => Worker | undefined) =>
     };
   });
 
+/* By the session's route key: one agent host registration per working copy (audit row 22). */
 const agentHostRegistrations = new Map<string, Promise<ProjectAgentHostRegistration>>();
 
 /** The real browser probe or desktop launcher attachment owned by one session. */
@@ -1215,7 +1219,10 @@ const projectSessionOn = ({
           if (chatSessions === undefined) {
             return;
           }
-          const outcomes = await Promise.all(input.runs.map(async (chatId) => chatSessions.cancelProjectedRun(chatId)));
+          /* The runs of this session's copy (audit row 22): another copy of the project may hold the same chat ids. */
+          const outcomes = await Promise.all(
+            input.runs.map(async (chatId) => chatSessions.cancelProjectedRun({ routeKey: input.projectId, chatId })),
+          );
           if (outcomes.includes('continuing')) {
             throw new Error('A run changed holder and could not be stopped. Review the current Close plan.');
           }

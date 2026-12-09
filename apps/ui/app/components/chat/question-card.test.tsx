@@ -124,7 +124,7 @@ describe('QuestionCard · open single choice', () => {
 
     const card = screen.getByRole('group', { name: 'Which form should the desk ornament take?' });
     expect(card).toHaveAttribute('data-ask-state', 'open');
-    expect(screen.getByText('Codex asks · Form')).toBeVisible();
+    expect(screen.getByText('Codex asks · Form')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'Choose one' })).toBeVisible();
     expect(radio('Twisted ribbon, recommended. Prints without supports.')).not.toBeChecked();
     expect(radio('Faceted gem. Crisp at 0.2 mm layers.')).not.toBeChecked();
@@ -133,6 +133,17 @@ describe('QuestionCard · open single choice', () => {
     expect(screen.getByText('Recommended in 1:55')).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Questions' })).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('recommended option is used in about 2 minutes');
+  });
+
+  /* WP10: each row is its control's 44px target under a coarse pointer, and the card's actions are in-content. */
+  it('makes each row a touch row and gives the card actions the content surface', () => {
+    renderCard();
+
+    expect(radio('Faceted gem. Crisp at 0.2 mm layers.').closest('label')).toHaveClass(
+      'pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]]:min-h-touch-row',
+    );
+    // The letter badge stays.
+    expect(screen.getByText('B')).toBeInTheDocument();
   });
 
   it('only selects on choice, holds the wait once, and submits with the button', async () => {
@@ -306,7 +317,10 @@ describe('QuestionCard · open single choice', () => {
     };
     const { onAnswer, onDecline } = renderCard({ ask });
 
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    const skip = screen.getByRole('button', { name: 'Skip' });
+    // An in-content action: a 24px filled capsule at phone width (F20).
+    expect(skip).toHaveClass('max-md:h-6', 'max-md:shape-round', 'pointer-coarse:bg-muted');
+    await user.click(skip);
 
     expect(onAnswer).toHaveBeenCalledWith('note', { skipped: true });
     expect(onDecline).not.toHaveBeenCalled();
@@ -414,16 +428,25 @@ describe('QuestionCard · open multi choice', () => {
 });
 
 describe('QuestionCard · several questions', () => {
-  it('pages one question at a time: Next until the last, then Submit', () => {
+  it('pages freely between questions before anything is answered', async () => {
+    const user = userEvent.setup();
     renderCard({ ask: twoQuestions });
 
     expect(screen.getByRole('navigation', { name: 'Questions' })).toHaveTextContent('1 of 2');
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous question' })).toBeDisabled();
+    // A picked option moves on by itself, so an unanswered question shows no Next.
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next question' }));
+
+    expect(screen.getByText('How tall should it be?')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Next question' })).toBeDisabled();
+    // The first question is still open, so this is not the last to answer.
+    expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous question' }));
+    expect(screen.getByText('Which form should the desk ornament take?')).toBeVisible();
   });
 
-  it('moves to the next unanswered question once the record has the answer, with focus on its options', async () => {
+  it('answers and moves on when an option is picked, then waits for Submit on the last question', async () => {
     const user = userEvent.setup();
     const properties: QuestionCardProperties = {
       ask: twoQuestions,
@@ -439,8 +462,7 @@ describe('QuestionCard · several questions', () => {
       </TooltipProvider>,
     );
     await user.click(radio(/^Faceted gem/u));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    expect(properties.onAnswer).toHaveBeenCalledWith('form', { choice: 'Faceted gem' });
+    expect(properties.onAnswer).toHaveBeenCalledExactlyOnceWith('form', { choice: 'Faceted gem' });
     view.rerender(
       <TooltipProvider>
         <QuestionCard {...properties} answers={{ questions: { form: { choice: 'Faceted gem', at } } }} />
@@ -449,22 +471,44 @@ describe('QuestionCard · several questions', () => {
 
     expect(screen.getByText('How tall should it be?')).toBeVisible();
     expect(screen.getByRole('navigation', { name: 'Questions' })).toHaveTextContent('2 of 2');
-    expect(screen.getByText('Question · Size')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    expect(screen.getByText('Question · Size')).toBeInTheDocument();
     expect(radio(/^80 mm/u)).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled();
+    await user.click(radio(/^120 mm/u));
+    expect(properties.onAnswer).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(properties.onAnswer).toHaveBeenLastCalledWith('size', { choice: '120 mm' });
   });
 
-  it('goes back to an answered question with its answer chosen, and forward again', async () => {
+  it('goes back to an answered question with its answer chosen, and a new pick answers again', async () => {
     const user = userEvent.setup();
-    renderCard({ ask: twoQuestions, answers: { questions: { form: { choice: 'Faceted gem', at } } } });
+    const { onAnswer } = renderCard({
+      ask: twoQuestions,
+      answers: { questions: { form: { choice: 'Faceted gem', at } } },
+    });
 
     await user.click(screen.getByRole('button', { name: 'Previous question' }));
     expect(screen.getByText('Which form should the desk ornament take?')).toBeVisible();
     expect(radio(/^Faceted gem/u)).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Next question' }));
+    await user.click(radio(/^Twisted ribbon/u));
 
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('form', { choice: 'Twisted ribbon' });
     expect(screen.getByText('How tall should it be?')).toBeVisible();
+  });
+
+  it('moves the choice with arrow keys without answering, and Enter records it', async () => {
+    const user = userEvent.setup();
+    const { onAnswer } = renderCard({ ask: twoQuestions });
+
+    radio(/^Twisted ribbon/u).focus();
+    /* Radix moves focus a task after the keydown and checks the radio it lands on while the arrow is still down. */
+    await user.keyboard('{ArrowDown>}{/ArrowDown}');
+    expect(radio(/^Faceted gem/u)).toBeChecked();
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    await user.keyboard('{Enter}');
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('form', { choice: 'Faceted gem' });
   });
 
   it('restores own words when revisiting an answer given in text', async () => {
@@ -502,7 +546,8 @@ describe('QuestionCard · settled', () => {
 
     const definitions = screen.getAllByRole('definition');
     expect(definitions).toHaveLength(2);
-    expect(definitions[0]).toMatchTextContent(/interference.*holes/u);
+    // The chosen rows keep the options' order, each led by its letter.
+    expect(definitions[0]).toHaveTextContent('AInterferenceCHole alignment');
     expect(definitions[1]).toHaveTextContent('120 mm');
   });
 
@@ -515,15 +560,53 @@ describe('QuestionCard · settled', () => {
     const { onAnswer } = renderCard({ ask, now: askedAt + 130_000 });
 
     expect(screen.getByRole('group', { name: 'Recommendation used' })).toBeVisible();
-    expect(screen.getByRole('definition')).toHaveTextContent('Twisted ribbon · recommended, no reply in time');
+    expect(screen.getByRole('definition')).toHaveTextContent('Twisted ribbon');
+    expect(screen.getByRole('definition')).toHaveTextContent('Recommended');
+    expect(screen.getByRole('definition')).toHaveTextContent('no reply in time');
     await user.click(screen.getByRole('button', { name: 'Answer anyway' }));
 
-    expect(screen.getByText('The work already went ahead; your answer arrives as a message.')).toBeVisible();
+    expect(screen.getByText('Went ahead with Twisted ribbon. Your answer goes as a message.')).toBeVisible();
+    expect(screen.getByText('Used')).toBeVisible();
+    expect(screen.queryByText('Recommended')).not.toBeInTheDocument();
     expect(screen.queryByText(/Recommended in/u)).not.toBeInTheDocument();
     expect(radio(/^Twisted ribbon/u)).toHaveFocus();
     await user.click(radio(/^Faceted gem/u));
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(onAnswer).toHaveBeenCalledWith('form', { choice: 'Faceted gem' });
+  });
+
+  it.each([
+    ['Faceted gem', 'Sent as a message after the work went ahead'],
+    ['Twisted ribbon', 'Matches what the work went ahead with'],
+  ])('says where a late answer of %s went', (choice, line) => {
+    const ask: Ask = {
+      ...formAsk,
+      resolution: { at: new Date(askedAt + 120_000).toISOString(), outcome: 'defaulted' },
+    };
+    const answers: AskAnswers = {
+      questions: { form: { choice, at: new Date(askedAt + 300_000).toISOString() } },
+    };
+    renderCard({ ask, answers, now: askedAt + 310_000 });
+
+    expect(screen.getByRole('group', { name: 'You answered' })).toBeVisible();
+    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Answer anyway' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Twisted ribbon', true],
+    ['Faceted gem', false],
+  ])('marks %s as recommended on the settled card: %s', (choice, isRecommended) => {
+    renderCard({ answers: { questions: { form: { choice, at } } } });
+
+    expect(screen.queryByText('Recommended') !== null).toBe(isRecommended);
+  });
+
+  it('keeps the closing line for an answer given in time', () => {
+    const answers: AskAnswers = { questions: { form: { choice: 'Faceted gem', at } } };
+    renderCard({ answers });
+
+    expect(screen.queryByText(/went ahead/u)).not.toBeInTheDocument();
   });
 
   it('cancels a late answer back to the settled card', async () => {

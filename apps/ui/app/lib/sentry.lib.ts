@@ -21,6 +21,8 @@ import {
   usesSentryTunnel,
 } from '#lib/sentry-event.lib.js';
 import { classifyStaleBuildFailure, isStaleModuleError } from '#lib/stale-build-recovery.js';
+import { readCodeLoadWorkerTags } from '#offline/code-load-tags.js';
+import type { CodeLoadWorkerTags } from '#offline/code-load-tags.js';
 import {
   nameSpansByRoute,
   scrubTransaction,
@@ -82,16 +84,25 @@ export const beforeSendSentryEvent = (event: ErrorEvent, hint?: EventHint): Erro
  * (`stale_build` = `superseded` | `current` | `unknown`); one a deploy explains is grouped apart (its
  * own fingerprint) at level `info`, for operators to filter.
  *
+ * It also tags the event with the page's service worker (offline-first course review R7): `controlled`, and
+ * `version_whole`, whether the worker of the page's own build has its precache list fully stored, once it answers
+ * (bounded, and never past the page being hidden, which may freeze it or end it before the event goes), so operators
+ * can check that a page opened from a version the device wholly holds sees no module-load error.
+ *
  * @param describe - The failure's tag once its decision settles, bounded, asking nothing (`classifyStaleBuildFailure`).
+ * @param describeWorker - The page's service worker tags, bounded and ended by a hide (`readCodeLoadWorkerTags`).
  * @returns The hook to pass to `Sentry.init`.
  * @public
  */
-export const createBeforeSend = (describe: (failure: unknown) => Promise<StaleBuildTag>) => {
+export const createBeforeSend = (
+  describe: (failure: unknown) => Promise<StaleBuildTag>,
+  describeWorker: () => Promise<CodeLoadWorkerTags> = readCodeLoadWorkerTags,
+) => {
   // oxlint-disable-next-line typescript/no-restricted-types -- Sentry's beforeSend drops an event by returning null.
   const tagged = async (event: ErrorEvent, hint?: EventHint): Promise<ErrorEvent | null> => {
     // Held until the failure's decision settles (bounded): the tracker hears a failure before it is decided.
-    const tag = await describe(hint?.originalException);
-    const annotated = decorateForStaleBuild(event, tag);
+    const [tag, worker] = await Promise.all([describe(hint?.originalException), describeWorker()]);
+    const annotated = decorateForStaleBuild({ ...event, tags: { ...event.tags, ...worker } }, tag);
     return beforeSendSentryEvent(annotated, hint);
   };
   // oxlint-disable-next-line typescript/no-restricted-types -- Sentry's beforeSend drops an event by returning null.
@@ -112,14 +123,15 @@ const truncate = (text: string): string =>
 /**
  * Describe one logged value as bounded text, without walking it: a logged
  * object may be a mesh or a file, and serialising it here would cost what
- * keeping it did.
+ * keeping it did. A logged error keeps its name only: an engine message can
+ * quote what failed to parse or load, chat content among it (TPI-5).
  */
 const describeLogged = (value: unknown): string => {
   if (typeof value === 'string') {
     return truncate(value);
   }
   if (value instanceof Error) {
-    return truncate(`${value.name}: ${value.message}`);
+    return truncate(value.name);
   }
   if (typeof value === 'object' && value !== null) {
     return `[${(value as { constructor?: { name?: string } }).constructor?.name ?? 'Object'}]`;
@@ -142,7 +154,7 @@ export const scrubSelectorText = (selector: string): string =>
 /**
  * Scrub the URLs navigation and fetch breadcrumbs record, drop element text from click and input
  * breadcrumbs ({@link scrubSelectorText}), and reduce a console
- * breadcrumb to bounded text.
+ * breadcrumb to bounded text that names a logged error but never quotes its message.
  *
  * The SDK keeps the last 100 breadcrumbs, and a console breadcrumb held each
  * logged argument by reference, so a logged mesh, file or transcript stayed
@@ -158,15 +170,18 @@ export const scrubSentryBreadcrumb = (breadcrumb: Breadcrumb): Breadcrumb => {
   }
   if (breadcrumb.category === 'console') {
     const logged: unknown = breadcrumb.data?.['arguments'];
+    const described = Array.isArray(logged) ? logged.map((value) => describeLogged(value)) : undefined;
+    // The SDK joins the raw arguments into the message, an error's message with them: rebuild it from what is kept.
+    const message = described === undefined ? breadcrumb.message : described.join(' ');
     return {
       ...breadcrumb,
-      ...(breadcrumb.message === undefined ? {} : { message: truncate(breadcrumb.message) }),
+      ...(message === undefined ? {} : { message: truncate(message) }),
       ...(breadcrumb.data === undefined
         ? {}
         : {
             data: {
               ...breadcrumb.data,
-              ...(Array.isArray(logged) ? { arguments: logged.map((value) => describeLogged(value)) } : {}),
+              ...(described === undefined ? {} : { arguments: described }),
             },
           }),
     };

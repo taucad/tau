@@ -209,7 +209,7 @@ export function UploadCard({
           <span className='font-mono'>.zip</span>
         </span>
       </div>
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-3'>
         {onPickHostFolder ? (
           <Button type='button' variant='outline' disabled={isDisabled} onClick={onPickHostFolder}>
             <Folder />

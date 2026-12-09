@@ -1,19 +1,14 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
-import { Mic, Square, X } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
-import {
-  chatComposerTouchCircleClassName,
-  chatComposerTouchFillClassName,
-} from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerCircleProps, chatComposerDictationStopProps } from '@taucad/chat-ui/components/chat-input-styles';
 import { dictationLabels } from '#components/dictation/use-dictation.js';
 import type { DictationPhase, DictationWaveform } from '#components/dictation/use-dictation.js';
-
-/** The composer's 28px pill (filled under touch, as `ghostPillClass`), so the expanded microphone lines up with Send. */
-const stopPillClass = `h-7 rounded-full px-2.5 text-muted-foreground hover:text-foreground ${chatComposerTouchFillClassName}`;
 
 type DictationControlProperties = {
   readonly phase: DictationPhase;
@@ -60,11 +55,9 @@ export const DictationControl = memo(function ({
           <Button
             ref={microphoneRef}
             type='button'
-            variant='ghost'
-            size='icon-sm'
+            {...chatComposerCircleProps}
             aria-label={dictationLabels.idle}
             aria-disabled={false}
-            className={cn('shrink-0 rounded-full', chatComposerTouchCircleClassName)}
             onClick={() => {
               pressed();
               void onStart();
@@ -80,22 +73,20 @@ export const DictationControl = memo(function ({
   return (
     <div
       data-slot='dictation-control'
-      className='flex shrink-0 animate-in items-center gap-1 duration-200 ease-out fade-in motion-reduce:animate-none'
+      className='flex shrink-0 animate-in items-center touch-gap-2 duration-200 ease-out touch-reach-y-2 fade-in motion-reduce:animate-none'
     >
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type='button'
-            variant='ghost'
-            size='icon-sm'
+            {...chatComposerCircleProps}
             aria-label='Cancel dictation'
-            className={cn('shrink-0 rounded-full text-muted-foreground', chatComposerTouchCircleClassName)}
             onClick={() => {
               pressed();
               onCancel();
             }}
           >
-            <X aria-hidden='true' className='size-4' />
+            <CloseIcon aria-hidden='true' className='size-4' />
           </Button>
         </TooltipTrigger>
         <TooltipContent>Cancel dictation</TooltipContent>
@@ -137,13 +128,12 @@ function DictationStopPill({
           <Button
             ref={buttonRef}
             type='button'
-            variant='outline'
-            size='sm'
+            {...chatComposerDictationStopProps}
             aria-label={label}
             aria-disabled={!recording}
             aria-busy={!recording}
             className={cn(
-              stopPillClass,
+              chatComposerDictationStopProps.className,
               'shrink-0 origin-right shadow-none',
               // The microphone grows into the pill from its own corner: transform and opacity only.
               'animate-in duration-200 ease-out fade-in zoom-in-50 motion-reduce:animate-none',

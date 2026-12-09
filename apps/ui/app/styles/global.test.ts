@@ -158,9 +158,12 @@ const parseToken = (name: TokenName, tokens: TokenMap) => {
 };
 
 describe('global structural color tokens', () => {
-  it('uses the neutral Codex-matched light sidebar surface', () => {
+  it('uses the neutral Codex-matched light sidebar surface, with text in the active row colour', () => {
     expect(resolveToken('--sidebar-background', lightTokens)).toBe('oklch(0.99 0 none)');
-    expect(resolveToken('--sidebar-foreground', lightTokens)).toBe('oklch(0.43 0 none)');
+    expect(resolveToken('--sidebar-foreground', lightTokens)).toBe('oklch(0.16 0 none)');
+    expect(resolveToken('--sidebar-foreground', lightTokens)).toBe(
+      resolveToken('--sidebar-accent-foreground', lightTokens),
+    );
   });
 
   it.each([

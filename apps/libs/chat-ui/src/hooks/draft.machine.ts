@@ -368,7 +368,9 @@ const legacyEntries = (
 
 /**
  * The annotations left when the attachment at `index` goes: its image and the comments pinned on it go with it, and the
- * later comments close up to run 1 to n. The draft draws its pins live, so no painted picture is left disagreeing.
+ * later comments close up to run 1 to n. The draft draws its pins live, so no painted picture is left disagreeing. An
+ * attachment's URL is its content hash, so while another attachment holds the same bytes the annotations stay: they are
+ * that attachment's too (a transcript image copied in beside the draft's own copy, then closed).
  */
 const withoutAttachmentAt = (
   annotations: MessageAnnotations | undefined,
@@ -380,6 +382,9 @@ const withoutAttachmentAt = (
     return annotations;
   }
   const url = attachmentUrl(removed);
+  if (attachments.some((attachment, position) => position !== index && attachmentUrl(attachment) === url)) {
+    return annotations;
+  }
   const left = withoutAnnotatedImage(annotations, (image) => image.attachment === url);
   return left === undefined || left === annotations ? left : renumberComments(left);
 };

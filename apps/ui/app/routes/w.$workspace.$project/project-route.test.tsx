@@ -13,6 +13,7 @@ import { SessionsProvider } from '#hooks/use-sessions.js';
 import type { FocusHostFixture } from '#runtime/app-runtime-focus.fixture.js';
 import { createSessionsActor } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener, SessionWiring } from '#services/sessions-store.js';
+import type { ChatKey } from '#services/chat-session-store.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { openSessionRuntimeStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { sessionRuntimeWork } from '#runtime/project-runtime.session.js';
@@ -117,6 +118,8 @@ const kernelOptionInputs: Array<{ projectId: string; nativeKernelId: string | un
  */
 type ListedProject = Readonly<{
   id: string;
+  /* A `proj_` URL segment is compared with a row's project id (OQ23). */
+  projectId: string;
   locator: { backend: 'opfs' };
   slugs: { workspaceSlug: string; projectSlug: string };
 }>;
@@ -159,8 +162,15 @@ const { retainBrowserAgentHostProject, noteBrowserRunRated } = vi.hoisted(() => 
     browserHostLeaseReleases.push(release);
     return release;
   }),
-  noteBrowserRunRated: vi.fn(async (_rating: unknown) => undefined),
+  noteBrowserRunRated: vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held'),
 }));
+/* The project's rating delivery, as the connector publishes it to the chat store's ratings (D11). */
+const publishRatingDelivery = vi.fn(
+  (_projectId: string, _deliver: (rating: Readonly<Record<string, unknown>>) => Promise<readonly string[]>) => ({
+    redeliver: async () => undefined,
+    withdraw: () => undefined,
+  }),
+);
 const daemonClientTransports: unknown[] = [];
 const cancelProjectedRun = vi.fn(async (): Promise<'stopped' | 'continuing'> => 'stopped');
 const storedHostSettings = new Map<
@@ -181,8 +191,11 @@ const chatSessionStore = {
   get: () => undefined,
   setRevisionFacts: () => undefined,
   publishProjectHostConnector,
-  getChatHostSettings: async (chatId: string) => storedHostSettings.get(chatId),
+  /* W5: a chat's host settings are read by its working copy's key; a read under another route finds none. */
+  getChatHostSettings: async ({ routeKey, chatId }: ChatKey) =>
+    routeKey === projectA ? storedHostSettings.get(chatId) : undefined,
   cancelProjectedRun,
+  ratings: { publishDelivery: publishRatingDelivery },
 };
 /* A7b: each session publishes its project's host connector from its own `hostConnector` child, over the file manager
  * its `fileManager` child opened. A row that sets `fileManagerReady` opens one with a worker and the bridge the
@@ -504,7 +517,7 @@ vi.mock('#routes/w.$workspace.$project/project-command-items.js', () => ({
 vi.mock('#routes/w.$workspace.$project/project-export-action.js', () => ({
   ProjectExportAction: () => null,
 }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({
   ProjectShareRouteIntent: () => null,
 }));
@@ -730,6 +743,7 @@ beforeEach(() => {
   revisionStatus.mockReset();
   publishProjectHostConnector.mockClear();
   noteBrowserRunRated.mockReset();
+  publishRatingDelivery.mockClear();
   desktopShellBridge = undefined;
   connectorReleases.length = 0;
   browserClientOptions.length = 0;
@@ -871,9 +885,9 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
     });
-    expect(cancelProjectedRun).not.toHaveBeenCalledWith('chat-other-build');
+    expect(cancelProjectedRun).not.toHaveBeenCalledWith(expect.objectContaining({ chatId: 'chat-other-build' }));
   });
   it('keeps the project open when a preflight-stoppable run refuses cancellation', async () => {
     cancelProjectedRun.mockResolvedValueOnce('continuing');
@@ -886,7 +900,7 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
       expect(session?.getSnapshot().matches('failed')).toBe(true);
     });
     expect(sessionsActor.getSnapshot().context.refs[projectA]).toBe(session);
@@ -895,23 +909,24 @@ describe('project route session identity', () => {
   it('sends a rating to the browser host and the desktop host, and loses neither to the other’s failure', async () => {
     fileManagerReady = true;
     getProjectRouteAccess.mockImplementation(async (id) => ready(id));
-    const desktopRated = vi.fn(async (_rating: unknown) => undefined);
+    const desktopRated = vi.fn(async (_rating: unknown): Promise<'held' | 'pending'> => 'held');
     desktopShellBridge = { agentHost: { rated: desktopRated } };
     renderRouteProvider();
     await screen.findAllByTestId('project-session');
     await waitFor(() => {
-      expect(publishProjectHostConnector).toHaveBeenCalled();
+      expect(publishRatingDelivery).toHaveBeenCalled();
     });
-    const extras = publishProjectHostConnector.mock.calls[0]?.[2] as unknown as {
-      rated: (rating: Readonly<Record<string, unknown>>) => Promise<void>;
-    };
+    const [projectId, deliver] = publishRatingDelivery.mock.calls[0]!;
+    expect(projectId).toBe(projectA);
     const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 } as const;
     noteBrowserRunRated.mockRejectedValueOnce(new Error('no browser host'));
 
-    await extras.rated(rating);
+    /* D11: each host's answer, a failure as `pending`, so the rating is delivered again. */
+    await expect(deliver(rating)).resolves.toEqual(['pending', 'held']);
 
     expect(noteBrowserRunRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
-    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
+    /* Project identity W8: the desktop host is addressed by the copy's route key beside its row's project id. */
+    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, routeKey: projectA, ...rating });
   });
 
   it('retains one project connector when focus moves to another live project', async () => {
@@ -1503,8 +1518,10 @@ function RouterProbe(): undefined {
   return undefined;
 }
 
+/* Migrated rows: each row's key is the project id it holds. */
 const listed = (id: string, workspaceSlug: string, projectSlug: string): ListedProject => ({
   id,
+  projectId: id,
   locator: { backend: 'opfs' },
   slugs: { workspaceSlug, projectSlug },
 });

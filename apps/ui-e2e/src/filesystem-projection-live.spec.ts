@@ -123,7 +123,7 @@ test('renders distinct held current-turn chunks and qualifies actual delivery wi
   try {
     /* A thought rests closed while it streams, and only the reader opens it (d582eaf3bf, #2816): its body is not in
      * the page until then. The row opens it the way a person does, then reads the held chunk inside. */
-    const thought = selectors.getByRole('button', { name: 'Thinking…', exact: true });
+    const thought = selectors.getByRole('button', { name: 'Thinking', exact: true });
     await target.expectVisible(thought, 30_000);
     await target.click(thought);
     await target.expectVisible(selectors.getByText('Projection reasoning alpha.', { exact: true }), 30_000);
@@ -1792,7 +1792,7 @@ test.skipIf(!multichatDiagnostic)(
           { timeout: 120_000 },
         )
         .toBe(true);
-      const list = selectors.getByCss(`#project-chats-${project.projectId}`);
+      const list = selectors.getByCss(`#project-chats-${project.workingCopyId}`);
       await target.expectCount(list.getByRole('link'), 5);
       await target.workerCatchUpFlow(true);
       const hidden = histories[0]!;

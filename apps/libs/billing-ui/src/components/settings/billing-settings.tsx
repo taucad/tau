@@ -1,7 +1,7 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { SettingsItem, SettingsSectionCard } from '@taucad/settings-ui/components/settings/settings-item';
 import { WebHandOffRow } from '@taucad/settings-ui/components/settings/web-hand-off-row';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, LoaderCircle, Plus } from 'lucide-react';
 import {
@@ -28,6 +28,7 @@ import {
   BillingNotice,
   BillingStatusBadge,
   formatBillingDate,
+  OfflineStatusLine,
 } from '#components/billing/billing-primitives.js';
 import { MonthlyCreditsMeter } from '#components/billing/monthly-credits-meter.js';
 import { TopupModal } from '#components/billing/topup-modal.js';
@@ -36,6 +37,7 @@ import { AutoReloadSettings } from '#components/billing/auto-reload-settings.js'
 import { CancelPlanSettings } from '#components/billing/cancel-plan-settings.js';
 import { useBillingBinding } from '#components/billing/use-billing-binding.js';
 import { Button } from '@taucad/ui/components/button';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const proPlan = tauPlanCatalog.find((entry) => entry.id === 'pro');
 const proMonthlyPriceLabel = formatMonthlyPrice(proPlan?.priceLabel ?? '');
@@ -62,6 +64,8 @@ const formatBalance = (atoms: bigint): string =>
 export function BillingSettings({
   accountNotice,
   webBillingUrl,
+  offlineCopy,
+  purchaseOfflineCopy,
 }: {
   readonly accountNotice?: React.ReactNode;
   /**
@@ -69,7 +73,18 @@ export function BillingSettings({
    * the desktop's sign-in may not change them (desktop sign-in ruling D1=A). Top up and Choose a plan stay here.
    */
   readonly webBillingUrl?: string;
+  /**
+   * Set while the page is offline: the line said once at the top, in place of the actions that would send a request
+   * (the subscription page, a plan, auto-reload, cancellation, a balance retry, and paying in Add credits), which are
+   * disabled and name it. The page stays mounted, so what it shows stays, and a payment the Add credits dialog is
+   * following keeps its result.
+   */
+  readonly offlineCopy?: string;
+  /** Set with `offlineCopy`: the Add credits dialog's own line while offline, which names what it cannot do. */
+  readonly purchaseOfflineCopy?: string;
 }): React.JSX.Element {
+  const offlineLineId = useId();
+  const offlineDescription = offlineCopy === undefined ? undefined : offlineLineId;
   const entitlements = useEntitlements();
   const credits = useCredits();
   const availableBalance = credits?.balance ?? undefined;
@@ -154,25 +169,28 @@ export function BillingSettings({
     webBillingUrl === undefined ? (
       <Button
         variant='outline'
-        disabled={isPortalBusy}
+        glyph='xs'
+        disabled={isPortalBusy || offlineDescription !== undefined}
+        aria-describedby={offlineDescription}
         onClick={async () => {
           await openPortal();
         }}
       >
         {label}
-        <ExternalLink aria-hidden='true' className='size-3' />
+        <ExternalLink aria-hidden='true' />
       </Button>
     ) : (
-      <Button asChild variant='outline'>
+      <Button asChild variant='outline' glyph='xs'>
         <a href={webBillingUrl} target='_blank' rel='noreferrer'>
           {label}
-          <ExternalLink aria-hidden='true' className='size-3' />
+          <ExternalLink aria-hidden='true' />
         </a>
       </Button>
     );
 
   return (
     <div className='flex flex-col gap-8 pb-4'>
+      <OfflineStatusLine describedBy={offlineLineId} copy={offlineCopy} className='text-sm' />
       {accountNotice}
       {isPastDue ? (
         <BillingNotice tone='warning' role='alert' action={portalButton('Update payment method')}>
@@ -238,7 +256,10 @@ export function BillingSettings({
             {entitlements.tier === 'enterprise' ? (
               <span className='text-muted-foreground'>
                 To change your plan, email{' '}
-                <a href={`mailto:${enterpriseEmail}`} className='text-foreground underline'>
+                <a
+                  href={`mailto:${enterpriseEmail}`}
+                  className={textLinkVariants({ tone: 'foreground', underline: 'always' })}
+                >
                   {enterpriseEmail}
                 </a>
                 .
@@ -252,7 +273,12 @@ export function BillingSettings({
             ) : undefined}
             {entitlements.isResolved && entitlements.tier === 'free' ? (
               // The free state shows the full plan grid: the same component and catalogue as the public pricing page.
-              <PlanCards currentTier='free' className='pt-2' isFeatureListScrollable />
+              <PlanCards
+                currentTier='free'
+                className='pt-2'
+                isFeatureListScrollable
+                offlineDescribedBy={offlineDescription}
+              />
             ) : undefined}
           </CardContent>
         </SettingsSectionCard>
@@ -331,6 +357,8 @@ export function BillingSettings({
                 {availableBalance !== undefined || isBalanceLoading ? undefined : (
                   <Button
                     variant='outline'
+                    disabled={offlineDescription !== undefined}
+                    aria-describedby={offlineDescription}
                     onClick={() => {
                       void queryClient.invalidateQueries({
                         queryKey: ['billing', 'credits'],
@@ -342,7 +370,7 @@ export function BillingSettings({
                 )}
                 {/* Buying stays available when the balance cannot be shown: the purchase does not depend on this read. */}
                 <Button variant='outline' disabled={binding === undefined} onClick={openTopup}>
-                  <Plus className='size-4' />
+                  <Plus />
                   Add credits
                 </Button>
               </div>
@@ -353,7 +381,7 @@ export function BillingSettings({
 
       {webBillingUrl === undefined ? (
         <SettingsItem settingId='automatic-reload'>
-          <AutoReloadSettings binding={binding} />
+          <AutoReloadSettings binding={binding} offlineDescribedBy={offlineDescription} />
         </SettingsItem>
       ) : (
         <SettingsSectionCard>
@@ -369,7 +397,11 @@ export function BillingSettings({
       )}
       {entitlements.tier === 'pro' && !entitlements.cancelAtPeriodEnd ? (
         webBillingUrl === undefined ? (
-          <CancelPlanSettings binding={binding} paidThrough={entitlements.paidThrough} />
+          <CancelPlanSettings
+            binding={binding}
+            paidThrough={entitlements.paidThrough}
+            offlineDescribedBy={offlineDescription}
+          />
         ) : (
           <SettingsSectionCard>
             <CardContent>
@@ -384,7 +416,11 @@ export function BillingSettings({
         )
       ) : undefined}
 
-      <TopupModal isOpen={isTopupOpen} onOpenChange={setIsTopupOpen} />
+      <TopupModal
+        isOpen={isTopupOpen}
+        onOpenChange={setIsTopupOpen}
+        offlineCopy={offlineCopy === undefined ? undefined : (purchaseOfflineCopy ?? offlineCopy)}
+      />
     </div>
   );
 }

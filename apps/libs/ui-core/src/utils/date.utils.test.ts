@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatExportDate, formatRelativeTime } from '#utils/date.utils.js';
+import { formatDayTime, formatExportDate, formatRelativeTime } from '#utils/date.utils.js';
 
 describe('formatExportDate', () => {
   const originalTz = process.env.TZ;
@@ -142,5 +142,21 @@ describe('formatRelativeTime', () => {
       const timestamp = new Date('2025-01-15T11:58:00Z').getTime(); // 2 minutes ago
       expect(formatRelativeTime(timestamp, { short: true })).toBe('2m');
     });
+  });
+});
+
+describe('formatDayTime', () => {
+  // Local dates on both sides, so the calendar day is the runner's own whatever its zone.
+  const now = new Date(2026, 11, 7, 9, 30);
+
+  it.each([
+    [new Date(2026, 11, 7, 6, 51), 'Today at 6:51 AM'],
+    [new Date(2026, 11, 7, 0, 5), 'Today at 12:05 AM'],
+    [new Date(2026, 11, 6, 22, 14), 'Yesterday at 10:14 PM'],
+    [new Date(2026, 11, 4, 10, 26), 'Friday, Dec 4 at 10:26 AM'],
+    [new Date(2026, 0, 2, 15, 0), 'Friday, Jan 2 at 3:00 PM'],
+    [new Date(2025, 11, 31, 8, 1), 'Wednesday, Dec 31, 2025 at 8:01 AM'],
+  ])('names %s by calendar day', (date, label) => {
+    expect(formatDayTime(date, now)).toBe(label);
   });
 });

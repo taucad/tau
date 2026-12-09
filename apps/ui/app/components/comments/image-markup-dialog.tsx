@@ -12,6 +12,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
   AnnotatedImage,
@@ -24,13 +25,15 @@ import { useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@taucad/ui/components/dialog';
 import { Separator } from '@taucad/ui/components/separator';
 import { toast } from '@taucad/ui/components/sonner';
+import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { randomUuid } from '@taucad/utils/id';
+import { ViewerLayerPortal } from '@taucad/ui-kit/components/viewer-layer';
+import { ImageCarouselDialog, imageCarouselOverlayControlProps } from '#components/ui/image-carousel-dialog.js';
 import { drawAnnotations, pinsOnImage } from '#components/comments/annotation-painter.js';
 import { CommentCard } from '#components/comments/comment-card.js';
 import { useKeyboardInset } from '#components/comments/comment-sheet.js';
@@ -59,13 +62,46 @@ import { useImageLift } from '#components/comments/image-lift.js';
 
 type Tool = 'comment' | MarkTool;
 
-type ShapeTool = 'line' | 'rectangle' | 'ellipse';
-
-const shapeTools: ReadonlyArray<{ tool: ShapeTool; label: string; key: string; icon: typeof Square }> = [
+/** The drawing tools, in toolbar order: one is always chosen. */
+const tools: ReadonlyArray<{ tool: Tool; label: string; key: string; icon: typeof Square }> = [
+  { tool: 'comment', label: 'Comment', key: 'C', icon: MessageSquarePlus },
+  { tool: 'pen', label: 'Pen', key: 'P', icon: Pencil },
+  { tool: 'arrow', label: 'Arrow', key: 'A', icon: ArrowUpRight },
   { tool: 'line', label: 'Line', key: 'L', icon: Minus },
   { tool: 'rectangle', label: 'Rectangle', key: 'R', icon: Square },
   { tool: 'ellipse', label: 'Ellipse', key: 'E', icon: Circle },
 ];
+
+const isTool = (value: string): value is Tool => tools.some((entry) => entry.tool === value);
+
+/**
+ * A pointer drawn from a tool's own icon, so the picture says which tool a press will use. A fine dark outline around a
+ * white-filled body, ringed by a thin white halo, reads on light and dark pictures alike. The hot spot is where the icon
+ * touches the page: the pen's nib, the comment bubble's tail.
+ */
+const iconCursor = (paths: string, hotSpot: readonly [number, number]): string => {
+  const shape = (fill: string, stroke: string, width: number): string =>
+    `<g fill='${fill}' stroke='${stroke}' stroke-width='${width}' stroke-linecap='round' stroke-linejoin='round'>${paths}</g>`;
+  // oxlint-disable-next-line tau-lint/no-hardcoded-color -- a CSS cursor image cannot read theme tokens; the halo pair is theme-free by design.
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='-1 -1 26 26'>${shape('white', 'white', 3)}${shape('none', 'black', 1)}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hotSpot[0] + 1} ${hotSpot[1] + 1}, crosshair`;
+};
+
+/** The pointer over the picture for each tool; shapes take the crosshair, whose centre is where they start. */
+const toolCursors: Readonly<Record<Tool, string>> = {
+  comment: iconCursor(
+    "<path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><path d='M12 7v6'/><path d='M9 10h6'/>",
+    [3, 21],
+  ),
+  pen: iconCursor(
+    "<path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/><path d='m15 5 4 4'/>",
+    [2, 22],
+  ),
+  arrow: 'crosshair',
+  line: 'crosshair',
+  rectangle: 'crosshair',
+  ellipse: 'crosshair',
+};
 
 const toolKeys: Readonly<Record<string, Tool>> = {
   c: 'comment',
@@ -120,20 +156,45 @@ type Gesture =
       hasTravelled: boolean;
     };
 
+/**
+ * The pointer over the picture: grabbing while ink or a pin moves, a hand over ink a press would move (D23), the
+ * comment bubble while a pin is placed again, and otherwise the chosen tool's own.
+ *
+ * @param state - The gesture, whether the pointer is over ink, whether a pin is being placed again, and the tool.
+ * @returns A CSS cursor.
+ */
+const cursorOver = ({
+  gesture,
+  isOverInk,
+  isRelocating,
+  tool,
+}: Readonly<{ gesture: Gesture | undefined; isOverInk: boolean; isRelocating: boolean; tool: Tool }>): string => {
+  if (gesture?.kind === 'moveMark' || gesture?.kind === 'movePin') {
+    return 'grabbing';
+  }
+  if (isOverInk) {
+    return 'grab';
+  }
+  return toolCursors[isRelocating ? 'comment' : tool];
+};
+
 function ToolButton({
   label,
-  isActive,
   ...props
-}: React.ComponentProps<typeof Button> & { readonly label: string; readonly isActive?: boolean }): React.JSX.Element {
+}: React.ComponentProps<typeof Button> & { readonly label: string }): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant='ghost' size='icon-sm' aria-label={label} aria-pressed={isActive} {...props} />
+        <Button variant='ghost' size='icon-dense' shape='round' aria-label={label} {...props} />
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
 }
+
+/** The chosen tool's tint: the brand hue behind the icon, over the toggle's neutral pressed fill (a tool is a radio). */
+const toolItemClassName =
+  'size-8 min-w-8 rounded-full! px-0 text-muted-foreground aria-[checked=true]:bg-primary/15 aria-[checked=true]:text-primary hover:aria-[checked=true]:bg-primary/20 hover:aria-[checked=true]:text-primary';
 
 /** The natural size of an image source once it has loaded, or `'failed'` when it cannot be decoded. */
 function useNaturalSize(imageSource: string | undefined): { width: number; height: number } | 'failed' | undefined {
@@ -183,69 +244,97 @@ const nudges: Readonly<Record<string, readonly [number, number]>> = {
   ArrowDown: [0, 1],
 };
 
-type ImageMarkupDialogProps = Readonly<{
-  /** The image to mark up, or `undefined` while closed. */
-  image: Readonly<{ url: string; mediaType: string }> | undefined;
+/** What one mark up session needs: the image, the record it writes, and how it finishes. */
+type ImageMarkupProps = Readonly<{
+  url: string;
+  mediaType: string;
   directory: AttachmentDirectories;
   record: MarkupRecord;
-  /** The finishing button: "Done" for an image already in the draft, "Add to chat" for one just copied in. */
+  /** The saving button: "Save" for an image already in the draft, "Add to chat" for one just copied in. */
   finishLabel?: string;
-  onClose: () => void;
+  /** The saving button was pressed: the marks stay, and the host closes the viewer. */
+  onDone: () => void;
+  /**
+   * Close was pressed: the record is back as it was when mark up opened, and the host leaves mark up, back to its
+   * viewer. Without it, Close also closes the viewer.
+   */
+  onCancel?: () => void;
 }>;
 
 /**
- * Mark up of an image: a dialog over the page while an image is chosen.
+ * Mark up of an image on its own: the image viewer, opened straight into mark up. Hosts that already show the image in
+ * a viewer pass the surface as its `markup` instead, so the same viewer turns into mark up.
  *
- * @param props - The image, its record, and how to close.
- * @returns The dialog.
+ * @param props - The image, or `undefined` while closed, its record, and how to close.
+ * @returns The viewer in mark up mode.
  */
 export function ImageMarkupDialog({
   image,
   directory,
   record,
-  finishLabel = 'Done',
+  finishLabel = 'Save',
   onClose,
-}: ImageMarkupDialogProps): React.JSX.Element {
+}: Readonly<{
+  /** The image to mark up, or `undefined` while closed. */
+  image: Readonly<{ url: string; mediaType: string }> | undefined;
+  directory: AttachmentDirectories;
+  record: MarkupRecord;
+  finishLabel?: string;
+  onClose: () => void;
+}>): React.JSX.Element | undefined {
   return (
-    <Dialog
-      open={image !== undefined}
+    <ImageCarouselDialog
+      directory={directory}
+      initialIndex={0}
+      isOpen={image !== undefined}
+      items={image === undefined ? [] : [{ id: image.url, src: image.url, mediaType: image.mediaType, alt: '' }]}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
           onClose();
         }
       }}
-    >
-      {image === undefined ? null : (
-        <MarkupSurface
-          key={image.url}
-          url={image.url}
-          mediaType={image.mediaType}
-          directory={directory}
-          record={record}
-          finishLabel={finishLabel}
-          onDone={onClose}
-        />
-      )}
-    </Dialog>
+      {...(image === undefined
+        ? {}
+        : {
+            markup: (
+              <ImageMarkup
+                key={image.url}
+                url={image.url}
+                mediaType={image.mediaType}
+                directory={directory}
+                record={record}
+                finishLabel={finishLabel}
+                onDone={onClose}
+                onCancel={onClose}
+              />
+            ),
+          })}
+    />
   );
 }
 
-function MarkupSurface({
+/**
+ * Mark up of one image, filling the viewer it is shown in: the picture with its pins and marks, and the tool bar.
+ * Save keeps the marks; Close puts the record back as it was when mark up opened. Escape undoes the innermost open step
+ * (a card, a half drawn mark, a move) and, with none left, is Close.
+ *
+ * @param props - The image, its record, and how it finishes.
+ * @returns The mark up surface.
+ */
+export function ImageMarkup({
   url,
   mediaType,
   directory,
   record,
-  finishLabel,
+  finishLabel = 'Save',
   onDone,
-}: Readonly<{
-  url: string;
-  mediaType: string;
-  directory: AttachmentDirectories;
-  record: MarkupRecord;
-  finishLabel: string;
-  onDone: () => void;
-}>): React.JSX.Element {
+  onCancel = onDone,
+}: ImageMarkupProps): React.JSX.Element {
   const { annotations, setAnnotations: setRecord, dropAttachments } = record;
+  // oxlint-disable-next-line react/hook-use-state -- the record as mark up opened, which Close puts back; read once.
+  const [openingRecord] = useState(annotations);
+  // Set by Close: the record is already back as it was, so finishing has nothing to tidy.
+  const isCancelled = useRef(false);
 
   const source = useAttachmentSource(directory, { url, mediaType });
   const imageSource = source.status === 'ready' ? source.src : undefined;
@@ -290,6 +379,8 @@ function MarkupSurface({
   );
 
   const [tool, setTool] = useState<Tool>('comment');
+  // Over ink a press moves it whatever the tool (D23), so the pointer says so.
+  const [isOverInk, setIsOverInk] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [openNumber, setOpenNumber] = useState<number>();
   const [relocating, setRelocating] = useState<number>();
@@ -432,6 +523,9 @@ function MarkupSurface({
   // Closing mark up, by any path, finishes it: the open card closes, and pictures left unpinned leave the draft.
   const finish = useRef<() => void>(undefined);
   const finishNow = (): void => {
+    if (isCancelled.current) {
+      return;
+    }
     const open = comments.find(({ number }) => number === openNumber);
     let final = annotations;
     if (final && open?.text.trim() === '') {
@@ -480,9 +574,23 @@ function MarkupSurface({
     drawAnnotations(context, image, { marks: shownMarks, pins: pins.filter((pin) => pin.foot !== undefined) });
   }, [canvas, image, pins, shownMarks]);
 
+  /** Undoes the innermost step Escape reaches (I8), if any: the open card, a half drawn mark, then a move. */
+  const escapeStep = useRef<() => boolean>(undefined);
+  /** Close, for the Escape that finds no step left to undo. */
+  const closeStep = useRef<() => void>(undefined);
   // Mark up owns its keys while open: tools, undo and redo, and Escape in order (I8).
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        // Ahead of the viewer's own Escape, which closes it: a step left to undo is undone first, and with none left
+        // Escape is Close, back to the viewer with the session's changes undone.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!escapeStep.current?.()) {
+          closeStep.current?.();
+        }
+        return;
+      }
       const target = event.target instanceof HTMLElement ? event.target : undefined;
       if (target?.closest('textarea, input')) {
         return;
@@ -637,10 +745,20 @@ function MarkupSurface({
       return;
     }
     const { current } = gestureRef;
-    if (!image || !current) {
+    if (!image) {
       return;
     }
     const at = pointOf(event);
+    if (!current) {
+      const isOver =
+        relocating === undefined &&
+        event.pointerType === 'mouse' &&
+        grabMark(image.marks, at, { size: image, slop: grabDistance(event.pointerType) * scale() }) !== undefined;
+      if (isOver !== isOverInk) {
+        setIsOverInk(isOver);
+      }
+      return;
+    }
     if (current.kind === 'anchored') {
       setGesture({ ...current, mark: extendMark(current.mark, at, image) });
       return;
@@ -731,6 +849,20 @@ function MarkupSurface({
     }
     setGesture(undefined);
   };
+  useEffect(() => {
+    escapeStep.current = (): boolean => {
+      if (openNumber !== undefined) {
+        closeCard();
+      } else if (gestureRef.current) {
+        onPointerCancel();
+      } else if (relocating === undefined) {
+        return false;
+      } else {
+        setRelocating(undefined);
+      }
+      return true;
+    };
+  });
 
   const isPhone = useIsMobile();
   const keyboardInset = useKeyboardInset();
@@ -757,58 +889,52 @@ function MarkupSurface({
         : {})}
     />
   );
+  /** Close: every change of this session is undone at once, and the host leaves mark up. */
+  const cancel = (): void => {
+    isCancelled.current = true;
+    orphans.current.clear();
+    if (annotations !== openingRecord) {
+      setRecord(openingRecord);
+    }
+    onCancel();
+  };
+  useEffect(() => {
+    closeStep.current = cancel;
+  });
+
   const phoneCard = isPhone ? comments.find((comment) => comment.number === openNumber) : undefined;
 
   const relocatingLabel = relocating === undefined ? undefined : `Click the new place for comment ${relocating}.`;
 
   return (
-    <DialogContent
-      scroll='contained'
-      className='flex h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 p-0 sm:max-w-[calc(100vw-2rem)]'
-      // A phone's keyboard covers the bottom of the screen: the docked card and the toolbar stay above it.
-      style={keyboardInset > 0 ? { paddingBottom: Math.max(0, keyboardInset - 16) } : undefined}
-      onEscapeKeyDown={(event) => {
-        // Escape order (I8): the open card, then a half drawn mark, then a move, then the dialog.
-        if (openNumber !== undefined) {
-          event.preventDefault();
-          closeCard();
-        } else if (gestureRef.current) {
-          event.preventDefault();
-          onPointerCancel();
-        } else if (relocating !== undefined) {
-          event.preventDefault();
-          setRelocating(undefined);
-        }
-      }}
-      onFocusOutside={(event) => {
-        event.preventDefault();
-      }}
-    >
-      <DialogTitle className='sr-only'>Mark up image</DialogTitle>
-      <DialogDescription className='sr-only'>
-        Pin comments on the image and draw on it. The marks are sent with your next message.
-      </DialogDescription>
+    <div className='flex size-full min-h-0 min-w-0 flex-col'>
       <div ref={attachScroller} className='@container-[size] min-h-0 flex-1 overflow-auto'>
         <div className='flex min-h-full min-w-full items-center justify-center p-6'>
           {image && imageSource ? (
             <div
-              className='relative shrink-0 rounded-md shadow-sm ring-1 ring-border'
+              className='relative shrink-0 rounded-lg'
               style={{
-                width: `calc(min(100cqw - 3rem, (100cqh - 3rem) * ${image.width / image.height}) * ${zoom})`,
+                // The viewer's fit (`imageFitClassName`): the box less 1.5rem a side, never past the picture's own size,
+                // so opening mark up leaves the picture where the viewer showed it.
+                width: `calc(min(100cqw - 3rem, (100cqh - 3rem) * ${image.width / image.height}, ${image.width}px) * ${zoom})`,
                 aspectRatio: `${image.width} / ${image.height}`,
               }}
             >
-              <img src={imageSource} alt='' draggable={false} className='block size-full rounded-md select-none' />
+              <img src={imageSource} alt='' draggable={false} className='block size-full rounded-lg select-none' />
               <div
                 ref={surface}
                 role='img'
                 aria-label={`Image with ${image.marks.length} ${image.marks.length === 1 ? 'mark' : 'marks'} and ${pins.length} ${pins.length === 1 ? 'comment' : 'comments'}`}
                 data-tool={tool}
                 className='absolute inset-0 touch-none'
+                style={{ cursor: cursorOver({ gesture, isOverInk, isRelocating: relocating !== undefined, tool }) }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerCancel}
+                onPointerLeave={() => {
+                  setIsOverInk(false);
+                }}
               >
                 <canvas
                   ref={(element) => {
@@ -816,14 +942,15 @@ function MarkupSurface({
                   }}
                   width={image.width}
                   height={image.height}
-                  className='pointer-events-none size-full rounded-md'
+                  className='pointer-events-none size-full rounded-lg'
                 />
               </div>
               {tool === 'comment' ? (
                 <Button
                   variant='outline'
                   size='xs'
-                  className='absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-md not-focus-visible:sr-only'
+                  shape='round'
+                  className='absolute top-1/2 left-1/2 -translate-1/2 shadow-md not-focus-visible:sr-only'
                   onClick={() => {
                     placePin([0.5, 0.5]);
                   }}
@@ -910,122 +1037,137 @@ function MarkupSurface({
                 );
               })}
             </div>
-          ) : (
-            <p role='status' className='text-sm text-muted-foreground'>
+          ) : imageSource && naturalSize !== 'failed' ? (
+            // Measuring: the picture in the viewer's own fit, so the switch from the viewer shows no other frame.
+            <img
+              src={imageSource}
+              alt=''
+              draggable={false}
+              className='block max-h-[calc(100cqh-3rem)] max-w-[calc(100cqw-3rem)] rounded-lg select-none'
+            />
+          ) : source.status === 'loading' ? null : (
+            <p role='status' className='rounded-lg bg-background px-4 py-3 text-sm text-muted-foreground'>
               {source.status === 'absent'
                 ? 'This image is not on this device.'
-                : naturalSize === 'failed' && !stored
-                  ? 'This image could not be opened. Close mark up and attach it again.'
-                  : 'Loading image…'}
+                : 'This image could not be opened. Close mark up and attach it again.'}
             </p>
           )}
         </div>
       </div>
-      {phoneCard === undefined ? null : (
-        <div role='group' aria-label={`Comment ${phoneCard.number}`} className='border-t border-border bg-popover p-3'>
-          {cardOf(phoneCard, phoneCard.model === undefined || lift !== undefined)}
-        </div>
-      )}
-      {relocatingLabel === undefined ? null : (
-        <div role='status' className='flex items-center justify-center gap-2 border-t px-3 py-1.5 text-xs'>
-          {relocatingLabel}
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => {
-              setRelocating(undefined);
-            }}
+      <ViewerLayerPortal>
+        {/* The bottom stack, against the viewport like the viewer's other controls: what to do next, then the tools. */}
+        <div
+          {...imageCarouselOverlayControlProps}
+          className='fixed inset-x-4 z-2 flex flex-col items-center gap-2'
+          style={{ bottom: Math.max(16, keyboardInset) }}
+        >
+          {relocatingLabel === undefined ? null : (
+            <div
+              role='status'
+              className='flex items-center gap-2 rounded-full bg-background py-1 pr-1 pl-4 text-xs shadow-md'
+            >
+              {relocatingLabel}
+              <Button
+                variant='ghost'
+                size='xs'
+                shape='round'
+                onClick={() => {
+                  setRelocating(undefined);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+          {phoneCard === undefined ? null : (
+            <div
+              role='group'
+              aria-label={`Comment ${phoneCard.number}`}
+              className='w-full max-w-sm rounded-lg border bg-popover p-3 shadow-md'
+            >
+              {cardOf(phoneCard, phoneCard.model === undefined || lift !== undefined)}
+            </div>
+          )}
+          <div
+            role='toolbar'
+            aria-label='Mark up tools'
+            className='flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full bg-background p-1 shadow-md'
           >
-            Cancel
-          </Button>
+            <ToggleGroup
+              type='single'
+              size='sm'
+              spacing={1}
+              aria-label='Tool'
+              value={tool}
+              onValueChange={(value) => {
+                // Pressing the chosen tool again keeps it: one tool is always chosen.
+                if (isTool(value)) {
+                  setTool(value);
+                }
+              }}
+            >
+              {tools.map((entry) => (
+                <Tooltip key={entry.tool}>
+                  <TooltipTrigger asChild>
+                    <ToggleGroupItem
+                      value={entry.tool}
+                      aria-label={`${entry.label} (${entry.key})`}
+                      className={toolItemClassName}
+                    >
+                      <entry.icon />
+                    </ToggleGroupItem>
+                  </TooltipTrigger>
+                  <TooltipContent>{`${entry.label} (${entry.key})`}</TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+            <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4' />
+            <ToolButton label='Undo' disabled={past.length === 0} onClick={undo}>
+              <Undo2 />
+            </ToolButton>
+            <ToolButton label='Redo' disabled={future.length === 0} onClick={redo}>
+              <Redo2 />
+            </ToolButton>
+            <ToolButton
+              label='Clear marks'
+              disabled={(image?.marks.length ?? 0) === 0}
+              onClick={() => {
+                setMarks([]);
+              }}
+            >
+              <Trash2 />
+            </ToolButton>
+            <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4 max-sm:hidden' />
+            <ToolButton
+              label='Zoom out'
+              className='max-sm:hidden'
+              disabled={zoom <= 1}
+              onClick={() => {
+                setZoom(clampZoom(zoom / 1.5));
+              }}
+            >
+              <ZoomOut />
+            </ToolButton>
+            <ToolButton
+              label='Zoom in'
+              className='max-sm:hidden'
+              disabled={zoom >= 4}
+              onClick={() => {
+                setZoom(clampZoom(zoom * 1.5));
+              }}
+            >
+              <ZoomIn />
+            </ToolButton>
+            <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4' />
+            <Button variant='secondary' size='sm' shape='round' onClick={onDone}>
+              {finishLabel}
+            </Button>
+            <ToolButton label='Close' onClick={cancel}>
+              <CloseIcon />
+            </ToolButton>
+          </div>
         </div>
-      )}
-      <div
-        role='toolbar'
-        aria-label='Mark up tools'
-        className='flex flex-wrap items-center justify-center gap-1 border-t bg-sidebar p-1.5'
-      >
-        <ToolButton
-          label='Comment (C)'
-          isActive={tool === 'comment'}
-          onClick={() => {
-            setTool('comment');
-          }}
-        >
-          <MessageSquarePlus />
-        </ToolButton>
-        <ToolButton
-          label='Pen (P)'
-          isActive={tool === 'pen'}
-          onClick={() => {
-            setTool('pen');
-          }}
-        >
-          <Pencil />
-        </ToolButton>
-        <ToolButton
-          label='Arrow (A)'
-          isActive={tool === 'arrow'}
-          onClick={() => {
-            setTool('arrow');
-          }}
-        >
-          <ArrowUpRight />
-        </ToolButton>
-        {shapeTools.map((entry) => (
-          <ToolButton
-            key={entry.tool}
-            label={`${entry.label} (${entry.key})`}
-            isActive={tool === entry.tool}
-            onClick={() => {
-              setTool(entry.tool);
-            }}
-          >
-            <entry.icon />
-          </ToolButton>
-        ))}
-        <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4' />
-        <ToolButton label='Undo' disabled={past.length === 0} onClick={undo}>
-          <Undo2 />
-        </ToolButton>
-        <ToolButton label='Redo' disabled={future.length === 0} onClick={redo}>
-          <Redo2 />
-        </ToolButton>
-        <ToolButton
-          label='Clear marks'
-          disabled={(image?.marks.length ?? 0) === 0}
-          onClick={() => {
-            setMarks([]);
-          }}
-        >
-          <Trash2 />
-        </ToolButton>
-        <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4 max-sm:hidden' />
-        <ToolButton
-          label='Zoom out'
-          className='max-sm:hidden'
-          disabled={zoom <= 1}
-          onClick={() => {
-            setZoom(clampZoom(zoom / 1.5));
-          }}
-        >
-          <ZoomOut />
-        </ToolButton>
-        <ToolButton
-          label='Zoom in'
-          className='max-sm:hidden'
-          disabled={zoom >= 4}
-          onClick={() => {
-            setZoom(clampZoom(zoom * 1.5));
-          }}
-        >
-          <ZoomIn />
-        </ToolButton>
-        <Separator orientation='vertical' className='mx-1 data-[orientation=vertical]:h-4' />
-        <Button variant='secondary' size='sm' onClick={onDone}>
-          {finishLabel}
-        </Button>
-      </div>
-    </DialogContent>
+      </ViewerLayerPortal>
+    </div>
   );
 }

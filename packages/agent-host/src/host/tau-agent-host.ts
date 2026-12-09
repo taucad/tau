@@ -62,6 +62,7 @@ import {
 } from '#log/chat-ledger.js';
 import type { ChatLedger, LogRowBody } from '#log/chat-ledger.js';
 import { v1Batch } from '#log/event-log-appender.js';
+import { runTimingScale } from '#log/run-timing.js';
 import {
   foreignRunStaleMilliseconds,
   foreignRunStanding,
@@ -416,11 +417,12 @@ type ChatStore = {
  * (`TurnPlacementPort.publish`). A run that keeps writing rows needs no heartbeat, but its rows reach the other devices
  * only through a publish: while it is live, the chat is published at least once an interval whenever rows were
  * written since the last publish. A host that closes, or whose incarnation ends, writes none, and the run goes stale on
- * the other devices like any run whose device went away.
+ * the other devices like any run whose device went away. An automated run may shrink it with the run timing factor
+ * (`#log/run-timing.ts`), which shrinks the staleness bound alike.
  *
  * @public
  */
-export const runHeartbeatMilliseconds = 60_000;
+export const runHeartbeatMilliseconds = 60_000 * runTimingScale;
 
 /**
  * How long a paused run keeps holding its chat for the other devices: thirty minutes from its pause (XD3). A paused run waits on a person, who may never
@@ -834,6 +836,7 @@ const admissionConfigOf = (
         },
       }
     : {}),
+  ...(config?.proseStyle === undefined ? {} : { proseStyle: config.proseStyle }),
 });
 
 /** Settles when `promise` does, never rejecting: a queue link one failure does not wedge. */
@@ -3519,17 +3522,24 @@ export const createTauAgentHost = (options: CreateTauAgentHostOptions): TauAgent
     return answer;
   };
 
+  /*
+   * Read inside the chat's chain: a batch is written, then flushed, and its rows fold into the ledger only once the
+   * flush returns, so a read beside the chain could find a resolution in the log while the ledger still held its
+   * interrupt pending. Behind every write already begun, the ledger and the rows agree.
+   */
   const pendingInterrupts = async (runId: string): Promise<readonly InterruptRequest[]> => {
     const chatId = runChats.get(runId);
     if (chatId === undefined) {
       return [];
     }
-    const ledger = await ledgerOf(chatId);
-    const pending = ledger.runs[runId]?.pendingInterrupts ?? {};
+    const { pending, events } = await serial(chatId, async () => {
+      const ledger = await ledgerOf(chatId);
+      const held = ledger.runs[runId]?.pendingInterrupts ?? {};
+      return { pending: held, events: Object.keys(held).length === 0 ? [] : await readRows(chatId) };
+    });
     if (Object.keys(pending).length === 0) {
       return [];
     }
-    const events = await readRows(chatId);
     return events.flatMap((event): InterruptRequest[] =>
       event.runId === runId &&
       event.type === 'interrupt.recorded' &&

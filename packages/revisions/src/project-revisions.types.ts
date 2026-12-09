@@ -248,10 +248,15 @@ export type RevisionBranchFacet = Readonly<{
   checkoutId: string | undefined;
   /**
    * Where that checkout's files are — `/projects/<id>` for the live tree, and
-   * `/checkouts/<id>` for a linked one. It is what the workbench re-roots at
+   * `/checkouts/<id>/<checkoutId>` for a linked one. It is what the workbench re-roots at
    * (S27) and what tells a host which routes a linked checkout needs mounted.
    */
   checkoutRoot: string | undefined;
+  /**
+   * Where a linked checkout's tree is in its storage root, as its working copy's registry records it (project identity
+   * OQ6): the place a host mounts `checkoutRoot` over. Absent for the live tree and where the leg keeps no such place.
+   */
+  checkoutTree?: string;
   /** Chats whose turns are placed on this branch (the row's chips). */
   leaseChatIds: readonly string[];
   /**

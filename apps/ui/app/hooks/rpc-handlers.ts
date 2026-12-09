@@ -20,6 +20,7 @@ import type {
   RunGeoSpecTestsRpcResult,
 } from '@taucad/chat';
 import { rpcClientErrorCode, rpcClientErrorCodeSchema } from '@taucad/chat';
+import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import { mutatingRpcNames } from '@taucad/chat/constants';
 import type { LargeObjectsFacet } from '@taucad/revisions';
 import { guardLargeObjectFiles, guardLargeObjectKernel } from '@taucad/agent-host-ui/lib/large-object-guard';
@@ -113,6 +114,8 @@ function extractRpcClientErrorCode(execError: unknown): RpcClientErrorCode {
 export type RpcHandlerDependencies = {
   /** Active chat thread identifier (ledger + Socket.IO room correlation). */
   chatId: string;
+  /** The working copy the chat belongs to: its ledger is that copy's chat's (project identity W8). */
+  routeKey: string;
   fileManager: {
     fileManagerRef: { getSnapshot(): { context: { rootDirectory: string } } };
     workbenchFiles: {
@@ -518,9 +521,10 @@ function viewerVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, targetFile:
   const ready =
     evaluation?.success === true &&
     (evaluation.views.length === 0 || cadSnapshot.context.latestRenderingOutcome === 'success');
+  const kernelIssues = cadSnapshot.context.kernelIssues.get(targetFile) ?? [];
   return {
-    status: ready ? 'ready' : 'error',
-    kernelIssues: cadSnapshot.context.kernelIssues.get(targetFile) ?? [],
+    status: evaluateModelStatus({ rendered: ready, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
   };
 }
@@ -530,9 +534,10 @@ function optionedVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, optioned:
   const { evaluation } = cadSnapshot.context;
   const sourceRevision = optioned.sourceRevision ?? evaluation?.sourceRevision;
   const tessellation = optioned.success ? optioned.artifact.tessellation : undefined;
+  const kernelIssues = [...(evaluation?.issues ?? []), ...optioned.issues];
   return {
-    status: evaluation?.success === true && optioned.success ? 'ready' : 'error',
-    kernelIssues: [...(evaluation?.issues ?? []), ...optioned.issues],
+    status: evaluateModelStatus({ rendered: evaluation?.success === true && optioned.success, issues: kernelIssues }),
+    kernelIssues,
     ...(sourceRevision ? { sourceRevision } : {}),
     ...(tessellation === undefined ? {} : { tessellation }),
   };
@@ -853,7 +858,8 @@ function createBrowserImageClient(
  * to createRpcDispatcher from @taucad/chat/rpc.
  */
 export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
-  const { chatId, fileManager, projectRef, headlessImageService, createGeoSpecClient } = deps;
+  const { chatId, routeKey, fileManager, projectRef, headlessImageService, createGeoSpecClient } = deps;
+  const ledgerChat = { routeKey, chatId };
   const operationTimeoutForFile = async (path: string): Promise<number | undefined> => {
     let bytes: Uint8Array<ArrayBuffer>;
     try {
@@ -929,14 +935,14 @@ export function createRpcHandlers(deps: RpcHandlerDependencies): RpcHandlers {
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- wire/union `RpcRequest` does not keep `rpcName`↔`args` paired in a fresh object for tsgo; handlers still correlate at runtime
         const result = await dispatcher.dispatch<C['rpcName']>(call as RpcCall<C['rpcName']>);
         if (shouldLedger) {
-          recordRpcOutcome(chatId, rpcCall.toolCallId, { kind: 'success', output: result });
+          recordRpcOutcome(ledgerChat, rpcCall.toolCallId, { kind: 'success', output: result });
         }
 
         return result;
       } catch (execError) {
         if (shouldLedger) {
           const message = execError instanceof Error ? execError.message : String(execError);
-          recordRpcOutcome(chatId, rpcCall.toolCallId, {
+          recordRpcOutcome(ledgerChat, rpcCall.toolCallId, {
             kind: 'error',
             errorCode: extractRpcClientErrorCode(execError),
             message,

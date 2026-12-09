@@ -123,11 +123,26 @@ export const readChangedFiles = (env: RetryEnvironment, cwd: string, git: GitRun
   }
 };
 
-/** One test that passed on a retry, with its absolute file. @public */
+/**
+ * One attempt of a retried test, from Vitest's `TestCase.attempts()`: its state, one-based number in run order,
+ * duration and the first line of its first error. @public
+ */
+export type RetriedAttempt = {
+  readonly attempt: number;
+  readonly state: string;
+  readonly durationMs: number;
+  readonly error: string | undefined;
+};
+
+/**
+ * One test that passed on a retry, with its absolute file, its retries (the highest retry index of its attempts) and
+ * each attempt's own result. @public
+ */
 export type RetriedPass = {
   readonly file: string;
   readonly name: string;
   readonly retryCount: number;
+  readonly attempts: readonly RetriedAttempt[];
 };
 
 /** A retried pass and whether it earns the retry's credit; `reason` says why not, and is empty with credit. @public */
@@ -216,13 +231,43 @@ const escapeData = (text: string): string =>
 /** Escapes a GitHub workflow command's property value. */
 const escapeProperty = (text: string): string => escapeData(text).replaceAll(':', '%3A').replaceAll(',', '%2C');
 
+/** Structural view of a Vitest test attempt the reporter reads (`TestAttempt` in `vitest/node`). */
+type TestAttemptLike = {
+  readonly state: string;
+  readonly errors?: ReadonlyArray<{ readonly message?: string; readonly name?: string }> | undefined;
+  readonly duration: number;
+  readonly retryIndex: number;
+};
+
 /** Structural view of the Vitest test case the reporter reads (a subset of `TestCase` in `vitest/node`). */
 type TestCaseLike = {
   readonly fullName: string;
   readonly module: { readonly moduleId: string };
   result(): { readonly state: string };
   diagnostic(): { readonly retryCount: number; readonly flaky: boolean } | undefined;
+  attempts(): readonly TestAttemptLike[];
 };
+
+const firstErrorLine = (attempt: TestAttemptLike): string | undefined => {
+  const [error] = attempt.errors ?? [];
+  if (error === undefined) {
+    return undefined;
+  }
+  const text = (error.message ?? '').trim() || (error.name ?? 'Error');
+  const newline = text.indexOf('\n');
+  const line = newline === -1 ? text : text.slice(0, newline);
+  const prefixed = error.name && !line.startsWith(error.name) ? `${error.name}: ${line}` : line;
+  return prefixed.length > 200 ? `${prefixed.slice(0, 199)}…` : prefixed;
+};
+
+/** The attempts in one line: `attempt 1 failed in 12 ms (AssertionError: …), attempt 2 passed in 3 ms`. */
+const describeAttempts = (attempts: readonly RetriedAttempt[]): string =>
+  attempts
+    .map(
+      (attempt) =>
+        `attempt ${attempt.attempt} ${attempt.state} in ${attempt.durationMs} ms${attempt.error === undefined ? '' : ` (${attempt.error})`}`,
+    )
+    .join(', ');
 
 /** Structural view of the Vitest instance the reporter reads in `onInit`. */
 type VitestLike = {
@@ -310,12 +355,21 @@ export class RetryPolicyReporter implements Reporter {
     if (diagnostic === undefined) {
       return;
     }
-    const pass = {
+    // `attempts()` reports each retry and repeat separately; the highest retry index is the retries of one repeat.
+    const attempts = testCase.attempts();
+    const pass: RetriedPass = {
       file: testCase.module.moduleId,
       name: testCase.fullName,
-      retryCount: diagnostic.retryCount,
+      retryCount:
+        attempts.length === 0 ? diagnostic.retryCount : Math.max(...attempts.map((attempt) => attempt.retryIndex)),
+      attempts: attempts.map((attempt, index) => ({
+        attempt: index + 1,
+        state: attempt.state,
+        durationMs: Math.round(attempt.duration),
+        error: firstErrorLine(attempt),
+      })),
     };
-    if (diagnostic.retryCount > retryBudget.retries && onCi(this.#env)) {
+    if (pass.retryCount > retryBudget.retries && onCi(this.#env)) {
       this.#overRetried.push(pass);
     }
     if (diagnostic.flaky && testCase.result().state === 'passed') {
@@ -365,9 +419,10 @@ export class RetryPolicyReporter implements Reporter {
     const workspace = nonEmpty(env['GITHUB_WORKSPACE']) ?? this.#root;
     const display = (file: string): string => toPosix(relative(workspace, file));
     for (const pass of verdict.passes) {
+      const attempts = pass.attempts.length === 0 ? '' : `; ${describeAttempts(pass.attempts)}`;
       const message = pass.credit
-        ? `${pass.name} passed on its retry: a flake event, recorded (testing policy § 16.2)`
-        : `${pass.name} passed on its retry but earns no credit: ${pass.reason}`;
+        ? `${pass.name} passed on its retry: a flake event, recorded (testing policy § 16.2)${attempts}`
+        : `${pass.name} passed on its retry but earns no credit: ${pass.reason}${attempts}`;
       write(
         github
           ? `::${pass.credit ? 'warning' : 'error'} file=${escapeProperty(display(pass.file))},title=${escapeProperty(pass.credit ? 'Retried pass (flake event)' : 'Retried pass without credit')}::${escapeData(message)}`
@@ -375,7 +430,8 @@ export class RetryPolicyReporter implements Reporter {
       );
     }
     for (const test of verdict.overRetried) {
-      const message = `${test.name} ran ${test.retryCount + 1} attempts; CI allows ${retryBudget.retries + 1}`;
+      const attempts = test.attempts.length === 0 ? '' : ` (${describeAttempts(test.attempts)})`;
+      const message = `${test.name} used up to ${test.retryCount + 1} attempts per repeat; CI allows ${retryBudget.retries + 1} per repeat${attempts}`;
       write(
         github
           ? `::error file=${escapeProperty(display(test.file))},title=Retry over policy::${escapeData(message)}`

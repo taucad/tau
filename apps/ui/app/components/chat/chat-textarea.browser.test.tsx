@@ -1,7 +1,4 @@
-import {
-  chatComposerGhostPillClassName,
-  chatComposerModelTriggerClassName,
-} from '@taucad/chat-ui/components/chat-input-styles';
+import { chatComposerModelPillProps } from '@taucad/chat-ui/components/chat-input-styles';
 import '#styles/global.css';
 import { createRef, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -56,9 +53,8 @@ vi.doMock('#hooks/use-file-manager.js', () => ({
   useOptionalFileManager: () => undefined,
 }));
 vi.doMock('#components/chat/chat-agent-sheet.js', () => ({
-  ghostPillClass: chatComposerGhostPillClassName,
   ChatAgentSheet: () => (
-    <Button variant='ghost' size='sm' className={chatComposerModelTriggerClassName}>
+    <Button {...chatComposerModelPillProps}>
       <span data-slot='trigger-model' className='truncate'>
         Haiku 5.5
       </span>
@@ -71,7 +67,7 @@ vi.doMock('react-router', async (importOriginal) => ({
   useNavigate: () => () => undefined,
 }));
 vi.doMock('#components/chat/chat-kernel-selector.js', () => ({
-  useKernelChoices: () => ({ groups: [], rows: [], choose: () => false }),
+  useKernelChoices: () => ({ groups: [], top: [], more: [], rows: [], choose: () => false }),
   KernelRow: (): React.ReactNode => null,
 }));
 vi.doMock('@taucad/ui-kit/icons/svg-icon', async (importOriginal) => ({
@@ -91,6 +87,9 @@ declare module 'vitest/internal/browser' {
 }
 
 const { ChatTextareaDesktop } = await import('#components/chat/chat-textarea-desktop.js');
+const { ProjectComposerHandOff } = await import('#components/chat/project-composer-hand-off.js');
+const { captureHandOff } = await import('#components/hand-off/hand-off.js');
+const { resetHandOffStoreForTest } = await import('#components/hand-off/hand-off-store.js');
 const { chatDragKindOf } = await import('#components/chat/chat-drop-zone.js');
 const { QuestionCard } = await import('#components/chat/question-card.js');
 const { ChatTextareaSkeleton } = await import('@taucad/chat-ui/components/chat-textarea-skeleton');
@@ -225,7 +224,7 @@ for (const width of [320, 600]) {
           expect(right).toBeCloseTo(8, 1);
           expect(bottom).toBeCloseTo(right, 1);
         }
-        const addBounds = screen.getByRole('button', { name: 'Add' }).getBoundingClientRect();
+        const addBounds = screen.getByRole('button', { name: 'Add context' }).getBoundingClientRect();
         const actionBounds = action.getBoundingClientRect();
         expect((addBounds.top + addBounds.bottom) / 2).toBeCloseTo((actionBounds.top + actionBounds.bottom) / 2);
         expect(container.scrollWidth).toBe(container.clientWidth);
@@ -350,15 +349,14 @@ describe('composer bar resize geometry', () => {
     // This suite substitutes the model control; these are real CSS/layout assertions,
     // not acceptance of a product model/level selection gesture.
     model.textContent = 'A sufficiently long current model name';
-    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideMode')).toBe(true);
+    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
     await page.viewport(800, 720);
-    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideMode')).toBe(false);
-    expect(Object.hasOwn(bar.dataset, 'hideLevel')).toBe(false);
+    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideLevel')).toBe(false);
     expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth);
     await page.viewport(320, 720);
-    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideMode')).toBe(true);
+    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideLevel')).toBe(true);
     model.textContent = 'Short';
-    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideMode')).toBe(false);
+    await expect.poll(() => Object.hasOwn(bar.dataset, 'hideLevel')).toBe(false);
     expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth);
   });
 });
@@ -408,7 +406,7 @@ describe('dictation recording and transcription', () => {
       expect(stopRecording.getBoundingClientRect().right).toBeLessThanOrEqual(
         screen.getByRole('button', { name: 'Send' }).getBoundingClientRect().left,
       );
-      expect(screen.getByRole('button', { name: 'Add' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Add context' })).toBeVisible();
       expect(containerReference.current!.scrollWidth).toBe(containerReference.current!.clientWidth);
       await page.getByRole('textbox').click();
       await page.screenshot({
@@ -742,8 +740,8 @@ const reachableControls = (): string[] =>
     .map((button) => button.getAttribute('aria-label') ?? button.textContent.trim());
 
 /**
- * Every reachable control's hit area reaches 2px beyond each edge — a filled 36px control is a
- * 40px target — and a tap just inside that ring belongs to it alone (I3).
+ * Every reachable control's hit area reaches 4px beyond each edge, half the bar's 8px gap — a filled 36px control is
+ * a 44px target — and a tap just inside that ring belongs to it alone (I3, D15).
  */
 const expectTouchTargets = (): void => {
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-slot=composer-bar] button')].filter(
@@ -752,16 +750,21 @@ const expectTouchTargets = (): void => {
   expect(buttons.length).toBeGreaterThan(1);
   for (const button of buttons) {
     const box = button.getBoundingClientRect();
-    expect(box.height + 4).toBeGreaterThanOrEqual(40);
-    expect(box.width + 4).toBeGreaterThanOrEqual(40);
-    expect(getComputedStyle(button, '::after').inset).toBe('-2px');
+    /* The ring grows each axis toward 44px by at most the 4px reach: a wide pill needs none along the bar. */
+    const ring = getComputedStyle(button, '::after');
+    const block = Math.abs(Number.parseFloat(ring.top));
+    const inline = Math.abs(Number.parseFloat(ring.left));
+    expect(block).toBe(Math.min(4, Math.max(0, (44 - box.height) / 2)));
+    expect(inline).toBe(Math.min(4, Math.max(0, (44 - box.width) / 2)));
+    expect(box.height + 2 * block).toBeGreaterThanOrEqual(44);
+    expect(box.width + 2 * inline).toBeGreaterThanOrEqual(Math.min(44, box.width + 8));
     const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     for (const [x, y] of [
-      // Hit testing rounds to whole pixels, so probe 1px inside the ring's edge.
-      [box.left - 1, middle.y],
-      [box.right + 1, middle.y],
-      [middle.x, box.top - 1],
-      [middle.x, box.bottom + 1],
+      // Hit testing rounds to whole pixels, so probe 1px inside the ring's edge, or the box's where it has none.
+      [box.left - (inline > 0 ? 1 : -1), middle.y],
+      [box.right + (inline > 0 ? 1 : -1), middle.y],
+      [middle.x, box.top - (block > 0 ? 1 : -1)],
+      [middle.x, box.bottom + (block > 0 ? 1 : -1)],
     ] as const) {
       expect(document.elementFromPoint(x, y)?.closest('button'), `${button.ariaLabel} at ${x},${y}`).toBe(button);
     }
@@ -786,11 +789,11 @@ describe('phone composer (D14, D18)', () => {
     await commands.composerPointer(false);
   });
 
-  it('rests as one row of Add, Dictate and Send, each a 40px target', async () => {
+  it('rests as one row of Add context, Dictate and Send, each a 44px target', async () => {
     render(<PhoneComposer />);
     await screen.findByRole('button', { name: 'Dictate' });
 
-    await expect.poll(reachableControls).toEqual(['Add', 'Dictate', 'Send']);
+    await expect.poll(reachableControls).toEqual(['Add context', 'Dictate', 'Send']);
     const composer = document.querySelector<HTMLElement>('[data-collapsed]')!;
     // 36px controls with 8px around them and the border: a 54px pill.
     expect(composer.getBoundingClientRect().height).toBeLessThanOrEqual(54);
@@ -806,11 +809,14 @@ describe('phone composer (D14, D18)', () => {
     await screen.findByRole('button', { name: 'Dictate' });
 
     await page.getByRole('textbox').click();
-    await expect.poll(reachableControls).toEqual(['Add', 'Haiku 5.5', 'Dictate', 'Send']);
+    await expect.poll(reachableControls).toEqual(['Add context', 'Haiku 5.5', 'Dictate', 'Send']);
     expect(document.querySelector('[data-collapsed]')).toBeNull();
     const [model, dictate, send] = ['Haiku 5.5', 'Dictate', 'Send'].map((name) =>
       screen.getByRole('button', { name }).getBoundingClientRect(),
     );
+    /* The model pill follows + at the bar's 8px gap (OP24). */
+    const add = screen.getByRole('button', { name: 'Add context' }).getBoundingClientRect();
+    expect(model!.left - add.right).toBeCloseTo(8, 0);
     expect(model!.right).toBeLessThanOrEqual(dictate!.left);
     expect(dictate!.right).toBeLessThanOrEqual(send!.left);
     expectTouchTargets();
@@ -823,7 +829,7 @@ describe('phone composer (D14, D18)', () => {
   it('leaves a tap just inside the resting editor’s edges to the editor, clear of the touch rings', async () => {
     render(<PhoneComposer />);
     await screen.findByRole('button', { name: 'Dictate' });
-    await expect.poll(reachableControls).toEqual(['Add', 'Dictate', 'Send']);
+    await expect.poll(reachableControls).toEqual(['Add context', 'Dictate', 'Send']);
     // The row's padding eases in once dictation is offered; measure where it settles.
     await Promise.all(document.getAnimations().map(async (animation) => animation.finished));
     const editor = screen.getByRole('textbox');
@@ -843,7 +849,7 @@ describe('phone composer (D14, D18)', () => {
 
   it('opens attachments from + with a tap, no hover', async () => {
     render(<PhoneComposer />);
-    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('button', { name: 'Add context' }).click();
 
     await expect.element(page.getByRole('option', { name: 'Attach image or PDF' })).toBeVisible();
   });
@@ -853,12 +859,40 @@ describe('phone composer (D14, D18)', () => {
     render(<PhoneComposer initialStatus='streaming' onStop={onStop} />);
     await screen.findByRole('button', { name: 'Dictate' });
 
-    await expect.poll(reachableControls).toEqual(['Add', 'Dictate', 'Stop']);
+    await expect.poll(reachableControls).toEqual(['Add context', 'Dictate', 'Stop']);
     expectTouchTargets();
     await page.getByRole('button', { name: 'Stop' }).click();
     expect(onStop).toHaveBeenCalledOnce();
     await expect.element(page.getByRole('button', { name: 'Send' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  /* Operator decision 2026-12-02 (Brain `research/cloud-open-loading-states.md`, item 4): while the project opens, a
+   * tap on the placeholder composer's Send queues the message, and the live composer sends it once it takes over. */
+  it("sends a message queued by a tap on the placeholder's Send once, after the live composer takes over", async () => {
+    resetHandOffStoreForTest();
+    const placeholder = render(
+      <section aria-label='Placeholder composer' className='flex h-40 flex-col p-2'>
+        <ProjectComposerHandOff target={{ surface: 'project-composer', scope: 'phone/one' }} />
+      </section>,
+    );
+    await page.getByRole('textbox', { name: 'Chat message' }).fill('Make a bracket.');
+    /* Return is a line break on a touch screen: only Send sends. */
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect.poll(() => document.querySelector('[data-queued-send]')).not.toBeNull();
+    const snapshot = captureHandOff(screen.getByRole('textbox', { name: 'Chat message' }));
+    expect(snapshot).toMatchObject({ text: 'Make a bracket.', submitQueued: true });
+    placeholder.unmount();
+
+    const handleSubmit = vi.fn(async (_text?: string) => undefined);
+    render(<PhoneComposer earlyInput={snapshot} inputText={snapshot.text} handleSubmit={handleSubmit} />);
+
+    await expect.poll(() => handleSubmit.mock.calls.length).toBe(1);
+    expect(handleSubmit.mock.calls[0]?.[0]).toBe('Make a bracket.');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
+    });
+    expect(handleSubmit).toHaveBeenCalledOnce();
   });
 
   it('hides keyboard hints from a touch screen, keeping the words its name uses (I6, I7)', async () => {
@@ -885,7 +919,8 @@ describe('desktop composer stays as it was', () => {
     expect(containerReference.current).not.toHaveAttribute('data-collapsed');
     expect(send.getBoundingClientRect().height).toBe(28);
     expect(getComputedStyle(send, '::after').content).toBe('none');
-    expect(getComputedStyle(document.querySelector('[data-slot=composer-right]')!).columnGap).toBe('4px');
+    /* 8px between controls at every width (OP23, D15). */
+    expect(getComputedStyle(document.querySelector('[data-slot=composer-right]')!).columnGap).toBe('8px');
     act(() => {
       send.focus();
     });

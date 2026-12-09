@@ -11,6 +11,8 @@ import type { ExternalChangeFact, FileSystemProvider, WatchEvent } from '#types.
 import { WorkspaceFileService } from '#workspace-file-service.js';
 import { racyTimestampMilliseconds } from '#external-change-ingest.js';
 import { backgroundIoConcurrency } from '#io-scheduler.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 type ObserverRecord = {
   readonly type: 'appeared' | 'disappeared' | 'modified' | 'moved' | 'unknown' | 'errored';
@@ -42,8 +44,13 @@ const fileHandle = (name: string): FileSystemFileHandle => {
   return handle as FileSystemFileHandle;
 };
 
-const alphaProjectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
-const betaProjectId = 'proj_bbbbbbbbbbbbbbbbbbbbb';
+const directoryHandle = (name: string): FileSystemDirectoryHandle => {
+  const handle = { kind: 'directory', name };
+  return handle as FileSystemDirectoryHandle;
+};
+
+const alphaProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
+const betaProjectId = projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb');
 const alphaPhysicalRoot = 'alpha-project';
 const betaPhysicalRoot = 'beta-project';
 
@@ -56,8 +63,8 @@ const webAccessConfiguration = (
   const scope = { backend: 'webaccess', directoryHandle, workspaceId } as const;
   return {
     projects: [
-      { backend: 'webaccess', workspaceId, projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-      { backend: 'webaccess', workspaceId, projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+      { backend: 'webaccess', workspaceId, ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
     ],
     roots: [scope],
   };
@@ -427,7 +434,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
         {
           backend: 'webaccess',
           workspaceId,
-          projectId: alphaProjectId,
+          ...migratedRouteKeys(alphaProjectId),
           providerBasePath: alphaPhysicalRoot,
         },
       ],
@@ -472,8 +479,10 @@ describe('WorkspaceFileService external webaccess observation', () => {
     stopBeta();
   });
 
-  it('treats native moves as authority-scoped reset facts instead of guessing a rename', async () => {
-    const { service, provider } = await createWebAccessService({ native: true });
+  it('publishes a correlated native move as the precise events of its two endpoints, never a root summary', async () => {
+    const { service, provider, eventBus } = await createWebAccessService({ native: true });
+    const busEvents: unknown[] = [];
+    eventBus.subscribe((event) => busEvents.push(event));
     const events: WatchEvent[] = [];
     const stop = service
       .createRootedFileSystem(`/projects/${alphaProjectId}`)
@@ -490,9 +499,159 @@ describe('WorkspaceFileService external webaccess observation', () => {
     ]);
 
     await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'change', path: 'renamed.ts' });
+    });
+    expect(events).toContainEqual({ type: 'delete', path: 'main.ts' });
+    expect(events).not.toContainEqual({ type: 'reset' });
+    expect(busEvents).toEqual([
+      { type: 'fileDeleted', path: `/projects/${alphaProjectId}/main.ts`, backend: 'webaccess' },
+      { type: 'fileWritten', path: `/projects/${alphaProjectId}/renamed.ts`, backend: 'webaccess' },
+    ]);
+    stop();
+  });
+
+  /* The live trace: a checked write stages its bytes under the storage root's `.tau/staging` and moves them into
+   * place. The staging path is outside every mount, so the move is a write of its destination alone. */
+  it('publishes a move from outside every mount as a write of its destination alone', async () => {
+    const { service, eventBus } = await createWebAccessService({ native: true });
+    const busEvents: unknown[] = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+    const events: WatchEvent[] = [];
+    const stop = service
+      .createRootedFileSystem(`/projects/${alphaProjectId}`)
+      .watch({ paths: [''], recursive: true }, (event) => events.push(event));
+    const staged = crypto.randomUUID();
+
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: fileHandle('v-2c414c15.json'),
+        relativePathComponents: ['alpha-project', '.tau', 'workbench', 'views', 'v-2c414c15.json'],
+        relativePathMovedFrom: ['.tau', 'staging', staged, staged],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(busEvents).toHaveLength(1);
+    });
+    expect(busEvents).toEqual([
+      {
+        type: 'fileWritten',
+        path: `/projects/${alphaProjectId}/.tau/workbench/views/v-2c414c15.json`,
+        backend: 'webaccess',
+      },
+    ]);
+    expect(events).not.toContainEqual({ type: 'reset' });
+    stop();
+  });
+
+  /* A directory carries a subtree: its two ends are summarized, so a filtered recursive watch re-reads it and a file
+   * tree lists the arrival afresh, rather than taking a `directoryCreated` that reads as an empty directory. */
+  it('resummarizes the parents of a moved directory, so a filtered recursive watch re-reads it', async () => {
+    const { service, provider, eventBus } = await createWebAccessService({ native: true });
+    const busEvents: Array<Readonly<{ type: string; path?: string }>> = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+    const events: WatchEvent[] = [];
+    const stop = service
+      .createRootedFileSystem(`/projects/${alphaProjectId}`)
+      .watch({ paths: [''], recursive: true, includes: ['**/*.ts'] }, (event) => events.push(event));
+
+    await provider.writeFile(`${alphaPhysicalRoot}/src/lib/a.ts`, 'a');
+    await provider.rename(`${alphaPhysicalRoot}/src/lib`, `${alphaPhysicalRoot}/src/renamed`);
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: directoryHandle('renamed'),
+        relativePathComponents: ['alpha-project', 'src', 'renamed'],
+        relativePathMovedFrom: ['alpha-project', 'src', 'lib'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'reset' });
+    });
+    expect(busEvents.filter(({ type }) => type === 'directoryCreated' || type === 'directoryDeleted')).toEqual([]);
+    expect(busEvents.filter(({ type }) => type === 'directoryChanged').map(({ path }) => path)).toEqual([
+      `/projects/${alphaProjectId}/src`,
+    ]);
+    stop();
+  });
+
+  it('publishes no Chromium swap file a move lands on', async () => {
+    const { eventBus } = await createWebAccessService({ native: true });
+    const busEvents: Array<Readonly<{ type: string; path?: string }>> = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: fileHandle('main.ts.crswap'),
+        relativePathComponents: ['alpha-project', 'main.ts.crswap'],
+        relativePathMovedFrom: ['alpha-project', 'main.ts'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(busEvents.length).toBeGreaterThan(0);
+    });
+    expect(busEvents.filter(({ path }) => path?.endsWith('.crswap') === true)).toEqual([]);
+  });
+
+  it('still resummarizes a native move whose previous path the observer did not report', async () => {
+    const { service, eventBus } = await createWebAccessService({ native: true });
+    const summaries: string[] = [];
+    eventBus.subscribe((event) => {
+      if (event.type === 'directoryChanged') {
+        summaries.push(event.path);
+      }
+    });
+    const events: WatchEvent[] = [];
+    const stop = service
+      .createRootedFileSystem(`/projects/${alphaProjectId}`)
+      .watch({ paths: [''], recursive: true }, (event) => events.push(event));
+
+    TestFileSystemObserver.instances[0]!.callback([
+      {
+        type: 'moved',
+        changedHandle: fileHandle('renamed.ts'),
+        relativePathComponents: ['alpha-project', 'renamed.ts'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
       expect(events).toEqual([{ type: 'reset' }]);
     });
+    expect(summaries).toContain(`/projects/${alphaProjectId}`);
     stop();
+  });
+
+  it('applies each native fact once however often its roots are configured again', async () => {
+    const { service, eventBus, handle, workspaceId } = await createWebAccessService({ native: true });
+    const configuration = webAccessConfiguration(handle as unknown as FileSystemDirectoryHandle, workspaceId);
+    await service.configureProjectRoots(configuration);
+    await service.configureProjectRoots(configuration);
+    await service.pollExternalChanges();
+    const busEvents: unknown[] = [];
+    eventBus.subscribe((event) => busEvents.push(event));
+
+    const live = TestFileSystemObserver.instances.filter(({ disconnect }) => disconnect.mock.calls.length === 0);
+    expect(live).toHaveLength(1);
+    expect(live[0]!.observe).toHaveBeenCalledOnce();
+    live[0]!.callback([
+      {
+        type: 'modified',
+        changedHandle: fileHandle('main.ts'),
+        relativePathComponents: ['alpha-project', 'main.ts'],
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(busEvents).toHaveLength(1);
+    });
+    await service.pollExternalChanges();
+    expect(busEvents).toEqual([
+      { type: 'fileWritten', path: `/projects/${alphaProjectId}/main.ts`, backend: 'webaccess' },
+    ]);
   });
 
   it('publishes project discovery when a manifest moves away from its old path', async () => {
@@ -614,10 +773,9 @@ describe('WorkspaceFileService external webaccess observation', () => {
     ]);
 
     await vi.waitFor(() => {
-      expect(rootedEvents).toEqual([{ type: 'reset' }]);
+      expect(rootedEvents).toEqual([{ type: 'change', path: 'main.ts' }]);
     });
-    expect(globalPaths).toContain(`/projects/${alphaProjectId}`);
-    expect(globalPaths).not.toContain('/');
+    expect(globalPaths).toEqual([`/projects/${alphaProjectId}/main.ts`]);
     stop();
   });
 
@@ -813,7 +971,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
     expect(events).toEqual([{ type: 'reset' }]);
   });
 
-  it('retains a broad invalidation when a native move crosses the swap boundary', async () => {
+  it('publishes a native swap commit as a write of the committed file alone', async () => {
     const { service } = await createWebAccessService({ native: true });
     const events: WatchEvent[] = [];
     service
@@ -830,7 +988,7 @@ describe('WorkspaceFileService external webaccess observation', () => {
     ]);
 
     await vi.waitFor(() => {
-      expect(events).toEqual([{ type: 'reset' }]);
+      expect(events).toEqual([{ type: 'change', path: 'main.ts' }]);
     });
   });
 
@@ -874,9 +1032,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
   const alphaRoute = `/projects/${alphaProjectId}`;
   const betaRoute = `/projects/${betaProjectId}`;
 
-  const createCapabilityService = async (): Promise<{
+  const createCapabilityService = async (
+    armed = true,
+  ): Promise<{
     service: WorkspaceFileService;
     deliver: (facts: readonly ExternalChangeFact[]) => void;
+    recover: (facts: readonly ExternalChangeFact[]) => void;
   }> => {
     const fixtures = new ProviderRegistry();
     const observing = await fixtures.getProvider({ backend: 'memory', storageRootKey: 'memory:pin-observing' });
@@ -886,11 +1047,22 @@ describe('WorkspaceFileService observation by declared capability', () => {
     await silent.writeFile(`${betaPhysicalRoot}/main.ts`, 'beta');
 
     let listener: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
+    let recovery: ((facts: readonly ExternalChangeFact[]) => void) | undefined;
     Object.assign(observing, {
       observe: async (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
         listener = facts;
         return () => {
           listener = undefined;
+        };
+      },
+    });
+    /* Reports its recovery's changes; unarmed, it cannot observe itself (OPFS without FileSystemObserver). */
+    Object.assign(observing, {
+      ...(armed ? {} : { observe: async () => undefined }),
+      observeRecovery: (facts: (delivered: readonly ExternalChangeFact[]) => void) => {
+        recovery = facts;
+        return () => {
+          recovery = undefined;
         };
       },
     });
@@ -914,8 +1086,8 @@ describe('WorkspaceFileService observation by declared capability', () => {
     activeServices.push(service);
     await service.configureProjectRoots({
       projects: [
-        { backend: 'indexeddb', projectId: alphaProjectId, providerBasePath: alphaPhysicalRoot },
-        { backend: 'opfs', projectId: betaProjectId, providerBasePath: betaPhysicalRoot },
+        { backend: 'indexeddb', ...migratedRouteKeys(alphaProjectId), providerBasePath: alphaPhysicalRoot },
+        { backend: 'opfs', ...migratedRouteKeys(betaProjectId), providerBasePath: betaPhysicalRoot },
       ],
       roots: [{ backend: 'indexeddb' }, { backend: 'opfs' }],
     });
@@ -926,6 +1098,12 @@ describe('WorkspaceFileService observation by declared capability', () => {
           throw new Error('The provider declared observe() but the authority never armed it.');
         }
         listener(facts);
+      },
+      recover: (facts) => {
+        if (recovery === undefined) {
+          throw new Error('The provider declared observeRecovery() but the authority never subscribed.');
+        }
+        recovery(facts);
       },
     };
   };
@@ -939,6 +1117,17 @@ describe('WorkspaceFileService observation by declared capability', () => {
     deliver([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
 
     await vi.waitFor(() => {
+      expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
+    });
+  });
+
+  it('ingests a replace the provider’s recovery completed, though the provider cannot observe itself (E1a-R3)', async () => {
+    const { service, recover } = await createCapabilityService(false);
+    const events: WatchEvent[] = [];
+    service.createRootedFileSystem(alphaRoute).watch({ paths: ['main.ts'] }, (event) => events.push(event));
+
+    await vi.waitFor(() => {
+      recover([{ kind: 'modified', path: `${alphaPhysicalRoot}/main.ts`, entry: 'file' }]);
       expect(events).toContainEqual({ type: 'change', path: 'main.ts' });
     });
   });

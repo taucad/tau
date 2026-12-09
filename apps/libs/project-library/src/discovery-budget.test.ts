@@ -16,6 +16,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { projectToManifest } from '@taucad/types';
+import {
+  migratedWorkingCopyId,
+  projectIdSchema,
+  workingCopyIdSchema,
+  workingCopyKeysSchema,
+} from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { ProjectLibrary } from '#runtime/project-library.js';
 import type { ProjectLibraryServices } from '#runtime/project-library.js';
 import {
@@ -27,7 +34,7 @@ import {
 import type { LibraryProfile, LibraryProfileRoute } from '#runtime/project-library.fixture.js';
 import type { ProjectManagerWorker, ProjectLibraryRootFacade } from '#types/project-library-io.types.js';
 import type { ProjectListing } from '#runtime/project-library-storage.js';
-import { locatorToPendingStorage } from '#runtime/project-library-storage.js';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { ProjectManagerProvider } from '#hooks/project-manager-provider.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
@@ -39,6 +46,25 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => {
   /* `libraryProfileFolderId`, spelled out: the fixture imports this module, so the factory cannot import it. */
   const workspaceId = 'wsp_libraryprofile0000000';
   const routes = (): Map<string, LibraryProfileRoute> => current.profile!.routes;
+  const { generateWorkingCopyId } = await import('@taucad/project-core/project-id');
+  const { rememberWorkingCopies } = await import('@taucad/files-ui/filesystem/working-copy-row');
+  const keyOf = (config: LibraryProfileRoute): WorkingCopyId =>
+    config.workingCopyId ?? migratedWorkingCopyId(projectIdSchema.parse(config.projectId));
+  const rowOf = (config: LibraryProfileRoute): LibraryProfileRoute => ({
+    ...config,
+    workingCopyId: keyOf(config),
+    origin: config.origin ?? 'migrated',
+  });
+  /* A row read is remembered in this realm, as the store's own reads remember it (W7). */
+  const remembered = (route: LibraryProfileRoute | undefined): LibraryProfileRoute | undefined => {
+    if (route === undefined) {
+      return undefined;
+    }
+    const row = rowOf(route);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the profile's rows carry both keys and an origin.
+    rememberWorkingCopies([row as unknown as WorkingCopyRow]);
+    return row;
+  };
   const workspace = {
     workspaceId,
     name: 'tau-workspace',
@@ -47,25 +73,60 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => {
   };
   return {
     ...(await importOriginal<Record<string, unknown>>()),
-    getProjectFileSystemConfig: async (projectId: string) => routes().get(projectId),
-    getAllProjectFileSystemConfigs: async () => [...routes().values()],
+    /* The working-copies store over the profile's routes, by each row's key: a profile route is a migrated row, keyed
+     * by its project id; a directory a pass registers gets a minted key (OQ3). */
+    getProjectFileSystemConfig: async (key: string) => remembered(routes().get(key)),
+    getAllProjectFileSystemConfigs: async () => [...routes().values()].map((route) => remembered(route)!),
+    getWorkingCopiesOfProject: async (projectId: string) =>
+      [...routes().values()].filter((route) => route.projectId === projectId).map((route) => remembered(route)!),
     setProjectFileSystemConfig: async (config: LibraryProfileRoute) => {
-      routes().set(config.projectId, config);
+      routes().set(keyOf(config), rowOf(config));
     },
-    deleteProjectFileSystemConfig: async (projectId: string) => {
-      routes().delete(projectId);
+    deleteProjectFileSystemConfig: async (key: string) => {
+      routes().delete(key);
     },
     applyProjectFileSystemConfigChanges: async ({
       upserts,
       deletes,
     }: Readonly<{ upserts: readonly LibraryProfileRoute[]; deletes: readonly string[] }>) => {
-      for (const projectId of deletes) {
-        routes().delete(projectId);
+      for (const key of deletes) {
+        routes().delete(key);
       }
       for (const config of upserts) {
-        routes().set(config.projectId, config);
+        routes().set(keyOf(config), rowOf(config));
       }
     },
+    registerWorkingCopies: async (
+      registrations: ReadonlyArray<
+        Readonly<{ location: LibraryProfileRoute; origin: string; recoveredKey?: string; cloudHeld?: unknown }>
+      >,
+    ) =>
+      registrations.map(({ location, origin, recoveredKey, cloudHeld }) => {
+        const existing = [...routes().values()].find(
+          (route) =>
+            route.backend === location.backend &&
+            route.providerBasePath === location.providerBasePath &&
+            (route.backend !== 'webaccess' ||
+              (location.backend === 'webaccess' && route.workspaceId === location.workspaceId)),
+        );
+        if (existing !== undefined) {
+          return existing.projectId === location.projectId
+            ? { status: 'existing', row: remembered(existing)! }
+            : { status: 'skipped', occupant: remembered(existing)! };
+        }
+        const key =
+          recoveredKey !== undefined && !routes().has(recoveredKey)
+            ? workingCopyKeysSchema.parse({ workingCopyId: recoveredKey, projectId: location.projectId }).workingCopyId
+            : generateWorkingCopyId();
+        const row: LibraryProfileRoute = {
+          ...location,
+          workingCopyId: key,
+          origin: key === location.projectId ? 'migrated' : origin,
+          ...(cloudHeld === undefined ? {} : { cloudHeld }),
+        };
+        routes().set(key, row);
+        return { status: 'registered', row: remembered(row)! };
+      }),
     listWorkspaces: async () => [workspace],
     getWorkspace: async (id: string) => (id === workspaceId ? { workspace, handle: {} } : undefined),
     getWorkspaceMetadata: async (id: string) => (id === workspaceId ? workspace : undefined),
@@ -147,7 +208,7 @@ const servicesOf = (profile: LibraryProfile): ProjectLibraryServices<ProjectMana
     getKernelProjectTemplate: notCalled,
   },
   buildUserMessage: notCalled,
-  cloudIntent: { set: () => undefined },
+  cloudIntent: { set: () => undefined, clear: () => undefined },
   isCaughtUp: () => true,
 });
 
@@ -239,28 +300,37 @@ const startLibrary = async (profile: LibraryProfile = createLibraryProfile()): P
 const listedProjectIds = (harness: Pick<Harness, 'queryClient'>): string[] =>
   harness.queryClient.getQueryData<ProjectListing>(['projects'])?.projects.map((project) => project.projectId) ?? [];
 
+/** The key of the working-copy row a pass registered for a profile directory (W7). */
+const rowKeyAt = (profile: LibraryProfile, relativeDirectory: string): string => {
+  const row = [...profile.routes.values()].find((route) => route.providerBasePath === relativeDirectory);
+  if (row === undefined) {
+    throw new Error(`No working-copy row names ${relativeDirectory}`);
+  }
+  return row.workingCopyId ?? row.projectId;
+};
+
 /** The mutations of the blueprint's scan table (Finding 2), each on the profile. */
 const homeId = libraryProfileHomeId;
 const chatId = `chat_${homeId(13)}`;
+/* The profile's rows are migrated: each copy's key is its project id's (OQ3). */
+const chatCopy = migratedWorkingCopyId(homeId(13));
 const mutations: Readonly<Record<string, (harness: Harness) => Promise<unknown>>> = {
   /* W0's Delete this copy: the folder copy of a project whose route binds its Home copy. */
   'delete-copy': async ({ library, profile }) =>
     library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
   /* A trashed project's only directory. */
   'permanent-delete': async ({ library }) => library.commands.permanentlyDeleteProject(homeId(3)),
-  'use-this-folder': async ({ library, profile }) =>
-    library.workspaceCommands.chooseProjectDirectory(profile.locatorOf('workspace', 'copy-001'), homeId(1)),
   create: async ({ library }) =>
     library.commands.createProject({ kernel: 'auto', projectName: 'Budget', location: { kind: 'home' }, chat: false }),
   duplicate: async ({ library }) => library.commands.duplicateProject(homeId(10)),
   rename: async ({ library }) => library.commands.updateProject(homeId(11), { name: 'Renamed' }),
   trash: async ({ library }) => library.commands.trashProject(homeId(12)),
   restore: async ({ library }) => library.commands.restoreProject(homeId(3)),
-  'chat-create': async ({ manager }) => manager().createChat(homeId(13), { name: 'Chat', messages: [] }),
-  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatId),
-  'chat-delete': async ({ manager }) => manager().deleteChat(chatId),
-  'chat-purge': async ({ manager }) => manager().purgeChat(chatId),
-  'chat-recency': async ({ library }) => library.touchChatRecency(chatId, Date.now()),
+  'chat-create': async ({ manager }) => manager().createChat(chatCopy, homeId(13), { name: 'Chat', messages: [] }),
+  'chat-soft-delete': async ({ manager }) => manager().softDeleteChat(chatCopy, chatId),
+  'chat-delete': async ({ manager }) => manager().deleteChat(chatCopy, chatId),
+  'chat-purge': async ({ manager }) => manager().purgeChat(chatCopy, chatId),
+  'chat-recency': async ({ library }) => library.touchChatRecency(chatCopy, chatId, Date.now()),
   /* The window regains focus once the listing is stale (`staleTime: 3000`). */
   'window-focus': async () => {
     vi.setSystemTime(Date.now() + 4000);
@@ -376,7 +446,7 @@ describe('mutations that change no disk fact', () => {
     const touchedAt = 1_800_000_000_000;
 
     await act(async () => {
-      await harness.library.touchChatRecency(chatId, touchedAt);
+      await harness.library.touchChatRecency(chatCopy, chatId, touchedAt);
       await settle(harness);
     });
 
@@ -407,7 +477,7 @@ describe('listing rows refreshed with no scan', () => {
     const harness = await startLibrary();
     const projectId = homeId(12);
     const { worker } = harness.profile;
-    await worker.trashProject(projectId);
+    await worker.trashProject(migratedWorkingCopyId(projectId));
     /* The first refresh reads the rows while the project is in the Trash, and its read answers only once released. */
     const released = Promise.withResolvers<void>();
     const readStates = worker.getProjectLibraryStates.bind(worker);
@@ -422,7 +492,7 @@ describe('listing rows refreshed with no scan', () => {
     });
 
     /* Restore, and a second refresh of the same pass reads and publishes the restored row first. */
-    await worker.restoreProject(projectId);
+    await worker.restoreProject(migratedWorkingCopyId(projectId));
     await harness.library.refreshListingRows();
     const deletedAtOf = (): number | undefined =>
       harness.queryClient
@@ -450,7 +520,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ copy: true }]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0), copy: true }]);
   });
 
   /* Review B1, FW3: a copy no route binds is proven by a probe of it, never by the index, which may still list a gone copy. */
@@ -468,7 +538,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, sweeps: 0, probes: 1 });
   });
 
@@ -489,7 +559,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
     expect(harness.profile.counts()).toMatchObject({ scans: 0, verifications: 0, probes: 1 });
   });
 
@@ -498,8 +568,8 @@ describe('a copy delete proves the other copy from disk', () => {
     const begin = vi.spyOn(harness.profile.worker, 'beginPermanentDeleteProject');
     /* The pass still lists the Home copy; the disk no longer holds it, so the target is the last copy. */
     harness.profile.removeDirectory('home', 'home-000');
-    /* After the precheck read the route (it bound the Home copy) and before the probe reads, "Use this folder" rebinds
-     * the route onto the very copy being deleted, as `chooseProjectDirectory` would with no mutation gate. */
+    /* After the precheck read the route (it bound the Home copy) and before the probe reads, the route's row is moved
+     * onto the very copy being deleted, as a re-pointing write with no mutation gate would. */
     harness.profile.onVerification((projectId) => {
       if (projectId === homeId(0)) {
         harness.profile.routes.set(projectId, {
@@ -521,7 +591,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: homeId(0) }]);
   });
 
   /* FW3, copy proof held through the journal: the proof the journal waived the Trash on is taken again by the
@@ -561,7 +631,10 @@ describe('a copy delete proves the other copy from disk', () => {
     });
     await expect(worker.getPendingProjectOperations()).resolves.toEqual([]);
     expect(listedProjectIds(harness)).toContain(projectId);
-    await expect(worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    /* The Home copy is gone, so the pass drops its row (W7); the folder copy keeps its own row and state. */
+    await expect(
+      worker.getProjectLibraryState(workingCopyIdSchema.parse(rowKeyAt(harness.profile, 'copy-000'))),
+    ).resolves.toBeDefined();
     expect(routeAfter).toEqual(route);
     await expect(harness.profile.rootFiles.get().client.verifyAbsent(projectId)).resolves.toEqual({
       status: 'present',
@@ -657,9 +730,6 @@ describe('a copy delete proves the other copy from disk', () => {
     const route = profile.routes.get(homeId(1));
 
     await act(async () => {
-      await expect(
-        library.workspaceCommands.chooseProjectDirectory(profile.locatorOf('workspace', 'copy-001'), homeId(1)),
-      ).rejects.toThrow('The folder is busy.');
       await expect(
         library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
       ).rejects.toThrow('The folder is busy.');
@@ -759,7 +829,7 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(second);
     });
 
-    expect(begin.mock.calls.map((call) => call[2])).toEqual([undefined]);
+    expect(begin.mock.calls.map((call) => call[2])).toEqual([{ routeId: projectId }]);
     await expect(profile.rootFiles.get().client.verifyAbsent(projectId)).resolves.toEqual({
       status: 'present',
       locators: [profile.locatorOf('home', 'home-000')],
@@ -767,7 +837,7 @@ describe('a copy delete proves the other copy from disk', () => {
   });
 
   /* Review m3: an authority from before FW3 refuses the probe. Every caller degrades to what it did before. */
-  it('should create, bind and delete as before when the authority refuses the probe', async () => {
+  it('should create and delete as before when the authority refuses the probe', async () => {
     const harness = await startLibrary();
     const { profile, library } = harness;
     const { client } = profile.rootFiles.get();
@@ -782,7 +852,6 @@ describe('a copy delete proves the other copy from disk', () => {
         location: { kind: 'home' },
         chat: false,
       });
-      await library.workspaceCommands.chooseProjectDirectory(profile.locatorOf('workspace', 'copy-001'), homeId(1));
       /* No proof of the other copy: the delete asks for the Trash. */
       await expect(
         library.commands.permanentlyDeleteProject(homeId(0), profile.locatorOf('workspace', 'copy-000')),
@@ -791,7 +860,6 @@ describe('a copy delete proves the other copy from disk', () => {
     });
 
     expect(listed).toHaveBeenCalled();
-    expect(profile.routes.get(homeId(1))?.providerBasePath).toBe('copy-001');
   });
 
   it("should settle a sole copy's delete from the sweep when the authority answers no remainder", async () => {
@@ -814,7 +882,7 @@ describe('a copy delete proves the other copy from disk', () => {
     });
 
     await expect(profile.worker.getPendingProjectOperations()).resolves.toEqual([]);
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeUndefined();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeUndefined();
   });
 
   /* Review M1 at the page: a remaining copy that is the deleted directory under another spelling is a conflict. */
@@ -835,27 +903,12 @@ describe('a copy delete proves the other copy from disk', () => {
       await settle(harness);
     });
 
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
   });
 
-  it('should not bind a folder whose copy is under a pending delete', async () => {
-    const harness = await startLibrary();
-    const { profile } = harness;
-    const projectId = homeId(1);
-    await profile.worker.beginPermanentDeleteProject(
-      projectId,
-      locatorToPendingStorage(profile.locatorOf('workspace', 'copy-001')),
-      {
-        copy: true,
-      },
-    );
-
-    await expect(
-      harness.library.workspaceCommands.chooseProjectDirectory(profile.locatorOf('workspace', 'copy-001'), projectId),
-    ).rejects.toThrow('This folder no longer holds that project.');
-  });
-
-  it('should reclaim nothing when the authority cannot tell what remains, and keep the row for the folder', async () => {
+  /* W7: a delete releases only the deleted copy's own row and state, which no other copy shares, so what remains
+   * elsewhere no longer decides whether it settles: an authority that cannot tell does not hold the row open. */
+  it("should settle a copy delete the authority cannot tell the remainder of, keeping every other copy's row", async () => {
     const harness = await startLibrary();
     const { worker } = harness.profile;
     const projectId = homeId(0);
@@ -866,18 +919,22 @@ describe('a copy delete proves the other copy from disk', () => {
       absence: 'unknown',
     });
 
+    const copyKey = rowKeyAt(harness.profile, 'copy-000');
+
     await act(async () => {
       await expect(
         harness.library.commands.permanentlyDeleteProject(
           projectId,
           harness.profile.locatorOf('workspace', 'copy-000'),
         ),
-      ).rejects.toMatchObject({ reason: 'workspace-unavailable' });
+      ).resolves.toEqual({ status: 'deleted' });
       await settle(harness);
     });
 
-    await expect(worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    await expect(worker.getProjectLibraryState(migratedWorkingCopyId(projectId))).resolves.toBeDefined();
     expect(harness.profile.routes.has(projectId)).toBe(true);
+    expect(harness.profile.routes.has(copyKey)).toBe(false);
+    await expect(worker.getProjectLibraryState(workingCopyIdSchema.parse(copyKey))).resolves.toBeUndefined();
   });
 });
 
@@ -933,12 +990,12 @@ describe('a permanent delete across a reload after each row of the crash table (
   type Row = Readonly<{
     name: string;
     /** The project and copy deleted; with no locator, the route's copy. */
-    projectId: string;
+    projectId: ProjectId;
     locator?: Readonly<{ root: 'home' | 'workspace'; relativeDirectory: string }>;
     /** Stop the first library at this row; resolves once it is there. */
     crashAt: (profile: LibraryProfile) => Promise<void>;
     /** What the disk and the stores hold once the second library has replayed. */
-    expected: Readonly<{ carrying: readonly string[]; route: string | undefined; state: boolean }>;
+    expected: Readonly<{ carrying: readonly string[]; state: boolean }>;
   }>;
   const hangAfter = async <Arguments extends unknown[], Result>(
     target: Record<string, unknown>,
@@ -969,7 +1026,7 @@ describe('a permanent delete across a reload after each row of the crash table (
           'beginPermanentDeleteProject',
           async () => undefined,
         ),
-      expected: { carrying: ['home-000', 'copy-000'], route: 'home-000', state: true },
+      expected: { carrying: ['home-000', 'copy-000'], state: true },
     },
     {
       name: 'the journal row',
@@ -981,7 +1038,7 @@ describe('a permanent delete across a reload after each row of the crash table (
           'beginPermanentDeleteProject',
           async (journal, ...rest) => journal(...rest),
         ),
-      expected: { carrying: ['home-000'], route: 'home-000', state: true },
+      expected: { carrying: ['home-000'], state: true },
     },
     {
       name: 'the directory removed, before any settle write',
@@ -989,11 +1046,11 @@ describe('a permanent delete across a reload after each row of the crash table (
       locator: { root: 'workspace', relativeDirectory: 'copy-000' },
       crashAt: async (profile) =>
         hangAfter(clientOf(profile), 'permanentlyDeleteProjectDirectory', async (remove, ...rest) => remove(...rest)),
-      expected: { carrying: ['home-000'], route: 'home-000', state: true },
+      expected: { carrying: ['home-000'], state: true },
     },
     {
       name: 'the route write, before the row completes',
-      /* The route binds the Home copy, which is the one deleted: the settle moves the route to the folder copy. */
+      /* The route binds the Home copy, which is the one deleted: its row goes, and the folder copy keeps its own. */
       projectId: homeId(1),
       locator: { root: 'home', relativeDirectory: 'home-001' },
       crashAt: async (profile) =>
@@ -1002,7 +1059,7 @@ describe('a permanent delete across a reload after each row of the crash table (
           'completePendingProjectOperation',
           async () => undefined,
         ),
-      expected: { carrying: ['copy-001'], route: 'copy-001', state: true },
+      expected: { carrying: ['copy-001'], state: true },
     },
     {
       name: "part of a sole copy's reclaim",
@@ -1014,7 +1071,7 @@ describe('a permanent delete across a reload after each row of the crash table (
           'deleteProjectResources',
           async (reclaim, ...rest) => reclaim(...rest),
         ),
-      expected: { carrying: [], route: undefined, state: false },
+      expected: { carrying: [], state: false },
     },
   ];
 
@@ -1038,7 +1095,10 @@ describe('a permanent delete across a reload after each row of the crash table (
 
     await expect(profile.worker.getPendingProjectOperations()).resolves.toEqual([]);
     expect(listedProjectIds(second)).toContain(projectId);
-    await expect(profile.worker.getProjectLibraryState(projectId)).resolves.toBeDefined();
+    /* The Home copy went while the tab was away, so its row goes with it (W7); the folder copy's stays. */
+    await expect(
+      profile.worker.getProjectLibraryState(workingCopyIdSchema.parse(rowKeyAt(profile, 'copy-000'))),
+    ).resolves.toBeDefined();
     expect(second.library.getSnapshot().cancelledDeletes).toEqual([
       expect.objectContaining({ projectId, unavailable: [] }),
     ]);
@@ -1068,11 +1128,18 @@ describe('a permanent delete across a reload after each row of the crash table (
     expect(absence.status === 'present' ? absence.locators.map((found) => found.relativeDirectory) : []).toEqual(
       expected.carrying,
     );
-    /* S3: the route binds a copy that is there, or is gone with the project. */
-    expect(profile.routes.get(projectId)?.providerBasePath).toBe(expected.route);
-    await expect(profile.worker.getProjectLibraryState(projectId).then((state) => state !== undefined)).resolves.toBe(
-      expected.state,
+    /* S3 over working copies (W7): every row of the project names a copy that is there, one row per copy. */
+    const rows = [...profile.routes.values()].filter((route) => route.projectId === projectId);
+    expect(rows.map((route) => route.providerBasePath).toSorted()).toEqual([...expected.carrying].toSorted());
+    const states = await Promise.all(
+      rows.map(async (route) =>
+        profile.worker.getProjectLibraryState(
+          workingCopyKeysSchema.parse({ workingCopyId: route.workingCopyId ?? route.projectId, projectId })
+            .workingCopyId,
+        ),
+      ),
     );
+    expect(states.some((state) => state !== undefined)).toBe(expected.state);
   });
 });
 
@@ -1081,15 +1148,23 @@ describe('a permanent delete across a reload after each row of the crash table (
  * orphan sweep's identity sweep, and the recovery reads of library rows over connections that declared the lane.
  */
 describe('the background lane in the library (FW4)', () => {
-  it('should ask the authority for the orphan sweep in the background lane', async () => {
+  /* W7 slot of the fast-path blueprint: a row's drop takes its vacancy from a probe of its own place for its own id,
+   * never from a pass and no longer from an identity sweep of every directory. */
+  it('should drop a row whose own place a probe reads vacant, with no identity sweep', async () => {
     const profile = createLibraryProfile();
-    const orphanId = 'proj_orphan00000000000000';
+    const orphanId = 'proj_orphan000000000000000';
     profile.routes.set(orphanId, { projectId: orphanId, backend: 'opfs', providerBasePath: 'gone' });
-    const verifyAbsent = vi.spyOn(profile.rootFiles.get().client, 'verifyAbsent');
+    const { client } = profile.rootFiles.get();
+    const verifyAbsent = vi.spyOn(client, 'verifyAbsent');
+    const probe = vi.spyOn(client, 'probeProjectDirectories');
 
     await startLibrary(profile);
 
-    expect(verifyAbsent).toHaveBeenCalledWith(orphanId, { lane: 'background' });
+    expect(verifyAbsent).not.toHaveBeenCalled();
+    expect(probe).toHaveBeenCalledWith({
+      projectId: orphanId,
+      locators: [expect.objectContaining({ relativeDirectory: 'gone' })],
+    });
     expect(profile.routes.has(orphanId)).toBe(false);
   });
 
@@ -1125,5 +1200,127 @@ describe('the background lane in the library (FW4)', () => {
     expect(listedProjectIds(harness)).toContain(recovered);
     expect(backgroundReads).toContain(`/projects/${recovered}/.tau/library.json`);
     expect(interactiveReads.filter((path) => path.startsWith(`/projects/${recovered}/`))).toEqual([]);
+  });
+});
+
+/* Project identity W7 (OQ21): a directory with no device row takes back the key of the library row that last saw its
+ * project at its place before a key is minted, so its chats, layout and other device state keep their key. */
+describe('a directory whose device row was lost takes its key back', () => {
+  const lostKey = workingCopyIdSchema.parse('wc_lostcopykey0000000000');
+  /* The row of `home-012` is gone; its library row is replaced by `state` alone. */
+  const loseRow = async (
+    profile: LibraryProfile,
+    state: Readonly<{ workingCopyId: WorkingCopyId; relativeDirectory?: string }>,
+  ): Promise<void> => {
+    const projectId = homeId(12);
+    profile.routes.delete(projectId);
+    await profile.worker.deleteProjectResources(migratedWorkingCopyId(projectId));
+    await profile.worker.createProjectLibraryState({
+      workingCopyId: state.workingCopyId,
+      projectId,
+      lastActivityAt: 1_700_000_000_012,
+      ...(state.relativeDirectory === undefined ? {} : { locator: profile.locatorOf('home', state.relativeDirectory) }),
+    });
+  };
+
+  it('should register the directory under the minted key its library row recorded at that place', async () => {
+    const profile = createLibraryProfile();
+    await loseRow(profile, { workingCopyId: lostKey, relativeDirectory: 'home-012' });
+
+    const harness = await startLibrary(profile);
+
+    expect(rowKeyAt(profile, 'home-012')).toBe(lostKey);
+    expect(listedProjectIds(harness)).toContain(homeId(12));
+  });
+
+  it('should register a migrated row, which records no place before its first pass, under its own project id', async () => {
+    const profile = createLibraryProfile();
+    await loseRow(profile, { workingCopyId: migratedWorkingCopyId(homeId(12)) });
+
+    await startLibrary(profile);
+
+    expect(rowKeyAt(profile, 'home-012')).toBe(homeId(12));
+  });
+
+  it("should mint a fresh key when the library row at that place is another project's", async () => {
+    const profile = createLibraryProfile();
+    await loseRow(profile, { workingCopyId: migratedWorkingCopyId(homeId(12)) });
+    await profile.worker.deleteProjectResources(migratedWorkingCopyId(homeId(12)));
+    await profile.worker.createProjectLibraryState({
+      workingCopyId: lostKey,
+      projectId: homeId(13),
+      lastActivityAt: 1_700_000_000_013,
+      locator: profile.locatorOf('home', 'home-012'),
+    });
+
+    await startLibrary(profile);
+
+    const key = rowKeyAt(profile, 'home-012');
+    expect(key).not.toBe(lostKey);
+    expect(key.startsWith('wc_')).toBe(true);
+  });
+
+  it('should mint a fresh key when the library row last saw the project at another place', async () => {
+    const profile = createLibraryProfile();
+    await loseRow(profile, { workingCopyId: lostKey, relativeDirectory: 'home-099' });
+
+    await startLibrary(profile);
+
+    const key = rowKeyAt(profile, 'home-012');
+    expect(key).not.toBe(lostKey);
+    expect(key).not.toBe(homeId(12));
+    expect(key.startsWith('wc_')).toBe(true);
+  });
+});
+
+/* Project identity W5 (OQ21): each library row carries where its copy is, so a copy whose device row is lost can take
+ * its key back from the row with the same project id and place. */
+describe('library rows record where each copy is', () => {
+  it("should record each listed copy's place on its row once, and write nothing while no copy moved", async () => {
+    const profile = createLibraryProfile();
+    const recorded = vi.spyOn(profile.worker, 'setProjectLibraryLocators');
+    const harness = await startLibrary(profile);
+    const { storageRootKey, relativeDirectory } = profile.locatorOf('home', 'home-012');
+
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.toMatchObject({
+      locator: { storageRootKey, relativeDirectory },
+    });
+    const folder = profile.locatorOf('workspace', 'folder-000');
+    await expect(
+      profile.worker.getProjectLibraryState(migratedWorkingCopyId(libraryProfileWorkspaceId(0))),
+    ).resolves.toMatchObject({
+      locator: { storageRootKey: folder.storageRootKey, relativeDirectory: folder.relativeDirectory },
+    });
+    const writes = recorded.mock.calls.length;
+    expect(writes).toBeGreaterThan(0);
+
+    await harness.library.refreshListingRows();
+    await settle(harness);
+
+    expect(recorded.mock.calls.length).toBe(writes);
+  });
+
+  it('should still list every copy when recording places fails, and record them on the next pass', async () => {
+    const profile = createLibraryProfile();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const recorded = vi
+      .spyOn(profile.worker, 'setProjectLibraryLocators')
+      .mockRejectedValueOnce(new Error('locator write failed'));
+    const harness = await startLibrary(profile);
+
+    expect(listedProjectIds(harness)).toContain(homeId(12));
+    expect(warn).toHaveBeenCalled();
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.not.toHaveProperty(
+      'locator',
+    );
+
+    await harness.library.refreshListingRows();
+    await settle(harness);
+
+    expect(recorded.mock.calls.length).toBeGreaterThan(1);
+    const { storageRootKey, relativeDirectory } = profile.locatorOf('home', 'home-012');
+    await expect(profile.worker.getProjectLibraryState(migratedWorkingCopyId(homeId(12)))).resolves.toMatchObject({
+      locator: { storageRootKey, relativeDirectory },
+    });
   });
 });

@@ -15,6 +15,8 @@ import type { BrowserInstanceOption } from 'vitest/node';
  * `TAU_FS_SCENARIO_RECORD=true` rewrites the baseline beside this file, keeping
  * the better of the recorded and observed known-red values (count gates never
  * loosen); `force` records the observed values as they are.
+ * `TAU_FS_TRUST=on` runs the authorities with trust from rows (STO-25 E1b), and
+ * its rows are written beside the default ones with a `-trust` suffix.
  * `TAU_E2E_CHROMIUM_EXECUTABLE` points at another installed Chromium when the
  * pinned Playwright's own is absent.
  *
@@ -30,6 +32,11 @@ const runsSetting = process.env['TAU_FS_SCENARIO_RUNS'] ?? (profile === 'full' ?
 const runs = Number(runsSetting);
 if (!/^\d+$/u.test(runsSetting) || !Number.isSafeInteger(runs) || runs < 1) {
   throw new Error(`TAU_FS_SCENARIO_RUNS must be a whole number of at least 1; got ${runsSetting}.`);
+}
+/* STO-25 E1b: `TAU_FS_TRUST=on` runs every authority with trust from rows on, as the `trustFromRows` flag does. */
+const trustSetting = process.env['TAU_FS_TRUST'] ?? 'off';
+if (trustSetting !== 'on' && trustSetting !== 'off') {
+  throw new Error(`TAU_FS_TRUST must be on or off; got ${trustSetting}.`);
 }
 const recordSetting = process.env['TAU_FS_SCENARIO_RECORD'] ?? 'false';
 if (recordSetting !== 'true' && recordSetting !== 'false' && recordSetting !== 'force') {
@@ -100,6 +107,12 @@ export default defineConfig({
     alias: [
       { find: /^#filesystem-scenarios\/(.*)\.js$/u, replacement: `${import.meta.dirname}/$1.ts` },
       { find: /^#filesystem-scenarios\/(.*\.json)$/u, replacement: `${import.meta.dirname}/$1` },
+      /* The write seam's test instrument (STO-25 E1a's two writer gates): the filesystem package's own module, so it
+       * reads the open scopes of the very seam instance the authority writes through. */
+      {
+        find: /^#filesystem-testing\/(.*)\.js$/u,
+        replacement: `${workspaceRoot}/packages/filesystem/src/testing/$1.ts`,
+      },
     ],
   },
   test: {
@@ -114,6 +127,7 @@ export default defineConfig({
       filesystemScenarioRuns: runs,
       filesystemScenarioRecord: recordSetting === 'force' ? 'force' : recordSetting === 'true',
       filesystemScenarioHead: head,
+      filesystemScenarioTrust: trustSetting,
       filesystemScenarioOutput: resolve(workspaceRoot, 'out/test-results/filesystem-scenarios'),
     },
     // Artifact requirement: the harness writes its timing and count rows and, when recording, the committed baseline.

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Slot as SlotPrimitive } from 'radix-ui';
-import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { MoreIcon } from '#components/more-icon.js';
 import { cn } from '#utils/cn.js';
 
 /**
@@ -96,7 +97,15 @@ function BreadcrumbLink({
 }): React.JSX.Element {
   const Comp = asChild ? SlotPrimitive.Slot : 'a';
 
-  return <Comp data-slot='breadcrumb-link' className={cn('hover:text-foreground', className)} {...properties} />;
+  /* Under a coarse pointer the link's hit area grows toward 44px (Mobile UI Policy, Rule 1): along the line into the
+     gap and separator beside it, which hold no control, and a little above and below. */
+  return (
+    <Comp
+      data-slot='breadcrumb-link'
+      className={cn('touch-target touch-reach-x-3 touch-reach-y-2 hover:text-foreground', className)}
+      {...properties}
+    />
+  );
 }
 
 /**
@@ -180,7 +189,7 @@ function BreadcrumbEllipsis({ className, ...properties }: React.ComponentProps<'
       className={cn('flex size-9 items-center justify-center', className)}
       {...properties}
     >
-      <MoreHorizontal className='size-4' />
+      <MoreIcon className='size-4' />
       <span className='sr-only'>More</span>
     </span>
   );

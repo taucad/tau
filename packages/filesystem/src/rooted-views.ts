@@ -60,11 +60,19 @@ import type { BulkMoveEdit, BulkMoveResult, MutationPipeline, ResolvedChangesetE
 import type { AppendFence, Changeset, ChangesetReceipt } from '#changeset.js';
 import type { ChangeSetWatchRequest, WatchRegistry } from '#watch-registry.js';
 import type { ChangeSet, ChangeSetEntry } from '#change-event-bus.js';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { AnsweredRow, RowIds } from '#backend/trust-table.js';
+import { keyedPath, withinTrustDeadline } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
+import type { EntryIdsCarrier } from '#entry-ids.js';
+import type { FlaggedPath, MeasuredFile, TrustAnswer } from '#backend/trust-rule.js';
+import { flaggedPaths, measureFiles, rootIdOf, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 import { RootedFileSystemError, WorkspaceMutationError } from '#workspace-errors.js';
 import { mapConcurrent, statConcurrency } from '#concurrency.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 import { getEventOrigin } from '#event-origin-registry.js';
-import { withWriteScope } from '#write-seam.js';
+import { rootOf, withWriteScope } from '#write-seam.js';
 import { treeWriteOrigin, treeWriteOriginKey } from '#tree-write.js';
 import {
   PendingContentError,
@@ -292,6 +300,42 @@ export type RootedFileSystem = Omit<FileSystemProvider, 'writeFileChecked' | 'de
       since: number,
       options?: { admits?: IndexAdmits; signal?: AbortSignal; epoch?: string },
     ): Promise<IndexChanges>;
+    /*
+     * Trust from rows (E1b). Each is defined only while the trust switch is on for this root's realm (ruling 1);
+     * otherwise every view leaves them undefined and revisions runs today's path.
+     */
+    /**
+     * The trust rule's answer for this root: after the D5 stat compare and rules 1 and 2, the paths whose rows are
+     * trusted, with their ids, and why each other path is not.
+     */
+    trustedEntries?(options?: Readonly<{ admits?: IndexAdmits; signal?: AbortSignal }>): Promise<TrustAnswer>;
+    /**
+     * Measure these files by the reader protocol: note the epoch and row version, stat, read and hash, stat again, and
+     * record the row only while the epoch, the version and the marks still allow it.
+     */
+    measure?(paths: readonly string[], options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly MeasuredFile[]>;
+    /** A checkout's answered row on this root, or `undefined` when it has none. */
+    answered?(checkoutId: CheckoutId): Promise<AnsweredRow | undefined>;
+    /** Keep a checkout's answered row, only while this root's version is still the row's; resolves whether it was. */
+    keepAnswered?(row: AnsweredRow, options?: Readonly<{ signal?: AbortSignal }>): Promise<boolean>;
+    /** The paths recovery flagged as possibly incomplete on this root (ruling 4): the fact only. */
+    flagged?(options?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]>;
+    /**
+     * A tree write read these paths back and found the bytes its changeset's ids name: each row takes those held ids
+     * as its own, only while it is still that write's record (the ids it carried, at the version its receipt names
+     * under `Symbol.for('tau.fs.receipt.recordedVersion')`) (E1b-VI). Under the table's deadline: a stalled table
+     * rejects, never holds the write. Resolves the paths confirmed.
+     */
+    confirmIds?(
+      entries: ReadonlyArray<Readonly<{ path: string; ids: RowIds; version: number }>>,
+      options?: Readonly<{ signal?: AbortSignal }>,
+    ): Promise<readonly string[]>;
+    /**
+     * A write could not verify the bytes at these paths: their rows lose their ids, held or not, durably, and measure
+     * in every realm from then on (E1b-VI, rulings 22, 27 and 28). Under the table's deadline, as `confirmIds`.
+     * Resolves the root version the void raised, or `undefined` when no row had ids.
+     */
+    voidIds?(paths: readonly string[], options?: Readonly<{ signal?: AbortSignal }>): Promise<number | undefined>;
   };
 
 /**
@@ -309,6 +353,8 @@ export class RootedViews {
   private readonly _pendingSource: () => PendingObjectSource | undefined;
   private readonly _pendingStallMilliseconds: number | undefined;
   private readonly _inBackground: (provider: FileSystemProvider, signal: AbortSignal | undefined) => FileSystemProvider;
+  /** The `trust` option (E1b): a view offers its trust methods only while it is on and the switch allows it. */
+  private readonly _trust: TrustMode;
 
   /**
    * Create the rooted-view factory over the authority's own collaborators.
@@ -327,7 +373,10 @@ export class RootedViews {
      * provider itself when absent.
      */
     inBackground?: (provider: FileSystemProvider, signal: AbortSignal | undefined) => FileSystemProvider;
+    /** Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. @internal */
+    trust?: TrustMode;
   }) {
+    this._trust = options.trust ?? 'off';
     this._mountTable = options.mountTable;
     this._pipeline = options.pipeline;
     this._watchRegistry = options.watchRegistry;
@@ -930,6 +979,23 @@ export class RootedViews {
       }
       return { moved: result.moved, failed: edits.flatMap((edit) => failures.get(edit) ?? []) };
     };
+    /* The ids a changeset's entries write (`entryIdsKey`), rekeyed from this root's paths to authority paths. A key
+     * that names no path of this root is dropped: an id lost means a measure, never an id on the wrong file. */
+    const authorityIds = (changeset: Changeset): EntryIdsCarrier => {
+      const ids = (changeset as EntryIdsCarrier)[entryIdsKey];
+      if (ids === undefined) {
+        return {};
+      }
+      const rekeyed: Record<string, RowIds> = {};
+      for (const [path, value] of Object.entries(ids)) {
+        try {
+          rekeyed[resolveLocal(path).authorityPath] = value;
+        } catch {
+          /* Not a path of this root. */
+        }
+      }
+      return { [entryIdsKey]: rekeyed };
+    };
     const apply = async (changeset: Changeset): Promise<ChangesetReceipt> =>
       this._pipeline.apply(
         {
@@ -953,6 +1019,8 @@ export class RootedViews {
           ...(changeset.signal === undefined ? {} : { signal: changeset.signal }),
           /* A tree write's origin passes through as it came (`tree-write.ts`). */
           ...(treeWriteOrigin(changeset) === undefined ? {} : { [treeWriteOriginKey]: treeWriteOrigin(changeset) }),
+          /* Its entries' ids too, keyed by authority path as the entries are (E1b-1 review, F2). */
+          ...authorityIds(changeset),
         },
         mutationContext,
       );
@@ -1414,7 +1482,138 @@ export class RootedViews {
       );
       return stop;
     };
+    /*
+     * Trust from rows (E1b): only while the switch is on for the captured provider's realm, and only for a view inside
+     * one root. Every path is a view path; the rows key it under the captured mount's provider base.
+     */
+    const trust = trustContextOf(captured.provider, this._trust);
+    const trustRoot = trust === undefined ? undefined : rootOf(trust.layout, captured.providerBasePath);
+    /* The table's deadline merged with a caller's signal, as the seam's own calls run (E1b-VI). */
+    const within = (deadline: AbortSignal, signal: AbortSignal | undefined): AbortSignal =>
+      signal === undefined ? deadline : AbortSignal.any([deadline, signal]);
+    /* A view path as the seam keys its row: the provider path, trimmed, in the table's key (E1b-VI). */
+    const keyedRow = (key: Parameters<typeof keyedPath>[0], path: string): string =>
+      keyedPath(key, resolveLocal(path).resolution.path.replaceAll(/^\/+|\/+$/gu, ''));
+    const trustMethods =
+      trust === undefined || trustRoot === undefined
+        ? {}
+        : {
+            trustedEntries: async (
+              trustOptions?: Readonly<{ admits?: IndexAdmits; signal?: AbortSignal }>,
+            ): Promise<TrustAnswer> => {
+              assertCurrent();
+              const answer = await trustAnswer({
+                context: trust,
+                root: trustRoot,
+                ...(trustOptions?.signal === undefined ? {} : { signal: trustOptions.signal }),
+                /* The D5 stat compare of every entry, listed only after the rule's first reads and once every
+                 * observation begun before has merged (none merges over it), then the index's files as the
+                 * provider just answered them. The rule judges every file here, so the compare reads no rule of its
+                 * own: one answer, one snapshot. */
+                files: async () => {
+                  await this._projectIndexes.compare(root, { rule: true });
+                  const index = await this._projectIndexes.ready(root);
+                  assertCurrent();
+                  trustOptions?.signal?.throwIfAborted();
+                  const entries = index
+                    .statTree('', trustOptions?.admits === undefined ? {} : { admits: trustOptions.admits })
+                    .filter((entry) => entry.type === 'file')
+                    /* A path a notice left unknown may have changed since it was listed: no stat matches a row. */
+                    .map((entry) => (index.isStale(entry.path) ? { ...entry, size: Number.NaN } : entry));
+                  return ruleFiles(trust, captured.providerBasePath, entries);
+                },
+              });
+              assertCurrent();
+              return answer;
+            },
+            measure: async (
+              paths: readonly string[],
+              measureOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<readonly MeasuredFile[]> => {
+              assertCurrent();
+              const files = paths.map((path) => {
+                const at = resolveLocal(path);
+                return { path, providerPath: at.resolution.path };
+              });
+              return measureFiles({
+                context: trust,
+                root: trustRoot,
+                read: readProvider,
+                files,
+                ...(measureOptions?.signal === undefined ? {} : { signal: measureOptions.signal }),
+              });
+            },
+            answered: async (checkoutId: CheckoutId): Promise<AnsweredRow | undefined> => {
+              assertCurrent();
+              const id = await rootIdOf(trust, trustRoot);
+              return id === undefined ? undefined : trust.table.answered?.(id, checkoutId);
+            },
+            keepAnswered: async (
+              row: AnsweredRow,
+              keepOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<boolean> => {
+              assertCurrent();
+              const id = await rootIdOf(trust, trustRoot);
+              return id !== undefined && trust.table.keepAnswered !== undefined
+                ? trust.table.keepAnswered({
+                    root: id,
+                    row,
+                    ...(keepOptions?.signal === undefined ? {} : { signal: keepOptions.signal }),
+                  })
+                : false;
+            },
+            confirmIds: async (
+              entries: ReadonlyArray<Readonly<{ path: string; ids: RowIds; version: number }>>,
+              idsOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<readonly string[]> => {
+              assertCurrent();
+              const { confirmIds } = trust.table;
+              if (confirmIds === undefined || entries.length === 0) {
+                return [];
+              }
+              const confirmed = await withinTrustDeadline(async (deadline) => {
+                const id = await rootIdOf(trust, trustRoot);
+                return id === undefined
+                  ? []
+                  : confirmIds({
+                      root: id,
+                      entries: entries.map((entry) => ({ ...entry, path: keyedRow(trust.key, entry.path) })),
+                      signal: within(deadline, idsOptions?.signal),
+                    });
+              });
+              return entries.flatMap(({ path }, index) => (confirmed[index] === true ? [path] : []));
+            },
+            voidIds: async (
+              paths: readonly string[],
+              idsOptions?: Readonly<{ signal?: AbortSignal }>,
+            ): Promise<number | undefined> => {
+              assertCurrent();
+              const { voidIds } = trust.table;
+              return voidIds === undefined || paths.length === 0
+                ? undefined
+                : withinTrustDeadline(async (deadline) => {
+                    const id = await rootIdOf(trust, trustRoot);
+                    return id === undefined
+                      ? undefined
+                      : voidIds({
+                          root: id,
+                          paths: paths.map((path) => keyedRow(trust.key, path)),
+                          signal: within(deadline, idsOptions?.signal),
+                        });
+                  });
+            },
+            flagged: async (flaggedOptions?: Readonly<{ signal?: AbortSignal }>): Promise<readonly FlaggedPath[]> => {
+              assertCurrent();
+              return flaggedPaths({
+                context: trust,
+                root: trustRoot,
+                base: captured.providerBasePath,
+                ...(flaggedOptions?.signal === undefined ? {} : { signal: flaggedOptions.signal }),
+              });
+            },
+          };
     return {
+      ...trustMethods,
       id: 'workspace-root',
       capabilities: captured.provider.capabilities,
       dispose() {

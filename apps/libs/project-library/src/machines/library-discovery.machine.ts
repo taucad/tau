@@ -39,9 +39,10 @@
  *
  * @module
  */
+import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { createActor, createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, SnapshotFrom, StateValue } from 'xstate';
-import type { ProjectDiscoveryResult } from '@taucad/filesystem';
+
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
 
 /** The `LibraryCatalog.tla` action a transition refines (MC-R27); `Unmodelled` is outside the spec. */
@@ -68,10 +69,10 @@ export type DiscoveryWrites = Readonly<{
 export type DiscoveryApplied = Readonly<{ skipped: boolean }> | undefined;
 
 /** What the `plan` port answers: the listing with its route-blocked marks, and the writes it would make. */
-export type DiscoveryPlan = Readonly<{ result: ProjectDiscoveryResult; writes: DiscoveryWrites }>;
+export type DiscoveryPlan = Readonly<{ result: LibraryDiscoveryResult; writes: DiscoveryWrites }>;
 
 /** The last listing a current pass published, with the epoch it was taken at. */
-export type DiscoverySnapshot = Readonly<{ epoch: number; result: ProjectDiscoveryResult }>;
+export type DiscoverySnapshot = Readonly<{ epoch: number; result: LibraryDiscoveryResult }>;
 
 /** Which observation a health report is about. */
 export type DiscoveryObservation = 'discovery' | 'metadata';
@@ -91,7 +92,7 @@ export type LibraryDiscoveryContext = Readonly<{
   /** The listing of the last pass that settled at a current epoch; dropped by an invalidation. */
   snapshot: DiscoverySnapshot | undefined;
   /** What the pass in flight read, between its steps. */
-  read: ProjectDiscoveryResult | undefined;
+  read: LibraryDiscoveryResult | undefined;
   /** The writes the pass in flight is making. */
   writes: DiscoveryWrites | undefined;
   /** Requests waiting for a current pass. */
@@ -121,7 +122,7 @@ export type LibraryDiscoveryEvent =
 
 /** Events a `libraryDiscovery` actor emits. */
 export type LibraryDiscoveryEmitted =
-  | { type: 'passSettled'; requestId: string; epoch: number; result: ProjectDiscoveryResult }
+  | { type: 'passSettled'; requestId: string; epoch: number; result: LibraryDiscoveryResult }
   | { type: 'passFailed'; requestId: string; epoch: number; message: string }
   /** The epoch moved, or the last listing stopped or started being current: the fence inputs of route access. */
   | { type: 'epochMoved'; epoch: number; current: boolean };
@@ -221,7 +222,7 @@ const invalidate = (context: Context, enq: Emit): Patch =>
 const publish = (
   context: Context,
   enq: Emit,
-  { result, skipped }: Readonly<{ result: ProjectDiscoveryResult; skipped: boolean }>,
+  { result, skipped }: Readonly<{ result: LibraryDiscoveryResult; skipped: boolean }>,
 ): Step => {
   const { epoch } = context;
   for (const requestId of context.waiters) {
@@ -254,7 +255,7 @@ const isStale = (context: Context): boolean => context.passEpoch !== context.epo
 const afterRead = (
   context: Context,
   enq: Emit,
-  { result, stopped }: Readonly<{ result: ProjectDiscoveryResult; stopped: boolean }>,
+  { result, stopped }: Readonly<{ result: LibraryDiscoveryResult; stopped: boolean }>,
 ): Step | undefined => {
   if (isStale(context)) {
     return startPass(context, enq);
@@ -265,13 +266,13 @@ const afterRead = (
   return undefined;
 };
 
-const scan = createAsyncLogic<ProjectDiscoveryResult, { epoch: number }>({
+const scan = createAsyncLogic<LibraryDiscoveryResult, { epoch: number }>({
   run: async () => {
     throw new Error('libraryDiscovery: the scan port was not provided; createLibraryDiscovery provides it.');
   },
 });
 
-const plan = createAsyncLogic<DiscoveryPlan, { epoch: number; result: ProjectDiscoveryResult }>({
+const plan = createAsyncLogic<DiscoveryPlan, { epoch: number; result: LibraryDiscoveryResult }>({
   run: async () => {
     throw new Error('libraryDiscovery: the plan port was not provided; createLibraryDiscovery provides it.');
   },
@@ -384,7 +385,7 @@ export const libraryDiscoveryMachine = setup({
           invoke: {
             src: 'scan',
             input: ({ context }) => ({ epoch: context.passEpoch ?? context.epoch }),
-            onDone: settles('PassSettled', ({ context, event, value }: Done<ProjectDiscoveryResult>, enq) => {
+            onDone: settles('PassSettled', ({ context, event, value }: Done<LibraryDiscoveryResult>, enq) => {
               const stopped = (value as { stop?: string }).stop === 'stopped';
               return (
                 afterRead(context, enq, { result: event.output, stopped }) ?? {
@@ -518,7 +519,7 @@ export type LibraryDiscoverySnapshot = SnapshotFrom<typeof libraryDiscoveryMachi
 export const selectDiscoveryEpoch = (snapshot: LibraryDiscoverySnapshot): number => snapshot.context.epoch;
 
 /** The last listing while its epoch is current. */
-export const selectCurrentListing = (snapshot: LibraryDiscoverySnapshot): ProjectDiscoveryResult | undefined =>
+export const selectCurrentListing = (snapshot: LibraryDiscoverySnapshot): LibraryDiscoveryResult | undefined =>
   snapshot.context.snapshot?.epoch === snapshot.context.epoch ? snapshot.context.snapshot.result : undefined;
 
 /**
@@ -538,9 +539,9 @@ export const selectPassInFlight = (snapshot: LibraryDiscoverySnapshot): boolean 
 
 /** The ports of a discovery pass. Each is a storage call; a rejection fails the pass. */
 export type LibraryDiscoveryPorts = Readonly<{
-  scan: (input: Readonly<{ epoch: number; signal: AbortSignal }>) => Promise<ProjectDiscoveryResult>;
+  scan: (input: Readonly<{ epoch: number; signal: AbortSignal }>) => Promise<LibraryDiscoveryResult>;
   plan: (
-    input: Readonly<{ epoch: number; result: ProjectDiscoveryResult; signal: AbortSignal }>,
+    input: Readonly<{ epoch: number; result: LibraryDiscoveryResult; signal: AbortSignal }>,
   ) => Promise<DiscoveryPlan>;
   apply: (
     input: Readonly<{ epoch: number; writes: DiscoveryWrites; signal: AbortSignal }>,
@@ -564,10 +565,10 @@ export const createLibraryDiscovery = (
   const { ports, clock, inspect, onRejectedEvent } = input;
   const machine = libraryDiscoveryMachine.provide({
     actors: {
-      scan: createAsyncLogic<ProjectDiscoveryResult, { epoch: number }>({
+      scan: createAsyncLogic<LibraryDiscoveryResult, { epoch: number }>({
         run: async ({ input: { epoch }, signal }) => ports.scan({ epoch, signal }),
       }),
-      plan: createAsyncLogic<DiscoveryPlan, { epoch: number; result: ProjectDiscoveryResult }>({
+      plan: createAsyncLogic<DiscoveryPlan, { epoch: number; result: LibraryDiscoveryResult }>({
         run: async ({ input: { epoch, result }, signal }) => ports.plan({ epoch, result, signal }),
       }),
       apply: createAsyncLogic<DiscoveryApplied, { epoch: number; writes: DiscoveryWrites }>({

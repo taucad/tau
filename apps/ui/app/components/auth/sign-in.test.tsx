@@ -98,6 +98,16 @@ describe('SignIn', () => {
     expect(socialSignInErrorMessage('account_not_linked')).toContain('not verified yet');
   });
 
+  it('draws its form on the chrome surface: 36px fields and capsule actions at phone width only (Rule 2, 4)', () => {
+    renderAt('/auth/sign-in');
+
+    for (const name of [localization.auth.email, localization.auth.password]) {
+      expect(screen.getByLabelText(name)).toHaveClass('max-md:h-(--control-size)', 'max-md:text-base', 'h-8');
+    }
+    const submit = screen.getByRole('button', { name: localization.auth.signIn });
+    expect(submit).toHaveClass('max-md:h-(--control-size)', 'max-md:shape-round', 'h-8');
+  });
+
   it('falls back to a generic line for an unknown social error', () => {
     expect(socialSignInErrorMessage('something_else')).toBe(
       "We couldn't sign you in with that provider. Please try again.",

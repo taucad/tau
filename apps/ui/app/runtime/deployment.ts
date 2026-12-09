@@ -11,7 +11,7 @@ import type { DeploymentAnswer } from '@taucad/types/deployment';
 import { deploymentModeDefaults } from '@taucad/utils/deployment-mode';
 import { boundMaxAge, requestAnswer } from '@taucad/utils/origin-answer';
 import type { AnswerStorage } from '@taucad/utils/origin-answer';
-import { pageReadsOffline } from '#lib/page-offline.js';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { deploymentMachine } from '#runtime/deployment.machine.js';
 import type { DeploymentAskOutcome, DeploymentRecord } from '#runtime/deployment.machine.js';
 

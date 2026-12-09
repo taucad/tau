@@ -11,10 +11,14 @@ import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
 import type { TelemetryPurpose } from '#hooks/use-telemetry-purposes.js';
 import { telemetryCopy, useTelemetrySwitch } from '#hooks/use-telemetry-switch.js';
 import { authClient } from '#lib/auth-client.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
+import { settingNeedsConnectionCopy } from '#lib/offline-copy.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 function LearnMore(): React.JSX.Element {
   return (
@@ -22,7 +26,7 @@ function LearnMore(): React.JSX.Element {
       href={legalUrl('privacy#2-improving-tau-with-your-chats')}
       target='_blank'
       rel='noopener noreferrer'
-      className='underline hover:text-foreground'
+      className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
     >
       Learn more
     </a>
@@ -45,10 +49,14 @@ const improvementPurposes: readonly TelemetryPurpose[] = ['summary', 'content', 
 function ImproveServiceRow(): React.JSX.Element {
   const { data: session } = useSession(authClient);
   const isSignedIn = session !== null && session !== undefined;
+  // The choice is the server's: offline it can be neither read nor changed, and the row says so in place.
+  const isOnline = useNetworkConnectivity();
   const { preferences, isLoading, error, updatePreferences, isUpdating } = usePrivacyPreferences({
     enabled: isSignedIn,
   });
   const purposes = useTelemetryPurposes();
+  // On a phone "Learn more" and the About line are one thing: the link moves onto the About page (OP78).
+  const isMobile = useIsMobile();
 
   return (
     <SettingsRow
@@ -59,26 +67,36 @@ function ImproveServiceRow(): React.JSX.Element {
           <p>Covers your chats, the designs Tau generates for you and summaries of agent tasks.</p>
           <p>On by default on the free plan. Off on paid plans until you turn it on.</p>
           <p>Rating a reply shares that rating and the reply it rates.</p>
+          {isMobile ? (
+            <p>
+              <LearnMore />
+            </p>
+          ) : null}
         </>
       }
       description={
-        isSignedIn ? (
-          error ? (
-            'Couldn’t load this setting. Check your connection and refresh.'
+        isOnline ? (
+          isSignedIn ? (
+            error ? (
+              'Couldn’t load this setting. Check your connection and refresh.'
+            ) : (
+              <>
+                Control whether your chats are used for improving the service.{isMobile ? null : ' '}
+                {isMobile ? null : <LearnMore />}
+              </>
+            )
           ) : (
-            <>
-              Control whether your chats are used for improving the service. <LearnMore />
-            </>
+            'Sign in to choose'
           )
         ) : (
-          'Sign in to choose'
+          settingNeedsConnectionCopy.join('. ')
         )
       }
       control={
         <Switch
           aria-label='Improve Tau for everyone'
           checked={preferences?.allowsAiTraining === true}
-          disabled={!isSignedIn || isLoading || Boolean(error) || isUpdating || purposes.isDeciding}
+          disabled={!isOnline || !isSignedIn || isLoading || Boolean(error) || isUpdating || purposes.isDeciding}
           onCheckedChange={async (checked) => {
             updatePreferences({ allowsAiTraining: checked });
             if (!purposes.canDecide) {
@@ -119,7 +137,7 @@ function DesktopAnalyticsRow(): React.JSX.Element | undefined {
             href={legalUrl('cookies')}
             target='_blank'
             rel='noopener noreferrer'
-            className='underline hover:text-foreground'
+            className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
           >
             {desktopAnalyticsCopy.learnMore}
           </a>
@@ -196,6 +214,10 @@ export function DataControlsSettings(): React.JSX.Element {
           control={
             <Button
               variant='outline'
+              /* A settings row is a card surface: at phone width the 36 px stand-in-filled capsule (Rules 2–4), and 4 px
+                 of free room above and below give it a 44 px target (Rule 1). A fine pointer keeps today's button. */
+              surface='card'
+              className='touch-reach-y-1'
               onClick={() => {
                 setIsCookiePreferencesOpen(true);
               }}

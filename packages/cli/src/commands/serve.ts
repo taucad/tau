@@ -68,6 +68,19 @@ const runtimeChildModulePath = (): string =>
     new URL(import.meta.url.endsWith('.ts') ? '../host-runtime-child.ts' : './host-runtime-child.mjs', import.meta.url),
   );
 
+/**
+ * The daemon's image-only runtime thread (`image-runtime.worker.ts`), beside the runtime child.
+ *
+ * @returns Its module path.
+ */
+const imageRuntimeModulePath = (): string =>
+  fileURLToPath(
+    new URL(
+      import.meta.url.endsWith('.ts') ? '../image-runtime.worker.ts' : './image-runtime-worker.mjs',
+      import.meta.url,
+    ),
+  );
+
 const tauCloudEnabled = (): boolean => {
   const value = process.env['TAU_CLOUD_ENABLED'];
   if (value === undefined || value === 'false') {
@@ -1084,9 +1097,6 @@ export const serveCommand = defineCommand({
     },
   },
   async run({ args }) {
-    if (args.machines && !/^(1|true)$/iu.test(process.env['TAU_MACHINES_ENABLED'] ?? '')) {
-      throw new Error('Machines are not available in this release.');
-    }
     /* Local-first (charter D29): the relay, pairing and the trust acknowledgement are opt-in together. */
     const relay = args.relay === undefined || args.relay === '' ? undefined : args.relay;
     if (relay !== undefined && !args.trustProjects) {
@@ -1285,6 +1295,7 @@ export const serveCommand = defineCommand({
           }),
           native: kernels.native,
         },
+        imageRuntime: { modulePath: imageRuntimeModulePath() },
         zooProxy: { url: zooProxyUrl, apiUrl, sessionToken: await resolveZooAuthToken(apiUrl, zooProxyUrl) },
         maxSessions,
         systemSkillBundles: skillBundles,

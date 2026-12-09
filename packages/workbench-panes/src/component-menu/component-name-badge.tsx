@@ -2,10 +2,11 @@
  * The viewer's hover label: the hovered part's name beside the pointer, as the Model pane names it, with what the part
  * does in the mechanism while kinematics is live. {@link useHoveredModelComponentName} reads both from the nearest
  * `GraphicsProvider`; {@link HoveredModelComponentBadge} draws them. Pointer moves arrive at display rate, also through
- * a camera orbit, so {@link placeModelComponentNameBadge} writes the label's position as custom properties straight
- * onto the viewer's layout element and a move never re-renders the viewer; the host keeps only whether the pointer is
- * over the canvas as React state.
+ * a camera orbit, so a {@link ModelComponentNameBadgePlacement} places the label outside React: a move with no label
+ * drawn only keeps the point, and a drawn label is moved by its own `translate`, which restyles that one element. The
+ * host keeps only whether the pointer is over the canvas as React state.
  */
+import { useCallback } from 'react';
 import { popoverSurfaceVariants } from '@taucad/ui/components/popover.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { useKinematicsSelector, useModelInteractionSelector } from '@taucad/viewer/hooks/use-graphics';
@@ -32,36 +33,111 @@ export type ModelComponentNameBadgePoint = {
 };
 
 /**
- * Place the hover label at a pointer position by writing `--viewer-hover-label-*` custom properties on the layout
- * element that positions {@link ModelComponentNameBadge}. The label sits below and right of the pointer, and flips to
- * its left near the layout's right edge and above it near the controls over the canvas.
+ * The label's `translate` for a pointer: below and right of it, flipped to its left near the layout's right edge and
+ * above it near the controls over the canvas, kept inside the layout when the pointer has left it.
  *
- * @param layout - The positioned element the badge is drawn in.
+ * @param layout - The positioned element's box, in viewport coordinates.
  * @param point - The pointer, in viewport coordinates.
- * @param controls - The bar over the bottom of the canvas, read at each move because it grows as tools start; the
- *   layout's bottom edge when there is none.
+ * @param controlsTop - The top of the bar over the bottom of the canvas, in viewport coordinates; the layout's bottom
+ *   edge when there is none.
+ * @returns The CSS `translate` that puts the label's top left corner where it belongs.
  * @public
  */
-export function placeModelComponentNameBadge(
-  layout: HTMLElement,
+export function modelComponentNameBadgeTranslate(
+  layout: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>,
   point: ModelComponentNameBadgePoint,
+  controlsTop = layout.top + layout.height,
+): string {
+  const x = Math.max(0, Math.min(point.clientX - layout.left, layout.width));
+  const y = Math.max(0, Math.min(point.clientY - layout.top, layout.height));
+  const translateX = x > layout.width - rightEdgeThresholdPx ? `calc(${x}px - 100% - 8px)` : `${x + 8}px`;
+  const translateY = y > controlsTop - layout.top - bottomThresholdPx ? `calc(${y}px - 100% - 10px)` : `${y + 10}px`;
+  return `${translateX} ${translateY}`;
+}
+
+/**
+ * Where the hover label goes, kept outside React and outside the document until a label is drawn. A pointer move
+ * arrives at display rate, so it must cost nothing while no label shows: {@link ModelComponentNameBadgePlacement.hover}
+ * only keeps the point then. A drawn label is placed by its own `translate`, a property no other element inherits, so
+ * a move restyles that one element. An inherited custom property on the viewer would restyle every element under it at
+ * every move, which in WebKit took most of a frame.
+ *
+ * @public
+ */
+export type ModelComponentNameBadgePlacement = {
+  /**
+   * A hover move: keep the point and place the drawn label there.
+   *
+   * @param layout - The positioned element the label is drawn in.
+   * @param point - The pointer, in viewport coordinates.
+   * @param controls - The bar over the bottom of the canvas, read at each placement because it grows as tools start;
+   *   the layout's bottom edge when there is none.
+   */
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- a React ref's `current`, passed as is
-  controls?: Element | null,
-): void {
-  const bounds = layout.getBoundingClientRect();
-  const x = Math.max(0, Math.min(point.clientX - bounds.left, bounds.width));
-  const y = Math.max(0, Math.min(point.clientY - bounds.top, bounds.height));
-  const controlsTop = (controls?.getBoundingClientRect().top ?? bounds.bottom) - bounds.top;
-  layout.style.setProperty('--viewer-hover-label-x', `${x}px`);
-  layout.style.setProperty('--viewer-hover-label-y', `${y}px`);
-  layout.style.setProperty(
-    '--viewer-hover-label-translate-x',
-    x > bounds.width - rightEdgeThresholdPx ? 'calc(-100% - 8px)' : '8px',
-  );
-  layout.style.setProperty(
-    '--viewer-hover-label-translate-y',
-    y > controlsTop - bottomThresholdPx ? 'calc(-100% - 10px)' : '10px',
-  );
+  hover: (layout: HTMLElement, point: ModelComponentNameBadgePoint, controls?: Element | null) => void;
+  /** A move with a button held is a drag (an orbit, a pan, a touch): the label hides until the next hover move. */
+  drag: () => void;
+  /**
+   * Draw the placement on a label element, placed at once from the last hover move.
+   *
+   * @param label - The label element.
+   * @returns Detaches the label.
+   */
+  attach: (label: HTMLElement) => () => void;
+};
+
+/**
+ * Create the placement one viewer's hover label follows.
+ *
+ * @returns The placement, holding no point and no label.
+ * @public
+ */
+export function createModelComponentNameBadgePlacement(): ModelComponentNameBadgePlacement {
+  let last:
+    | Readonly<{ layout: HTMLElement; point: ModelComponentNameBadgePoint; controls: Element | undefined }>
+    | undefined;
+  let label: HTMLElement | undefined;
+  let isDragging = false;
+  const place = (): void => {
+    if (label === undefined) {
+      return;
+    }
+    if (isDragging) {
+      label.style.visibility = 'hidden';
+      return;
+    }
+    label.style.removeProperty('visibility');
+    if (last !== undefined) {
+      label.style.translate = modelComponentNameBadgeTranslate(
+        last.layout.getBoundingClientRect(),
+        last.point,
+        last.controls?.getBoundingClientRect().top,
+      );
+    }
+  };
+  return {
+    hover(layout, point, controls) {
+      last = { layout, point, controls: controls ?? undefined };
+      isDragging = false;
+      place();
+    },
+    drag() {
+      if (isDragging) {
+        return;
+      }
+      isDragging = true;
+      place();
+    },
+    attach(element) {
+      label = element;
+      place();
+      return () => {
+        if (label === element) {
+          label = undefined;
+        }
+      };
+    },
+  };
 }
 
 /**
@@ -74,10 +150,12 @@ export type ModelComponentNameBadgeProps = {
   readonly componentName: string;
   /** A second, quieter line: what the part does in the mechanism while the Kinematics pane is open. */
   readonly detail?: string;
+  /** Where the label goes; without one it sits at the top left of its positioned parent. */
+  readonly placement?: ModelComponentNameBadgePlacement;
 };
 
 /**
- * The hover label. Draw it inside the layout element {@link placeModelComponentNameBadge} writes to, only while the
+ * The hover label. Draw it inside the layout element its {@link ModelComponentNameBadgePlacement} is given, only while the
  * pointer is over the canvas and a part is hovered, and not while the part menu is open: the menu names its part.
  * It is decorative (the Model pane and the part menu carry the name for assistive technology) and never takes the
  * pointer, so picking and the part menu work through it.
@@ -86,20 +164,21 @@ export type ModelComponentNameBadgeProps = {
  * @returns The label.
  * @public
  */
-export function ModelComponentNameBadge({ componentName, detail }: ModelComponentNameBadgeProps): React.JSX.Element {
+export function ModelComponentNameBadge({
+  componentName,
+  detail,
+  placement,
+}: ModelComponentNameBadgeProps): React.JSX.Element {
+  const attach = useCallback((label: HTMLDivElement) => placement?.attach(label), [placement]);
   return (
     <div
+      ref={attach}
       aria-hidden='true'
       data-testid='model-component-name-badge'
       className={cn(
         popoverSurfaceVariants(),
-        'pointer-events-none absolute z-20 flex max-w-[min(18rem,calc(100%-1rem))] flex-col px-2 py-1 text-xs',
+        'pointer-events-none absolute top-0 left-0 z-20 flex max-w-[min(18rem,calc(100%-1rem))] flex-col px-2 py-1 text-xs',
       )}
-      style={{
-        left: 'var(--viewer-hover-label-x, 0px)',
-        top: 'var(--viewer-hover-label-y, 0px)',
-        translate: 'var(--viewer-hover-label-translate-x, 8px) var(--viewer-hover-label-translate-y, 10px)',
-      }}
     >
       <span className='truncate font-medium'>{componentName}</span>
       {detail ? <span className='truncate text-muted-foreground'>{detail}</span> : null}
@@ -160,11 +239,12 @@ export type HoveredModelComponentBadgeProps = {
    * the viewer draws no model.
    */
   readonly isSuppressed: boolean;
+  /** Where the label goes: the placement the viewer's pointer moves feed. */
+  readonly placement: ModelComponentNameBadgePlacement;
 };
 
 /**
- * The hover label for the part under the pointer, inside the layout element {@link placeModelComponentNameBadge}
- * writes to. Both the Tau app's viewer and the agent plugin's viewer page draw this one component.
+ * The hover label for the part under the pointer, inside the layout element its placement is given. Both the Tau app's viewer and the agent plugin's viewer page draw this one component.
  *
  * @param props - The unit and whether the label is suppressed.
  * @returns The label, or nothing while suppressed or with no named part hovered.
@@ -173,9 +253,10 @@ export type HoveredModelComponentBadgeProps = {
 export function HoveredModelComponentBadge({
   unitId,
   isSuppressed,
+  placement,
 }: HoveredModelComponentBadgeProps): React.JSX.Element | undefined {
   const hovered = useHoveredModelComponentName(unitId);
   return isSuppressed || hovered === undefined ? undefined : (
-    <ModelComponentNameBadge componentName={hovered.name} detail={hovered.detail} />
+    <ModelComponentNameBadge componentName={hovered.name} detail={hovered.detail} placement={placement} />
   );
 }

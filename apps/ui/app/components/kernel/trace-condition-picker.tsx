@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { ChevronDown, Clock, Tag, Circle, Plus, X, Trash2 } from 'lucide-react';
+import { ChevronDown, Clock, Tag, Circle, Plus, Trash2 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,10 +102,10 @@ function ConditionRow({
     <div className='flex items-center gap-1'>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type='button' variant='outline' size='xs' className='h-7 gap-1.5 px-2 font-normal'>
+          <Button type='button' variant='outline' size='dense' glyph='xs' className='font-normal'>
             <config.icon className='size-3 text-muted-foreground' />
             <span>{config.label}</span>
-            <ChevronDown className='size-3 text-muted-foreground' />
+            <ChevronDown className='text-muted-foreground' />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='min-w-36'>
@@ -124,9 +125,9 @@ function ConditionRow({
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type='button' variant='outline' size='xs' className='h-7 gap-1 px-2 font-normal'>
+          <Button type='button' variant='outline' size='dense' glyph='xs' className='gap-1 font-normal'>
             <span>{condition.operator}</span>
-            <ChevronDown className='size-3 text-muted-foreground' />
+            <ChevronDown className='text-muted-foreground' />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='min-w-16'>
@@ -146,9 +147,9 @@ function ConditionRow({
       {config.enumValues ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type='button' variant='outline' size='xs' className='h-7 min-w-20 gap-1 px-2 font-normal'>
+            <Button type='button' variant='outline' size='dense' glyph='xs' className='min-w-20 gap-1 font-normal'>
               <span className='flex-1 text-left'>{condition.value || 'Select…'}</span>
-              <ChevronDown className='size-3 text-muted-foreground' />
+              <ChevronDown className='text-muted-foreground' />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='start' className='min-w-28'>
@@ -179,8 +180,8 @@ function ConditionRow({
         </div>
       )}
 
-      <Button type='button' variant='ghost' size='icon-sm' aria-label='Remove filter' onClick={onRemove}>
-        <X className='size-3' />
+      <Button type='button' variant='ghost' size='icon-dense' glyph='xs' aria-label='Remove filter' onClick={onRemove}>
+        <CloseIcon />
       </Button>
     </div>
   );
@@ -236,8 +237,8 @@ export function TraceConditionPicker({
           {conditions.length > 0 && (
             <>
               <CopyButton size='icon-xs' tooltip='Copy filters' aria-label='Copy filters' getText={getConditionsText} />
-              <Button variant='ghost' size='xs' aria-label='Clear filters' onClick={handleClear}>
-                <Trash2 className='size-3' />
+              <Button variant='ghost' size='xs' glyph='xs' aria-label='Clear filters' onClick={handleClear}>
+                <Trash2 />
               </Button>
             </>
           )}
@@ -262,8 +263,8 @@ export function TraceConditionPicker({
         </div>
       )}
 
-      <Button variant='ghost' size='xs' className='w-fit' onClick={handleAdd}>
-        <Plus className='size-3' />
+      <Button variant='ghost' size='xs' glyph='xs' className='w-fit' onClick={handleAdd}>
+        <Plus />
         And
       </Button>
     </div>

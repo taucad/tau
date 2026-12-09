@@ -185,7 +185,6 @@ export const utilityEnvironmentNames = [
   /* Environment telemetry opt-outs: the services utility's runtime reporter reads them before the config file. */
   'TAU_TELEMETRY',
   'DO_NOT_TRACK',
-  'TAU_MACHINES_ENABLED',
   /* Where the person's Bambu Studio lives when it is not at the platform default;
    * the kernel utility slices with it, main reads its presets (blueprint D12). */
   'TAU_BAMBU_STUDIO_PATH',
@@ -193,6 +192,9 @@ export const utilityEnvironmentNames = [
    * default), `file` or `memory`. Automated runs set `file` so they never touch
    * a person's keychain. */
   'TAU_SECRET_VAULT',
+  /* Test-only: the run liveness factor the utility's agent host reads (agent-host `log/run-timing.ts`); a locked
+   * packaged build strips it before this copy. */
+  'TAU_E2E_RUN_TIMING_SCALE',
 ] as const;
 
 const allowlistedNames: ReadonlySet<string> = new Set(utilityEnvironmentNames);
@@ -356,7 +358,7 @@ export const bundledStoreGuardEnvironment = (
 
 /**
  * The Windows shell sandbox for the services utility (desktop Bash/Terminal blueprint Q15, D15): the helper this build
- * ships, `resources/windows-sandbox/win32-x64/tau-windows-sandbox.exe` (`desktop:prepare-windows-sandbox`), as
+ * ships, `resources/windows-sandbox/win32-x64/tau-sandbox-launcher.exe` (`desktop:prepare-windows-sandbox`), as
  * `TAU_WINDOWS_SANDBOX_HELPER`, and the switch that composes the sandbox, `TAU_WINDOWS_SHELL_SANDBOX=1`. The sandbox is
  * on by default on Windows (operator decision 2026-11-27, once WIN-X64 shell conformance was green on main's candidate
  * gate, run 45966873741): only main started with `TAU_WINDOWS_SHELL_SANDBOX=0` turns it off, for diagnostics, and then
@@ -384,7 +386,7 @@ export const windowsShellSandboxEnvironment = (
   if (platform !== 'win32') {
     return {};
   }
-  const helper = join(resourceRoot, 'windows-sandbox', `${platform}-${architecture}`, 'tau-windows-sandbox.exe');
+  const helper = join(resourceRoot, 'windows-sandbox', `${platform}-${architecture}`, 'tau-sandbox-launcher.exe');
   return {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- environment name
     ...(existsSync(helper) ? { TAU_WINDOWS_SANDBOX_HELPER: helper } : {}),

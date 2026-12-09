@@ -240,8 +240,10 @@ function CarouselPrevious({
     <Button
       variant={variant}
       size={size}
+      shape='round'
+      /* A circle standing 16px clear of the slides: its hit area grows into that room toward 44px (Rule 1). */
       className={cn(
-        'absolute h-8 w-8 rounded-full',
+        'absolute touch-reach-1.5',
         orientation === 'horizontal'
           ? 'top-1/2 -left-12 -translate-y-1/2'
           : '-top-12 left-1/2 -translate-x-1/2 rotate-90',
@@ -281,8 +283,10 @@ function CarouselNext({
     <Button
       variant={variant}
       size={size}
+      shape='round'
+      /* A circle standing 16px clear of the slides: its hit area grows into that room toward 44px (Rule 1). */
       className={cn(
-        'absolute h-8 w-8 rounded-full',
+        'absolute touch-reach-1.5',
         orientation === 'horizontal'
           ? 'top-1/2 -right-12 -translate-y-1/2'
           : '-bottom-12 left-1/2 -translate-x-1/2 rotate-90',

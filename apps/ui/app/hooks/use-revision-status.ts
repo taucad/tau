@@ -30,6 +30,10 @@ import { GithubRequestError, githubConnections, githubErrorMessage } from '#lib/
 import { localAgentHostId, openProjectAgentHostChannel } from '#lib/agent-host-placement.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { setWorkingCopyFacts } from '@taucad/files-ui/filesystem/handle-store';
+import { createWorkingCopyFactsRecorder } from '#lib/working-copy-facts.js';
 
 /* Every service is read when it is used, so a module mock or a stubbed `window.ENV` is seen as it stands then. */
 /*
@@ -37,8 +41,31 @@ import { pageTelemetry } from '#telemetry/runtime-telemetry.js';
  * daemon that served the page, whose project is its folder on disk (served-folder TS-4). The page's worker serves
  * them everywhere else.
  */
+/*
+ * A client is keyed by its project route's key: the row's key, whose project id and byte-copy hold (`cloudHeld`) the row
+ * this realm read holds (W7). A key no row read here holds is a migrated row's project id.
+ */
+const copyOf = (key: string): ReturnType<typeof knownWorkingCopy> => {
+  const known = knownWorkingCopy(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
+  return keys.success ? keys.data : undefined;
+};
+
+/* Each copy's row keeps what its status says of its cloud remote and of changes the cloud has not taken (OQ5, OQ7). */
+const recordWorkingCopyFacts = createWorkingCopyFactsRecorder(async (facts) => setWorkingCopyFacts(facts));
+
 const revisionClients = createRevisionClients({
   hostServesRevisions: () => localAgentHostId() !== undefined,
+  copyOf,
+  onStatus: (key, status) => {
+    const copy = copyOf(key);
+    if (copy !== undefined) {
+      recordWorkingCopyFacts(copy.workingCopyId, status);
+    }
+  },
   apiBaseUrl: () => requireClientEnvironmentUrl('TAU_API_URL'),
   github: {
     token: async (connectionId, input) => githubConnections.token(connectionId, input),

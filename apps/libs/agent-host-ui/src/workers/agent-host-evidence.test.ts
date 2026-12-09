@@ -2,7 +2,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, TauAgentHost } from '@taucad/agent-host';
 import { memoryPendingStore } from '@taucad/agent-observability/delivery';
+import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createWorkerEvidence } from '#workers/agent-host-evidence.js';
+
+const queueNames = vi.hoisted(() => [] as string[]);
+vi.mock('@taucad/agent-observability/pending-stores', async () => {
+  const { memoryPendingStore: memory } = await import('@taucad/agent-observability/delivery');
+  return {
+    indexedDbPendingStore: (name: string) => {
+      queueNames.push(name);
+      return memory();
+    },
+  };
+});
 
 const secret = 'SYNTHETIC_PERSON_TEXT_7d1';
 const startedAt = Date.now() + 60_000;
@@ -89,6 +101,7 @@ const setup = (allowed: readonly string[]) => {
     apiBaseUrl: 'https://api.test',
     principal: 'user-1',
     projectId: 'project-1',
+    workingCopyId: workingCopyIdSchema.parse('wc_evidencesetup00000000'),
     hostBuild: 'abc1234',
     readEvents: readEventsOver(rows()),
     fetch: fetchMock,
@@ -99,6 +112,45 @@ const setup = (allowed: readonly string[]) => {
 };
 
 describe('createWorkerEvidence', () => {
+  it("should queue under its working copy's own databases and report the project id (project identity W5, audit row 17)", async () => {
+    const projectId = projectIdSchema.parse('proj_evidencequeue00000000');
+    const minted = workingCopyIdSchema.parse('wc_evidencequeue00000000');
+    const fetchMock = vi.fn<typeof fetch>(async () => purposes([]));
+    vi.stubGlobal('indexedDB', {});
+    try {
+      queueNames.length = 0;
+      const own = createWorkerEvidence({
+        apiBaseUrl: 'https://api.test',
+        principal: 'user-1',
+        projectId,
+        workingCopyId: minted,
+        hostBuild: undefined,
+        readEvents: readEventsOver([]),
+        fetch: fetchMock,
+      });
+      const migrated = createWorkerEvidence({
+        apiBaseUrl: 'https://api.test',
+        principal: 'user-1',
+        projectId,
+        workingCopyId: migratedWorkingCopyId(projectId),
+        hostBuild: undefined,
+        readEvents: readEventsOver([]),
+        fetch: fetchMock,
+      });
+      /* A migrated key names the databases a project id named before, so no queued evidence is stranded. */
+      expect(queueNames).toEqual([
+        `tau-agent-evidence:${minted}`,
+        `tau-agent-evidence-feedback:${minted}`,
+        `tau-agent-evidence:${projectId}`,
+        `tau-agent-evidence-feedback:${projectId}`,
+      ]);
+      own.close();
+      migrated.close();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('should report a settled run’s tool and outcome facts, with no person or tool text', async () => {
     const { evidence, sent } = setup(['summary']);
 
@@ -177,7 +229,9 @@ describe('createWorkerEvidence', () => {
       await vi.waitFor(() => {
         expect(fetchMock).toHaveBeenCalledOnce();
       });
-      evidence.onRated({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
+      await expect(
+        evidence.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() }),
+      ).resolves.toBe('held');
       return { evidence, sent };
     };
 

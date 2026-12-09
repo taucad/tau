@@ -1,9 +1,50 @@
-//! JSON payloads of the framed protocol (README "Launch protocol") and of the internal runner channel.
+//! The launcher protocol: the two numbers that join a launcher to a component (README "Launcher and component"), and
+//! the JSON payloads of the framed protocol (README "Launch protocol") and of the internal runner channel.
+//!
+//! The protocol grows by addition: a new optional field or verb does not raise [`OLDEST_SUPPORTED_LAUNCHER`]. It is
+//! raised only to a value at or below the launcher protocol of the build every promoted route serves (charter I7,
+//! promotion gate C03).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use crate::spec::Stdio;
+
+/// The launcher protocol this source speaks: a launcher built from it sends this number, and a component built from
+/// it serves launchers up to it.
+pub const PROTOCOL: u32 = 1;
+
+/// The lowest launcher protocol a component built from this source still serves.
+pub const OLDEST_SUPPORTED_LAUNCHER: u32 = 1;
+
+/// The `requirement` of a `sandbox-unavailable` refusal from a launcher newer than the installed component: the
+/// component must be set up again (one elevation, on a click).
+pub const COMPONENT_OUTDATED: &str = "component-outdated";
+
+/// The `requirement` of a `sandbox-unavailable` refusal from a launcher older than the installed component serves:
+/// the app must update (unelevated).
+pub const APP_OUTDATED: &str = "app-outdated";
+
+/// Whether a launcher speaking `launcher` meets a component serving `oldest..=protocol`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compatibility {
+    Supported,
+    /// The launcher is ahead of the component.
+    ComponentOutdated,
+    /// The launcher is behind the oldest launcher the component serves.
+    AppOutdated,
+}
+
+/// Compare a launcher's protocol with a component's range; `None` is a component from before the protocol, which
+/// every launcher is ahead of.
+pub fn compatibility(launcher: u32, component: Option<(u32, u32)>) -> Compatibility {
+    match component {
+        None => Compatibility::ComponentOutdated,
+        Some((protocol, _)) if launcher > protocol => Compatibility::ComponentOutdated,
+        Some((_, oldest)) if launcher < oldest => Compatibility::AppOutdated,
+        Some(_) => Compatibility::Supported,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +113,17 @@ impl Refused {
         }
     }
 
+    /// `sandbox-unavailable` until something outside the launch changes: `requirement` says what
+    /// ([`COMPONENT_OUTDATED`], [`APP_OUTDATED`]).
+    pub fn outdated(requirement: &str, message: impl Into<String>, diagnostic: Option<String>) -> Self {
+        Self {
+            status: RefusedStatus::SandboxUnavailable,
+            requirement: Some(requirement.to_owned()),
+            message: message.into(),
+            diagnostic,
+        }
+    }
+
     pub fn unsupported(requirement: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             status: RefusedStatus::Unsupported,
@@ -133,6 +185,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn launchers_meet_components_only_inside_the_range() {
+        assert_eq!(compatibility(1, Some((1, 1))), Compatibility::Supported);
+        assert_eq!(compatibility(2, Some((3, 2))), Compatibility::Supported);
+        assert_eq!(compatibility(3, Some((3, 2))), Compatibility::Supported);
+        assert_eq!(compatibility(4, Some((3, 2))), Compatibility::ComponentOutdated);
+        assert_eq!(compatibility(1, Some((3, 2))), Compatibility::AppOutdated);
+        assert_eq!(compatibility(1, None), Compatibility::ComponentOutdated);
+        // This source's own launcher is served by this source's own component.
+        assert_eq!(compatibility(PROTOCOL, Some((PROTOCOL, OLDEST_SUPPORTED_LAUNCHER))), Compatibility::Supported);
+        const { assert!(OLDEST_SUPPORTED_LAUNCHER <= PROTOCOL) };
+    }
+
+    #[test]
     fn exit_payloads_match_the_readme() {
         assert_eq!(serde_json::to_string(&Exit::Code { exit_code: 1 }).unwrap(), r#"{"exitCode":1}"#);
         assert_eq!(serde_json::to_string(&Exit::killed()).unwrap(), r#"{"signal":"SIGKILL"}"#);
@@ -144,6 +209,11 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&refused).unwrap(),
             r#"{"status":"unsupported","requirement":"network-isolation","message":"no proxy yet"}"#
+        );
+        let refused = Refused::outdated(COMPONENT_OUTDATED, "set up again", None);
+        assert_eq!(
+            serde_json::to_string(&refused).unwrap(),
+            r#"{"status":"sandbox-unavailable","requirement":"component-outdated","message":"set up again"}"#
         );
         let refused = Refused::unavailable("not installed", None);
         assert_eq!(

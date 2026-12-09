@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { differenceInCalendarDays, format } from 'date-fns';
 
 /**
  * Format a date in the Cursor-style export format: `M/d/yyyy at HH:mm:ss GMT+N`
@@ -92,4 +92,27 @@ export const formatRelativeTime = (date: Date | number, options?: FormatRelative
     month: 'long',
     year: 'numeric',
   });
+};
+
+/**
+ * A moment as a transcript divider names it: the calendar day in words, then the time, e.g. `Today at 6:51 AM`,
+ * `Yesterday at 10:14 AM`, `Friday, Dec 4 at 10:26 AM`, with the year added once it is not this year's.
+ *
+ * @param date - The moment.
+ * @param now - The present, for the day in words; defaults to the current time.
+ * @returns The label, in the local time zone.
+ */
+export const formatDayTime = (date: Date | number, now: Date | number = Date.now()): string => {
+  const target = new Date(date);
+  const today = new Date(now);
+  const time = format(target, 'h:mm a');
+  const days = differenceInCalendarDays(today, target);
+  if (days === 0) {
+    return `Today at ${time}`;
+  }
+  if (days === 1) {
+    return `Yesterday at ${time}`;
+  }
+  const day = format(target, target.getFullYear() === today.getFullYear() ? 'EEEE, MMM d' : 'EEEE, MMM d, yyyy');
+  return `${day} at ${time}`;
 };

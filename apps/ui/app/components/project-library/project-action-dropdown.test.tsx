@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { projectIdSchema } from '@taucad/types';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectActionDropdown } from '#components/project-library/project-action-dropdown.js';
 import type { ProjectActions } from '#components/project-library/project-library.js';
+import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type * as NativeFileManager from '#hooks/use-native-file-manager.js';
 
@@ -31,21 +32,16 @@ vi.mock('#hooks/use-sidebar-status.js', () => ({
   useSidebarCommands: () => ({ closeProject: mockCloseProject }),
 }));
 
-const project = {
-  ...createProjectFixture({
-    id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
-    name: 'Readable Project',
-    description: '',
-    tags: [],
-    assets: { main: { entryPath: 'main.ts' } },
-  }),
+const project: ProjectListItem = createProjectListItemFixture({
+  projectId: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
+  name: 'Readable Project',
   lastActivityAt: 1,
   locator: {
     backend: 'indexeddb',
     storageRootKey: 'indexeddb:tau',
     relativeDirectory: '/readable-project',
   },
-} satisfies ProjectListItem;
+});
 
 const createActions = (): ProjectActions => ({
   handleDelete: vi.fn(),
@@ -65,6 +61,18 @@ describe('ProjectActionDropdown', () => {
       liveChatIds: [],
       continuingRuns: [],
     });
+  });
+
+  /* OP66: the card's overflow is the shipped horizontal ellipsis (`MoreIcon`, Lucide `Ellipsis`), never ⋮. The lint
+     rule `no-restricted-imports` keeps every other trigger off Lucide's ellipsis glyphs, vertical ones included. */
+  it('draws the horizontal ellipsis on the actions trigger, which names its menu', () => {
+    render(<ProjectActionDropdown project={project} actions={createActions()} />);
+
+    const trigger = screen.getByRole('button', { name: 'Actions for Readable Project' });
+    expect(trigger.querySelector('svg')).toHaveClass('lucide-ellipsis');
+    expect(trigger.querySelector('svg.lucide-ellipsis-vertical')).toBeNull();
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('offers recoverable trash for an active project', async () => {
@@ -165,7 +173,13 @@ describe('ProjectActionDropdown', () => {
           project={{
             ...project,
             deletedAt,
-            cloud: { id: project.id, name: project.name, role: 'owner', canDeleteCloud: true, cloudState: 'active' },
+            cloud: {
+              id: project.projectId,
+              name: project.name,
+              role: 'owner',
+              canDeleteCloud: true,
+              cloudState: 'active',
+            },
           }}
           actions={actions}
         />,

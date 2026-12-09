@@ -460,7 +460,7 @@ const putBack = async (tree: NodeFsProvider): Promise<void> => {
 };
 
 describe('what a settlement walks', () => {
-  it('should walk the tree twice to settle a turn, and write each new file once at its final path', async () => {
+  it('should walk the tree once to settle a turn, and write each new file once at its final path', async () => {
     const { tree, counts, reset, open } = await project(baseFiles);
     const actors = open();
     const base = await save(actors);
@@ -477,9 +477,9 @@ describe('what a settlement walks', () => {
     });
 
     expect(merged.status).toBe('recorded');
-    /* The live tree the merge takes its third side from, and the re-read that
-     * verifies what the apply wrote — and nothing else (CI4). */
-    expect(counts.rootListings).toBe(2);
+    /* The live tree the merge takes its third side from, and nothing else: the
+     * apply verifies what it wrote and removed path by path, never by a walk (CI4, E1b). */
+    expect(counts.rootListings).toBe(1);
     /* Two new files written in place, and one replacement staged beside main.ts. */
     expect(counts.writeFile).toBe(3);
     /* The removed drop.ts and the replaced main.ts aside, and the staged main.ts published. */
@@ -517,7 +517,8 @@ describe('a large apply', () => {
     expect(context.counts.calls.filter((call) => call === 'unlink')).toHaveLength(0);
     expect(exists).not.toHaveBeenCalled();
     expect(context.counts.reads).toBe(2000);
-    expect(context.counts.rootListings).toBe(1);
+    /* Read back path by path: no walk of the checkout (E1b). */
+    expect(context.counts.rootListings).toBe(0);
     expect(litterIn(await filesOf(context.tree))).toEqual([]);
     await expect(context.tree.readFile('src/file-1999.ts', 'utf8')).resolves.toBe('export const value = 1999;\n');
   }, 120_000);

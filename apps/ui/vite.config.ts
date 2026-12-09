@@ -203,6 +203,8 @@ const desktopSourceOverrides = new Map([
   ['#workers/measurement-exact.transport.js', '#workers/measurement-exact.transport.desktop.js'],
   ['#components/cookie-preferences.js', '#components/cookie-preferences.desktop.js'],
   ['#hooks/use-privacy-choices.js', '#hooks/use-privacy-choices.desktop.js'],
+  // `app/offline/` is web-only (`check-desktop-payload.mts`), so its desktop stand-in lives in `app/lib/`.
+  ['#offline/code-load-tags.js', '#lib/code-load-tags.desktop.js'],
 ]);
 
 /** The modules of the `cloud-core` chunk: the display-mode owner and its utilities (gate G1). */
@@ -211,6 +213,10 @@ export const cloudCoreModulePattern =
 
 /** The shared Table primitives, pinned to one client chunk (gate G1). */
 const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]table\.tsx$/u;
+
+/** The image viewer and its carousel, pinned to one client chunk (gate G1). */
+const imageViewerModulePattern =
+  /[\\/](?:apps[\\/]ui[\\/]app[\\/]components[\\/]ui[\\/]image-carousel-dialog\.tsx|packages[\\/]ui[\\/]src[\\/]components[\\/]carousel\.tsx|apps[\\/]libs[\\/]ui-kit[\\/]src[\\/]components[\\/]viewer-layer\.tsx|node_modules[\\/](?:.+[\\/])?embla-carousel[^\\/]*[\\/].+)$/u;
 
 const normalizeProvenancePath = (moduleId: string): string => {
   const normalized = moduleId.replaceAll('\\', '/');
@@ -748,6 +754,15 @@ export default defineConfig(({ command, mode }) => {
                    * may import the shared Table.
                    */
                   { name: 'ui-table', test: uiTableModulePattern },
+                  /*
+                   * Gate G1: the image viewer (the carousel dialog, Embla and the viewer layer) in one named chunk,
+                   * with the dependencies the group takes (Radix Dialog, the attachment source and react-dom, which both
+                   * route classes load anyway; about 31 KB brotli). Mark up runs inside the viewer, so the lazily loaded
+                   * mark up surface imports it too; left to automatic chunking that second importer split the viewer and
+                   * one of its dependencies into chunks of their own (project route 323 requests). Pinned, the project
+                   * route measured 309 requests and Home 230.
+                   */
+                  { name: 'image-viewer', test: imageViewerModulePattern },
                 ],
               },
             },
@@ -758,6 +773,13 @@ export default defineConfig(({ command, mode }) => {
         // Merged over the shared `define` for the server graph only (see `buildIdDefine`).
         ...(isProductionBuild ? { define: serverDefine } : {}),
         resolve: { ...uiSsrOptions },
+        /*
+         * The server build is not minified, so Rolldown kept every JSDoc block it bundled: about 3 MB of the
+         * function (SSR bundle policy rule 8). Doc comments go; legal comments stay, and so do annotations
+         * (`@__PURE__`, `@__NO_SIDE_EFFECTS__`), which Netlify's function bundler can still read. Build-time
+         * directives such as `@vite-ignore` are consumed before output, so dropping comments changes no behaviour.
+         */
+        build: { rolldownOptions: { output: { comments: { legal: true, annotation: true, jsdoc: false } } } },
       },
     },
     resolve: {

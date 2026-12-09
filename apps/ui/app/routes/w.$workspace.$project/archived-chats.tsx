@@ -32,9 +32,10 @@ export function ArchivedChats(): React.JSX.Element {
   const archived = useMemo(
     () =>
       chats
-        .filter((chat) => chat.resourceId === projectId && chat.deletedAt !== undefined && chat.purgedAt === undefined)
+        /* The read is the route's working copy's chats: a record there is this copy's, whatever project it names. */
+        .filter((chat) => chat.deletedAt !== undefined && chat.purgedAt === undefined)
         .sort((left, right) => (right.deletedAt ?? 0) - (left.deletedAt ?? 0) || left.id.localeCompare(right.id)),
-    [chats, projectId],
+    [chats],
   );
 
   const leave = (chatId?: string): void => {
@@ -53,12 +54,7 @@ export function ArchivedChats(): React.JSX.Element {
   };
   const unarchive = async (chat: ChatRecord): Promise<void> => {
     const restored = await restoreChat(chat.id);
-    if (
-      !restored ||
-      restored.resourceId !== projectId ||
-      restored.deletedAt !== undefined ||
-      restored.purgedAt !== undefined
-    ) {
+    if (!restored || restored.deletedAt !== undefined || restored.purgedAt !== undefined) {
       throw new Error(`Could not unarchive ${chat.name}. Try again.`);
     }
     if (mounted.current) {

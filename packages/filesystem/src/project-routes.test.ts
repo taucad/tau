@@ -7,6 +7,7 @@ import { ProviderRegistry } from '#provider-registry.js';
 import { ResourceQueue } from '#resource-queue.js';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * The route grammar and the mount kind that replaces reading it back out of a
@@ -17,7 +18,8 @@ import { WorkspaceFileService } from '#workspace-file-service.js';
  * follow the kind, which is what proves they no longer parse the prefix.
  */
 
-const projectId = 'proj_rrrrrrrrrrrrrrrrrrrrr';
+/* A route id: the migrated key of a project id, as every route's is until working copies are minted. */
+const projectId = migratedRouteKeys('proj_rrrrrrrrrrrrrrrrrrrrr').routeId;
 
 async function createService() {
   const providerRegistry = new ProviderRegistry({ databasePrefix: 'tau-project-routes-test' });
@@ -37,18 +39,38 @@ async function createService() {
 describe('ProjectRoutes', () => {
   it('classifies every product route, its descendants and everything it does not claim', () => {
     expect(parseRoute('/')).toEqual({ kind: 'root', rest: '' });
-    expect(parseRoute(projectRoute(projectId))).toEqual({ kind: 'project', id: projectId, rest: '' });
+    expect(parseRoute(projectRoute(projectId))).toEqual({
+      kind: 'project',
+      id: projectId,
+      rest: '',
+      head: projectRoute(projectId),
+    });
     expect(parseRoute(`${projectRoute(projectId)}/src/main.ts`)).toEqual({
       kind: 'project',
       id: projectId,
       rest: 'src/main.ts',
+      head: projectRoute(projectId),
     });
-    expect(parseRoute(checkoutRoute('candidate'))).toEqual({
+    expect(parseRoute(checkoutRoute(projectId, 'candidate'))).toEqual({
       kind: 'checkout',
-      id: 'candidate',
+      id: `${projectId}/candidate`,
       rest: '',
+      head: checkoutRoute(projectId, 'candidate'),
     });
-    expect(parseRoute('/previews/card-a')).toEqual({ kind: 'preview', id: 'card-a', rest: '' });
+    /* OQ6: a checkout's identity is its working copy's key and its id, so its descendants keep both. */
+    expect(parseRoute(`${checkoutRoute(projectId, 'candidate')}/src/main.ts`)).toEqual({
+      kind: 'checkout',
+      id: `${projectId}/candidate`,
+      rest: 'src/main.ts',
+      head: checkoutRoute(projectId, 'candidate'),
+    });
+    expect(parseRoute(`/checkouts/${projectId}`)).toEqual({ kind: 'other', rest: '' });
+    expect(parseRoute('/previews/card-a')).toEqual({
+      kind: 'preview',
+      id: 'card-a',
+      rest: '',
+      head: '/previews/card-a',
+    });
     expect(parseRoute(nodeModulesRoute)).toEqual({ kind: 'node_modules', rest: '' });
     expect(parseRoute(`${nodeModulesRoute}/three/index.d.ts`)).toEqual({
       kind: 'node_modules',
@@ -64,7 +86,7 @@ describe('ProjectRoutes', () => {
     const reserved = ['.tau', 'revisions', 'secret'].join('/');
 
     expect(workspacePolicy.classify(`projects/alpha/${reserved}`)).toEqual(tauPathPolicy.classify(reserved));
-    expect(workspacePolicy.classify('checkouts/candidate/exports/model.step')).toEqual(
+    expect(workspacePolicy.classify(`checkouts/${projectId}/candidate/exports/model.step`)).toEqual(
       tauPathPolicy.classify('exports/model.step'),
     );
     expect(workspacePolicy.classify('previews/card/thumbnail.webp')).toEqual(tauPathPolicy.classify('thumbnail.webp'));
@@ -144,5 +166,15 @@ describe('MountEntry.kind', () => {
     } finally {
       service.dispose();
     }
+  });
+});
+
+describe('the head of an id route', () => {
+  it('should name the head a path lies under, and nothing for any other path', () => {
+    expect(parseRoute(`${projectRoute(projectId)}/src/main.ts`).head).toBe(projectRoute(projectId));
+    expect(parseRoute(checkoutRoute(projectId, 'chk_one')).head).toBe(checkoutRoute(projectId, 'chk_one'));
+    expect(parseRoute('/projects').head).toBeUndefined();
+    expect(parseRoute(`${nodeModulesRoute}/pkg`).head).toBeUndefined();
+    expect(parseRoute('/scratch/a').head).toBeUndefined();
   });
 });

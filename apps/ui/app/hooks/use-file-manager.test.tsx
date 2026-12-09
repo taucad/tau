@@ -33,6 +33,7 @@ import type * as RuntimeFileSystemModule from '@taucad/runtime/filesystem';
 import type { WorkspaceTelemetry } from '@taucad/files-ui/utils/workspace-telemetry.utils';
 import type { WorkspaceEntry } from '@taucad/files-ui/filesystem/handle-store';
 import type { AppRuntimeFiles } from '#runtime/app-runtime.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 
 const workerTestState = vi.hoisted(() => {
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- recursive type cannot be expressed inline
@@ -239,14 +240,14 @@ vi.mock('@taucad/fs-bridge', () => ({
   }),
 }));
 
-const mockGetProjectFileSystemConfig =
-  vi.fn<
-    () => Promise<
-      | { projectId: string; backend: 'indexeddb' | 'opfs' | 'memory' }
-      | { projectId: string; backend: 'webaccess'; workspaceId: string }
-      | undefined
-    >
-  >();
+const mockGetProjectFileSystemConfig = vi.fn<
+  () => Promise<
+    /* A working-copy row since W7: its key, origin and facts ride beside the location. */
+    | ({ projectId: string; backend: 'indexeddb' | 'opfs' | 'memory' } & Readonly<Record<string, unknown>>)
+    | ({ projectId: string; backend: 'webaccess'; workspaceId: string } & Readonly<Record<string, unknown>>)
+    | undefined
+  >
+>();
 
 const mockSetProjectFileSystemConfig =
   vi.fn<(config: { projectId: string; backend: 'webaccess'; workspaceId: string }) => Promise<void>>();
@@ -1267,11 +1268,21 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
   });
 
   it('should persist ProjectFileSystemConfig before dispatching reloadWorkspace', async () => {
-    const { result } = renderProvider('proj-bind');
+    /* W7: the swap re-points the route's own working-copy row and keeps its key and facts. */
+    mockGetProjectFileSystemConfig.mockResolvedValue({
+      workingCopyId: 'wc_bindcopy0000000000000',
+      projectId: 'proj-bind',
+      origin: 'discovered',
+      recordDevices: { current: ['device-a'], retired: [] },
+      backend: 'webaccess',
+      workspaceId: 'wsp_prev',
+      providerBasePath: '/proj-bind',
+    });
+    const { result } = renderProvider('wc_bindcopy0000000000000');
     setDiscoveredProject('proj-bind', 'wsp_target');
 
     await vi.waitFor(() => {
-      expect(result.current.contentService).toBeDefined();
+      expect(result.current.activeWorkspaceId).toBe('wsp_prev');
     });
 
     await act(async () => {
@@ -1279,7 +1290,10 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     });
 
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith({
+      workingCopyId: 'wc_bindcopy0000000000000',
       projectId: 'proj-bind',
+      origin: 'discovered',
+      recordDevices: { current: ['device-a'], retired: [] },
       backend: 'webaccess',
       workspaceId: 'wsp_target',
       providerBasePath: '/proj-bind',
@@ -1346,6 +1360,64 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       previousWorkspaceId: 'wsp_prev',
       nextWorkspaceId: 'wsp_new',
     });
+  });
+
+  /* Project identity W2: discovery reports every copy of an id `valid`, so a copy of the project outside the chosen
+   * folder no longer marks both copies. The binding still refuses, as it did when the authority marked them
+   * `duplicate-id`: it binds only an id that one directory carries. */
+  it.each(['valid', 'duplicate-id'] as const)(
+    'should refuse to bind when another directory also carries the project id (%s from the authority)',
+    async (status) => {
+      mockGetProjectFileSystemConfig.mockResolvedValue({
+        workingCopyId: 'proj-copied',
+        projectId: 'proj-copied',
+        origin: 'migrated',
+        backend: 'webaccess',
+        workspaceId: 'wsp_prev',
+        providerBasePath: '/proj-copied',
+      });
+      const { result } = renderProvider('proj-copied');
+      const entryAt = (locator: Record<string, string>) => ({
+        status,
+        projectId: 'proj-copied',
+        manifest: { name: 'proj-copied' },
+        locator,
+      });
+      mockListProjectManifests.mockResolvedValue({
+        roots: [],
+        entries: [
+          entryAt({
+            backend: 'webaccess',
+            workspaceId: 'wsp_target',
+            storageRootKey: 'webaccess:wsp_target',
+            relativeDirectory: '/proj-copied',
+          }),
+          entryAt({ backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/proj-copied-elsewhere' }),
+        ],
+      });
+
+      await vi.waitFor(() => {
+        expect(result.current.activeWorkspaceId).toBe('wsp_prev');
+      });
+
+      await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+        /exactly one valid manifest for project proj-copied/u,
+      );
+      expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should refuse a route with no working-copy row on this device', async () => {
+    const { result } = renderProvider('proj-unknown');
+    setDiscoveredProject('proj-unknown', 'wsp_target');
+    await vi.waitFor(() => {
+      expect(result.current.contentService).toBeDefined();
+    });
+
+    await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+      /no working copy on this device/u,
+    );
+    expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
   });
 
   it('should reject when called without a project scope', async () => {
@@ -1677,13 +1749,16 @@ describe('FileManagerProvider — client + workspace facades', () => {
   });
 
   it('forwards exact project verification through the ready workspace authority', async () => {
+    /* Both keys of the route (project identity W2): its route id, the project id's migrated key, and the project id. */
+    const selectedProjectId = projectIdSchema.parse('proj_selected0000000000000');
+    const selectedRoute = { routeId: migratedWorkingCopyId(selectedProjectId), projectId: selectedProjectId };
     const { result } = renderProvider();
     await act(async () => {
-      await expect(result.current.client.verifyProjectRoute({ projectId: 'selected' })).resolves.toEqual({
+      await expect(result.current.client.verifyProjectRoute(selectedRoute)).resolves.toEqual({
         status: 'discovery-required',
       });
     });
-    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith({ projectId: 'selected' });
+    expect(mockVerifyProjectRoute).toHaveBeenCalledExactlyOnceWith(selectedRoute);
     expect(mockListProjectManifests).not.toHaveBeenCalled();
   });
 

@@ -16,6 +16,8 @@ import { WorkspaceFileService } from '#workspace-file-service.js';
 import type { DirectoryStatRow, FileSystemProvider } from '#types.js';
 import type { ChangeSet } from '#change-event-bus.js';
 import type { FileStatEntry } from '@taucad/types';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /*
  * Pending entries (D9, W4 slice a): a checkout path whose bytes are a large
@@ -25,7 +27,7 @@ import type { FileStatEntry } from '@taucad/types';
  * layer ever sees pointer text.
  */
 
-const projectId = 'proj_ppppppppppppppppppppp';
+const projectId = projectIdSchema.parse('proj_ppppppppppppppppppppp');
 const route = `/projects/${projectId}`;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -63,7 +65,10 @@ const createService = async (
     mountTable,
     ...(pendingStallMilliseconds === undefined ? {} : { pendingStallMilliseconds }),
   });
-  await created.configureProjectRoots({ projects: [{ projectId, ...scope, providerBasePath: 'gear' }], roots: [] });
+  await created.configureProjectRoots({
+    projects: [{ ...migratedRouteKeys(projectId), ...scope, providerBasePath: 'gear' }],
+    roots: [],
+  });
   if (options?.reload === true) {
     /* A reload: the project is on the provider already. */
     return created;

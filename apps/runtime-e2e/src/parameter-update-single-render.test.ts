@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { migratedWorkingCopyId, projectIdSchema, fileParameterEntrySchema, parametersDirectory } from '@taucad/types';
 import { describe, expect, it } from 'vitest';
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
@@ -17,7 +18,6 @@ import { serializeParameterRecord } from '@taucad/parameters';
 import { getBoundingBoxFromInspect, getInspectReport } from '@taucad/runtime-testing';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
-import { fileParameterEntrySchema, parametersDirectory } from '@taucad/types';
 import { defineRuntime } from '@taucad/runtime/worker';
 
 const mainSource = `
@@ -156,7 +156,8 @@ const createProjectWorkspace = async (
   await service.configureProjectRoots({
     projects: [
       {
-        projectId,
+        routeId: migratedWorkingCopyId(projectIdSchema.parse(projectId)),
+        projectId: projectIdSchema.parse(projectId),
         backend: 'memory',
         storageRootKey: `memory:${key}-project`,
         providerBasePath: projectId,

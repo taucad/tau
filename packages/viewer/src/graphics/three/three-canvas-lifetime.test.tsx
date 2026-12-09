@@ -1,9 +1,10 @@
+import { canvasResizeSettle } from '#graphics/three/canvas-resize-hold.js';
 import { createActor, createAsyncLogic } from 'xstate';
 import { graphicsMachine } from '#machines/graphics.machine.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, cleanup } from '@testing-library/react';
-import { Canvas, createRoot, _roots, flushSync as flushThreeSync } from '@react-three/fiber';
-import { OrthographicCamera, PerspectiveCamera, WebGLCoordinateSystem } from 'three';
+import { Canvas, createRoot, extend, _roots, flushSync as flushThreeSync } from '@react-three/fiber';
+import { Group, OrthographicCamera, PerspectiveCamera, WebGLCoordinateSystem } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { Component, StrictMode } from 'react';
 import type { ReactNode } from 'react';
@@ -109,6 +110,12 @@ vi.mock('#graphics/three/webgpu-inspector-overlay.jsx', () => ({
 }));
 
 /** Real Canvas, configure, Provider, unmount and Three init/animation/dispose; only allocation is controlled. */
+/*
+ * The bare `createRoot` cases render `<group>` without a `<Canvas>`, which is what registers three's classes. Register
+ * the one they draw, so they do not depend on a `<Canvas>` case running first.
+ */
+extend({ Group });
+
 describe('ThreeCanvasInstance renderer lifetime', () => {
   const observers = new Set<() => void>();
   const frameCallbacks = new Map<number, FrameRequestCallback>();
@@ -272,6 +279,10 @@ describe('ThreeCanvasInstance renderer lifetime', () => {
     expect(_roots.get(renderer.domElement)!.store.getState().scene.getObjectByName('first-child')).toBeDefined();
     width = 640;
     await measure();
+    /* A resize that follows another within the settle window waits for the layout to settle before it applies. */
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(canvasResizeSettle);
+    });
     view.rerender(
       <ThreeCanvasInstance graphicsBackend='webgpu' onRetry={() => undefined}>
         <group name='replacement-child' />

@@ -1,8 +1,17 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { MemoryProvider } from '#backend/memory-provider.js';
+import { DirectIdbProvider } from '#backend/direct-idb-provider.js';
+import { OPFSProvider } from '#backend/opfs-provider.js';
+import { ChangeEventBus } from '#change-event-bus.js';
+import { MountTable } from '#mount-table.js';
+import { ProviderRegistry } from '#provider-registry.js';
+import { ResourceQueue } from '#resource-queue.js';
+import { WorkspaceFileService } from '#workspace-file-service.js';
+import { createMockRootHandle } from '#testing/mock-handle-factory.js';
+import type { FileSystemProvider } from '#types.js';
 import { tauPathPolicy } from '#path-registry.js';
 import {
   exactPathKey,
@@ -19,6 +28,7 @@ import type { RootedFileSystem } from '#rooted-views.js';
 import { workerTimings } from '#worker-timings.js';
 import { bindTrust, marksCover, withWriteScope } from '#write-seam.js';
 import { firstChangedFile, treeWriteExpectedKey, treeWriteOriginKey } from '#tree-write.js';
+import type { ExpectedFileCheck } from '#tree-write.js';
 
 /*
  * STO-25 E1a sub-lane 4 (Tau Brain `research/filesystem-speed-unified-design.md`, revision 8): a tree write's origin
@@ -36,6 +46,17 @@ const expecting = (entry: ChangesetEntry, content: string, mode: '100644' | '100
 const ofTreeWrite = (entries: readonly ChangesetEntry[], treeWrite: string, generation: number): Changeset => {
   const origin = { [treeWriteOriginKey]: { treeWrite, generation } };
   return { entries, ...origin };
+};
+
+/** A create conditional on its path being absent, or holding exactly `creating` (a resumed tree write's landing). */
+const expectingAbsent = (entry: ChangesetEntry, creating?: string): ChangesetEntry => {
+  const precondition = {
+    [treeWriteExpectedKey]: {
+      absent: true,
+      ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
+    },
+  };
+  return { ...entry, ...precondition };
 };
 
 const applyOf = (rooted: RootedFileSystem): NonNullable<RootedFileSystem['apply']> => rooted.apply!.bind(rooted);
@@ -126,7 +147,190 @@ describe('a tree write’s precondition, through the authority', () => {
   });
 });
 
+/* Writer protocol step 3, "absent where it expected none": no seam refusal (E4c's `landed(path)`) is built here. */
+describe('a tree write’s precondition at a path it creates', () => {
+  let context: WorkspaceHarness;
+
+  afterEach(() => {
+    context.service.dispose();
+  });
+
+  it('should write nothing of a changeset when another origin created a path it owes (P5)', async () => {
+    context = await createWorkspaceFileService();
+    const rooted = context.service.createRootedFileSystem('/');
+    /* Another origin creates the path after the tree write's capture. */
+    await rooted.writeFile('owed.ts', 'another origin');
+
+    const receipt = await applyOf(rooted)({
+      entries: [
+        expectingAbsent({ op: 'write', path: 'added.ts', data: 'added', create: true }, 'added'),
+        expectingAbsent({ op: 'write', path: 'owed.ts', data: 'tree write', create: true }, 'tree write'),
+        expectingAbsent({ op: 'write', path: 'later.ts', data: 'later', create: true }, 'later'),
+      ],
+    });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed', 'skipped']);
+    expect(receipt.entries[1]?.error).toMatchObject({ code: 'ECHANGED' });
+    await expect(rooted.readFile('owed.ts', 'utf8')).resolves.toBe('another origin');
+    await expect(rooted.exists('added.ts')).resolves.toBe(false);
+    await expect(rooted.exists('later.ts')).resolves.toBe(false);
+  });
+
+  it('should refuse a directory at a path it creates as taken', async () => {
+    context = await createWorkspaceFileService();
+    const rooted = context.service.createRootedFileSystem('/');
+    await rooted.mkdir('owed.ts');
+
+    const receipt = await applyOf(rooted)({
+      entries: [
+        expectingAbsent({ op: 'write', path: 'added.ts', data: 'added', create: true }),
+        expectingAbsent({ op: 'write', path: 'owed.ts', data: 'tree write', create: true }),
+      ],
+    });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    await expect(rooted.exists('added.ts')).resolves.toBe(false);
+  });
+});
+
+/* Fix round 1, fix 2: IndexedDB and Memory answer a path under a file as absent, not ENOTDIR. */
+describe('a tree write’s create under a file another origin made', () => {
+  let parentSequence = 0;
+  const backends: ReadonlyArray<readonly [string, () => Promise<FileSystemProvider>]> = [
+    ['Memory', async () => new MemoryProvider()],
+    [
+      'IndexedDB',
+      async () => {
+        const provider = new DirectIdbProvider(`tau-fs-tree-write-parent-${String(parentSequence++)}`);
+        await provider.initialize();
+        return provider;
+      },
+    ],
+    [
+      'OPFS',
+      async () => {
+        const root = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
+        vi.stubGlobal('navigator', { storage: { getDirectory: vi.fn().mockResolvedValue(root) } });
+        const provider = new OPFSProvider();
+        await provider.initialize();
+        return provider;
+      },
+    ],
+  ];
+  const creates = (): ChangesetEntry[] => [
+    expectingAbsent({ op: 'write', path: 'first.ts', data: 'first', create: true }, 'first'),
+    expectingAbsent({ op: 'write', path: 'a/b', data: 'b', create: true }, 'b'),
+  ];
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(backends)('should write nothing of the changeset on %s, through the bare provider', async (_, create) => {
+    const provider = await create();
+    await provider.writeFile('a', 'another origin');
+
+    const receipt = await applyChangesetToProvider(provider, { entries: creates() });
+
+    expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    expect(receipt.entries[1]?.error).toMatchObject({ code: 'ECHANGED' });
+    await expect(provider.exists('first.ts')).resolves.toBe(false);
+    await expect(provider.readFile('a', 'utf8')).resolves.toBe('another origin');
+  });
+
+  it.each(backends)('should write nothing of the changeset on %s, through the authority', async (_, create) => {
+    const provider = await create();
+    await provider.writeFile('a', 'another origin');
+    const mountTable = new MountTable();
+    mountTable.mount('/', provider, { class: 'authored', backend: 'memory', storageRootKey: 'parent:0' });
+    const service = new WorkspaceFileService({
+      providerRegistry: new ProviderRegistry({
+        databasePrefix: `tau-fs-tree-write-parent-${String(parentSequence++)}`,
+      }),
+      resourceQueue: new ResourceQueue(),
+      eventBus: new ChangeEventBus(),
+      mountTable,
+    });
+    try {
+      const rooted = service.createRootedFileSystem('/');
+
+      const receipt = await applyOf(rooted)({ entries: creates() });
+
+      expect(receipt.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+      await expect(rooted.exists('first.ts')).resolves.toBe(false);
+      await expect(rooted.readFile('a', 'utf8')).resolves.toBe('another origin');
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it('should state, not read, a present path whose create names no file (fix 5)', async () => {
+    const provider = new MemoryProvider();
+    await provider.writeFile('large.bin', 'a large object');
+    const read = vi.fn(async (path: string) => provider.readFile(path));
+    const counted = Object.assign(Object.create(provider) as MemoryProvider, { readFile: read });
+
+    const changed = await firstChangedFile([{ provider: counted, path: 'large.bin', expected: { absent: true } }]);
+
+    expect(changed).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('should state each parent once per changeset, up to the first that exists', async () => {
+    const provider = new MemoryProvider();
+    await provider.mkdir('src');
+    const stated: string[] = [];
+    const counted = Object.assign(Object.create(provider) as MemoryProvider, {
+      stat: async (path: string) => {
+        stated.push(path);
+        return provider.stat(path);
+      },
+    });
+
+    const changed = await firstChangedFile(
+      ['src/deep/one.ts', 'src/deep/two.ts', 'src/deep/three.ts'].map((path) => ({
+        provider: counted,
+        path,
+        expected: { absent: true },
+      })),
+    );
+
+    expect(changed).toBe(-1);
+    expect(stated.filter((path) => path === 'src/deep')).toHaveLength(1);
+    expect(stated.filter((path) => path === 'src')).toHaveLength(1);
+  });
+});
+
 describe('a tree write’s precondition on a bare provider', () => {
+  it('should pass the file its create writes, and refuse any other, on a bare provider', async () => {
+    const provider = new MemoryProvider();
+    await provider.writeFile('landed.ts', 'landed');
+    await provider.writeFile('other.ts', 'someone else');
+    const check = (path: string, creating?: string): ExpectedFileCheck => ({
+      provider,
+      path,
+      expected: {
+        absent: true,
+        ...(creating === undefined ? {} : { creating: { content: encoder.encode(creating), mode: '100644' } }),
+      },
+    });
+
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts', 'landed')])).resolves.toBe(-1);
+    await expect(firstChangedFile([check('absent.ts'), check('landed.ts')])).resolves.toBe(1);
+    await expect(firstChangedFile([check('other.ts', 'landed')])).resolves.toBe(0);
+
+    const stopped = await applyChangesetToProvider(provider, {
+      entries: [
+        expectingAbsent({ op: 'write', path: 'absent.ts', data: 'new', create: true }, 'new'),
+        expectingAbsent({ op: 'write', path: 'other.ts', data: 'landed', create: true }, 'landed'),
+      ],
+    });
+
+    expect(stopped.entries.map(({ outcome }) => outcome)).toEqual(['skipped', 'failed']);
+    await expect(provider.exists('absent.ts')).resolves.toBe(false);
+    await expect(provider.readFile('other.ts', 'utf8')).resolves.toBe('someone else');
+  });
+
   it('should write nothing of a changeset whose file changed, and land one whose files did not', async () => {
     const provider = new MemoryProvider();
     await provider.writeFile('main.ts', 'saved');
@@ -488,6 +692,35 @@ describe('a tree write’s origin, its failure paths', () => {
 
     expect(receipt.state).toBe('applied');
     expect(marks).toHaveBeenCalledTimes(1);
+  });
+
+  it('should leave the paths of a tree write whose batch threw out of its record, as debt', async () => {
+    const { table, name } = await newTable();
+    const provider = bound(table, 'realm-a');
+    await withWriteScope(provider, { paths: ['seed.ts'] }, async () => provider.writeFile('seed.ts', 'seed'));
+    const root = await rootIdOf(provider);
+    await openRow(name, root, { id: 'pull-1', owner: 'realm-a', generation: 1 });
+    /* The batch writes its file, then throws before it answers: what it left is unknown. */
+    vi.spyOn(provider, 'applyBatch').mockImplementation(async () => {
+      await provider.writeFile('main.ts', 'half');
+      throw new Error('The batch was cut off.');
+    });
+    vi.spyOn(table, 'recover').mockRejectedValue(new Error('The table refused the recovery.'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+
+    const receipt = await applyChangesetToProvider(
+      provider,
+      ofTreeWrite([{ op: 'write', path: 'main.ts', data: 'tree' }], 'pull-1', 1),
+    );
+
+    expect(receipt.entries[0]).toMatchObject({ outcome: 'uncertain' });
+    const rows = await table.rows(root);
+    expect(rows.map(({ path }) => path)).not.toContain('main.ts');
+    const debts = await table.marks(root);
+    expect(debts.flatMap(({ paths }) => paths)).toEqual(['main.ts']);
   });
 
   it('should remove the mark of a tree write refused at its deadline once the mark lands (fix 5)', async () => {

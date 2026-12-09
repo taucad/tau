@@ -11,6 +11,7 @@
     "vite.config.ts",
     "vite.billing-command.config.ts",
     "vite.maintenance-command.config.ts",
+    "vite.workers-command.config.ts",
     "vite.mirror-command.config.ts",
     "vite.storage-worker.config.ts",
     "vitest.billing.config.ts",

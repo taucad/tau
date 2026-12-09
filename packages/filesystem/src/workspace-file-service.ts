@@ -1,10 +1,11 @@
-import { projectIdSchema } from '@taucad/types';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type {
   AuthorityCheckedFileWrite,
   CheckedFileWriteResult,
   FileWritePrecondition,
   FileStat,
   FileSystemBackend,
+  ProjectId,
 } from '@taucad/types';
 import type {
   FileSystemProvider,
@@ -43,6 +44,7 @@ import type {
   MountConfig,
   MountResolution,
   ProjectRootConfig,
+  ProjectRouteKeys,
   ProjectRootConfiguration,
   ProjectRootConfigurationResult,
   RootStatus,
@@ -72,12 +74,13 @@ import type {
   ResolvedDiscoveryRoot,
 } from '#project-directories.js';
 import { assertRootedPath, joinRelativePath, parentDirectory, resolveAuthorityPath } from '@taucad/utils/path';
-import { MissingWorkspaceHandleError, WorkspaceMutationError } from '#workspace-errors.js';
+import { isNotFoundError, MissingWorkspaceHandleError, WorkspaceMutationError } from '#workspace-errors.js';
 import { fileMetadataFields } from '#content-metadata.js';
 import { archive } from '#content-ops/archive.js';
 import { asMarkedRow, readAsMarked } from '#pending-content.js';
 import type { PendingObjectSource } from '#pending-content.js';
 import { checkoutRoute, nodeModulesRoute, parseRoute, projectRoute } from '#project-routes.js';
+import type { TrustMode } from '#backend/trust-switch.js';
 
 /** Milliseconds. */
 const kernelCoalescingWindow = 75;
@@ -166,7 +169,8 @@ const canonicalRoute = (prefix: string): string | undefined => {
 
 /** Raised when a logical project route is used before an exact locator is bound. @public */
 export class UnboundProjectRouteError extends Error {
-  public readonly projectId: string;
+  /** The route that is not bound, `/projects/<routeId>`. */
+  public readonly route: string;
 
   /**
    * Error code for unbound routes.
@@ -177,10 +181,10 @@ export class UnboundProjectRouteError extends Error {
     return 'UNBOUND_PROJECT_ROUTE';
   }
 
-  public constructor(projectId: string) {
-    super(`Project route is not bound: ${projectId}`);
+  public constructor(route: string) {
+    super(`Project route is not bound: ${route}`);
     this.name = 'UnboundProjectRouteError';
-    this.projectId = projectId;
+    this.route = route;
   }
 }
 
@@ -256,6 +260,8 @@ export class WorkspaceFileService {
   private _publishedRootFingerprint = '[]';
   private readonly _pipeline: MutationPipeline;
   private readonly _rootedViews: RootedViews;
+  /** The `trust` option (E1b), fixed for this service's life. */
+  private readonly _trust: TrustMode;
   private readonly _projectDirectories: ProjectDirectories;
   private readonly _externalChanges: ExternalChangeIngest;
   private readonly _remoteChanges: RemoteChanges;
@@ -288,7 +294,20 @@ export class WorkspaceFileService {
     pendingStallMilliseconds?: number;
     /** The discovery index, for a test that drives it; a fresh one by default. @internal */
     discoveryIndex?: ProjectDirectoryIndex<ProjectDirectoryReading>;
+    /**
+     * Whether to answer from trusted rows where the trust switch allows it (E1b); `'off'` by default. Read once, at
+     * construction: a change applies to the next session. @internal
+     */
+    trust?: TrustMode;
+    /**
+     * The project id a git remote URL names when it is this deployment's own repository URL (`/v1/git/<id>.git` on its
+     * API origin), injected by the host because the authority knows no origin. Given it, a project directory with no
+     * identity record takes back the id its repository's own remote names, whatever the remote is called, instead of a
+     * fresh one (project identity OQ11). Without it every such directory is minted an id, as before.
+     */
+    repositoryProjectId?: (remoteUrl: string) => string | undefined;
   }) {
+    this._trust = options.trust ?? 'off';
     this._discoveryIndex = options.discoveryIndex ?? new ProjectDirectoryIndex<ProjectDirectoryReading>();
     this._registry = options.providerRegistry;
     this._pendingStallMilliseconds = options.pendingStallMilliseconds;
@@ -309,6 +328,8 @@ export class WorkspaceFileService {
       resolve: (root) => this._indexRoot(root),
       policy: options.policy,
       tab: () => ({ tabId: coordinator.tabId, seq: coordinator.seq }),
+      trust: this._trust,
+      remove: async (path) => this.unlink(path),
     });
     this._pipeline = new MutationPipeline({
       mountTable: this._mountTable,
@@ -316,6 +337,7 @@ export class WorkspaceFileService {
       eventBus: this._eventBus,
       crossTabCoordinator: this._crossTabCoordinator,
       projectIndexes: this._projectIndexes,
+      trust: this._trust,
     });
     this._rootedViews = new RootedViews({
       mountTable: this._mountTable,
@@ -324,6 +346,7 @@ export class WorkspaceFileService {
       projectIndexes: this._projectIndexes,
       pendingSource: () => this._pendingSource,
       inBackground: (provider, signal) => this._registry.backgroundCalls(provider, signal),
+      trust: this._trust,
       ...(options.pendingStallMilliseconds === undefined
         ? {}
         : { pendingStallMilliseconds: options.pendingStallMilliseconds }),
@@ -348,6 +371,14 @@ export class WorkspaceFileService {
         return this._externalChanges.isProbePending(storageRootKey) ? 'pending' : (state ?? 'pending');
       },
       index: this._discoveryIndex,
+      ...(options.repositoryProjectId === undefined ? {} : { repositoryProjectId: options.repositoryProjectId }),
+      /* The roots a configured project route names, admitted or not yet: of two roots that are one folder, the one that
+       * holds rows is the one read (project identity OQ10, review M2 c). */
+      routedRoots: () => new Set(this._stagedRoutes.projects.map((route) => route.storageRootKey)),
+      routesAt: (storageRootKey, directory) =>
+        this._stagedRoutes.projects.flatMap((route) =>
+          route.storageRootKey === storageRootKey && route.providerBasePath === directory ? [route.prefix] : [],
+        ),
       rootChannels: (storageRootKey) => this._externalChanges.channels(storageRootKey),
       validateRoot: async (storageRootKey) => this._externalChanges.validate(storageRootKey),
       channelsArmed: async (storageRootKey) => this._externalChanges.armed(storageRootKey),
@@ -428,6 +459,16 @@ export class WorkspaceFileService {
         }
       });
     });
+  }
+
+  /**
+   * The `trust` option this service was made with (E1b): fixed for its life, so a change applies to the next session.
+   *
+   * @internal
+   * @returns `'on'` or `'off'`.
+   */
+  public get trust(): TrustMode {
+    return this._trust;
   }
 
   /**
@@ -536,12 +577,20 @@ export class WorkspaceFileService {
    */
   public async readdir(path: string): Promise<string[]> {
     const { provider, path: resolvedPath } = this._resolveProvider(path);
-    const entries = await provider.readdir(resolvedPath);
+    const mounted = this._mountTable.getChildNamesUnder(path);
+    let entries: string[];
+    try {
+      entries = await provider.readdir(resolvedPath);
+    } catch (error) {
+      /* A directory only mounts make (`/checkouts/<routeId>`, OQ6) lists its mounts and nothing else. */
+      if (!isNotFoundError(error) || mounted.length === 0) {
+        throw error;
+      }
+      entries = [];
+    }
 
-    const childMounts = this._mountTable.getMountsUnder(path);
-    for (const mount of childMounts) {
-      const mountName = mount.prefix.split('/').pop();
-      if (mountName && !entries.includes(mountName)) {
+    for (const mountName of mounted) {
+      if (!entries.includes(mountName)) {
         entries.push(mountName);
       }
     }
@@ -557,7 +606,9 @@ export class WorkspaceFileService {
    */
   public async stat(path: string): Promise<FileStat> {
     const { provider, path: resolvedPath } = this._resolveProvider(path);
-    return this._asMarked(path, await provider.stat(resolvedPath), async () => provider.readFile(resolvedPath));
+    return this._asMarked(path, await this._orMountDirectory(path, async () => provider.stat(resolvedPath)), async () =>
+      provider.readFile(resolvedPath),
+    );
   }
 
   /**
@@ -568,7 +619,11 @@ export class WorkspaceFileService {
    */
   public async lstat(path: string): Promise<FileStat> {
     const { provider, path: resolvedPath } = this._resolveProvider(path);
-    return this._asMarked(path, await provider.lstat(resolvedPath), async () => provider.readFile(resolvedPath));
+    return this._asMarked(
+      path,
+      await this._orMountDirectory(path, async () => provider.lstat(resolvedPath)),
+      async () => provider.readFile(resolvedPath),
+    );
   }
 
   /**
@@ -579,7 +634,7 @@ export class WorkspaceFileService {
    */
   public async exists(path: string): Promise<boolean> {
     const { provider, path: resolvedPath } = this._resolveProvider(path);
-    return provider.exists(resolvedPath);
+    return (await provider.exists(resolvedPath)) || this._mountTable.getChildNamesUnder(path).length > 0;
   }
 
   // --- Write operations (serialized by logical and physical conflict paths) ---
@@ -1060,8 +1115,17 @@ export class WorkspaceFileService {
 
     const { provider, path: resolvedPath } = this._resolveProvider(path);
     const entryMap = new Map<string, TreeEntry>();
+    const mounted = this._mountTable.getChildNamesUnder(path);
+    /* A directory only mounts make (`/checkouts/<routeId>`, OQ6) lists its mounts and nothing else. */
+    const onlyMounts =
+      mounted.length > 0 &&
+      path.split('/').filter(Boolean).length >= 2 &&
+      this._mountTable.getExactMount(path) === undefined &&
+      !(await provider.exists(resolvedPath));
 
-    if (provider.readdirWithStats) {
+    if (onlyMounts) {
+      /* Nothing on disk to read. */
+    } else if (provider.readdirWithStats) {
       /* A tree row needs a name, a size and a kind, never a line count (I3). */
       const statsEntries = await provider.readdirWithStats(resolvedPath);
       for (const entry of statsEntries) {
@@ -1111,10 +1175,8 @@ export class WorkspaceFileService {
       }
     }
 
-    const childMounts = this._mountTable.getMountsUnder(path);
-    for (const mount of childMounts) {
-      const mountName = mount.prefix.split('/').pop();
-      if (mountName && !entryMap.has(mountName)) {
+    for (const mountName of mounted) {
+      if (!entryMap.has(mountName)) {
         entryMap.set(mountName, { name: mountName, type: 'dir', size: 0, mtimeMs: 0 });
       }
     }
@@ -1302,12 +1364,13 @@ export class WorkspaceFileService {
   }
 
   /**
-   * Verify only the current exact project binding, without scanning or repairing storage.
-   * @param input - Durable project identity to verify.
+   * Verify only the current exact project binding, without scanning or repairing storage: the route at
+   * `/projects/<routeId>`, whose directory must hold `projectId`.
+   * @param input - The route to verify and the project its directory must hold.
    * @returns A verified project, discovery fallback, unavailable storage, or superseded authority.
    */
-  public async verifyProjectRoute(input: { projectId: string }): Promise<ProjectRouteVerification> {
-    if (!projectIdSchema.safeParse(input.projectId).success) {
+  public async verifyProjectRoute(input: ProjectRouteKeys): Promise<ProjectRouteVerification> {
+    if (!workingCopyKeysSchema.safeParse({ workingCopyId: input.routeId, projectId: input.projectId }).success) {
       return { status: 'discovery-required' };
     }
     const configuration = this._projectConfigurationTail;
@@ -1318,12 +1381,13 @@ export class WorkspaceFileService {
     if (this._projectConfigurationFailed) {
       return { status: 'unavailable' };
     }
-    const route = projectRoute(input.projectId);
+    const route = projectRoute(input.routeId);
     const mount = this._mountTable.getExactMount(route);
     if (!this._projectRoutes.has(route) || mount?.kind !== 'project' || mount.storageRootKey === undefined) {
       return { status: 'discovery-required' };
     }
     const result = await this._projectDirectories.verifyProjectRoute({
+      routeId: input.routeId,
       projectId: input.projectId,
       provider: mount.provider,
       directory: mount.providerBasePath,
@@ -1358,7 +1422,7 @@ export class WorkspaceFileService {
    * @returns `absent`, `present` with the directories that carry it, or `unknown`.
    */
   public async verifyAbsent(
-    projectId: string,
+    projectId: ProjectId,
     options?: Readonly<{ lane?: VerifyAbsentLane }>,
   ): Promise<ProjectAbsence> {
     return this._projectDirectories.verifyAbsent(projectId, { lane: options?.lane ?? 'sweep' });
@@ -1387,7 +1451,7 @@ export class WorkspaceFileService {
    * product's manifest (boundary rule `project-manifest`). */
   public async adoptProjectDirectory(
     locator: ProjectLocator,
-    options?: { readonly id?: string },
+    options?: { readonly id?: ProjectId },
   ): ReturnType<ProjectDirectories['adoptProjectDirectory']> {
     return this._projectDirectories.adoptProjectDirectory(locator, options);
   }
@@ -1886,14 +1950,22 @@ export class WorkspaceFileService {
     const stagedPrefixes = new Set<string>();
     const staged: StagedRouteMount[] = [];
     for (const config of projects) {
+      /* The report names the route the entry asked for beside its project, both as sent. */
       const skip = (reason: SkippedConfigurationEntry['reason']): void => {
-        skipped.push({ kind: 'project', reason, projectId: config.projectId });
+        skipped.push({
+          kind: 'project',
+          reason,
+          routeId: config.routeId,
+          projectId: config.projectId,
+        });
       };
-      if (!projectIdSchema.safeParse(config.projectId).success) {
+      /* The two keys are checked together: a minted route id, or the project id's own migrated key (OQ3). The bridge
+       * passes an entry whose keys do not parse as it was sent (B3), so this check is what skips and reports it. */
+      if (!workingCopyKeysSchema.safeParse({ workingCopyId: config.routeId, projectId: config.projectId }).success) {
         skip('invalid-project-id');
         continue;
       }
-      const prefix = projectRoute(config.projectId);
+      const prefix = projectRoute(config.routeId);
       if (resolveAuthorityPath(prefix) !== prefix || stagedPrefixes.has(prefix)) {
         skip('duplicate-route');
         continue;
@@ -1933,7 +2005,7 @@ export class WorkspaceFileService {
         skip('checkout-rule');
         continue;
       }
-      const prefix = checkoutRoute(config.checkoutId);
+      const prefix = checkoutRoute(config.routeId, config.checkoutId);
       const canonicalPrefix = canonicalRoute(prefix);
       if (canonicalPrefix === undefined) {
         skip('checkout-rule');
@@ -2060,12 +2132,14 @@ export class WorkspaceFileService {
   /** Mount one staged route on its provider unless an identical mount is already there. */
   private _mountRoute(entry: StagedRouteMount, provider: FileSystemProvider): boolean {
     const { prefix, config, storageRootKey, providerBasePath } = entry;
+    const projectId = entry.kind === 'project' ? config.projectId : undefined;
     const existing = this._mountTable.getExactMount(prefix);
     if (
       existing?.provider === provider &&
       existing.backend === config.backend &&
       existing.storageRootKey === storageRootKey &&
-      existing.providerBasePath === providerBasePath
+      existing.providerBasePath === providerBasePath &&
+      existing.projectId === projectId
     ) {
       return false;
     }
@@ -2074,6 +2148,7 @@ export class WorkspaceFileService {
       storageRootKey,
       providerBasePath,
       class: 'authored',
+      ...(projectId === undefined ? {} : { projectId }),
     });
     return true;
   }
@@ -2234,14 +2309,11 @@ export class WorkspaceFileService {
     if (mount !== undefined) {
       this._pipeline.emitChangeEvent({ type: 'directoryDeleted', path, backend: mount.backend });
     }
-    if (notifyPeers) {
-      const projectId = parseRoute(path).id;
-      if (projectId && mount?.storageRootKey !== undefined) {
-        this._crossTabCoordinator.notifyProjectUnavailable(projectId, {
-          storageRootKey: mount.storageRootKey,
-          providerBasePath: mount.providerBasePath,
-        });
-      }
+    if (notifyPeers && parseRoute(path).id !== undefined && mount?.storageRootKey !== undefined) {
+      this._crossTabCoordinator.notifyProjectUnavailable(path, {
+        storageRootKey: mount.storageRootKey,
+        providerBasePath: mount.providerBasePath,
+      });
     }
   }
 
@@ -2258,7 +2330,46 @@ export class WorkspaceFileService {
     for (const prefix of prefixes) {
       this._projectIndexes.evict(prefix);
     }
-    this._watchRegistry.emitReset(prefixes);
+    this._watchRegistry.emitReset([...prefixes, ...prefixes.flatMap((prefix) => this._virtualAncestors(prefix))]);
+  }
+
+  /**
+   * A provider's stat, or a directory where it finds nothing and mounts sit below the path: the intermediate
+   * `/checkouts/<routeId>` of a checkout route (project identity OQ6) is listed, so it also stats, as a directory.
+   *
+   * @param path - Absolute path.
+   * @param read - The provider's own answer.
+   * @returns The stat.
+   */
+  private async _orMountDirectory(path: string, read: () => Promise<FileStat>): Promise<FileStat> {
+    try {
+      return await read();
+    } catch (error) {
+      if (isNotFoundError(error) && this._mountTable.getChildNamesUnder(path).length > 0) {
+        return { type: 'dir', size: 0, mtimeMs: 0 };
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The directories above a mount that only mounts make: a checkout's `/checkouts/<routeId>` (project identity OQ6),
+   * which no provider holds. A mount that comes or goes there changes that directory's own listing, so its watchers
+   * are reset as a changed mount's would be.
+   *
+   * @param prefix - A changed mount prefix.
+   * @returns Its ancestors below the first level that no mount serves.
+   */
+  private _virtualAncestors(prefix: string): string[] {
+    const segments = prefix.split('/').filter(Boolean);
+    const ancestors: string[] = [];
+    for (let depth = 2; depth < segments.length; depth += 1) {
+      const ancestor = `/${segments.slice(0, depth).join('/')}`;
+      if (this._mountTable.getExactMount(ancestor) === undefined) {
+        ancestors.push(ancestor);
+      }
+    }
+    return ancestors;
   }
 
   private async _statToTreeNode(
@@ -2380,12 +2491,9 @@ export class WorkspaceFileService {
   }
 
   private _assertBoundProjectRoute(path: string): void {
-    const route = parseRoute(resolveAuthorityPath(path));
-    if (route.kind !== 'project' || route.id === undefined) {
-      return;
-    }
-    if (this._mountTable.getExactMount(projectRoute(route.id))?.kind !== 'project') {
-      throw new UnboundProjectRouteError(route.id);
+    const { kind, head } = parseRoute(resolveAuthorityPath(path));
+    if (kind === 'project' && head !== undefined && this._mountTable.getExactMount(head)?.kind !== 'project') {
+      throw new UnboundProjectRouteError(head);
     }
   }
 

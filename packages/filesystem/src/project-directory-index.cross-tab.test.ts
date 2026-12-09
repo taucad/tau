@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomUuid } from '@taucad/utils/id';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
+import type { ProjectId } from '@taucad/types';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
@@ -14,6 +15,7 @@ import type { ProjectDirectoryReading } from '#project-directories.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { countProviderCalls } from '#testing/counting-provider.js';
 import type { CountingProvider } from '#testing/counting-provider.js';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 /**
  * S5 and A2 (b, c) of the discovery index: two tabs over one Home, each its own authority, with no observer. What tab
@@ -22,7 +24,7 @@ import type { CountingProvider } from '#testing/counting-provider.js';
  * or a rename, 1 listing after a delete. A notice that follows a lost one makes every root of B cold.
  */
 
-const id = (index: number): string => `proj_x${String(index).padStart(20, '0')}`;
+const id = (index: number): ProjectId => projectIdSchema.parse(`proj_x${String(index).padStart(20, '0')}`);
 const manifestBytes = (name: string): Uint8Array<ArrayBuffer> =>
   serializeProjectManifest(
     projectToManifest({ name, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
@@ -99,7 +101,11 @@ const twoTabs = async (): Promise<Readonly<{ a: Tab; b: Tab; home: ReturnType<ty
     });
     const calls = countProviderCalls(await registry.getProvider({ backend: 'opfs' }));
     await service.configureProjectRoots({
-      projects: [0, 1, 2].map((index) => ({ backend: 'opfs', projectId: id(index), providerBasePath: `p-${index}` })),
+      projects: [0, 1, 2].map((index) => ({
+        backend: 'opfs',
+        ...migratedRouteKeys(id(index)),
+        providerBasePath: `p-${index}`,
+      })),
       roots: [{ backend: 'opfs' }],
     });
     await service.listProjectManifests();
@@ -186,7 +192,7 @@ describe('a sibling tab, with no observer (S5)', () => {
 
     await expect(
       a.service.permanentlyDeleteProjectDirectory({
-        projectId: id(2),
+        ...migratedRouteKeys(id(2)),
         providerBasePath: 'p-2',
         scope: { backend: 'opfs' },
       }),

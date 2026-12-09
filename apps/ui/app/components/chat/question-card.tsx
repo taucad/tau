@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, Clock, Command, CornerDownLeft, Undo2 } from 'lucide-react';
 import {
-  ChevronLeft,
-  ChevronRight,
-  CircleCheck,
-  CircleSlash,
-  Clock,
-  Command,
-  CornerDownLeft,
-  MessageCircleQuestionMark,
-  Undo2,
-} from 'lucide-react';
-import { askStatus, resolveAnswers, questionValueText, isQuestionAnswerValid } from '@taucad/chat';
+  askStatus,
+  assumedAnswer,
+  isAnsweredLate,
+  lateAnswers,
+  resolveAnswers,
+  questionValueText,
+  isQuestionAnswerValid,
+} from '@taucad/chat';
 import type { Ask, AskAnswers, AskedQuestion, AskStatus, QuestionReply } from '@taucad/chat';
 import { Badge } from '@taucad/ui/components/badge';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Label } from '@taucad/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
@@ -165,7 +164,7 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
     return undefined;
   }
   return (
-    <div className='flex flex-wrap items-center justify-end gap-2 border-t px-3 py-2.5'>
+    <div className='flex flex-wrap items-center justify-end touch-gap-2 px-3 pt-2 pb-1'>
       {timer === undefined ? null : (
         <span
           className='mr-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums'
@@ -181,23 +180,102 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
   );
 }
 
+/** The letter a row's badge shows: A for the first option, then B, C and on. */
+const optionLetter = (index: number): string => String.fromCodePoint(65 + (index % 26));
+
 const rowClassName = (isChecked: boolean, isOpen: boolean): string =>
   cn(
     // A Label: its own type (`text-sm leading-none font-medium`) gives way to the row's spans.
-    'flex items-start gap-3 px-3 py-2.5 leading-[inherit] font-normal transition-colors',
-    // Hover and selection stay achromatic; the checked control carries the colour.
-    isOpen && 'hover:bg-accent/50 has-focus-visible:bg-accent/50',
-    isChecked && 'bg-accent/60',
+    'relative flex items-center gap-3 rounded-lg px-3 py-2.5 leading-[inherit] font-normal transition-colors',
+    // The control is visually hidden, so the row draws its hover, selection and keyboard focus.
+    isOpen && 'hover:bg-foreground/5 has-focus-visible:focus-outline',
+    isChecked && 'bg-foreground/6',
     !isOpen && !isChecked && 'opacity-60',
   );
+
+/** The square letter badge that leads each row on desktop; phones leave it out to keep the row narrow. */
+function LetterBadge({ index }: { readonly index: number }): React.JSX.Element {
+  return (
+    <span
+      aria-hidden='true'
+      className='hidden size-6 shrink-0 place-items-center rounded-md bg-foreground/7 text-xs font-medium text-muted-foreground md:grid'
+    >
+      {optionLetter(index)}
+    </span>
+  );
+}
+
+/**
+ * What closes a row: a quiet tick once chosen when only one answer counts, or a checkbox that starts as an empty
+ * outline and fills when ticked when several can be chosen, so a list reads as one before anything is picked.
+ */
+function RowCheck({
+  isShown,
+  isMultiple = false,
+}: {
+  readonly isShown: boolean;
+  readonly isMultiple?: boolean;
+}): React.JSX.Element {
+  if (isMultiple) {
+    return (
+      <span
+        aria-hidden='true'
+        className={cn(
+          'grid size-4 shrink-0 place-items-center rounded-[4px] border transition-colors',
+          isShown ? 'border-foreground bg-foreground text-background' : 'border-muted-foreground/60',
+        )}
+      >
+        {isShown ? <Check className='size-3' strokeWidth={2.5} /> : null}
+      </span>
+    );
+  }
+  return (
+    <Check
+      aria-hidden='true'
+      className={cn('size-4 shrink-0 text-muted-foreground', !isShown && 'invisible')}
+      strokeWidth={1.75}
+    />
+  );
+}
+
+/** A row's label and its description beneath. */
+function RowText({
+  label,
+  description,
+  tag,
+}: {
+  readonly label: string;
+  readonly description: string | undefined;
+  /** A quiet word beside the label: Recommended, or Used once the agent went ahead with it. */
+  readonly tag?: string | undefined;
+}): React.JSX.Element {
+  return (
+    <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+      <span className='flex flex-wrap items-baseline gap-x-2'>
+        <span className='text-sm/5 wrap-break-word text-foreground'>{label}</span>
+        {tag === undefined ? null : (
+          <Badge variant='muted' className='self-center'>
+            {tag}
+          </Badge>
+        )}
+      </span>
+      {description === undefined ? null : (
+        <span className='text-sm/5 wrap-break-word text-muted-foreground'>{description}</span>
+      )}
+    </span>
+  );
+}
 
 /** The rows' control selectors: the one to focus on arrival, and the first enabled one. */
 const checkedControl = 'button[data-state=checked]:not(:disabled)';
 const enabledControl = '[role=radio]:not(:disabled), [role=checkbox]:not(:disabled)';
 
+/** The control spans its row with no paint of its own, so a tap anywhere on the row lands on it. */
+const hiddenControlClassName = 'size-full rounded-lg border-0 opacity-0 shadow-none';
+
 /**
- * A row's radio (inside the card's `RadioGroup`) or checkbox, aligned to the label's first line.
- * A checkbox reports its own toggle; a radio's choice reaches the group's `onValueChange`.
+ * A row's radio (inside the card's `RadioGroup`) or checkbox, transparent over the whole row: the row's letter
+ * badge, fill and tick show its state. A checkbox reports its own toggle; a radio's choice reaches the group's `onValueChange`.
  */
 function ChoiceControl({
   isMultiple: multiple,
@@ -216,11 +294,17 @@ function ChoiceControl({
   readonly onToggle: () => void;
 }): React.JSX.Element {
   return (
-    <span className='relative grid h-5 shrink-0 place-items-center'>
+    <span className='absolute inset-0'>
       {multiple ? (
-        <Checkbox checked={isChecked} disabled={isDisabled} aria-label={label} onCheckedChange={onToggle} />
+        <Checkbox
+          checked={isChecked}
+          disabled={isDisabled}
+          aria-label={label}
+          className={hiddenControlClassName}
+          onCheckedChange={onToggle}
+        />
       ) : (
-        <RadioGroupItem value={value} disabled={isDisabled} aria-label={label} />
+        <RadioGroupItem value={value} disabled={isDisabled} aria-label={label} className={hiddenControlClassName} />
       )}
     </span>
   );
@@ -244,6 +328,10 @@ type ChoiceBodyProperties = {
   readonly isOpen: boolean;
   readonly isPending: boolean;
   readonly isLast: boolean;
+  /** The agent already moved on: the last question sends its answers as a message. */
+  readonly isLate: boolean;
+  /** The option the agent went ahead with when it stopped waiting, marked Used. */
+  readonly usedIndex: number | undefined;
   readonly timer: string | undefined;
   readonly secondary: ReactNode;
   readonly onAnswer: (reply: QuestionReply) => void;
@@ -255,8 +343,10 @@ type ChoiceBodyProperties = {
 
 /**
  * One question's rows: a radio per option for one answer, a checkbox per option for a list, and an
- * Other row that opens the own-words box. Choosing only selects; Next (or Submit on the last
- * question, or ⌘↵) records the reply. An empty Other never sends.
+ * Other row that opens the own-words box. Picking an option answers and moves on, except on the last
+ * open question, which waits for Submit so the person can review the others first. Arrow keys only
+ * move the choice; Enter, Next or ⌘↵ records it. A list and Other always wait for Next. An empty
+ * Other never sends.
  */
 function ChoiceBody({
   question,
@@ -264,6 +354,8 @@ function ChoiceBody({
   isOpen,
   isPending,
   isLast,
+  isLate,
+  usedIndex,
   timer,
   secondary,
   onAnswer,
@@ -280,6 +372,9 @@ function ChoiceBody({
   const [isOther, setIsOther] = useState(!hasOptions || recorded.text !== undefined);
   const [draft, setDraft] = useState(recorded.text ?? '');
   const [isSending, setIsSending] = useState(false);
+  /** A choice made with the arrow keys, which moves the selection without answering. */
+  const [isKeyedChoice, setIsKeyedChoice] = useState(false);
+  const isArrowing = useRef(false);
   const held = useRef(false);
   useEffect(() => {
     if (shouldTakeFocus) {
@@ -315,10 +410,22 @@ function ChoiceBody({
     setIndices((current) =>
       multiple ? (current.includes(index) ? current.filter((value) => value !== index) : [...current, index]) : [index],
     );
+    if (multiple) {
+      return;
+    }
+    const chosen = choiceReply(question, [index]);
+    if (isArrowing.current || isLast || !isOpen || chosen === undefined) {
+      setIsKeyedChoice(isArrowing.current);
+      return;
+    }
+    // One answer, picked: record it and move on. The last open question waits for Submit.
+    setIsSending(true);
+    onAnswer(chosen);
   };
   const chooseOther = (): void => {
     hold();
     setIsSending(false);
+    setIsKeyedChoice(false);
     if (multiple && isOther) {
       setIsOther(false);
       return;
@@ -344,26 +451,20 @@ function ChoiceBody({
                 choose(index);
               }}
             />
-            <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-              <span className='flex flex-wrap items-center gap-x-2 gap-y-1'>
-                <span className='text-sm/5 wrap-break-word text-foreground'>{option.label}</span>
-                {isRecommended ? (
-                  <Badge variant='secondary' className='h-5 py-0 font-normal'>
-                    Recommended
-                  </Badge>
-                ) : null}
-              </span>
-              {option.description === undefined ? null : (
-                <span className='text-xs/5 wrap-break-word text-muted-foreground'>{option.description}</span>
-              )}
-            </span>
+            <LetterBadge index={index} />
+            <RowText
+              label={option.label}
+              description={option.description}
+              tag={usedIndex === index ? 'Used' : isRecommended ? 'Recommended' : undefined}
+            />
+            <RowCheck isShown={isChecked} isMultiple={multiple} />
           </Label>
         );
       })}
       {question.allowsText || !hasOptions ? (
-        <div className={cn('flex flex-col', isOther && hasOptions && 'bg-accent/60')}>
+        <div className={cn('flex flex-col rounded-lg', isOther && hasOptions && 'bg-foreground/6')}>
           {hasOptions ? (
-            <Label className={cn(rowClassName(isOther, isOpen), isOther && 'pb-2')}>
+            <Label className={cn(rowClassName(isOther, isOpen), 'bg-transparent', isOther && 'pb-2')}>
               <ChoiceControl
                 isMultiple={multiple}
                 value={otherValue}
@@ -372,11 +473,13 @@ function ChoiceBody({
                 label='Other: answer in your own words'
                 onToggle={chooseOther}
               />
-              <span className='text-sm/5 text-foreground'>Other</span>
+              <LetterBadge index={question.options.length} />
+              <RowText label='Other' description={undefined} />
+              <RowCheck isShown={isOther} isMultiple={multiple} />
             </Label>
           ) : null}
           {isOther ? (
-            <div className={cn('px-3 pb-2.5', hasOptions ? 'pl-10' : 'pt-2.5')}>
+            <div className={cn('px-3 pb-2.5', hasOptions ? 'md:pl-12' : 'pt-0.5')}>
               <QuestionTextAnswer
                 draft={draft}
                 onDraftChange={setDraft}
@@ -406,26 +509,33 @@ function ChoiceBody({
   return (
     <div
       className='flex min-w-0 flex-col'
+      onKeyDownCapture={(event) => {
+        isArrowing.current = event.key.startsWith('Arrow');
+      }}
+      onPointerDownCapture={() => {
+        isArrowing.current = false;
+      }}
       onKeyDown={(event) => {
-        if (
-          event.key === 'Enter' &&
-          (platform === 'mac' ? event.metaKey : event.ctrlKey) &&
-          !event.nativeEvent.isComposing
-        ) {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+          return;
+        }
+        const isModified = platform === 'mac' ? event.metaKey : event.ctrlKey;
+        // Enter on a row records it; in the own-words box Enter belongs to the box.
+        if (isModified || (event.target instanceof HTMLElement && event.target.closest('[role=radio]') !== null)) {
           event.preventDefault();
           send();
         }
       }}
     >
       {multiple ? (
-        <div ref={listRef} role='group' aria-label='Choose any' className='flex flex-col divide-y'>
+        <div ref={listRef} role='group' aria-label='Choose any' className='flex flex-col gap-0.5'>
           {rows}
         </div>
       ) : (
         <RadioGroup
           ref={listRef}
           aria-label='Choose one'
-          className='flex flex-col gap-0 divide-y'
+          className='flex flex-col gap-0.5'
           value={chosenRadio(isOther, indices)}
           onValueChange={(value) => {
             if (value === otherValue) {
@@ -442,18 +552,21 @@ function ChoiceBody({
         timer={timer}
         secondary={secondary}
         primary={
-          <Button
-            type='button'
-            size='sm'
-            disabled={!canSend}
-            aria-busy={isPending && isSending}
-            aria-keyshortcuts={ariaKeyShortcuts(sendKeyCombination, platform)}
-            onClick={send}
-          >
-            {isPending && isSending ? <Loader className='motion-reduce:animate-none' /> : null}
-            {isLast ? 'Submit' : 'Next'}
-            <SendKeys />
-          </Button>
+          // A picked option moves on by itself; the button is for a list, own words, arrow-key choices and the last question.
+          multiple || isOther || isLast || isKeyedChoice ? (
+            <Button
+              type='button'
+              size='sm'
+              disabled={!canSend}
+              aria-busy={isPending && isSending}
+              aria-keyshortcuts={ariaKeyShortcuts(sendKeyCombination, platform)}
+              onClick={send}
+            >
+              {isPending && isSending ? <Loader className='motion-reduce:animate-none' /> : null}
+              {isLast ? (isLate ? 'Send' : 'Submit') : 'Next'}
+              <SendKeys />
+            </Button>
+          ) : undefined
         }
       />
     </div>
@@ -476,15 +589,31 @@ const settledTitle = (kind: AskStatus['kind'], agentName: string | undefined): s
   }
 };
 
-/** What a settled row says: the answer, or why there is none. */
-const settledAnswerText = (
-  kind: AskStatus['kind'],
-  answer: ReturnType<typeof resolveAnswers>[number] | undefined,
-  given: AskAnswers['questions'][string] | undefined,
-): string => {
+type SettledRow = {
+  /** The option's place, for its letter badge; none for a typed value or own words without options. */
+  readonly index: number | undefined;
+  readonly label: string;
+  readonly description: string | undefined;
+  /** A tick for the person's answer; a clock for a recommendation adopted when the wait ran out. */
+  readonly mark: 'check' | 'clock';
+};
+
+/** What a settled question shows: the chosen rows, or a quiet line saying why there are none. */
+const settledAnswer = (
+  question: AskedQuestion,
+  answers: AskAnswers | undefined,
+  {
+    kind,
+    answer,
+  }: {
+    readonly kind: AskStatus['kind'];
+    readonly answer: ReturnType<typeof resolveAnswers>[number] | undefined;
+  },
+): readonly SettledRow[] | string => {
   if (kind === 'declined') {
     return 'Declined';
   }
+  const given = answers?.questions[question.id];
   if (given !== undefined && 'skipped' in given) {
     return 'Skipped';
   }
@@ -492,7 +621,43 @@ const settledAnswerText = (
   if (answer === undefined || (answer.source === 'recommended' && kind !== 'defaulted')) {
     return 'No answer';
   }
-  return answer.source === 'recommended' ? `${answer.answer} · recommended, no reply in time` : answer.answer;
+  if (answer.source === 'recommended') {
+    const index = question.recommended;
+    const option = index === undefined ? undefined : question.options[index];
+    return [
+      {
+        index,
+        label: answer.answer,
+        description: option?.description,
+        mark: 'clock',
+      },
+    ];
+  }
+  if (answer.text === true) {
+    const index = question.options.length > 0 ? question.options.length : undefined;
+    return [{ index, label: answer.answer, description: undefined, mark: 'check' }];
+  }
+  const { indices } = recordedChoice(question, answers);
+  if (indices.length === 0) {
+    return [
+      {
+        index: undefined,
+        label: answer.answer,
+        description: undefined,
+        mark: 'check',
+      },
+    ];
+  }
+  return [...indices]
+    .sort((left, right) => left - right)
+    .map(
+      (index): SettledRow => ({
+        index,
+        label: question.options[index]?.label ?? '',
+        description: question.options[index]?.description,
+        mark: 'check',
+      }),
+    );
 };
 
 type SettledCardProperties = {
@@ -507,7 +672,10 @@ type SettledCardProperties = {
   readonly onReopen: () => void;
 };
 
-/** A settled ask: each question with what was answered beneath it, and a way to answer anyway once the agent moved on. */
+/**
+ * A settled ask: each question in quiet type with the chosen row beneath it, lettered and ticked as it was on the open
+ * card. A declined, defaulted or stopped ask says so on a closing line, with a way to answer anyway once the agent moved on.
+ */
 function SettledCard({
   ask,
   answers,
@@ -527,8 +695,15 @@ function SettledCard({
       onFocusTaken();
     }
   }, [shouldTakeFocus, onFocusTaken]);
-  const isDefaulted = kind === 'defaulted';
+  const canReopen = kind === 'defaulted' || kind === 'cancelled';
   const resolved = resolveAnswers(ask, answers);
+  // An answer given after the agent moved on says where it went: a message, or nowhere when it matched.
+  const lateLine =
+    kind === 'answered' && isAnsweredLate(ask, answers)
+      ? lateAnswers(ask, answers).length > 0
+        ? 'Sent as a message after the work went ahead'
+        : 'Matches what the work went ahead with'
+      : undefined;
   return (
     <div
       ref={cardRef}
@@ -537,25 +712,77 @@ function SettledCard({
       data-ask-id={ask.id}
       data-ask-state='settled'
       tabIndex={-1}
-      className={cn('flex flex-col overflow-hidden outline-none', cardClassName(isFlat), className)}
+      className={cn('flex flex-col outline-none', cardClassName(isFlat), className)}
     >
-      <div className='flex min-w-0 items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground'>
-        {kind === 'answered' ? (
-          <CircleCheck aria-hidden='true' className='size-3.5 shrink-0 text-success' />
-        ) : kind === 'defaulted' ? (
-          <Clock aria-hidden='true' className='size-3.5 shrink-0' />
-        ) : (
-          <CircleSlash aria-hidden='true' className='size-3.5 shrink-0' />
+      {ask.message !== undefined && ask.questions.length > 1 ? (
+        <p className='px-3 pt-2 text-xs/5 wrap-break-word text-muted-foreground'>{ask.message}</p>
+      ) : null}
+      <dl className='flex flex-col gap-1'>
+        {ask.questions.map((question) => {
+          const settled = settledAnswer(question, answers, {
+            kind,
+            answer: resolved.find((entry) => entry.id === question.id),
+          });
+          return (
+            <div key={question.id} className='flex min-w-0 flex-col'>
+              <dt className='px-3 pt-2 pb-2.5 text-sm/5 wrap-break-word text-muted-foreground'>{question.question}</dt>
+              {typeof settled === 'string' ? (
+                <dd className='px-3 pb-2 text-sm/5 text-muted-foreground'>{settled}</dd>
+              ) : (
+                <dd className='flex flex-col gap-0.5'>
+                  {settled.map((row) => (
+                    <div
+                      key={`${String(row.index)}:${row.label}`}
+                      className='flex items-center gap-3 rounded-lg bg-foreground/6 px-3 py-2.5'
+                    >
+                      {row.index === undefined ? null : <LetterBadge index={row.index} />}
+                      <RowText
+                        label={row.label}
+                        description={row.description}
+                        tag={row.index !== undefined && row.index === question.recommended ? 'Recommended' : undefined}
+                      />
+                      {row.mark === 'check' ? (
+                        <RowCheck isShown isMultiple={isMultiple(question)} />
+                      ) : (
+                        <>
+                          <span className='sr-only'>, no reply in time</span>
+                          <Clock
+                            aria-hidden='true'
+                            className='size-4 shrink-0 text-muted-foreground'
+                            strokeWidth={1.75}
+                          />
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted-foreground',
+          // An answer or a decline already shows on the rows; the line stays as the card's name.
+          ((kind === 'answered' && lateLine === undefined) || kind === 'declined') && 'sr-only',
         )}
-        <span id={titleId} className='min-w-0 flex-1 wrap-break-word'>
+      >
+        <span id={titleId} className={cn('min-w-0 flex-1 wrap-break-word', lateLine !== undefined && 'sr-only')}>
           {settledTitle(kind, agentName)}
         </span>
-        {isDefaulted || kind === 'cancelled' ? (
+        {lateLine === undefined ? null : (
+          <span aria-hidden='true' className='min-w-0 flex-1 wrap-break-word'>
+            {lateLine}
+          </span>
+        )}
+        {canReopen ? (
           <Button
             type='button'
             variant='ghost'
             size='xs'
-            className='-my-1 shrink-0 text-muted-foreground hover:text-foreground'
+            surface='content'
+            className='-my-1 -mr-1.5 shrink-0 text-muted-foreground hover:text-foreground'
             onClick={onReopen}
           >
             <Undo2 aria-hidden='true' />
@@ -563,22 +790,6 @@ function SettledCard({
           </Button>
         ) : null}
       </div>
-      {ask.message !== undefined && ask.questions.length > 1 ? (
-        <p className='border-b px-3 py-2 text-xs/5 wrap-break-word text-muted-foreground'>{ask.message}</p>
-      ) : null}
-      <dl className='flex flex-col divide-y'>
-        {ask.questions.map((question) => {
-          const answer = resolved.find((entry) => entry.id === question.id);
-          return (
-            <div key={question.id} className='flex min-w-0 flex-col gap-0.5 px-3 py-2.5'>
-              <dt className='text-sm/5 wrap-break-word text-foreground'>{question.question}</dt>
-              <dd className='text-sm/5 wrap-break-word text-muted-foreground'>
-                {settledAnswerText(kind, answer, answers?.questions[question.id])}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
     </div>
   );
 }
@@ -612,9 +823,10 @@ function SecondaryAction({
   );
 }
 
-const cardClassName = (isFlat: boolean): string => (isFlat ? '' : 'rounded-xl border bg-background');
+/** The muted panel the rows sit on; the tray's flat row keeps the tray's own surface. */
+const cardClassName = (isFlat: boolean): string => (isFlat ? 'py-1' : 'rounded-xl bg-muted/60 p-1.5');
 
-/** The tinted strip: who asks and about what, the question, and a pager across the ask's questions. */
+/** The question in quiet type above its rows, with a pager across the ask's questions. Who asks stays for screen readers. */
 function QuestionHeader({
   titleId,
   kicker,
@@ -639,13 +851,10 @@ function QuestionHeader({
   readonly onForward: () => void;
 }): React.JSX.Element {
   return (
-    <div className='flex min-w-0 items-start gap-2 border-b bg-muted/60 px-3 py-2.5'>
+    <div className='flex min-w-0 items-start gap-2 px-3 pt-2 pb-2.5'>
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
-        <span className='flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground'>
-          <MessageCircleQuestionMark aria-hidden='true' className='size-3.5 shrink-0' />
-          <span className='truncate'>{kicker}</span>
-        </span>
-        <p id={titleId} className='text-sm/5 font-medium wrap-break-word text-foreground'>
+        <span className='sr-only'>{kicker}</span>
+        <p id={titleId} className='text-sm/5 wrap-break-word text-muted-foreground'>
           {question}
         </p>
         {message === undefined ? null : <p className='text-xs/5 wrap-break-word text-muted-foreground'>{message}</p>}
@@ -684,10 +893,18 @@ function QuestionHeader({
   );
 }
 
+/** The line above a late card's rows: what the agent did instead, and where the answer goes. */
+const lateNote = (kind: AskStatus['kind'], used: string | undefined): string =>
+  kind === 'defaulted' && used !== undefined
+    ? `Went ahead with ${used}. Your answer goes as a message.`
+    : 'Stopped before an answer. Your answer goes as a message.';
+
 /**
- * One agent question at a time: a tinted header with a pager, a radio (one answer) or checkbox (a
- * list) per option with the recommended one marked, an Other row for own words, and a footer with
- * the countdown, Skip or Decline, and Next/Submit (⌘↵).
+ * One agent question at a time on a muted panel, drawn like Claude's decision card: the question in quiet
+ * type with a pager, then a row per option with a letter badge, its label and description, and a tick
+ * once chosen. A hidden radio (one answer) or checkbox (a list) carries each row's state; the
+ * recommended row says so, an Other row takes own words, and a footer holds the countdown, Skip or
+ * Decline, and Next/Submit (⌘↵).
  *
  * The same card serves Tau's `ask_questions`, Codex and Claude questions and the composer tray
  * (agent questions blueprint D7). It renders the record; Next writes the person's answer for the
@@ -723,7 +940,6 @@ export function QuestionCard({
   const currentIndex = reviewIndex === -1 ? firstUnanswered : reviewIndex;
   const current = ask.questions[currentIndex];
   const position = current === undefined ? ask.questions.length : currentIndex + 1;
-  const frontier = firstUnanswered === -1 ? ask.questions.length - 1 : firstUnanswered;
   const isLast =
     current !== undefined &&
     ask.questions.every((question) => question.id === current.id || answerOf(question, answers) !== undefined);
@@ -761,6 +977,11 @@ export function QuestionCard({
   }
 
   const remaining = status.kind === 'open' ? status.remaining : undefined;
+  const used = isLate && current !== undefined ? assumedAnswer(ask, current) : undefined;
+  const usedIndex =
+    used === undefined || current === undefined
+      ? undefined
+      : current.options.findIndex((option) => option.label === used);
   const hasDefault = ask.questions.some((question) => question.recommended !== undefined);
   const timer = timerLabel(status);
   const answerCurrent = (reply: QuestionReply): void => {
@@ -772,7 +993,8 @@ export function QuestionCard({
     if (cardRef.current?.contains(document.activeElement)) {
       setFocusFrom(current.id);
     }
-    setReviewQuestion(undefined);
+    // Answering moves on to the next question, or back to the first one still open after the last.
+    setReviewQuestion(ask.questions[currentIndex + 1]?.id);
     onAnswer(current.id, reply);
   };
   const secondaryKind =
@@ -811,75 +1033,81 @@ export function QuestionCard({
       data-ask-state='open'
       className={cn('flex flex-col overflow-hidden', cardClassName(isFlat), className)}
     >
-      {current === undefined ? null : (
-        <>
-          <QuestionHeader
-            titleId={titleId}
-            kicker={kicker}
-            question={current.question}
-            message={ask.questions.length === 1 ? ask.message : undefined}
-            position={position}
-            total={ask.questions.length}
-            isBackEnabled={currentIndex > 0 && !isPending}
-            isForwardEnabled={currentIndex < frontier && !isPending}
-            onBack={() => {
-              setReviewQuestion(ask.questions[currentIndex - 1]?.id);
-            }}
-            onForward={() => {
-              const next = currentIndex + 1;
-              setReviewQuestion(next >= frontier ? undefined : ask.questions[next]?.id);
-            }}
-          />
-          {isLate ? (
-            <div className='flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground'>
-              <span className='min-w-0 flex-1'>The work already went ahead; your answer arrives as a message.</span>
-              <Button
-                type='button'
-                variant='ghost'
-                size='xs'
-                className='-my-1 shrink-0 text-muted-foreground'
-                onClick={() => {
-                  reopen(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : null}
-          {isChoiceQuestion(current) ? (
-            <ChoiceBody
-              key={`${ask.id}:${current.id}`}
-              question={current}
-              answers={answers}
-              isOpen={!isPending}
-              isPending={isPending && !isDeclining && !isSkipping}
-              isLast={isLast}
-              timer={timer}
-              secondary={secondary}
-              shouldTakeFocus={shouldTakeFocus}
-              onFocusTaken={clearFocusFrom}
-              onHold={onHold}
-              onAnswer={answerCurrent}
+      {/* A decision card's actions are in-content: 24px filled capsules at phone width (F20); each row is a 44px
+          target under a coarse pointer, as a label wrapping its radio or checkbox is. */}
+      <ControlSurface surface='content'>
+        {current === undefined ? null : (
+          <>
+            <QuestionHeader
+              titleId={titleId}
+              kicker={kicker}
+              question={current.question}
+              message={ask.questions.length === 1 ? ask.message : undefined}
+              position={position}
+              total={ask.questions.length}
+              isBackEnabled={currentIndex > 0 && !isPending}
+              isForwardEnabled={currentIndex < ask.questions.length - 1 && !isPending}
+              onBack={() => {
+                setReviewQuestion(ask.questions[currentIndex - 1]?.id);
+              }}
+              onForward={() => {
+                const next = currentIndex + 1;
+                setReviewQuestion(ask.questions[next]?.id);
+              }}
             />
-          ) : (
-            <>
-              <div className='px-3 py-2.5'>
-                <TypedQuestionField
-                  key={`${ask.id}:${current.id}`}
-                  question={current}
-                  isOpen={!isPending}
-                  isPending={isPending && !isDeclining}
-                  onHold={onHold}
-                  shouldTakeFocus={shouldTakeFocus}
-                  onFocusTaken={clearFocusFrom}
-                  onAnswer={answerCurrent}
-                />
+            {isLate ? (
+              <div className='flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground'>
+                <span className='min-w-0 flex-1'>{lateNote(status.kind, used)}</span>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='xs'
+                  className='-my-1 shrink-0 text-muted-foreground'
+                  onClick={() => {
+                    reopen(false);
+                  }}
+                >
+                  Cancel
+                </Button>
               </div>
-              <QuestionFooter timer={timer} secondary={secondary} />
-            </>
-          )}
-        </>
-      )}
+            ) : null}
+            {isChoiceQuestion(current) ? (
+              <ChoiceBody
+                key={`${ask.id}:${current.id}`}
+                question={current}
+                answers={answers}
+                isOpen={!isPending}
+                isPending={isPending && !isDeclining && !isSkipping}
+                isLast={isLast}
+                isLate={isLate}
+                usedIndex={usedIndex}
+                timer={timer}
+                secondary={secondary}
+                shouldTakeFocus={shouldTakeFocus}
+                onFocusTaken={clearFocusFrom}
+                onHold={onHold}
+                onAnswer={answerCurrent}
+              />
+            ) : (
+              <>
+                <div className='px-3 pb-1'>
+                  <TypedQuestionField
+                    key={`${ask.id}:${current.id}`}
+                    question={current}
+                    isOpen={!isPending}
+                    isPending={isPending && !isDeclining}
+                    onHold={onHold}
+                    shouldTakeFocus={shouldTakeFocus}
+                    onFocusTaken={clearFocusFrom}
+                    onAnswer={answerCurrent}
+                  />
+                </div>
+                <QuestionFooter timer={timer} secondary={secondary} />
+              </>
+            )}
+          </>
+        )}
+      </ControlSurface>
       <span role='status' className='sr-only'>
         {remaining === undefined
           ? ''

@@ -34,6 +34,7 @@ import {
   remoteTransportError,
   tauCatalogueUrl,
   tauRemoteName,
+  tauRemoteProjectId,
   tauRemoteUrl,
 } from '#remotes.js';
 import type { GitRemoteCredential, RemoteTransportContext } from '#remotes.js';
@@ -89,6 +90,17 @@ describe('remotes', () => {
     expect(tauCatalogueUrl(api, 'https://evil.test/v1/git/p1.git')).toBeUndefined();
     expect(tauCatalogueUrl(api, 'https://api.tau.new/elsewhere/v1/git/p1.git')).toBeUndefined();
     expect(tauCatalogueUrl(api, 'https://api.tau.new/v1/git/p1.git?x=1')).toBeUndefined();
+  });
+
+  it("names the project of this deployment's own repository URL, whatever the remote is called (OQ11)", () => {
+    const api = 'https://api.tau.new/';
+    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/p1.git')).toBe('p1');
+    expect(tauRemoteProjectId('https://tau.test/api', 'https://tau.test/api/v1/git/p-2.git/')).toBe('p-2');
+    expect(tauRemoteProjectId(undefined, 'https://api.tau.new/v1/git/p1.git')).toBeUndefined();
+    expect(tauRemoteProjectId(api, 'https://evil.test/v1/git/p1.git')).toBeUndefined();
+    expect(tauRemoteProjectId(api, 'https://api.tau.new/elsewhere/v1/git/p1.git')).toBeUndefined();
+    expect(tauRemoteProjectId(api, 'https://api.tau.new/v1/git/p1.git?x=1')).toBeUndefined();
+    expect(tauRemoteProjectId(api, 'git@github.com:acme/parts.git')).toBeUndefined();
   });
 
   it('refuses a project id that could leave the repository path', () => {
@@ -493,6 +505,16 @@ describe('remoteTransportError', () => {
     expect(refusal.code).toBe('REMOTE_DAMAGED');
     expect(syncFailureReason(refusal)).toBe('damaged');
     expect(refusal.message).toContain(incompleteRepositoryMarker);
+  });
+
+  /* I8, M4 review M2 (a): git that could not start is its own class, so the page never shows the host's sentence. */
+  it('files an engine that could not start as engineWaiting, never as unknown or offline', () => {
+    const refusal = new RevisionPortError(
+      'ENGINE_UNAVAILABLE',
+      'Native Git could not start; waiting before trying again.',
+    );
+
+    expect(syncFailureReason(refusal)).toBe('engineWaiting');
   });
 
   /* A commit the hosted remote refuses names its fix, and the person sees that sentence, not a class of Tau's. */

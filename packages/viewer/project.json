@@ -21,11 +21,24 @@
         "jobPerDependency": true
       }
     },
+    "test:e2e:shadow": {
+      "executor": "nx:noop",
+      "dependsOn": [
+        "test:e2e:svg-viewer",
+        "test:e2e:gltf-batches",
+        "test:e2e:viewer-resize",
+        "test:e2e:post-processing-antialias"
+      ],
+      "metadata": {
+        "description": "The shadow rows of this project (CI decomposition DC-26, operator ruling Q1 option C, global review ruling 8): suites on probation for this project's test:e2e:queue, which the first promotion creates. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, and e2e-nightly.yml no longer runs them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4 (testing policy § 16.6). Each of test:e2e's four tasks is a row: each was green in the e2e-nightly runs 46302771008 and 46503836994. They open no chat, so they capture no chat log. post-processing-antialias's open issue (#2279) is its hardware-only rows, which run in test:e2e:webgpu, not here."
+      }
+    },
     "test:e2e:svg-viewer": {
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The SVG viewer's Chromium suite (svg-viewer.vitest.browser.config.ts). One task of test:e2e."
+        "description": "The SVG viewer's Chromium suite (svg-viewer.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -36,7 +49,8 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The glTF batch pixel suite (gltf-batches.vitest.browser.config.ts). One task of test:e2e."
+        "description": "The glTF batch pixel suite (gltf-batches.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -47,7 +61,8 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The Three.js node frame, post-processing passes, camera controls, viewport gizmo and resize continuation suite (viewer-resize.vitest.browser.config.ts) under TAU_E2E_WEBGPU_PROFILE, without post-processing-antialias.browser.test.tsx (test:e2e:post-processing-antialias). One task of test:e2e."
+        "description": "The Three.js node frame, post-processing passes, camera controls, viewport gizmo and resize continuation suite (viewer-resize.vitest.browser.config.ts) under TAU_E2E_WEBGPU_PROFILE, without post-processing-antialias.browser.test.tsx (test:e2e:post-processing-antialias). One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -58,7 +73,8 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The post-processing antialiasing suite (post-processing-antialias.vitest.browser.config.ts, the viewer-resize harness with only post-processing-antialias.browser.test.tsx) under TAU_E2E_WEBGPU_PROFILE. Its own task, so its software-profile timeouts (#2279, about 92 min a nightly run) have a nightly job of their own. One task of test:e2e."
+        "description": "The post-processing antialiasing suite (post-processing-antialias.vitest.browser.config.ts, the viewer-resize harness with only post-processing-antialias.browser.test.tsx) under TAU_E2E_WEBGPU_PROFILE. Its own task, so its software-profile timeouts (#2279, about 92 min a nightly run) have a nightly job of their own. One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",
@@ -69,7 +85,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The viewer's real-GPU rows: e2e-gpu-smoke.yml runs this target with TAU_E2E_WEBGPU_PROFILE=hardware on a disposable GPU host, weekly and by dispatch, never as a merge gate. It holds the files whose rows make hardware claims (2560 px and 5K pixels, square-pixel coverage against the analytic oracle); on the software lane (test:e2e:viewer-resize) the same rows assert the work the viewer does instead. The config refuses any profile but hardware or software."
+        "description": "The viewer's real-GPU rows, run with TAU_E2E_WEBGPU_PROFILE=hardware on a real GPU, never as a merge gate. Their home is the release gate (CI decomposition ruling 12), which does not run them yet; WebGPU hardware runs on no timer. It holds the files whose rows make hardware claims (2560 px and 5K pixels, square-pixel coverage against the analytic oracle); on the software lane (test:e2e:viewer-resize) the same rows assert the work the viewer does instead. The config refuses any profile but hardware or software."
       },
       "options": {
         "cwd": "{projectRoot}",

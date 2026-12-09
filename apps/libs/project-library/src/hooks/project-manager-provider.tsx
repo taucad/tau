@@ -10,7 +10,8 @@ import type { PartialDeep } from 'type-fest';
 import { useMemo, useCallback, useSyncExternalStore } from 'react';
 import type { Chat } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
-import type { ChatStorage } from '#types/chat-storage.types.js';
+import type { ChatStorage, WorkingCopyChat } from '#types/chat-storage.types.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryEntry, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
   AppUiPreferences,
@@ -136,7 +137,6 @@ export function ProjectManagerProvider<
     retryWorkspaceConnection,
     refreshWorkspaceCatalog,
     repairWorkspaceBindings,
-    chooseProjectDirectory,
     assertWorkspaceMutationAllowed,
     readFolderEvidence,
   } = workspaceCommands;
@@ -166,19 +166,19 @@ export function ProjectManagerProvider<
   );
 
   const setGeoSpecCandidateConsent = useCallback(
-    async (projectId: string, enabled: boolean): Promise<ProjectLibraryState | undefined> => {
+    async (workingCopyId: WorkingCopyId, enabled: boolean): Promise<ProjectLibraryState | undefined> => {
       await whenDiscoveryReady();
       const worker = await getReadiedWorker();
-      return worker.setGeoSpecCandidateConsent(projectId, enabled);
+      return worker.setGeoSpecCandidateConsent(workingCopyId, enabled);
     },
     [getReadiedWorker, whenDiscoveryReady],
   );
 
   const getProjectLibraryState = useCallback(
-    async (projectId: string): Promise<ProjectLibraryState | undefined> => {
+    async (workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> => {
       await whenDiscoveryReady();
       const worker = await getReadiedWorker();
-      return worker.getProjectLibraryState(projectId);
+      return worker.getProjectLibraryState(workingCopyId);
     },
     [getReadiedWorker, whenDiscoveryReady],
   );
@@ -201,29 +201,31 @@ export function ProjectManagerProvider<
   }, [getReadiedWorker]);
 
   const setProjectDisclosure = useCallback(
-    async (projectId: string, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
+    async (workingCopyId: WorkingCopyId, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> => {
       const worker = await getReadiedWorker();
-      return worker.setProjectDisclosure(projectId, expanded);
+      return worker.setProjectDisclosure(workingCopyId, expanded);
     },
     [getReadiedWorker],
   );
 
+  /* The copy's device state (placements, permissions, library row) is keyed by its working copy (audit rows 14, 16). */
   const createChat = useCallback(
     async (
-      resourceId: string,
+      workingCopyId: WorkingCopyId,
+      projectId: ProjectId,
       chatData: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'> & {
         id?: string;
       },
     ): Promise<Chat> => {
-      const chat = await chatStoreOf().createChat(resourceId, chatData);
+      const chat = await chatStoreOf().createChat(workingCopyId, projectId, chatData);
       await library.rememberChatPlacement({
-        projectId: resourceId,
+        projectId: workingCopyId,
         chatId: chat.id,
         ...(chatData.activeExecution === undefined ? {} : { execution: chatData.activeExecution }),
       });
       /* W9: the new chat copies the Settings default; one never seeded reads Ask. */
-      await seedChatPermission(resourceId, chat.id);
-      await touchProject(resourceId);
+      await seedChatPermission(workingCopyId, chat.id);
+      await touchProject(workingCopyId);
       /* Only the project's activity moved: the listing's rows are read again from the current pass, with no scan. */
       void refreshListingRows();
       return chat;
@@ -232,22 +234,22 @@ export function ProjectManagerProvider<
   );
 
   const updateChat = useCallback(
-    async (chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined> =>
-      chatStoreOf().updateChat(chatId, update),
+    async (workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined> =>
+      chatStoreOf().updateChat(workingCopyId, chatId, update),
     [chatStoreOf],
   );
 
   const applyGeneratedChatName = useCallback(
-    async (chatId: string, name: string): Promise<Chat | undefined> =>
-      chatStoreOf().applyGeneratedChatName(chatId, name),
+    async (workingCopyId: WorkingCopyId, chatId: string, name: string): Promise<Chat | undefined> =>
+      chatStoreOf().applyGeneratedChatName(workingCopyId, chatId, name),
     [chatStoreOf],
   );
 
   const softDeleteChat = useCallback(
-    async (chatId: string): Promise<Chat | undefined> => {
-      const result = await chatStoreOf().softDeleteChat(chatId);
+    async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
+      const result = await chatStoreOf().softDeleteChat(workingCopyId, chatId);
       if (result) {
-        await touchProject(result.resourceId);
+        await touchProject(workingCopyId);
         void refreshListingRows();
       }
 
@@ -260,43 +262,43 @@ export function ProjectManagerProvider<
   const once = { retry: false } as const;
 
   const getChatsForResource = useCallback(
-    async (resourceId: string, options?: { includeDeleted?: boolean }): Promise<Chat[]> =>
-      readChats(async (source) => source.getChatsForResource(resourceId, options), resourceId, once),
+    async (workingCopyId: WorkingCopyId, options?: { includeDeleted?: boolean }): Promise<Chat[]> =>
+      readChats(async (source) => source.getChatsForResource(workingCopyId, options), workingCopyId, once),
     [readChats],
   );
 
   const getAllChats = useCallback(
-    async (options?: { includeDeleted?: boolean }): Promise<Chat[]> =>
+    async (options?: { includeDeleted?: boolean }): Promise<WorkingCopyChat[]> =>
       readChats(async (source) => source.getAllChats(options), undefined, once),
     [readChats],
   );
 
   const getChatRecordsForResource = useCallback(
-    async (resourceId: string, options?: { includeDeleted?: boolean }): Promise<ChatRecord[]> =>
-      readChats(async (source) => source.getChatRecordsForResource(resourceId, options), resourceId, once),
+    async (workingCopyId: WorkingCopyId, options?: { includeDeleted?: boolean }): Promise<ChatRecord[]> =>
+      readChats(async (source) => source.getChatRecordsForResource(workingCopyId, options), workingCopyId, once),
     [readChats],
   );
 
   const getAllChatRecords = useCallback(
-    async (options?: { includeDeleted?: boolean }): Promise<ChatRecord[]> =>
+    async (options?: { includeDeleted?: boolean }): Promise<Array<WorkingCopyChat<ChatRecord>>> =>
       readChats(async (source) => source.getAllChatRecords(options), undefined, once),
     [readChats],
   );
 
   const getChat = useCallback(
-    async (chatId: string, projectId?: string): Promise<Chat | undefined> =>
-      readChats(async (source) => source.getChat(chatId, projectId), projectId, once),
+    async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> =>
+      readChats(async (source) => source.getChat(workingCopyId, chatId), workingCopyId, once),
     [readChats],
   );
 
   const deleteChat = useCallback(
-    async (chatId: string): Promise<void> => {
+    async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
       const chatStore = chatStoreOf();
-      const chat = await chatStore.getChat(chatId);
-      await chatStore.deleteChat(chatId);
+      const chat = await chatStore.getChat(workingCopyId, chatId);
+      await chatStore.deleteChat(workingCopyId, chatId);
       if (chat) {
-        await removeChatPermission(chat.resourceId, chatId);
-        await touchProject(chat.resourceId);
+        await removeChatPermission(workingCopyId, chatId);
+        await touchProject(workingCopyId);
       }
       void refreshListingRows();
     },
@@ -304,13 +306,13 @@ export function ProjectManagerProvider<
   );
 
   const purgeChat = useCallback(
-    async (chatId: string): Promise<void> => {
+    async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
       const chatStore = chatStoreOf();
-      const chat = await chatStore.getChat(chatId);
-      await chatStore.purgeChat(chatId);
+      const chat = await chatStore.getChat(workingCopyId, chatId);
+      await chatStore.purgeChat(workingCopyId, chatId);
       if (chat) {
-        await removeChatPermission(chat.resourceId, chatId);
-        await touchProject(chat.resourceId);
+        await removeChatPermission(workingCopyId, chatId);
+        await touchProject(workingCopyId);
       }
       void refreshListingRows();
     },
@@ -367,7 +369,6 @@ export function ProjectManagerProvider<
       closeProjectSession,
       libraryRevision,
       adoptProject,
-      chooseProjectDirectory,
       recoveries,
       discardRecovery,
       cancelledDeletes,
@@ -430,7 +431,6 @@ export function ProjectManagerProvider<
     closeProjectSession,
     libraryRevision,
     adoptProject,
-    chooseProjectDirectory,
     recoveries,
     discardRecovery,
     cancelledDeletes,

@@ -2,7 +2,8 @@ import React, { useState, useCallback } from 'react';
 import { RgbColorPicker } from 'react-colorful';
 import type { RgbColor } from 'react-colorful';
 import { parse, converter } from 'culori';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { Button } from '#components/button.js';
 import { Input } from '#components/input.js';
@@ -180,11 +181,14 @@ export function StringColorPicker({
   );
 
   return (
-    <div className={cn('group/color-picker flex w-full flex-row items-center gap-1.5', className)}>
+    /* The swatch and the field sit in one bar: the gap gives the swatch its reach under a coarse pointer (Rule 1). */
+    <div className={cn('group/color-picker flex w-full flex-row items-center touch-gap-1.5', className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
             variant='outline'
+            /* The swatch is drawn as its field is, a rectangle at the field's height, on every surface (Rule 3). */
+            surface='none'
             disabled={disabled === true || readOnly === true}
             className='h-(--param-field-h) w-(--param-field-h) shrink-0 rounded-(--param-field-radius) border-border/50 p-0 opacity-70 shadow-none transition-opacity hover:border-border hover:opacity-100'
             style={{ backgroundColor: isValid ? value : 'transparent' }}
@@ -213,7 +217,8 @@ export function StringColorPicker({
                 disabled={disabled}
                 readOnly={readOnly}
                 placeholder='Pick a color'
-                className='h-7 pr-8 pl-10 font-mono'
+                /* 36px with 16px text at phone width, so iOS does not zoom on focus (Mobile UI Policy, Rule 2). */
+                className='h-7 pr-8 pl-10 font-mono max-md:h-(--control-size) max-md:text-base'
                 onChange={handlePopoverInputChange}
               />
               <div className='pointer-events-none absolute top-0 right-2 bottom-0 rounded-r'>
@@ -223,7 +228,7 @@ export function StringColorPicker({
                   </div>
                 ) : (
                   <div className='flex h-full w-full items-center justify-center rounded-r text-feature'>
-                    <X className='size-4' />
+                    <CloseIcon className='size-4' />
                   </div>
                 )}
               </div>

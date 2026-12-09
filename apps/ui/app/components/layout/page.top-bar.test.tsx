@@ -42,7 +42,7 @@ vi.mock('#components/settings/settings-dialog.js', () => ({ SettingsDialog: () =
 
 const { Page } = await import('#components/layout/page.js');
 const { PageHeader } = await import('#components/layout/page-header.js');
-const { NewProjectLink } = await import('#components/project-library/project-library.js');
+const { NewProjectLink } = await import('#components/project-library/new-project-link.js');
 // The real route modules: `/projects` contributes the bar's New project, `/parts` its turned-off state.
 const projectsRoute = await import('#routes/projects_/route.js');
 const partsRoute = await import('#routes/parts/route.js');
@@ -142,10 +142,12 @@ describe('Page phone top bar', () => {
     const user = userEvent.setup();
     const { router, header } = renderAt('/projects/new');
 
+    /* Rule 6: Back is the start slot's one chrome circle, in place of the sidebar toggle. */
     const crumb = within(header()).getByRole('link', { name: 'Back to Projects' });
-    expect(crumb).toHaveTextContent('Projects');
     expect(crumb).toHaveAttribute('href', '/projects');
-    expect(crumb).toHaveClass('h-10');
+    expect(crumb.closest('[data-slot=header-bar-start]')).not.toBeNull();
+    expect(crumb).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round');
+    expect(header().querySelector('[data-slot=page-phone-bar] [data-slot=sidebar-trigger]')).toBeNull();
     expect(within(header()).getByText('New project')).toHaveAttribute('data-slot', 'page-title');
 
     await user.click(crumb);
@@ -159,15 +161,18 @@ describe('Page phone top bar', () => {
     const { header } = renderAt('/community');
 
     expect(within(header()).queryByRole('link', { name: /^Back to/u })).not.toBeInTheDocument();
-    expect(within(header()).getByText('Community')).toHaveAttribute('data-slot', 'page-title');
-    expect(header()).toHaveClass('max-md:border-b', 'max-md:bg-sidebar');
+    const title = within(header()).getByText('Community');
+    expect(title).toHaveAttribute('data-slot', 'page-title');
+    expect(title.closest('[data-slot=header-bar-title]')).not.toBeNull();
+    // Rule 6: the bar sits on the page's own ground, with no hairline.
+    expect(header()).toHaveClass('max-md:border-b-0', 'max-md:bg-transparent');
   });
 
   it('keeps the phone-only bar title out of the heading outline so the page owns its one h1', () => {
     const { header } = renderAt('/community');
 
     expect(within(header()).queryByRole('heading')).not.toBeInTheDocument();
-    expect(within(header()).getByText('Community')).toHaveClass('md:hidden');
+    expect(within(header()).getByText('Community').closest('[data-slot=page-phone-bar]')).toHaveClass('md:hidden');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
@@ -177,7 +182,7 @@ describe('Page phone top bar', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Community' });
     expect(heading).toHaveClass('max-md:sr-only');
     const barTitle = within(header()).getByText('Community');
-    expect(barTitle).toHaveClass('md:hidden');
+    expect(barTitle.closest('[data-slot=page-phone-bar]')).toHaveClass('md:hidden');
     // One title for assistive tech: the bar's copy is hidden from it, the h1 names the page.
     expect(barTitle).toHaveAttribute('aria-hidden', 'true');
     const exposedTitles = screen
@@ -186,10 +191,10 @@ describe('Page phone top bar', () => {
     expect(exposedTitles).toEqual([heading]);
   });
 
-  it('keeps the collection count visible on phones beside the hidden heading', () => {
+  it('hides the collection count on phones with the heading the bar repeats, never from md up', () => {
     renderAt('/community');
 
-    // No ancestor hides it at any width: no `hidden` or `sr-only` utility, prefixed or not.
+    // Only a phone-prefixed `sr-only` hides it: a count alone on its line names nothing, and the outline keeps it.
     const hidingClasses: string[] = [];
     for (
       let element: Element | undefined = screen.getByText('20');
@@ -198,35 +203,45 @@ describe('Page phone top bar', () => {
     ) {
       hidingClasses.push(...[...element.classList].filter((token) => /(?:^|:)(?:hidden|sr-only)$/u.test(token)));
     }
-    expect(hidingClasses).toEqual([]);
+    expect(hidingClasses).toEqual(['max-md:sr-only']);
   });
 
-  it('renders one header action, from the deepest route that declares one', () => {
-    const { header } = renderAt('/projects/new');
+  it('renders one action, from the deepest route that declares one: in the header from md up, as the capsule below', () => {
+    const { header, container } = renderAt('/projects/new');
 
-    expect(within(header()).getByRole('button', { name: 'Create from template' })).toBeInTheDocument();
-    expect(within(header()).queryByRole('button', { name: 'Import project' })).not.toBeInTheDocument();
+    const headerAction = within(header()).getByRole('button', { name: 'Create from template' });
+    expect(headerAction.closest('[data-slot=page-header-action]')?.parentElement).toHaveClass('max-md:hidden');
+    const bar = container.querySelector<HTMLElement>('[data-slot=page-action-bar]');
+    expect(bar).toHaveClass('md:hidden');
+    expect(within(bar!).getByRole('button', { name: 'Create from template' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import project' })).not.toBeInTheDocument();
   });
 
-  it('moves New project into the bar at 40px and hides the title-row copy below md', () => {
-    const { header } = renderAt('/library');
+  it('moves New project to the bottom trailing capsule and hides the title-row copy below md', () => {
+    const { header, container } = renderAt('/library');
 
     const links = screen.getAllByRole('link', { name: 'New project' });
     expect(links).toHaveLength(2);
-    const barLink = within(header()).getByRole('link', { name: 'New project' });
-    expect(barLink).toHaveAttribute('href', '/');
-    expect(barLink).toHaveClass('h-10');
-    expect(barLink.closest('[data-slot=page-header-action]')).toHaveClass('md:hidden');
-    const titleRowLink = links.find((link) => !header().contains(link));
+    expect(within(header()).queryByRole('link', { name: 'New project' })).not.toBeInTheDocument();
+    /* Rule 7: the primary capsule at the bottom trailing edge, 16px in and 16px above the safe area. */
+    const bar = container.querySelector<HTMLElement>('[data-slot=page-action-bar]');
+    expect(bar).toHaveClass('absolute', 'bottom-0', 'justify-end', 'px-4', 'md:hidden');
+    const capsule = within(bar!).getByRole('link', { name: 'New project' });
+    expect(capsule).toHaveAttribute('href', '/');
+    expect(capsule).toHaveClass('primary-action', 'max-md:h-(--chrome-size)', 'max-md:shape-round');
+    const titleRowLink = links.find((link) => !bar!.contains(link));
     expect(titleRowLink).toHaveAttribute('href', '/');
     expect(titleRowLink).toHaveClass('max-md:hidden');
+    // The page scrolls its last row clear of the capsule.
+    expect(container.querySelector('main > section')?.className).toContain('max-md:pb-[calc(var(--chrome-size)');
   });
 
   it("does not carry a parent page's action onto a nested titled page", () => {
-    const { header } = renderAt('/library/new');
+    const { header, container } = renderAt('/library/new');
 
     expect(within(header()).getByRole('link', { name: 'Back to Projects' })).toBeInTheDocument();
     expect(within(header()).queryByRole('link', { name: 'New project' })).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot=page-action-bar]')).toBeNull();
   });
 
   it('keeps the turned-off Parts explanation visible while only its page heading hides', () => {
@@ -238,12 +253,11 @@ describe('Page phone top bar', () => {
     expect(explanation.closest('.sr-only, [class*="sr-only"]')).toBeNull();
   });
 
-  it('gives the sidebar trigger a 40px target', () => {
+  it("draws the sidebar trigger as the start slot's 44px chrome circle", () => {
     const { header } = renderAt('/community');
 
-    const trigger = header().querySelector('[data-slot=sidebar-trigger]');
-    expect(trigger).toHaveClass('size-10', 'md:hidden');
-    expect(trigger).not.toHaveClass('size-7');
+    const trigger = header().querySelector('[data-slot=header-bar-start] [data-slot=sidebar-trigger]');
+    expect(trigger).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
   });
 });
 
@@ -307,9 +321,10 @@ describe('Page phone top bar in server markup', () => {
     container.innerHTML = html;
 
     const header = container.querySelector('main > header');
-    expect(header).toHaveClass('md:hidden', 'max-md:border-b');
+    expect(header).toHaveClass('md:hidden', 'max-md:border-b-0');
     expect(header?.querySelector('[data-slot=page-title]')).toHaveTextContent('Community');
-    expect(container.querySelector('main')).toHaveClass('[--header-height:calc(var(--spacing)*12)]');
+    // Rule 6: a 52px band, 44px circles and 8px below.
+    expect(container.querySelector('main')).toHaveClass('[--header-height:calc(var(--spacing)*13)]');
     expect(container.querySelector('h1')).toHaveClass('max-md:sr-only');
 
     document.body.append(container);

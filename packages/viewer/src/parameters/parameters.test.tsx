@@ -3978,12 +3978,14 @@ describe('Parameters - boolean rows on touch (canvas review R2)', () => {
     // Interactive content never sits inside another control's label.
     expect(reset.closest('label')).toBeNull();
     expect(toggle.closest('label')).toBeNull();
-    // The row positions the switch's full-row ::after; reset is stacked above it.
+    // The row positions its label's full-row ::after, a 44px touch row under a coarse pointer; reset is stacked above.
     expect(row).toHaveClass(
       'relative',
-      '[&_[data-slot=switch]]:after:absolute',
-      '[&_[data-slot=switch]]:after:inset-0',
+      'pointer-coarse:min-h-touch-row',
+      'has-[[data-slot=switch]]:[&_label]:after:absolute',
+      'has-[[data-slot=switch]]:[&_label]:after:inset-0',
     );
+    expect(screen.getByText('Countersink').closest('label')).toHaveAttribute('for', toggle.id);
     expect(reset).toHaveClass('z-10');
     expect(row).toContainElement(reset);
   });
@@ -4008,5 +4010,37 @@ describe('Parameters - boolean rows on touch (canvas review R2)', () => {
     expect(toggle).toBeDisabled();
     expect(toggle.closest('[data-switch-row]')).not.toHaveClass('[&_[data-slot=switch]]:cursor-action');
     expect(screen.getByText('Countersink').closest('label')).not.toHaveClass('cursor-action');
+  });
+
+  it('makes the row the switch under a coarse pointer, with reset still its own control above it', async () => {
+    const original = globalThis.matchMedia;
+    globalThis.matchMedia = ((query: string) => ({
+      ...original(query),
+      matches: query === '(pointer: coarse)',
+    })) as typeof globalThis.matchMedia;
+    try {
+      const onChange = vi.fn();
+      render(<ControlledBoolean onChange={onChange} />);
+      const toggle = screen.getByRole('switch', { name: 'Toggle for Countersink' });
+
+      // The control is the row's whole box with the switch's look at its end, not the 18px track.
+      expect(toggle).toHaveAttribute('data-slot', 'parameter-switch-row');
+      expect(toggle).toHaveClass('absolute', 'inset-0');
+      expect(toggle.parentElement?.closest('[data-switch-row]')).toHaveClass(
+        'relative',
+        'pointer-coarse:min-h-touch-row',
+      );
+      expect(toggle.querySelector('[data-slot=switch-indicator]')).toHaveAttribute('data-state', 'unchecked');
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      expect(onChange).toHaveBeenLastCalledWith({ countersink: true });
+
+      const reset = screen.getByRole('button', { name: 'Reset Countersink' });
+      expect(reset).toHaveClass('z-10');
+      expect(toggle).not.toContainElement(reset);
+    } finally {
+      globalThis.matchMedia = original;
+    }
   });
 });

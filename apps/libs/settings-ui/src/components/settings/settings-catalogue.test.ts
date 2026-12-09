@@ -118,4 +118,18 @@ describe('searchSettings', () => {
       searchSettings('top up', withoutBilling).flatMap(({ entries }) => entries.map(({ id }) => id)),
     ).not.toContain('credit-balance');
   });
+
+  it('should reach the option of a choice row under its row (OP94)', () => {
+    const [general] = searchSettings('high contrast', catalogue);
+
+    expect(general?.section.label).toBe('General');
+    expect(general?.entries).toEqual([expect.objectContaining({ id: 'theme', matchedOption: 'High contrast' })]);
+  });
+
+  it('should find a viewer choice by an option name and name no option when the row itself matches', () => {
+    expect(ids('classic cube')).toContain('viewer-gizmo-style');
+    const [viewer] = searchSettings('gizmo style', catalogue);
+
+    expect(viewer?.entries[0]).not.toHaveProperty('matchedOption');
+  });
 });

@@ -24,6 +24,7 @@ import { LazySection } from '@taucad/ui-kit/components/lazy-section';
 import { Loader } from '@taucad/ui/components/loader';
 import { useFeature } from '#flags/use-feature.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const GlassPrismLoaderLazy = lazyCode(async () => {
   const module = await import('#components/geometry/loader/glass-prism-loader.js');
@@ -146,7 +147,7 @@ export default function GlassLoaderShowcase(): React.JSX.Element {
           never repeats.
         </p>
         <p className='text-sm text-muted-foreground'>
-          <Link to='/loader' className='underline underline-offset-4'>
+          <Link to='/loader' className={textLinkVariants({ underline: 'always' })}>
             The liquid metal loader
           </Link>{' '}
           is the other brand indicator.
@@ -196,7 +197,7 @@ export default function GlassLoaderShowcase(): React.JSX.Element {
                 aria-label={isPaused ? 'Play loader animation' : 'Pause loader animation'}
                 onClick={togglePaused}
               >
-                {isPaused ? <Play className='size-4' /> : <Pause className='size-4' />}
+                {isPaused ? <Play /> : <Pause />}
                 {isPaused ? 'Play' : 'Pause'}
               </Button>
               <ToggleGroup

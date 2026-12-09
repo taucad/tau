@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { Link, useLocation } from 'react-router';
 import { cn } from '@taucad/ui/utils/cn';
 import { ExternalLink } from '#components/external-link.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
  * Checks if a URL is an external link (starts with http:// or https://).
@@ -85,10 +86,7 @@ export function MarkdownHyperlink({
       {...rest}
       to={to}
       reloadDocument={isResourceRouteHref(to)}
-      className={cn(
-        className,
-        'text-primary underline underline-offset-3 transition-all duration-200 hover:underline hover:underline-offset-4',
-      )}
+      className={cn(className, textLinkVariants({ tone: 'primary', underline: 'always' }))}
     >
       {children}
     </Link>

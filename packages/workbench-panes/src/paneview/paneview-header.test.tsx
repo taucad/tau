@@ -329,22 +329,24 @@ describe('PaneviewHeaderControls', () => {
 
     const controls = screen.getByRole('button', { name: 'Action' }).closest('[data-slot="paneview-header-controls"]');
     expect(controls).toHaveAttribute('data-slot', 'paneview-header-controls');
-    // Each control owns its own tone through `nestedActionVariants`; a second owner here drifts.
+    // Each control owns its own tone through `variant='nested'`; a second owner here drifts.
     expect(controls?.className).not.toContain('[&_button');
   });
 
-  it('lights the sidebar row background on hover, focus-within and an open nested menu (R1)', () => {
+  it('lights the sidebar row background on hover, focus-within and an open nested trigger (R1, Rule 8)', () => {
     const { container } = render(<PaneviewHeader api={mockApi} title='main.ts' />);
 
     const header = container.querySelector('[data-slot="paneview-header"]');
     expect(header).toHaveClass(
       'hover:bg-sidebar-accent',
       'focus-within:bg-sidebar-accent',
-      'has-[[aria-haspopup=menu][data-state=open]]:bg-sidebar-accent',
+      'has-trigger-open:bg-sidebar-accent',
       'data-[state=open]:hover:bg-sidebar-accent',
       'data-[state=open]:focus-within:bg-sidebar-accent',
     );
     expect(header?.className).not.toContain('hover:bg-accent');
+    // The row lights through the shared variant, never a hand-written `:has()` (Rule 8).
+    expect(header?.className).not.toContain('has-[');
   });
 });
 
@@ -483,7 +485,8 @@ describe('PaneviewHeaderAction', () => {
       'hover:bg-nested-action-hover',
       'hover:text-foreground',
       'focus-visible:bg-nested-action-hover',
-      'data-[state=open]:bg-nested-action-hover',
+      'trigger-open:bg-nested-action-hover',
+      'trigger-open:inset-ring-[1.5px]',
     );
     expect(button.classList.contains('hover:bg-accent')).toBe(false);
   });

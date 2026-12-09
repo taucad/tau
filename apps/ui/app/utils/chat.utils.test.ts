@@ -534,7 +534,7 @@ describe('serializeMessage', () => {
           type: 'tool-edit_file',
           toolCallId: 'c1',
           state: 'output-available',
-          input: { targetFile: 'src/foo.ts', codeEdit: 'const x = 1;' },
+          input: { targetFile: 'src/foo.ts', oldString: 'const x = 0;', newString: 'const x = 1;' },
           output: {
             diffStats: {
               linesAdded: 1,
@@ -546,7 +546,7 @@ describe('serializeMessage', () => {
         },
       ]);
       expect(serializeMessage(message)).toBe(
-        '<tool_call name="edit_file">\ntargetFile: src/foo.ts\ncodeEdit: <12 chars>\n</tool_call>\n<tool_result>\n+1/-0 lines\n```\nconst x = 1;\n```\n</tool_result>',
+        '<tool_call name="edit_file">\ntargetFile: src/foo.ts\nnewString: <12 chars>\n</tool_call>\n<tool_result>\n+1/-0 lines\n```\nconst x = 1;\n```\n</tool_result>',
       );
     });
 
@@ -1081,7 +1081,7 @@ describe('serializeTranscript', () => {
 
 describe('finalizeInterruptedToolParts', () => {
   afterEach(() => {
-    clearLedger('chat_finalize_test');
+    clearLedger({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' });
   });
 
   it('returns the same reference when the last message is not an assistant message', () => {
@@ -1141,7 +1141,11 @@ describe('finalizeInterruptedToolParts', () => {
         },
       ];
 
-      const next = finalizeInterruptedToolParts(messages, 'chat_finalize_test', cause);
+      const next = finalizeInterruptedToolParts(
+        messages,
+        { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+        cause,
+      );
 
       expect(next).not.toBe(messages);
       const part = next.at(-1)!.parts[0]!;
@@ -1158,7 +1162,7 @@ describe('finalizeInterruptedToolParts', () => {
   );
 
   it('upgrades interrupted parts to output-available when the ledger captured success', () => {
-    recordRpcOutcome('chat_finalize_test', 'tc_keep', {
+    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' }, 'tc_keep', {
       kind: 'success',
       output: { wrote: true },
     });
@@ -1179,7 +1183,11 @@ describe('finalizeInterruptedToolParts', () => {
       },
     ];
 
-    const next = finalizeInterruptedToolParts(messages, 'chat_finalize_test', 'disconnect');
+    const next = finalizeInterruptedToolParts(
+      messages,
+      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      'disconnect',
+    );
 
     const part = next.at(-1)!.parts[0] as { state: string; output: unknown };
     expect(part.state).toBe('output-available');
@@ -1187,7 +1195,7 @@ describe('finalizeInterruptedToolParts', () => {
   });
 
   it('writes output-error using ledger codes when ledger captured failure', () => {
-    recordRpcOutcome('chat_finalize_test', 'tc_fail', {
+    recordRpcOutcome({ routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' }, 'tc_fail', {
       kind: 'error',
       errorCode: 'IO_ERROR',
       message: 'broken',
@@ -1209,7 +1217,11 @@ describe('finalizeInterruptedToolParts', () => {
       },
     ];
 
-    const next = finalizeInterruptedToolParts(messages, 'chat_finalize_test', 'error');
+    const next = finalizeInterruptedToolParts(
+      messages,
+      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      'error',
+    );
     const { errorText } = next.at(-1)!.parts[0] as { errorText: string };
     expect(JSON.parse(errorText)).toMatchObject({
       errorCode: 'IO_ERROR',
@@ -1237,7 +1249,11 @@ describe('finalizeInterruptedToolParts', () => {
       },
     ];
 
-    const next = finalizeInterruptedToolParts(messages, 'chat_finalize_test', 'user_stop');
+    const next = finalizeInterruptedToolParts(
+      messages,
+      { routeKey: 'wc_ledgercopy', chatId: 'chat_finalize_test' },
+      'user_stop',
+    );
 
     expect(next).not.toBe(messages);
     const part = next.at(-1)!.parts[0] as { state: string; errorText: string };

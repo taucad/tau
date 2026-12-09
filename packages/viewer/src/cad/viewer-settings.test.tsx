@@ -37,11 +37,17 @@ type CameraState = {
 const mocks = vi.hoisted(() => ({
   graphicsSend: vi.fn(),
   setOperationTimeout: vi.fn(),
-  cameraSend: vi.fn(),
+  // A camera that shows each angle it is sent, as the real one does at once.
+  cameraSend: vi.fn((event: { type: string; verticalFieldOfView?: number }) => {
+    if (event.type === 'setVerticalFieldOfView' && event.verticalFieldOfView !== undefined) {
+      mocks.fieldOfView = event.verticalFieldOfView;
+    }
+  }),
   geometryFormat: 'gltf' as 'gltf' | 'svg',
   fieldOfView: 42,
   smallSize: 0.001,
   isGridSizeLocked: false,
+  operationTimeout: 60_000,
 }));
 
 vi.mock('#hooks/use-graphics.jsx', () => ({
@@ -66,7 +72,12 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         },
       },
     }),
-  useCameraRig: () => ({ actorRef: { send: mocks.cameraSend } }),
+  useCameraRig: () => ({
+    actorRef: {
+      send: mocks.cameraSend,
+      getSnapshot: () => ({ context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } } }),
+    },
+  }),
   useCameraSelector: <T,>(selector: (state: CameraState) => T): T =>
     selector({
       context: { view: { requestedVerticalFieldOfView: mocks.fieldOfView } },
@@ -90,7 +101,7 @@ const renderViewerSettings = (viewFields?: ViewerViewFields): void => {
       <ViewerViewFieldsProvider value={viewFields}>
         <ViewerSettings
           operationTimeout={{
-            value: 60_000,
+            value: mocks.operationTimeout,
             defaultValue: 180_000,
             onChange: mocks.setOperationTimeout,
           }}
@@ -108,6 +119,24 @@ const openViewerSettings = async (
   await user.click(screen.getByRole('button', { name: 'Viewer settings' }));
 };
 
+/** Drags a slider from x 0 through each x in `moves`, then releases it, or cancels the drag. */
+const dragSlider = (
+  slider: HTMLElement,
+  moves: readonly number[],
+  { cancel = false }: { cancel?: boolean } = {},
+): void => {
+  const fire = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', clientX: number): void => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(slider, event);
+  };
+  fire('pointerdown', 0);
+  for (const x of moves) {
+    fire('pointermove', x);
+  }
+  fire(cancel ? 'pointercancel' : 'pointerup', moves.at(-1) ?? 0);
+};
+
 const setFieldOfView = (verticalFieldOfView: number): { type: string; verticalFieldOfView: number } => ({
   type: 'setVerticalFieldOfView',
   verticalFieldOfView,
@@ -120,6 +149,7 @@ describe('ViewerSettings', () => {
     mocks.fieldOfView = 42;
     mocks.smallSize = 0.001;
     mocks.isGridSizeLocked = false;
+    mocks.operationTimeout = 60_000;
   });
 
   it('should omit the always-on post-processing switch and removed viewer controls', async () => {
@@ -147,7 +177,7 @@ describe('ViewerSettings', () => {
   });
 
   describe('with the host view commands (T3.5)', () => {
-    it('should set each toggle, the up direction and the field of view in the view and send nothing live', async () => {
+    it('should set each toggle, the up direction and the field of view in the view, showing only the angle live', async () => {
       const user = userEvent.setup();
       const set = vi.fn();
       await openViewerSettings(user, { set, reset: vi.fn() });
@@ -179,9 +209,10 @@ describe('ViewerSettings', () => {
         ['fieldOfView', 43],
       ]);
       expect(mocks.graphicsSend).not.toHaveBeenCalled();
-      expect(mocks.cameraSend).not.toHaveBeenCalled();
+      // The camera shows the angle at once instead of waiting for the record's write to come back.
+      expect(mocks.cameraSend).toHaveBeenCalledExactlyOnceWith(setFieldOfView(43));
     });
-    it('should step the field of view from the angle still being written, and from the camera once it is refused', async () => {
+    it('should show each step at once, write each, and go back to the saved angle when the latest write is refused', async () => {
       const user = userEvent.setup();
       const writes: Array<PromiseWithResolvers<boolean>> = [];
       const set = vi.fn(async (_leaf: string, _value: unknown) => {
@@ -194,20 +225,60 @@ describe('ViewerSettings', () => {
         screen.getByRole('menuitem', { name: `${fieldOfViewName}, 42°` }).focus();
       });
 
-      // The camera still shows 42° while both writes are in flight.
+      // Both steps show while their writes are still in flight, and the second counts from the first.
       await user.keyboard('{ArrowRight}{ArrowRight}');
       expect(set.mock.calls).toEqual([
         ['fieldOfView', 43],
         ['fieldOfView', 44],
       ]);
+      expect(mocks.cameraSend.mock.calls).toEqual([[setFieldOfView(43)], [setFieldOfView(44)]]);
 
-      // The newer write is refused: the next step counts from what the camera shows again.
+      // An older write settling late changes nothing; the refused latest one puts the saved angle back.
       await act(async () => {
+        writes[0]!.resolve(true);
         writes.at(-1)!.resolve(false);
-        await writes.at(-1)!.promise;
+        await Promise.all(writes.map(async (write) => write.promise));
       });
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+
       await user.keyboard('{ArrowRight}');
       expect(set).toHaveBeenLastCalledWith('fieldOfView', 43);
+    });
+
+    it('should preview a drag on the camera and write only the angle it is released at', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 20, 30, 40]);
+
+      // Every step of the drag moves the camera; the record is written once, at the release.
+      expect(mocks.cameraSend.mock.calls).toEqual([
+        [setFieldOfView(52)],
+        [setFieldOfView(62)],
+        [setFieldOfView(72)],
+        [setFieldOfView(82)],
+      ]);
+      expect(set.mock.calls).toEqual([['fieldOfView', 82]]);
+    });
+
+    it('should put the camera back when a drag is abandoned, writing nothing', async () => {
+      const user = userEvent.setup();
+      const set = vi.fn(async (_leaf: string, _value: unknown) => true);
+      await openViewerSettings(user, { set, reset: vi.fn() });
+      const slider = screen
+        .getByRole('spinbutton', { name: fieldOfViewName })
+        .closest<HTMLElement>('[data-slot="dropdown-menu-slider-item"]')!;
+      Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 90 });
+
+      dragSlider(slider, [10, 30], { cancel: true });
+
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(42));
+      expect(set).not.toHaveBeenCalled();
     });
   });
 
@@ -283,10 +354,10 @@ describe('ViewerSettings', () => {
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
 
       await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
 
       await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(37));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
     });
 
     it('should round and clamp stepped and typed angles to 0–90°', async () => {
@@ -337,7 +408,7 @@ describe('ViewerSettings', () => {
       await user.keyboard('{ArrowRight}');
       expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(43));
       await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(47));
+      expect(mocks.cameraSend).toHaveBeenLastCalledWith(setFieldOfView(48));
     });
   });
 
@@ -509,12 +580,12 @@ describe('ViewerSettings', () => {
       expect(screen.queryByRole('button', { name: /^Reset to/u })).not.toBeInTheDocument();
     });
 
-    it('shows no marks for a leaf no level sets, and offers no Reset view', async () => {
+    it('shows no marks for a leaf no level sets', async () => {
       const user = userEvent.setup();
       await openViewerSettings(user, marked({}).viewFields);
       expect(screen.queryByText('From my defaults')).not.toBeInTheDocument();
+      expect(screen.queryByText('Set in this view')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Reset to/u })).not.toBeInTheDocument();
-      expect(screen.queryByRole('menuitem', { name: /Reset view/u })).not.toBeInTheDocument();
     });
 
     it('labels a leaf the person sets and the view does not “From my defaults”', async () => {
@@ -525,31 +596,118 @@ describe('ViewerSettings', () => {
       expect(screen.getAllByText('From my defaults')).toHaveLength(2);
     });
 
-    it('shows the dot on a leaf the view sets, naming what Reset returns to, and resets it', async () => {
+    it('gives a leaf the view sets no line and no per-setting reset: the header reset turning on says so (OP17)', async () => {
       const user = userEvent.setup();
-      const { viewFields, reset } = marked({ 'display.grid': 'view', 'display.axes': 'view', upDirection: 'view' }, [
-        'display.grid',
-      ]);
+      const { viewFields } = marked(
+        { 'display.grid': 'view', 'display.axes': 'view', upDirection: 'view', 'grid.unit': 'view' },
+        ['display.grid'],
+      );
       await openViewerSettings(user, viewFields);
-      expect(screen.getByRole('switch', { name: 'Grid' })).toHaveAccessibleDescription(/Set in this view/u);
-      expect(screen.getByRole('button', { name: 'Reset to my default' })).toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: 'Reset to Tau default' })).toHaveLength(2);
-      await user.click(screen.getByRole('button', { name: 'Reset to my default' }));
-      expect(reset).toHaveBeenCalledWith('display.grid');
-      // The press resets the leaf and does not toggle its switch.
-      expect(viewFields.set).not.toHaveBeenCalled();
+      expect(screen.getByRole('switch', { name: 'Grid' })).not.toHaveAccessibleDescription();
+      expect(screen.queryByText('Set in this view')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Reset to/u })).not.toBeInTheDocument();
+      const row = screen.getByRole('menuitem', { name: 'Grid & units, 1 mm' });
+      expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Reset viewer settings (OP17, D12)', () => {
+    /** Every setting at its default: Tau's view defaults, the grid size unlocked, the timeout at its default. */
+    const atDefaults = (): void => {
+      mocks.fieldOfView = 60;
+      mocks.isGridSizeLocked = false;
+      mocks.operationTimeout = 180_000;
+    };
+
+    const resetItem = (): HTMLElement => screen.getByRole('menuitem', { name: 'Reset viewer settings' });
+
+    it('should render one reset, last in the menu and disabled, while every setting has its default', async () => {
+      atDefaults();
+      const user = userEvent.setup();
+      await openViewerSettings(user);
+
+      expect(screen.getAllByRole('menuitem', { name: /reset/iu })).toHaveLength(1);
+      expect(resetItem()).toHaveAttribute('aria-disabled', 'true');
+      const items = screen.getAllByRole('menuitem');
+      expect(items.at(-1)).toBe(resetItem());
     });
 
-    it('resets a grid unit the view sets from its dot on the Grid & units row, with no Reset view', async () => {
+    it('should enable the same reset, in the same place, once a setting differs, and restore every default', async () => {
+      atDefaults();
+      mocks.isGridSizeLocked = true;
+      mocks.operationTimeout = 60_000;
+      mocks.fieldOfView = 42;
       const user = userEvent.setup();
-      const { viewFields, reset } = marked({ 'display.grid': 'view', 'grid.unit': 'view' });
+      await openViewerSettings(user);
+
+      expect(resetItem()).not.toHaveAttribute('aria-disabled');
+      expect(screen.getAllByRole('menuitem').at(-1)).toBe(resetItem());
+      await user.click(resetItem());
+
+      expect(mocks.cameraSend).toHaveBeenCalledWith(setFieldOfView(60));
+      expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setGridSizeLocked', payload: false });
+      expect(mocks.setOperationTimeout).toHaveBeenCalledWith(180_000);
+      // A setting already at its default is left alone.
+      expect(mocks.graphicsSend).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'setSurfaceVisibility' }));
+      // The menu stays open, so the reset is seen.
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+    });
+
+    it('should make every leaf the view sets inherit again through the host view commands', async () => {
+      atDefaults();
+      const reset = vi.fn();
+      const viewFields: ViewerViewFields = {
+        set: vi.fn(),
+        reset,
+        sourceOf: (leaf) => (leaf === 'display.grid' || leaf === 'fieldOfView' ? 'view' : 'person'),
+      };
+      const user = userEvent.setup();
       await openViewerSettings(user, viewFields);
-      expect(screen.queryByRole('menuitem', { name: /Reset view/u })).not.toBeInTheDocument();
-      const row = screen.getByRole('menuitem', { name: 'Grid & units, 1 mm' });
-      await user.click(within(row).getByRole('button', { name: 'Reset to Tau default' }));
-      expect(reset).toHaveBeenCalledWith('grid.unit');
-      // The press resets the unit and does not open the sub-view.
-      expect(screen.queryByRole('group', { name: 'Grid & units' })).not.toBeInTheDocument();
+
+      await user.click(resetItem());
+
+      expect(reset.mock.calls).toEqual([['fieldOfView'], ['display.grid']]);
+      expect(mocks.graphicsSend).not.toHaveBeenCalled();
+      expect(mocks.cameraSend).not.toHaveBeenCalled();
+    });
+
+    it('should stay disabled when the person sets leaves and this view sets none', async () => {
+      atDefaults();
+      const user = userEvent.setup();
+      await openViewerSettings(user, { set: vi.fn(), reset: vi.fn(), sourceOf: () => 'person' });
+
+      expect(resetItem()).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should enable for changed kernel settings and reset them, with no reset of their own', async () => {
+      atDefaults();
+      const kernelReset = vi.fn();
+      const schema = { type: 'object', properties: { smooth: { type: 'boolean', default: false } } };
+      const user = userEvent.setup();
+      render(
+        <TooltipProvider>
+          <ViewerSettings
+            operationTimeout={{ value: 180_000, defaultValue: 180_000, onChange: mocks.setOperationTimeout }}
+            kernelSettings={
+              <KernelSettings
+                groups={kernelSettingsGroups(schema, { smooth: false })}
+                values={{ smooth: true }}
+                defaults={{ smooth: false }}
+                onChange={vi.fn()}
+                onReset={kernelReset}
+              />
+            }
+          />
+        </TooltipProvider>,
+      );
+      await user.click(screen.getByRole('button', { name: 'Viewer settings' }));
+
+      expect(resetItem()).not.toHaveAttribute('aria-disabled');
+      await user.click(resetItem());
+      expect(kernelReset).toHaveBeenCalledOnce();
+
+      await user.click(screen.getByRole('menuitem', { name: 'Kernel settings, 1 changed' }));
+      expect(screen.queryByRole('menuitem', { name: 'Reset to defaults' })).not.toBeInTheDocument();
     });
   });
 });
@@ -629,9 +787,6 @@ describe('ViewerSettings on a phone', () => {
     const list = drawer.querySelector('[data-slot=dropdown-menu-drawer-items]');
     for (const row of [
       within(drawer).getByRole('switch', { name: 'Surfaces' }),
-      within(drawer)
-        .getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' })
-        .closest('[data-drawer-row]'),
       within(drawer).getByRole('radio', { name: 'Y-up' }).closest('[data-drawer-row]'),
       within(drawer).getByRole('button', { name: 'Grid & units, 1 mm' }),
       within(drawer).getByRole('button', { name: 'Timeout, 1 min' }),
@@ -640,6 +795,48 @@ describe('ViewerSettings on a phone', () => {
       expect(row).toHaveAttribute('data-drawer-row');
       expect(list).toContainElement(row as HTMLElement);
     }
+    // OP86: the field of view takes the Parameters pane's number field in a sheet row, not a menu slider row.
+    const fieldOfView = within(drawer).getByRole('group', { name: 'Field of view, 0° is orthographic' });
+    expect(fieldOfView).toHaveAttribute('data-slot', 'settings-number-row');
+    expect(list).toContainElement(fieldOfView);
+    // OP59: it is one of the card's rows, so its text and the dividers around it line up with theirs; it holds a
+    // field, so pressing that field neither lights the row nor hides its dividers.
+    expect(fieldOfView).toHaveAttribute('data-drawer-row');
+    expect(fieldOfView).toHaveAttribute('data-drawer-row-static');
+    // OP17: one reset, in the drawer header's end slot, not a row; on here, since the timeout is not its default.
+    const reset = within(drawer).getByRole('button', { name: 'Reset viewer settings' });
+    expect(within(drawer).getAllByRole('button', { name: /^Reset /u })).toHaveLength(1);
+    expect(list).not.toContainElement(reset);
+    expect(reset).not.toHaveAttribute('data-drawer-row');
+    expect(reset).toBeEnabled();
+    // OP2, OP65: the root view's sections are the menu drawer's own cards, side by side on its ground, each under its
+    // label; no card holds another.
+    const sections = [...drawer.querySelectorAll<HTMLElement>('[data-slot=dropdown-menu-drawer-section]')];
+    expect(sections.map((section) => section.querySelector('[data-slot=dropdown-menu-label]')?.textContent)).toEqual([
+      'Model',
+      'Viewport',
+      'Rendering',
+    ]);
+    const cards = sections.map((section) =>
+      section.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-card]'),
+    );
+    expect(
+      drawer.querySelector('[data-slot=dropdown-menu-drawer-card] [data-slot=dropdown-menu-drawer-card]'),
+    ).toBeNull();
+    expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
+    expect(cards[2]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
+  });
+
+  it('should type a field of view and commit it with Enter (OP86)', async () => {
+    const user = userEvent.setup();
+    const drawer = await openDrawer();
+    const field = within(drawer).getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' });
+
+    await user.clear(field);
+    await user.type(field, '75');
+    await user.keyboard('{Enter}');
+
+    expect(mocks.cameraSend).toHaveBeenCalledWith(setFieldOfView(75));
   });
 
   it('should toggle switches and choose the up direction in the drawer, keeping it open', async () => {
@@ -668,8 +865,11 @@ describe('ViewerSettings on a phone', () => {
     // A unit is a setting: the drawer and the sub-view stay open.
     expect(within(drawer).getByRole('group', { name: 'Grid & units' })).toBeVisible();
 
-    const back = within(view).getByRole('button', { name: 'Back to Viewer settings' });
-    expect(back).toMatchTextContent(/^Back$/u);
+    // OP19: the header names the sub-view, and its Back is the header's 44px circle in place of Close.
+    const bar = drawer.querySelector<HTMLElement>('[data-slot=drawer-bar]')!;
+    expect(bar).toHaveTextContent('Grid & units');
+    const back = within(bar).getByRole('button', { name: 'Back to Viewer settings' });
+    expect(back).toHaveAttribute('data-slot', 'drawer-action');
     fireEvent.click(back);
     expect(within(drawer).queryByRole('group', { name: 'Grid & units' })).not.toBeInTheDocument();
     await waitFor(() => {
@@ -698,15 +898,17 @@ describe('ViewerSettings on a phone', () => {
     const view = within(drawer).getByRole('group', { name: 'Kernel settings' });
     fireEvent.click(within(view).getByRole('switch', { name: 'Smooth' }));
     expect(kernelChange).toHaveBeenLastCalledWith(expect.objectContaining({ smooth: true }));
+    expect(within(view).getByRole('group', { name: 'Tolerance' })).toHaveAttribute('data-slot', 'settings-number-row');
     expect(within(view).getByRole('spinbutton', { name: 'Tolerance' })).toBeInTheDocument();
-    expect(within(view).getByRole('button', { name: 'Reset to defaults' })).toBeDisabled();
+    // The menu's one reset restores the kernel's settings too (OP17).
+    expect(within(view).queryByRole('button', { name: 'Reset to defaults' })).not.toBeInTheDocument();
 
-    // A preset list nests one level deeper, under its own Back row.
+    // A preset list nests one level deeper; the header's Back then returns to Kernel settings.
     fireEvent.click(within(view).getByRole('button', { name: 'Quality, Draft' }));
     const quality = within(drawer).getByRole('group', { name: 'Quality' });
     fireEvent.click(within(quality).getByRole('radio', { name: 'Fine' }));
     expect(kernelChange).toHaveBeenLastCalledWith(expect.objectContaining({ quality: 'fine' }));
-    fireEvent.click(within(quality).getByRole('button', { name: 'Back to Kernel settings' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Kernel settings' }));
     expect(within(drawer).getByRole('group', { name: 'Kernel settings' })).toBeVisible();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Back to Viewer settings' }));

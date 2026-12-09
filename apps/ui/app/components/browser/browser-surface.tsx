@@ -9,12 +9,12 @@ import {
   ArrowUp,
   ExternalLink,
   Globe,
-  EllipsisVertical,
   RotateCw,
   Search,
   ShieldAlert,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Input } from '@taucad/ui/components/input';
 import {
@@ -141,7 +141,7 @@ export function BrowserSurface({
       <div className='flex shrink-0 items-center gap-1 border-b p-1' data-review-id='browser-toolbar'>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Back'
           disabled={!tab?.canGoBack}
           onClick={() => {
@@ -152,7 +152,7 @@ export function BrowserSurface({
         </Button>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Forward'
           disabled={!tab?.canGoForward}
           onClick={() => {
@@ -163,14 +163,14 @@ export function BrowserSurface({
         </Button>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label={tab?.isLoading ? 'Stop loading' : 'Reload page'}
           disabled={!tab?.url}
           onClick={() => {
             action(tab?.isLoading ? 'stop' : 'reload');
           }}
         >
-          {tab?.isLoading ? <X /> : <RotateCw />}
+          {tab?.isLoading ? <CloseIcon /> : <RotateCw />}
         </Button>
         <form
           className='min-w-0 flex-1'
@@ -197,7 +197,7 @@ export function BrowserSurface({
         </form>
         <Button
           variant='ghost'
-          size='icon-sm'
+          size='icon-dense'
           aria-label='Site information'
           disabled={!tab?.url}
           onClick={() => {
@@ -208,8 +208,8 @@ export function BrowserSurface({
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant='ghost' size='icon-sm' aria-label='Browser menu'>
-              <EllipsisVertical />
+            <Button variant='ghost' size='icon-dense' aria-label='Browser menu'>
+              <MoreIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -368,7 +368,7 @@ export function BrowserSurface({
           <Button
             type='button'
             variant='ghost'
-            size='icon-sm'
+            size='icon-dense'
             aria-label='Previous match'
             onClick={() => {
               if (tab) {
@@ -378,13 +378,13 @@ export function BrowserSurface({
           >
             <ArrowUp />
           </Button>
-          <Button variant='ghost' size='icon-sm' aria-label='Next match'>
+          <Button variant='ghost' size='icon-dense' aria-label='Next match'>
             <ArrowDown />
           </Button>
           <Button
             type='button'
             variant='ghost'
-            size='icon-sm'
+            size='icon-dense'
             aria-label='Close find'
             onClick={() => {
               setIsFinding(false);
@@ -394,7 +394,7 @@ export function BrowserSurface({
               focusAddress();
             }}
           >
-            <X />
+            <CloseIcon />
           </Button>
         </form>
       ) : null}
@@ -467,13 +467,13 @@ export function BrowserSurface({
             </Heading>
             <Button
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               aria-label='Return to page'
               onClick={() => {
                 setPanel('page');
               }}
             >
-              <X />
+              <CloseIcon />
             </Button>
           </div>
           {panel === 'settings' ? <BrowserSettingsSurface settings={snapshot.settings} command={command} /> : null}

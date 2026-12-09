@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, OwnRowsRead } from '@taucad/agent-host';
-import { desktopChatObserver } from '#services-host-evidence.js';
+import { desktopChatObserver, desktopQueueFile } from '#services-host-evidence.js';
 
 let directory: string;
 
@@ -285,7 +285,7 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     const before = desktopChatObserver({ ...options, fetch: down.fetchMock })(rows);
     await Promise.all([before.reporter.refresh(), before.feedback!.refresh()]);
 
-    before.onRated({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
+    await before.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
     const feedbackFile = join(directory, 'feedback', 'project-1.json');
     await vi.waitFor(async () => {
       expect(down.sent.some(({ plane }) => plane === 'feedback')).toBe(true);
@@ -303,5 +303,46 @@ describe('desktopChatObserver — desktop parity (LW8)', () => {
     });
     await after.reporter.refresh();
     after.close();
+  });
+
+  /* Project identity W7 (from W5): two working copies of one project are two hosts, so two queues. */
+  describe('queue files per working copy', () => {
+    const options = {
+      apiBaseUrl: 'https://api.test',
+      projectId: 'project-1',
+      principal: () => undefined,
+      token: () => undefined,
+    } as const;
+
+    it('should give each copy of one project a queue file of its own, named by its route key', () => {
+      expect(desktopQueueFile('wc_first')).not.toBe(desktopQueueFile('wc_second'));
+      expect(desktopQueueFile('wc_first')).toBe('wc_first.json');
+    });
+
+    it('should queue a copy’s rating under its route key, whatever folder it is in, apart from the other copy', async () => {
+      vi.stubEnv('TAU_DESKTOP_HOST_BUILD', desktopBuild);
+      const rows = rowsOf(endedRun(Date.now() + 1000));
+      const down = api(false);
+      const copy = desktopChatObserver({
+        ...options,
+        directory,
+        routeKey: 'wc_copy',
+        principal: () => 'user-1',
+        token: () => 'session-token',
+        fetch: down.fetchMock,
+      })(rows);
+      await Promise.all([copy.reporter.refresh(), copy.feedback!.refresh()]);
+
+      await copy.rate({ chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() });
+      await vi.waitFor(async () => {
+        expect(await readFile(join(directory, 'feedback', 'wc_copy.json'), 'utf8')).toContain('"rating"');
+      });
+      copy.close();
+
+      /* The copy's folder holds no part of the name, so a rename or move finds the same file; no other copy reads it. */
+      const feedback = await readdir(join(directory, 'feedback'));
+      expect(feedback).toEqual(['wc_copy.json']);
+      expect(desktopQueueFile('wc_copy')).toBe('wc_copy.json');
+    });
   });
 });

@@ -1,5 +1,7 @@
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, matchPath, NavLink, useLocation } from 'react-router';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import {
@@ -28,6 +30,12 @@ type NavMoreItem = {
   action?: () => void;
 };
 
+/*
+ * Rule 11: the More menu opens beside its row, top level with the row's and 4 px past the sidebar's edge: the row ends
+ * 8 px inside the group's padding and 1 px inside the sidebar's border.
+ */
+const moreMenuSideOffset = 13;
+
 /** The "More" row: secondary destinations in a menu beside the sidebar, or in a drawer on a phone. */
 function NavMore({ items }: { readonly items: readonly NavMoreItem[] }): React.JSX.Element {
   const { pathname } = useLocation();
@@ -38,11 +46,18 @@ function NavMore({ items }: { readonly items: readonly NavMoreItem[] }): React.J
       <DropdownMenu isResponsive>
         <DropdownMenuTrigger asChild>
           <SidebarMenuButton isActive={isActive}>
-            <EllipsisVertical className='size-4 shrink-0' />
+            <MoreIcon className='size-4 shrink-0' />
             <span className='flex-1 truncate'>More</span>
           </SidebarMenuButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent drawerTitle='More' side='right' align='start' className='min-w-48'>
+        <DropdownMenuContent
+          drawerTitle='More'
+          side='right'
+          align='start'
+          sideOffset={moreMenuSideOffset}
+          alignOffset={0}
+          className='min-w-48'
+        >
           {items.map((item) => {
             const content = (
               <>
@@ -69,6 +84,7 @@ function NavMore({ items }: { readonly items: readonly NavMoreItem[] }): React.J
 export function NavMain({
   items,
   moreItems,
+  leading,
   groupLabel,
   className,
 }: {
@@ -85,13 +101,16 @@ export function NavMain({
   }>;
   /** Listed under a trailing "More" row; the row is omitted when empty. */
   readonly moreItems?: readonly NavMoreItem[];
+  /** Rows before the destinations, in the same menu (the sidebar's New and Search, Rule 11). */
+  readonly leading?: ReactNode;
   readonly groupLabel?: string;
   readonly className?: string;
 }): React.JSX.Element {
   return (
-    <SidebarGroup className={cn('px-2', className)}>
+    <SidebarGroup data-sidebar-nav='main' className={cn('px-2 pt-3 max-md:px-3', className)}>
       {groupLabel ? <SidebarGroupLabel>{groupLabel}</SidebarGroupLabel> : null}
       <SidebarMenu>
+        {leading}
         {items.map((item) => {
           const hasItems = item.items !== undefined && item.items.length > 0;
 

@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { waitForStageReady } from '#support/viewer-stage.js';
+import { closeOpenSheet } from '#support/phone-shell.js';
 
 const projectFixtureRoute = '/__e2e/project-file-tree';
 const navigationFixtureRoute = '/__e2e/project-navigation';
@@ -153,11 +154,10 @@ test('uses the same Share body in the mobile drawer without clipping its navigat
   await openSeededProject();
   await openShare();
 
-  // Share is a secondary surface: All carries the selection in the nav, and the sheet is named Share.
+  // Share is a secondary surface in the docked drawer, named Share; the drawer hides the nav while open (OP50).
   const mobileNavigation = selectors.getByRole('navigation', { name: 'Workbench' });
   const allButton = mobileNavigation.getByRole('button', { name: 'All', exact: true });
-  await target.expectVisible(allButton);
-  await target.expectAttribute(allButton, 'aria-current', 'page');
+  await target.expectCount(mobileNavigation, 0);
   await target.expectVisible(selectors.getByRole('region', { name: 'Share', exact: true }));
   await target.expectVisible(shareRegion().getByRole('button', { name: 'Copy link' }));
   /* The pane scrolls as one: only its frame scrolls, nothing in it is pinned, and nothing scrolls sideways. */
@@ -179,20 +179,20 @@ test('uses the same Share body in the mobile drawer without clipping its navigat
       elements.every((element) => !['sticky', 'fixed'].includes(getComputedStyle(element).position))
     );
   });
-  const navigationBounds = await target.boundingBox(allButton);
-  if (!navigationBounds) {
-    throw new Error('Mobile All navigation action did not have layout bounds.');
-  }
-  expect(navigationBounds.x).toBeGreaterThanOrEqual(0);
-  expect(navigationBounds.x + navigationBounds.width).toBeLessThanOrEqual(390);
-
   await target.click(shareMethodPicker('Direct link'));
   await target.click(selectors.getByRole('option', { name: 'GitHub Gist' }));
   await target.expectVisible(shareMethodPicker('GitHub Gist'));
   await target.expectVisible(
     shareRegion().getByText('Tau stores the project in a Gist on your GitHub account.', { exact: true }),
   );
-  await target.click(mobileNavigation.getByRole('button', { name: 'Model', exact: true }));
+  // Closed to the Model view, the nav shows again with All whole on screen.
+  await closeOpenSheet();
   await target.expectHidden(shareRegion());
+  const navigationBounds = await target.boundingBox(allButton);
+  if (!navigationBounds) {
+    throw new Error('Mobile All navigation action did not have layout bounds.');
+  }
+  expect(navigationBounds.x).toBeGreaterThanOrEqual(0);
+  expect(navigationBounds.x + navigationBounds.width).toBeLessThanOrEqual(390);
   await target.screenshot(selectors.getByCss('body'), 'share-pane-mobile.png');
 });

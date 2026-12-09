@@ -248,6 +248,7 @@ describe('ci.yml affected-only lanes', () => {
       'windows-unit',
       'formal-nightly',
       'e2e-queue',
+      'e2e-queue-early',
       'compute-qualify',
       'node-floor',
       'burn-in',
@@ -1277,6 +1278,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       ],
       config: {
         'test:e2e': { metadata: { shards: 12 } },
+        'test:e2e:development': { metadata: { queueBuild: false } },
         'test:e2e:journey-a': { metadata: { browsers: ['chromium', 'firefox'] } },
         'test:e2e:queue': { executor: 'nx:noop', dependsOn: ['test:e2e:daemon-host', 'test:e2e:development'] },
         'test:e2e:shadow': { executor: 'nx:noop', dependsOn: ['test:e2e:journey-a', 'test:e2e:service-worker'] },
@@ -1944,6 +1946,10 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
         label: 'ui-e2e test:e2e:daemon-host',
         slug: 'ui-e2e-test-e2e-daemon-host',
       },
+    ]);
+    // A suite that restores no queue build (`metadata.queueBuild: false`) is a row of `e2e-queue-early` instead.
+    expect(queue.outputs['e2e-queue-early']).toBe('true');
+    expect(JSON.parse(queue.outputs['e2e-queue-early-suites'] ?? '')).toEqual([
       {
         project: 'ui-e2e',
         target: 'test:e2e:development',
@@ -1956,15 +1962,20 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(pullRequest.status, pullRequest.stderr).toBe(0);
     expect(pullRequest.outputs['e2e-queue']).toBe('true');
     expect(pullRequest.outputs['e2e-queue-suites']).toBe(queue.outputs['e2e-queue-suites']);
+    expect(pullRequest.outputs['e2e-queue-early-suites']).toBe(queue.outputs['e2e-queue-early-suites']);
     // A pull request that reaches the project only through a dependency runs none.
     const dependency = plan('pull_request', { affected: ['ui-e2e', 'ui'], files: ['apps/ui/app/root.tsx'] });
     expect(dependency.status, dependency.stderr).toBe(0);
     expect(dependency.outputs['e2e-queue']).toBe('false');
     expect(dependency.outputs['e2e-queue-suites']).toBe('[]');
+    expect(dependency.outputs['e2e-queue-early']).toBe('false');
+    expect(dependency.outputs['e2e-queue-early-suites']).toBe('[]');
     const unrelated = plan('merge_group', { affected: ['api'], files: ['apps/api/app/main.ts'] });
     expect(unrelated.status, unrelated.stderr).toBe(0);
     expect(unrelated.outputs['e2e-queue']).toBe('false');
     expect(unrelated.outputs['e2e-queue-suites']).toBe('[]');
+    expect(unrelated.outputs['e2e-queue-early']).toBe('false');
+    expect(unrelated.outputs['e2e-queue-early-suites']).toBe('[]');
   });
 
   it.each([

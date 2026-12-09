@@ -189,8 +189,9 @@ test('opens every changed pane at 320×640 with no horizontal overflow and no ta
       expect(measured.switchRows).toBeGreaterThan(0);
     }
 
+    // The open drawer hides the nav (OP50): the pane's own Close returns to the Model view.
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
-    await target.click(navButton('Model'), { touch: true });
+    await target.click(surface(title).getByRole('button', { name: `Close ${title}`, exact: true }), { touch: true });
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
   }
@@ -290,8 +291,9 @@ test('holds Parameters, Files, History and Kinematics at half at 320×640, their
       blankIsGrabber: true,
     });
 
+    // The open drawer hides the nav (OP50): the pane's own Close returns to the Model view.
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
-    await target.click(navButton('Model'), { touch: true });
+    await target.click(surface(title).getByRole('button', { name: `Close ${title}`, exact: true }), { touch: true });
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
   }

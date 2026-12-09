@@ -72,18 +72,6 @@ export default function main(params = defaultParams) {
 
 const failureSentinel = 'desktop CAD failure parity sentinel';
 
-/**
- * Wait for a preview's runtime alert to carry `text`. The runtime message sits
- * in the overlay's closed `<details>`, so it is read as `textContent`, not
- * matched as visible text.
- */
-const expectAlertText = async (scope: Locator, text: string): Promise<void> => {
-  const alert = scope.getByRole('alert', { name: 'CAD runtime error' });
-  await expect
-    .poll(async () => ((await alert.count()) > 0 ? alert.first().textContent() : ''), { timeout: 120_000 })
-    .toContain(text);
-};
-
 const failingBuild123dSource = `from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -361,17 +349,16 @@ const validateStep = (path: string): readonly number[] => {
   return parsed.size;
 };
 
-const openFirstProjectCardPreview = async (page: Page): Promise<Locator> => {
+/** The first card on Projects; a card has no live preview (OP8), so its project is checked where it opens. */
+const openFirstProjectCard = async (page: Page): Promise<Locator> => {
   await page.getByRole('link', { name: 'Projects', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/projects', { timeout: 60_000 });
   await expectVisible(page.getByPlaceholder('Search projects…'), 60_000);
   const card = page
     .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole('button', { name: 'Preview model' }) })
+    .filter({ has: page.getByRole('link') })
     .first();
-  const toggle = card.getByRole('button', { name: 'Preview model' });
-  await expectVisible(toggle, 60_000);
-  await toggle.click();
+  await expectVisible(card, 60_000);
   return card;
 };
 
@@ -462,11 +449,8 @@ test('[completed-artifact] runs the Build123d filesystem, parameter, topology, w
     await expectCount(page.getByRole('alert', { name: 'CAD runtime error' }), 0);
     await expectVisible(page.getByTestId('cad-viewer-canvas-region').locator('canvas'), 30_000);
 
-    const card = await openFirstProjectCardPreview(page);
-    await expectAlertText(card, failureSentinel);
     writeFileSync(sourcePath, build123dSource, 'utf8');
-    await expectVisible(card.locator('canvas'), 120_000);
-    await expectCount(card.getByRole('alert', { name: 'CAD runtime error' }), 0, 120_000);
+    const card = await openFirstProjectCard(page);
     const projectLink = card.getByRole('link');
     await projectLink.focus();
     await projectLink.press('Enter');
@@ -566,7 +550,7 @@ test('[completed-artifact] runs the Build123d filesystem, parameter, topology, w
   }
 }, 1_200_000);
 
-test('renders a persisted Replicad project card without relaxing the Electron CSP', async () => {
+test('renders a persisted Replicad project without relaxing the Electron CSP', async () => {
   const account = tauTestAccount('replicad-preview');
   seededEmail = account.email;
   const token = await seedTauTestUser(account);
@@ -595,10 +579,8 @@ test('renders a persisted Replicad project card without relaxing the Electron CS
     await expectVisible(page.getByText(gatewayFixtureFinalText, { exact: true }), 420_000);
     await expectVisible(page.getByTestId('cad-viewer-canvas-region').locator('canvas'), 120_000);
 
-    const card = await openFirstProjectCardPreview(page);
-    await expectVisible(card.locator('canvas'), 120_000);
     expect(rendererErrors.some((message) => message.includes('unsafe-eval'))).toBe(false);
-    await expectCount(card.getByRole('alert', { name: 'CAD runtime error' }), 0);
+    await expectCount(page.getByRole('alert', { name: 'CAD runtime error' }), 0);
   } catch (error) {
     await session.capture('replicad-preview-failure');
     throw error;
@@ -814,11 +796,8 @@ test('[completed-artifact] runs packaged PicoGK C# through filesystem, topology,
     await expectCount(issues, 1);
     await expectCount(compileFailure, 1);
     await expectCount(issues.getByRole('button', { name: /^ShapeFactory\.cs:\d+:\d+$/u }), 1);
-    const card = await openFirstProjectCardPreview(page);
-    await expectAlertText(card, 'MissingPicoGkSymbol');
     writeFileSync(join(projectRoot, 'ShapeFactory.cs'), picogkHelperSource(3), 'utf8');
-    await expectVisible(card.locator('canvas'), 120_000);
-    await expectCount(card.getByRole('alert', { name: 'CAD runtime error' }), 0, 120_000);
+    const card = await openFirstProjectCard(page);
     await card.getByRole('link').focus();
     await card.getByRole('link').press('Enter');
     await page.waitForURL(/\/w\/[^/]+\/[^/?]+/u, { timeout: 60_000 });

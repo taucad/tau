@@ -84,7 +84,9 @@ describe('the tree-hash gate after a one-file edit', () => {
       reads.mockClear();
       resetDigests();
 
-      const second = await captureRevisionTree(filesystem, { changedSince: { tree: first, paths: [paths[42]!] } });
+      const second = await captureRevisionTree(filesystem, {
+        changedSince: { tree: first, paths: [paths[42]!] },
+      });
       const secondId = gate(second);
 
       expect(reads.mock.calls.map(([path]) => path)).toEqual([paths[42]]);
@@ -104,7 +106,9 @@ describe('the tree-hash gate after a one-file edit', () => {
     const firstId = memo.treeId(cleanLargeObjects(first).tree, 'sha1');
     resetDigests();
 
-    const second = await captureRevisionTree(filesystem, { changedSince: { tree: first, paths: [] } });
+    const second = await captureRevisionTree(filesystem, {
+      changedSince: { tree: first, paths: [] },
+    });
 
     expect(memo.treeId(cleanLargeObjects(second).tree, 'sha1')).toBe(firstId);
     expect(digests).toEqual({ blob: 0, tree: 0, sha256: 0 });
@@ -139,7 +143,9 @@ describe('the tree-hash gate after a one-file edit', () => {
     memo.treeId(first, 'sha1');
     memo.treeId(first, 'sha256');
     await filesystem.writeFile(paths[0]!, moduleText(0, 1));
-    const second = await captureRevisionTree(filesystem, { changedSince: { tree: first, paths: [paths[0]!] } });
+    const second = await captureRevisionTree(filesystem, {
+      changedSince: { tree: first, paths: [paths[0]!] },
+    });
     resetDigests();
 
     const ids = [memo.treeId(second, 'sha256'), memo.treeId(second, 'sha1')];

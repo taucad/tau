@@ -184,6 +184,9 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     const results = page.locator('[data-target-file="checks.geospec.ts"]');
     const passingRequirement = results.getByText(/keeps the cylinder watertight$/u);
     const failingRequirement = results.getByText(/reports an intentionally impossible volume$/u);
+    // A file with a failure folds its passes behind their count (#3451), so they open after the failure is shown.
+    await expectVisible(failingRequirement);
+    await results.getByRole('button', { name: /^\d+ passed$/u }).click();
     await expectVisible(passingRequirement);
     await expectVisible(failingRequirement);
     await expectCount(
@@ -237,8 +240,9 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     await page.getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u }).click();
     await page.getByRole('button', { name: testRunHeadline(2) }).click();
     const replayedResults = page.locator('[data-target-file="checks.geospec.ts"]');
-    await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     await expectVisible(replayedResults.getByText(/reports an intentionally impossible volume$/u));
+    await replayedResults.getByRole('button', { name: /^\d+ passed$/u }).click();
+    await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     expect(fixture.gatewayRequests).toHaveLength(gatewayRequestCount);
   } catch (error) {
     await session.capture('image-geospec-packaged-failure');

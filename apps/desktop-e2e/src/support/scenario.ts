@@ -459,8 +459,8 @@ export const chooseNewProjectKernel = async (page: Page, kernelName: string): Pr
 
 /**
  * Choose the CAD kernel from the + menu's Kernel view (#2902). Home starts on Auto. The view lists the host's featured
- * kernels and keeps the rest, such as JSCAD and Manifold on the desktop, behind *More kernels* (#3333), which this opens
- * when the kernel is not featured. Each row leads with the kernel's name (a badge and its one-line summary follow with no space), so the
+ * kernels and keeps the rest, such as JSCAD and Manifold on the desktop, behind *More kernels* (#3333), so a kernel that
+ * is not featured is found through the view's search. Each row leads with the kernel's name (a badge and its one-line summary follow with no space), so the
  * row is matched by that leading name. On the `pills` generation the kernel pill opens a searchable list instead, so
  * the search narrows it to that kernel before the row is chosen.
  *
@@ -484,10 +484,9 @@ export const selectKernel = async (
     .filter({ visible: true })
     .first();
   if (pickers === 'add-menu' && (await row.count()) === 0) {
-    await page
-      .getByRole('option', { name: /^More kernels/u })
-      .first()
-      .click();
+    /* The *More kernels* row can sit below a short window's edge, out of reach of a click, so the view's search finds
+     * the kernel instead: it lists each sub-view's matches below its own. */
+    await page.getByPlaceholder('Search', { exact: true }).filter({ visible: true }).last().fill(kernelName);
   }
   await row.click();
   await parkPointer(page);

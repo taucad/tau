@@ -15,7 +15,7 @@ import type { AgentHostClient } from '#services/agent-host-client.js';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
 import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { projectSessionMachine } from '#machines/project-session.machine.js';
-import { selectCurrentRun } from '#machines/chat-projection.logic.js';
+import { composerOffersStop, sessionAgentActivityOf, sessionRunActivityOf } from '#utils/session-agent-activity.js';
 import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
@@ -94,9 +94,8 @@ const { useChatSession } = await import('#hooks/use-chat-session.js');
 const { ChatMessageQueue } = await import('#components/chat/chat-message-queue.js');
 
 /*
- * The composer's Stop, as `useChatTextareaLogic` decides it (`chat-textarea-types.ts`): the chat's status, or the
- * agent's activity as `useSessionAgentActivity` reads it from the store (the page's own turn awaiting its run, the log's
- * run admitted or running, a Stop pending, or a send leaving). The composer itself needs the whole page's providers.
+ * The composer's Send or Stop, by the rules `useChatTextareaLogic` and `useSessionAgentActivity` read
+ * (`#utils/session-agent-activity.js`), over the store's facts those hooks subscribe to.
  */
 function ComposerButton({ store, session }: { readonly store: ChatSessionStore; readonly session: ChatSession }) {
   const status = useSyncExternalStore(
@@ -112,15 +111,14 @@ function ComposerButton({ store, session }: { readonly store: ChatSessionStore; 
     },
     () => store.getChatStatus(session.key),
   );
-  const facts = store.getChatPageFacts(session.key);
-  const run = facts?.projection === undefined ? undefined : selectCurrentRun(facts.projection);
-  const working =
-    facts?.awaiting === true ||
-    run?.lifecycle === 'admitted' ||
-    run?.lifecycle === 'running' ||
-    store.isStopping(session.key) ||
-    store.departingSendOf(session.key) !== undefined;
-  const canStop = status === 'streaming' || status === 'submitted' || working;
+  const canStop = composerOffersStop(
+    status,
+    sessionAgentActivityOf({
+      run: sessionRunActivityOf(store.getChatPageFacts(session.key)),
+      stopping: store.isStopping(session.key),
+      sending: store.departingSendOf(session.key) !== undefined,
+    }),
+  );
   return <button type='button'>{canStop ? 'Stop' : 'Send'}</button>;
 }
 

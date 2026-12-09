@@ -7,10 +7,8 @@
  * the blueprint's table under Design points name it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MockInstance } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import {
   ChatTurnUnpublishedError,
   armChatTurnHold,
@@ -45,8 +43,19 @@ import {
   turnsSent,
   unanswered,
   writerLocked,
+  answering,
+  chatRunLive,
+  createAnswers,
+  holds,
+  items,
+  onQuietLog,
+  pastBackoff,
+  persistedError,
+  queueStoreOf,
+  reloadOverWaitingSend,
+  replayed,
 } from '#services/chat-session-store.turn-release.fixture.js';
-import type { Admit, Answer, Device, Log, Tab } from '#services/chat-session-store.turn-release.fixture.js';
+import type { Admit, Answer, Device, Log, Respond, Tab } from '#services/chat-session-store.turn-release.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -55,50 +64,6 @@ vi.mock('#machines/inspector.js', () => ({ inspect: undefined }));
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-/* The session's outbox store, which the store keeps off its public session type: rows gate its writes. */
-const queueStoreOf = (tab: Tab): ChatMessageQueueStore =>
-  (tab.session as unknown as Readonly<{ messageQueueStore: ChatMessageQueueStore }>).messageQueueStore;
-
-type Respond = (command: HostCommand, call: number) => Answer | Promise<Answer>;
-
-/** The host answers `id`'s first try with `first` and its re-sends with `later`; every other command is applied. */
-const answering =
-  (id: string, first: Respond, later: Respond = applied): Respond =>
-  (command, call): Answer | Promise<Answer> =>
-    command.commandId === id ? (call === 1 ? first(command, call) : later(command, call)) : applied(command);
-
-/** The re-send of `id` has been answered: the replay ran after the backoff. */
-const replayed = async (tab: Tab, id: string): Promise<void> => {
-  await vi.waitFor(() => {
-    expect(sent(tab).filter((commandId) => commandId === id)).toHaveLength(2);
-  });
-};
-
-const persistedError = (tab: Tab): unknown => tab.session.persistenceActorRef.getSnapshot().context.persistedError;
-
-/** Longer than the host wait's first two backoffs (250 ms, then 500 ms). */
-const pastBackoff = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 900);
-  });
-};
-
-/** Run one row on a fresh tab whose log is read and empty, then close it. */
-const onQuietLog = async (
-  chatId: string,
-  options: Parameters<typeof openTab>[2],
-  body: (tab: Tab, log: ReturnType<typeof createLog>) => Promise<void>,
-): Promise<void> => {
-  const tab = await openTab(createDevice(), chatId, options);
-  try {
-    const log = createLog(tab.store, chatId);
-    log.read([]);
-    await body(tab, log);
-  } finally {
-    tab.close();
-  }
-};
 
 // ===========================================================================
 // TD3: an answer this page receives, through both command paths
@@ -480,60 +445,6 @@ describe('TD2: the release function’s level rules', () => {
 // ===========================================================================
 // Shared steps
 // ===========================================================================
-
-/** Answers a row releases by hand: each `id` waits until `resolve(id, answer)`. */
-const createAnswers = (ids: readonly string[], otherwise: Respond = applied) => {
-  const pending = new Map(ids.map((id) => [id, Promise.withResolvers<Answer>()]));
-  return {
-    respond: ((command, call): Answer | Promise<Answer> => {
-      const held = pending.get(command.commandId);
-      if (held !== undefined && call === 1) {
-        return held.promise;
-      }
-      return otherwise(command, call);
-    }) satisfies Respond,
-    resolve: (id: string, answer: Answer): void => {
-      pending.get(id)?.resolve(answer);
-    },
-  };
-};
-
-/** The host refuses a cancel of `runId` because another run is live (`CHAT_RUN_LIVE`). */
-const chatRunLive = (command: HostCommand): Answer => ({
-  commandId: command.commandId,
-  generation: 1,
-  status: 'refused',
-  effect: 'not-applied',
-  code: 'CHAT_RUN_LIVE',
-  message: 'Another run is live in this chat.',
-});
-
-/**
- * A send waiting for its host, then a reload: a new store over the same device replays the prepared send, its host
- * answers with `answer`, and the new page holds no turn for it.
- */
-const reloadOverWaitingSend = async (chatId: string, answer: Respond): Promise<Readonly<{ tab: Tab; log: Log }>> => {
-  const device = createDevice();
-  const first = await openTab(device, chatId, { answer: writerLocked });
-  createLog(first.store, chatId).read([]);
-  await first.store.requestTurn(chatId, send('s'));
-  await vi.waitFor(() => {
-    expect(sent(first)).toEqual(['req_s']);
-  });
-  first.close();
-  const tab = await openTab(device, chatId, { answer });
-  const log = createLog(tab.store, chatId);
-  log.read([]);
-  await vi.waitFor(
-    () => {
-      expect(sent(tab)).toContain('req_s');
-    },
-    { timeout: 5000 },
-  );
-  return { tab, log };
-};
-
-const items = (tab: Tab): string[] => tab.session.messageQueueRef.getSnapshot().context.items.map((item) => item.id);
 
 // ===========================================================================
 // Difference 6: the sidebar Stop
@@ -1189,12 +1100,6 @@ describe('L2’s order: a queued send’s command is in flight before the releas
 // ===========================================================================
 // Difference 8: a gesture before the session's first read
 // ===========================================================================
-
-/** The reasons the advance logged for holding the queue. */
-const holds = (info: MockInstance<typeof console.info>): string[] =>
-  info.mock.calls
-    .filter(([label]) => label === '[ChatSessionStore] queue held')
-    .map(([, facts]) => (JSON.parse(String(facts)) as { reason: string }).reason);
 
 describe('difference 8: a queued send before the session’s first read waits in the queue', () => {
   it('the advance holds it with log-not-caught-up, sends the machine nothing, and a Stop takes it back', async () => {

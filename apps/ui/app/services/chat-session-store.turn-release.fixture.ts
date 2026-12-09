@@ -5,14 +5,22 @@
  * shape: one device's disk in memory and the log as a live host's read answers. No turn is injected.
  */
 import { expect, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
+import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { Chat as ChatEntity } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { chatSessionMachine, selectChatTurn } from '#machines/chat-session.machine.js';
 import type { ChatTurn, ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { chatTurnAdmission, publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
-import { lifecycleRow, logRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
-import { selectCurrentRun } from '#machines/chat-projection.logic.js';
+import {
+  lifecycleRow,
+  logRow,
+  publishLogRows,
+  startCommand,
+  writerOwnedCatchUp,
+} from '#machines/chat-projection.fixture.js';
+import { composerOffersStop, sessionAgentActivityOf, sessionRunActivityOf } from '#utils/session-agent-activity.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
@@ -155,16 +163,7 @@ export type Admit = (gesture: ChatTurnGesture, chatId: Session['chatId']) => Cha
 export const defaultAdmit: Admit = (gesture, chatId) => {
   if (gesture.kind === 'send') {
     const requestId = gesture.requestId ?? `req_${gesture.message.id}`;
-    const command = gesture.command ?? {
-      type: 'start',
-      commandId: requestId,
-      payload: {
-        chatId,
-        runId: requestId,
-        trigger: 'submit',
-        message: { id: gesture.message.id, role: 'user', content: gesture.message.id },
-      },
-    };
+    const command = gesture.command ?? startCommand({ commandId: requestId, chatId, messageId: gesture.message.id });
     return {
       runId: requestId,
       attempt: 0,
@@ -379,19 +378,15 @@ export const turnOf = (tab: Tab): ChatTurn | undefined => selectChatTurn(tab.ses
  * page's facts and the log since turn reduction W6a: working while the page's turn awaits its run or the log's run is
  * admitted or running).
  */
-export const offersSend = (tab: Tab): boolean => {
-  const facts = tab.store.getChatPageFacts(tab.session.key);
-  const run = facts?.projection === undefined ? undefined : selectCurrentRun(facts.projection);
-  const working = facts?.awaiting === true || run?.lifecycle === 'admitted' || run?.lifecycle === 'running';
-  const status = tab.store.getChatStatus(tab.chatId);
-  return (
-    status !== 'submitted' &&
-    status !== 'streaming' &&
-    !working &&
-    !tab.store.isStopping(tab.chatId) &&
-    tab.store.departingSendOf(tab.chatId) === undefined
+export const offersSend = (tab: Tab): boolean =>
+  !composerOffersStop(
+    tab.store.getChatStatus(tab.chatId),
+    sessionAgentActivityOf({
+      run: sessionRunActivityOf(tab.store.getChatPageFacts(tab.session.key)),
+      stopping: tab.store.isStopping(tab.chatId),
+      sending: tab.store.departingSendOf(tab.chatId) !== undefined,
+    }),
   );
-};
 
 export const expectQuietStatus = (tab: Tab): void => {
   expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
@@ -424,3 +419,118 @@ export const settle = async (): Promise<void> => {
     });
   }
 };
+
+/* The session's outbox store, which the store keeps off its public session type: rows gate its writes. */
+export const queueStoreOf = (tab: Tab): ChatMessageQueueStore => {
+  const { session } = tab;
+  if (!('messageQueueStore' in session)) {
+    throw new Error('The session keeps no outbox store.');
+  }
+  return session.messageQueueStore as ChatMessageQueueStore;
+};
+
+export type Respond = (command: HostCommand, call: number) => Answer | Promise<Answer>;
+
+/** The host answers `id`'s first try with `first` and its re-sends with `later`; every other command is applied. */
+export const answering =
+  (id: HostCommand['commandId'], first: Respond, later: Respond = applied): Respond =>
+  (command, call): Answer | Promise<Answer> =>
+    command.commandId === id ? (call === 1 ? first(command, call) : later(command, call)) : applied(command);
+
+/** The re-send of `id` has been answered: the replay ran after the backoff. */
+export const replayed = async (tab: Tab, id: HostCommand['commandId']): Promise<void> => {
+  await vi.waitFor(() => {
+    expect(sent(tab).filter((commandId) => commandId === id)).toHaveLength(2);
+  });
+};
+
+export const persistedError = (tab: Tab): unknown =>
+  tab.session.persistenceActorRef.getSnapshot().context.persistedError;
+
+/** Longer than the host wait's first two backoffs (250 ms, then 500 ms). */
+export const pastBackoff = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 900);
+  });
+};
+
+/** Run one row on a fresh tab whose log is read and empty, then close it. */
+export const onQuietLog = async (
+  chatId: Session['chatId'],
+  options: Parameters<typeof openTab>[2],
+  body: (tab: Tab, log: Log) => Promise<void>,
+): Promise<void> => {
+  const tab = await openTab(createDevice(), chatId, options);
+  try {
+    const log = createLog(tab.store, chatId);
+    log.read([]);
+    await body(tab, log);
+  } finally {
+    tab.close();
+  }
+};
+
+/** Answers a row releases by hand: each `id` waits until `resolve(id, answer)`. */
+export type Answers = Readonly<{ respond: Respond; resolve: (id: HostCommand['commandId'], answer: Answer) => void }>;
+export const createAnswers = (ids: ReadonlyArray<HostCommand['commandId']>, otherwise: Respond = applied): Answers => {
+  const pending = new Map(ids.map((id) => [id, Promise.withResolvers<Answer>()]));
+  return {
+    respond: ((command, call): Answer | Promise<Answer> => {
+      const held = pending.get(command.commandId);
+      if (held !== undefined && call === 1) {
+        return held.promise;
+      }
+      return otherwise(command, call);
+    }) satisfies Respond,
+    resolve: (id: HostCommand['commandId'], answer: Answer): void => {
+      pending.get(id)?.resolve(answer);
+    },
+  };
+};
+
+/** The host refuses a cancel of `runId` because another run is live (`CHAT_RUN_LIVE`). */
+export const chatRunLive = (command: HostCommand): Answer => ({
+  commandId: command.commandId,
+  generation: 1,
+  status: 'refused',
+  effect: 'not-applied',
+  code: 'CHAT_RUN_LIVE',
+  message: 'Another run is live in this chat.',
+});
+
+/**
+ * A send waiting for its host, then a reload: a new store over the same device replays the prepared send, its host
+ * answers with `answer`, and the new page holds no turn for it.
+ */
+export const reloadOverWaitingSend = async (
+  chatId: Session['chatId'],
+  answer: Respond,
+): Promise<Readonly<{ tab: Tab; log: Log }>> => {
+  const device = createDevice();
+  const first = await openTab(device, chatId, { answer: writerLocked });
+  createLog(first.store, chatId).read([]);
+  await first.store.requestTurn(chatId, send('s'));
+  await vi.waitFor(() => {
+    expect(sent(first)).toEqual(['req_s']);
+  });
+  first.close();
+  const tab = await openTab(device, chatId, { answer });
+  const log = createLog(tab.store, chatId);
+  log.read([]);
+  await vi.waitFor(
+    () => {
+      expect(sent(tab)).toContain('req_s');
+    },
+    { timeout: 5000 },
+  );
+  return { tab, log };
+};
+
+export const items = (tab: Tab): string[] =>
+  tab.session.messageQueueRef.getSnapshot().context.items.map((item) => item.id);
+
+/** The reasons the advance logged for holding the queue. */
+export const holds = (info: MockInstance<typeof console.info>): string[] =>
+  info.mock.calls
+    .filter(([label]) => label === '[ChatSessionStore] queue held')
+    .map(([, facts]) => (JSON.parse(String(facts)) as { reason: string }).reason);

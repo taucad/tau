@@ -10,6 +10,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents } from '@taucad/xstate-testing/paths';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
+import { startCommand } from '#machines/chat-projection.fixture.js';
 import {
   chatSessionIgnoredEvents,
   chatSessionMachine,
@@ -293,10 +294,7 @@ describe('chatSessionMachine run ownership', () => {
   });
 
   it('matches an outcome to the turn by its command id, and goes to refused only for a refusal (TD3)', async () => {
-    const command = { type: 'start', commandId: 'cmd-1' } as unknown as Extract<
-      ChatRequest['command'],
-      { type: 'start' }
-    >;
+    const command = startCommand({ commandId: 'cmd-1', chatId: 'chat-1', runId: 'run-1', messageId: 'user-1' });
     const commanded = (): ChatTurn => ({ ...turnOf('run-1', 'user-1'), request: { kind: 'regenerate', command } });
     for (const [cause, state] of [
       ['refused', 'refused'],
@@ -394,13 +392,18 @@ describe('chatSessionMachine run ownership', () => {
   });
 
   /* TD1, W6b: the id-less withdrawal is the sidebar Stop's. It withdraws whatever is being admitted, and only that. */
-  it('withdraws any admission on an id-less withdrawTurn, and ignores it over a dispatched or held turn', async () => {
+  it('withdraws an edit, a regenerate and a continue from admitting on an id-less withdrawTurn, and ignores it over a dispatched or held turn', async () => {
     const admission = Promise.withResolvers<ChatTurn>();
-    const actor = startOwning(turnActors({ admit: async () => admission.promise }).actors);
-    actor.send(request(regenerate));
-    actor.send({ type: 'withdrawTurn' });
-    expect(runState(actor)).toBe('idle');
-    actor.stop();
+    for (const gesture of [edit, regenerate, { kind: 'continue' } satisfies ChatTurnGesture]) {
+      const admitted = vi.fn(async () => admission.promise);
+      const actor = startOwning(turnActors({ admit: admitted }).actors);
+      actor.send(request(gesture));
+      expect(runState(actor)).toBe('admitting');
+      actor.send({ type: 'withdrawTurn' });
+      expect(runState(actor)).toBe('idle');
+      expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
+      actor.stop();
+    }
 
     const dispatched = await dispatchedActor();
     dispatched.send({ type: 'withdrawTurn' });

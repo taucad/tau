@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T00:54:57.876Z",
+  "updatedAt": "2026-12-09T01:01:48.686Z",
   "ingested": [
-    {
-      "run": 45519505155,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2809",
-      "sha": "58e877b9e3d92523fb1ec096fb2327a865be65e9",
-      "at": "2026-11-25T00:56:02Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45521149751,
       "attempt": 1,
@@ -21053,6 +21040,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48200435251,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "1428a24a79224595e3474fcefd07905003ff87fe",
+      "at": "2026-12-09T01:01:37Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21399,14 +21399,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 440,
-      "tests": 440,
+      "executions": 441,
+      "tests": 441,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-09T00:54:46Z",
+      "lastSeen": "2026-12-09T01:01:37Z",
       "targets": {
-        "vitest linux-x64 project=suites": 407
+        "vitest linux-x64 project=suites": 408
       }
     },
     "archive-core:test": {
@@ -225749,6 +225749,15 @@
         "attempt": 1,
         "at": "2026-12-08T12:18:37Z"
       }
+    },
+    "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #3467 2026-12-09": {
+      "path": "apps/ui-e2e/quarantine.json",
+      "id": "ui-e2e › src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB",
+      "since": "2026-12-09T01:01:48.686Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #3460 2026-12-08": {
       "path": "apps/ui-e2e/quarantine.json",

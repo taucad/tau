@@ -5,7 +5,8 @@
  * otherwise render as bare pads: the converter skips any `cad_component` with no model source. The
  * kernel gives each such part a moulded box sized from its courtyard (else its pads) and coloured by
  * its kind, served as a `tau-models:generic/...` GLB in KiCad's frame: Z-up millimetres, the
- * component centre at the origin, the board surface at z = 0.
+ * component centre at the origin, the board surface at z = 0. The model resolver uses the same box
+ * as the placeholder for a part whose authored 3D model cannot be loaded.
  *
  * It lives in the lazily loaded engine so the toolkit stays small. The kernel hands it the
  * glTF-Transform classes it already loads, so the engine bundles no second copy.
@@ -136,28 +137,51 @@ const outlineOf = (element: Element): Point[] => {
 /** Courtyards are drawn a little outside the body (IPC-7351's 0.25 mm courtyard excess). */
 const courtyardExcess = 0.25;
 
+/** The smallest side a placeholder body is given, in millimetres. */
+const minimumPlaceholderSide = 0.5;
+
+/**
+ * How {@link genericBodyOf} sizes a body. A placeholder stands in for an authored model the kernel could
+ * not load, so it always gets a body: a copper-only kind still gets one, and a part with no courtyard or
+ * pads is sized from its `pcb_component` extent.
+ *
+ * @public
+ */
+export type GenericBodyOptions = {
+  /** The source component's `ftype`, which picks the body's finish and height. */
+  readonly ftype?: string | undefined;
+  /** Stand in for an authored model: never `undefined` while the `pcb_component` has a centre. */
+  readonly placeholder?: boolean;
+  /**
+   * The frame the converter places the model in, when it differs from the component's: the
+   * `cad_component`'s position and Z rotation (which include an authored model offset).
+   */
+  readonly frame?: { readonly center: { readonly x: number; readonly y: number }; readonly rotation: number };
+};
+
 /**
  * The generic body a part should have: its courtyard less the courtyard excess, else its pad
  * bounds, in the component's own frame; `undefined` for a part with no body (a test point, a
- * fiducial) or with nothing to size it from.
+ * fiducial) or with nothing to size it from, unless it is a placeholder ({@link GenericBodyOptions}).
  *
  * @public
  */
 export const genericBodyOf = (
   circuitJson: readonly Element[],
   pcbComponentId: string,
-  ftype: string | undefined,
+  { ftype, placeholder = false, frame }: GenericBodyOptions = {},
 ): GenericBody | undefined => {
-  if (ftype !== undefined && bodilessFtype.test(ftype)) {
+  if (!placeholder && ftype !== undefined && bodilessFtype.test(ftype)) {
     return undefined;
   }
   const component = circuitJson.find(
     (element) => element.type === 'pcb_component' && element['pcb_component_id'] === pcbComponentId,
   );
-  const center = pointOf(component?.['center']);
-  if (!component || !center) {
+  const componentCenter = pointOf(component?.['center']);
+  if (!component || !componentCenter) {
     return undefined;
   }
+  const center = frame?.center ?? componentCenter;
   const own = circuitJson.filter((element) => element['pcb_component_id'] === pcbComponentId);
   const courtyard = own
     .filter((element) => element.type.startsWith('pcb_courtyard'))
@@ -165,12 +189,14 @@ export const genericBodyOf = (
   const pads = own
     .filter((element) => element.type === 'pcb_smtpad' || element.type === 'pcb_plated_hole')
     .flatMap((element) => outlineOf(element));
-  const points = courtyard.length > 0 ? courtyard : pads;
+  const extent = placeholder ? outlineOf({ ...component, rotation: undefined, ccw_rotation: undefined }) : [];
+  const points = courtyard.length > 0 ? courtyard : pads.length > 0 ? pads : extent;
   if (points.length === 0) {
     return undefined;
   }
-  // Undo the component's rotation, which the converter applies to the model again.
-  const angle = -((isNumber(component['rotation']) ? component['rotation'] : 0) * Math.PI) / 180;
+  // Undo the rotation the converter applies to the model again.
+  const degrees = frame?.rotation ?? (isNumber(component['rotation']) ? component['rotation'] : 0);
+  const angle = -(degrees * Math.PI) / 180;
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const local = points.map((point) => {
     const [dx, dy] = [point.x - center.x, point.y - center.y];
@@ -179,8 +205,10 @@ export const genericBodyOf = (
   const xs = local.map((point) => point.x);
   const ys = local.map((point) => point.y);
   const inset = courtyard.length > 0 ? courtyardExcess * 2 : 0;
-  const width = Math.max(...xs) - Math.min(...xs) - inset;
-  const depth = Math.max(...ys) - Math.min(...ys) - inset;
+  const span = (values: number[]): number => Math.max(...values) - Math.min(...values) - inset;
+  // A courtyard thinner than its excess would leave no body; a placeholder keeps a sliver inside it.
+  const width = placeholder ? Math.max(span(xs), Math.min(minimumPlaceholderSide, span(xs) + inset)) : span(xs);
+  const depth = placeholder ? Math.max(span(ys), Math.min(minimumPlaceholderSide, span(ys) + inset)) : span(ys);
   if (width <= 0 || depth <= 0) {
     return undefined;
   }

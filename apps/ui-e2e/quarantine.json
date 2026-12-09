@@ -48,6 +48,15 @@
       "created": "2026-12-09",
       "expires": "2026-12-23",
       "evidence": "2 flake events (retry 2) in its last 64 executions; runs 47951331552, 48226433188"
+    },
+    {
+      "test": "src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)",
+      "owner": "rifont",
+      "issue": 3459,
+      "class": "unreproduced",
+      "created": "2026-12-09",
+      "expires": "2026-12-23",
+      "evidence": "4 flake events (same-hash 3, lineage 1) in its last 218 executions; runs 47278181652, 47790656805, 48157397134, 48206285840; ejected #3318, #3407, #3456, #3466 from the merge queue in 7 days, each passing on the same inputs after"
     }
   ]
 }

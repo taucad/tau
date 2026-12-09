@@ -30,11 +30,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$TAU_UI_WORKER_NAME" = tau-ui-staging
-          npx --yes wrangler@4.166.0 delete --name "$TAU_UI_WORKER_NAME" --force
-          for attempt in $(seq 1 12); do
-            status=$(curl -s -o /dev/null -w '%{http_code}' "$TAU_UI_WORKER_URL/health/build" || true)
-            echo "attempt $attempt: $status"
-            if [ "$status" = 404 ] || [ "$status" = 000 ]; then exit 0; fi
-            sleep 10
-          done
-          echo "::error::$TAU_UI_WORKER_URL still answers"; exit 1
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$TAU_UI_WORKER_NAME"
+          # wrangler delete also lists KV namespaces, which this Workers-only token may not; the API call is enough.
+          delete=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?force=true")
+          echo "DELETE script: $delete"
+          get=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/settings")
+          echo "GET script settings: $get"
+          if [ "$get" != 404 ]; then echo "::error::$TAU_UI_WORKER_NAME still exists"; exit 1; fi
+          echo "workers.dev: $(curl -s -o /dev/null -w '%{http_code}' "$TAU_UI_WORKER_URL/health/build" || true)"

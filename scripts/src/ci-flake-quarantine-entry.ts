@@ -95,6 +95,7 @@ export type RefusalKind =
   | 'failing'
   | 'broken'
   | 'no-project'
+  | 'reported-only'
   | 'never-quarantine'
   | 'cap'
   | 'returned'
@@ -316,6 +317,14 @@ const ownership = (owners: Ledger | undefined, offender: Offender): { owner?: st
   return { owner: entry.owner, ...(issue ? { issue: Number(issue) } : {}) };
 };
 
+/**
+ * A test whose title says it is only reported (`[wall-clock: reported only]` in the merge queue,
+ * `[model-bound: reported only]`) cannot fail there, and the same gate carries another title where it is asserted
+ * (the nightly): an entry for either title matches no test under the other and fails the suite. Such a test is never
+ * proposed.
+ */
+export const reportedOnlyTitle = /\[(?:wall-clock|model-bound): reported only\]$/u;
+
 /** The `quarantine.json` of a project root. */
 export const quarantinePath = (root: string): string =>
   root === '' ? quarantineFileName : `${root}/${quarantineFileName}`;
@@ -401,6 +410,13 @@ export const planEntries = (input: PlanInput): EntryPlan => {
       refuse(
         'broken',
         'its first attempt failed in its last 20 executions running: broken, not flaky; it is reported with a seven-day deadline and is not quarantined as a flake',
+      );
+      continue;
+    }
+    if (reportedOnlyTitle.test(offender.test)) {
+      refuse(
+        'reported-only',
+        'its title marks a gate that is only reported where it ran, and the title changes with the run: an entry for one title matches no test under the other',
       );
       continue;
     }

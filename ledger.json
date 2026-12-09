@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T08:14:33.101Z",
+  "updatedAt": "2026-12-09T08:18:03.389Z",
   "ingested": [
     {
       "run": 45573837038,
@@ -22869,6 +22869,19 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48258769802,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3520",
+      "sha": "958fd34496cc0073da3cfe8345ea5b87355bf474",
+      "at": "2026-12-09T08:17:26Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -252624,7 +252637,6 @@
     }
   },
   "shadowTimedRuns": [
-    46336105448,
     46337299848,
     46340289281,
     46343493341,
@@ -253023,7 +253035,8 @@
     48247199416,
     48247876326,
     48247925814,
-    48248512170
+    48248512170,
+    48258769802
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {
@@ -253995,6 +254008,15 @@
       "path": "packages/filesystem/quarantine.json",
       "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
       "since": "2026-12-09T07:06:31.829Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
+    },
+    "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #3519 2026-12-09": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts",
+      "since": "2026-12-09T08:18:03.389Z",
       "executions": 0,
       "failures": 0,
       "streak": 0,

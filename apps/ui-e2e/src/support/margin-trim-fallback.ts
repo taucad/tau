@@ -12,7 +12,9 @@
  *
  * It puts every `--tw-*` initial value on every element, which makes style resolution in that WebKit about 2.5 times
  * as costly as in Safari. A WebKit row that measures style, layout or frame cost removes the rule after the page has
- * loaded, before it measures: `await target.evaluate(removeMarginTrimFallback)`. Delete this module when Playwright's
+ * loaded, before it measures: `await target.evaluate(removeMarginTrimFallback)`. Call it after the last stylesheet has
+ * loaded (a route's lazily loaded CSS included): it walks only the stylesheets present when it runs, so a stylesheet
+ * that loads later brings its own copy of the rule back. Delete this module when Playwright's
  * WebKit supports `margin-trim` (`CSS.supports('margin-trim: inline')`); until then the call removes nothing in a
  * browser that does. Chromium has no `margin-trim` either, but the rule's other test (`-webkit-hyphens`) keeps it from
  * applying there, so a row that runs on both engines can call it on both.
@@ -45,11 +47,14 @@ export function removeMarginTrimFallback(scope?: MarginTrimFallbackScope): numbe
   }
   type RuleOwner = Readonly<{ cssRules: CSSRuleList; deleteRule: (index: number) => void }>;
   const fallbackTest = /not\s*\(\s*margin-trim\s*:\s*inline\s*\)/u;
+  /* `CSSRule.SUPPORTS_RULE`, written out: a Node caller's CSSOM (jsdom) has no global `CSSRule`. */
+  const supportsRule = 12;
   let deleted = 0;
   const walk = (owner: RuleOwner): void => {
     for (let index = owner.cssRules.length - 1; index >= 0; index -= 1) {
       const rule = owner.cssRules[index];
-      if (rule?.constructor.name === 'CSSSupportsRule' && fallbackTest.test((rule as CSSSupportsRule).conditionText)) {
+      // oxlint-disable-next-line @typescript-eslint/no-deprecated -- the rule's kind as a number holds across realms (jsdom's CSSOM in Node, the page's in a browser), where `instanceof` and constructor names do not.
+      if (rule?.type === supportsRule && fallbackTest.test((rule as CSSSupportsRule).conditionText)) {
         owner.deleteRule(index);
         deleted += 1;
       } else if (rule && 'cssRules' in rule && 'deleteRule' in rule) {

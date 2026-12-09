@@ -272,7 +272,6 @@ export type UiBrowserCommands = {
   uiCloseSecondaryTarget(): Promise<void>;
   uiCloseTarget(): Promise<void>;
   uiCookies(): Promise<TargetCookie[]>;
-  uiStyleRecalcTrace(action: 'start' | 'stop', surface?: TargetSurface): Promise<StyleRecalcSummary | undefined>;
   uiCpuProfile(
     action: 'start' | 'stop' | 'snapshot',
     artifactName?: string,
@@ -402,6 +401,7 @@ export type UiBrowserCommands = {
   uiStartLinkedGithubFixture(): Promise<TargetLinkedGithub>;
   uiStartTauServeFixture(options?: { readonly externalAgents?: boolean | 'codex' }): Promise<TargetTauServeFixture>;
   uiStopTauServeFixture(): Promise<void>;
+  uiStyleRecalcTrace(action: 'start' | 'stop', surface?: TargetSurface): Promise<StyleRecalcSummary | undefined>;
   uiRestartTauServeFixture(): Promise<void>;
   uiReleaseTauServeGateway(): Promise<void>;
   uiIsTauServeGatewayHeld(): Promise<boolean>;

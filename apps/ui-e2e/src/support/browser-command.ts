@@ -147,6 +147,8 @@ type Session = {
     }
   >;
   readonly pageErrors: string[];
+  /** The DevTools session and collected events of each page whose style recalculations `uiStyleRecalcTrace` records. */
+  readonly styleRecalcTraces: Map<TargetSurface, { readonly cdp: CdpSession; readonly events: StyleTraceEvent[] }>;
   /** Requests the page made that failed or answered 4xx/5xx, as `observePage` saw them. */
   readonly requestFailures: TargetRequestFailure[];
   readonly posthogEvents: Array<{ readonly event: string; readonly decoded: string }>;
@@ -534,6 +536,7 @@ export const uiOpenTarget: BrowserCommand<
     posthogEvents: [],
     posthogRequests: [],
     primary,
+    styleRecalcTraces: new Map(),
     workerIds: new WeakMap(),
     nextWorkerId: 0,
     tracing: false,
@@ -3565,13 +3568,14 @@ export const uiCpuProfile: BrowserCommand<
   return path;
 };
 
-/** The DevTools session and collected events of each page whose style recalculations `uiStyleRecalcTrace` records. */
-const styleRecalcTraces = new WeakMap<TargetPage, { readonly cdp: CdpSession; readonly events: StyleTraceEvent[] }>();
+/** Milliseconds `Tracing.end` may take to deliver the trace's last events and `Tracing.tracingComplete`. */
+const styleRecalcTraceCompletion = 30_000;
 
 /**
  * Record a Chromium `devtools.timeline` trace with invalidation tracking (editor layout performance R6) and summarize
  * the style recalculations of the page's main document: how many elements each `UpdateLayoutTree` resolved. Chromium
- * only; another browser has no `Tracing` domain.
+ * only; another browser has no `Tracing` domain. A trace whose buffer overflowed (`dataLossOccurred`) or that does not
+ * complete in time throws instead of summarizing a partial trace.
  *
  * @param commandContext - The Vitest browser command context.
  * @param action - Whether to begin or end the recording.
@@ -3582,12 +3586,12 @@ export const uiStyleRecalcTrace: BrowserCommand<
   [action: 'start' | 'stop', surface?: TargetSurface],
   StyleRecalcSummary | undefined
 > = async (commandContext, action, surface = 'primary') => {
-  const page = pageFor(sessionFor(commandContext), surface);
+  const session = sessionFor(commandContext);
   if (action === 'start') {
-    if (styleRecalcTraces.has(page)) {
+    if (session.styleRecalcTraces.has(surface)) {
       throw new Error(`A style recalculation trace of the ${surface} page is already recording.`);
     }
-    const cdp = await sessionFor(commandContext).context.newCDPSession(page);
+    const cdp = await session.context.newCDPSession(pageFor(session, surface));
     const events: StyleTraceEvent[] = [];
     cdp.on('Tracing.dataCollected', ({ value }) => {
       /* The protocol types an event as a string map; its `args` hold numbers and objects. */
@@ -3602,26 +3606,32 @@ export const uiStyleRecalcTrace: BrowserCommand<
       await cdp.detach();
       throw error;
     }
-    styleRecalcTraces.set(page, { cdp, events });
+    session.styleRecalcTraces.set(surface, { cdp, events });
     return undefined;
   }
-  const recording = styleRecalcTraces.get(page);
+  const recording = session.styleRecalcTraces.get(surface);
   if (!recording) {
     throw new Error(`No style recalculation trace of the ${surface} page is recording.`);
   }
-  styleRecalcTraces.delete(page);
+  session.styleRecalcTraces.delete(surface);
   const { cdp, events } = recording;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const complete = new Promise<void>((resolve) => {
-      cdp.once('Tracing.tracingComplete', () => {
-        resolve();
-      });
+    const complete = new Promise<{ dataLossOccurred: boolean }>((resolve, reject) => {
+      cdp.once('Tracing.tracingComplete', resolve);
+      timer = setTimeout(() => {
+        reject(new Error(`The style recalculation trace did not complete within ${styleRecalcTraceCompletion} ms.`));
+      }, styleRecalcTraceCompletion);
     });
     await cdp.send('Tracing.end');
-    await complete;
+    const { dataLossOccurred } = await complete;
+    if (dataLossOccurred) {
+      throw new Error('The style recalculation trace lost events (its buffer overflowed); its counts would be short.');
+    }
     const { frameTree } = await cdp.send('Page.getFrameTree');
     return summarizeStyleRecalc(events, frameTree.frame.id);
   } finally {
+    clearTimeout(timer);
     await cdp.detach();
   }
 };
@@ -4474,10 +4484,10 @@ export const uiBrowserCommands = {
   uiFailEntryChunk,
   uiOpenWithStalledDocument,
   uiSetViewport,
-  uiStyleRecalcTrace,
   uiStartHostFixture,
   uiStartLinkedGithubFixture,
   uiStartTauServeFixture,
+  uiStyleRecalcTrace,
   uiTargetWorkers,
   uiAgentHostNestedWorkers,
   uiProjectionImportWork,

@@ -14,7 +14,7 @@
       },
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/margin-trim-fallback.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/support/mobile-probe.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
+        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/margin-trim-fallback.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/support/mobile-probe.test.ts apps/ui-e2e/src/support/style-recalc-trace.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
       }
     },
     "test:e2e:queue": {
@@ -439,7 +439,7 @@
     "test:e2e:journey-shell-2": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): 10 spec files, 8 that passed on nights M and N, about 4.38 min of specs (at most 6.5), and two that joined as a shadow row: overlay-document-writes.spec.ts (editor layout performance R1: the account menu writes nothing at document level) and editor-restyle-scope.spec.ts (R6: Chromium trace budgets of the elements the divider drag, the account menu and the sidebar toggle restyle, about 1 min). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs.",
+        "description": "A journey family of test:e2e (CI decomposition DC-25, global review ruling 5): 10 spec files, 8 that passed on nights M and N, about 4.38 min of specs (at most 6.5), and two that joined as a shadow row: overlay-document-writes.spec.ts (editor layout performance R1: the account menu writes nothing at document level) and editor-restyle-scope.spec.ts (R6: Chromium trace budgets of the elements the lanes divider drag, the sidebar divider drag, the account menu and the sidebar toggle restyle, about 1 min). It lists its files, so a spec joins a family on purpose; the specs run as test:e2e runs them (same env fixture, same ui:build first), and test:e2e still runs them all. browsers names the Playwright browsers its files' Vitest instances launch, the only ones its CI row installs.",
         "browsers": ["chromium"]
       },
       "options": {

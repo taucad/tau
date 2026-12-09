@@ -73,7 +73,8 @@
 (* subscriptions, one to three units of content. In the nightly tier       *)
 (* `target-wide` checks the relay at two subscriptions, `target-long` at   *)
 (* three units, and `target-direct-wide` and `target-handover-wide` check  *)
-(* safety at two blocks.                                                   *)
+(* safety at two blocks (`target-handover-wide-fits` with every tail       *)
+(* sent).                                                                  *)
 (*                                                                         *)
 (* Correspondence:                                                         *)
 (*   Start/Produce/EndBlock  `onLiveEvent` -> `createFanOut` `publish`      *)
@@ -353,8 +354,8 @@ AskFrom(a, h) ==
 \* The writer's `createFanOut` sends the whole tail only while it fits the page's early staging (W2, #3540,
 \* `liveTailSubscriberBytes`), here SubBudget units of content; past it the subscriber is sent no tail at all, as
 \* without KeepTail, and the blocks it was not sent are marked `withheld` for this subscription. The targets set it
-\* below their cap, so both branches are explored, except `target-direct-fits` and `target-handover-wide`, which set it
-\* at the cap so that every tail, the two-block tail with content in both included, is sent.
+\* below their cap, so both branches are explored; their twins `target-direct-fits` and `target-handover-wide-fits` set
+\* it at the cap so that every tail, the two-block tail with content in both included, is sent.
 Withhold == KeepTail /\ TailSize(tail) > SubBudget
 
 DoSubscribe ==

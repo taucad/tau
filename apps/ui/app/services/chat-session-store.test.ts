@@ -11250,10 +11250,12 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
     const { store, session } = await openChat('chat_a1_folded');
     publishLogRows(store, 'chat_a1_folded', [lifecycleRow(0, 'admitted')]);
     expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_folded')?.ledger.runs['run_1']?.lifecycle).toBe('admitted');
 
     publishLogRows(store, 'chat_a1_folded', [lifecycleRow(1, 'running'), lifecycleRow(2, 'completed')], 1);
 
     expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_folded')?.ledger.runs['run_1']?.lifecycle).toBe('completed');
     expect(store.getChatStatus('chat_a1_folded')).toBe('ready');
     store.release('chat_a1_folded');
   });
@@ -11265,6 +11267,7 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
     publishLogRows(store, 'chat_a1_cancelled', [lifecycleRow(1, 'cancelled')], 1);
 
     expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_cancelled')?.ledger.runs['run_1']?.lifecycle).toBe('cancelled');
     store.release('chat_a1_cancelled');
   });
 
@@ -11286,6 +11289,8 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
     );
 
     expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    const { runs } = store.getProjection('chat_a1_later')!.ledger;
+    expect([runs['run_1']?.lifecycle, runs['run_2']?.lifecycle]).toEqual(['completed', 'completed']);
     expect(store.getChatStatus('chat_a1_later')).toBe('ready');
     store.release('chat_a1_later');
   });

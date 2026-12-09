@@ -292,7 +292,8 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
     it('deleting the chat while its command is out aborts it: nothing is stamped and nothing is sent again', async () => {
       const device = createDevice();
       const chatId = 'chat_td3_9';
-      const tab = await openTab(device, chatId, { answer: answering('req_r', unanswered) });
+      const late = Promise.withResolvers<Answer>();
+      const tab = await openTab(device, chatId, { answer: answering('req_r', async () => late.promise) });
       try {
         createLog(tab.store, chatId).read([]);
         await tab.store.requestTurn(chatId, regenerate('r'));
@@ -300,6 +301,8 @@ describe('TD3: an answer this page receives releases the turn in that step', () 
           expect(sent(tab)).toEqual(['req_r']);
         });
         await tab.store.removeChat(projectId, chatId);
+        /* The host's answer lands after the deletion: the aborted command ignores it. */
+        late.reject(new Error('The host closed the channel.'));
         await settle();
         expect(persistedError(tab)).toBeUndefined();
         expect(device.records.get(chatId)?.error).toBeUndefined();
@@ -1422,7 +1425,9 @@ describe('disposal of an unviewed session whose turn is released', () => {
     }
     const reopened = await openTab(device, chatId, { admits: false });
     try {
+      /* The queue starts empty before its first read of the outbox: wait for that read to settle. */
       await vi.waitFor(() => {
+        expect(reopened.session.messageQueueRef.getSnapshot().matches('waiting')).toBe(true);
         expect(reopened.session.messageQueueRef.getSnapshot().context.items).toEqual([]);
       });
     } finally {
@@ -1527,6 +1532,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
       const device = seeded(chatId);
       /* The seed starts only while an admission is published, so the unpublished refusal is its named error. */
       const tab = await openTab(device, chatId, { admit: unpublish ? unpublished : refusing });
+      let unadmitReopened = (): void => undefined;
       try {
         createLog(tab.store, chatId).read([]);
         await vi.waitFor(() => {
@@ -1538,7 +1544,9 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
         }, bound);
         const admissions = vi.fn(defaultAdmit);
         const reopened = tab.store.acquire(chatId, projectId);
-        publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => admissions(gesture, chatId));
+        unadmitReopened = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) =>
+          admissions(gesture, chatId),
+        );
         publishLogRows(tab.store, chatId, []);
         await vi.waitFor(() => {
           expect(admissions).toHaveBeenCalledOnce();
@@ -1547,6 +1555,7 @@ describe('difference 13: a seed whose admission ends with no turn', () => {
         expect(admissions).toHaveBeenCalledOnce();
         expect(reopened.stateActorRef.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
       } finally {
+        unadmitReopened();
         tab.close();
       }
     },

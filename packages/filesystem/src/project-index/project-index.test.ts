@@ -293,27 +293,6 @@ describe('ProjectIndex', () => {
       expect(index.entry('d')).toBeUndefined();
     });
 
-    it('should settle `observed` once the observations in flight at the call end, not later ones (E1b-2P)', async () => {
-      const index = observed([file('a.ts', 1, 1)]);
-      const first = index.beginObservation();
-      const steps: string[] = [];
-      const observing = (async () => {
-        await index.observed();
-        steps.push('observed');
-      })();
-      /* Begun after the call: not waited for. */
-      index.beginObservation();
-      /* A turn of the event loop: still waiting for the first. */
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve);
-      });
-      steps.push('first ends');
-      index.completeObservation(first, '', [file('a.ts', 1, 1)]);
-      await observing;
-
-      expect(steps).toEqual(['first ends', 'observed']);
-    });
-
     it('should let a walk begun after a measure’s stat merge over what the measure recorded (E1b-2P)', () => {
       const index = observed([file('a', 4, 50)]);
       /* A local write, its mtime still pending; a measure stats it at mtime 100, then a walk begins. */
@@ -2039,5 +2018,63 @@ describe('ProjectIndexes snapshot writes overtaken by a clear or close', () => {
     expect(await persisting).toBe('skipped');
     expect(await indexes.persist('/p')).toBe('skipped');
     expect(snapshotWrites()).toBe(0);
+  });
+});
+
+/* STO-25 #3251: `recordFacts` merges only facts read outside the racy window, never older, never of a path an external
+ * fact left unknown, and never over facts a write recorded before its mtime was known. */
+const blobOid = 'a'.repeat(40);
+const sha256 = 'b'.repeat(64);
+
+describe('ProjectIndex.recordFacts', () => {
+  const observed = (): ProjectIndex => {
+    const index = new ProjectIndex({ trustworthyMtime: true });
+    const start = index.beginObservation();
+    index.completeObservation(start, '', [{ path: 'a.ts', kind: 'file', size: 3, mtimeMs: 1000 }]);
+    return index;
+  };
+
+  it('should replace, never merge, facts read within the racy window of their bytes', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 1000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 1500 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts with an older read', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 20_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts of a path an external fact left unknown', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.invalidate('a.ts');
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts a write recorded before its mtime was known', () => {
+    /* A write records sha256(A) with no mtime yet; B lands at the same size before the index sees it; a blob id read
+     * of B must not sit beside A's SHA-256, which the clock would later offer. */
+    const index = observed();
+    index.recordFile('a.ts', { size: 3, facts: { contentKind: 'text', sha256 }, observedAt: 500 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+    expect(index.trusted('a.ts')).toBe(true);
+  });
+
+  it('should merge facts read outside the racy window, as before', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid, sha256 });
   });
 });

@@ -23,8 +23,7 @@ import type { OpenWriteScope } from '#write-seam.js';
 /*
  * STO-25 E1b-1, rows carry ids and the measure (Tau Brain `runs/e1b/plan.md`): the ids a writer hands the write seam
  * reach its rows, a mark records what each path's write does so recovery records a dead realm's finished delete, and
- * tombstones read as no file and are compacted. The measured record and the answered row are in
- * `trust-contract.test.ts`.
+ * tombstones read as no file and are compacted.
  */
 
 let databaseSequence = 0;
@@ -383,8 +382,8 @@ describe('E1b-1: ids into rows', () => {
   });
 });
 
-/** STO-25 E1b-1, for E1b-2's trust rule: the seam's binding and roots, and one root read in one transaction. */
-describe('E1b-1: what the trust rule reads', () => {
+/** STO-25 E1b-1: the seam's binding and roots. */
+describe('E1b-1: the seam’s binding and roots', () => {
   it('hands out a bound provider’s binding, and none for a provider not bound', () => {
     const { provider, table } = boundProject();
 
@@ -415,32 +414,6 @@ describe('E1b-1: what the trust rule reads', () => {
     ['project', '.tau/checkouts/p/c/src/a.ts', '.tau/checkouts/p/c'],
   ] as const)('puts a %s path %s in root %s', (layout, path, root) => {
     expect(rootOf(layout, path)).toBe(root);
-  });
-
-  it('reads a root’s rows, tombstones included, its marks, its version and the epoch in one snapshot', async () => {
-    const { provider, table } = boundProject();
-    await write(provider, 'a.ts', 'a');
-    await write(provider, 'gone.ts', 'g');
-    await withWriteScope(provider, { paths: ['gone.ts'] }, async () => provider.unlink('gone.ts'));
-    const root = await rootIdOf(provider);
-    const [dead] = await deadMark(table, { root, paths: ['b.ts'], prefixes: [] });
-
-    const snapshot = await table.snapshot(root);
-
-    expect(snapshot).toEqual({
-      rows: await table.rows(root),
-      marks: [dead],
-      version: 3,
-      epoch: 0,
-    });
-    expect(liveRows(snapshot.rows).map(({ path }) => path)).toEqual(['a.ts']);
-    await expect(table.snapshot('no-root')).resolves.toEqual({ rows: [], marks: [], version: 0, epoch: 0 });
-  });
-
-  it('answers no epoch for a table with no origin record', async () => {
-    const table = openTrustTable(`tau-fs-trust-rows-${databaseSequence++}`)!;
-
-    await expect(table.snapshot('r')).resolves.toEqual({ rows: [], marks: [], version: 0, epoch: undefined });
   });
 });
 
@@ -537,9 +510,15 @@ describe('E1b-1 review', () => {
     await table.record({ own: [], rows: [], prefixes: [{ root: 'r', prefix: 'd' }] });
 
     expect(own).toHaveLength(1);
+    /* Stamped at the root version the record raised. */
     expect(await table.row('r', 'd')).toMatchObject({ size: -1, version: 1 });
-    const snapshot = await table.snapshot('r');
-    expect(snapshot.version).toBe(1);
+    /* And kept in `roots`: a new mark opens at it. */
+    const [next] = await table.mark({
+      realm: 'b',
+      requests: [{ root: 'r', paths: ['e.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    expect(next).toMatchObject({ version: 1 });
   });
 
   it('F4 (b): a prefix removal’s tombstone on an ancestor still settles an older mark under it', async () => {
@@ -590,38 +569,8 @@ describe('E1b-1 review', () => {
     expect(rows).toHaveLength(20_000 + 1 - 10);
   }, 60_000);
 
-  it('F6: reads each root’s marks once for a measure of many paths, and still refuses the marked ones', async () => {
-    const table = newTable();
-    await table.mark({ realm: 'realm-b', requests: [{ root: 'r', paths: [], prefixes: ['src'] }], origin: 'edit' });
-    const records = ['r', 's'].flatMap((root) =>
-      Array.from({ length: 50 }, (_, index) => ({
-        token: { root, path: `${index % 2 === 0 ? 'src' : 'lib'}/${index}.ts`, epoch: 0, version: undefined },
-        stat: { size: 1, mtimeMs: 1 },
-        ids: { blobOid: 'b'.repeat(40) },
-      })),
-    );
-    const getAll = vi.spyOn(IDBIndex.prototype, 'getAll');
-
-    const recorded = await table.recordMeasured!({ records });
-
-    expect(getAll).toHaveBeenCalledTimes(2);
-    expect(recorded).toEqual(records.map(({ token }) => token.root === 's' || token.path.startsWith('lib/')));
-  });
-
-  it('F7: never records an empty id, by a measure or a writer’s handover', async () => {
+  it('F7: never records an empty id by a writer’s handover', async () => {
     const { provider, table } = boundProject();
-    await expect(
-      table.recordMeasured!({
-        records: [
-          {
-            token: { root: 'r', path: 'a.ts', epoch: 0, version: undefined },
-            stat: { size: 1, mtimeMs: 1 },
-            ids: { sha256: '' },
-          },
-        ],
-      }),
-    ).resolves.toEqual([false]);
-
     await withWriteScope(provider, { paths: ['a.ts'], [entryIdsKey]: { 'a.ts': { blobOid: '' } } }, async () =>
       provider.writeFile('a.ts', 'a'),
     );
@@ -682,23 +631,6 @@ describe('E1b-1 review', () => {
     const row = await table.row('r', 'a.ts');
     expect(row).toMatchObject({ size: -1 });
     expect(row).not.toHaveProperty('ids');
-  });
-
-  it('measures a path found with no row only while the root version the reader noted holds', async () => {
-    const table = newTable();
-    const token = { root: 'r', path: 'a.ts', epoch: 0, version: undefined, rootVersion: 0 };
-    const measured = { token, stat: { size: 1, mtimeMs: 1 }, ids: { blobOid: 'b'.repeat(40) } };
-    /* A file made and removed again while the reader measured: the row is gone, the root's version has moved. */
-    await table.record({ own: [], rows: [{ root: 'r', path: 'a.ts', stat: { size: 1, mtimeMs: 1 } }], prefixes: [] });
-    await table.record({ own: [], rows: [{ root: 'r', path: 'b.ts' }], prefixes: [] });
-    await table.record({ own: [], rows: [{ root: 'r', path: 'a.ts' }], prefixes: [] });
-    await table.record({ own: [], rows: [{ root: 'r', path: 'c.ts' }], prefixes: [] });
-    expect(await table.row('r', 'a.ts')).toBeUndefined();
-
-    await expect(table.recordMeasured!({ records: [measured] })).resolves.toEqual([false]);
-    await expect(
-      table.recordMeasured!({ records: [{ ...measured, token: { ...token, rootVersion: 4 } }] }),
-    ).resolves.toEqual([true]);
   });
 });
 
@@ -844,11 +776,13 @@ describe('E1b-1 review: skipped entries and a file made a directory', () => {
         resolve(request.result);
       });
     });
-    const current = await table.snapshot(root);
     const transaction = database.transaction(['roots'], 'readwrite');
-    transaction
-      .objectStore('roots')
-      .put({ root, version: current.version, treeWrite: { id: 'pull-1', owner: 'realm-a', generation: 1 } });
+    const roots = transaction.objectStore('roots');
+    const read = roots.get(root);
+    read.addEventListener('success', () => {
+      const current = read.result as { version: number } | undefined;
+      roots.put({ root, version: current?.version ?? 0, treeWrite: { id: 'pull-1', owner: 'realm-a', generation: 1 } });
+    });
     await new Promise((resolve) => {
       transaction.addEventListener('complete', resolve);
     });

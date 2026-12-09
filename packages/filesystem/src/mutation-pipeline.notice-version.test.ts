@@ -99,7 +99,9 @@ describe('the committed version a notice carries', () => {
       const view = service.createRootedFileSystem('/');
       await view.apply!({ entries: [{ op: 'write', path: 'proj/a.ts', data: 'a' }] });
       const id = await storage.readFile('proj/.tau/index/root-id', 'utf8');
-      const { version } = await table.snapshot(id.trim());
+      /* The record stamps its rows at the root version it raised. */
+      const rows = await table.rows(id.trim());
+      const version = Math.max(...rows.map((row) => row.version));
       expect(version).toBeGreaterThan(0);
       expect(notify).toHaveBeenLastCalledWith([expect.objectContaining({ type: 'write', path: '/proj/a.ts' })], {
         version,

@@ -7,9 +7,8 @@ import { applyChangesetToProvider } from '#changeset-provider.js';
 import type { Changeset } from '#changeset.js';
 import { entryIdsKey } from '#entry-ids.js';
 import { releaseUnmarkedHolds, resetEpoch } from '#backend/canary.js';
-import { gitBlobOid, ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
 import type { TrustTable } from '#backend/trust-table.js';
-import { bindSeeded, newSeededTable, projRootId, seedTrustReader, trustStorageRootKey } from '#testing/trust-rows.js';
+import { bindSeeded, gitBlobOid, newSeededTable, projRootId, trustStorageRootKey } from '#testing/trust-rows.js';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
@@ -18,7 +17,7 @@ import { WorkspaceFileService } from '#workspace-file-service.js';
 
 /*
  * STO-25 E1b-2, from the re-review (F2): an entry's ids must never describe bytes a later entry of its changeset changed,
- * on either route, nor reach the rule as trusted ids that are not the disk's.
+ * on either route.
  */
 
 const encoder = new TextEncoder();
@@ -131,39 +130,6 @@ describe('F2 review: ids never outlive the bytes they name', () => {
         expect(row.ids.blobOid).toBe(await diskOid(storage, 'proj/a.ts'));
       }
     } finally {
-      service.dispose();
-    }
-  });
-
-  it("the rule then answers the bare-route row with ids that are not the disk's", async () => {
-    const restore = seedTrustReader();
-    const { storage, service } = await newWorld();
-    try {
-      const changeset: Changeset = {
-        entries: [
-          { op: 'write', path: 'proj/a.ts', data: 'aaaa', phase: 0 },
-          { op: 'append', path: 'proj/a.ts', data: 'more', phase: 1 },
-        ],
-      };
-      Object.assign(changeset, {
-        [entryIdsKey]: { 'proj/a.ts': { blobOid: await gitBlobOid(encoder.encode('aaaa')) } },
-      });
-      await applyChangesetToProvider(storage, changeset);
-      const context = trustContextOf(storage, 'on')!;
-      const answer = await trustAnswer({
-        context,
-        root: 'proj',
-        files: async () => {
-          const stat = await storage.stat('proj/a.ts');
-          return ruleFiles(context, 'proj', [{ path: 'a.ts', size: stat.size, mtimeMs: stat.mtimeMs }]);
-        },
-      });
-      const disk = await diskOid(storage, 'proj/a.ts');
-      for (const { ids } of answer.trusted) {
-        expect(ids.blobOid).toBe(disk);
-      }
-    } finally {
-      restore();
       service.dispose();
     }
   });

@@ -1,7 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sha256Bytes } from '@taucad/utils/hash';
 import { MemoryProvider } from '#backend/memory-provider.js';
+import { resetEpoch } from '#backend/canary.js';
+import { exactPathKey } from '#backend/trust-table.js';
+import type { RowIds, TrustTable } from '#backend/trust-table.js';
+import { entryIdsKey } from '#entry-ids.js';
 import { ProjectIndexes } from '#project-index/project-indexes.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { bindSeeded, gitBlobOid, newSeededTable, projRootId, trustStorageRootKey } from '#testing/trust-rows.js';
+import { withWriteScope } from '#write-seam.js';
 
 /* A root whose mtimes are trustworthy, with every content read counted (the index's own snapshot aside). */
 const durableRoot = async (): Promise<{ provider: MemoryProvider; reads: () => number }> => {
@@ -134,5 +143,89 @@ describe('facts the index already holds (D12: a first revision from recorded oid
     const facts = await indexesOver(provider).facts('/project', ['unrecorded.txt'], { digests: ['blobOid'] });
 
     expect(facts.get('unrecorded.txt')?.blobOid).toMatch(/^[0-9a-f]{40}$/u);
+  });
+});
+
+/*
+ * STO-25 D3: a root bound to the trust table keeps the racy guard. Rows carry the ids a write handed the seam, and
+ * nothing reads them: racy facts are read again, and a compare reports the path racy.
+ */
+describe('ProjectIndexes on a root bound to the trust table', () => {
+  let storage: MemoryProvider;
+  let table: TrustTable;
+  const indexes: ProjectIndexes[] = [];
+
+  const indexesOn = (): ProjectIndexes => {
+    const made = new ProjectIndexes({
+      resolve: () => ({ provider: storage, path: 'proj', persist: { lockName: 'tau-index:trust:proj' } }),
+      policy: tauPathPolicy,
+      persistDelayMilliseconds: 60_000,
+    });
+    indexes.push(made);
+    return made;
+  };
+
+  const idsOf = async (content: Uint8Array<ArrayBuffer>): Promise<Required<RowIds>> => ({
+    blobOid: await gitBlobOid(content),
+    sha256: await sha256Bytes(content),
+  });
+
+  /** Write a file through a scope that hands the seam `ids` for it, as a tree write or a placement does. */
+  const write = async (path: string, content: string, ids: RowIds): Promise<void> =>
+    withWriteScope(storage, { paths: [path], [entryIdsKey]: { [path]: ids } }, async () =>
+      storage.writeFile(path, content),
+    );
+
+  /** Reads of `proj/a.ts`'s bytes. */
+  const reads = (): (() => number) => {
+    const spy = vi.spyOn(storage, 'readFile');
+    return () => spy.mock.calls.filter(([path]) => path === 'proj/a.ts').length;
+  };
+
+  beforeEach(async () => {
+    storage = new MemoryProvider();
+    Object.defineProperty(storage, 'capabilities', {
+      value: { ...storage.capabilities, persistent: true, trustworthyMtime: true },
+    });
+    ({ table } = await newSeededTable());
+    await resetEpoch({ table, store: storage });
+    bindSeeded(storage, {
+      table,
+      realm: 'realm-live',
+      key: exactPathKey,
+      layout: 'project-directories',
+      policy: tauPathPolicy,
+      storageRootKey: trustStorageRootKey,
+    });
+  });
+
+  afterEach(() => {
+    for (const made of indexes.splice(0)) {
+      made.dispose();
+    }
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('should read racy facts again and report the path racy, whatever ids its row carries', async () => {
+    /* Date stands still, so every measure falls inside the racy window of the write however slow the runner. */
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await write('proj/a.ts', 'abc', await idsOf(new TextEncoder().encode('abc')));
+    const projectIndexes = indexesOn();
+    /* The first request measures, within the racy window of the write. */
+    await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const read = reads();
+
+    const facts = await projectIndexes.facts('/proj', ['a.ts'], { digests: ['blobOid'] });
+    const compared = await projectIndexes.compare('/proj');
+
+    const expected = await idsOf(new TextEncoder().encode('abc'));
+    /* The row holds the ids the write handed the seam. */
+    const row = await table.row(await projRootId(storage), 'proj/a.ts');
+    expect(row?.ids).toEqual(expected);
+    expect(facts.get('a.ts')?.blobOid).toBe(expected.blobOid);
+    expect(projectIndexes.get('/proj')?.trusted('a.ts')).toBe(false);
+    expect(read()).toBe(1);
+    expect(compared.racy).toEqual(['a.ts']);
   });
 });

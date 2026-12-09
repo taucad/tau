@@ -248,20 +248,47 @@ describe('e2e-nightly.yml (ring 2, WP5)', () => {
     'ui-e2e test:e2e:journey-project-4',
     'ui-e2e test:e2e:journey-shell-2',
   ];
+  /** The four ring 1 rows that went red there (dispatch 48272637397) and followed them, each with its own owner. */
+  const redInRingOne = [
+    'desktop-e2e test:e2e:sync-refusals',
+    'ui-e2e test:e2e:journey-viewer-3',
+    'viewer test:e2e:post-processing-antialias',
+    'viewer test:e2e:viewer-resize',
+  ];
+  const projectFiles = ['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json', 'packages/viewer/project.json'];
 
-  it('should run the 18 ring-2 rows, the timing budgets and the filesystem scenarios as nightly rows, out of the shadow lane', () => {
-    const suites = [...nightlySuites('apps/desktop-e2e/project.json'), ...nightlySuites('apps/ui-e2e/project.json')];
+  it('should run the 22 ring-2 rows, the timing budgets and the filesystem scenarios as nightly rows, out of the shadow lane', () => {
+    const suites = projectFiles.flatMap((path) => nightlySuites(path));
     expect(suites.sort()).toEqual(
-      [...ringTwoRows, 'ui-e2e test:e2e:timing-budgets', 'ui-e2e test:e2e:filesystem-scenarios'].sort(),
+      [
+        ...ringTwoRows,
+        ...redInRingOne,
+        'ui-e2e test:e2e:timing-budgets',
+        'ui-e2e test:e2e:filesystem-scenarios',
+      ].sort(),
     );
-    for (const path of ['apps/desktop-e2e/project.json', 'apps/ui-e2e/project.json']) {
+    for (const path of projectFiles) {
       const project = projectOf(path);
       const shadow = (project.targets['test:e2e:shadow']?.dependsOn ?? []).map(
         (dependency) => `${project.name} ${String(dependency)}`,
       );
-      for (const row of ringTwoRows) {
+      for (const row of [...ringTwoRows, ...redInRingOne]) {
         expect(shadow, row).not.toContain(row);
       }
+    }
+  });
+
+  it("should name each row that left ring 1 red, with its owner issue, in its project's nightly description", async () => {
+    const owners = await readOwners(root);
+    for (const row of redInRingOne) {
+      const [name = '', target = ''] = row.split(' ');
+      const path = projectFiles.find((file) => projectOf(file).name === name) ?? '';
+      const described = projectOf(path).targets['test:e2e:nightly']?.metadata?.['description'];
+      const description = typeof described === 'string' ? described : '';
+      expect(description, row).toContain(target.replace(/^test:e2e:/u, ''));
+      expect(description, row).toContain(owners[row] ?? 'no owner');
+      // The whole row moved: testing policy § 16.6 lists no held-out file for it.
+      expect(description, row).toContain('no file is held out');
     }
   });
 
@@ -270,12 +297,7 @@ describe('e2e-nightly.yml (ring 2, WP5)', () => {
     // The residue the plan lists besides the nightly rows (in neither test:e2e:queue nor test:e2e:shadow).
     const residue = ['ui-e2e test:e2e', 'ui-e2e test:e2e:browser-host', 'desktop-e2e test:e2e'];
     const fixedJobs = ['cloud-load', 'consumer-parity', 'runtime-e2e-darwin'].map((id) => nightly.jobs[id]?.name ?? id);
-    const suites = [
-      ...nightlySuites('apps/desktop-e2e/project.json'),
-      ...nightlySuites('apps/ui-e2e/project.json'),
-      ...residue,
-      ...fixedJobs,
-    ];
+    const suites = [...projectFiles.flatMap((path) => nightlySuites(path)), ...residue, ...fixedJobs];
     expect(Object.keys(owners).sort()).toEqual([...new Set(suites)].sort());
     for (const [suite, owner] of Object.entries(owners)) {
       expect(owner, suite).toMatch(/^taucad\/tau(?:-brain)?#\d+$/u);

@@ -244,6 +244,11 @@ vi.mock('#components/panes/dockview.js', () => ({
 const { ViewerDockview } = await import('./chat-viewer-dockview.js');
 const { WorkspaceLayoutReadyContext } = await import('#routes/w.$workspace.$project/project-workspace-context.js');
 
+/*
+ * The viewer pane is lazy, and React keeps a lazy component's resolution for the module's life: whichever row first
+ * shows the pane sees its Suspense frame until the chunk resolves. Rows that assert the pane's content await it, so
+ * they hold in any order.
+ */
 describe('restored viewer layout admission', () => {
   beforeEach(() => {
     fixture.resetProject();
@@ -350,7 +355,7 @@ describe('restored viewer layout admission', () => {
 
   /* #2293: a returning project's layout lands as its dock attaches, before the lanes are laid out; a canvas mounted
    * then keeps the 100 px box's aspect. The viewer mounts only at layout-ready, and shows its frame until then. */
-  it('should mount the viewer only once the workspace is layout-ready', () => {
+  it('should mount the viewer only once the workspace is layout-ready', async () => {
     const view = render(
       <WorkspaceLayoutReadyContext.Provider value={false}>
         <ViewerDockview />
@@ -364,7 +369,7 @@ describe('restored viewer layout admission', () => {
         <ViewerDockview />
       </WorkspaceLayoutReadyContext.Provider>,
     );
-    expect(screen.getByTestId('content:main.ts')).toBeInTheDocument();
+    expect(await screen.findByTestId('content:main.ts')).toBeInTheDocument();
     expect(view.container.querySelector('[data-slot=viewer-frame]')).not.toBeInTheDocument();
   });
 
@@ -391,7 +396,7 @@ describe('restored viewer layout admission', () => {
     expect(edits[0]?.[1](undefined).entryPath).toBe('main.scad');
   });
 
-  it('should admit a panel adopted after readiness with its recorded entry', () => {
+  it('should admit a panel adopted after readiness with its recorded entry', async () => {
     fixture.mainEntryPath = 'main.scad';
     fixture.viewRecords = new Map([['v-ply', newViewRecord('exports/result.ply')]]);
     render(<ViewerDockview profile='editor' />);
@@ -406,7 +411,7 @@ describe('restored viewer layout admission', () => {
       viewId: 'v-ply',
       entryPath: 'exports/result.ply',
     });
-    expect(screen.getByTestId('content:exports/result.ply')).toBeInTheDocument();
+    expect(await screen.findByTestId('content:exports/result.ply')).toBeInTheDocument();
   });
 
   it('waits for cloud materialization before binding the manifest entry', () => {
@@ -483,10 +488,10 @@ describe('restored viewer layout admission', () => {
     );
   });
 
-  it('admits main immediately and defers a distinct hidden entry until reveal', () => {
+  it('admits main immediately and defers a distinct hidden entry until reveal', async () => {
     render(<ViewerDockview />);
 
-    expect(screen.getByTestId('content:main.ts')).toBeInTheDocument();
+    expect(await screen.findByTestId('content:main.ts')).toBeInTheDocument();
     expect(screen.queryByTestId('content:other.ts')).not.toBeInTheDocument();
     expect(fixture.projectSend).toHaveBeenCalledWith({
       type: 'createGeometryUnit',

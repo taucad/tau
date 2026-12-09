@@ -947,14 +947,23 @@
     padding-block: 0.5rem 1rem;
   }
 
-  & :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
-    border-top-width: 0;
+  /* Every group is a card, the sub-view triggers' too, and cards part by spacing alone: a group's popover hairline
+     (`border-t`, `border-b`, which `drawer-inset-hairlines` would redraw) and a separator never draw between them. */
+  & [data-slot='command-group'] {
+    border-block-width: 0;
     padding-block: 0;
   }
 
-  &
-    :is([data-slot='command-group'], [data-slot='combobox-sub-views'])
-    + :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
+  & [data-slot='command-group']:is(.border-t, .border-b) {
+    background-image: none;
+  }
+
+  & [data-slot='command-separator'] {
+    display: none;
+  }
+
+  & [data-slot='command-group'] + [data-slot='command-group'],
+  & [data-slot='command-group'] + [data-slot='command-separator'] + [data-slot='command-group'] {
     margin-top: 1rem;
   }
 
@@ -969,15 +978,11 @@
     padding-block: 0.5rem 0;
   }
 
-  & [data-slot='combobox-group-footnote'] + :is([data-slot='command-group'], [data-slot='combobox-sub-views']) {
+  & [data-slot='combobox-group-footnote'] + [data-slot='command-group'] {
     margin-top: 1rem;
   }
 
-  &
-    :is(
-      :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
-      [data-slot='combobox-virtual-list']
-    ) {
+  & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
     margin-inline: 1rem;
     border-radius: var(--radius-xl);
     background-color: var(--drawer-card);
@@ -985,19 +990,12 @@
   }
 
   &:where(.black, .black *, .high-contrast, .high-contrast *)
-    :is(
-      :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
-      [data-slot='combobox-virtual-list']
-    ) {
+    :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
     border: 1px solid var(--control-edge);
   }
 
   @media (prefers-contrast: more), (forced-colors: active) {
-    &
-      :is(
-        :is([data-slot='command-group'], [data-slot='combobox-sub-views']) [cmdk-group-items],
-        [data-slot='combobox-virtual-list']
-      ) {
+    & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
       border: 1px solid var(--control-edge);
     }
   }

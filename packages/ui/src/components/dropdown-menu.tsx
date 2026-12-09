@@ -1314,19 +1314,13 @@ function DropdownMenuLabel({
 function DropdownMenuSeparator({
   className,
   ...properties
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>): React.JSX.Element {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>): React.ReactNode {
   const drawer = React.useContext(DropdownMenuDrawerContext);
   if (drawer) {
-    const { asChild: _asChild, ...separator } = properties;
-    return (
-      <div
-        role='separator'
-        data-slot='dropdown-menu-separator'
-        // Inset like the row dividers: from the rows' text to the rows' right inset.
-        className={cn(menuSeparatorVariants(), 'my-1 mr-4 ml-11', className)}
-        {...separator}
-      />
-    );
+    /* A drawer's separator parts cards as spacing: the menu's cards end a card at one they can see
+       (`DropdownMenuDrawerCards`). One that renders sits inside a card, in a component the menu cannot see into, where
+       the rows' own dividers already part it from its neighbours, so it draws nothing: never a second line. */
+    return null;
   }
   return (
     <DropdownMenuPrimitive.Separator

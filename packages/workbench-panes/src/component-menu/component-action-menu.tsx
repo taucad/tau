@@ -160,7 +160,7 @@ export function ModelComponentActionDropdown({
         className='min-w-56'
         onEscapeKeyDown={preventMenuSliderEscapeDismissal}
       >
-        <ModelComponentDropdownItems {...data} />
+        {modelComponentDropdownItems(data)}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -184,7 +184,14 @@ export function ModelComponentActionContextContent({
   );
 }
 
-function ModelComponentDropdownItems(data: ModelComponentActionMenuData): React.JSX.Element {
+/**
+ * A part's dropdown rows and separators as the menu's own parts, called as a function: a phone's drawer then sees each
+ * separator and parts its cards there, where a component's would sit inside one card.
+ *
+ * @param data - The part, its unit's state and the host verbs.
+ * @returns The menu's parts.
+ */
+function modelComponentDropdownItems(data: ModelComponentActionMenuData): React.JSX.Element {
   const descriptors = buildModelComponentActionDescriptors(data);
 
   return (

@@ -44,7 +44,6 @@ export const workflowPaths = [
   '.github/workflows/runtime-observability-calibration.yml',
   '.github/workflows/desktop-packaged.yml',
   '.github/workflows/release-gate.yml',
-  '.github/workflows/timing-budgets.yml',
   '.github/workflows/flake-repro.yml',
   '.github/workflows/validate-flake-fix.yml',
 ] as const;

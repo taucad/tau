@@ -102,11 +102,12 @@ export const isShadowArtifact = (name: string): boolean =>
 const maximumArtifactBytes = 512 * 1024 * 1024;
 
 /**
- * The rows of one artifact as the ledger counts them: a shadow row (DC-25) gates nothing, so its rows are marked and
- * their events never count toward the entry rule (FQ-6).
+ * The rows of one artifact as the ledger counts them: a shadow row (DC-25) gates nothing, and neither does any row of
+ * a nightly run (`nonGating`, ring 2), so their rows are marked and their events never count toward the entry rule
+ * (FQ-6).
  */
-export const artifactRows = (name: string, rows: readonly OutcomeRow[]): OutcomeRow[] =>
-  isShadowArtifact(name) ? rows.map((row) => ({ ...row, shadow: true })) : [...rows];
+export const artifactRows = (name: string, rows: readonly OutcomeRow[], nonGating = false): OutcomeRow[] =>
+  nonGating || isShadowArtifact(name) ? rows.map((row) => ({ ...row, shadow: true })) : [...rows];
 
 type Artifact = { readonly id: number; readonly name: string; readonly expired: boolean };
 
@@ -218,7 +219,11 @@ export const queueChain = async (compares: Compares, base: string): Promise<stri
 type RunOutcomes = { readonly artifacts: number; readonly rows: OutcomeRow[]; readonly problems: string[] };
 
 /** Every outcome row of a run's `test-outcomes-*` artifacts, and the lines that were not a valid row. */
-const readRun = async (github: Client, runId: number, directory: string): Promise<RunOutcomes> => {
+const readRun = async (
+  github: Client,
+  directory: string,
+  { id: runId, nonGating }: { readonly id: number; readonly nonGating: boolean },
+): Promise<RunOutcomes> => {
   const listed = await listArtifacts(github, runId);
   const artifacts = listed.filter(
     (artifact) =>
@@ -229,7 +234,7 @@ const readRun = async (github: Client, runId: number, directory: string): Promis
   for (const artifact of artifacts) {
     // oxlint-disable-next-line no-await-in-loop -- one artifact at a time keeps memory to one zip
     const parsed = parseOutcomes(await readArtifact(github, artifact, directory), `${runId}/${artifact.name}`);
-    rows.push(...artifactRows(artifact.name, parsed.rows));
+    rows.push(...artifactRows(artifact.name, parsed.rows, nonGating));
     problems.push(...parsed.problems);
   }
   return { artifacts: artifacts.length, rows, problems };
@@ -360,6 +365,18 @@ const timeShadowRows = async (
 export const gateWorkflow = 'release-desktop-staging.yml';
 
 /**
+ * Ring 2 (CI flake strategy reset, WP5): `e2e-nightly.yml` uploads `test-outcomes-nightly-*` from every suite it runs,
+ * the red and slow former shadow rows among them, so the ledger keeps counting them. Its runs on `main` are counted
+ * like the candidate gate's: no queue or push lineage, so only flake events inside one run count, and every row is
+ * non-gating ({@link artifactRows}), so none counts toward the entry rule or a release bar.
+ */
+export const nightlyWorkflow = 'e2e-nightly.yml';
+
+/** Whether a run is one of the nightly's, by its workflow file. */
+export const isNightlyRun = (run: { readonly path?: string | undefined }): boolean =>
+  run.path?.endsWith(`/${nightlyWorkflow}`) === true;
+
+/**
  * The wall time below which a gate run selected nothing: a selection that found the candidate busy, released or
  * unaffected ends in 1–3 minutes, and a run its concurrency group replaced never starts; a cut runs its gates for 25
  * minutes or more (Brain research/desktop-staging-cd.md, Methodology).
@@ -387,15 +404,21 @@ const runsToIngest = async (
     from: new Date(options.now.getTime() - options.lookbackHours * 60 * 60 * 1000).toISOString().slice(0, 19) + 'Z',
     to: options.now.toISOString().slice(0, 19) + 'Z',
   };
-  const [queue, push, gate] = await Promise.all([
+  const [queue, push, gate, nightly] = await Promise.all([
     listRuns(github, { workflow: options.workflow, event: 'merge_group', status: 'completed', ...window }),
     listRuns(github, { workflow: options.workflow, event: 'push', status: 'completed', ...window }),
     listRuns(github, { workflow: gateWorkflow, status: 'completed', ...window }),
+    listRuns(github, {
+      workflow: nightlyWorkflow,
+      status: 'completed',
+      ...window,
+    }),
   ]);
   return [
     ...queue,
     ...push.filter((run) => run.head_branch === options.branch),
     ...(gate as IngestRun[]).filter((run) => isGateCut(run, options.branch)),
+    ...nightly.filter((run) => run.head_branch === options.branch),
   ] as IngestRun[];
 };
 
@@ -501,7 +524,10 @@ const main = async (args: readonly string[]): Promise<number> => {
       let read: RunOutcomes;
       try {
         // oxlint-disable-next-line no-await-in-loop -- runs are ingested in order
-        read = await readRun(github, run.id, directory);
+        read = await readRun(github, directory, {
+          id: run.id,
+          nonGating: isNightlyRun(run as IngestRun & { readonly path?: string }),
+        });
       } catch (error) {
         // What was counted so far is still written; this run and the ones after it wait for the next invocation.
         console.error(`Run ${run.id}: ${error instanceof Error ? error.message : String(error)}`);

@@ -47,6 +47,12 @@
  *   `flake-release/*`, `flake-expiry/*`) open for more than two hours. It changes only `quarantine.json` files, so its
  *   CI is `validate-quarantine` alone and it should land in minutes; #3258 sat open for a week.
  *
+ * The e2e nightly (`e2e-nightly.yml`, ring 2 of the CI flake strategy reset, WP5) is judged by its suites, not by
+ * its run's conclusion, since it holds the red suites on purpose (`end-to-end-nightly-suites.ts`): it alerts when no
+ * scheduled run was created in 26 hours, when the newest run's machinery failed, when a suite has been red for 14 days
+ * (every day, naming its owner and its fix-or-delete date), past 30 days as an overdue fix-or-delete decision, and for
+ * a suite with no owner. A suite red for less than 14 days is reported as `red`, without an alert.
+ *
  * With `--cadence-only` it judges only the desktop staging cadence row and the stuck quarantine pull requests, and
  * alerts under its own daily id: the 6-hourly crons run it so a stopped staging pipeline or a stuck quarantine pages
  * within hours (staging CD R2).
@@ -84,6 +90,7 @@ import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
 import { readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
 import { identityMarker } from '#flake-regression.js';
+import { judgeNightly, nightlyWorkflowFile, readOwners, scheduledHistory } from '#end-to-end-nightly-suites.js';
 
 /** A workflow file with at least one cron schedule. */
 export type ScheduledWorkflow = {
@@ -102,7 +109,8 @@ export type ScheduledRun = {
 
 export type Verdict = {
   readonly workflow: ScheduledWorkflow;
-  readonly state: 'ok' | 'pending' | 'failed' | 'missing';
+  /** `red` reports without alerting (a nightly suite red for less than 14 days). */
+  readonly state: 'ok' | 'pending' | 'red' | 'failed' | 'missing';
   readonly detail: string;
   readonly url?: string;
 };
@@ -910,18 +918,50 @@ const openInbox = async (repository: string, token: string): Promise<InboxIssue[
   }
 };
 
+/** The e2e nightly's rows (WP5), or one failed row when its runs or owners cannot be read. */
+export const nightlyVerdicts = async (
+  workflow: ScheduledWorkflow,
+  read: () => Promise<ReturnType<typeof judgeNightly>>,
+): Promise<Verdict[]> => {
+  try {
+    const rows = await read();
+    return rows.map((row) => ({
+      workflow: { ...workflow, name: row.name },
+      state: row.state,
+      detail: row.detail,
+      ...(row.url ? { url: row.url } : {}),
+    }));
+  } catch (error) {
+    return [
+      {
+        workflow,
+        state: 'failed',
+        detail: `the nightly's runs could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      },
+    ];
+  }
+};
+
 /** Every row of the daily run: scheduled workflows, candidate gates and cadence, and the flake quarantine. */
 const everyVerdict = async (repository: string, token: string, now: Date): Promise<Verdict[]> => {
   const root = resolve(import.meta.dirname, '../..');
   const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
   const quarantineFiles = await readQuarantineFiles(root);
   const inbox = await openInbox(repository, token);
+  const scheduled = await Promise.all(
+    workflows.map(async (workflow) =>
+      workflow.file === nightlyWorkflowFile
+        ? nightlyVerdicts(workflow, async () => {
+            const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 300 });
+            const history = await scheduledHistory(github, now);
+            const owners = await readOwners(root);
+            return judgeNightly(history, owners, now);
+          })
+        : [judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now)],
+    ),
+  );
   return [
-    ...(await Promise.all(
-      workflows.map(async (workflow) =>
-        judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now),
-      ),
-    )),
+    ...scheduled.flat(),
     ...(await candidateVerdicts(repository, token, now)),
     ...judgeQuarantine(quarantineFiles, now.toISOString().slice(0, 10), repository),
     await ledgerJobVerdict(async () => recentLedgerRuns(repository, token, now), now),

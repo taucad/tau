@@ -120,111 +120,48 @@ describe('ui-e2e test:e2e:timing-budgets (D-DC17)', () => {
   });
 });
 
-describe('timing-budgets.yml (D-DC17)', () => {
-  const workflow = load(read('.github/workflows/timing-budgets.yml')) as Workflow;
+describe('the timing budgets in the e2e nightly (ring 2, WP5)', () => {
+  const nightly = load(read('.github/workflows/e2e-nightly.yml')) as Workflow;
   const step = (job: string, name: string): Step | undefined =>
-    workflow.jobs[job]?.steps?.find((entry) => entry.name === name);
+    nightly.jobs[job]?.steps?.find((entry) => entry.name === name);
 
-  it('should run on main pushes only, the newest commit only', () => {
-    expect(workflow.on).toEqual({ push: { branches: ['main'] } });
-    expect(workflow.concurrency).toEqual({ group: 'timing-budgets-main', 'cancel-in-progress': true });
-    expect(workflow.permissions).toEqual({});
+  it('should leave timing-budgets.yml, its main-push lane that cancelled every run in flight', () => {
+    expect(() => read('.github/workflows/timing-budgets.yml')).toThrow();
   });
 
-  it('should select the affected projects by target and diff against the last finished run', () => {
-    const base = step('plan', 'Find the commit the last finished run checked')?.run ?? '';
-    expect(base).toContain('actions/workflows/timing-budgets.yml/runs?branch=main&event=push&status=completed');
-    expect(base).toContain('select(.conclusion == "success" or .conclusion == "failure")');
-    expect(step('plan', 'Setup Nx Environment')?.with?.['affected-base']).toBe(expression('steps.base.outputs.base'));
-    const plan = step('plan', 'List the affected timing-budget suites')?.run ?? '';
-    expect(plan).toContain('pnpm nx show projects --affected --with-target test:e2e:timing-budgets --json');
-    expect(plan).toContain('.metadata.shards // 1');
-    expect(plan).toContain('.metadata.owners // {}');
-  });
-
-  it('should run each spec as its own job on Chromium only, and never gate anything', () => {
-    const { budgets } = workflow.jobs;
-    expect(budgets?.if).toBe("needs.plan.outputs.suites != '[]'");
-    expect(budgets?.strategy?.matrix?.['suite']).toBe(expression('fromJSON(needs.plan.outputs.suites)'));
-    expect(step('budgets', 'Install Chromium for Vitest Browser (system dependencies)')?.with).toEqual({
-      'playwright-browsers': 'chromium',
-    });
-    expect(step('budgets', 'Install Chromium for Vitest Browser')?.run).toBe(
-      `./.github/actions/apt-install/infra-retry.sh playwright-install pnpm exec ${['play', 'wright'].join('')} install chromium`,
-    );
-    expect(step('budgets', 'Run the timing-budget spec')?.run).toBe(
-      `xvfb-run --auto-servernum pnpm nx run-many -t test:e2e:timing-budgets --projects "$PROJECT" --parallel=1 --outputStyle=stream \${SHARD:+"--shard=$SHARD"}`,
-    );
-    expect(step('budgets', 'Upload the timing-budget report')?.with?.['path']).toBe(
-      'out/test-results/timing-budgets/report.json',
-    );
-    // Not required anywhere yet: neither the merge queue nor the release gate names the lane (TODO(D-DC17)).
-    for (const path of ['.github/workflows/ci.yml', '.github/workflows/release-gate.yml']) {
-      expect(read(path), path).not.toMatch(/timing-budgets/u);
-    }
-    expect(read('.github/workflows/timing-budgets.yml')).toContain('TODO(D-DC17)');
-  });
-
-  it('should validate every spec chat logs against ChatLog.tla once all the jobs end, as the nightly did', () => {
-    const nightly = load(read('.github/workflows/e2e-nightly.yml')) as Workflow & {
-      readonly env?: Record<string, string>;
+  it('should run each spec as its own nightly job, several samples each, red only when most samples failed', () => {
+    const nightlyTarget = project.targets['test:e2e:nightly'] as Target & {
+      readonly dependsOn?: readonly string[];
     };
-    const nightlyStep = (job: string, name: string): Step | undefined =>
-      nightly.jobs[job]?.steps?.find((entry) => entry.name === name);
-    // The nightly's own rule for test:e2e: a suite that opens chats is validated (only SUITES_WITHOUT_CHAT is not).
-    expect(JSON.parse(nightly.env?.['SUITES_WITHOUT_CHAT'] ?? '[]')).not.toContain('test:e2e');
-    const upload = step('budgets', "Upload the spec's chat logs");
-    expect(upload?.if).toBe('always()');
-    expect(upload?.with).toMatchObject({
-      name: `chat-logs-${expression('matrix.suite.slug')}`,
-      path: 'out/test-results/chat-logs',
-    });
-    // Every slug starts `<project>--shard-`, sharded or not, so the download below finds every job's logs.
-    const plan = step('plan', 'List the affected timing-budget suites')?.run ?? '';
-    expect(plan).toContain(String.raw`slug: "\($project)--shard-\($i)-of-\($shards)"`);
-    expect(plan).toContain(String.raw`slug: "\($project)--shard-1-of-1"`);
-    expect(plan).toContain(`echo "projects=$(jq -c '[.[].project] | unique' <<< "$suites")" >> "$GITHUB_OUTPUT"`);
-    const chatLogs = workflow.jobs['chat-logs'];
-    expect(chatLogs?.needs).toEqual(['plan', 'budgets']);
-    expect(chatLogs?.if).toBe(
-      expression("!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.suites != '[]'"),
+    expect(nightlyTarget.dependsOn).toContain('test:e2e:timing-budgets');
+    expect((lane?.metadata as { readonly samples?: number } | undefined)?.samples).toBe(3);
+    const run = step('e2e', 'Run the end-to-end suite');
+    expect(run?.env?.['SAMPLES']).toBe(expression('matrix.suite.samples || 1'));
+    expect(run?.run).toContain('for sample in $(seq 1 "$SAMPLES"); do');
+    expect(run?.run).toContain(
+      'mv out/test-results/timing-budgets/report.json "out/test-results/timing-budget-samples/sample-$sample.json"',
     );
-    expect(chatLogs?.strategy?.matrix?.['project']).toBe(expression('fromJSON(needs.plan.outputs.projects)'));
-    expect(step('chat-logs', "Download the jobs' chat logs")?.with).toEqual({
-      pattern: `chat-logs-${expression('matrix.project')}--shard-*`,
-      path: 'out/test-results/chat-logs',
-      'merge-multiple': true,
-    });
-    expect(step('chat-logs', 'Setup formal toolchains')).toMatchObject({
-      uses: './.github/actions/setup-formal',
-      with: { tools: 'tlc' },
-    });
-    expect(step('chat-logs', 'Validate captured chat logs')?.run).toBe(
-      nightlyStep('e2e-chat-logs', 'Validate captured chat logs')?.run,
-    );
-    expect(step('chat-logs', 'Setup formal toolchains')?.with).toEqual(
-      nightlyStep('e2e-chat-logs', 'Setup formal toolchains')?.with,
+    expect(run?.run).toContain('test $((failed * 2)) -lt "$SAMPLES"');
+    expect(step('e2e', 'Upload the timing-budget samples')?.with?.['path']).toBe(
+      'out/test-results/timing-budget-samples',
     );
   });
 
-  it('should report to the owner issues from a finished run only, with the only write permission', () => {
-    const { report } = workflow.jobs;
-    expect(report?.needs).toEqual(['plan', 'budgets']);
-    expect(report?.if).toBe(
-      expression("!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.suites != '[]'"),
+  it('should compare every spec with the rolling baseline once all jobs end, gating nothing', () => {
+    const job = nightly.jobs['timing-budgets'];
+    expect(job?.needs).toEqual(['plan', 'e2e']);
+    expect(job?.if).toBe(
+      "always() && needs.plan.result == 'success' && contains(needs.plan.outputs.suites, 'test:e2e:timing-budgets')",
     );
-    expect(report?.permissions).toEqual({ contents: 'read', actions: 'read', issues: 'write' });
-    for (const [id, job] of Object.entries(workflow.jobs).filter(([name]) => name !== 'report')) {
-      expect(Object.values(job.permissions ?? {}), id).not.toContain('write');
-    }
-    const post = step('report', 'Post the results to the owner issues');
-    expect(post?.run).toBe(
-      'node scripts/src/timing-budget-report.ts --reports out/timing-budget-reports --summary "$GITHUB_STEP_SUMMARY"',
+    // Reads runs and artifacts; writes no issue.
+    expect(job?.permissions).toEqual({ contents: 'read', actions: 'read' });
+    expect(step('timing-budgets', 'Download the timing-budget samples')?.with?.['pattern']).toBe(
+      'timing-budget-samples-*',
     );
-    expect(post?.env?.['OWNERS']).toBe(expression('needs.plan.outputs.owners'));
-    expect(step('report', 'Download the timing-budget reports')?.with).toEqual({
-      pattern: 'timing-budget-report-*',
-      path: 'out/timing-budget-reports',
-    });
+    expect(step('timing-budgets', 'Compare the samples with the baseline')?.run).toBe(
+      'node scripts/src/timing-budget-report.ts --reports out/timing-budget-samples --out out/timing-budget-summary/summary.json --summary "$GITHUB_STEP_SUMMARY"',
+    );
+    // The next nights' baseline.
+    expect(step('timing-budgets', 'Upload the timing-budget summary')?.with?.['name']).toBe('timing-budget-summary');
   });
 });

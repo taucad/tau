@@ -55,10 +55,9 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
   // The nightly runs the retry wrapper from its trusted `.tau-ci` checkout; the merge queue from its own.
   const queueRun = (name: string): string | undefined =>
     step(nightlySteps, name)?.run?.replaceAll('./.tau-ci/.github/', './.github/');
-  it('should run the nightly on dispatch only, with no schedule (operator ruling Q4)', () => {
+  it('should run the nightly on its schedule again, and on dispatch (ruling O2 reverses Q4-B)', () => {
     const { on } = nightly as Workflow & { readonly on: Record<string, unknown> };
-    expect(Object.keys(on)).toEqual(['workflow_dispatch']);
-    expect(on).not.toHaveProperty('schedule');
+    expect(Object.keys(on)).toEqual(['schedule', 'workflow_dispatch']);
   });
 
   /** The first batch, green on nightlies 43698158501 and 43752242587. A suite never moves back to the nightly. */
@@ -542,7 +541,7 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     expect(labels).toEqual(['ui-e2e test:e2e:browser-host']);
   });
 
-  it('should keep desktop-e2e test:e2e and ui-e2e browser-host whole in the nightly and add no DC-27 row to it', () => {
+  it('should keep desktop-e2e test:e2e and ui-e2e browser-host whole in the nightly, with only the ring-2 DC-27 rows', () => {
     const targetsOf = (file: string): Record<string, unknown> =>
       (JSON.parse(read(file)) as { readonly targets: Record<string, unknown> }).targets;
     const { status, stderr, labels } = planNightly({
@@ -556,23 +555,28 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     expect(labels).toContain('ui-e2e test:e2e:browser-host');
     for (const row of [
       'desktop-e2e test:e2e:onboarding',
-      'desktop-e2e test:e2e:chat',
-      'desktop-e2e test:e2e:project-recovery',
       'desktop-e2e test:e2e:project-quit',
-      'desktop-e2e test:e2e:project-workbench',
-      'desktop-e2e test:e2e:print',
       'desktop-e2e test:e2e:sync-refusals',
-      'desktop-e2e test:e2e:reattach',
-      'desktop-e2e test:e2e:two-client-live',
-      'desktop-e2e test:e2e:two-client-continue',
-      'desktop-e2e test:e2e:two-client-browser',
-      'ui-e2e test:e2e:browser-host-chat',
       'ui-e2e test:e2e:browser-host-isolated-workspace',
       'ui-e2e test:e2e:browser-agent-host-1',
       'ui-e2e test:e2e:browser-agent-host-2',
       'ui-e2e test:e2e:browser-agent-host-3',
     ]) {
       expect(labels, row).not.toContain(row);
+    }
+    // Ring 2 (WP5): the red and slow DC-27 rows run here, each as its own job, out of the shadow lane.
+    for (const row of [
+      'desktop-e2e test:e2e:chat',
+      'desktop-e2e test:e2e:project-recovery',
+      'desktop-e2e test:e2e:project-workbench',
+      'desktop-e2e test:e2e:print',
+      'desktop-e2e test:e2e:reattach',
+      'desktop-e2e test:e2e:two-client-live',
+      'desktop-e2e test:e2e:two-client-continue',
+      'desktop-e2e test:e2e:two-client-browser',
+      'ui-e2e test:e2e:browser-host-chat',
+    ]) {
+      expect(labels, row).toContain(row);
     }
   });
 
@@ -600,13 +604,12 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
     }
   });
 
-  it('should leave the timing-budget specs to their own lane (D-DC17), never the nightly matrix', () => {
+  it('should run the timing-budget specs only as the ring-2 nightly row, never in the test:e2e shards (D-DC17)', () => {
     const script = nightly.jobs['plan']?.steps?.find((candidate) => candidate.id === 'suites')?.run ?? '';
     const listed = /for target in ([^;]+); do/u.exec(script)?.[1]?.split(/\s+/u) ?? [];
     expect(listed).toContain('test:e2e');
+    expect(listed).toContain('test:e2e:nightly');
     expect(listed).not.toContain('test:e2e:timing-budgets');
-    const runs = Object.values(nightly.jobs).flatMap((job) => (job.steps ?? []).map((entry) => entry.run ?? ''));
-    expect(runs.filter((run) => run.includes('timing-budgets'))).toEqual([]);
     // `test:e2e` (the nightly's sharded suite) admits none of them: only TAU_E2E_TIMING_BUDGET_SPECS=true does.
     const config = read('apps/ui-e2e/vitest.config.ts');
     expect(config).toMatch(/TAU_E2E_TIMING_BUDGET_SPECS'\] === 'true' \? \[\] : timingBudgetSpecs/u);
@@ -616,6 +619,33 @@ describe('ci.yml end-to-end ratchet lane (operator ruling 2026-11-15)', () => {
       }
     ).targets['test:e2e'];
     expect(suite?.options?.env?.['TAU_E2E_TIMING_BUDGET_SPECS']).toBeUndefined();
+  });
+
+  it('should run a test:e2e:nightly suite even when a queue or shadow list names it, once, with its shards and samples', () => {
+    const { status, stderr, labels } = planNightly({
+      'ui-e2e': {
+        name: 'ui-e2e',
+        data: {
+          targets: {
+            'test:e2e:nightly': target({
+              dependsOn: ['test:e2e:fs', 'test:e2e:timing'],
+              metadata: { jobPerDependency: true },
+            }),
+            'test:e2e:fs': target(),
+            'test:e2e:timing': target({ metadata: { shards: 2, samples: 3 } }),
+            'test:e2e:filesystem-scenarios': target(),
+            'test:e2e:queue': target({
+              dependsOn: ['test:e2e:fs', 'test:e2e:filesystem-scenarios'],
+            }),
+          },
+        },
+      },
+    });
+    expect(status, stderr).toBe(0);
+    // `test:e2e:fs` is a queue suite, run here on purpose; `test:e2e:filesystem-scenarios` is left to the queue.
+    expect(labels).toEqual(['ui-e2e test:e2e:fs', 'ui-e2e test:e2e:timing 1/2', 'ui-e2e test:e2e:timing 2/2']);
+    const script = nightly.jobs['plan']?.steps?.find((candidate) => candidate.id === 'suites')?.run ?? '';
+    expect(script).toContain('samples: ($targets[.].metadata.samples // 1)');
   });
 
   it('should run no outside-state row nightly, whose home is the release gate (global review 2026-11-24, ruling 12)', () => {

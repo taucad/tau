@@ -19,6 +19,7 @@ import {
   judgeRuns,
   judgeStagingCadence,
   maxAge,
+  nightlyVerdicts,
   scheduledWorkflows,
   judgeInbox,
   judgeQuarantinePulls,
@@ -95,8 +96,8 @@ describe('nightly watchdog', () => {
     // Retired nightlies (§ 5b): the release gate and the drift check replace them, so the watchdog skips them.
     expect(files).not.toContain('formal-nightly.yml');
     expect(files).not.toContain('shell-conformance.yml');
-    // The e2e nightly is dispatch-only (operator ruling Q4), so it can never read as a missing scheduled run.
-    expect(files).not.toContain('e2e-nightly.yml');
+    // The e2e nightly is scheduled again (ring 2, ruling O2) and judged by its suites (`nightlyVerdicts`).
+    expect(files).toContain('e2e-nightly.yml');
   });
 
   describe('a workflow scheduled more than once a day (release gate, C3)', () => {
@@ -842,5 +843,59 @@ describe('the stuck quarantine pull request row (CI flake strategy reset WP4)', 
   it('should report a healthy row with none, and a problem when the pull requests cannot be read', () => {
     expect(judgeQuarantinePulls([], now)).toEqual([expect.objectContaining({ state: 'ok' })]);
     expect(judgeQuarantinePulls(undefined, now)).toEqual([expect.objectContaining({ state: 'failed' })]);
+  });
+});
+
+describe('the e2e nightly (ring 2, WP5)', () => {
+  const workflow: ScheduledWorkflow = {
+    file: 'e2e-nightly.yml',
+    name: 'E2E nightly',
+    crons: ['41 7 * * *'],
+  };
+
+  it('should report each of the nightly rows under the workflow file, and alert only on failed and missing ones', async () => {
+    const verdicts = await nightlyVerdicts(workflow, async () => [
+      {
+        name: 'E2E nightly',
+        state: 'ok',
+        detail: 'ran',
+        url: 'https://example.test/1',
+      },
+      {
+        name: 'E2E nightly suite ui-e2e test:e2e',
+        state: 'red',
+        detail: 'red for 3 days',
+      },
+      {
+        name: 'E2E nightly suite desktop-e2e test:e2e:chat',
+        state: 'failed',
+        detail: 'red for 15 days',
+      },
+    ]);
+    expect(verdicts.map((verdict) => [verdict.workflow.file, verdict.workflow.name, verdict.state])).toEqual([
+      ['e2e-nightly.yml', 'E2E nightly', 'ok'],
+      ['e2e-nightly.yml', 'E2E nightly suite ui-e2e test:e2e', 'red'],
+      ['e2e-nightly.yml', 'E2E nightly suite desktop-e2e test:e2e:chat', 'failed'],
+    ]);
+    expect(
+      alertPayload(
+        verdicts.filter((verdict) => verdict.state === 'failed'),
+        new Date(),
+        'u',
+      ).message,
+    ).toContain('desktop-e2e test:e2e:chat');
+  });
+
+  it('should alert when the nightly cannot be read, rather than stop the report', async () => {
+    const verdicts = await nightlyVerdicts(workflow, async () => {
+      throw new Error('GitHub API 502');
+    });
+    expect(verdicts).toEqual([
+      {
+        workflow,
+        state: 'failed',
+        detail: "the nightly's runs could not be read: GitHub API 502",
+      },
+    ]);
   });
 });

@@ -150,6 +150,8 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
   const { targets } = project;
   const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
   const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+  // Ring 2 (CI flake strategy reset, WP5): the red and slow rows left the shadow lane for the nightly's list.
+  const nightlyRows = (targets['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
   const families = Object.keys(targets).filter((name) => name.startsWith('test:e2e:journey-'));
   const config = read('apps/ui-e2e/vitest.config.ts');
   /** The `include` list of the Vitest browser instance `name` in vitest.config.ts. */
@@ -168,7 +170,7 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
       .filter((command) => command.startsWith('vitest run '))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
 
-  it('should register every journey family and the service worker suite as a row, each a shadow row or a gating one', () => {
+  it('should register every journey family and the service worker suite as a row, each a shadow, gating or nightly one', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
     // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace, and
     // #2890 browser-agent-host as three rows.
@@ -187,10 +189,12 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
     expect(new Set(shadow).size).toBe(shadow.length);
     expect(new Set(queued).size).toBe(queued.length);
     for (const row of rows) {
-      expect(Number(shadow.includes(row)) + Number(queued.includes(row)), row).toBe(1);
+      expect(Number(shadow.includes(row)) + Number(queued.includes(row)) + Number(nightlyRows.includes(row)), row).toBe(
+        1,
+      );
     }
     // The shadow list holds these rows and no other, in this order: a promotion removes rows and moves none.
-    expect(shadow).toEqual(rows.filter((row) => !queued.includes(row)));
+    expect(shadow).toEqual(rows.filter((row) => !queued.includes(row) && !nightlyRows.includes(row)));
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
     expect(targets[queueTarget]?.executor).toBe('nx:noop');
   });
@@ -375,21 +379,27 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
   };
 
-  it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {
+  it('should register the desktop rows as shadow, gating or nightly rows, the first two selected by the desktop lane', () => {
     type Laned = Target & { readonly metadata?: { readonly lane?: string } };
     const shadowRows = desktop[shadowTarget] as Laned | undefined;
     const queueRows = desktop[queueTarget] as Laned | undefined;
     const rows = [...families, ...Object.keys(twoClientRows), ...Object.keys(ownRows)];
     const shadowList = (shadowRows?.dependsOn ?? []) as readonly string[];
     const queueList = (queueRows?.dependsOn ?? []) as readonly string[];
+    // Ring 2 (WP5): the red and slow rows left the shadow lane for the nightly's list.
+    const nightlyList = (desktop['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
     expect(shadowRows?.executor).toBe('nx:noop');
     // Ruling 7: one row each, in one list; a promotion moves a row to test:e2e:queue, which it creates the first time.
     expect(new Set(shadowList).size).toBe(shadowList.length);
     expect(new Set(queueList).size).toBe(queueList.length);
     for (const row of rows) {
-      expect(Number(shadowList.includes(row)) + Number(queueList.includes(row)), row).toBe(1);
+      expect(
+        Number(shadowList.includes(row)) + Number(queueList.includes(row)) + Number(nightlyList.includes(row)),
+        row,
+      ).toBe(1);
     }
-    expect(shadowList).toEqual(rows.filter((row) => !queueList.includes(row)));
+    expect(shadowList).toEqual(rows.filter((row) => !queueList.includes(row) && !nightlyList.includes(row)));
+    expect(nightlyList.filter((row) => !rows.includes(row))).toEqual([]);
     expect(queueList.filter((row) => !rows.includes(row))).toEqual([]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
     // DC-27: the desktop rows are queue rows selected by tag:ci:desktop, so a gating row keeps the lane its shadow row
@@ -651,8 +661,8 @@ describe('the rows held by ruling 4 at their bar, split by spec family', () => {
       }
       const files = Object.values(rows).flat();
       expect(files.length, retired).toBe(new Set(files).size);
-      // Each new row is a shadow row or a gating one; the family tests above keep each file in one family row.
-      const listed = [targets[shadowTarget], targets[queueTarget]].flatMap((row) =>
+      // Each new row is a shadow, gating or nightly (ring 2) one; the family tests above keep each file in one row.
+      const listed = [targets[shadowTarget], targets[queueTarget], targets['test:e2e:nightly']].flatMap((row) =>
         (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'),
       );
       expect(listed, retired).not.toContain(retired);

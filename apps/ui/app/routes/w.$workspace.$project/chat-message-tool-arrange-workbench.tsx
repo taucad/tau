@@ -185,8 +185,11 @@ const isAdopted = (
   );
 };
 
-/** A call still running or waiting on its approval: the miniatures sent so far, and the approval note. */
-function PendingArrangement({
+/**
+ * A call still running or waiting on its approval: the miniatures sent so far, and the approval note. Called as a
+ * function, not mounted as a component, so the row keeps its element (and its focus) when the result arrives.
+ */
+function pendingArrangement({
   part,
   views,
   isOpen,
@@ -277,7 +280,7 @@ export function ChatMessageToolArrangeWorkbench({
   }
 
   if (part.state !== 'output-available') {
-    return <PendingArrangement part={part} views={views} isOpen={isOpen} onOpenChange={setIsOpen} />;
+    return pendingArrangement({ part, views, isOpen, onOpenChange: setIsOpen });
   }
 
   const allRevisionsApplied = isAdopted(part, current, project);

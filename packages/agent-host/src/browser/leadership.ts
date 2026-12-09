@@ -8,6 +8,8 @@
 
 import { createActor } from 'xstate';
 
+import { createLiveRelay } from '#browser/live-relay.js';
+import type { LiveRelay, RelayHolder } from '#browser/live-relay.js';
 import type { HostClock } from '#harness/session.js';
 import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import { parseLeadershipFrame } from '#launchers/leadership/frames.js';
@@ -92,6 +94,8 @@ type PendingRead = Readonly<{ input: ReadInput; resolve: (answer: ReadAnswer | P
 type Chat = Readonly<{
   actor: Actor;
   channel: BroadcastChannel;
+  /** Post a frame on the chat's channel as this worker. */
+  post: (kind: string, epoch: number, body: unknown) => void;
   locks: Map<string, Lock>;
   writes: Map<string, (answer: CommandAnswer) => void>;
   reads: Map<string, PendingRead>;
@@ -110,6 +114,27 @@ const hostFault = (command: Pick<HostCommand, 'commandId'>, error: unknown): Com
   message: error instanceof Error ? error.message : String(error),
 });
 
+/** The epoch a leading snapshot holds. */
+const epochOf = (snapshot: ReturnType<Actor['getSnapshot']>): number =>
+  (snapshot.context as { readonly epoch?: number }).epoch ?? 0;
+
+/**
+ * The holder a relay asks (D7): this worker while it holds the chat's lock; the holder heard while it is followed,
+ * also once it went silent, since no timer stands in for its answer; otherwise none.
+ *
+ * @param snapshot - The chat's leadership snapshot.
+ * @returns The holder.
+ */
+const relayHolderOf = (snapshot: ReturnType<Actor['getSnapshot']>): RelayHolder => {
+  if (snapshot.hasTag('holdsLock')) {
+    return { kind: 'self' };
+  }
+  const { heard } = snapshot.context;
+  return heard !== undefined && (snapshot.matches({ following: 'alive' }) || snapshot.matches({ following: 'silent' }))
+    ? { kind: 'other', sender: heard.sender, epoch: heard.epoch, foreign: heard.foreign }
+    : { kind: 'none' };
+};
+
 /**
  * Bind leadership to Web Locks and `BroadcastChannel` for one worker.
  *
@@ -121,6 +146,8 @@ export const createBrowserLeadership =
   (options: BrowserLeadershipOptions) =>
   (host: LeadershipHost): LeadershipPort => {
     const chats = new Map<string, Chat>();
+    /** The relays of the chats this worker has live subscribers of (D7), across a faulted chat's replacement. */
+    const relays = new Map<string, LiveRelay>();
     let seq = 0;
     let closed = false;
     /* Without a clock, the worker's own timers, and `performance.now` for the late-fire measure. */
@@ -414,7 +441,7 @@ export const createBrowserLeadership =
         },
         ...(options.clock === undefined ? {} : { clock: options.clock }),
       });
-      const chat: Chat = { actor, channel, locks, writes, reads, chain, serving };
+      const chat: Chat = { actor, channel, post, locks, writes, reads, chain, serving };
       chats.set(chatId, chat);
       channel.addEventListener('message', (message: MessageEvent<unknown>) => {
         const parsed = parseLeadershipFrame(message.data, self);
@@ -428,9 +455,31 @@ export const createBrowserLeadership =
           }
           return;
         }
+        if (parsed.kind === 'ls') {
+          /* D7: the frames buffered for other tabs go first, then the tail, through the same ordered post. */
+          const snapshot = actor.getSnapshot();
+          if (snapshot.hasTag('leading')) {
+            const { events, withheldInputs } = host.liveTail(chatId);
+            post('lt', epochOf(snapshot), {
+              to: parsed.sender,
+              corr: parsed.corr,
+              events,
+              withheldInputs: [...withheldInputs],
+            });
+          }
+          return;
+        }
+        if (parsed.kind === 'lt') {
+          relays.get(chatId)?.answered(parsed.corr, parsed.events, new Set(parsed.withheldInputs));
+          return;
+        }
         deliver({ type: 'frame', message: parsed });
       });
+      actor.subscribe((snapshot) => {
+        relays.get(chatId)?.heard(relayHolderOf(snapshot));
+      });
       actor.start();
+      relays.get(chatId)?.heard(relayHolderOf(actor.getSnapshot()));
       return chat;
     };
 
@@ -479,7 +528,7 @@ export const createBrowserLeadership =
       role: (chatId) => {
         const snapshot = chats.get(chatId)?.actor.getSnapshot();
         if (snapshot?.hasTag('leading') === true) {
-          return { role: 'leader', epoch: (snapshot.context as { readonly epoch?: number }).epoch ?? 0 };
+          return { role: 'leader', epoch: epochOf(snapshot) };
         }
         if (snapshot?.hasTag('following') === true) {
           return { role: 'follower', epoch: snapshot.context.heard?.epoch ?? 0 };
@@ -517,11 +566,40 @@ export const createBrowserLeadership =
             kind: 'live',
             chatId: event.chatId,
             sender: options.sender,
-            epoch: (snapshot.context as { readonly epoch?: number }).epoch ?? 0,
+            epoch: epochOf(snapshot),
             body: { event },
           };
           chat.channel.postMessage(frame);
         }
+      },
+      /* D7: a live subscription opens the chat's channel as a listener, as a read does, and claims nothing. */
+      relayLive: (chatId, sink) => {
+        if (closed) {
+          return { admit: () => true, close: () => undefined };
+        }
+        const chat = open(chatId);
+        let relay = relays.get(chatId);
+        if (relay === undefined) {
+          relay = createLiveRelay({
+            ask: (holder, id) => {
+              chats.get(chatId)?.post('ls', holder.epoch, { corr: id });
+            },
+            correlation: () => corr('l'),
+          });
+          relays.set(chatId, relay);
+          relay.heard(relayHolderOf(chat.actor.getSnapshot()));
+        }
+        const attached = relay;
+        const gate = attached.attach(sink);
+        return {
+          admit: gate.admit,
+          close: () => {
+            gate.close();
+            if (attached.size === 0 && relays.get(chatId) === attached) {
+              relays.delete(chatId);
+            }
+          },
+        };
       },
       reconcile: (chatId, request) => {
         if (!closed) {
@@ -531,6 +609,7 @@ export const createBrowserLeadership =
       close: async () => {
         closed = true;
         unsubscribe?.();
+        relays.clear();
         const closing = [...chats.values()];
         chats.clear();
         for (const chat of closing) {

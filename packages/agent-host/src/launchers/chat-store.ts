@@ -5,6 +5,7 @@
  */
 
 import type { AttachmentReader } from '#harness/session-record.js';
+import type { LiveTailSnapshot } from '#launchers/live-tail.js';
 import type { EventLogAppender } from '#log/event-log-appender.js';
 import { EventLogError } from '#log/event-log-error.js';
 import type { StorageDurabilityClass } from '#log/event-types.js';
@@ -54,6 +55,25 @@ export type LeadershipHost = Readonly<{
   wakeReads: (chatId: string) => void;
   /** Deliver a live delta another process's run published to this process's subscribers. */
   publishLive: (event: SourceLiveEvent) => void;
+  /**
+   * The holder's answer to a relaying worker's ask (chat reconnect D7): post every live event still buffered for other
+   * tabs, then read the chat's tail as a subscriber here would be sent it (within the subscriber budget).
+   */
+  liveTail: (chatId: string) => LiveTailSnapshot;
+}>;
+
+/**
+ * One live subscriber of this process, as a relaying worker serves it (D7): an `lt`'s tail is put on its stream behind
+ * what it was already sent. @internal
+ */
+export type LiveRelaySink = Readonly<{
+  replay: (events: readonly SourceLiveEvent[], withheldInputs: ReadonlySet<string>) => void;
+}>;
+
+/** Whether one subscriber is sent a live event (D7), and the end of its relay. @internal */
+export type LiveRelayGate = Readonly<{
+  admit: (event: SourceLiveEvent) => boolean;
+  close: () => void;
 }>;
 
 /**
@@ -86,6 +106,12 @@ export type LeadershipPort = Readonly<{
   quiescent: (chatId: string, quiescent: boolean) => void;
   /** A live delta of a run this process drives, for followers that watch it. */
   liveEvent: (event: SourceLiveEvent) => void;
+  /**
+   * A live subscriber of the chat joined (D7): the binding listens on the chat's channel without claiming it, asks the
+   * holder it hears for its tail and gates what the subscriber is sent until the answer. A binding with no other tab to
+   * relay (Node) leaves it out.
+   */
+  relayLive?: ((chatId: string, sink: LiveRelaySink) => LiveRelayGate) | undefined;
   /** Take the chat to reconcile it; `wait` queues behind another holder instead of skipping it (RH-R16). */
   reconcile: (chatId: string, request: Readonly<{ wait: boolean }>) => void;
   close: () => Promise<void>;

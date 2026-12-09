@@ -2,7 +2,8 @@
 /**
  * Turn reduction W6c's characterization rows (Brain `research/chat-session-turn-reduction-blueprint.md`, W6c and
  * TD5): the store's own copies of the turn go, and `#awaitsRun`, the chat's `submitted` status, a Stop's target and the
- * session's hold against disposal read the machine's turn and the ledger, with three narrow markers that keep the build.
+ * session's hold against disposal read the machine's turn (`#awaitsRun` and `submitted` with the ledger), with three
+ * narrow markers that keep the build.
  * Each row here records the build before the change and must pass after it, except difference 15's pinning row, which
  * fails before by design (the blueprint's exception to a red first row). Each drives the real store, its real session
  * machine and the machine's real admission over an in-memory device (the HA0 harness's shape); no turn is injected.

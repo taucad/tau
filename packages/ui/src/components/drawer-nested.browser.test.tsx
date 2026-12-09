@@ -77,3 +77,14 @@ it.each(['docked', 'floating'] as const)(
     expect(screen.getByTestId('parent').style.transform).not.toContain('scale');
   },
 );
+
+it('should keep the floating drawer border on its rounded top corners, clipping only its bottom', async () => {
+  render(<Sheets placement='floating' />);
+  await settled();
+  const parent = screen.getByTestId('parent');
+
+  /* A rounded clip over the 1px border antialiases the corner's hairline away, so the clip's top corners stay square. */
+  expect(getComputedStyle(parent).clipPath).toMatch(/round 0px 0px /u);
+  expect(getComputedStyle(parent).borderTopLeftRadius).not.toBe('0px');
+  expect(getComputedStyle(parent).borderTopWidth).toBe('1px');
+});

@@ -36,14 +36,25 @@ export const chatComposerAddMenuTitle = 'Add context';
 /** What an empty main composer says; the editor's accessible name too. */
 export const chatComposerPlaceholder = 'Ask Tau to build anything...';
 
-/** The positioning context around the composer box (the beam overlay's, and the `composer` container). */
-export const chatComposerShellClassName = '@container/composer relative w-full';
+/**
+ * The positioning context around the composer box (the beam overlay's, and the `composer` container). A column that
+ * may shrink: where its host has less height than the composer wants (a phone sheet at half), the box takes what there
+ * is rather than running past the screen's bottom.
+ */
+export const chatComposerShellClassName = '@container/composer relative flex min-h-0 w-full flex-col';
 
 /** The composer box: border, padding, background and shadow. Its corners are the caller's (F19). */
-export const chatComposerFrameClassName = `group/chat-textarea @container relative flex w-full flex-col border border-border/60 bg-background ${chatComposerPaddingClassName} cursor-text overflow-hidden shadow-sm`;
+export const chatComposerFrameClassName = `group/chat-textarea @container relative flex min-h-0 w-full flex-col border border-border/60 bg-background ${chatComposerPaddingClassName} cursor-text overflow-hidden shadow-sm`;
 
-/** The scrolling area that holds the editor. */
-export const chatComposerEditorAreaClassName = 'max-h-48 min-w-0 overflow-y-auto overscroll-contain';
+/**
+ * What a draft carries above its words: its attachment rail and its comments. One scrolling region, so a short
+ * composer scrolls them and never pushes the bar off its box. It and the editor give up height in proportion to what
+ * each holds; the bar gives up none.
+ */
+export const chatComposerContextClassName = 'min-h-0 shrink scroll-shadows-y overflow-y-auto overscroll-contain';
+
+/** The scrolling area that holds the editor: never under one line, however short the composer. */
+export const chatComposerEditorAreaClassName = 'max-h-48 min-h-6 min-w-0 overflow-y-auto overscroll-contain';
 
 /** The main composer's editor area stops growing at 30% of its container's height. */
 export const chatComposerMainEditorAreaClassName = 'max-h-[min(12rem,30cqh)]';
@@ -139,9 +150,10 @@ const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} @max-[
 /**
  * The composer's one bar (D6): [+][model pill] at the start and [microphone][Send] at the end, `justify-between`, so
  * the clusters can never overlap (F4). Every cluster sits 8 px apart at every width and pointer (OP23), and its
- * controls' hit areas reach half the gap along it and 8 px across it, so they tile at 44 px without overlapping.
+ * controls' hit areas reach half the gap along it and 8 px across it, so they tile at 44 px without overlapping. It
+ * never shrinks: Send stays whole in a composer with less height than its draft wants.
  */
-export const chatComposerBarClassName = `group/bar flex items-center justify-between touch-gap-2 px-2 ${collapsedBarClassName}`;
+export const chatComposerBarClassName = `group/bar flex shrink-0 items-center justify-between touch-gap-2 px-2 ${collapsedBarClassName}`;
 
 /** The bar's start cluster: +, then the model pill (OP24). */
 export const chatComposerBarLeftClassName =

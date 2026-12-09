@@ -4762,8 +4762,8 @@ describe('ChatSessionStore', () => {
      * turn-service registries the abandoned admission's own release reads —
      * with `?.`, so the release was a silent no-op and the checkout's lease
      * stayed `admitted` forever. `drop` then refuses every later turn's release
-     * and the chat cannot run again until reload. An actor that holds a turn or
-     * is admitting one is a reference on the session, exactly as `runHeld` is.
+     * and the chat cannot run again until reload. An actor that is admitting a
+     * turn is a reference on the session, as the hold of a dispatched turn is.
      */
     it('should not dispose a chat whose turn owner is still admitting', async () => {
       const store = createStore();

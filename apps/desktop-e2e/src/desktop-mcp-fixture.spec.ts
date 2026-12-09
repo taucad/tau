@@ -15,6 +15,7 @@ import {
   selectAgent,
   selectKernel,
   submitPrompt,
+  testRunHeadline,
 } from '#support/scenario.js';
 
 /**
@@ -165,10 +166,10 @@ test('serves the utility MCP endpoint to an agent it spawned', async () => {
     await testActivity.click();
     /* The card counts the requirements GeoSpec selected (`total`). Since
      * 7409bf77af that is the runner's selected tests, not the failure rows, so
-     * `missing_geospec_file` alone is 0 requirements. */
+     * `missing_geospec_file` alone is 0 requirements, which the card reads as "No tests ran". */
     expect(evidence).toMatch(/"failures":\[\{"id":"missing_geospec_file"/u);
     expect(evidence).toMatch(/"total":0,/u);
-    await expectVisible(page.getByText('Tested 0 requirements', { exact: true }), 60_000);
+    await expectVisible(page.getByText(testRunHeadline(0)), 60_000);
 
     /* 4. The real desktop banner returns the exact standing option the user
      * chose. The fixture echoes that id from the ACP response, while the durable

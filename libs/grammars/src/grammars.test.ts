@@ -117,6 +117,9 @@ describe('grammars', () => {
     ['sh', 'bash'],
     ['ndjson', 'jsonl'],
     ['c#', 'csharp'],
+    ['c', 'c'],
+    ['c++', 'cpp'],
+    ['hpp', 'cpp'],
     ['text', undefined],
     [undefined, undefined],
   ] as const)('should resolve %s to %s', (input, language) => {
@@ -126,6 +129,9 @@ describe('grammars', () => {
   it('should resolve languages from paths', () => {
     expect(resolveHighlightLanguageIdForPath('lib/std/sketch.kcl')).toBe('kcl');
     expect(resolveHighlightLanguageIdForPath('__typescript_lib__/lib.es5.d.ts')).toBe('typescript');
+    expect(resolveHighlightLanguageIdForPath('firmware/status_monitor.c')).toBe('c');
+    expect(resolveHighlightLanguageIdForPath('firmware/status_math.h')).toBe('cpp');
+    expect(resolveHighlightLanguageIdForPath('src/ring_buffer.cpp')).toBe('cpp');
     expect(resolveHighlightLanguageIdForPath('Makefile')).toBeUndefined();
   });
 

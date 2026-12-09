@@ -43,7 +43,8 @@ import type { webglContextMachine } from '#machines/webgl-context.machine.js';
 const applyCanvasResize = (getState: () => RootState | undefined, measure: () => void): void => {
   const previousSize = getState()?.size;
   // Commit both React roots before drawing: the camera, composer and gizmo
-  // must see the new viewport in this same prepaint ResizeObserver delivery.
+  // must see the new viewport in the same task that draws it, a mount's
+  // prepaint ResizeObserver delivery or a held resize's settle.
   flushThreeSync(() => {
     flushSync(measure);
   });

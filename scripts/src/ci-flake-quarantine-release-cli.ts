@@ -57,6 +57,7 @@ import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-c
 import type { Client } from '#ci-github-client.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, fileStore, stateBranch } from '#ci-flake-ledger-store.js';
+import { trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import {
   addDays,
   flakeLabel,
@@ -466,7 +467,7 @@ export const ensureOwnerNotes = async (github: Client, notes: readonly OwnerNote
 const whereOf = (repository: string, base: string, pending: { branch: string; pull?: number | undefined }): string =>
   pending.pull === undefined
     ? `The removal is on branch \`${pending.branch}\`, but this token may not open pull requests: open it at https://github.com/${repository}/compare/${base}...${encodePath(pending.branch)}?expand=1 (it touches only quarantine.json files).`
-    : `The removal is #${pending.pull}.`;
+    : `The removal is ${repository}#${pending.pull}.`;
 
 export type RemovalContext = {
   readonly kind: RemovalKind;
@@ -509,7 +510,7 @@ export const applyRemovals = async (github: Client, context: RemovalContext): Pr
     baseSha: context.baseSha,
     branch,
     files,
-    message: `${title}\n\n${removals.map((removal) => `- ${removal.entry.test} (#${removal.entry.issue})`).join('\n')}\n`,
+    message: `${title}\n\n${removals.map((removal) => `- ${removal.entry.test} (${removal.entry.tracker ?? ''}#${removal.entry.issue})`).join('\n')}\n`,
   });
   outcome.push(`Pushed \`${branch}\` (${files.map((file) => `\`${file.path}\``).join(', ')}).`);
 
@@ -535,7 +536,7 @@ export const applyRemovals = async (github: Client, context: RemovalContext): Pr
   }
   const compare = `https://github.com/${github.repository}/compare/${context.base}...${encodePath(branch)}?expand=1`;
   const where = pull
-    ? `The removal is #${pull.number}${autoMerge ? ', eligible for squash auto-merge' : ''}.`
+    ? `The removal is ${github.repository}#${pull.number}${autoMerge ? ', eligible for squash auto-merge' : ''}.`
     : `The removal is on branch \`${branch}\`, but this token may not open pull requests: open it at ${compare} (it touches only quarantine.json files${autoMerge ? ' and validates, so it may auto-merge' : ''}).`;
   // The owners first: auto-merge waits until every owner issue carries its note and label.
   const unnoted = await ensureOwnerNotes(
@@ -1051,10 +1052,10 @@ const main = async (args: readonly string[]): Promise<number> => {
   const root = resolve(values.root);
   const repository = process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau';
   const api = process.env['GITHUB_API_URL'] ?? 'https://api.github.com';
-  const github = client({ api, token, repository, maxRequests });
+  const home = client({ api, token, repository, maxRequests });
   const store = values['state-file']
     ? fileStore(resolve(values['state-file']))
-    : branchStore(github, values['state-branch']);
+    : branchStore(home, values['state-branch']);
   const state: LedgerState | undefined = await store.read();
   if (!state) {
     console.error('No ledger state yet; nothing to release.');
@@ -1064,7 +1065,7 @@ const main = async (args: readonly string[]): Promise<number> => {
   let write = !dryRun;
   const notes: string[] = [];
   if (write) {
-    const base = await github.get<{ object: { sha: string } }>(
+    const base = await home.get<{ object: { sha: string } }>(
       `/repos/${repository}/git/ref/heads/${encodePath(values.base)}`,
     );
     if (base.object.sha !== baseSha) {
@@ -1075,6 +1076,15 @@ const main = async (args: readonly string[]): Promise<number> => {
     }
   }
   const workspace = await readWorkspace(root);
+  // The owner issues live on the private tracker (ruling O4); an older entry's issue stays where it was opened.
+  const tracker = trackerRepository(process.env);
+  const github = trackerRouting(
+    home,
+    tracker === undefined
+      ? undefined
+      : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
+    { entries: workspace.quarantines.flatMap((file) => parseQuarantine(file.text).entries) },
+  ).client;
   const tests = quarantinedTests(workspace, values.today);
   const { pending, landed } = offline
     ? { pending: [], landed: [] }

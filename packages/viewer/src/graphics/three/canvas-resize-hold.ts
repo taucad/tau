@@ -2,8 +2,9 @@
  * Holds a canvas's drawing size through a continuous resize, such as a divider drag.
  *
  * Applying a size reallocates the renderer's buffers and draws a frame, which a tablet cannot do at every step of a
- * drag. The first resize of a burst applies at once. Later ones inside the settle window only stretch the last frame
- * with CSS, and the latest of them applies once no resize has arrived for `settle` milliseconds.
+ * drag. Every resize of a burst, the first included, only stretches the last frame with CSS, and the latest of them
+ * applies once no resize has arrived for `settle` milliseconds. A resize with no frame to stretch, such as a mount,
+ * applies at once.
  */
 
 /** Milliseconds a canvas's layout must stay still before a held resize applies: past a drag step, short of a felt lag. */
@@ -13,11 +14,12 @@ export const canvasResizeSettle = 150;
  * Stretches a canvas's current frame over its layout box, without distorting it, until the returned function runs.
  *
  * @param canvas - The renderer's canvas; nothing is stretched without one.
- * @returns Puts the canvas's own sizing back, keeping a size the renderer wrote meanwhile.
+ * @returns Puts the canvas's own sizing back, keeping a size the renderer wrote meanwhile; `undefined` when there is
+ * no canvas whose frame could stretch.
  */
-export function stretchCanvas(canvas: HTMLCanvasElement | OffscreenCanvas | undefined): () => void {
+export function stretchCanvas(canvas: HTMLCanvasElement | OffscreenCanvas | undefined): (() => void) | undefined {
   if (!(canvas instanceof HTMLCanvasElement)) {
-    return () => undefined;
+    return undefined;
   }
   const { width, height, objectFit } = canvas.style;
   canvas.style.width = '100%';
@@ -39,13 +41,16 @@ export function stretchCanvas(canvas: HTMLCanvasElement | OffscreenCanvas | unde
 export type CanvasResizeHoldOptions = {
   /** Milliseconds the size must stay still before a held resize applies. */
   readonly settle: number;
-  /** Stretches the current frame to the new layout; returns the function that takes the stretch off. */
-  readonly hold: () => () => void;
+  /**
+   * Stretches the current frame to the new layout; returns the function that takes the stretch off, or `undefined`
+   * when there is no frame to stretch and the resize must apply at once.
+   */
+  readonly hold: () => (() => void) | undefined;
 };
 
 /** A resize gate for one canvas. */
 export type CanvasResizeHold = {
-  /** Applies a resize now, or holds it as the latest of a continuous resize. */
+  /** Holds a resize as the latest of a continuous resize, or applies it now when there is no frame to stretch. */
   readonly deliver: (apply: () => void) => void;
   /** Drops a held resize and takes the stretch off, for an observer that disconnects. */
   readonly cancel: () => void;
@@ -78,13 +83,15 @@ export function createCanvasResizeHold(options: CanvasResizeHoldOptions): Canvas
 
   return {
     deliver(apply) {
-      if (timer === undefined) {
+      release ??= options.hold();
+      clearTimeout(timer);
+      if (release === undefined) {
+        timer = undefined;
+        pending = undefined;
         apply();
-      } else {
-        clearTimeout(timer);
-        pending = apply;
-        release ??= options.hold();
+        return;
       }
+      pending = apply;
       timer = setTimeout(settle, options.settle);
     },
     cancel() {

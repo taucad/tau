@@ -237,6 +237,33 @@ describe('DrawerPushPage stacking', () => {
   });
 });
 
+describe('DrawerPushPage heading', () => {
+  it('should draw a heading of its own in the header and keep the title as the page name', async () => {
+    render(
+      <Drawer open>
+        <DrawerContent aria-describedby={undefined}>
+          <DrawerTitle>Chat</DrawerTitle>
+          <DrawerPushPage
+            title='Tasks'
+            heading={
+              <span data-slot='heading-row'>
+                Tasks <span aria-hidden>1/3</span>
+              </span>
+            }
+            onBack={() => undefined}
+          >
+            Body
+          </DrawerPushPage>
+        </DrawerContent>
+      </Drawer>,
+    );
+    const page = await screen.findByRole('region', { name: 'Tasks' });
+    const header = page.querySelector('[data-slot=push-page-header]');
+    expect(header?.querySelector('h2 [data-slot=heading-row]')).toHaveTextContent('Tasks 1/3');
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+  });
+});
+
 /** The Settings page's host (OP93): a page, not a drawer, that keeps its page open on a choice. */
 function SettingsPage({
   isMobile,

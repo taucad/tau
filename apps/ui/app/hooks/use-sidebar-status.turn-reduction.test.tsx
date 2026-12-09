@@ -271,6 +271,25 @@ type Tab = Readonly<{
 
 let commandSequence = 0;
 
+/** Publish a working copy's host connector, whose client answers through `hostCommand`. */
+const connectHost = (
+  store: Store,
+  routeKey: string,
+  hostCommand: ReturnType<typeof vi.fn<AgentHostClient['hostCommand']>>,
+): (() => void) =>
+  store.publishProjectHostConnector(
+    routeKey,
+    async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
+  );
+
+/** A regenerate's start command, as the turn host builds it. */
+const regenerateCommand = (chatId: string, runId: string): HostCommand =>
+  ({
+    type: 'start',
+    commandId: runId,
+    payload: { chatId, runId, trigger: 'regenerate' },
+  }) as unknown as HostCommand;
+
 /** Open the chat in one tab, as its route would: acquire the session, publish the connector and the admission. */
 const openTab = async (device: Device, chatId: string, options: TabOptions = {}): Promise<Tab> => {
   const {
@@ -290,11 +309,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
     calls.set(command.commandId, call);
     return answer(command, call);
   });
-  const connect = (): (() => void) =>
-    store.publishProjectHostConnector(
-      projectId,
-      async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
-    );
+  const connect = (): (() => void) => connectHost(store, projectId, hostCommand);
   const admit = (): (() => void) =>
     publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       onGesture?.(gesture);
@@ -346,11 +361,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
           request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
         };
       }
-      const command: HostCommand = {
-        type: 'start',
-        commandId: runId,
-        payload: { chatId, runId, trigger: 'regenerate' },
-      } as unknown as HostCommand;
+      const command = regenerateCommand(chatId, runId);
       return { runId, attempt: 0, leaseTurnId: runId, request: { kind: 'regenerate', command } };
     });
   /* An observed chat is a page that already holds the project's host and the chat's admission when the chat opens. */
@@ -2444,23 +2455,13 @@ describe('review round 2: two working copies hold one chat id', () => {
     });
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
     const copies = ['wc_a', 'wc_b'].map((copy) => [
-      store.publishProjectHostConnector(
-        copy,
-        async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
-      ),
-      publishChatTurnAdmission({ routeKey: copy, chatId }, async () => {
-        const command = {
-          type: 'start',
-          commandId: `req_edit_${copy}`,
-          payload: { chatId, runId: `req_edit_${copy}`, trigger: 'regenerate' },
-        } as unknown as HostCommand;
-        return {
-          runId: `req_edit_${copy}`,
-          attempt: 0,
-          leaseTurnId: undefined,
-          request: { kind: 'regenerate', command },
-        };
-      }),
+      connectHost(store, copy, hostCommand),
+      publishChatTurnAdmission({ routeKey: copy, chatId }, async () => ({
+        runId: `req_edit_${copy}`,
+        attempt: 0,
+        leaseTurnId: undefined,
+        request: { kind: 'regenerate', command: regenerateCommand(chatId, `req_edit_${copy}`) },
+      })),
     ]);
     act(() => {
       publishLogRows(store, { routeKey: 'wc_a', chatId }, []);

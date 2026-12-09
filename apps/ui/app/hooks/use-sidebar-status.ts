@@ -913,9 +913,8 @@ export type SidebarCommands = Readonly<{
 /**
  * The sidebar's verbs, so a row's controls hold no actor plumbing.
  *
- * Every one of them is an event on a machine that already owns the decision:
- * the chat's own `close`, the registry's `close` and focus's `openRequested`. Nothing here
- * decides anything.
+ * Each one hands the decision to its owner: the chat store's Stop for the row's own copy (`stopRun` with
+ * `close-chat`), the registry's `close` and focus's `openRequested`. Nothing here decides anything.
  *
  * @returns The verbs.
  * @public

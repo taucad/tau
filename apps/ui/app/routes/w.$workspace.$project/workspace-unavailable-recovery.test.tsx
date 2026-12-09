@@ -33,8 +33,7 @@ vi.mock('#components/ui/floating-panel.js', () => {
     FloatingPanel: PassThrough,
     FloatingPanelContent: PassThrough,
     FloatingPanelContentBody: PassThrough,
-    FloatingPanelContentHeader: PassThrough,
-    FloatingPanelContentTitle: PassThrough,
+    PaneHeader: ({ title }: { readonly title: string }): JSX.Element => <div>{title}</div>,
   };
 });
 

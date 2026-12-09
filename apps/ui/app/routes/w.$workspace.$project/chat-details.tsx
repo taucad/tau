@@ -1,19 +1,14 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { FolderOpen, House, MemoryStick } from 'lucide-react';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useCallback } from 'react';
 import { useSelector } from '@xstate/react';
 import type { FileSystemBackend } from '@taucad/types';
 import { projectLocationDescriptor } from '@taucad/files-ui/utils/project-creation-location.utils';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
@@ -141,21 +136,7 @@ export function ChatDetails({
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Details</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Details'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>
-                  {isOpen ? 'Close' : 'Open'} Details
-                  <KeyShortcut variant='tooltip'>{formattedEditorKeyCombination}</KeyShortcut>
-                </div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Details' closeShortcut={formattedEditorKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
           <DetailsPanelBody />
         </FloatingPanelContentBody>

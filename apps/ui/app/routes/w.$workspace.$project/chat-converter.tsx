@@ -15,15 +15,11 @@ import { getActiveGroupValues } from '@taucad/types';
 import { randomUuid } from '@taucad/utils/id';
 import { compileExportConfigurationManifest } from '#components/machines/configuration-manifest.js';
 import type { ParameterManifest } from '@taucad/parameters';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useProject } from '#hooks/use-project.js';
@@ -64,7 +60,6 @@ import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/p
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import { reportTourActionOnMount } from '#components/tour/tour-actions.js';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const toggleConverterKeyCombination = projectWorkspaceKeyCombinations.export;
 
@@ -700,21 +695,7 @@ export const ChatConverter = memo(function (properties: {
   return (
     <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Export</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Export'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>
-                  {isOpen ? 'Close' : 'Open'} Export
-                  <KeyShortcut variant='tooltip'>{formattedConverterKeyCombination}</KeyShortcut>
-                </div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Export' closeShortcut={formattedConverterKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
           <ConverterPanelBody isShown={isExpanded} />
         </FloatingPanelContentBody>

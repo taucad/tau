@@ -428,7 +428,11 @@ describe('ParametersPane', () => {
     expect(screen.getByRole('searchbox', { name: 'Filter parameters' })).toBeVisible();
     expect(screen.getByText('No parameters yet')).toBeVisible();
     expect(screen.getByText(/Ask the agent to expose a value as a parameter/u)).toBeVisible();
-    expect(container.querySelector('[data-slot="parameters-panel-body"]')?.className).toContain('bg-sidebar');
+    const body = container.querySelector('[data-slot="parameters-panel-body"]');
+    expect(body?.className).toContain('bg-sidebar');
+    // At phone width the pane takes its host drawer's surface, never a ground of its own (Mobile UI Policy, Rule 6a).
+    expect(body?.className).toContain('max-md:bg-(--drawer-surface,var(--sidebar-background))');
+    expect(body?.className).not.toContain('drawer-ground');
     expect(container.querySelector('[data-slot="parameters-filter"]')?.className).not.toContain('border-b');
   });
 

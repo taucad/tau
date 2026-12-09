@@ -476,10 +476,12 @@ describe('ChatInterfaceMobile', () => {
     expect(drawer).toHaveClass(
       'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
       '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
-      'has-[[data-slot=parameters-panel-body]]:[--drawer-surface:var(--drawer-ground)]',
     );
-    // The site's surface replaces the primitive's default ground, never both.
+    // The site's surface replaces the primitive's default ground, never both, and no pane swaps it for its own.
     expect(drawer).not.toHaveClass('[--drawer-surface:var(--drawer-ground)]');
+    expect(drawer.className).not.toContain('parameters-panel-body');
+    // Inside the drawer a pane's own grounds resolve to that surface, so header and content cannot differ (Rule 6a).
+    expect(surface).toHaveClass('[--background:var(--drawer-surface)]', '[--sidebar-background:var(--drawer-surface)]');
   });
 
   /* OP83: the chat fills the drawer, so the composer's pinned slot holds the visible bottom; other surfaces take the

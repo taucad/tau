@@ -545,6 +545,12 @@ function DropdownMenuContent({
             className,
           )}
           {...properties}
+          onCloseAutoFocus={(event: Event) => {
+            /* The stack outlives the content: a sub-view left open by an outside press must not survive the close,
+               since the next open's submenus take new ids and none would match it (an empty menu). */
+            stack.reset();
+            properties.onCloseAutoFocus?.(event);
+          }}
           onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
           onInteractOutside={closeOnBackdrop(backdrop, onInteractOutside)}
           onClick={(event: React.MouseEvent<HTMLDivElement>) => {

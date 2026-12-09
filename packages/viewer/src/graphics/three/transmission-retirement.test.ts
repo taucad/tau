@@ -43,5 +43,5 @@ it('should pin the upstream viewport-copy and transmission ownership contract', 
     createHash('sha256')
       .update(readFileSync(require.resolve('three/src/nodes/functions/PhysicalLightingModel.js')))
       .digest('hex'),
-  ).toBe('54d0110e6433551a4c5dda746c2ff665fba1c260c98c04bfeb044736a01154f8');
+  ).toBe('68be9ce4c3c4aaafd78cc12d16e20f5c939ef44586f492597d3f9cc907efbb39');
 });

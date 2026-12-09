@@ -22,6 +22,7 @@ import { OverlayDepthProvider, SceneOverlay } from '#graphics/three/scene-overla
 import { ModelEmphasisOverlay } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { Scene } from '#graphics/three/scene.jsx';
 import { AxesHelper } from '#graphics/three/react/axes-helper.jsx';
+import { TransmissionBackdrop } from '#graphics/three/react/transmission-backdrop.jsx';
 import { ThreeGraphicsBackendProvider } from '#graphics/three/three-graphics-backend-context.jsx';
 import type { ThreeContextProperties } from '#graphics/three/three-viewer-properties.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
@@ -391,6 +392,7 @@ export function ThreeCanvasInstance({
       onCreated={onCanvasCreated}
     >
       <CanvasRendererLifetime factory={glProperty} />
+      <TransmissionBackdrop />
       {/* Both execution backends consume node materials. Effective API is reported above after init. */}
       <ThreeGraphicsBackendProvider value='webgpu'>
         <OverlayDepthProvider>

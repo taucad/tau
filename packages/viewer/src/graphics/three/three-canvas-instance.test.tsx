@@ -245,6 +245,9 @@ vi.mock('#environment/viewer-environment.jsx', async (importOriginal) => ({
   useViewerFeature: (key: string) => enabledFeatures.has(key),
 }));
 
+// The backdrop reads the live page and renderer; its pixels are covered by transmission-backdrop.browser.test.ts.
+vi.mock('#graphics/three/react/transmission-backdrop.jsx', () => ({ TransmissionBackdrop: () => undefined }));
+
 vi.mock('#graphics/three/scene.jsx', () => ({
   Scene: ({ children, enableGizmo }: { readonly children: React.ReactNode; readonly enableGizmo: boolean }) => (
     <div>

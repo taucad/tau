@@ -13,7 +13,7 @@ index b1a0fdda8a14f71dd62d21325f3eb59afc45f1d0..f47c7245914e4e7a0f657af220df1781
  				if ( Array.isArray( renderTargetProperties.__webglFramebuffer[ i ] ) ) {
  
 diff --git a/build/three.webgpu.js b/build/three.webgpu.js
-index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef50800ea9 100644
+index da6128d25f3443904c6be038b761365b7c884168..0b07342a52e1b3ddb60543cb29de11bc8e67252c 100644
 --- a/build/three.webgpu.js
 +++ b/build/three.webgpu.js
 @@ -155,6 +155,7 @@ class NodeMaterialObserver {
@@ -56,7 +56,36 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  
  	}
  
-@@ -29723,6 +29728,14 @@ class RenderObject {
+@@ -24465,6 +24470,13 @@ const applyIorToRoughness = /*@__PURE__*/ Fn( ( [ roughness, ior ] ) => {
+ 
+ const viewportBackSideTexture = /*@__PURE__*/ viewportMipTexture();
+ const viewportFrontSideTexture = /*@__PURE__*/ viewportOpaqueMipTexture();
++const transmissionBackdropNone = /*@__PURE__*/ new Vector4( 0, 0, 0, 0 );
++const transmissionBackdrop = /*@__PURE__*/ uniform( new Vector4() ).setGroup( renderGroup ).onRenderUpdate( ( { scene } ) => {
++
++	const backdrop = scene?.userData.transmissionBackdrop;
++	return backdrop?.isVector4 === true ? backdrop : transmissionBackdropNone;
++
++} );
+ 
+ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ], { material } ) => {
+ 
+@@ -24475,7 +24487,13 @@ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ],
+ 
+ 	const lod = log2( screenSize.x ).mul( applyIorToRoughness( roughness, ior ) );
+ 
+-	return textureBicubicLevel( transmissionSample, lod );
++	const sample = textureBicubicLevel( transmissionSample, lod );
++
++	// The viewport copy is transparent where nothing opaque was drawn, so over a transparent canvas the
++	// refraction would read black and the lens alpha could only dim the page, never tint it. Composite the
++	// premultiplied sample over the opaque colour painted behind the canvas (`scene.userData.transmissionBackdrop`,
++	// linear RGBA); unset keeps upstream behaviour.
++	return sample.add( transmissionBackdrop.mul( sample.a.oneMinus() ) );
+ 
+ } );
+ 
+@@ -29723,6 +29741,14 @@ class RenderObject {
  
  		};
  
@@ -71,7 +100,7 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  		this.material.addEventListener( 'dispose', this.onMaterialDispose );
  		this.geometry.addEventListener( 'dispose', this.onGeometryDispose );
  
-@@ -30301,6 +30314,37 @@ class RenderObject {
+@@ -30301,6 +30327,37 @@ class RenderObject {
  	 */
  	dispose() {
  
@@ -109,7 +138,7 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  		this.material.removeEventListener( 'dispose', this.onMaterialDispose );
  		this.geometry.removeEventListener( 'dispose', this.onGeometryDispose );
  
-@@ -33624,7 +33668,15 @@ class Textures extends DataMap {
+@@ -33624,7 +33681,15 @@ class Textures extends DataMap {
  		const mipHeight = size.height >> activeMipmapLevel;
  
  		let depthTexture = renderTarget.depthTexture || depthTextureMips[ activeMipmapLevel ];
@@ -126,7 +155,7 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  
  		let textureNeedsUpdate = false;
  
-@@ -59280,15 +59332,16 @@ class Renderer {
+@@ -59280,15 +59345,16 @@ class Renderer {
  
  			// reversed depth
  
@@ -146,7 +175,7 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  
  					}
  
-@@ -78657,6 +78710,20 @@ class WebGPUBindingUtils {
+@@ -78657,6 +78723,20 @@ class WebGPUBindingUtils {
  
  		const bindingsData = backend.get( bindGroup );
  
@@ -168,7 +197,7 @@ index da6128d25f3443904c6be038b761365b7c884168..6ea649f47fd468bc169787b651e8b4ef
  
  			bindingsData.layout.usedTimes --;
 diff --git a/build/three.webgpu.nodes.js b/build/three.webgpu.nodes.js
-index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb988445d1 100644
+index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..10f83d5e1944d6de697350ba6e5eafb691490a08 100644
 --- a/build/three.webgpu.nodes.js
 +++ b/build/three.webgpu.nodes.js
 @@ -155,6 +155,7 @@ class NodeMaterialObserver {
@@ -211,7 +240,36 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  
  	}
  
-@@ -29723,6 +29728,14 @@ class RenderObject {
+@@ -24465,6 +24470,13 @@ const applyIorToRoughness = /*@__PURE__*/ Fn( ( [ roughness, ior ] ) => {
+ 
+ const viewportBackSideTexture = /*@__PURE__*/ viewportMipTexture();
+ const viewportFrontSideTexture = /*@__PURE__*/ viewportOpaqueMipTexture();
++const transmissionBackdropNone = /*@__PURE__*/ new Vector4( 0, 0, 0, 0 );
++const transmissionBackdrop = /*@__PURE__*/ uniform( new Vector4() ).setGroup( renderGroup ).onRenderUpdate( ( { scene } ) => {
++
++	const backdrop = scene?.userData.transmissionBackdrop;
++	return backdrop?.isVector4 === true ? backdrop : transmissionBackdropNone;
++
++} );
+ 
+ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ], { material } ) => {
+ 
+@@ -24475,7 +24487,13 @@ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ],
+ 
+ 	const lod = log2( screenSize.x ).mul( applyIorToRoughness( roughness, ior ) );
+ 
+-	return textureBicubicLevel( transmissionSample, lod );
++	const sample = textureBicubicLevel( transmissionSample, lod );
++
++	// The viewport copy is transparent where nothing opaque was drawn, so over a transparent canvas the
++	// refraction would read black and the lens alpha could only dim the page, never tint it. Composite the
++	// premultiplied sample over the opaque colour painted behind the canvas (`scene.userData.transmissionBackdrop`,
++	// linear RGBA); unset keeps upstream behaviour.
++	return sample.add( transmissionBackdrop.mul( sample.a.oneMinus() ) );
+ 
+ } );
+ 
+@@ -29723,6 +29741,14 @@ class RenderObject {
  
  		};
  
@@ -226,7 +284,7 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  		this.material.addEventListener( 'dispose', this.onMaterialDispose );
  		this.geometry.addEventListener( 'dispose', this.onGeometryDispose );
  
-@@ -30301,6 +30314,37 @@ class RenderObject {
+@@ -30301,6 +30327,37 @@ class RenderObject {
  	 */
  	dispose() {
  
@@ -264,7 +322,7 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  		this.material.removeEventListener( 'dispose', this.onMaterialDispose );
  		this.geometry.removeEventListener( 'dispose', this.onGeometryDispose );
  
-@@ -33624,7 +33668,15 @@ class Textures extends DataMap {
+@@ -33624,7 +33681,15 @@ class Textures extends DataMap {
  		const mipHeight = size.height >> activeMipmapLevel;
  
  		let depthTexture = renderTarget.depthTexture || depthTextureMips[ activeMipmapLevel ];
@@ -281,7 +339,7 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  
  		let textureNeedsUpdate = false;
  
-@@ -59280,15 +59332,16 @@ class Renderer {
+@@ -59280,15 +59345,16 @@ class Renderer {
  
  			// reversed depth
  
@@ -301,7 +359,7 @@ index 6834eb44a42521d85dd0da42bc84c09f286c9d3b..64d467c8a382511692ea18d2b4ce83fb
  
  					}
  
-@@ -78657,6 +78710,20 @@ class WebGPUBindingUtils {
+@@ -78657,6 +78723,20 @@ class WebGPUBindingUtils {
  
  		const bindingsData = backend.get( bindGroup );
  
@@ -365,6 +423,49 @@ index 29e26ebd184194778f88326ca6a3d47da3b94c8d..1da9f405c5486e703aa6780fbfe36ba4
 +		return firstOfFrame || notEqual;
  
  	}
+ 
+diff --git a/src/nodes/functions/PhysicalLightingModel.js b/src/nodes/functions/PhysicalLightingModel.js
+index 78279b918582ca8f462856e80c4e2fd71018338d..29027a6582dbb1bfa413a42e5f36ba390078112a 100644
+--- a/src/nodes/functions/PhysicalLightingModel.js
++++ b/src/nodes/functions/PhysicalLightingModel.js
+@@ -21,6 +21,9 @@ import { viewportMipTexture, viewportOpaqueMipTexture } from '../display/Viewpor
+ import { textureBicubicLevel } from '../accessors/TextureBicubic.js';
+ import { Loop } from '../utils/LoopNode.js';
+ import { BackSide } from '../../constants.js';
++import { uniform } from '../core/UniformNode.js';
++import { renderGroup } from '../core/UniformGroupNode.js';
++import { Vector4 } from '../../math/Vector4.js';
+ 
+ //
+ // Transmission
+@@ -70,6 +73,13 @@ const applyIorToRoughness = /*@__PURE__*/ Fn( ( [ roughness, ior ] ) => {
+ 
+ const viewportBackSideTexture = /*@__PURE__*/ viewportMipTexture();
+ const viewportFrontSideTexture = /*@__PURE__*/ viewportOpaqueMipTexture();
++const transmissionBackdropNone = /*@__PURE__*/ new Vector4( 0, 0, 0, 0 );
++const transmissionBackdrop = /*@__PURE__*/ uniform( new Vector4() ).setGroup( renderGroup ).onRenderUpdate( ( { scene } ) => {
++
++	const backdrop = scene?.userData.transmissionBackdrop;
++	return backdrop?.isVector4 === true ? backdrop : transmissionBackdropNone;
++
++} );
+ 
+ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ], { material } ) => {
+ 
+@@ -80,7 +90,13 @@ const getTransmissionSample = /*@__PURE__*/ Fn( ( [ fragCoord, roughness, ior ],
+ 
+ 	const lod = log2( screenSize.x ).mul( applyIorToRoughness( roughness, ior ) );
+ 
+-	return textureBicubicLevel( transmissionSample, lod );
++	const sample = textureBicubicLevel( transmissionSample, lod );
++
++	// The viewport copy is transparent where nothing opaque was drawn, so over a transparent canvas the
++	// refraction would read black and the lens alpha could only dim the page, never tint it. Composite the
++	// premultiplied sample over the opaque colour painted behind the canvas (`scene.userData.transmissionBackdrop`,
++	// linear RGBA); unset keeps upstream behaviour.
++	return sample.add( transmissionBackdrop.mul( sample.a.oneMinus() ) );
+ 
+ } );
  
 diff --git a/src/renderers/common/RenderObject.js b/src/renderers/common/RenderObject.js
 index 14bf760075160551f34bda034a6e79d5ef40c17a..3593add94ed5f63a638c4d1887c4cfb18bb57a77 100644

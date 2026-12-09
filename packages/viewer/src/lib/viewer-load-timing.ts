@@ -36,7 +36,12 @@ export type ViewerLoadPhase = 'canvas.mount' | 'renderer.create' | 'frame.first'
  *
  * @public
  */
-export type ViewerCanvas2dSource = 'gizmo.face' | 'gizmo.axis-label' | 'gizmo.style' | 'section.label';
+export type ViewerCanvas2dSource =
+  | 'gizmo.face'
+  | 'gizmo.axis-label'
+  | 'gizmo.style'
+  | 'section.label'
+  | 'transmission.backdrop';
 
 /**
  * How a span ended.

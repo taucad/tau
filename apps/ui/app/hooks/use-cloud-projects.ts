@@ -284,8 +284,14 @@ export class CloudProjectUnavailableError extends Error {
   public override readonly name = 'CloudProjectUnavailableError';
 }
 
-/** Revalidate immediately before and after materialization, including collaborators. */
-export const assertCloudProjectActive = async (projectId: string): Promise<void> => {
+/**
+ * Revalidate immediately before and after materialization, including collaborators.
+ *
+ * @param routeKey - The project's id, or the route key of a working copy of it (W7), which is read as its project.
+ */
+export const assertCloudProjectActive = async (routeKey: string): Promise<void> => {
+  /* W7: an open continued on a route is asked under the copy's minted key, and the listing names projects. */
+  const projectId = intentProjectOf(routeKey);
   const account = getRevisionSessionUser()?.id;
   if (getCloudDeletionState(projectId) !== undefined) {
     throw new CloudProjectUnavailableError(
@@ -596,7 +602,7 @@ export const useCloudProjects = (
  * project is on a Tau remote, which is the only thing that makes a cloud row
  * exist for it.
  *
- * @param projectId - The project being asked about.
+ * @param projectId - The open project's route key: a migrated project's own id, or a working copy's minted key (W7).
  * @param isTauRemote - Whether this project is *connected* to the Tau remote.
  * Connected, not merely chosen: the row is written while connecting, so a
  * listing asked for any earlier races the registration and loses.
@@ -612,7 +618,9 @@ export const useProjectAccessRole = (projectId: string, isTauRemote: boolean): P
   if (!isTauRemote) {
     return undefined;
   }
-  const listed = projects.find((project) => project.id === projectId);
+  /* W7: a route's key is a working copy's own key, and the listing names projects, so the key is read as its project. */
+  const cloudProjectId = intentProjectOf(projectId);
+  const listed = projects.find((project) => project.id === cloudProjectId);
   if (listed !== undefined) {
     return listed.cloudState === 'deleting' ? 'revoked' : listed.role;
   }

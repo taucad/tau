@@ -4,8 +4,9 @@
  * The manifest ties the model to the code that holds its rules, by symbol where a file holds more: the launcher's
  * live fan-out (`createFanOut`), the per-subscriber conflation buffer, the page's live projection
  * (`projectAgentHostLiveEvent`) and its fold of an assistant row (`assistantChunks`, which folds a checkpoint row:
- * `FoldDurable`). Each is a reviewed source: a change to one adds a file under `LiveResume/reviews/`. W2 adds the
- * host's tail (`live-tail.ts`), W3 the relay module and W4 the page's filter (`live-anchor.ts`).
+ * `FoldDurable`) and the host's tail (`live-tail.ts`, W2: what a subscriber is sent first, and when a block leaves it).
+ * Each is a reviewed source: a change to one adds a file under `LiveResume/reviews/`. W3 adds the relay module and W4
+ * the page's filter (`live-anchor.ts`).
  *
  * The committed traces are the covering suites of two labelled graph exports, each with every rule on and the
  * checkpoint fold under programme control's ruling: `LiveResume` (`LiveResume.export.cfg`: one block of two units on
@@ -85,7 +86,11 @@ describe('LiveResume.tla implementation correspondence', () => {
           // Subscribe and Publish: what a subscriber is sent, and from when.
           [`${fanOut}#createFanOut`]: sliceHash(fanOut, 'const createFanOut = ', '\n};\n'),
           // The conflation the model treats as transparent: offset-less deltas of one block merge, nothing else.
-          ...hashFiles(workspace, ['packages/agent-host/src/launchers/live-conflater.ts']),
+          // The tail and its retirement (`KeepTail`, `StartOnly`, `BlockRetire`, `DropOnHandover`, `DropAtCap`).
+          ...hashFiles(workspace, [
+            'packages/agent-host/src/launchers/live-conflater.ts',
+            'packages/agent-host/src/launchers/live-tail.ts',
+          ]),
           // The rule Deliver applies behind the filter: an offset placed or dropped, an offset-less delta appended.
           [`${projection}#projectAgentHostLiveEvent`]: sliceHash(
             projection,

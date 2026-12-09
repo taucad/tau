@@ -4,10 +4,10 @@
  * that states offset 0, and then the block's later deltas and its end. The page cannot import the fan-out, so the
  * assumption is checked here, on the launcher this package's own tests build (`node-launcher.fixture.ts`).
  *
- * Each `it.fails` row is red until the package that makes it hold lands, and that package removes its `it.fails`. Its
- * passing sibling records what a late subscriber gets today and holds the row's preconditions, so a row that fails for
- * another reason (the run never started, the step never parked) shows as a failing sibling, not as an expected red;
- * the package that lands the rule updates the sibling with it.
+ * W2 (the host's live tail, `live-tail.ts`) made both rows hold and removed their `it.fails`. Each row's sibling
+ * holds its preconditions (the run started, the step parked inside the block, the checkpoint row was written before
+ * the late subscriber joined), so a row that fails for another reason shows as a failing sibling. W2's other rows are
+ * in `agent-launcher.live-tail.test.ts`.
  */
 
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -99,9 +99,10 @@ const heldGateway = (): { fetch: typeof globalThis.fetch; release: () => void } 
 
 /**
  * A model that streams the first half of one sentence and a read call in the same message, then holds the step open
- * until `release`. The session writes the message's checkpoint row before it admits the call (`prestartTool`), so once
- * `invoke` is called the open text block has a checkpoint row behind it. Released, the block gets its second half and
- * its end.
+ * until `release`. The session writes the message's checkpoint row and the call's input row in one batch before it
+ * admits the call (`prestartTool`), so once `invoke` is called the open text block has a checkpoint row behind it and
+ * the call's input is durable. The call reports its progress and waits for the release too. Released, the block gets
+ * its second half and its end.
  */
 const checkpointedModel = (): {
   modelTransport: ModelTransport;
@@ -109,7 +110,12 @@ const checkpointedModel = (): {
   release: () => void;
 } => {
   const { held, release } = hold();
-  const invoke = vi.fn<ToolRegistry['invoke']>(async () => ({ content: 'source', isError: false }));
+  /* The tool reports its progress at once and finishes when the step is released, so its result row comes later. */
+  const invoke = vi.fn<ToolRegistry['invoke']>(async (invocation) => {
+    invocation.onUpdate?.({ content: 'reading', isError: false });
+    await held;
+    return { content: 'source', isError: false };
+  });
   let calls = 0;
   const modelTransport: ModelTransport = {
     funding: { type: 'unfunded' },
@@ -299,12 +305,6 @@ const fromTheBeginning = [
   { type: 'text-end', content: `${firstHalf}${secondHalf}` },
 ];
 
-/** What it gets today (probe F1): the later delta alone, and the end. */
-const fromTheJoin = [
-  { type: 'text-delta', delta: secondHalf },
-  { type: 'text-end', content: `${firstHalf}${secondHalf}` },
-];
-
 afterEach(async () => {
   for (const release of releases.splice(0)) {
     release();
@@ -318,36 +318,37 @@ afterEach(async () => {
 });
 
 describe('LiveResume host assumption: a late subscriber', () => {
-  it('should be sent, today, only what is published after it joins (the preconditions of the row below)', async () => {
-    const { answer, beforeJoin, received } = await joinMidBlock();
+  it('should join while the step is parked inside the block (the preconditions of the row below)', async () => {
+    const { answer, beforeJoin } = await joinMidBlock();
 
     expect(answer.status).toBe('applied');
     expect(textShapes(beforeJoin)).toContainEqual({ type: 'text-delta', delta: firstHalf });
-    expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
-  // Expected-failure: @rifont until 2026-12-30
-  it.fails('should be sent the open block from offset 0, then its later delta and its end (red until W2, the host live tail)', async () => {
+  it('should be sent the open block from offset 0, then its later delta and its end', async () => {
     const { received } = await joinMidBlock();
 
     expect(textShapes(received)).toEqual(fromTheBeginning);
   }, 30_000);
 
-  it('should be sent, today, only what is published after it joins, also after a checkpoint row (the preconditions of the row below)', async () => {
-    const { answer, beforeJoin, checkpoints, received } = await joinAfterCheckpoint();
+  it('should join after the open block was checkpointed and the call started (the preconditions of the row below)', async () => {
+    const { answer, beforeJoin, checkpoints } = await joinAfterCheckpoint();
 
     expect(answer.status).toBe('applied');
     // The open block's checkpoint row was written before the late subscriber joined.
     expect(checkpoints).toHaveLength(1);
     expect(JSON.stringify(checkpoints[0]?.content)).toContain(firstHalf);
     expect(textShapes(beforeJoin)).toEqual([{ type: 'text-start' }, { type: 'text-delta', delta: firstHalf }]);
-    expect(textShapes(received)).toEqual(fromTheJoin);
   }, 30_000);
 
-  // Expected-failure: @rifont until 2026-12-30
-  it.fails('should be sent the open block from offset 0 also after its checkpoint row, which retires nothing (red until W2, the host live tail)', async () => {
+  it("should be sent the open block from offset 0 after its checkpoint row, which retires nothing, and the call's progress only", async () => {
     const { received } = await joinAfterCheckpoint();
 
     expect(textShapes(received)).toEqual(fromTheBeginning);
+    // The call's input row carries its call id and retired its start and end, which the page reads from the fold.
+    expect(received.filter((event) => event.type.startsWith('tool-')).map((event) => shape(event))).toEqual([
+      { type: 'tool-output-update' },
+    ]);
+    expect(received.find((event) => event.type === 'tool-output-update')).toMatchObject({ output: 'reading' });
   }, 30_000);
 });

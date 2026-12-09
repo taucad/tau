@@ -399,7 +399,10 @@ export type UiBrowserCommands = {
   uiSetViewport(viewport: TargetViewport, surface?: TargetSurface): Promise<void>;
   uiStartHostFixture(): Promise<string>;
   uiStartLinkedGithubFixture(): Promise<TargetLinkedGithub>;
-  uiStartTauServeFixture(options?: { readonly externalAgents?: boolean | 'codex' }): Promise<TargetTauServeFixture>;
+  uiStartTauServeFixture(options?: {
+    readonly externalAgents?: boolean | 'codex';
+    readonly holdAfter?: number;
+  }): Promise<TargetTauServeFixture>;
   uiStopTauServeFixture(): Promise<void>;
   uiStyleRecalcTrace(action: 'start' | 'stop', surface?: TargetSurface): Promise<StyleRecalcSummary | undefined>;
   uiRestartTauServeFixture(): Promise<void>;
@@ -833,7 +836,7 @@ export const startHostFixture = (): Promise<string> => server.commands.uiStartHo
 
 /** AV-4 (rung 1): a real `tau serve` daemon serving the real serve-mode SPA. */
 export const startTauServeFixture = (
-  options: { readonly externalAgents?: boolean | 'codex' } = {},
+  options: { readonly externalAgents?: boolean | 'codex'; readonly holdAfter?: number } = {},
 ): Promise<TargetTauServeFixture> => server.commands.uiStartTauServeFixture(options);
 export const stopTauServeFixture = (): Promise<void> => server.commands.uiStopTauServeFixture();
 export const restartTauServeFixture = (): Promise<void> => server.commands.uiRestartTauServeFixture();

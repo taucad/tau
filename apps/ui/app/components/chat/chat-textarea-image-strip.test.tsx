@@ -154,6 +154,40 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(screen.getByLabelText('Comments 1, 3')).toBeInTheDocument();
   });
 
+  it.each([
+    { count: 3, pins: ['1', '2', '3'] },
+    { count: 6, pins: ['1', '2', '+4'] },
+  ])('should show $count comments as one row of pins $pins, naming every number', ({ count, pins }) => {
+    const numbers = Array.from({ length: count }, (_, index) => index + 1);
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={images}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
+        markupByAttachment={
+          new Map([
+            [
+              pinnedUrl,
+              {
+                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                comments: numbers.map((number) => ({
+                  number,
+                  text: `Comment ${number}`,
+                  image: 'img-1',
+                  at: [0.1 * number, 0.5] as const,
+                })),
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    const row = screen.getByLabelText(`Comments ${numbers.join(', ')}`);
+    expect([...row.children].map((pin) => pin.textContent)).toStrictEqual(pins);
+    expect(row.className).not.toContain('flex-wrap');
+  });
+
   it('should draw the pins and marks of a marked up image over its tile only', async () => {
     render(
       <ChatTextareaAttachmentRail

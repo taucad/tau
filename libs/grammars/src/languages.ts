@@ -3,6 +3,8 @@ import { languageFromExtension } from '@taucad/types/constants';
 /** Every language Tau highlights, in the editor and on every static code surface. */
 export const highlightLanguages = [
   'bash',
+  'c',
+  'cpp',
   'csharp',
   'javascript',
   'json',

@@ -1,5 +1,5 @@
 // oxlint-disable-next-line eslint/no-restricted-imports -- `react-router.config.ts` imports this module before app aliases are installed.
-import { staticShellPrerenderPaths } from './route-classes.js';
+import { offlineDocumentPaths, staticShellPrerenderPaths } from './route-classes.js';
 
 /**
  * Public, crawlable paths. These are the only entries `sitemap.xml` advertises.
@@ -14,9 +14,10 @@ export function listSitemapPaths(): string[] {
 }
 
 /**
- * Paths the React Router build prerenders to static HTML: the public files and one document per
- * static-shell route class (`route-classes.ts`), which the CDN serves for every URL of its class.
+ * Paths the React Router build prerenders to static HTML: the public files, one document per
+ * static-shell route class (`route-classes.ts`), which the CDN serves for every URL of its class, and each
+ * page's offline document, which the build moves off its URL (`scripts/place-static-shells.ts`).
  */
 export function listStaticPrerenderPaths(): string[] {
-  return [...listPublicStaticPaths(), ...staticShellPrerenderPaths()];
+  return [...listPublicStaticPaths(), ...staticShellPrerenderPaths(), ...offlineDocumentPaths];
 }

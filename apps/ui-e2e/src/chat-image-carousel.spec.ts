@@ -5,6 +5,7 @@ import * as target from '#support/external-target.js';
 
 const carouselRegionName = 'Image preview carousel';
 const imageCount = 5;
+const documentName = 'bracket-mounting-specification-revision-c.pdf';
 
 const expectVisibleDialogImage = async (imageNumber: number): Promise<void> => {
   await target.expectVisible(selectors.getByText(`${imageNumber} / ${imageCount}`, { exact: true }));
@@ -103,5 +104,33 @@ describe('chat image carousel', () => {
       await target.keyboardPress('ArrowLeft');
       await expectVisibleDialogImage(imageNumber);
     }
+  });
+
+  test('should keep the pin row inside its tile and the file name clear of its remove button at phone width', async () => {
+    await target.setViewport({ width: 390, height: 844 });
+    const pinRow = selectors.getByLabelText('Comments 1, 2, 3, 4, 5, 6', { exact: true });
+    await target.expectVisible(pinRow);
+    await target.expectVisible(selectors.getByText(documentName, { exact: true }));
+
+    const pinState = await target.evaluateLocator(pinRow, (element) => {
+      const tile = element.parentElement?.querySelector('[aria-label="Open uploaded image 2"]');
+      if (!tile) {
+        throw new TypeError('The pin row had no tile beside it.');
+      }
+      const row = element.getBoundingClientRect();
+      const box = tile.getBoundingClientRect();
+      return {
+        pins: [...element.children].map((pin) => pin.textContent),
+        inside: row.left >= box.left && row.right <= box.right && row.top >= box.top && row.bottom <= box.bottom,
+        tileWidth: box.width,
+      };
+    });
+    expect(pinState.tileWidth).toBe(64);
+    expect(pinState.pins).toStrictEqual(['1', '2', '+4']);
+    expect(pinState.inside).toBe(true);
+
+    const nameBox = await target.boundingBox(selectors.getByText(documentName, { exact: true }));
+    const removeBox = await target.boundingBox(selectors.getByRole('button', { name: `Remove ${documentName}` }));
+    expect(nameBox && removeBox ? nameBox.x + nameBox.width < removeBox.x : false).toBe(true);
   });
 });

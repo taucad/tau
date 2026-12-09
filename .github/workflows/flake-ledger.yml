@@ -18,7 +18,10 @@
 # covers a quiet day.
 #
 # Then it applies the entry rule (FQ-6, testing policy § 16.3): every test with two flake events in its last 80
-# executions, or three in 230, whose newest execution did not fail every attempt, outside the never-quarantine set and
+# executions, or three in 230, or that ejected two pull requests from the merge queue in seven days, each passing it on
+# the same inputs after (the ejection rule, CI flake strategy reset WP4, `ci-flake-demotion.ts`; a flaky regression is
+# no longer refused), whose newest execution did not fail every attempt and whose first attempt did not fail in its
+# last 20 executions running (broken, not flaky: listed in the summary with a seven-day deadline), outside the never-quarantine set and
 # inside the caps (8 a project, 20 in the workspace), gets an owner issue (label `flake`; an open one is linked) and
 # an entry in its project's `quarantine.json`, for 14 days. The entries go on one `flake-quarantine/*` branch that
 # changes only `quarantine.json` files; its pull request auto-merges through the queue when the proposed tree passes
@@ -125,6 +128,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             scripts/package.json
+            scripts/src/ci-flake-demotion.ts
             scripts/src/ci-flake-ledger.ts
             scripts/src/ci-flake-ledger-state.ts
             scripts/src/ci-flake-ledger-ingest-cli.ts

@@ -15,12 +15,12 @@ export const WorkbenchToggleSlot = (): React.JSX.Element => (
 // The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height.
 // In a viewer under 20rem the cluster heads its own row (`dockview-theme.ts`), so no hairline leads it.
 const GroupSeparator = (): React.JSX.Element => (
-  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4 md:@max-[20rem]/viewer:hidden' />
+  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4 md:viewer-max-sm:hidden' />
 );
 
 /**
  * The viewer's top-right cluster, the shared `ViewerHeaderActions`: the project group — the revision trigger,
- * the settings-records trigger when a record needs a person, Share and Export (folding to icons below `@xl/viewer`) —
+ * the settings-records trigger when a record needs a person, Share and Export (folding to icons below the `xl` viewer tier) —
  * and, while the workbench lane is hidden, the slot its floating toggle lands in. One geometry (`PaneButton`, 28 px) and a hairline
  * before every group, the first included, so the cluster reads apart from the
  * tabs on its left. The chat lane's toggle is not here: it heads the chat pane

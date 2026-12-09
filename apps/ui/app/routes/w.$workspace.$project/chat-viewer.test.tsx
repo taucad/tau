@@ -1461,14 +1461,14 @@ describe('ChatViewer reopen-renderer overlay', () => {
     expect(bar).toContainElement(screen.getByTestId('chat-stack-trace'));
   });
 
-  it('should make the viewer root the frame the shortcuts target and the container the bar sizes to', () => {
+  it('should make the viewer root the frame the shortcuts target, with no query container (R2)', () => {
     mockGeometryUnits.set(helperEntryPath, createMockCadActor());
 
     renderViewer(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
 
     const root = screen.getByTestId('chat-viewer-layout');
     expect(root).toHaveAttribute('data-viewer-frame');
-    expect(root).toHaveClass('@container/viewer');
+    expect(root).not.toHaveClass('@container/viewer');
     expect(root).toContainElement(screen.getByRole('group', { name: 'Viewer controls' }));
   });
 

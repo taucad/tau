@@ -235,7 +235,7 @@ catalog:
   '@types/jsdom': ^21.1.7
   katex: 0.18.2
   knip: 6.41.0
-  libassimp: ^0.4.1
+  libassimp: ^0.5.0
   libcascade: 3.1.0
   lighthouse: ^13.5.0
   lint-staged: ^16.4.0
@@ -377,6 +377,7 @@ catalog:
   '@codemirror/autocomplete': 6.20.4
   '@codemirror/search': 6.7.2
   '@codemirror/lint': 6.9.7
+  '@codemirror/lang-cpp': 6.0.3
   '@codemirror/lang-javascript': 6.2.5
   '@codemirror/lang-python': 6.2.1
   '@codemirror/lang-json': 6.0.2
@@ -525,6 +526,20 @@ patchedDependencies:
   '@react-router/fs-routes@8.5.1': tools/pnpm/patches/@react-router__fs-routes@8.5.1.patch
   '@react-router/dev@8.5.1': tools/pnpm/patches/@react-router__dev@8.5.1.patch
   circuit-json-to-gltf@0.0.123: tools/pnpm/patches/circuit-json-to-gltf@0.0.123.patch
+  # Editor layout performance R1 (invariant I4: an overlay writes nothing at document level). Both are performance
+  # only: without them overlays still work, but every modal open and close restyles the whole document in WebKit.
+  # The patches apply workspace-wide, so both act only in a document that renders `@taucad/ui`'s overlay root
+  # (`[data-slot="overlay-root"]`), today the app alone (apps/ui/app/root.tsx). There react-remove-scroll-bar renders
+  # nothing, since that document never scrolls (`html, body { overflow: hidden }`); it is the one place that covers
+  # Select and Dialog, which take no prop for the lock. react-focus-guards places its two guard spans in the overlay
+  # root instead of <body>. Every other document keeps both libraries' own behaviour: apps/docs and apps/www, which
+  # scroll their document, and the agent plugin's viewer page, whose bundled `dist-app` ships the patched code but
+  # renders no root. The patches never reach an npm consumer of `@taucad/ui` (docs/policy/npm-policy.md § 1). On a
+  # bump of either version (react-remove-scroll, @radix-ui/*), re-diff the patch against the new tarball, rename its
+  # key and file, and re-run
+  # packages/ui/src/components/overlay-root.browser.test.tsx and apps/ui-e2e/src/overlay-document-writes.spec.ts.
+  react-remove-scroll-bar@2.3.8: tools/pnpm/patches/react-remove-scroll-bar@2.3.8.patch
+  '@radix-ui/react-focus-guards@1.2.0': tools/pnpm/patches/@radix-ui__react-focus-guards@1.2.0.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

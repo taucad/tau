@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 993 packages, with the license each declares.
+The web and desktop apps include the following 995 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -118,6 +118,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@classcad/smlibwasm](https://github.com/awv-informatik/smlibpy) | 0.6.2 | MIT AND Apache-2.0 AND OFL-1.1 |
 | [@codemirror/autocomplete](https://code.haverbeke.berlin/codemirror/autocomplete) | 6.20.4 | MIT |
 | [@codemirror/commands](https://code.haverbeke.berlin/codemirror/commands) | 6.11.1 | MIT |
+| [@codemirror/lang-cpp](https://github.com/codemirror/lang-cpp) | 6.0.3 | MIT |
 | [@codemirror/lang-css](https://github.com/codemirror/lang-css) | 6.3.1 | MIT |
 | [@codemirror/lang-html](https://code.haverbeke.berlin/codemirror/lang-html) | 6.4.12 | MIT |
 | [@codemirror/lang-javascript](https://github.com/codemirror/lang-javascript) | 6.2.5 | MIT |
@@ -165,6 +166,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@jsquash/webp](https://github.com/jamsinclair/jSquash) | 1.5.0 | Apache-2.0 |
 | [@kittycad/lib](https://github.com/KittyCAD/kittycad.ts) | 2.0.48 | MIT |
 | [@lezer/common](https://code.haverbeke.berlin/lezer/common) | 1.5.4 | MIT |
+| [@lezer/cpp](https://code.haverbeke.berlin/lezer/cpp) | 1.1.6 | MIT |
 | [@lezer/css](https://code.haverbeke.berlin/lezer/css) | 1.3.9 | MIT |
 | [@lezer/highlight](https://code.haverbeke.berlin/lezer/highlight) | 1.2.5 | MIT |
 | [@lezer/html](https://github.com/lezer-parser/html) | 1.3.13 | MIT |
@@ -679,8 +681,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [ktx-parse](https://github.com/donmccurdy/ktx-parse) | 1.1.0 | MIT |
 | [kysely](https://github.com/kysely-org/kysely) | 0.29.6 | MIT |
 | [lazy-val](https://github.com/develar/lazy-val) | 1.0.5 | MIT |
-| [libassimp](https://github.com/taucad/libassimp) | 0.4.1 | Apache-2.0 |
-| [libassimp-{platform}](https://github.com/taucad/libassimp) | 0.4.1 | Apache-2.0 |
+| [libassimp](https://github.com/taucad/libassimp) | 0.5.0 | Apache-2.0 |
+| [libassimp-{platform}](https://github.com/taucad/libassimp) | 0.5.0 | Apache-2.0 |
 | [libcascade](https://github.com/taucad/opencascade.js) | 3.1.0 | LGPL-2.1-only WITH Open-CASCADE-Exception-1.0 |
 | [libheif-js](https://github.com/catdad-experiments/libheif-js) | 1.23.5 | LGPL-3.0 |
 | [libphonenumber-js](https://gitlab.com/catamphetamine/libphonenumber-js) | 1.13.15 | MIT |

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 /*
  * `flake-regression.yml` dispatches `flake-repro.yml` and writes to issues, so its guardrails are pinned
- * here: it follows the ledger, it holds the workflow token's three scopes and no secret, one bisect runs at a time,
+ * here: it runs on dispatch, it holds the workflow token's three scopes and no secret, one bisect runs at a time,
  * the shared kill switch stops it, and its sparse checkout carries every module the CLI imports.
  */
 const workflows = resolve(import.meta.dirname, '../../.github/workflows');
@@ -53,10 +53,8 @@ const importsOf = (entry: string): Set<string> => {
 };
 
 describe('flake regression workflow', () => {
-  it('should run after each flake ledger ingestion, or on an operator dispatch', () => {
-    const ledger = load(readFileSync(resolve(workflows, 'flake-ledger.yml'), 'utf8')) as Workflow;
-    expect(Object.keys(workflow.on)).toEqual(['workflow_run', 'workflow_dispatch']);
-    expect(workflow.on['workflow_run']).toEqual({ workflows: [ledger.name], types: ['completed'] });
+  it('should run only on an operator dispatch (CI flake strategy reset WP4)', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
     expect(Object.keys(workflow.on['workflow_dispatch']?.inputs ?? {})).toEqual([
       'id',
       'good',
@@ -64,7 +62,7 @@ describe('flake regression workflow', () => {
       'modes',
       'dry-run',
     ]);
-    expect(job?.if).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(job?.if).not.toContain('workflow_run');
   });
 
   it('should hold only the workflow token, with three scopes and no secret or environment', () => {

@@ -119,7 +119,9 @@ describe('ProjectLibraryCard', () => {
     try {
       await userEvent.click(screen.getByRole('link', { name: 'Open Library Preview Demo' }));
       const opening = screen.getByRole('link', { name: 'Opening… Library Preview Demo', busy: true });
-      expect(screen.getByText('Opening…')).toBeVisible();
+      // The visible label stays Open while it opens (no layout shift); only the arrow becomes the spinner.
+      expect(screen.queryByText('Opening…')).not.toBeInTheDocument();
+      expect(screen.getByText('Open')).toBeVisible();
       await userEvent.click(opening);
       expect(loader).toHaveBeenCalledOnce();
       await act(async () => {

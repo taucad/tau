@@ -79,6 +79,7 @@
     "./shell/viewer-issues": "./src/shell/viewer-issues.tsx",
     "./shell/viewer-stage": "./src/shell/viewer-stage.tsx",
     "./shell/viewer-status": "./src/shell/viewer-status.tsx",
+    "./shell/viewer-width": "./src/shell/viewer-width.ts",
     "./styles/panes.css": {
       "types": "./src/styles/panes.css.d.ts",
       "default": "./src/styles/panes.css"
@@ -308,6 +309,11 @@
         "types": "./dist/shell/viewer-status.d.mts",
         "import": "./dist/shell/viewer-status.mjs",
         "default": "./dist/shell/viewer-status.mjs"
+      },
+      "./shell/viewer-width": {
+        "types": "./dist/shell/viewer-width.d.mts",
+        "import": "./dist/shell/viewer-width.mjs",
+        "default": "./dist/shell/viewer-width.mjs"
       },
       "./styles/panes.css": {
         "types": "./dist/styles/panes.css.d.ts",

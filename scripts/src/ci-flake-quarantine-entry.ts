@@ -4,13 +4,16 @@
  * § 16.3 and § 16.4). The pure half; `ci-flake-quarantine-entry-cli.ts` opens the owner issues and the pull request.
  *
  * An identity of the ledger state (`ci-flake-ledger-state.ts`) is an offender when its flake events from gating tasks
- * meet the entry rule (two inside its last 80 executions, or three inside 230); events seen only in a non-gating
- * shadow row (DC-25) never count. Each offender is then, in this order:
+ * meet the entry rule (two inside its last 80 executions, or three inside 230), or the ejection rule of the CI flake
+ * strategy reset (WP4, `ci-flake-demotion.ts`: two pull requests ejected and passed on the same inputs inside seven
+ * days); events seen only in a non-gating shadow row (DC-25) never count. A flaky regression is an offender like any
+ * other: the refusal that kept one gating is retired (reset blueprint, `S19.save`), and `flake-regression.yml` stays a
+ * dispatch tool for its bisect. Each offender is then, in this order:
  *
  * - **refused as a failure** when its newest execution failed every attempt and has not passed since: a test that
  *   fails every attempt is a failure whatever its history (D1, invariant 2), and the queue is right to catch it;
- * - **refused as a flaky regression** when it ran 300 executions without an event before this burst
- *   (`flake-regression.ts`): FQ-12 takes it to the operator with its culprit, never to quarantine;
+ * - **refused as broken** when its first attempt failed in its last 20 executions running: it is not a flake, and the
+ *   reports carry it with a seven-day deadline (`ci-flake-demotion.ts`);
  * - **refused** when its project is unknown, or its file is in the never-quarantine set (§ 16.4: it keeps gating, and
  *   its owner issue is still opened so the agent starts at once);
  * - **held** when an entry for the same test is already on `main` or on an open entry branch;
@@ -36,11 +39,13 @@ import {
 } from '@taucad/vitest-ci/quarantine';
 import type { QuarantineClass, QuarantineEntry, QuarantineVariant } from '@taucad/vitest-ci/quarantine';
 
+import { isBroken, meetsEjectionRule, recentEjections, runLineages } from '#ci-flake-demotion.js';
+import type { Ejection } from '#ci-flake-demotion.js';
 import { entryRule, meetsEntryRule } from '#ci-flake-ledger-state.js';
 import type { FlakeEvent, IdentityState, LedgerState } from '#ci-flake-ledger-state.js';
 import type { Ledger } from '#ci-flake-ledger.js';
 import type { ReturnRecord } from '#ci-flake-quarantine-release.js';
-import { identityMarker, isFlakyRegression } from '#flake-regression.js';
+import { identityMarker } from '#flake-regression.js';
 
 /** Who owns an entry when `flake-ledger.json` names nobody (testing policy § 16.3; the operator today). */
 export const defaultOwner = 'rifont';
@@ -68,6 +73,8 @@ export type Offender = {
   /** `<file> > <suite> > … > <title>`: the entry's `test`. */
   readonly test: string;
   readonly events: readonly FlakeEvent[];
+  /** The pull requests it ejected in the last seven days, when they meet the ejection rule. */
+  readonly ejections?: readonly Ejection[] | undefined;
 };
 
 /** An offender that becomes an entry. */
@@ -86,7 +93,7 @@ export type PlannedEntry = Offender & {
 export type RefusalKind =
   | 'shadow'
   | 'failing'
-  | 'flaky-regression'
+  | 'broken'
   | 'no-project'
   | 'never-quarantine'
   | 'cap'
@@ -121,6 +128,8 @@ export type PlanInput = {
   readonly owners?: Ledger | undefined;
   /** `YYYY-MM-DD` (UTC). */
   readonly today: string;
+  /** The ejection rule's clock; the end of `today` when absent. */
+  readonly now?: Date | undefined;
   readonly owner?: string | undefined;
   /** Registered shadow-row targets (`<project>:<target>`): their tests' events never count. */
   readonly shadowTargets?: ShadowTargets | undefined;
@@ -188,15 +197,34 @@ const offender = (id: string, identity: IdentityState, shadowTargets: ShadowTarg
 const byEvents = (a: Offender, b: Offender): number =>
   b.events.length - a.events.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** The gating events of an identity, as the ejection rule reads them. */
+const gatingIdentity = (identity: IdentityState, shadowTargets: ShadowTargets): Pick<IdentityState, 'events'> => ({
+  events: gatingEvents(identity, shadowTargets),
+});
+
 /**
- * Every identity whose gating events meet the entry rule, most events in the window first. Events seen only in a
- * shadow row do not count: the test is already non-gating there, and an entry would only spend the caps.
+ * Every identity whose gating events meet the entry rule or the ejection rule at `now`, most events in the window
+ * first. Events seen only in a shadow row do not count: the test is already non-gating there, and an entry would only
+ * spend the caps.
  */
-export const offenders = (state: LedgerState, shadowTargets = noShadowTargets): Offender[] =>
-  Object.entries(state.identities)
-    .filter(([, identity]) => meetsGatingEntryRule(identity, shadowTargets))
-    .map(([id, identity]) => offender(id, identity, shadowTargets))
+export const offenders = (state: LedgerState, shadowTargets = noShadowTargets, now = new Date()): Offender[] => {
+  const lineages = runLineages(state);
+  return Object.entries(state.identities)
+    .flatMap(([id, identity]): Offender[] => {
+      const gating = gatingIdentity(identity, shadowTargets);
+      const ejected = meetsEjectionRule(gating, lineages, now);
+      if (!ejected && !meetsGatingEntryRule(identity, shadowTargets)) {
+        return [];
+      }
+      return [
+        {
+          ...offender(id, identity, shadowTargets),
+          ...(ejected ? { ejections: recentEjections(gating, lineages, now) } : {}),
+        },
+      ];
+    })
     .sort(byEvents);
+};
 
 /** Identities that meet the entry rule only by counting their shadow-row events. */
 export const shadowOnlyOffenders = (state: LedgerState, shadowTargets = noShadowTargets): Offender[] =>
@@ -256,8 +284,12 @@ export const narrowVariant = (
 export const initialClass = (events: readonly FlakeEvent[]): QuarantineClass =>
   events.some((event) => timeoutPattern.test(event.error ?? '')) ? 'timing-budget' : 'unreproduced';
 
-/** The evidence line: counts by kind and the runs that flaked. */
+/** The evidence line: counts by kind and the runs that flaked, and the pull requests it ejected. */
 export const evidenceLine = (offender: Offender): string => {
+  const ejected =
+    offender.ejections && offender.ejections.length > 0
+      ? `; ejected ${offender.ejections.map((ejection) => `#${ejection.pullRequest}`).join(', ')} from the merge queue in 7 days, each passing on the same inputs after`
+      : '';
   const kinds = new Map<string, number>();
   for (const event of offender.events) {
     kinds.set(event.kind, (kinds.get(event.kind) ?? 0) + 1);
@@ -266,7 +298,7 @@ export const evidenceLine = (offender: Offender): string => {
   const executions = Math.min(offender.identity.executions, evidenceWindow);
   return (
     `${offender.events.length} flake events (${[...kinds].map(([kind, count]) => `${kind} ${count}`).join(', ')}) ` +
-    `in its last ${executions} executions; runs ${runs.slice(0, 10).join(', ')}${runs.length > 10 ? ', …' : ''}`
+    `in its last ${executions} executions; runs ${runs.slice(0, 10).join(', ')}${runs.length > 10 ? ', …' : ''}${ejected}`
   );
 };
 
@@ -347,7 +379,8 @@ export const planEntries = (input: PlanInput): EntryPlan => {
       project: input.projects.get(shadow.identity.project),
     });
   }
-  for (const offender of offenders(input.state, input.shadowTargets)) {
+  const now = input.now ?? new Date(`${input.today}T23:59:59.999Z`);
+  for (const offender of offenders(input.state, input.shadowTargets, now)) {
     const project = input.projects.get(offender.identity.project);
     const { owner, issue: namedIssue } = ownership(input.owners, offender);
     // A return is the same entry in the same variant: the variant this offender would be narrowed to.
@@ -364,10 +397,10 @@ export const planEntries = (input: PlanInput): EntryPlan => {
       );
       continue;
     }
-    if (isFlakyRegression(offender.identity)) {
+    if (isBroken(offender.identity)) {
       refuse(
-        'flaky-regression',
-        'stable for 300 executions before this burst: a flaky regression goes to the operator with its culprit (FQ-12), never to quarantine',
+        'broken',
+        'its first attempt failed in its last 20 executions running: broken, not flaky; it is reported with a seven-day deadline and is not quarantined as a flake',
       );
       continue;
     }
@@ -474,7 +507,7 @@ export const issueBody = (
         `| ${event.kind} | ${runLink(context.repository, event.run)} | ${runLink(context.repository, event.failedRun)} | ${cell(code(event.variant))} | ${event.error ? cell(code(event.error, 200)) : ''} |`,
     ),
     '',
-    'An event is a pass and a failure of this test on the same inputs: inside one task (`retry`), on one Nx task hash (`same-hash`), or on the next run of the same unchanged pull request (`lineage`). The entry rule is two events in the last 80 executions or three in 230 (testing policy § 16.3).',
+    'An event is a pass and a failure of this test on the same inputs: inside one task (`retry`), on one Nx task hash (`same-hash`), or on the next run of the same unchanged pull request (`lineage`). The entry rule is two events in the last 80 executions or three in 230, or two pull requests ejected from the merge queue in seven days and passing on the same inputs after (testing policy § 16.3).',
     '',
     '## What happens next',
     '',
@@ -514,7 +547,7 @@ export const pullRequestBody = (
   context: { readonly autoMerge: boolean; readonly problems: readonly string[] },
 ): string =>
   [
-    'The flake ledger quarantines the tests below: each met the entry rule (two flake events in its last 80 executions, or three in 230; testing policy § 16.3) and none failed every attempt on its newest execution. Each still runs and reports in the same job; only the task verdict ignores its failure, until its fix is released or the entry expires.',
+    'The flake ledger quarantines the tests below: each met the entry rule (two flake events in its last 80 executions, or three in 230) or the ejection rule (two pull requests ejected from the merge queue in seven days, each passing on the same inputs after; testing policy § 16.3), and none failed every attempt on its newest execution. Each still runs and reports in the same job; only the task verdict ignores its failure, until its fix is released or the entry expires.',
     '',
     '| Test | Project | Variant | Expires | Owner issue | Evidence |',
     '| --- | --- | --- | --- | --- | --- |',

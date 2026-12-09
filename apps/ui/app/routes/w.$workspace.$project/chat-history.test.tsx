@@ -456,6 +456,34 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
     );
   });
 
+  /* R2, I3: the lane's divider resizes the composer, so nothing around it is a query container. The region caps the
+   * composer at `max-w-xl` (576 px) from md, and below md the screen is under 768 px, so it publishes the compact tier
+   * once, with no observer and no write per divider step. Only a phone, where no divider exists, keeps the transcript
+   * pane a size container (`max-md:`), so the composer and the questions still cap their height at a share of the
+   * sheet's (`cqh`). */
+  it.each([true, false])(
+    'publishes the compact composer width tier with no query container (isMobile %s)',
+    (isMobile) => {
+      render(
+        <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+          <ChatHistory />
+        </ResponsiveSurfaceProvider>,
+      );
+
+      const region = screen.getByRole('region', { name: 'Chat composer' });
+      expect(region).toHaveAttribute('data-composer-width', 'compact');
+      for (let element = region.parentElement ?? undefined; element; element = element.parentElement ?? undefined) {
+        expect(element.className).not.toMatch(/(^|\s)(@container\S*|\[container-type:[^\]]+])/);
+      }
+      expect(region.className).not.toMatch(/@container|container-type/);
+      expect(region.closest('[data-slot=floating-panel-content]')).toHaveClass('max-md:[container-type:size]');
+      // The empty chat's box is as wide as the lane allows, so it too is a size container on a phone alone.
+      const empty = document.querySelector('[data-slot="panel-empty-state"]')?.parentElement;
+      expect(empty).toHaveClass('max-md:[container-type:size]');
+      expect(empty?.className).not.toMatch(/(^|\s)(@container\S*|\[container-type:[^\]]+])/);
+    },
+  );
+
   it.each([
     ['a phone', true],
     ['desktop and tablets', false],

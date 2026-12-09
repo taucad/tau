@@ -111,22 +111,22 @@ export const dockviewStyleOverrides = cn(
   // Keep the upper-right workbench slot in place and let Dockview subtract the full header height from its content.
   // The upper row spans the strip, so its hairline runs edge to edge; its actions start at the leading edge and the
   // workbench slot ends it (`ViewerHeaderActions`).
-  'md:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:4.5rem]',
-  'md:@max-[20rem]/viewer:[&_.dv-tabs-and-actions-container]:items-end',
-  'md:@max-[20rem]/viewer:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:absolute',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:top-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:right-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:left-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container_>_.dv-react-part]:pl-1',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container_>_.dv-react-part_>_*]:flex-1',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container_[role=group]]:flex-1',
+  'md:viewer-max-sm:[--dv-tabs-and-actions-container-height:4.5rem]',
+  'md:viewer-max-sm:[&_.dv-tabs-and-actions-container]:items-end',
+  'md:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:absolute',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:top-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:right-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:left-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part]:pl-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part_>_*]:flex-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[role=group]]:flex-1',
   // The tab-overflow picker's empty slot reserves room beside the tabs; in the upper row it would indent the actions.
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container_[data-slot=tab-overflow][aria-hidden]]:hidden',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-9',
-  'md:pointer-coarse:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:5rem]',
-  'md:pointer-coarse:@max-[20rem]/viewer:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-10',
-  'md:pointer-coarse:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-10',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[data-slot=tab-overflow][aria-hidden]]:hidden',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:h-9',
+  'md:pointer-coarse:viewer-max-sm:[--dv-tabs-and-actions-container-height:5rem]',
+  'md:pointer-coarse:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-10',
+  'md:pointer-coarse:viewer-max-sm:[&_.dv-right-actions-container]:h-10',
 
   // ── Adaptive horizontal tab geometry ──
   // Share available width equally from 160px down to a 112px floor, then scroll.

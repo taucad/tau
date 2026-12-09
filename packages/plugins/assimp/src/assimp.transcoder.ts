@@ -102,7 +102,7 @@ const failureMessage = (error: unknown): string => {
 export const assimpTranscoder = defineTranscoder({
   id: 'assimp',
   name: 'AssimpTranscoder',
-  version: '0.1.2',
+  version: '0.1.3',
   edges,
   optionsSchema: assimpTranscoderOptionsSchema,
 

@@ -6,6 +6,9 @@ import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps } fro
 import { dockviewStyleOverrides } from '@taucad/workbench-panes/paneview/dockview-theme';
 import { Dockview, scrollActiveTabIntoView } from '#components/panes/dockview.js';
 
+/** The size the mocked Dockview was last laid out at, and its `layout` calls. */
+const dockviewSize = vi.hoisted(() => ({ width: 0, height: 0, layouts: [] as Array<[number, number]> }));
+
 vi.mock('dockview-react', async () => {
   const { createElement, useState } = await import('react');
   const dockviewReact = ({
@@ -45,6 +48,17 @@ vi.mock('dockview-react', async () => {
               activeGroup: { element },
               element,
               onDidActivePanelChange: () => ({ dispose: () => undefined }),
+              get width() {
+                return dockviewSize.width;
+              },
+              get height() {
+                return dockviewSize.height;
+              },
+              layout(width: number, height: number) {
+                dockviewSize.width = width;
+                dockviewSize.height = height;
+                dockviewSize.layouts.push([width, height]);
+              },
             } as unknown as DockviewApi,
           } as DockviewReadyEvent);
         },
@@ -676,6 +690,72 @@ describe('Dockview', () => {
       expect(disconnect).toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+  });
+
+  it("should lay Dockview out at the size its shell's resize entry reports, without reading layout", () => {
+    const observers: Array<{ callback: ResizeObserverCallback; targets: Element[] }> = [];
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      readonly #observer: { callback: ResizeObserverCallback; targets: Element[] };
+
+      public constructor(callback: ResizeObserverCallback) {
+        this.#observer = { callback, targets: [] };
+        observers.push(this.#observer);
+      }
+
+      public observe(target: Element): void {
+        this.#observer.targets.push(target);
+      }
+
+      public unobserve(): void {
+        // Not used by the production hook.
+      }
+
+      public disconnect(): void {
+        // Nothing to release: deliveries are made by calling the captured callback.
+      }
+    };
+    dockviewSize.width = 0;
+    dockviewSize.height = 0;
+    dockviewSize.layouts.length = 0;
+    try {
+      render(createElement(Dockview, { components: {}, onReady: vi.fn() }));
+      const shell = screen.getByTestId('dockview-react').parentElement!;
+      const shellObserver = observers.find(({ targets }) => targets.includes(shell));
+      expect(shellObserver).toBeDefined();
+      /* A delivery inside a divider drag: any layout read here forces a pass over what other observers wrote. */
+      const layoutReads = vi.fn();
+      for (const property of ['clientWidth', 'clientHeight', 'offsetParent', 'offsetWidth', 'offsetHeight']) {
+        Object.defineProperty(shell, property, {
+          configurable: true,
+          get: () => {
+            layoutReads(property);
+            return 0;
+          },
+        });
+      }
+      const deliver = (width: number, height: number): void => {
+        const entry = {
+          target: shell,
+          contentRect: new DOMRect(0, 0, width, height),
+        } as unknown as ResizeObserverEntry;
+        shellObserver!.callback([entry], {} as ResizeObserver);
+      };
+
+      deliver(640.5, 480);
+      deliver(640.5, 480);
+      /* A hidden pane (display: none on it or an ancestor) has an empty content box: keep the last layout. */
+      deliver(0, 0);
+      deliver(320, 480);
+
+      expect(dockviewSize.layouts).toEqual([
+        [640.5, 480],
+        [320, 480],
+      ]);
+      expect(layoutReads).not.toHaveBeenCalled();
+    } finally {
       globalThis.ResizeObserver = originalResizeObserver;
     }
   });

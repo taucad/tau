@@ -29,9 +29,12 @@ export type CountGate = Readonly<{
   /**
    * `model-bound`: what the harness can measure today is fixed by its own
    * model, so the gate is declared and reported but not asserted. `vacuous`:
-   * asserted, but it cannot fail before the server tier exists.
+   * asserted, but it cannot fail before the server tier exists. `wall-clock`:
+   * the metric is a time on a shared runner, so the merge queue reports it and
+   * only the nightly asserts it (`TAU_FS_SCENARIO_WALL_CLOCK=assert`; CI flake
+   * strategy reset, ruling O3: a non-deterministic check does not gate).
    */
-  qualifier?: Readonly<{ kind: 'model-bound' | 'vacuous'; reason: string }>;
+  qualifier?: Readonly<{ kind: 'model-bound' | 'vacuous' | 'wall-clock'; reason: string }>;
 }>;
 
 /** One time target: `metric` (milliseconds) at most `limit`. */
@@ -518,6 +521,11 @@ const scenarioRows: readonly ScenarioDefinition[] = [
         comparison: 'at-most',
         limit: 100,
         description: 'the save lands within S7 while grep runs (save latency ≤ 100 ms)',
+        qualifier: {
+          kind: 'wall-clock',
+          reason:
+            'A 100 ms wall-clock bound on a shared runner: it ejected four unrelated pull requests in six days (#3459), so the queue reports it and the nightly asserts it.',
+        },
       },
     ],
   },
@@ -885,6 +893,9 @@ const gateLabel = (row: ScenarioRow, gate: GateResult): string => {
   }
   if (gate.qualifier?.kind === 'model-bound') {
     return 'declared (model-bound)';
+  }
+  if (gate.qualifier?.kind === 'wall-clock') {
+    return gate.pass ? 'green (wall-clock)' : 'red (wall-clock, asserted nightly)';
   }
   const outcome = gate.pass ? 'green' : gate.knownRed ? 'red (known)' : 'RED';
   return gate.qualifier?.kind === 'vacuous' ? `${outcome} (vacuous)` : outcome;

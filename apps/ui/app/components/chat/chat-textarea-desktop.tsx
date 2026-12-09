@@ -220,8 +220,8 @@ function ChatDropFeedback({
 
 /**
  * At rest a collapsible composer is one row; anything in flight — focus, a
- * draft, dictation, a send, a drag — unfolds it. The container variants
- * confine the collapsed layout to mobile-width composer surfaces.
+ * draft, dictation, a send, a drag — unfolds it. The `composer-compact:` variants
+ * confine the collapsed layout to compact composers (`chatComposerWidthTier`).
  *
  * @returns Whether the composer collapses: it may, and nothing holds it open.
  */
@@ -1164,26 +1164,26 @@ const collapsibleClassNames = (
         composer: cn(
           chatComposerCollapseTransitionClassName,
           // Half the Send diameter + its inset + the border. A finite radius interpolates without pill clamping.
-          '[corner-shape:superellipse(1.5)] @max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*5.5+1px)] @max-[768px]/composer:data-[collapsed]:[corner-shape:round] @max-[768px]/composer:data-[collapsed]:pt-2.5',
+          '[corner-shape:superellipse(1.5)] composer-compact:data-[collapsed]:rounded-[calc(var(--spacing)*5.5+1px)] composer-compact:data-[collapsed]:[corner-shape:round] composer-compact:data-[collapsed]:pt-2.5',
           // Touch: 36px controls with 8px around them, so the row is a 52px pill.
-          'pointer-coarse:@max-[768px]/composer:data-[collapsed]:rounded-[calc(var(--spacing)*6.5+1px)] pointer-coarse:@max-[768px]/composer:data-[collapsed]:pt-3.5',
+          'pointer-coarse:composer-compact:data-[collapsed]:rounded-[calc(var(--spacing)*6.5+1px)] pointer-coarse:composer-compact:data-[collapsed]:pt-3.5',
         ),
         editor: cn(
           chatComposerCollapseTransitionClassName,
           // Under a coarse pointer the row clears the 36px controls and the gap after them, so a tap at the
           // editor's edge reaches the editor, not + or dictation (see `chatComposerBarClassName`).
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pl-11',
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:max-h-6 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:overflow-hidden',
+          'composer-compact:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pl-11',
+          'composer-compact:group-data-[collapsed]/chat-textarea:max-h-6 composer-compact:group-data-[collapsed]/chat-textarea:overflow-hidden',
           hasDictation === true
             ? // Touch: two 36px controls 8px apart.
-              '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-22'
-            : '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pr-11',
+              'composer-compact:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pr-22'
+            : 'composer-compact:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pr-11',
         ),
         editorContent: cn(
           chatComposerCollapseTransitionClassName,
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:[&_.tiptap]:overflow-hidden',
+          'composer-compact:group-data-[collapsed]/chat-textarea:[&_.tiptap]:overflow-hidden',
           // Match the collapsed editor's 24px box on fine pointers as well as touch devices.
-          '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:pb-0 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:leading-6',
+          'composer-compact:group-data-[collapsed]/chat-textarea:pb-0 composer-compact:group-data-[collapsed]/chat-textarea:leading-6',
         ),
       }
     : {};

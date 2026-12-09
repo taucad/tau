@@ -1509,7 +1509,7 @@ function NestedItemList<T>({
             <CommandItem
               forceMount
               value={backValue}
-              data-slot='combobox-view-back'
+              data-combobox-part='view-back'
               aria-label={`Back to ${parentTitle}`}
               className={menuViewBackClass}
               onSelect={() => {
@@ -1533,13 +1533,13 @@ function NestedItemList<T>({
           </React.Fragment>
         ))}
         {isSearching || triggerSubViews.length === 0 ? null : (
-          <CommandGroup data-slot='combobox-sub-views' className={menuViewFooterClass}>
+          <CommandGroup data-combobox-part='sub-views' className={menuViewFooterClass}>
             {triggerSubViews.map((subView) => (
               <CommandItem
                 key={subView.id}
                 value={viewValue(subView.id)}
                 keywords={[subView.title]}
-                data-slot='combobox-sub-view-trigger'
+                data-combobox-part='sub-view-trigger'
                 aria-haspopup='true'
                 className={comboboxViewTriggerClass}
                 onSelect={() => {

@@ -27,8 +27,7 @@
  *
  * The autonomous flake pipeline's rows (blueprint W10, "Kill switches, budgets and observability") come from the flake
  * inbox (`ci-flake-metrics-inbox.ts`): the open owner issues by state label and the oldest in each; time from an issue
- * opening to its first claim marker; claims taken over after expiry; the reviewer's verdict markers and the refused
- * `flake-review.yml` runs; the escalations the ledger wrote, by reason; and the `flake-repro.yml` runs the fixer
+ * opening to its first claim marker; claims taken over after expiry; the escalations the ledger wrote, by reason; and the `flake-repro.yml` runs the fixer
  * recorded as invalid (`<!-- flake-run: ... valid=false -->` on the issue) with the runner minutes they spent. "Share released without a human" stays the program's headline and
  * is printed above the table.
  *
@@ -51,7 +50,7 @@ import {
   parseRunMarkers,
   takeovers,
 } from '#ci-flake-metrics-inbox.js';
-import type { EscalationReason, InboxIssue, InboxState, ReviewMarker, RunMarker } from '#ci-flake-metrics-inbox.js';
+import type { EscalationReason, InboxIssue, InboxState, RunMarker } from '#ci-flake-metrics-inbox.js';
 import type { RunEvidence, WorkflowRun } from '#ci-queue-health.js';
 
 /** A report window, ISO timestamps. */
@@ -372,10 +371,6 @@ export type UsageStats = {
 export type InboxInputs = {
   /** The open owner issues, and those updated in the window. */
   readonly issues: readonly InboxIssue[];
-  /** The reviewer's verdict markers on the flake pull requests. */
-  readonly reviews: readonly ReviewMarker[];
-  /** `flake-review.yml` runs in the window that refused a verdict; unread when absent. */
-  readonly refused?: number | undefined;
   /** The accounts whose escalation comments count (the ledger's). */
   readonly automation: ReadonlySet<string>;
 };
@@ -747,22 +742,6 @@ const rowSpecs: readonly RowSpec[] = [
     source: 'Claim markers',
     input: 'flake inbox',
     value: ({ inbox, window }) => (inbox ? String(takeoversIn(inbox.issues, window)) : undefined),
-  },
-  {
-    metric: 'Reviewer verdicts: approved / rejected / refused',
-    phase2: '—',
-    phase3: '—',
-    source: '`flake-review` markers',
-    input: 'flake inbox',
-    value: ({ inbox, window }) => {
-      if (!inbox) {
-        return undefined;
-      }
-      const recent = inbox.reviews.filter((review) => inWindow(review.at, window));
-      const count = (verdict: ReviewMarker['verdict']): number =>
-        recent.filter((review) => review.verdict === verdict).length;
-      return `${count('approve')} / ${count('reject')} / ${inbox.refused ?? 'unread'}`;
-    },
   },
   {
     metric: 'Escalations to the operator, by reason',

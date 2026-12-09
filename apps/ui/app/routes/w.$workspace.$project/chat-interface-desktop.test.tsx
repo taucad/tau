@@ -497,6 +497,24 @@ describe('ChatInterfaceDesktop', () => {
     );
   });
 
+  /* R2, I3: the divider resizes the viewer lane, so the lane is no query container; it publishes its width tier from
+   * the sizes the split view reports, less its 1 px right border. */
+  it.each([
+    { size: 320, tier: 'xs' },
+    { size: 321, tier: 'sm' },
+    { size: 520, tier: 'md' },
+    { size: 521, tier: 'lg' },
+    { size: 577, tier: 'xl' },
+  ])('publishes a $size px viewer lane as the $tier width tier, with no query container', async ({ size, tier }) => {
+    splitView.laysOut = true;
+    splitView.sizes = [320, size, 420];
+    renderDesktop();
+    const viewerLane = await screen.findByTestId('viewer-lane');
+    const lane = viewerLane.parentElement!;
+    expect(lane).toHaveAttribute('data-viewer-width', tier);
+    expect(lane.className).not.toContain('@container');
+  });
+
   it('keeps the Viewer mounted when both auxiliary lanes are closed', async () => {
     desktopLayout.chatOpen = false;
     desktopLayout.workbenchOpen = false;

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T03:43:48.436Z",
+  "updatedAt": "2026-12-09T03:47:45.277Z",
   "ingested": [
     {
       "run": 45550541990,
@@ -21319,6 +21319,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48222854769,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3317",
+      "sha": "fb9036a38a452c7810154bd2f62c49501dc9b125",
+      "at": "2026-12-09T03:47:30Z",
+      "conclusion": "cancelled",
+      "artifacts": 3,
+      "counted": 69,
+      "replayed": 1802,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -23660,14 +23673,14 @@
       }
     },
     "ui:verify-browser": {
-      "executions": 701,
-      "tests": 92690,
+      "executions": 702,
+      "tests": 92759,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T03:43:07Z",
+      "lastSeen": "2026-12-09T03:47:30Z",
       "targets": {
-        "verify-browser linux-x64 browser=chromium": 664
+        "verify-browser linux-x64 browser=chromium": 665
       }
     },
     "units:test": {

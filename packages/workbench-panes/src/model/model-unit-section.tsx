@@ -28,6 +28,8 @@ import {
   PaneviewHeaderControls,
   paneviewAttachedBodyClassName,
 } from '#paneview/paneview-header.jsx';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 /* Rows this far beyond either edge of the pane mount and request their previews, so a row is usually ready
    before it scrolls into view: about six 80 px rows. */
@@ -342,11 +344,20 @@ function LiveComponentTree({
       contentRef={attachScroller}
       footer={
         <Collapsible>
-          <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground'>
+          {/* Under a coarse pointer the footer pads Missing by 10 px above and below, so its 44 px target fits inside
+              the footer, under its 1 px rule (Rule 1). */}
+          <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:py-2.5'>
             <span className='truncate'>Weight · 0 of {leafPartIds.length} parts known</span>
             <span className='shrink-0 font-mono'>Unknown</span>
             {leafPartIds.length > 0 ? (
-              <CollapsibleTrigger className='shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:focus-outline pointer-coarse:min-h-6'>
+              <CollapsibleTrigger
+                className={cn(
+                  /* A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row:
+                     under a coarse pointer it is at least 44 px wide, so its target needs no reach along the row. */
+                  'touch-target shrink-0 rounded-sm touch-reach-y-2.5 focus-visible:focus-outline pointer-coarse:min-h-6 pointer-coarse:min-w-11 max-md:shape-round',
+                  textLinkVariants(),
+                )}
+              >
                 Missing
               </CollapsibleTrigger>
             ) : undefined}
@@ -501,20 +512,22 @@ function ModelPaneviewHeaderSurface({
   readonly onShowHiddenComponents?: () => void;
 }): React.JSX.Element {
   return (
-    <PaneviewHeader api={api} title={entryPath}>
-      <PaneviewHeaderControls>
-        <span className='shrink-0 text-xs text-muted-foreground'>({count})</span>
-        {hiddenComponentCount > 0 ? (
-          <PaneviewHeaderAction
-            aria-label={`Show hidden components in ${entryPath}`}
-            tooltip='Show hidden components'
-            onClick={onShowHiddenComponents}
-          >
-            <Eye />
-          </PaneviewHeaderAction>
-        ) : undefined}
-      </PaneviewHeaderControls>
-    </PaneviewHeader>
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={entryPath}>
+        <PaneviewHeaderControls>
+          <span className='shrink-0 text-xs text-muted-foreground'>({count})</span>
+          {hiddenComponentCount > 0 ? (
+            <PaneviewHeaderAction
+              aria-label={`Show hidden components in ${entryPath}`}
+              tooltip='Show hidden components'
+              onClick={onShowHiddenComponents}
+            >
+              <Eye />
+            </PaneviewHeaderAction>
+          ) : undefined}
+        </PaneviewHeaderControls>
+      </PaneviewHeader>
+    </PaneSurface>
   );
 }
 
@@ -587,7 +600,7 @@ function MissingPartList({
         type='button'
         variant='ghost'
         size='xs'
-        className='w-full justify-start rounded-sm text-left font-normal hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
+        className='w-full justify-start text-left font-normal hover:bg-sidebar-accent dark:hover:bg-sidebar-accent'
         onClick={() => {
           graphicsRef.send({ type: 'selectModelComponent', unitId, componentId: id, source: 'explorer' });
           onReveal?.({ entryPath, unitId, componentId: id });

@@ -1,5 +1,6 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { PageContent } from '#components/layout/page-content.js';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PageHeader } from '#components/layout/page-header.js';
 import { useId, useMemo } from 'react';
 import { Button } from '@taucad/ui/components/button';
@@ -59,69 +60,72 @@ export function ImportMainFileView({
   const dataSource = useMemo(() => createStaticDataSource(files.map(({ path }) => ({ path }))), [files]);
 
   return (
-    <PageContent className='space-y-6'>
-      <PageHeader title='Import' />
-      <div className='space-y-4 border-t pt-6'>
-        <div className='flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1'>
-          <div className='space-y-1'>
-            <Heading level={2} variant='item'>
-              {title}
-            </Heading>
-            <p className='font-mono text-sm break-all text-muted-foreground'>{subtitle}</p>
-          </div>
-          <p className='text-xs text-muted-foreground tabular-nums'>
-            {files.length} {files.length === 1 ? 'file' : 'files'} · {cadSourceCount}{' '}
-            {cadSourceCount === 1 ? 'CAD source' : 'CAD sources'} · {formatFileSize(byteLength)}
-          </p>
-          {requestedMainFileWarning ? (
-            <p role='alert' className='pt-2 text-sm'>
-              {requestedMainFileWarning}
+    /* A form page: its controls take the chrome look and the 36px control size at phone width (Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-6'>
+        <PageHeader title='Import' />
+        <div className='space-y-4 border-t pt-6'>
+          <div className='flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1'>
+            <div className='space-y-1'>
+              <Heading level={2} variant='item'>
+                {title}
+              </Heading>
+              <p className='font-mono text-sm break-all text-muted-foreground'>{subtitle}</p>
+            </div>
+            <p className='text-xs text-muted-foreground tabular-nums'>
+              {files.length} {files.length === 1 ? 'file' : 'files'} · {cadSourceCount}{' '}
+              {cadSourceCount === 1 ? 'CAD source' : 'CAD sources'} · {formatFileSize(byteLength)}
             </p>
-          ) : undefined}
-        </div>
-        <div className='grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]'>
-          {/* Left: CAD Preview */}
-          <div className='h-[60vh] min-h-0 min-w-0 overflow-hidden rounded-lg border bg-muted'>
-            <ImportViewer
-              paths={previewPaths}
-              loadPreview={loadPreview}
-              mainFile={selectedMainFile}
-              owner={owner}
-              repo={repo}
-            />
+            {requestedMainFileWarning ? (
+              <p role='alert' className='pt-2 text-sm'>
+                {requestedMainFileWarning}
+              </p>
+            ) : undefined}
           </div>
-
-          {/* Right: Main file Selection */}
-          <div className='flex min-w-0 flex-col gap-4'>
-            <div role='group' aria-labelledby={mainFileLabelId} className='space-y-2'>
-              <span id={mainFileLabelId} className='block text-sm font-medium'>
-                Main file
-              </span>
-              <FileSelector
-                dataSource={dataSource}
-                selectedFile={selectedMainFile}
-                placeholder='Select main file…'
-                title='Select main file'
-                description='Choose the main entry path for your project'
-                emptyMessage='No files found'
-                onSelect={onSelectMainFile}
+          <div className='grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]'>
+            {/* Left: CAD Preview */}
+            <div className='h-[60vh] min-h-0 min-w-0 overflow-hidden rounded-lg border bg-muted'>
+              <ImportViewer
+                paths={previewPaths}
+                loadPreview={loadPreview}
+                mainFile={selectedMainFile}
+                owner={owner}
+                repo={repo}
               />
-              {selectedMainFile ? (
-                <p className='font-mono text-xs break-all text-muted-foreground'>{selectedMainFile}</p>
-              ) : undefined}
             </div>
 
-            <Button className='w-full' disabled={!selectedMainFile} onClick={onConfirm}>
-              Import project
-            </Button>
+            {/* Right: Main file Selection */}
+            <div className='flex min-w-0 flex-col gap-4'>
+              <div role='group' aria-labelledby={mainFileLabelId} className='space-y-2'>
+                <span id={mainFileLabelId} className='block text-sm font-medium'>
+                  Main file
+                </span>
+                <FileSelector
+                  dataSource={dataSource}
+                  selectedFile={selectedMainFile}
+                  placeholder='Select main file…'
+                  title='Select main file'
+                  description='Choose the main entry path for your project'
+                  emptyMessage='No files found'
+                  onSelect={onSelectMainFile}
+                />
+                {selectedMainFile ? (
+                  <p className='font-mono text-xs break-all text-muted-foreground'>{selectedMainFile}</p>
+                ) : undefined}
+              </div>
 
-            <Button variant='outline' className='w-full' onClick={onCancel}>
-              Cancel
-            </Button>
-            <p className='text-xs text-muted-foreground'>A copy is added to your projects.</p>
+              <Button className='w-full' disabled={!selectedMainFile} onClick={onConfirm}>
+                Import project
+              </Button>
+
+              <Button variant='outline' className='w-full' onClick={onCancel}>
+                Cancel
+              </Button>
+              <p className='text-xs text-muted-foreground'>A copy is added to your projects.</p>
+            </div>
           </div>
         </div>
-      </div>
-    </PageContent>
+      </PageContent>
+    </ControlSurface>
   );
 }

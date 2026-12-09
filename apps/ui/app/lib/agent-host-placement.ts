@@ -18,6 +18,7 @@ import type { DesktopBridge, DesktopHostHandOff } from '@taucad/files-ui/filesys
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { isServedPage } from '@taucad/files-ui/filesystem/node-host';
 import { getComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 
 /**
@@ -1013,6 +1014,14 @@ const projectDiskRoot = (config: Awaited<ReturnType<typeof getProjectFileSystemC
   return root === undefined ? undefined : `${root}/${config.providerBasePath}`;
 };
 
+/** A project with no folder on disk: Tau Desktop has nowhere to run its turns. */
+const desktopRootRefusal = (): AgentHostPlacementError =>
+  new AgentHostPlacementError(
+    'DESKTOP_ROOT_NOT_GRANTED',
+    'in-process',
+    'This project isn’t stored on disk, so Tau Desktop has no folder to work in.',
+  );
+
 /**
  * The absolute node directory one project occupies on this machine.
  *
@@ -1029,11 +1038,7 @@ const projectDiskRoot = (config: Awaited<ReturnType<typeof getProjectFileSystemC
 export const desktopWorkspaceRoot = async (projectId: string): Promise<string> => {
   const root = projectDiskRoot(await getProjectFileSystemConfig(projectId));
   if (root === undefined) {
-    throw new AgentHostPlacementError(
-      'DESKTOP_ROOT_NOT_GRANTED',
-      'in-process',
-      'This project isn’t stored on disk, so Tau Desktop has no folder to work in.',
-    );
+    throw desktopRootRefusal();
   }
   return root;
 };
@@ -1161,8 +1166,30 @@ type OpenAgentHostChannelOptions = {
   readonly workspaceRoot?: string | undefined;
   /** Canonical manifest project id, beside {@link OpenAgentHostChannelOptions.workspaceRoot}. */
   readonly projectId?: string | undefined;
+  /**
+   * The working copy's route key, told to the desktop launcher beside the project id (project identity W8): its queue
+   * and its ratings are the copy's, while everything the API or the repository reads names the project id.
+   */
+  readonly routeKey?: string | undefined;
   /** Bridge override, for tests. */
   readonly bridge?: (() => { readonly agentHost: Pick<DesktopBridge['agentHost'], 'connect'> } | undefined) | undefined;
+  /** The Machines setting's reader, for tests; by default the app's `machines` flag. */
+  readonly machinesSetting?: (() => Promise<boolean>) | undefined;
+};
+
+/**
+ * The person's Machines setting (Experimental, off by default), which launcher 2 is told so the agent's machine tools
+ * follow it. Loaded on dial so this module stays free of the app's environment; a setting that cannot be read is off.
+ *
+ * @returns Whether Machines is on.
+ */
+const readMachinesSetting = async (): Promise<boolean> => {
+  try {
+    const { isFeatureEnabled } = await loadCode(async () => import('#flags/feature-flags.js'));
+    return isFeatureEnabled('machines');
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -1176,6 +1203,7 @@ const desktopAgentPort = async (options: OpenAgentHostChannelOptions): Promise<M
   const bridge = (options.bridge ?? desktopBridge)();
   const workspaceRoot = options.workspaceRoot ?? '';
   const projectId = options.projectId ?? '';
+  const routeKey = options.routeKey ?? projectId;
   if (!bridge || workspaceRoot === '' || projectId === '') {
     throw new AgentHostPlacementError(
       'DESKTOP_ROOT_NOT_GRANTED',
@@ -1193,11 +1221,14 @@ const desktopAgentPort = async (options: OpenAgentHostChannelOptions): Promise<M
       `Tau has no permission to work in ${workspaceRoot}. Reopen the folder from the desktop app and try again.`,
     );
   };
+  const machines = (await (options.machinesSetting ?? readMachinesSetting)()) ? 'on' : 'off';
   return Promise.race([
     bridge.agentHost.connect({
       workspaceRoot,
       projectId,
+      routeKey,
       computeMode: getComputeReuseMode(),
+      machines,
     }),
     refusal(),
   ]);
@@ -1397,7 +1428,8 @@ export const openAgentHostChannel = async (
  * ({@link assertOriginServesProject}). Every other placement names its own workspace on the wire.
  *
  * @param hostId - The placement to dial.
- * @param projectId - The project the channel is for.
+ * @param projectId - The route key of the working copy the channel is for; the desktop launcher and the origin are told
+ *   the project id its row holds.
  * @param options - Dial overrides, for tests.
  * @returns An open channel client.
  * @public
@@ -1410,12 +1442,26 @@ export const openProjectAgentHostChannel = async (
   } = {},
 ): Promise<AgentChannelClient> => {
   const { readConfig, ...dial } = options;
-  if (hostId === 'desktop') {
-    return openAgentHostChannel(hostId, { ...dial, projectId, workspaceRoot: await desktopWorkspaceRoot(projectId) });
-  }
-  if (hostId === 'origin') {
-    const workspaceRoot = projectDiskRoot(await (readConfig ?? getProjectFileSystemConfig)(projectId));
-    return openAgentHostChannel(hostId, workspaceRoot === undefined ? dial : { ...dial, projectId, workspaceRoot });
+  if (hostId === 'desktop' || hostId === 'origin') {
+    /* The channel is asked for by the working copy's route key; the dial names the project id its row holds, which a
+     * minted key never is (project identity W8). */
+    const routeKey = projectId;
+    const config = await (readConfig ?? getProjectFileSystemConfig)(routeKey);
+    const workspaceRoot = projectDiskRoot(config);
+    if (hostId === 'desktop') {
+      if (workspaceRoot === undefined || config === undefined) {
+        throw desktopRootRefusal();
+      }
+      return openAgentHostChannel(hostId, { ...dial, projectId: config.projectId, routeKey, workspaceRoot });
+    }
+    /* The daemon checks the folder's own project id, which the row read there; a minted copy's route key is the
+     * device's name for the copy and never the folder's (project identity W7). */
+    return openAgentHostChannel(
+      hostId,
+      workspaceRoot === undefined || config === undefined
+        ? dial
+        : { ...dial, projectId: config.projectId, workspaceRoot },
+    );
   }
   return openAgentHostChannel(hostId, dial);
 };

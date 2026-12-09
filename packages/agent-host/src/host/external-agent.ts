@@ -15,6 +15,7 @@ import type {
   UserProviderMessage,
 } from '#log/event-types.js';
 import type { AgentLiveEventPayload, InterruptResolution } from '#waist/ports.js';
+import type { AgentChannelProseStyle } from '#wire/admission.schema.js';
 
 /**
  * Which agent runs the turn.
@@ -220,4 +221,10 @@ export type TauAgentAdmissionConfig = {
   readonly contextMessages?: readonly UserProviderMessage[] | undefined;
   /** Present = an external runner owns this turn; see {@link ExternalRunKind}. */
   readonly agent?: ExternalRunKind | undefined;
+  /**
+   * How an external agent writes the text the person reads, when the client overrides the runner's default: under
+   * `human` the runner sends its reply-style block and asks for no kernel announcement. Absent, the runner's default
+   * (`standard`) applies and every block it sends is as it always was.
+   */
+  readonly proseStyle?: AgentChannelProseStyle | undefined;
 };

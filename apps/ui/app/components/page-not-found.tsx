@@ -1,7 +1,7 @@
 import { ArrowLeft, Home, Search, MapPin } from 'lucide-react';
 import { useNavigate, Link, useLocation } from 'react-router';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
-import { cn } from '@taucad/ui/utils/cn';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { InlineCode } from '@taucad/ui/components/inline-code';
 import { PageHeader } from '#components/layout/page-header.js';
 
@@ -54,30 +54,34 @@ export function PageNotFound(): React.JSX.Element {
         </div>
 
         {/* Action Buttons */}
-        <div className='flex flex-col gap-3 sm:flex-row'>
-          <Button variant='outline' className='flex-1' onClick={goBack}>
-            <ArrowLeft className='mr-2 size-4' />
-            Go Back
-          </Button>
+        {/* The page's ways forward: 44px chrome capsules at phone width (Rule 2), stacked below `sm` 12px apart; a row
+            from `sm` up as before, where each grows to share it (a column must not stretch their height). */}
+        <ControlSurface surface='chrome' controlSize='chrome'>
+          <div className='flex flex-col touch-gap-y-3 sm:flex-row sm:gap-3'>
+            <Button variant='outline' className='sm:flex-1' onClick={goBack}>
+              <ArrowLeft className='mr-2' />
+              Go Back
+            </Button>
 
-          <Link to='/' className={cn(buttonVariants(), 'flex-1')}>
-            <Home className='mr-2 size-4' />
-            Go Home
-          </Link>
-        </div>
+            <Button asChild className='sm:flex-1'>
+              <Link to='/'>
+                <Home className='mr-2' />
+                Go Home
+              </Link>
+            </Button>
+          </div>
+        </ControlSurface>
 
         {/* Additional Help */}
         <div className='mt-6 text-center'>
-          <p className='text-sm text-muted-foreground'>
+          {/* Its two inline links stand on their own line: 10px of block reach takes each to a 44px tap (Rule 1). */}
+          <p className='text-sm text-muted-foreground touch-reach-y-2.5'>
             Still need help?{' '}
-            <Link
-              to='https://docs.tau.new'
-              className={cn(buttonVariants({ variant: 'link' }), 'h-auto p-0 text-sm underline')}
-            >
+            <Link to='https://docs.tau.new' className={buttonVariants({ variant: 'link', size: 'inline' })}>
               Check our docs
             </Link>{' '}
             or{' '}
-            <Link to='/' className={cn(buttonVariants({ variant: 'link' }), 'h-auto p-0 text-sm underline')}>
+            <Link to='/' className={buttonVariants({ variant: 'link', size: 'inline' })}>
               start over
             </Link>
             .

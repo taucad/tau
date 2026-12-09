@@ -3,7 +3,7 @@ title: 'Page Composition Policy'
 description: 'Page frame, title row, view controls, collection grid and pagination, card anatomy and states, button roles, busy and collection states, copy, view URL state, keyboard order and first-viewport budget for Tau product pages.'
 status: active
 created: '2026-09-28'
-updated: '2026-11-25'
+updated: '2026-12-08'
 related:
   - docs/policy/design-policy.md
   - docs/policy/ui-policy.md
@@ -248,17 +248,17 @@ INCORRECT (the pre-refresh community grid):
 
 ### 8. Give every card state an achromatic, stationary treatment
 
-| State                | Treatment                                                                                                                                                                                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rest                 | `Card` border and `bg-card`; every action visible, nothing appears only on hover                                                                                                                                                  |
-| Hover (fine pointer) | Border steps toward foreground instantly, with no colour transition, background shift, transform or zoom; nested actions light in the same frame (`nestedActionVariants`, `packages/ui/src/components/nested-action.variants.ts`) |
-| Keyboard focus       | The overlay link paints `focus-visible:focus-outline` around the card                                                                                                                                                             |
-| Pressed              | Native; the Button base supplies `active:opacity-80`                                                                                                                                                                              |
-| Preview open         | Toggle `aria-pressed='true'` with `aria-pressed:bg-accent aria-pressed:text-foreground`; the glyph stays foreground                                                                                                               |
-| Busy                 | The acting control follows Rule 10 (Remix keeps its label, sets `aria-busy`, its arrow gives way to `Loader`); the card stays navigable                                                                                           |
-| Preview error        | `RuntimeErrorOverlay` (`components/model-viewer.tsx`): one neutral sentence with a next step, colour on the glyph only, raw diagnostics behind `<details>`                                                                        |
-| Unavailable          | Keep the card and name the reason in its metadata line; do not dim the whole card                                                                                                                                                 |
-| Selected             | Checked checkbox (`primary-action`) plus an achromatic border step from Color Policy §2's selected-state tokens; no chromatic ring                                                                                                |
+| State                | Treatment                                                                                                                                                                                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rest                 | `Card` border and `bg-card`; every action visible, nothing appears only on hover                                                                                                                                                                                           |
+| Hover (fine pointer) | Border steps toward foreground instantly, with no colour transition, background shift, transform or zoom; nested actions light in the same frame (`variant='nested'`, or `nestedActionClass` from `packages/ui/src/components/nested-action.variants.ts` on a raw element) |
+| Keyboard focus       | The overlay link paints `focus-visible:focus-outline` around the card                                                                                                                                                                                                      |
+| Pressed              | Native; the Button base supplies `active:opacity-80`                                                                                                                                                                                                                       |
+| Preview open         | Toggle `aria-pressed='true'` with `aria-pressed:bg-accent aria-pressed:text-foreground`; the glyph stays foreground                                                                                                                                                        |
+| Busy                 | The acting control follows Rule 10 (Remix keeps its label, sets `aria-busy`, its arrow gives way to `Loader`); the card stays navigable                                                                                                                                    |
+| Preview error        | `RuntimeErrorOverlay` (`components/model-viewer.tsx`): one neutral sentence with a next step, colour on the glyph only, raw diagnostics behind `<details>`                                                                                                                 |
+| Unavailable          | Keep the card and name the reason in its metadata line; do not dim the whole card                                                                                                                                                                                          |
+| Selected             | Checked checkbox (`primary-action`) plus an achromatic border step from Color Policy §2's selected-state tokens; no chromatic ring                                                                                                                                         |
 
 Hover never reveals the only route to an action (DESIGN Composition and visible affordances).
 
@@ -268,18 +268,21 @@ Hover never reveals the only route to an action (DESIGN Composition and visible 
 
 ### 9. Choose button variants by role and sizes by variant
 
-| Role                                                             | Variant                          | Size                                          |
-| ---------------------------------------------------------------- | -------------------------------- | --------------------------------------------- |
-| The one primary action of a view (page action, dialog commit)    | `default` (`primary-action`)     | `default`                                     |
-| Secondary action (Open, Retry, Remix) and toolbar triggers       | `outline`                        | `default` in toolbars, `sm` in cards and rows |
-| Tertiary, inline, `Clear`, overflow trigger                      | `ghost`                          | `sm`, `icon`, `icon-sm`                       |
-| Control over media or a canvas                                   | `overlay`                        | `icon`, `icon-sm`                             |
-| Action nested in a hovered or selected row                       | `ghost` + `nestedActionVariants` | `icon-xs`, `icon-sm`                          |
-| Commit of a data-losing action (`AlertDialogAction`)             | `destructive`                    | `default`                                     |
-| Textual navigation ("View all")                                  | `link`                           | `default`                                     |
-| Two to five mutually exclusive views, or a kernel shelf (Rule 3) | `ToggleGroup`                    | —                                             |
+| Role                                                             | Variant                      | Size                                          |
+| ---------------------------------------------------------------- | ---------------------------- | --------------------------------------------- |
+| The one primary action of a view (page action, dialog commit)    | `default` (`primary-action`) | `default`                                     |
+| Secondary action (Open, Retry, Remix) and toolbar triggers       | `outline`                    | `default` in toolbars, `sm` in cards and rows |
+| Tertiary, inline, `Clear`, overflow trigger                      | `ghost`                      | `sm`, `icon`, `icon-dense`                    |
+| Control over media or a canvas                                   | `overlay`                    | `icon`, `icon-dense`                          |
+| Action nested in a hovered or selected row                       | `nested`                     | `icon-xs`, `icon-dense`                       |
+| Commit of a data-losing action (`AlertDialogAction`)             | `destructive`                | `default`                                     |
+| Text action on its own ("View all", "Browse files")              | `link` + `tone`              | `text` (underlined on hover)                  |
+| Text action inside a sentence ("Retry", "workspace tree")        | `link` + `tone`              | `inline` (always underlined)                  |
+| Two to five mutually exclusive views, or a kernel shelf (Rule 3) | `ToggleGroup`                | —                                             |
 
-`sm` shares `default`'s 32 px height and only tightens padding and type; `xs` and `icon-xs` (24 px) are the smallest targets that ship. Never change a Button's height, padding, size or text colour through `className`; choose a size, or add a variant in `packages/ui`. The base already sizes icons to 16 px and spaces them with `gap-2`, so do not add `mr-2` or restate `size-4`. A trailing arrow means navigation or a flow that continues; a leading glyph names the object or state. Icon-only buttons carry `aria-label` and a tooltip with the same words.
+This table governs the variant from `md` up under a fine pointer. At phone width, [Mobile UI Policy](./mobile-ui-policy.md) Rule 4 maps these roles to the surface (outlined circle on page chrome, dark capsule for the primary action) and Rule 2 sets the drawn size of every control that renders there, in forms, settings, tables, dialogs and pane bodies as on chrome. Under a coarse pointer at any width, its Rule 1 grows the 44 px hit area and its Rule 4 fills the controls on a composer, a card, a pane body or content, which have no hover to show their edge.
+
+`sm` shares `default`'s 32 px height and only tightens padding and type; `xs` and `icon-xs` (24 px) are the smallest targets that ship, and `dense` and `icon-dense` (28 px) pair by height. One table, `packages/ui/src/components/button-size.variants.ts`, fixes each size's height, padding, gap, text size, default glyph and radius (Mobile UI Policy Rules 2 and 3), so the geometry props are the whole interface: `size`; `glyph` (`xs` 12, `sm` 14, `md` 16, `lg` 20) for an optical exception; `shape='round'` for a circle or capsule; `controlSize`, `surface` and `grow` for the phone and touch sizes. Never change a Button's height, padding, text size, radius or glyph through `className`, an icon's class or a class constant; choose a size or a `glyph`, or add a size to the table in `packages/ui`. A text link's colour is its `tone` (`inherit`, `foreground`, `muted`, `brighten`, `primary`); an element that must read as a text link without being a `Button` (a file link that truncates in prose, an anchor in a row) takes `textLinkVariants` from `@taucad/ui/components/text-link.variants`, never its own `hover:underline` and colour classes. The size already sizes icons (16 px, 12 px at `icon-2xs` and `icon-xs`) and spaces them, so do not add `mr-2` or size an icon inside a Button. A trailing arrow means navigation or a flow that continues; a leading glyph names the object or state. Icon-only buttons carry `aria-label` and a tooltip with the same words.
 
 **Why**: 52 Buttons overrode their size through `className` (six in `/plugins`), the community Remix action rendered enabled text in `text-muted-foreground` and turned accent on hover, which DESIGN's "quiet buttons are still visible buttons" forbids, and 15 icon-only Buttons had no name.
 
@@ -297,7 +300,7 @@ INCORRECT (the pre-refresh community grid):
 <Button variant='outline' size='sm' className='flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground hover:text-primary sm:h-8 sm:px-3 sm:text-sm'>
 ```
 
-**Enforced by**: `tau-lint/no-button-size-override` (suggestion; the right size needs judgment); icon-only names: `tau-lint/require-accessible-name` and axe `button-name`; target size: axe `target-size`; variant by role: default, unenforced (rendered review).
+**Enforced by**: `tau-lint/no-button-size-override` and `tau-lint/no-button-glyph-size` (error): geometry in a Button's or a listed wrapper's class value under any variant prefix, followed through same-file constants, `cn`, `buttonVariants`, `nestedActionClass` and props objects, and a sized icon inside one; a class value the file cannot read is reported, and a component that forwards `className` to a Button must be listed in the rules' `components` option. An override a site keeps is a reasoned entry in its project's `button-override.ceiling.json`, whose counts only go down; no disable comment excepts either rule. The Button size table probe in `apps/ui-e2e/src/mobile-ui-policy.test.ts` checks the drawn result; text links: `tau-lint/no-raw-text-link` (an `underline` utility in a class list outside `packages/ui`, or a link Button sized or coloured through `className`); icon-only names: `tau-lint/require-accessible-name` and axe `button-name`; target size: axe `target-size`; variant by role: default, unenforced (rendered review).
 
 ### 10. Keep a busy action's name
 
@@ -394,7 +397,7 @@ Use `lucide-react` icons for interface glyphs; they take the token stylesheet's 
 | `tau-lint/require-accessible-name`                                                                                                                                                                                                                                                                                        | warn for one release, then error   | 4, 9               |
 | `tau-lint/no-label-replacing-loader`                                                                                                                                                                                                                                                                                      | warn for one release, then error   | 10                 |
 | `tau-lint/no-accent-hover`                                                                                                                                                                                                                                                                                                | warn for one release, then error   | 8                  |
-| `tau-lint/no-button-size-override`                                                                                                                                                                                                                                                                                        | warn (suggestion)                  | 9                  |
+| `tau-lint/no-button-size-override`, `tau-lint/no-button-glyph-size` (overrides kept in `button-override.ceiling.json`)                                                                                                                                                                                                    | error                              | 9                  |
 | `tau-lint/no-raw-heading-type`                                                                                                                                                                                                                                                                                            | error (suggestion)                 | 2, 7               |
 | Nine-site `jsx-a11y` subset (`tabindex-no-positive`, `no-noninteractive-tabindex`, `aria-*`, `role-*-aria-props`, `alt-text`, `heading-has-content`, `anchor-has-content`)                                                                                                                                                | error                              | 7, 13              |
 | `focus-outline.test.ts` regex over `apps/ui/app`                                                                                                                                                                                                                                                                          | unit                               | 8                  |

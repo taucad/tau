@@ -24,6 +24,8 @@ import { buildUserMessage } from '#utils/chat.utils.js';
 import { userProviderMessageOf } from '@taucad/chat-ui/chat-clients/turn-intent';
 import hexagonalNutLog from '#services/__fixtures__/daemon-reattach-hexnut.jsonl?raw';
 import hexagonalNutFourRunLog from '#services/__fixtures__/daemon-reattach-hexnut-4runs.jsonl?raw';
+import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
+import type { ChatProjection } from '#machines/chat-projection.logic.js';
 
 const base = {
   version: 1,
@@ -2441,8 +2443,9 @@ it.each(['commentary', 'final_answer', 'partial_answer', 'future_phase', undefin
           }
         }
         expect(parts.filter((part) => part.type === 'text').map((part) => part.text)).toEqual(['Checking geometry.']);
+        /* The phase survives for the transcript; the live line never echoes the paragraph sitting right above it. */
         expect(selectChatActivityCue({ runState: 'working', chatStatus: 'streaming', parts })?.sentence).toBe(
-          phase === 'commentary' ? 'Checking geometry.' : 'Planning next moves…',
+          'Planning next moves',
         );
       }),
     );
@@ -2743,4 +2746,93 @@ it('should replay a host-bound settings readback into the original permission ou
       },
     }),
   ).toEqual([]);
+});
+
+describe('a tool call whose live start the next run admission cuts off (WP6)', () => {
+  it('should show the call with its input once the overlay is dropped, since the transcript folds the durable chunks whole', () => {
+    const input = { items: [{ id: 'todo-1', content: 'Sketch the base plate', status: 'pending' }] };
+    const row = (sequence: number, fields: Record<string, unknown>, runId = 'run-1') => ({
+      version: 1,
+      leaderEpoch: 'leader-1',
+      sequence,
+      recordedAt: '2026-12-06T00:00:00.000Z',
+      runId,
+      ...fields,
+    });
+    let state: ChatProjection = initialChatProjection;
+    const batch = (rows: readonly unknown[], cursor: number): void => {
+      ({ state } = reduceChatProjection(state, {
+        type: 'batch',
+        answer: {
+          status: 'batch',
+          cursor,
+          nextCursor: cursor + rows.length,
+          endCursor: cursor + rows.length,
+          events: rows,
+        },
+      }));
+    };
+    batch(
+      [
+        row(0, { type: 'run.lifecycle', state: 'admitted', attempt: 1 }),
+        row(1, { type: 'run.lifecycle', state: 'running', attempt: 1 }),
+      ],
+      0,
+    );
+    ({ state } = reduceChatProjection(state, {
+      type: 'live',
+      event: {
+        type: 'tool-input-start',
+        chatId: 'chat-1',
+        runId: 'run-1',
+        messageId: 'assistant-1',
+        contentIndex: 0,
+        toolCallId: 'call-1',
+        toolName: 'update_todos',
+      },
+    }));
+    expect(state.live?.runId).toBe('run-1');
+    batch(
+      [
+        row(2, {
+          type: 'message.appended',
+          message: {
+            id: 'assistant-1',
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: 'call-1', name: 'update_todos', arguments: input }],
+            metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } },
+          },
+        }),
+        row(3, {
+          type: 'message.appended',
+          message: {
+            id: 'input-1',
+            role: 'tool-input',
+            toolCallId: 'call-1',
+            toolName: 'update_todos',
+            content: input,
+          },
+        }),
+        row(4, {
+          type: 'message.appended',
+          message: {
+            id: 'output-1',
+            role: 'tool-output',
+            toolCallId: 'call-1',
+            toolName: 'update_todos',
+            content: { counts: { pending: 1 } },
+            isError: false,
+          },
+        }),
+        row(5, { type: 'run.lifecycle', state: 'completed', attempt: 1 }),
+        row(6, { type: 'run.lifecycle', state: 'admitted', attempt: 1 }, 'run-2'),
+      ],
+      2,
+    );
+
+    expect(state.live).toBeUndefined();
+    expect(selectTranscript(state).flatMap((message) => message.parts)).toContainEqual(
+      expect.objectContaining({ type: 'tool-update_todos', state: 'output-available', input }),
+    );
+  });
 });

@@ -1,0 +1,271 @@
+import { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ComboBoxResponsive } from '#components/combobox-responsive.js';
+import type { ComboBoxGroup } from '#components/combobox-responsive.js';
+import { Drawer, DrawerContent, DrawerPushPage, DrawerTitle } from '#components/drawer.js';
+import type { DrawerPlacement } from '#components/drawer.js';
+import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '#components/view-stack.js';
+import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+
+beforeAll(() => {
+  globalThis.HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
+beforeEach(() => {
+  // Vaul reads the media query when a drawer opens; jsdom has none.
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string): MediaQueryList =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const unitGroups: readonly ComboBoxGroup[] = [
+  {
+    key: 'units',
+    rows: [
+      { value: 'mm', title: 'Millimetres' },
+      { value: 'in', title: 'Inches' },
+    ],
+  },
+];
+
+function UnitPicker({ onSelect }: { readonly onSelect?: (value: string) => void }): React.JSX.Element {
+  const [unit, setUnit] = useState('mm');
+  return (
+    <ComboBoxResponsive
+      title='Unit'
+      description='Choose the unit.'
+      groups={unitGroups}
+      value={unit}
+      onSelect={(next) => {
+        setUnit(next);
+        onSelect?.(next);
+      }}
+    >
+      <button type='button'>Unit: {unit}</button>
+    </ComboBoxResponsive>
+  );
+}
+
+/** A floating drawer (a sheet) holding a picker, as a viewer settings sheet does. */
+function Sheet({
+  placement = 'floating',
+  onSelect,
+}: {
+  readonly placement?: DrawerPlacement;
+  readonly onSelect?: (value: string) => void;
+}): React.JSX.Element {
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <Drawer open>
+        <DrawerContent placement={placement} aria-describedby={undefined}>
+          <DrawerTitle>Viewer settings</DrawerTitle>
+          <UnitPicker onSelect={onSelect} />
+        </DrawerContent>
+      </Drawer>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+const drawerContents = (): Element[] => [...document.querySelectorAll('[data-slot=drawer-content]')];
+
+describe('ComboBoxResponsive inside a floating drawer on a phone (OP19)', () => {
+  it('should push its list as a page of the same drawer, never a second drawer', async () => {
+    render(<Sheet />);
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    const page = await screen.findByRole('region', { name: 'Unit' });
+    expect(drawerContents()).toHaveLength(1);
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+    expect(screen.getByRole('button', { name: 'Back' }).closest('[data-slot=header-bar-start]')).not.toBeNull();
+    // The content it replaces stays mounted, hidden by the host.
+    expect(screen.getByText('Viewer settings')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Millimetres/u })).toBeInTheDocument();
+  });
+
+  it('should step back to the drawer content on a choice, with the trigger focused', async () => {
+    const onSelect = vi.fn<(value: string) => void>();
+    render(<Sheet onSelect={onSelect} />);
+    const trigger = screen.getByRole('button', { name: 'Unit: mm' });
+    act(() => {
+      trigger.focus();
+    });
+    fireEvent.click(trigger);
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.click(screen.getByRole('option', { name: /Inches/u }));
+    expect(onSelect).toHaveBeenCalledWith('in');
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()[0]).not.toHaveAttribute('data-pushed');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Unit: in' })).toHaveFocus();
+    });
+  });
+
+  it('should close the page with Back and with Escape, leaving the drawer open', async () => {
+    render(<Sheet />);
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()).toHaveLength(1);
+  });
+
+  it('should open its own drawer from a docked pane instead (R3-2)', async () => {
+    render(<Sheet placement='docked' />);
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    await waitFor(() => {
+      expect(drawerContents()).toHaveLength(2);
+    });
+    expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+  });
+});
+
+/** A page pushed in the drawer that holds a picker: the picker's page stacks on it (depth 2). */
+function StackedSheet(): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <Drawer open>
+        <DrawerContent aria-describedby={undefined}>
+          <DrawerTitle>Settings</DrawerTitle>
+          <button
+            type='button'
+            onClick={() => {
+              setIsOpen(true);
+            }}
+          >
+            Display
+          </button>
+          {isOpen ? (
+            <DrawerPushPage
+              title='Display'
+              onBack={() => {
+                setIsOpen(false);
+              }}
+            >
+              <UnitPicker />
+            </DrawerPushPage>
+          ) : null}
+        </DrawerContent>
+      </Drawer>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+describe('DrawerPushPage stacking', () => {
+  it('should stack pages to any depth, show only the top one, and step back one at a time', async () => {
+    render(<StackedSheet />);
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    const display = await screen.findByRole('region', { name: 'Display' });
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    const unit = await screen.findByRole('region', { name: 'Unit' });
+    expect(display).not.toBeVisible();
+    expect(unit).toBeVisible();
+    expect(drawerContents()).toHaveLength(1);
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('region', { name: 'Display' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Display' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()[0]).not.toHaveAttribute('data-pushed');
+  });
+});
+
+/** The Settings page's host (OP93): a page, not a drawer, that keeps its page open on a choice. */
+function SettingsPage({
+  isMobile,
+  close,
+}: {
+  readonly isMobile: boolean;
+  readonly close: () => void;
+}): React.JSX.Element {
+  const pages = usePushPageHostState({ close, isKeptOnSelect: true });
+  return (
+    <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+      <PushPageHostProvider value={pages.host}>
+        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- routes Escape as a dialog would. */}
+        <div
+          data-pushed={pages.isPushed ? '' : undefined}
+          className={pushPageHostClass}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              pages.handleEscape(event.nativeEvent);
+            }
+          }}
+        >
+          <h2>General</h2>
+          <UnitPicker />
+          <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+        </div>
+      </PushPageHostProvider>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+describe('the Settings page host (OP93)', () => {
+  it('should push a page with Back and Close, keep it open on a choice, and return focus to the row on Back', async () => {
+    const close = vi.fn();
+    const user = userEvent.setup();
+    render(<SettingsPage isMobile close={close} />);
+    const trigger = screen.getByRole('button', { name: 'Unit: mm' });
+    await user.click(trigger);
+    const page = await screen.findByRole('region', { name: 'Unit' });
+    expect(document.querySelector('[data-slot=drawer-content]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('option', { name: /Inches/u }));
+    expect(page).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Inches/u }).querySelector('[data-slot=combobox-row-check]'),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Unit: in' })).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Unit: in' }));
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('should open the popover on a wide screen', async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage isMobile={false} close={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Unit: mm' }));
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+  });
+});

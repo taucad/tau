@@ -32,6 +32,34 @@ export const resolveCanvasRoot = (input = process.env['TAU_CANVAS_PATH'], allowe
   return candidate;
 };
 
+/** Prefix that resolves the rest of a specifier inside the pinned "before" checkout. */
+export const beforeSpecifierPrefix = '@tau-before/';
+
+/**
+ * An optional second Tau checkout, pinned to an older commit, that a canvas's "before" frames import from
+ * (`@tau-before/<specifier>`), so a before-and-after canvas keeps drawing the old design after the new one
+ * ships. Set TAU_CANVAS_BEFORE_ROOT to that checkout; it needs its own `pnpm install`.
+ */
+export const resolveBeforeRoot = (input = process.env['TAU_CANVAS_BEFORE_ROOT']): string | undefined => {
+  if (!input) {
+    return undefined;
+  }
+  const candidate = realpathSync(isAbsolute(input) ? input : resolve(repoRoot, input));
+  for (const entry of ['apps/ui/app', 'packages/ui/src', 'node_modules']) {
+    if (!existsSync(resolve(candidate, entry))) {
+      throw new Error(`TAU_CANVAS_BEFORE_ROOT is not an installed Tau checkout: ${entry} is missing`);
+    }
+  }
+  if (candidate === realpathSync(repoRoot)) {
+    throw new Error('TAU_CANVAS_BEFORE_ROOT must be another checkout than the one running the canvas');
+  }
+  return candidate;
+};
+
+/** The first existing file among a module path's source extensions. */
+const findSource = (candidate: string, extensions: readonly string[]): string | undefined =>
+  extensions.map((extension) => `${candidate}${extension}`).find((path) => existsSync(path));
+
 const sharedStyles = resolve(import.meta.dirname, '../canvas/styles.css');
 const reviewLayer = resolve(import.meta.dirname, '../canvas/review-layer.ts');
 
@@ -160,18 +188,88 @@ const reviewPlugin = (root: string, allowedRoot: string): Plugin => {
   };
 };
 
+type BeforeCheckout = { readonly root: string; readonly appRoot: string; readonly uiRoot: string };
+
+/** A `#` import inside the pinned checkout: its @taucad/ui's own map, or its app's. */
+const resolvePinnedSubpath = (before: BeforeCheckout, source: string, importer: string): string | undefined => {
+  if (importer.startsWith(`${before.uiRoot}${sep}`)) {
+    return findSource(resolve(before.uiRoot, source.slice(1).replace(/\.js$/, '')), ['.ts', '.tsx']);
+  }
+  if (!importer.startsWith(`${before.appRoot}${sep}`)) {
+    return undefined;
+  }
+  const [specifier = '', query] = source.split('?');
+  const found = findSource(resolve(before.appRoot, specifier.slice(1).replace(/\.js$/, '')), ['', '.tsx', '.ts']);
+  return found !== undefined && query !== undefined ? `${found}?${query}` : found;
+};
+
+/**
+ * The "before" frames' module graph: `@tau-before/<specifier>` resolves `<specifier>` as the pinned app would, and
+ * every import inside the pinned checkout keeps its own @taucad/ui, `#` imports and dependencies. React and react-dom
+ * stay the running checkout's (the aliases apply first): one renderer draws both designs.
+ */
+const beforePlugin = (
+  before: BeforeCheckout | undefined,
+  running: { readonly uiRoot: string; readonly grammars: string },
+  resolveFixture: (source: string) => string | undefined,
+): Plugin => ({
+  name: 'tau-canvas-before',
+  enforce: 'pre',
+  async resolveId(source, importer) {
+    if (source.startsWith(beforeSpecifierPrefix)) {
+      if (before === undefined) {
+        throw new Error(`${source} needs TAU_CANVAS_BEFORE_ROOT: a Tau checkout at the canvas's "before" commit`);
+      }
+      return this.resolve(source.slice(beforeSpecifierPrefix.length), resolve(before.appRoot, 'root.tsx'), {
+        skipSelf: false,
+      });
+    }
+    if (before === undefined || !importer?.startsWith(`${before.root}${sep}`)) {
+      return undefined;
+    }
+    // The running checkout's `@taucad/ui` and `@taucad/grammars` aliases have already rewritten the specifier to its
+    // source path; a pinned hook fixture still matches its logical `@taucad/ui/...` key.
+    if (source === running.uiRoot || source.startsWith(`${running.uiRoot}${sep}`)) {
+      const subpath = source.slice(running.uiRoot.length);
+      const hookFixture = resolveFixture(`${beforeSpecifierPrefix}@taucad/ui${subpath.split(sep).join('/')}`);
+      return hookFixture ?? this.resolve(`${before.uiRoot}${subpath}`, importer, { skipSelf: true });
+    }
+    if (source === running.grammars) {
+      return resolve(before.root, relative(repoRoot, running.grammars));
+    }
+    if (source === 'package.json' && importer.startsWith(`${before.appRoot}${sep}`)) {
+      return resolve(before.appRoot, '../package.json');
+    }
+    const fixture = resolveFixture(`${beforeSpecifierPrefix}${source}`);
+    if (fixture) {
+      return fixture;
+    }
+    return source.startsWith('#') ? resolvePinnedSubpath(before, source, importer) : undefined;
+  },
+});
+
 export const createCanvasConfig = (
   canvasRoot = resolveCanvasRoot(),
   outputRoot = resolve(repoRoot, 'out/research/canvas'),
   allowedRoot = artifactsRoot,
 ): UserConfig => {
+  const beforeRoot = resolveBeforeRoot();
   const root = resolveCanvasRoot(canvasRoot, allowedRoot);
   const appRoot = resolve(repoRoot, 'apps/ui/app');
   const uiRoot = resolve(repoRoot, 'packages/ui/src');
+  const grammarsEntry = resolve(repoRoot, 'libs/grammars/src/index.ts');
   const sourceRoots = [appRoot, realpathSync(allowedRoot)];
   // A linked worktree's `docs/research` resolves into the owning checkout's Brain, outside
   // this checkout, so a canvas's own fixtures may live under the resolved artifacts root.
   const fixtureRoots = [realpathSync(repoRoot), realpathSync(allowedRoot)];
+  const before: BeforeCheckout | undefined =
+    beforeRoot === undefined
+      ? undefined
+      : {
+          root: beforeRoot,
+          appRoot: resolve(beforeRoot, 'apps/ui/app'),
+          uiRoot: resolve(beforeRoot, 'packages/ui/src'),
+        };
   const aliases = new Map<string, string>();
   const aliasesPath = resolve(root, 'canvas.aliases.json');
   if (existsSync(aliasesPath)) {
@@ -182,8 +280,12 @@ export const createCanvasConfig = (
       );
     }
     for (const [specifier, target] of Object.entries(entries)) {
+      // A key under the before prefix replaces that import in the pinned checkout's graph, and only there.
+      const own = specifier.startsWith(beforeSpecifierPrefix)
+        ? specifier.slice(beforeSpecifierPrefix.length)
+        : specifier;
       if (
-        !(specifier.startsWith('#') || /^@taucad\/[a-z-]+\/hooks\/[a-z-]+$/.test(specifier)) ||
+        !(own.startsWith('#') || /^@taucad\/[a-z-]+\/hooks\/[a-z-]+$/.test(own)) ||
         typeof target !== 'string' ||
         isAbsolute(target)
       ) {
@@ -231,6 +333,29 @@ export const createCanvasConfig = (
     resolve(repoRoot, 'apps/libs/billing-ui/src'),
     resolve(repoRoot, 'apps/libs/ui-core/src'),
     ...Array.from(aliases.values(), dirname),
+    // The pinned checkout's class strings, for the "before" frames that import from it.
+    ...(before === undefined
+      ? []
+      : [
+          before.appRoot,
+          before.uiRoot,
+          ...[
+            'ui-kit',
+            'chat-ui',
+            'chat-surfaces',
+            'project-library',
+            'project-workspace',
+            'files-ui',
+            'editor-ui',
+            'revisions-ui',
+            'settings-ui',
+            'publish-ui',
+            'billing-ui',
+            'ui-core',
+          ].map((library) => resolve(before.root, 'apps/libs', library, 'src')),
+          resolve(before.root, 'packages/viewer/src'),
+          resolve(before.root, 'packages/workbench-panes/src'),
+        ]),
   ]);
   return defineConfig({
     root,
@@ -247,7 +372,7 @@ export const createCanvasConfig = (
         { find: '@taucad/ui', replacement: resolve(repoRoot, 'packages/ui/src') },
         // Tau's Lezer grammars, which highlight every sketch language in the API guide renderer.
         // Exact match: a string alias would also rewrite the app's `@taucad/grammars/openscad` imports.
-        { find: /^@taucad\/grammars$/, replacement: resolve(repoRoot, 'libs/grammars/src/index.ts') },
+        { find: /^@taucad\/grammars$/, replacement: grammarsEntry },
         // The shared API design guide renderer (create-api skill).
         { find: '@tau/api-guide', replacement: resolve(import.meta.dirname, '../canvas/api-guide.tsx') },
         { find: 'react', replacement: resolve(repoRoot, 'scripts/node_modules/react') },
@@ -255,6 +380,7 @@ export const createCanvasConfig = (
       ],
     },
     plugins: [
+      beforePlugin(before, { uiRoot, grammars: grammarsEntry }, resolveFixture),
       {
         name: 'tau-canvas-styles',
         enforce: 'pre',
@@ -332,7 +458,7 @@ export const createCanvasConfig = (
       host: '127.0.0.1',
       port: process.env['PORT'] === undefined ? undefined : Number(process.env['PORT']),
       strictPort: true,
-      fs: { allow: [repoRoot, root] },
+      fs: { allow: [repoRoot, root, ...(before === undefined ? [] : [before.root])] },
     },
     build: {
       outDir: resolve(outputRoot, relative(realpathSync(allowedRoot), root)),

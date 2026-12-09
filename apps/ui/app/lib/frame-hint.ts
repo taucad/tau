@@ -79,12 +79,12 @@ export type PhoneFrameDestination = 'chat' | 'parameters' | 'model' | 'all';
 export const defaultWideFrameHint: WideFrameHint = defaultPanelState.desktopLayout;
 
 /**
- * The detent a sheet opens at on load: full for the Editor, half for any other surface (`useChatInterfaceState`).
+ * The detent a sheet opens at on load: half for every surface, the Editor included (OP48, `useChatInterfaceState`).
  *
- * @param tab - The surface.
+ * @param _tab - The surface.
  * @returns The snap point, a fraction of the viewport.
  */
-export const phoneOpeningSnapPoint = (tab: MobilePanelId): number => (tab === 'editor' ? 1 : mobileDrawerOpenSnapPoint);
+export const phoneOpeningSnapPoint = (_tab: MobilePanelId): number => mobileDrawerOpenSnapPoint;
 
 /** A project never opened on a phone on this device opens on the model, with the sheet closed. */
 export const defaultPhoneFrameHint: PhoneFrameHint = {

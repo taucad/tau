@@ -14,7 +14,11 @@ pub enum Command {
         for_user: String,
         proxy_ports: Vec<u16>,
     },
-    Revoke,
+    /// With `for_user`, remove that person's sandbox account and credential, and the whole component with the last
+    /// person (charter D13); without it, remove every person and the component.
+    Revoke {
+        for_user: Option<String>,
+    },
     /// What a component payload would do for this person (`current`, `provision`, `upgrade`, `migrate`).
     Plan {
         for_user: String,
@@ -37,7 +41,7 @@ pub enum Command {
     },
 }
 
-pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke | plan --for-user <SID> | launch | restore --journal <path> | auto-inherit --path <folder> | version>";
+pub const USAGE: &str = "usage: tau-windows-sandbox <status [--quick] | setup --for-user <SID> [--proxy-ports <ports>] | revoke [--for-user <SID>] | plan --for-user <SID> | launch | restore --journal <path> | auto-inherit --path <folder> | version>";
 
 fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -69,9 +73,16 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     let (command, rest) = args.split_first().ok_or_else(|| USAGE.to_owned())?;
     match command.as_str() {
         "status" if rest.len() == 1 && rest[0] == "--quick" => Ok(Command::Status { quick: true }),
-        "status" | "revoke" | "launch" | "version" if !rest.is_empty() => Err(format!("{command} takes no options")),
+        "status" | "launch" | "version" if !rest.is_empty() => Err(format!("{command} takes no options")),
         "status" => Ok(Command::Status { quick: false }),
-        "revoke" => Ok(Command::Revoke),
+        "revoke" => {
+            let opts = options(rest, &["--for-user"])?;
+            let for_user = take(&opts, "--for-user");
+            if let Some(sid) = for_user.as_deref().filter(|sid| !is_sid(sid)) {
+                return Err(format!("--for-user {sid:?} is not a SID"));
+            }
+            Ok(Command::Revoke { for_user })
+        }
         "launch" => Ok(Command::Launch),
         "version" => Ok(Command::Version),
         "plan" => {
@@ -140,7 +151,11 @@ mod tests {
     fn parses_every_subcommand() {
         assert_eq!(parse(&args(&["status"])).unwrap(), Command::Status { quick: false });
         assert_eq!(parse(&args(&["status", "--quick"])).unwrap(), Command::Status { quick: true });
-        assert_eq!(parse(&args(&["revoke"])).unwrap(), Command::Revoke);
+        assert_eq!(parse(&args(&["revoke"])).unwrap(), Command::Revoke { for_user: None });
+        assert_eq!(
+            parse(&args(&["revoke", "--for-user", "S-1-5-21-1-2-3-1001"])).unwrap(),
+            Command::Revoke { for_user: Some("S-1-5-21-1-2-3-1001".into()) }
+        );
         assert_eq!(parse(&args(&["launch"])).unwrap(), Command::Launch);
         assert_eq!(parse(&args(&["version"])).unwrap(), Command::Version);
         assert_eq!(
@@ -221,6 +236,9 @@ mod tests {
             &["version", "--x"],
             &["plan"],
             &["plan", "--for-user", "bob"],
+            &["revoke", "--for-user"],
+            &["revoke", "--for-user", "carol"],
+            &["revoke", "--all", "1"],
         ] {
             assert!(parse(&args(bad)).is_err(), "{bad:?}");
         }

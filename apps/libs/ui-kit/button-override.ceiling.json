@@ -1,0 +1,12 @@
+{
+  "src/components/data-table.tsx": {
+    "overrides": 2,
+    "glyphs": 2
+  },
+  "src/components/date-range-picker.tsx": {
+    "overrides": 5
+  },
+  "src/components/dropzone.tsx": {
+    "overrides": 3
+  }
+}

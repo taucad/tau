@@ -18,7 +18,8 @@ export function BuiltWithTau(): React.JSX.Element {
         title='Built with Tau'
         className='mb-4'
         action={
-          <Button asChild variant='link' className='p-0'>
+          /* A 24px text action with free room above and below: 10px of block reach takes it to a 44px tap (Rule 1). */
+          <Button asChild variant='link' size='text' className='touch-reach-y-2.5'>
             <Link to='/community'>View all</Link>
           </Button>
         }

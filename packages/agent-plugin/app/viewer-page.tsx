@@ -28,6 +28,7 @@ import { Button } from '@taucad/ui/components/button';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { Separator } from '@taucad/ui/components/separator';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { ViewerControls } from '@taucad/viewer/cad/viewer-controls';
 import { ViewerEnvironmentProvider, defaultViewerEnvironment } from '@taucad/viewer/environment/viewer-environment';
@@ -491,7 +492,9 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
   const enableLines = useSelector(graphicsRef, (snapshot) => snapshot.context.enableLines);
   const enableSurfaces = useSelector(graphicsRef, (snapshot) => snapshot.context.enableSurfaces);
   const enableMatcap = useSelector(graphicsRef, (snapshot) => snapshot.context.enableMatcap);
-  const enableGizmo = useSelector(graphicsRef, (snapshot) => snapshot.context.enableGizmo);
+  const isMobile = useIsMobile();
+  // A phone draws no view cube, as in the project viewer; Viewer settings offers no switch for one there.
+  const enableGizmo = useSelector(graphicsRef, (snapshot) => snapshot.context.enableGizmo) && !isMobile;
 
   /* The live link (W6) reads the latest of these, not the render they were captured in. */
   const rootRef = useRef<HTMLElement>(null);
@@ -1014,7 +1017,7 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
                         void bridge.requestFullscreen();
                       }}
                     >
-                      <Maximize2 className='size-4' />
+                      <Maximize2 />
                       Open full view
                     </Button>
                   ) : null}

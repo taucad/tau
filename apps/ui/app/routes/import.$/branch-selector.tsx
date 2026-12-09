@@ -74,6 +74,8 @@ export function BranchSelector(properties: BranchSelectorProperties): React.JSX.
       value={branches.find((b) => b.name === selectedBranch)}
       placeholder='Select branch…'
       searchPlaceHolder='Search branches…'
+      /* A paged list always searches, however few of its items have loaded (OP91). */
+      isSearchEnabled
       title='Select Branch'
       description='Choose a branch to import'
       isDisabled={() => isDisabled ?? false}
@@ -93,10 +95,10 @@ export function BranchSelector(properties: BranchSelectorProperties): React.JSX.
         disabled={isDisabled}
       >
         <div className='flex items-center gap-2'>
-          <GitBranch className='size-4' />
+          <GitBranch />
           <span>{selectedBranch || 'Select branch…'}</span>
         </div>
-        <ChevronDown className='size-4 shrink-0' />
+        <ChevronDown className='shrink-0' />
       </Button>
     </ComboBoxResponsive>
   );

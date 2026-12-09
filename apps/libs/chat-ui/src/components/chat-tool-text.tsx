@@ -31,7 +31,7 @@ export function ChatToolAction({ children, className }: ChatToolActionProps): Re
   return (
     <span
       className={cn(
-        'font-medium text-muted-foreground transition-colors group-hover/chat-tool-trigger:text-foreground group-focus-visible/chat-tool-trigger:text-foreground',
+        'font-normal text-muted-foreground transition-colors group-hover/chat-tool-trigger:text-foreground group-focus-visible/chat-tool-trigger:text-foreground',
         className,
       )}
     >

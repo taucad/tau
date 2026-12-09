@@ -15,9 +15,19 @@ export const todoItemSchema = z.object({
     .max(64)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, 'Use a lowercase slug such as "slice-pyramid".')
     .describe('Stable lowercase slug that survives reorders, e.g. "slice-pyramid".'),
-  title: z.string().min(1).max(200).describe('Short, outcome-shaped title, e.g. "Slice the pyramid".'),
+  title: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe(
+      'Short, outcome-shaped title in the person\'s words, e.g. "Slice the pyramid"; never a file, tool or test name.',
+    ),
   status: z.enum(todoItemStatuses).describe('pending, in_progress (one at a time) or done.'),
-  note: z.string().max(500).optional().describe('One line the person may want beside the title.'),
+  note: z
+    .string()
+    .max(500)
+    .optional()
+    .describe('One plain line the person may want beside the title, such as an assumption; not a status report.'),
 });
 
 const uniqueIds = (items: ReadonlyArray<{ readonly id: string }>): boolean =>

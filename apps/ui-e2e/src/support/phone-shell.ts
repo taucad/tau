@@ -1,6 +1,10 @@
 /**
  * The phone project shell as the mobile specs drive it: the workbench nav, its sheet's grabber and detents, the open
  * surface, the sidebar sheet, and a touch phone opened on a seed route.
+ *
+ * A workbench drawer docks over the nav and hides it while open (OP50, OP51): the nav returns when the drawer closes
+ * to the Model view, so a destination is reached from the Model view ({@link tapDestination} closes an open drawer
+ * first).
  */
 
 import { expect } from 'vitest';
@@ -61,7 +65,16 @@ export const openPhone = async (
   await options.beforeNavigate?.();
   await target.navigate(route);
   await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 60_000);
-  await target.expectVisible(navigation(), 60_000);
+  await shellShown();
+};
+
+/** Wait for the shell to show: the nav, or a drawer over it when the project is restored on an open surface (OP50). */
+const shellShown = async (): Promise<void> => {
+  await expect
+    .poll(async () => (await target.isVisible(navigation())) || (await target.isVisible(grabber())), {
+      timeout: 60_000,
+    })
+    .toBe(true);
 };
 
 /** The detent the grabber reports, `undefined` while no sheet is open. */
@@ -126,13 +139,30 @@ export const moveSheet = async (
 };
 
 /**
- * Choose a nav destination by touch and wait for the nav to mark it current. `All` and the destinations it lists are
- * reached through {@link openFromAll}.
+ * Close the open workbench drawer to the Model view, as a person does with the grabber's Escape (Rule 5), and wait for
+ * the nav to show again under it (OP50). Nothing to do while no drawer is open.
+ */
+export const closeOpenSheet = async (): Promise<void> => {
+  await shellShown();
+  if (await target.isVisible(navigation())) {
+    return;
+  }
+  await target.press(grabber(), 'Escape');
+  await target.expectVisible(navigation(), 30_000);
+  await sheetSettled().catch(() => undefined);
+};
+
+/**
+ * Choose a nav destination by touch and wait for the nav to mark it current. An open drawer hides the nav (OP50), so it
+ * is closed to the Model view first. `All` and the destinations it lists are reached through {@link openFromAll}.
  *
  * @param name - Chat, Parameters or Model.
  */
 export const tapDestination = async (name: 'Chat' | 'Parameters' | 'Model'): Promise<void> => {
-  await target.click(navButton(name), { touch: true });
+  await closeOpenSheet();
+  if (name !== 'Model' || (await target.getAttribute(navButton(name), 'aria-current')) !== 'page') {
+    await target.click(navButton(name), { touch: true });
+  }
   await expect.poll(async () => target.getAttribute(navButton(name), 'aria-current'), { timeout: 30_000 }).toBe('page');
 };
 
@@ -142,6 +172,7 @@ export const tapDestination = async (name: 'Chat' | 'Parameters' | 'Model'): Pro
  * @param title - The surface's title in All.
  */
 export const openFromAll = async (title: string): Promise<void> => {
+  await closeOpenSheet();
   await target.click(navButton('All'), { touch: true });
   await target.click(allSheet().getByRole('button', { name: title, exact: true }), { touch: true });
   await target.expectVisible(surface(title), 60_000);
@@ -191,14 +222,16 @@ export const traverseHistory = async (direction: 'back' | 'forward'): Promise<st
 export const currentPath = async (): Promise<string> => new URL(await target.currentUrl()).pathname;
 
 /**
- * Whether an element is wholly on screen in the open sheet: inside the viewport, above the nav, and not clipped by
- * the surface or any scroller between them.
+ * Whether an element is wholly on screen in the open sheet: inside the viewport, above the nav where it shows (an open
+ * drawer hides it, OP50), and not clipped by the surface or any scroller between them.
  *
  * @param locator - The element.
  * @returns The reason it is not, or `undefined` when it is wholly shown.
  */
 export const unshownReason = async (locator: Locator): Promise<string | undefined> => {
-  const navTop = await target.evaluateLocator(navigation(), (nav) => nav.getBoundingClientRect().top);
+  const navTop = (await target.isVisible(navigation()))
+    ? await target.evaluateLocator(navigation(), (nav) => nav.getBoundingClientRect().top)
+    : await target.evaluate(() => window.innerHeight);
   return target.evaluateLocator(
     locator,
     (element, navigationTop) => {

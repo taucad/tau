@@ -6,6 +6,7 @@ import { menuItemVariants, menuLabelVariants, menuSeparatorVariants } from '#com
 import { selectControlVariants, selectContentVariants } from '#components/select.variants.js';
 import type { SelectSize } from '#components/select.variants.js';
 import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { Badge } from '#components/badge.js';
 
 const SelectSizeContext = React.createContext<SelectSize>('default');
 
@@ -71,8 +72,25 @@ function SelectGroup({
  * createElement(SelectValue, { placeholder: 'Choose units' });
  * ```
  */
-function SelectValue({ ...properties }: React.ComponentProps<typeof SelectPrimitive.Value>): React.JSX.Element {
-  return <SelectPrimitive.Value data-slot='select-value' {...properties} />;
+function SelectValue({
+  badge,
+  ...properties
+}: React.ComponentProps<typeof SelectPrimitive.Value> & {
+  /**
+   * A label badge that qualifies the shown value, drawn right after it. A settings select leaves it out: there the
+   * badge marks the option only inside the open list.
+   */
+  readonly badge?: React.ReactNode;
+}): React.JSX.Element {
+  if (badge === undefined || badge === null) {
+    return <SelectPrimitive.Value data-slot='select-value' {...properties} />;
+  }
+  return (
+    <span data-slot='select-value-with-badge' className='flex min-w-0 items-center gap-2'>
+      <SelectPrimitive.Value data-slot='select-value' {...properties} />
+      <Badge variant='muted'>{badge}</Badge>
+    </span>
+  );
 }
 
 /**
@@ -234,8 +252,15 @@ function SelectLabel({
 function SelectItem({
   className,
   children,
+  badge,
   ...properties
-}: React.ComponentProps<typeof SelectPrimitive.Item>): React.JSX.Element {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+  /**
+   * A label badge ("Suggested", "Recommended") that qualifies this option, drawn right after its name inside the
+   * list. It is not part of the option's text, so the trigger shows the value alone.
+   */
+  readonly badge?: React.ReactNode;
+}): React.JSX.Element {
   const size = React.useContext(SelectSizeContext);
   return (
     <SelectPrimitive.Item
@@ -248,7 +273,14 @@ function SelectItem({
           <CheckIcon className='pointer-events-none size-4' />
         </SelectPrimitive.ItemIndicator>
       </span>
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {badge === undefined || badge === null ? (
+        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      ) : (
+        <span data-slot='select-item-label' className='flex min-w-0 items-center gap-2'>
+          <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+          <Badge variant='muted'>{badge}</Badge>
+        </span>
+      )}
     </SelectPrimitive.Item>
   );
 }

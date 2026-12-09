@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankCommandPaletteRows } from '#components/layout/command-palette.js';
+import { rankCommandPaletteRows, rankSearchSheetRows } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 
 const item = (id: string, group: string, searchValue?: string): CommandPaletteItem => ({
@@ -34,5 +34,31 @@ describe('rankCommandPaletteRows', () => {
 
   it('returns no rows when nothing matches', () => {
     expect(rankCommandPaletteRows(items, 'zzzz')).toEqual([]);
+  });
+});
+
+describe('rankSearchSheetRows', () => {
+  it('should list a recovery action above Recents before anything is typed', () => {
+    const rows = rankSearchSheetRows(
+      [
+        { ...item('retry-project-observation', 'Projects'), isRecovery: true },
+        { ...item('project-a', 'Projects'), isRecent: true },
+        item('action-new', 'Actions'),
+      ],
+      '',
+    );
+
+    expect(rows.map((row) => row.key)).toEqual([
+      'group-Projects',
+      'retry-project-observation',
+      'group-Recents',
+      'project-a',
+    ]);
+  });
+
+  it('should list a recovery action when there are no recent projects', () => {
+    const rows = rankSearchSheetRows([{ ...item('retry-project-observation', 'Projects'), isRecovery: true }], '');
+
+    expect(rows.map((row) => row.key)).toEqual(['group-Projects', 'retry-project-observation']);
   });
 });

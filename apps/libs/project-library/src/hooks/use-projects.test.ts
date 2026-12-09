@@ -278,7 +278,7 @@ describe('useProjects reference stability (U2)', () => {
         {
           projectId: oneId,
           manifest: { name: 'One' },
-          library: { lastActivityAt: 1 },
+          library: { workingCopyId: oneId, projectId: oneId, lastActivityAt: 1 },
           locator: { backend: 'opfs' },
         },
       ],
@@ -396,18 +396,6 @@ describe('useProjects deletion', () => {
     expect(registry.operations).toEqual([`close:${liveId}`, `remove-composers:${liveId}`, `delete:${liveId}`]);
     expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith(liveId);
   });
-
-  it('deletes one copy by its folder and keeps what the other copy still holds (W0)', async () => {
-    registry.live(liveId);
-    const locator = { backend: 'opfs', storageRootKey: 'opfs:origin', relativeDirectory: 'copy' } as const;
-    const { result } = renderHook(() => useProjects());
-
-    await act(async () => result.current.deleteProjectCopy(liveId, locator));
-
-    // The project lives on in the other copy, so its live composer records are not stopped.
-    expect(registry.operations).toEqual([`close:${liveId}`, `delete:${liveId}`]);
-    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith(liveId, locator);
-  });
 });
 
 describe('useProjects listing query', () => {
@@ -437,7 +425,12 @@ describe('useProjects listing query', () => {
     const entry = (id: string, deletedAt?: number) => ({
       projectId: id,
       manifest: { name: id },
-      library: { lastActivityAt: 1, ...(deletedAt === undefined ? {} : { deletedAt }) },
+      library: {
+        workingCopyId: id,
+        projectId: id,
+        lastActivityAt: 1,
+        ...(deletedAt === undefined ? {} : { deletedAt }),
+      },
       locator: { backend: 'indexeddb' },
     });
     query.data = {

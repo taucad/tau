@@ -127,6 +127,7 @@ import { actorFor, hostRevisionActor, revisionUserActorSchema } from '#revision-
 import { gateRevisionEngine, observeRevisionEngineFailures } from '#revision-engine-failures.js';
 import type { RevisionEngineFailure } from '#revision-engine-failures.js';
 import type { HostRevisionActorResolver } from '#revision-actor.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * How this host reads and writes `.tau/parameters/**` for the per-key merge (D12).
@@ -278,8 +279,16 @@ export type ProjectRevisionsOptions = Pick<ActorOptions<AnyActorLogic>, 'clock' 
   readonly checkoutMutation?: NativeGitCheckoutOptions['withMutationAuthority'];
   /** Established identity supplied by the host's shared project identity lifecycle. */
   readonly projectId: string;
+  /**
+   * The working copy's key a page routes this directory by (project identity blueprint): its live checkout is
+   * `/projects/<workingCopyId>` and a linked one `/checkouts/<workingCopyId>/<id>` in the projection. The project id
+   * when absent, as on the command line, which serves one directory.
+   */
+  readonly workingCopyId?: WorkingCopyId | undefined;
   /** Host-private parent for linked Git worktrees; defaults to Tau's config directory. */
   readonly checkoutsDirectory?: string | undefined;
+  /** That parent's place in the storage root a page mounts linked checkouts from, where one does (OQ6). */
+  readonly checkoutsInRoot?: string | undefined;
   /**
    * The `git` this host records with (OQ-B8, OQ3).
    *
@@ -562,6 +571,8 @@ export const createProjectRevisionPort = (
     workspaceRoot: string;
     projectId: string;
     checkoutsDirectory?: string | undefined;
+    /** The checkouts directory's place in the storage root a page mounts it from (OQ6). */
+    checkoutsInRoot?: string | undefined;
     gitExecutable?: string | undefined;
     /** Native linked-checkout mutations under the embedding host's writer authority. */
     checkoutMutation?: NativeGitCheckoutOptions['withMutationAuthority'];
@@ -585,6 +596,7 @@ export const createProjectRevisionPort = (
     checkouts: {
       projectId,
       directory: options.checkoutsDirectory ?? join(defaultConfigDirectory(), 'checkouts', projectId),
+      ...(options.checkoutsInRoot === undefined ? {} : { treesInRoot: options.checkoutsInRoot }),
       ...(options.checkoutMutation === undefined ? {} : { withMutationAuthority: options.checkoutMutation }),
     },
     ...(options.gitExecutable === undefined ? {} : { gitExecutable: options.gitExecutable }),
@@ -676,6 +688,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       workspaceRoot: options.workspaceRoot,
       projectId,
       ...(options.checkoutsDirectory === undefined ? {} : { checkoutsDirectory: options.checkoutsDirectory }),
+      ...(options.checkoutsInRoot === undefined ? {} : { checkoutsInRoot: options.checkoutsInRoot }),
       ...toolchain,
       ...(options.checkoutMutation === undefined ? {} : { checkoutMutation: options.checkoutMutation }),
       ...(options.tauCredential === undefined ? {} : { tauCredential: options.tauCredential }),
@@ -769,6 +782,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const tree = createProjectRevisionsActor({
     port: withCommitAuthor(port, (person) => (person.id === session?.id ? sessionCommitAuthor : undefined)),
     projectId,
+    ...(options.workingCopyId === undefined ? {} : { workingCopyId: options.workingCopyId }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.inspect === undefined ? {} : { inspect: options.inspect }),
     ...(options.onRejectedEvent === undefined ? {} : { onRejectedEvent: options.onRejectedEvent }),
@@ -1014,7 +1028,12 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         return undefined;
       }
       const checkout = snapshot.context.checkouts.find((entry) => entry.id === checkoutId);
-      return checkout?.kind === 'live' ? `/projects/${projectId}` : checkout ? `/checkouts/${checkoutId}` : undefined;
+      const routeKey = options.workingCopyId ?? projectId;
+      return checkout?.kind === 'live'
+        ? `/projects/${routeKey}`
+        : checkout
+          ? `/checkouts/${routeKey}/${checkoutId}`
+          : undefined;
     };
     return {
       ...engineStatus(status),

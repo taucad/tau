@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { desktopSafeMode, desktopTroubleshooting } from '#lib/desktop-safe-mode.js';
 import type { SafeModeReason } from '#lib/desktop-safe-mode.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const reasonCopy: Record<SafeModeReason, string> = {
   requested: 'You started Tau in safe mode. Only Home is open; other folders are not connected.',
@@ -41,7 +42,7 @@ export function SafeModeBar({
       <span className='text-muted-foreground'>{reasonCopy[reason]}</span>
       {children ?? (
         /* A document load without the parameter is a normal start. */
-        <a href='/' className='underline underline-offset-2'>
+        <a href='/' className={textLinkVariants({ underline: 'always' })}>
           Restart normally
         </a>
       )}

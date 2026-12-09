@@ -323,7 +323,9 @@ export const wireAdmissionConfig = (config: AgentHostAdmissionConfig): AgentChan
  * The admission an external-agent turn carries (W4-ACP): the agent selector in
  * `config.agent`, and what the client *composed* (V12) — the CAD system prompt,
  * the skill index and the editor snapshot. Nothing a Tau turn negotiates
- * travels; `toolChoice` is required by the wire and inert here.
+ * travels; `toolChoice` is required by the wire and inert here. `proseStyle`
+ * travels only when the context names one, so a turn that keeps the host's
+ * default has the shape a host built before the field admits.
  */
 /** Project an external agent's explicit selector and context onto the host command wire. @public */
 export const externalAdmissionConfig = (
@@ -338,6 +340,7 @@ export const externalAdmissionConfig = (
     ? {}
     : { contextPayload: context.contextPayload as AgentChannelAdmissionConfig['contextPayload'] }),
   ...(context?.snapshot === undefined ? {} : { snapshot: context.snapshot }),
+  ...(context?.proseStyle === undefined ? {} : { proseStyle: context.proseStyle }),
 });
 
 /**
@@ -604,6 +607,7 @@ export type ResidentAgentWorker = Readonly<{
  */
 const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWorker => {
   const tabId = randomUuid();
+  /* By route key (`authority.projectId`): one registration and one provided host per working copy (audit row 22). */
   const projects = new Map<string, ProjectRegistration>();
   let current: Incarnation | undefined;
   /** The agent host's last code load failure, kept for a use after the page took the worker's failures over (FP10). */

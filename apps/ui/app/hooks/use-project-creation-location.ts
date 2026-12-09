@@ -26,6 +26,7 @@ import { useWorkspaceTelemetry } from '#utils/workspace-telemetry.utils.js';
 import { toast } from '@taucad/ui/components/sonner';
 import {
   isWorkspaceIdentityConflictError,
+  isWorkspaceOverlapError,
   workspaceIdentityConflictCopy,
 } from '@taucad/ui-core/filesystem/workspace-errors';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -215,7 +216,9 @@ export const useProjectCreationLocation = (): ProjectCreationLocationState => {
         toast.error(
           isWorkspaceIdentityConflictError(error)
             ? workspaceIdentityConflictCopy
-            : 'Couldn’t reconnect the folder. Try again.',
+            : isWorkspaceOverlapError(error)
+              ? error.message
+              : 'Couldn’t reconnect the folder. Try again.',
         );
       }
     },

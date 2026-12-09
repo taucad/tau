@@ -3,9 +3,10 @@ title: 'Context Engineering Policy'
 description: 'Comprehensive guide to optimizing system prompts, tool definitions, and context pipelines for LLM agents. Covers foundational principles, placement framework, cache economics, compaction safety, subagent criteria, untrusted content, and eval discipline.'
 status: active
 created: '2026-03-09'
-updated: '2026-11-27'
+updated: '2026-12-04'
 related:
   - docs/policy/agent-observability-policy.md
+  - docs/policy/agent-prose-policy.md
   - docs/policy/filesystem-context-policy.md
   - docs/research/desktop-bash-terminal-blueprint.md
   - docs/research/transcript-search-architecture.md
@@ -28,7 +29,7 @@ Internal reference for optimizing system prompts, tool definitions, and context 
 >
 > **Citation rule**: Every numeric claim below cites a `docs/reference/<slug>.md` file in which the number appears verbatim (grep-verifiable). Claims that failed verification during the July 2026 adversarial audit were removed; see `docs/research/agent-harness-overhaul-charter.md` for the audit trail. The October 2026 review (two passes, 2026-10-23) re-grepped every number and added nine 2026 sources (Anthropic, Claude Code and Claude Platform docs, Google ADK).
 
-For capability changes, harness/provider upgrades and telemetry acceptance, follow [Agent Observability Policy](agent-observability-policy.md).
+For capability changes, harness/provider upgrades and telemetry acceptance, follow [Agent Observability Policy](agent-observability-policy.md). For what an agent's visible text must say, where prose guidance lives in a prompt and how it is evaluated, follow [Agent Prose Policy](agent-prose-policy.md).
 
 ## Rationale
 

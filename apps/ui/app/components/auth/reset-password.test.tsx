@@ -69,6 +69,18 @@ describe('ResetPassword', () => {
     expect(state.authNavigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the show-password action inside its field off the form surface', () => {
+    render(<ResetPassword />);
+
+    const [toggle] = screen.getAllByRole('button', { name: localization.auth.showPassword });
+    expect(toggle).not.toHaveClass('max-md:shape-round');
+    expect(toggle).not.toHaveClass('max-md:border');
+    expect(screen.getByRole('button', { name: localization.auth.resetPassword })).toHaveClass(
+      'max-md:h-(--control-size)',
+      'max-md:shape-round',
+    );
+  });
+
   it('keeps the toast when the desktop shell owns sign-in', () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
     render(<ResetPassword />);

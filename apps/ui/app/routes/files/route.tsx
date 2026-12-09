@@ -18,6 +18,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { FileSystemBackend } from '@taucad/types';
 import { ExternalLink } from '@taucad/editor-ui/components/external-link';
 import { Button } from '@taucad/ui/components/button';
+import { Badge } from '@taucad/ui/components/badge';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Loader } from '@taucad/ui/components/loader';
@@ -105,7 +107,8 @@ function ProjectLink({
         withArrow
         isArrowOnHoverOnly
         href={useProjectUrl(projectId)}
-        className='text-xs text-muted-foreground max-md:hidden'
+        tone='muted'
+        className='text-xs max-md:hidden'
         arrowSize='xs'
       >
         {projectName}
@@ -160,16 +163,19 @@ function FileActions({
         onSelect={handleAction}
       >
         <TooltipTrigger asChild>
+          {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
-            className='size-6 shrink-0'
+            size='icon-xs'
+            glyph='md'
+            surface='content'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
             }}
           >
-            <MoreIcon className='size-4' />
+            <MoreIcon />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -213,16 +219,19 @@ function FolderActions({
         onSelect={handleAction}
       >
         <TooltipTrigger asChild>
+          {/* A row's nested action: a 24px chip at phone width (Mobile UI Policy, Rule 2). */}
           <Button
             variant='ghost'
-            size='icon'
-            className='size-6 shrink-0'
+            size='icon-xs'
+            glyph='md'
+            surface='content'
+            className='shrink-0'
             aria-label={`Actions for ${name}`}
             onClick={(event) => {
               event.stopPropagation();
             }}
           >
-            <MoreIcon className='size-4' />
+            <MoreIcon />
           </Button>
         </TooltipTrigger>
       </ComboBoxResponsive>
@@ -342,78 +351,84 @@ function ColumnShell({
   readonly onExpand?: (id: string) => void;
 }): React.JSX.Element {
   return (
-    <div className={cn('flex min-h-0 flex-col gap-3 rounded-lg border bg-card p-4', isDisabled && 'opacity-50')}>
-      <div className='flex items-start justify-between gap-2'>
-        <div className='flex min-w-0 items-center gap-2'>
-          <Icon className='size-4 shrink-0 text-muted-foreground' />
-          <div className='flex min-w-0 flex-col gap-0.5'>
-            <div className='flex items-center gap-2'>
-              <span className='truncate text-sm font-medium'>{title}</span>
-              {countProjects(fileTree, treeActionHandlers.projectsByPath) > 0 ? (
-                <span className='rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground'>
-                  {countProjects(fileTree, treeActionHandlers.projectsByPath)}
-                </span>
-              ) : undefined}
+    /* A column is a card: its controls are 36px and filled under a coarse pointer (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='card'>
+      <div className={cn('flex min-h-0 flex-col gap-3 rounded-lg border bg-card p-4', isDisabled && 'opacity-50')}>
+        <div className='flex items-start justify-between gap-2'>
+          <div className='flex min-w-0 items-center gap-2'>
+            <Icon className='size-4 shrink-0 text-muted-foreground' />
+            <div className='flex min-w-0 flex-col gap-0.5'>
+              <div className='flex items-center gap-2'>
+                <span className='truncate text-sm font-medium'>{title}</span>
+                {countProjects(fileTree, treeActionHandlers.projectsByPath) > 0 ? (
+                  <Badge variant='muted'>{countProjects(fileTree, treeActionHandlers.projectsByPath)}</Badge>
+                ) : undefined}
+              </div>
+              <span className='truncate text-xs text-muted-foreground'>{subtitle}</span>
             </div>
-            <span className='truncate text-xs text-muted-foreground'>{subtitle}</span>
+          </div>
+          {/* The column's header controls stand in its padding: 4px of block reach takes them to a 44px tap at phone width
+              (Rule 1). At a touch tablet they draw 28px, 8px apart, and reach 4px on both axes: a 36px tap (Rule 10). */}
+          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-2'>
+            {topRight}
+            {onRefresh ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant='ghost'
+                    size='icon-dense'
+                    glyph='sm'
+                    aria-label='Refresh'
+                    disabled={isLoading || isDisabled}
+                    onClick={onRefresh}
+                  >
+                    <RefreshCw className={cn(isLoading && 'spin-glyph')} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Refresh</TooltipContent>
+              </Tooltip>
+            ) : undefined}
           </div>
         </div>
-        <div className='flex items-center gap-1'>
-          {topRight}
-          {onRefresh ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant='ghost'
-                  size='icon'
-                  className='size-7'
-                  aria-label='Refresh'
-                  disabled={isLoading || isDisabled}
-                  onClick={onRefresh}
-                >
-                  <RefreshCw className={cn('size-3.5', isLoading && 'spin-glyph')} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Refresh</TooltipContent>
-            </Tooltip>
-          ) : undefined}
-        </div>
-      </div>
 
-      {status}
+        {status}
 
-      {isDisabled ? (
-        <div className='flex flex-1 items-center justify-center rounded-md border border-dashed p-6 text-sm text-muted-foreground'>
-          {unsupportedHint ?? 'Not supported here'}
-        </div>
-      ) : (
-        <div data-slot='files-column-tree' className='max-h-[60dvh] min-h-32 overflow-auto rounded-md border'>
-          {isLoading ? (
-            <div className='flex h-32 items-center justify-center'>
-              <Loader className='size-6' />
-            </div>
-          ) : errorMessage === undefined ? (
-            fileTree.length === 0 ? (
-              <div className='flex h-32 items-center justify-center text-sm text-muted-foreground'>
-                {emptyHint ?? 'No files found'}
+        {isDisabled ? (
+          <div className='flex flex-1 items-center justify-center rounded-md border border-dashed p-6 text-sm text-muted-foreground'>
+            {unsupportedHint ?? 'Not supported here'}
+          </div>
+        ) : (
+          <div data-slot='files-column-tree' className='max-h-[60dvh] min-h-32 overflow-auto rounded-md border'>
+            {isLoading ? (
+              <div className='flex h-32 items-center justify-center'>
+                <Loader className='size-6' />
               </div>
+            ) : errorMessage === undefined ? (
+              fileTree.length === 0 ? (
+                <div className='flex h-32 items-center justify-center text-sm text-muted-foreground'>
+                  {emptyHint ?? 'No files found'}
+                </div>
+              ) : (
+                <Tree elements={fileTree} onExpand={onExpand}>
+                  {renderTree(fileTree, treeActionHandlers)}
+                </Tree>
+              )
             ) : (
-              <Tree elements={fileTree} onExpand={onExpand}>
-                {renderTree(fileTree, treeActionHandlers)}
-              </Tree>
-            )
-          ) : (
-            <div role='alert' className='flex h-32 flex-col items-center justify-center gap-1 p-4 text-center text-sm'>
-              <span className='flex items-center gap-2 font-medium'>
-                <AlertCircle className='size-4 shrink-0 text-warning' aria-hidden='true' />
-                Couldn’t list this folder
-              </span>
-              <span className='line-clamp-3 text-xs break-all text-muted-foreground'>{errorMessage}</span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+              <div
+                role='alert'
+                className='flex h-32 flex-col items-center justify-center gap-1 p-4 text-center text-sm'
+              >
+                <span className='flex items-center gap-2 font-medium'>
+                  <AlertCircle className='size-4 shrink-0 text-warning' aria-hidden='true' />
+                  Couldn’t list this folder
+                </span>
+                <span className='line-clamp-3 text-xs break-all text-muted-foreground'>{errorMessage}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </ControlSurface>
   );
 }
 
@@ -895,154 +910,159 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   }, [connectionCanBrowse, connectionWorkspace, loadColumnTree]);
 
   return (
-    <PageContent className='flex flex-col gap-4'>
-      <PageHeader title='Files' />
-      {isDesktopTarget() ? <WorkspaceConnections shouldGroupNotFound /> : undefined}
+    /* The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='flex flex-col gap-4'>
+        <PageHeader title='Files' />
+        {isDesktopTarget() ? <WorkspaceConnections shouldGroupNotFound /> : undefined}
 
-      {/* A document page (D4.4): the columns flow and the shell scrolls; each column's tree keeps a bounded height. */}
-      <div className='grid grid-cols-1 gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]'>
-        <ColumnShell
-          icon={homeColumn.icon}
-          title={homeColumn.label}
-          subtitle={homeColumn.description}
-          fileTree={projectTreeForKey(makeBackendKey(homeBackend))}
-          isLoading={rootLoading[makeBackendKey(homeBackend)] ?? false}
-          errorMessage={rootErrors[makeBackendKey(homeBackend)]}
-          isDisabled={false}
-          treeActionHandlers={buildTreeActionHandlers(homeBackend)}
-          onRefresh={() => {
-            handleRefresh(homeBackend);
-          }}
-          onExpand={(id) => {
-            handleExpand(id, homeBackend);
-          }}
-        />
+        {/* A document page (D4.4): the columns flow and the shell scrolls; each column's tree keeps a bounded height. */}
+        <div className='grid grid-cols-1 gap-4 md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))]'>
+          <ColumnShell
+            icon={homeColumn.icon}
+            title={homeColumn.label}
+            subtitle={homeColumn.description}
+            fileTree={projectTreeForKey(makeBackendKey(homeBackend))}
+            isLoading={rootLoading[makeBackendKey(homeBackend)] ?? false}
+            errorMessage={rootErrors[makeBackendKey(homeBackend)]}
+            isDisabled={false}
+            treeActionHandlers={buildTreeActionHandlers(homeBackend)}
+            onRefresh={() => {
+              handleRefresh(homeBackend);
+            }}
+            onExpand={(id) => {
+              handleExpand(id, homeBackend);
+            }}
+          />
 
-        {!isDesktopTarget() && isFileSystemAccessSupported ? (
-          isLoadingWorkspaces ? (
-            <div className='flex items-center justify-center rounded-lg border bg-card p-4'>
-              <Loader className='size-5' />
-            </div>
-          ) : (
-            <>
-              {visibleWorkspaceColumns.map((column) => {
-                const cacheKey = makeBackendKey('webaccess', column.workspace.workspaceId);
-                const status =
-                  connectionWorkspace?.workspaceId === column.workspace.workspaceId &&
-                  connectionState.phase !== 'idle' &&
-                  connectionState.phase !== 'selecting' &&
-                  connectionState.phase !== 'registering' ? (
-                    <WorkspaceConnectionStatus
-                      state={connectionState}
-                      onRetry={() => {
-                        void handleRetryWorkspace();
-                      }}
-                    />
-                  ) : undefined;
-                return (
-                  <ColumnShell
-                    key={column.workspace.workspaceId}
-                    icon={FolderOpen}
-                    title={column.workspace.name}
-                    subtitle='On your disk'
-                    fileTree={projectTreeForKey(cacheKey)}
-                    isLoading={rootLoading[cacheKey] ?? false}
-                    errorMessage={rootErrors[cacheKey]}
-                    isDisabled={column.status !== 'connected'}
-                    emptyHint='No projects yet'
-                    treeActionHandlers={buildTreeActionHandlers('webaccess', column.workspace.workspaceId)}
-                    status={status}
-                    topRight={
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant='ghost'
-                            size='icon'
-                            className='size-7'
-                            disabled={busyWorkspaceId === column.workspace.workspaceId}
-                            onClick={() => {
-                              void handleDisconnectWorkspace(column.workspace);
-                            }}
-                            aria-label='Disconnect workspace'
-                          >
-                            <Unplug className='size-3.5' aria-hidden />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Disconnect workspace</TooltipContent>
-                      </Tooltip>
-                    }
-                    onRefresh={() => {
-                      handleRefresh('webaccess', column.workspace.workspaceId);
-                    }}
-                    onExpand={(id) => {
-                      handleExpand(id, 'webaccess', column.workspace.workspaceId);
-                    }}
-                  />
-                );
-              })}
-
-              {showPendingColumn ? (
-                <ColumnShell
-                  icon={FolderOpen}
-                  title={
-                    connectionState.phase === 'registering'
-                      ? connectionState.workspaceName
-                      : connectionState.phase === 'failed'
-                        ? (connectionState.workspaceName ?? connectionWorkspace?.name ?? 'Workspace connection failed')
-                        : (connectionWorkspace?.name ?? 'Choose a workspace folder')
-                  }
-                  subtitle='On your disk'
-                  fileTree={[]}
-                  isLoading={connectionState.phase !== 'failed'}
-                  isDisabled={false}
-                  treeActionHandlers={pendingTreeActionHandlers}
-                  status={
-                    connectionState.phase === 'registering' || connectionState.phase === 'selecting' ? (
-                      <div
-                        role='status'
-                        aria-live='polite'
-                        className='flex items-center gap-2 rounded-md border bg-muted/35 px-3 py-2'
-                      >
-                        <Loader className='size-4 shrink-0' />
-                        <div>
-                          <div className='text-xs font-medium'>
-                            {connectionState.phase === 'selecting'
-                              ? 'Choose a workspace folder'
-                              : `Connecting “${connectionState.workspaceName}”…`}
-                          </div>
-                          <div className='text-xs text-muted-foreground'>
-                            {connectionState.phase === 'selecting'
-                              ? 'Browser folder picker is open'
-                              : 'Saving access to this folder'}
-                          </div>
-                        </div>
-                      </div>
-                    ) : connectionState.phase === 'idle' ? undefined : (
+          {!isDesktopTarget() && isFileSystemAccessSupported ? (
+            isLoadingWorkspaces ? (
+              <div className='flex items-center justify-center rounded-lg border bg-card p-4'>
+                <Loader className='size-5' />
+              </div>
+            ) : (
+              <>
+                {visibleWorkspaceColumns.map((column) => {
+                  const cacheKey = makeBackendKey('webaccess', column.workspace.workspaceId);
+                  const status =
+                    connectionWorkspace?.workspaceId === column.workspace.workspaceId &&
+                    connectionState.phase !== 'idle' &&
+                    connectionState.phase !== 'selecting' &&
+                    connectionState.phase !== 'registering' ? (
                       <WorkspaceConnectionStatus
                         state={connectionState}
                         onRetry={() => {
                           void handleRetryWorkspace();
                         }}
                       />
-                    )
-                  }
-                />
-              ) : undefined}
+                    ) : undefined;
+                  return (
+                    <ColumnShell
+                      key={column.workspace.workspaceId}
+                      icon={FolderOpen}
+                      title={column.workspace.name}
+                      subtitle='On your disk'
+                      fileTree={projectTreeForKey(cacheKey)}
+                      isLoading={rootLoading[cacheKey] ?? false}
+                      errorMessage={rootErrors[cacheKey]}
+                      isDisabled={column.status !== 'connected'}
+                      emptyHint='No projects yet'
+                      treeActionHandlers={buildTreeActionHandlers('webaccess', column.workspace.workspaceId)}
+                      status={status}
+                      topRight={
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant='ghost'
+                              size='icon-dense'
+                              glyph='sm'
+                              disabled={busyWorkspaceId === column.workspace.workspaceId}
+                              onClick={() => {
+                                void handleDisconnectWorkspace(column.workspace);
+                              }}
+                              aria-label='Disconnect workspace'
+                            >
+                              <Unplug aria-hidden />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Disconnect workspace</TooltipContent>
+                        </Tooltip>
+                      }
+                      onRefresh={() => {
+                        handleRefresh('webaccess', column.workspace.workspaceId);
+                      }}
+                      onExpand={(id) => {
+                        handleExpand(id, 'webaccess', column.workspace.workspaceId);
+                      }}
+                    />
+                  );
+                })}
 
-              {!isConnectionActive && connectionState.phase !== 'failed' ? (
-                <ButtonBase
-                  className='flex min-h-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground transition-colors hover:bg-muted/50'
-                  onClick={handleAddWorkspace}
-                >
-                  <Plus className='size-5' />
-                  <span className='font-medium'>Add Workspace</span>
-                  <span className='text-xs'>Connect another folder on your computer</span>
-                </ButtonBase>
-              ) : undefined}
-            </>
-          )
-        ) : undefined}
-      </div>
-    </PageContent>
+                {showPendingColumn ? (
+                  <ColumnShell
+                    icon={FolderOpen}
+                    title={
+                      connectionState.phase === 'registering'
+                        ? connectionState.workspaceName
+                        : connectionState.phase === 'failed'
+                          ? (connectionState.workspaceName ??
+                            connectionWorkspace?.name ??
+                            'Workspace connection failed')
+                          : (connectionWorkspace?.name ?? 'Choose a workspace folder')
+                    }
+                    subtitle='On your disk'
+                    fileTree={[]}
+                    isLoading={connectionState.phase !== 'failed'}
+                    isDisabled={false}
+                    treeActionHandlers={pendingTreeActionHandlers}
+                    status={
+                      connectionState.phase === 'registering' || connectionState.phase === 'selecting' ? (
+                        <div
+                          role='status'
+                          aria-live='polite'
+                          className='flex items-center gap-2 rounded-md border bg-muted/35 px-3 py-2'
+                        >
+                          <Loader className='size-4 shrink-0' />
+                          <div>
+                            <div className='text-xs font-medium'>
+                              {connectionState.phase === 'selecting'
+                                ? 'Choose a workspace folder'
+                                : `Connecting “${connectionState.workspaceName}”…`}
+                            </div>
+                            <div className='text-xs text-muted-foreground'>
+                              {connectionState.phase === 'selecting'
+                                ? 'Browser folder picker is open'
+                                : 'Saving access to this folder'}
+                            </div>
+                          </div>
+                        </div>
+                      ) : connectionState.phase === 'idle' ? undefined : (
+                        <WorkspaceConnectionStatus
+                          state={connectionState}
+                          onRetry={() => {
+                            void handleRetryWorkspace();
+                          }}
+                        />
+                      )
+                    }
+                  />
+                ) : undefined}
+
+                {!isConnectionActive && connectionState.phase !== 'failed' ? (
+                  <ButtonBase
+                    className='flex min-h-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground transition-colors hover:bg-muted/50'
+                    onClick={handleAddWorkspace}
+                  >
+                    <Plus className='size-5' />
+                    <span className='font-medium'>Add Workspace</span>
+                    <span className='text-xs'>Connect another folder on your computer</span>
+                  </ButtonBase>
+                ) : undefined}
+              </>
+            )
+          ) : undefined}
+        </div>
+      </PageContent>
+    </ControlSurface>
   );
 }

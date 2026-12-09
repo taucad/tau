@@ -332,9 +332,9 @@ it.each([
       }
     }
     const ratio = renderer.getPixelRatio();
-    // The 96px cube sits 24px in from the right and bottom edges, where its navigation buttons ring it
+    // The 96px cube sits 8px in from the right and bottom edges, where its navigation buttons ring it
     // (`navigationOffset` in viewport-gizmo-adapter.ts).
-    const gizmoCorner = (96 + 24) * ratio;
+    const gizmoCorner = (96 + 8) * ratio;
     expect(gizmoBounds.left, 'gizmo remains in its bottom-right viewport').toBeGreaterThanOrEqual(
       canvas.width - gizmoCorner,
     );

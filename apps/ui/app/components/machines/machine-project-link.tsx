@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import type { MachineJob } from '@taucad/runtime/machine';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { machineJobProjectUrl } from '#utils/machine-url.utils.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 /** Resolve the durable project id through current placement, never an obsolete id-addressed route. */
 export function MachineProjectLink({
@@ -37,7 +39,7 @@ export function MachineProjectLink({
             ? 'is unavailable on this computer'
             : 'is in the trash'}
         .{' '}
-        <Link className='underline' to='/projects'>
+        <Link className={textLinkVariants({ underline: 'always' })} to='/projects'>
           Open projects
         </Link>
       </span>
@@ -45,7 +47,7 @@ export function MachineProjectLink({
   }
   return (
     <Link
-      className='text-xs underline underline-offset-4'
+      className={cn('text-xs', textLinkVariants())}
       to={machineJobProjectUrl(project.slugs, { hostId, machineId: job.machineId }, job.jobId)}
     >
       Open {project.manifest.name} · {job.program.name}

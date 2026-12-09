@@ -17,7 +17,8 @@ import { asKnownArtifact } from '@taucad/runtime';
 import type { Evaluation, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
 import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
-import { FileX, FolderOpen, PlayCircle } from 'lucide-react';
+import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
+import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import { useModelComponentMenuActions } from '#components/geometry/cad/model-component-action-menu.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
@@ -27,6 +28,7 @@ import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { StartFromTemplate } from '#routes/w.$workspace.$project/start-from-template.js';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { useProject } from '#hooks/use-project.js';
 import { useFileTreeSelector } from '@taucad/files-ui/hooks/use-file-tree';
 import { useFileContent } from '@taucad/files-ui/hooks/use-file-content';
@@ -132,7 +134,10 @@ function usePaneRuntimeView({
   // earlier would be closed and reopened under its real key as soon as the evaluation lands.
   // The unit keeps its last evaluation across a park, so a reopened document starts with its predecessor's: the view
   // waits for the document's own evaluation (the one that arrives after it opened) instead of opening on a stale one.
-  const [evaluationOwner, setEvaluationOwner] = useState({ evaluation, documentId: document?.id });
+  const [evaluationOwner, setEvaluationOwner] = useState({
+    evaluation,
+    documentId: document?.id,
+  });
   if (evaluationOwner.evaluation !== evaluation) {
     setEvaluationOwner({ evaluation, documentId: document?.id });
   }
@@ -338,6 +343,34 @@ type ChatViewerContentProps = ChatViewerProps & {
   readonly wait?: ViewerWait;
 };
 
+/**
+ * The viewer empty state's quiet way to pick a file: a text link, styled like the Open file pane's "workspace tree"
+ * link, that opens the file selector, so the empty state offers a file without asking the person to choose one.
+ */
+function ViewerFileLink({
+  initialPath,
+  onSelect,
+}: {
+  readonly initialPath?: string;
+  readonly onSelect: (path: string) => void;
+}): React.JSX.Element {
+  return (
+    <FileSelector
+      selectedFile={undefined}
+      initialPath={initialPath}
+      title='Viewport File'
+      description='Choose a file to render in the viewport'
+      searchPlaceholder='Search files…'
+      emptyMessage='No files found.'
+      onSelect={onSelect}
+    >
+      <Button variant='link' size='text' tone='foreground'>
+        Browse files
+      </Button>
+    </FileSelector>
+  );
+}
+
 function MissingViewerFile({
   entryPath,
   onSelect,
@@ -346,23 +379,13 @@ function MissingViewerFile({
   readonly onSelect: (path: string) => void;
 }): React.JSX.Element {
   return (
-    <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-      <FileX className='size-12 stroke-1' />
-      <div className='flex flex-col items-center gap-1'>
-        <p className='text-sm font-medium'>File not found</p>
-        <p className='max-w-60 truncate text-xs'>{entryPath}</p>
-      </div>
-      <FileSelector
-        selectedFile={undefined}
-        placeholder='Select a file to render…'
-        className='h-8 w-50'
-        title='Viewport File'
-        description='Choose a file to render in the viewport'
-        searchPlaceholder='Search files…'
-        emptyMessage='No files found.'
-        onSelect={onSelect}
-      />
-    </div>
+    <PanelEmptyState
+      icon={FileX}
+      title='File not found'
+      description={<span className='block max-w-60 truncate'>{entryPath}</span>}
+    >
+      <ViewerFileLink onSelect={onSelect} />
+    </PanelEmptyState>
   );
 }
 
@@ -699,47 +722,34 @@ const ChatViewerContent = memo(function ({
   // If no file selected, render empty state with file selector
   if (absence === 'unbound') {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-        {/* An entry-less project (blueprint D3): the first model the agent writes becomes main. */}
-        <span className='text-sm'>{isEntryless ? 'No model yet' : 'No file selected'}</span>
-        {isEntryless ? (
-          <p className='max-w-64 text-center text-xs'>
-            The agent writes one from your first message, or start from a template.
-          </p>
-        ) : null}
-        <FileSelector
-          selectedFile={undefined}
-          placeholder='Select file to render…'
-          className='h-8 w-50'
-          title='Viewport File'
-          description='Choose which file to render in the viewport'
-          searchPlaceholder='Search files…'
-          emptyMessage='No files found.'
-          onSelect={handleFileSelect}
-        />
-        {isEntryless ? <StartFromTemplate /> : null}
-      </div>
+      <PanelEmptyState
+        icon={Box}
+        // An entry-less project (blueprint D3): the first model the agent writes becomes main.
+        title={isEntryless ? 'No model yet' : 'No file selected'}
+        description={
+          isEntryless
+            ? 'The agent writes one from your first message, or start from a template.'
+            : 'Nothing is open in this view yet.'
+        }
+      >
+        <div className='flex flex-col items-center gap-3'>
+          {isEntryless ? <StartFromTemplate /> : null}
+          <ViewerFileLink onSelect={handleFileSelect} />
+        </div>
+      </PanelEmptyState>
     );
   }
 
   // If the entry path is a directory, show a friendly screen with a file selector
   if (absence === 'directory') {
     return (
-      <div className='flex h-full flex-col items-center justify-center gap-4 text-muted-foreground'>
-        <FolderOpen className='size-12 stroke-1' />
-        <p className='text-sm'>The viewer cannot display a directory.</p>
-        <FileSelector
-          selectedFile={undefined}
-          initialPath={entryPath}
-          placeholder='Select a file to render…'
-          className='h-8 w-50'
-          title='Viewport File'
-          description='Choose a file to render in the viewport'
-          searchPlaceholder='Search files…'
-          emptyMessage='No files found.'
-          onSelect={handleFileSelect}
-        />
-      </div>
+      <PanelEmptyState
+        icon={FolderOpen}
+        title='This is a folder'
+        description='The viewer cannot display a directory. Choose a file inside it to render.'
+      >
+        <ViewerFileLink initialPath={entryPath} onSelect={handleFileSelect} />
+      </PanelEmptyState>
     );
   }
 
@@ -1014,10 +1024,13 @@ const ViewerContent = memo(function ({
     (state) => state.context.enableSurfaces,
     defaultGraphicsSettings.enableSurfaces,
   );
-  const enableGizmo = useOptionalGraphicsSelector(
+  const isGizmoEnabled = useOptionalGraphicsSelector(
     (state) => state.context.enableGizmo,
     defaultGraphicsSettings.enableGizmo,
   );
+  // A phone draws no view cube: its stage is too small to spare the corner, and touch orbits directly.
+  const isMobile = useIsMobile();
+  const enableGizmo = isGizmoEnabled && !isMobile;
   // The person's preset, toggles and gizmo style, with `viewerControls` on; none with it off.
   const { cameraInput, gizmoStyle } = useViewerCameraInput();
   const enableGrid = useOptionalGraphicsSelector(

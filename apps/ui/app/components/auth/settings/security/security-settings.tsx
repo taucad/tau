@@ -3,6 +3,7 @@
 import { SettingsGroup, SettingsItem } from '@taucad/settings-ui/components/settings/settings-item';
 
 import { useAuth } from '@better-auth-ui/react';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { cn } from '@taucad/ui/utils/cn';
 import { ActiveSessions } from '#components/auth/settings/security/active-sessions.js';
 import { DesktopSignIns } from '#components/auth/settings/security/desktop-sign-ins.js';
@@ -29,11 +30,26 @@ export type SecuritySettingsProps = {
  * @returns The security settings container as a JSX element.
  */
 export function SecuritySettings({ className }: SecuritySettingsProps): React.JSX.Element {
-  const { emailAndPassword, plugins, socialProviders } = useAuth();
+  // Settings rows (Mobile UI Policy, Rule 4): their buttons are 36px at phone width and filled under a coarse pointer.
+  return (
+    <ControlSurface surface='card'>
+      {isDesktopTarget() ? (
+        <DesktopSecuritySettings className={className} />
+      ) : (
+        <WebSecuritySettings className={className} />
+      )}
+    </ControlSurface>
+  );
+}
 
-  if (isDesktopTarget()) {
-    return <DesktopSecuritySettings className={className} />;
-  }
+/**
+ * Security on the web: the password, sign-in methods, active sessions and signed-in desktops, each changed here.
+ *
+ * @param props - Optional class name.
+ * @returns The web's security settings.
+ */
+function WebSecuritySettings({ className }: SecuritySettingsProps): React.JSX.Element {
+  const { emailAndPassword, plugins, socialProviders } = useAuth();
 
   return (
     <div className={cn('flex w-full flex-col gap-6 md:gap-8', className)}>

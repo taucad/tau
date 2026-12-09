@@ -1986,6 +1986,7 @@ function AdvancedSettingsStage({
           aria-label='Filter settings'
           placeholder='Filter settings'
           value={advancedFilter}
+          // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the compact settings filter keeps its desktop 14 px; at phone width `SearchInput`'s own `max-md:` type outranks it.
           className='h-6 w-full bg-background text-sm'
           onChange={(event) => {
             setAdvancedFilter(event.target.value);

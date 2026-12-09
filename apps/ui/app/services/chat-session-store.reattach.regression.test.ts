@@ -951,3 +951,63 @@ describe('remote read loop (HA3)', () => {
     }
   });
 });
+
+// ===========================================================================
+// Working copies (project identity W5, audit row 22)
+// ===========================================================================
+
+describe('host command answers per working copy (project identity W5, audit row 22)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should wake the own source of the copy a command was sent for, not the copy opened last', async () => {
+    /* Fake timers hold the 1 Hz own reads of the open run still: only a command answer reads the file again. */
+    vi.useFakeTimers();
+    const copies = ['copy_alpha', 'copy_bravo'] as const;
+    const logOf = (copy: string): string => `/projects/${copy}/.tau/chats/${chatId}/events.jsonl`;
+    const disk = createDisk({ [logOf(copies[0])]: unsettledLog, [logOf(copies[1])]: unsettledLog });
+    const readFile = vi.spyOn(disk, 'readFile');
+    const readsOf = (copy: string): number => readFile.mock.calls.filter(([path]) => path === logOf(copy)).length;
+    const store = createStore(disk);
+    const closes = copies.map((copy) => {
+      const unpublish = store.publishProjectHostConnector(
+        copy,
+        silentHost((command) => ({
+          status: 'applied',
+          effect: 'durable',
+          commandId: command.commandId,
+          cursor: Number.MAX_SAFE_INTEGER,
+        })),
+      );
+      const unobserve = store.observe(chatId, copy);
+      const session = store.acquire(chatId, copy);
+      return () => {
+        store.release(session.key);
+        unobserve();
+        unpublish();
+      };
+    });
+    const inA = { routeKey: copies[0], chatId };
+    try {
+      const runOf = (copy: string) => store.getProjection({ routeKey: copy, chatId })?.ledger.currentRunId;
+      for (let step = 0; step < 50 && (runOf(copies[0]) === undefined || runOf(copies[1]) === undefined); step++) {
+        // oxlint-disable-next-line no-await-in-loop -- each step lets the own reads settle.
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(runOf(copies[0])).toBe('run_1');
+      expect(selectCaughtUp(store.getProjection(inA)!)).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      const before = { a: readsOf(copies[0]), b: readsOf(copies[1]) };
+      /* Copy B was opened last; a steer sent for copy A must reach copy A's own source with its answer. */
+      expect(await store.steerProjectedRun(inA, 'steer copy A')).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(readsOf(copies[0])).toBeGreaterThan(before.a);
+      expect(readsOf(copies[1])).toBe(before.b);
+    } finally {
+      for (const close of closes) {
+        close();
+      }
+    }
+  });
+});

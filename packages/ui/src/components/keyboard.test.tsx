@@ -57,6 +57,24 @@ describe('useKeybinding', () => {
     },
   );
 
+  it.each([
+    { name: 'during composition', init: { isComposing: true } },
+    { name: "on Safari's commit Enter after composition (keyCode 229)", init: { keyCode: 229 } },
+  ])('should not match a key $name', ({ init }) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const onKey = vi.fn();
+    render(
+      <KeyboardProvider>
+        <PlatformBinding onKey={onKey} />
+      </KeyboardProvider>,
+    );
+
+    fireEvent.keyDown(document, { key: 'k', metaKey: true, ...init });
+    expect(onKey).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    expect(onKey).toHaveBeenCalledOnce();
+  });
+
   it('labels a subtree that hydrates after the platform was detected with the markup the server sent', async () => {
     // The server has no navigator and sends the Mac label; a client that has already
     // detected Windows must still hydrate against that label, or React regenerates the

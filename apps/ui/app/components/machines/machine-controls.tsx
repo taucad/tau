@@ -181,11 +181,7 @@ export function QualificationBadge({
   readonly descriptor: MachineActionDescriptor | MachineHoldDescriptor | undefined;
 }): React.JSX.Element | undefined {
   return descriptor?.qualification.status === 'designed' ? (
-    <Badge
-      variant='outline'
-      className='ml-0.5 px-1 py-0 text-[0.625rem]'
-      title='Not yet qualified on this machine; usable because testing is on.'
-    >
+    <Badge variant='muted' className='ml-0.5' title='Not yet qualified on this machine; usable because testing is on.'>
       Unqualified
     </Badge>
   ) : undefined;
@@ -297,8 +293,7 @@ export function RemedyButton({
         <Button
           type='button'
           variant='link'
-          size='xs'
-          className='h-auto p-0'
+          size='inline'
           onClick={() => {
             /* An attribute selector, as a machine id may hold characters an `#id` selector reads as syntax. */
             document
@@ -488,6 +483,8 @@ const jogButtons = [
 ] as const;
 
 /** One square cell of the pad: an icon over its axis label. */
+/* A jog cell is drawn 44px at every width with its glyph over its label, so it keeps its own size and pressed fill
+   rather than the card surface's 36px control (Mobile UI Policy, Rule 2: the 44px size). */
 const jogCell = 'size-11 flex-col gap-0 font-mono text-[0.625rem]';
 
 /**
@@ -540,6 +537,7 @@ function JogPad({
         type='button'
         size='icon-lg'
         variant='outline'
+        surface='none'
         aria-label={isBed ? `Jog ${label}, bed ${shown > 0 ? 'up' : 'down'}` : `Jog ${label}`}
         aria-pressed={
           isHold
@@ -625,6 +623,7 @@ function JogPad({
                 type='button'
                 size='icon-lg'
                 variant='secondary'
+                surface='none'
                 aria-label={home.label}
                 title={homeCheck.status === 'unavailable' ? homeCheck.message : home.consequence}
                 disabled={homeCheck.status !== 'available' || control.pending !== undefined}
@@ -710,7 +709,7 @@ function MotionGroup({
     title,
     <>
       {hasJog ? <Blocked control={control} componentId={motion.id} action='motion.jog' hasRemedy={false} /> : null}
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
         {hasController ? (
           <>
             <ActionButton control={control} componentId={controllerId} action='controller.unlock' />
@@ -730,7 +729,7 @@ function MotionGroup({
       </div>
       {hasJog ? <JogPad control={control} motion={motion} axes={axes} /> : null}
       {hasZeroing ? (
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
           <span className='text-xs text-muted-foreground'>Zero {offset} here:</span>
           {axes.map((axis) => (
             <ActionButton
@@ -828,7 +827,7 @@ function ToolsGroup({ control }: { readonly control: MachineControl }): React.JS
     'Tools and probing',
     <>
       <Blocked control={control} componentId={first.componentId} action={first.id} />
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
         {probes.map((probe) => (
           <ProbeCycle key={probe.id} control={control} probe={probe} />
         ))}
@@ -1458,7 +1457,7 @@ function CalibrationResults({
           <PrintSetupRow label='Name'>
             <Input
               aria-label='Profile name'
-              className='h-6 text-xs'
+              className='h-6 text-xs max-md:h-(--control-size) max-md:text-base'
               maxLength={40}
               value={name}
               onChange={(event) => {
@@ -1468,7 +1467,7 @@ function CalibrationResults({
           </PrintSetupRow>
         </div>
       )}
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
         {usable.length === 0 ? null : (
           <ActionButton
             control={control}
@@ -1577,7 +1576,7 @@ function ActivityCard({
               Waiting for {entry.name} to continue…
             </p>
           ) : (
-            <div className='flex flex-wrap gap-2'>
+            <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
               {prompt.answers.map((answer) => (
                 <ActionButton
                   key={answer.id}

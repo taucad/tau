@@ -15,7 +15,8 @@ const schema = z.object({
   author: z.object({ name: z.string().min(1), email: z.email() }).optional(),
 });
 export type GithubProjectBinding = z.infer<typeof schema>;
-const key = (projectId: string): string => `tau:github-project:${projectId}`;
+/* Keyed by working copy (project identity W5, audit row 19): a migrated key is its project id, so no entry moves. */
+const key = (workingCopyId: string): string => `tau:github-project:${workingCopyId}`;
 const topic = new Topic<void>({ name: 'github-project-binding' });
 
 /**
@@ -31,7 +32,7 @@ export const githubNoreplyAuthor = (subject: number, login: string): { name: str
   email: `${String(subject)}+${login}@users.noreply.github.com`,
 });
 
-/** Nonsecret user-local choice of GitHub identity for one project. */
+/** Nonsecret user-local choice of GitHub identity for one working copy, by its key. */
 export const githubProjectBinding = Object.freeze({
   get(projectId: string): GithubProjectBinding | undefined {
     try {

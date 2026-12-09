@@ -6,11 +6,14 @@
  * as the pinned AI SDK's stream reader does (`readUIMessageStream`), with three differences by design: it is pure (its
  * input and output are never mutated, and a part that did not change keeps its identity), synchronous, and total. A
  * chunk that does not fit (a delta with no open block, an output with no call) is skipped and counted where the SDK
- * throws and ends the stream; `error` and `abort` change no part, because the ledger owns failure.
+ * throws and ends the stream; `error` and `abort` change no part, because the ledger owns failure. And an output for a
+ * call whose input never became available settles the call as `output-error`, counted, where the SDK settles it as
+ * `output-available` with no input: that state requires the call's complete input (interrupted tool-call contract,
+ * rule 2).
  */
 
 import type { UIMessageChunk } from 'ai';
-import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
+import type { MyMessagePart, MyUIMessage, ToolErrorCode } from '@taucad/chat';
 import { parsePartialJson } from '#utils/partial-json.js';
 
 /** A part while this reduction owns it: the SDK's fields, written as the SDK writes them. */
@@ -36,6 +39,11 @@ export type ChunkReduction = Readonly<{
   length: number;
   /** Chunks that did not fit and changed nothing, which the SDK would have thrown on. */
   skipped: number;
+  /**
+   * Output chunks for a call whose input never became available. Each settled the call as `output-error` with no
+   * input, its partial input text kept in `rawInput`, where the SDK would have settled it as `output-available`.
+   */
+  settledWithoutInput: number;
   /** Continuation state; read only by {@link reduceChunks}. */
   working: Readonly<{
     id: string;
@@ -55,6 +63,7 @@ const emptyReduction: ChunkReduction = Object.freeze({
   message: undefined,
   length: 0,
   skipped: 0,
+  settledWithoutInput: 0,
   working: Object.freeze({
     id: '',
     metadata: undefined,
@@ -107,6 +116,23 @@ type ToolUpdate = Readonly<{
 
 const settledStates: ReadonlySet<string> = new Set(['output-available', 'output-error']);
 
+const missingInputCode: ToolErrorCode = 'ORPHANED_TOOL_CALL';
+
+/**
+ * The error a call settles with when its output arrived but its input never did: the card's own tool-error shape.
+ *
+ * @param toolCallId - The call.
+ * @param toolName - Its tool.
+ * @returns The `errorText` of the settled part.
+ */
+const missingInputError = (toolCallId: string, toolName: string): string =>
+  JSON.stringify({
+    errorCode: missingInputCode,
+    message: "This step's details didn't arrive, so its result can't be shown.",
+    toolCallId,
+    toolName,
+  });
+
 /**
  * Reduce chunks onto a message, continuing a previous reduction.
  *
@@ -125,7 +151,7 @@ export const reduceChunks = (
 ): ChunkReduction => {
   const start = from.working;
   let { id, metadata, unshown, shown } = start;
-  let { length, skipped } = from;
+  let { length, skipped, settledWithoutInput } = from;
   let parts: DraftPart[] | undefined;
   let text: Record<string, number> | undefined;
   let reasoning: Record<string, number> | undefined;
@@ -422,17 +448,33 @@ export const reduceChunks = (
         }
         const invocation = currentParts()[index]!;
         const dynamic = invocation.type === 'dynamic-tool';
-        const available = chunk.type === 'tool-output-available';
+        const toolName = dynamic ? String(invocation['toolName']) : invocation.type.slice('tool-'.length);
+        /* A call still streaming its input, or settled earlier without one, has no complete input to show the output
+         * with: it settles as failed, never invents one (interrupted tool-call contract, rule 2). */
+        const withoutInput =
+          chunk.type === 'tool-output-available' &&
+          (invocation['state'] === 'input-streaming' ||
+            (invocation['state'] === 'output-error' && invocation['input'] === undefined));
+        const available = chunk.type === 'tool-output-available' && !withoutInput;
+        if (withoutInput) {
+          settledWithoutInput++;
+        }
         updateTool(
           {
             toolCallId: chunk.toolCallId,
-            toolName: dynamic ? String(invocation['toolName']) : invocation.type.slice('tool-'.length),
+            toolName,
             dynamic,
             state: available ? 'output-available' : 'output-error',
-            input: invocation['input'],
+            input: withoutInput ? undefined : invocation['input'],
             ...(available
               ? { output: chunk.output, preliminary: chunk.preliminary }
-              : { errorText: chunk.errorText, ...(dynamic ? {} : { rawInput: invocation['rawInput'] }) }),
+              : {
+                  errorText:
+                    chunk.type === 'tool-output-error'
+                      ? chunk.errorText
+                      : missingInputError(chunk.toolCallId, toolName),
+                  ...(dynamic ? {} : { rawInput: invocation['rawInput'] }),
+                }),
             providerExecuted: chunk.providerExecuted,
             providerMetadata: chunk.providerMetadata,
             title: invocation['title'],
@@ -553,6 +595,7 @@ export const reduceChunks = (
     message,
     length,
     skipped,
+    settledWithoutInput,
     working,
   };
 };

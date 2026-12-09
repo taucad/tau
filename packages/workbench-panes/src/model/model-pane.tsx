@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cn } from '@taucad/ui/utils/cn';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PaneviewPanel } from 'dockview-react';
 import type { PaneviewApi } from 'dockview-react';
 import type { GeometryComponentNode } from '@taucad/types';
@@ -23,6 +24,7 @@ import {
 import { isPreviewablePart } from '#model/visible-components.js';
 import { Paneview } from '#paneview/paneview.jsx';
 import { paneviewAttachedSurfaceStyleOverrides, paneviewHeaderSize } from '#paneview/paneview-header.jsx';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 const defaultLayout: ModelPanelLayout = {
   savedState: {},
@@ -46,18 +48,67 @@ function readRootFontSize(): number {
 }
 
 /**
+ * Whether the primary pointer is coarse; false where there is no window (SSR) or no `matchMedia` (jsdom).
+ *
+ * @returns Whether the pointer is coarse.
+ */
+function isCoarsePointer(): boolean {
+  return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(pointer: coarse)').matches : false;
+}
+
+const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
+  if (typeof globalThis.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const query = globalThis.matchMedia('(pointer: coarse)');
+  query.addEventListener('change', onChange);
+  return () => {
+    query.removeEventListener('change', onChange);
+  };
+};
+
+const readServerCoarsePointer = (): boolean => false;
+
+/**
  * The smallest body of an entry section, in px: one part row whole, with the weight footer under it.
  *
  * The row is its 80 px preview plus `py-1` (0.5rem), inside the scroller's `p-2` (1rem); the footer is one `text-xs`
- * line (1rem) with `py-1` (0.5rem) and a 1 px border. Only the preview is fixed in px, so the floor follows the root
- * font size: at 200% text a 144 px body clips the row.
+ * line (1rem) with `py-1` (0.5rem) and a 1 px border, or under a coarse pointer Missing's chip (1.5rem) with `py-2.5`
+ * (1.25rem). Only the preview is fixed in px, so the floor follows the root font size: at 200% text a 144 px body clips the
+ * row.
  *
  * @param rootFontSize - The root font size, in px.
+ * @param isCoarse - Whether the pointer is coarse.
  * @returns The floor, in px.
  */
-function unitMinimumBodySize(rootFontSize: number): number {
-  return Math.max(144, Math.ceil(81 + 3 * rootFontSize));
+function unitMinimumBodySize(rootFontSize: number, isCoarse = isCoarsePointer()): number {
+  /* Under its 1 px rule (in the 81): one `text-xs` line with `py-1`, or under a coarse pointer Missing's 1.5rem chip
+     with `py-2.5`, 2.75rem (44 px at a 16 px root). */
+  const footer = (isCoarse ? 2.75 : 1.5) * rootFontSize;
+  return Math.max(144, Math.ceil(81 + 1.5 * rootFontSize + footer));
 }
+
+/**
+ * A section header's size, in px. Under a coarse pointer the header is a 44px touch row (Mobile UI Policy, Rules 1 and
+ * 2): its disclosure button draws 44 high, so its tap needs no reach past the header's clipped box. Dockview allocates
+ * the header with the gap above it ({@link paneviewHeaderSize} is 40 with the 8px gap), so the coarse size is 52. A fine
+ * pointer keeps the 32px header.
+ *
+ * @param isCoarse - Whether the pointer is coarse.
+ * @returns The header size Dockview allocates, in px.
+ */
+function modelHeaderSize(isCoarse = isCoarsePointer()): number {
+  return isCoarse ? 52 : paneviewHeaderSize;
+}
+
+/* The header box that matches {@link modelHeaderSize} under a coarse pointer. Its 1px edge is an inset shadow there,
+   not a border, so the disclosure button inside fills the whole 44px box, open or closed (Rules 1 and 2). */
+const coarseHeaderClassName = cn(
+  // oxlint-disable-next-line tau-lint/no-arbitrary-pixel-size -- Dockview allocates modelHeaderSize physical pixels, including the shared gap.
+  'pointer-coarse:[&_[data-slot=paneview-header]]:h-[calc(52px-var(--pane-unit-gap))]!',
+  'pointer-coarse:[&_[data-slot=paneview-header]]:border-0!',
+  'pointer-coarse:[&_[data-slot=paneview-header][data-state=open]]:shadow-[inset_0_1px_var(--border),inset_1px_0_var(--border),inset_-1px_0_var(--border)]!',
+);
 
 /** The smallest body of the Properties section, in px. */
 const propertiesMinimumBodySize = 160;
@@ -76,17 +127,27 @@ function fitMinimumBodySizes(api: PaneviewApi | undefined, entryPaths: readonly 
   if (!api) {
     return;
   }
-  const unitFloor = unitMinimumBodySize(readRootFontSize());
+  const isCoarse = isCoarsePointer();
+  const unitFloor = unitMinimumBodySize(readRootFontSize(), isCoarse);
   const floors = new Map<string, number>([
     ...entryPaths.map((entryPath): [string, number] => [entryPath, unitFloor]),
     ['properties', propertiesMinimumBodySize],
   ]);
   const wanted = [...floors.values()].reduce((sum, floor) => sum + floor, 0);
-  const room = api.height - paneviewHeaderSize * floors.size;
-  const scale = api.height > 0 && room < wanted ? Math.max(0, room) / wanted : 1;
+  const room = Math.max(0, api.height - modelHeaderSize(isCoarse) * floors.size);
+  const isShort = api.height > 0 && room < wanted;
+  /* Under a coarse pointer a part row must stay whole to be tapped (its actions' 44px targets reach to its edges), so
+     the Properties floor gives way first and the entry sections share what is left; a fine pointer shrinks every floor
+     in proportion. */
+  const entryWanted = unitFloor * entryPaths.length;
+  const isEntriesFirst = isCoarse && isShort;
+  const entryScale = isEntriesFirst ? Math.min(1, room / Math.max(1, entryWanted)) : isShort ? room / wanted : 1;
+  const propertiesFloor = isEntriesFirst
+    ? Math.max(0, room - entryWanted)
+    : Math.floor(propertiesMinimumBodySize * entryScale);
   const changed = [...floors].flatMap(([id, floor]) => {
     const panel = api.getPanel(id);
-    const minimumBodySize = Math.floor(floor * scale);
+    const minimumBodySize = id === 'properties' ? Math.min(floor, propertiesFloor) : Math.floor(floor * entryScale);
     if (!(panel instanceof PaneviewPanel) || panel.minimumBodySize === minimumBodySize) {
       return [];
     }
@@ -162,35 +223,39 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
   }, [units]);
 
   return (
-    <div data-slot='model-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar text-sm'>
-      <PaneSearchRegion ref={filterRef} data-slot='model-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-        <SearchInput
-          aria-label='Filter parts'
-          placeholder='Filter parts…'
-          value={query}
-          className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onClear={() => {
-            setQuery('');
-          }}
-        />
-      </PaneSearchRegion>
-      <div ref={sectionsRef} className='min-h-0 flex-1 overflow-hidden'>
-        {units.length === 0 ? (
-          <ExplorerEmptyState />
-        ) : (
-          <ModelPaneview
-            paneviewApiRef={paneviewApiRef}
-            units={units}
-            query={query}
-            revealTarget={revealTarget}
-            onReveal={reveal?.request ?? revealComponent}
+    <PaneSurface>
+      <div data-slot='model-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar text-sm'>
+        <PaneSearchRegion ref={filterRef} data-slot='model-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+          <SearchInput
+            aria-label='Filter parts'
+            placeholder='Filter parts…'
+            value={query}
+            /* A coarse pointer's tap host: 4px above and below the field (32px from `md` up), over the gap under it (Rule 1). */
+            containerClassName='touch-reach-y-1 pointer-coarse:z-1'
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onClear={() => {
+              setQuery('');
+            }}
           />
-        )}
+        </PaneSearchRegion>
+        <div ref={sectionsRef} className='min-h-0 flex-1 overflow-hidden'>
+          {units.length === 0 ? (
+            <ExplorerEmptyState />
+          ) : (
+            <ModelPaneview
+              paneviewApiRef={paneviewApiRef}
+              units={units}
+              query={query}
+              revealTarget={revealTarget}
+              onReveal={reveal?.request ?? revealComponent}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }
 
@@ -211,7 +276,13 @@ function ModelPaneview({
   const source = useWorkbenchPanesHost().model;
   const usePanelLayout = source?.usePanelLayout ?? useDefaultLayout;
   const { savedState, connectApi } = usePanelLayout();
-  const paneviewKey = useMemo(() => units.map(({ entryPath }) => entryPath).join('\0'), [units]);
+  /* Dockview fixes a section's header size when the section is added, so a change of primary pointer remounts the
+     Paneview with the other header size (its saved layout restores the sections). */
+  const isCoarse = useSyncExternalStore(subscribeCoarsePointer, isCoarsePointer, readServerCoarsePointer);
+  const paneviewKey = useMemo(
+    () => [isCoarse ? 'coarse' : 'fine', ...units.map(({ entryPath }) => entryPath)].join('\0'),
+    [isCoarse, units],
+  );
   const [selected, setSelected] = useState<ModelPropertiesPanelParams['selected'] & { readonly unitId: string }>();
   const [preview, setPreview] = useState<{
     readonly unitId: string;
@@ -284,7 +355,7 @@ function ModelPaneview({
           title: entryPath,
           component: 'modelPanel',
           headerComponent: 'modelHeader',
-          headerSize: paneviewHeaderSize,
+          headerSize: modelHeaderSize(),
           isExpanded: initial.isExpanded,
           minimumBodySize: unitMinimumBodySize(readRootFontSize()),
           size: initial.size,
@@ -305,7 +376,7 @@ function ModelPaneview({
         title: 'Properties',
         component: 'propertiesPanel',
         headerComponent: 'propertiesHeader',
-        headerSize: paneviewHeaderSize,
+        headerSize: modelHeaderSize(),
         isExpanded: initial.isExpanded,
         minimumBodySize: propertiesMinimumBodySize,
         size: initial.size,
@@ -374,7 +445,7 @@ function ModelPaneview({
   return (
     <Paneview
       key={paneviewKey}
-      className={paneviewAttachedSurfaceStyleOverrides}
+      className={cn(paneviewAttachedSurfaceStyleOverrides, coarseHeaderClassName)}
       components={paneviewComponents}
       headerComponents={paneviewHeaderComponents}
       onReady={handleReady}

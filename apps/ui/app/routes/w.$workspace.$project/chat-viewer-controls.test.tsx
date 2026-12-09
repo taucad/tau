@@ -172,13 +172,12 @@ describe('ChatViewerControls', () => {
       expect(measuringRow().closest('[data-slot="viewer-tool-rows"]')).toHaveClass('min-h-0', 'overflow-y-auto');
     });
 
-    it('should put the mobile action in place of fullscreen on phones, after Fit view', () => {
+    it('should put the mobile action in place of fullscreen on phones, after Fit view, with no Measure', () => {
       mocks.isMobile = true;
       renderBar(startGraphics(), { mobileAction: <button type='button' aria-label='View in your space' /> });
 
       expect(controlNames()).toEqual([
         'Section view',
-        'Measure',
         'Fit view',
         'View in your space',
         'Capture view to chat',
@@ -276,7 +275,8 @@ describe('ChatViewerControls', () => {
 
       const list = within(row).getByRole('list', { name: 'Measurements' });
       expect(list.compareDocumentPosition(count)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(row.closest('[data-slot="viewer-controls"]')).toHaveClass('rounded-lg');
+      // Rows above the line turn the capsule into a box concentric with the line's circles.
+      expect(row.closest('[data-slot="viewer-controls"]')).toHaveClass('rounded-[1.125rem]');
     });
 
     it('should stack the Section row and its editor above the Measuring row, above the controls', async () => {

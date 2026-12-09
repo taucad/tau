@@ -90,7 +90,7 @@ export function DateRangePicker({
           disabled={isDisabled}
           className={cn('justify-start px-2.5 font-normal', !date && 'text-muted-foreground', className)}
         >
-          <CalendarIcon className='mr-2 size-4' />
+          <CalendarIcon className='mr-2' />
           {date?.from ? (
             date.to ? (
               <>
@@ -107,7 +107,7 @@ export function DateRangePicker({
       <PopoverContent className='w-auto p-0' align={align}>
         {withPresets && resolvedPresets.length > 0 ? (
           <div className='flex flex-col gap-2 border-b p-3'>
-            <div className='flex flex-wrap gap-2'>
+            <div className='flex flex-wrap touch-gap-2 touch-gap-y-2'>
               {resolvedPresets.map((preset) => (
                 <Button
                   key={preset.label}

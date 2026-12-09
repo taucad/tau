@@ -17,4 +17,10 @@ describe('ScrollDownButton', () => {
     view.rerender(<ScrollDownButton hasContent={false} isVisible onScrollToBottom={scroll} />);
     expect(screen.queryByRole('button', { name: 'Scroll to bottom', hidden: true })).not.toBeInTheDocument();
   });
+
+  it('floats as a 36px circle at phone width and keeps its desktop size', () => {
+    render(<ScrollDownButton hasContent isVisible onScrollToBottom={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Scroll to bottom' });
+    expect(button).toHaveClass('size-8', 'max-md:size-(--control-size)', 'max-md:shape-round');
+  });
 });

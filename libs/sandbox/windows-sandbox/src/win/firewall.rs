@@ -1,7 +1,8 @@
-//! Windows Firewall rules scoped to the sandbox account, through `INetFwPolicy2` (the Codex
+//! Windows Firewall rules scoped to the sandbox group, through `INetFwPolicy2` (the Codex
 //! `setup_provisioning/firewall.rs` approach, written for Tau).
 //!
-//! Every rule is a block rule whose `LocalUserAuthorizedList` names only `TauSandbox`:
+//! Every rule is a block rule whose `LocalUserAuthorizedList` names only `TauSandboxUsers`, so it applies to every
+//! person's sandbox account (charter D8) and to no one else:
 //! outbound and inbound to every non-loopback address, loopback UDP, and loopback TCP to every port but
 //! the recorded proxy block. Rules are found by their stable names, so `setup` repairs and `revoke` removes
 //! them idempotently. Rules do nothing for a profile whose firewall is off, and Windows Firewall does not
@@ -115,8 +116,8 @@ fn configure(rule: &INetFwRule3, spec: &BlockRule<'_>, users: &str) -> Result<()
     Ok(())
 }
 
-/// Read a rule back: why it would not block the account, or nothing when it would.
-fn rule_problems(rule: &INetFwRule, direction: NET_FW_RULE_DIRECTION, account_sid: &str) -> Vec<String> {
+/// Read a rule back: why it would not block the sandbox group, or nothing when it would.
+fn rule_problems(rule: &INetFwRule, direction: NET_FW_RULE_DIRECTION, group_sid: &str) -> Vec<String> {
     let mut problems = Vec::new();
     unsafe {
         if rule.Enabled().map(|enabled| enabled != VARIANT_TRUE).unwrap_or(true) {
@@ -132,8 +133,8 @@ fn rule_problems(rule: &INetFwRule, direction: NET_FW_RULE_DIRECTION, account_si
             problems.push("does not apply to every profile".to_owned());
         }
         let users = rule.cast::<INetFwRule3>().and_then(|rule| rule.LocalUserAuthorizedList()).map(|b| b.to_string());
-        if !users.map(|users| users.contains(account_sid)).unwrap_or(false) {
-            problems.push("is not scoped to the sandbox account".to_owned());
+        if !users.map(|users| users.contains(group_sid)).unwrap_or(false) {
+            problems.push("is not scoped to the sandbox group".to_owned());
         }
     }
     problems
@@ -153,12 +154,12 @@ fn ensure(rules: &INetFwRules, spec: &BlockRule<'_>, users: &str) -> Result<()> 
     Ok(())
 }
 
-/// Install or repair the four block rules for `account_sid`. The broad loopback TCP block goes in before
-/// it is narrowed to the port complement, so a failure part-way leaves the account more blocked, not less.
-pub fn ensure_rules(account_sid: &str, proxy_ports: &[u16]) -> Result<Vec<String>> {
+/// Install or repair the four block rules for the sandbox group `group_sid`. The broad loopback TCP block goes in
+/// before it is narrowed to the port complement, so a failure part-way leaves the group more blocked, not less.
+pub fn ensure_rules(group_sid: &str, proxy_ports: &[u16]) -> Result<Vec<String>> {
     let _apartment = Apartment::enter()?;
     let rules = rules(true)?;
-    let users = local_user_spec(account_sid);
+    let users = local_user_spec(group_sid);
     let specs = rule_specs();
     for spec in &specs {
         ensure(&rules, spec, &users)?;
@@ -168,19 +169,19 @@ pub fn ensure_rules(account_sid: &str, proxy_ports: &[u16]) -> Result<Vec<String
         ensure(&rules, &narrowed, &users)?;
     }
     // Read every rule back as Windows stored it.
-    let problems = check_rules(&rules, account_sid);
+    let problems = check_rules(&rules, group_sid);
     if !problems.is_empty() {
         return Err(Error::msg(format!("the firewall rules did not read back as written: {}", problems.join("; "))));
     }
     Ok(specs.iter().map(|spec| spec.name.to_owned()).collect())
 }
 
-fn check_rules(rules: &INetFwRules, account_sid: &str) -> Vec<String> {
+fn check_rules(rules: &INetFwRules, group_sid: &str) -> Vec<String> {
     let mut problems = Vec::new();
     for spec in rule_specs() {
         match unsafe { rules.Item(&BSTR::from(spec.name)) } {
             Ok(rule) => problems.extend(
-                rule_problems(&rule, spec.direction, account_sid)
+                rule_problems(&rule, spec.direction, group_sid)
                     .into_iter()
                     .map(|problem| format!("{} {problem}", spec.name)),
             ),
@@ -194,12 +195,12 @@ fn check_rules(rules: &INetFwRules, account_sid: &str) -> Vec<String> {
 pub struct State {
     /// The current profiles whose firewall is off; empty when it is on for all of them.
     pub off_profiles: Vec<&'static str>,
-    /// Why the four rules would not block the account; empty when they would.
+    /// Why the four rules would not block the sandbox group; empty when they would.
     pub rule_problems: Vec<String>,
 }
 
 /// Query the firewall without changing it. Runs as the person.
-pub fn state(account_sid: Option<&str>) -> Result<State> {
+pub fn state(group_sid: Option<&str>) -> Result<State> {
     let _apartment = Apartment::enter()?;
     let policy = policy()?;
     let current = unsafe { policy.CurrentProfileTypes() }.map_err(com("INetFwPolicy2::CurrentProfileTypes"))?;
@@ -214,7 +215,7 @@ pub fn state(account_sid: Option<&str>) -> Result<State> {
             off_profiles.push(name);
         }
     }
-    let rule_problems = match account_sid {
+    let rule_problems = match group_sid {
         Some(sid) => {
             let rules = unsafe { policy.Rules() }.map_err(com("INetFwPolicy2::Rules"))?;
             check_rules(&rules, sid)

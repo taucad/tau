@@ -1,5 +1,6 @@
 import { ChevronDown, Pencil, Trash } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { ParameterManifest } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
@@ -22,7 +23,8 @@ type ParameterGroupSelectorItem =
 /**
  * The entry's group selector: choose, save as, rename and delete groups, like a branch selector.
  *
- * @param props - The entry, its manifest and groups, the host's group operations, and how to run one.
+ * @param props - The entry, its manifest and groups, the host's group operations, and how to run one; optionally a
+ * controlled open state and the trigger to open it from in place of the default one.
  * @returns The selector.
  */
 export function ParameterGroupSelector({
@@ -32,6 +34,9 @@ export function ParameterGroupSelector({
   activeGroup,
   operations,
   run,
+  isOpen,
+  onOpenChange,
+  children,
 }: {
   readonly filePath: string;
   readonly manifest: ParameterManifest | undefined;
@@ -40,6 +45,11 @@ export function ParameterGroupSelector({
   readonly operations: ParameterGroupOperations;
   /** Runs an operation and shows its failure. */
   readonly run: (operation: () => Promise<void> | void) => void;
+  /** Controlled open state, for a selector opened from a menu (a pane header hosted in a drawer). */
+  readonly isOpen?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  /** The trigger in place of the default group pill. */
+  readonly children?: ReactNode;
 }): React.JSX.Element {
   const [isCreating, setIsCreating] = useState(false);
   const [createValue, setCreateValue] = useState('');
@@ -175,12 +185,7 @@ export function ParameterGroupSelector({
                   event.stopPropagation();
                 }}
               />
-              <Button
-                type='submit'
-                size='xs'
-                className='pointer-coarse:h-10'
-                disabled={!createValue.trim() || Boolean(groups[createValue.trim()])}
-              >
+              <Button type='submit' size='xs' disabled={!createValue.trim() || Boolean(groups[createValue.trim()])}>
                 Save
               </Button>
             </form>
@@ -230,12 +235,7 @@ export function ParameterGroupSelector({
                 event.stopPropagation();
               }}
             />
-            <Button
-              type='submit'
-              size='sm'
-              className='h-6 px-2 text-xs pointer-coarse:h-10'
-              disabled={!renameValue.trim() || renameValue === item.name}
-            >
+            <Button type='submit' size='xs' disabled={!renameValue.trim() || renameValue === item.name}>
               Save
             </Button>
           </form>
@@ -253,16 +253,16 @@ export function ParameterGroupSelector({
           {/* Hover reveals these for a mouse; focus and a coarse pointer show them too (I2). */}
           <div className='flex gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'>
             <Button
-              variant='ghost'
-              size='icon'
-              className='size-6 hover:bg-neutral/20!'
+              variant='nested'
+              size='icon-xs'
+              glyph='xs'
               aria-label={`Rename ${item.name}`}
               onClick={(event) => {
                 event.stopPropagation();
                 handleStartRename(item.name);
               }}
             >
-              <Pencil className='size-3' />
+              <Pencil />
             </Button>
             <Button
               variant='destructive'
@@ -274,7 +274,7 @@ export function ParameterGroupSelector({
                 handleDelete(item.name);
               }}
             >
-              <Trash className='size-3' />
+              <Trash />
             </Button>
           </div>
         </div>
@@ -297,25 +297,36 @@ export function ParameterGroupSelector({
 
   const selectedItem = useMemo(() => groupItems.find((item) => item.isActive), [groupItems]);
 
+  const selector = (trigger: ReactNode): React.JSX.Element => (
+    <ComboBoxResponsive
+      groupedItems={groupedItems}
+      renderLabel={renderLabel}
+      getValue={getItemValue}
+      value={selectedItem}
+      placeholder='Select a parameter group'
+      searchPlaceHolder='Search groups…'
+      title='Parameter Groups'
+      description='Select a parameter group to apply.'
+      shouldCloseOnSelect={shouldCloseOnSelect}
+      popoverProperties={{
+        align: 'end',
+        className: 'w-65',
+      }}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      onSelect={handleSelect}
+    >
+      {trigger}
+    </ComboBoxResponsive>
+  );
+
+  if (children !== undefined) {
+    return selector(children);
+  }
+
   return (
     <Tooltip>
-      <ComboBoxResponsive
-        groupedItems={groupedItems}
-        renderLabel={renderLabel}
-        getValue={getItemValue}
-        value={selectedItem}
-        placeholder='Select a parameter group'
-        searchPlaceHolder='Search groups…'
-        title='Parameter Groups'
-        description='Select a parameter group to apply.'
-        isSearchEnabled={groupItems.length > 5}
-        shouldCloseOnSelect={shouldCloseOnSelect}
-        popoverProperties={{
-          align: 'end',
-          className: 'w-65',
-        }}
-        onSelect={handleSelect}
-      >
+      {selector(
         <TooltipTrigger asChild>
           <Button
             type='button'
@@ -327,8 +338,8 @@ export function ParameterGroupSelector({
             <span className='truncate'>{activeGroup}</span>
             <ChevronDown className='size-2.5 shrink-0 opacity-60' />
           </Button>
-        </TooltipTrigger>
-      </ComboBoxResponsive>
+        </TooltipTrigger>,
+      )}
       <TooltipContent side='top'>Parameter groups</TooltipContent>
     </Tooltip>
   );

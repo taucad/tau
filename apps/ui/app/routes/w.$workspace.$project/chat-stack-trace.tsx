@@ -10,6 +10,8 @@ import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { useNativeKernelDownload } from '#hooks/use-native-kernel-download.js';
 import type { NativeKernelDownload } from '#hooks/use-native-kernel-download.js';
+import { useWindowsSandboxNotice } from '#hooks/use-windows-sandbox-notice.js';
+import { windowsSandboxSetupStateOf } from '@taucad/types/desktop-sandbox';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { useChats } from '#hooks/use-chats.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
@@ -27,12 +29,17 @@ type FormatErrorPromptOptions = {
   code: string;
   /** The kernel the file is written for; absent under Auto while no kernel has bound the entry. */
   kernel: KernelProvider | undefined;
+  /**
+   * Whether the chat's prose style is `human`. The message is Tau's copy in the person's voice, so under that style it
+   * asks for the answer a person who pressed a button wants: the fix, and what was wrong in plain words.
+   */
+  isHumanProse: boolean;
 };
 
 /**
  * Formats one or more kernel issues into a prompt for AI assistance.
  */
-function formatErrorPrompt({ errors, filePath, code, kernel }: FormatErrorPromptOptions): string {
+function formatErrorPrompt({ errors, filePath, code, kernel, isHumanProse }: FormatErrorPromptOptions): string {
   const [first] = errors;
   const errorText = errors.map((error) => formatViewerIssue(error)).join('\n\n');
 
@@ -55,8 +62,10 @@ function formatErrorPrompt({ errors, filePath, code, kernel }: FormatErrorPrompt
   }
 
   const subject = errors.length > 1 ? `${errors.length} issues` : 'an error';
+  const pronoun = errors.length > 1 ? 'them' : 'it';
+  const plainAnswer = isHumanProse ? ` Fix ${pronoun} and tell me in plain words what was wrong.` : '';
 
-  return `I'm getting ${subject} in my ${kernel ?? 'model'} code and need help fixing ${errors.length > 1 ? 'them' : 'it'}.
+  return `I'm getting ${subject} in my ${kernel ?? 'model'} code and need help fixing ${pronoun}.${plainAnswer}
 
 **File:** ${filePath}
 
@@ -192,6 +201,7 @@ function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<Fi
         filePath,
         code,
         kernel: fixKernel,
+        isHumanProse: agent.proseStyle === 'human',
       });
 
       setChatOpen(true);
@@ -225,6 +235,7 @@ function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<Fi
       fileManager,
       agent.kernel,
       agent.snapshot?.kernel?.owner?.kernel,
+      agent.proseStyle,
       agent.execution,
       createChat,
       setFocusedChatId,
@@ -290,14 +301,39 @@ function ViewerIssuesContent({
     cad?.send({ type: 'initializeModel', entryPath });
   }, [cad, entryPath]);
   const download = useNativeKernelDownload(ordered, renderAgain);
-  const shown = download === undefined ? ordered : ordered.filter((issue) => issue.code !== 'KERNEL_NOT_PREPARED');
+  /* A native kernel Tau's Windows sandbox refused, in a state setup repairs: the sandbox's own notice replaces the
+     refusal text and a stopped download's Retry, which could not help (Windows sandbox target state, W3). */
+  const stoppedDownload = download?.status === 'stopped' ? download : undefined;
+  const sandboxNotice = useWindowsSandboxNotice(
+    [...ordered.map((issue) => issue.message), ...(stoppedDownload === undefined ? [] : [stoppedDownload.message])],
+    () => {
+      if (stoppedDownload === undefined) {
+        renderAgain();
+      } else {
+        stoppedDownload.retry();
+      }
+    },
+  );
+  const shown = ordered.filter(
+    (issue) =>
+      (download === undefined || issue.code !== 'KERNEL_NOT_PREPARED') &&
+      (sandboxNotice === undefined || windowsSandboxSetupStateOf(issue.message) === undefined),
+  );
   // Only while the build stands failed: a retry in flight leaves the entry's old issues listed until it settles.
   const engineRetry = isCadActorStale ? undefined : engineDeliveryNotice(failureIssues, renderAgain);
-  const notices = [notice, download === undefined ? undefined : downloadNotice(download), engineRetry].filter(
-    (listed): listed is ViewerNotice => listed !== undefined,
-  );
+  const notices = [
+    notice,
+    sandboxNotice,
+    download === undefined || (sandboxNotice !== undefined && stoppedDownload !== undefined)
+      ? undefined
+      : downloadNotice(download),
+    engineRetry,
+  ].filter((listed): listed is ViewerNotice => listed !== undefined);
   const isFailed =
-    !isCadActorStale && failureIssues !== undefined && failureIssues.length > 0 && (!download || shown.length > 0);
+    !isCadActorStale &&
+    failureIssues !== undefined &&
+    failureIssues.length > 0 &&
+    ((!download && sandboxNotice === undefined) || shown.length > 0);
 
   return (
     <ViewerIssuesBar

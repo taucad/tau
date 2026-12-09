@@ -6,13 +6,14 @@
  * call's checkout from whichever project owns that run, so an unknown run is refused and never defaults to a project.
  * The same project answers the run's permission mode and records each finished call (W9).
  * The agent registry reads the probe at every listing, so `shell` appears once the probe is ready and never before; the
- * Terminal (W5) reads the same memoized probe through {@link DesktopShell.probe}. On Windows, where the sandbox is on by
- * default and needs one elevated setup, the registry instead lists a shell whose first call runs that setup (one
- * administrator prompt), as the Terminal's first open does through {@link DesktopShell.provision}.
+ * Terminal (W5) reads the same memoized probe through {@link DesktopShell.probe}. On Windows the installer provisions the
+ * sandbox, and nothing here starts setup (Windows sandbox target state, D3, I2): while the sandbox's state is one setup
+ * repairs, the probe answers `provisioning-required` with the charter's in-place message, no shell is listed, and the
+ * answer is read again at the next probe, so main's "Set up Tau's sandbox" action, run on the person's click, takes
+ * effect at the next use.
  *
  * @module
  */
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
@@ -29,12 +30,12 @@ import type {
   ShellRunRequest,
   ShellUnavailable,
 } from '@taucad/shell-service';
-import {
-  createSandboxShellProvider,
-  createWindowsShellProvider,
-  readWindowsSandboxStatus,
-} from '@taucad/native-process-core/shell';
+import { readWindowsNativeSandboxState } from '@taucad/native-process-core';
+import type { WindowsSandboxStateReading } from '@taucad/native-process-core';
+import { createSandboxShellProvider, createWindowsShellProvider } from '@taucad/native-process-core/shell';
 import type { SandboxShellProviderOptions, ShellProvider } from '@taucad/native-process-core/shell';
+import { windowsSandboxMessage, windowsSandboxSetupStates } from '@taucad/types/desktop-sandbox';
+import type { WindowsSandboxSetupState } from '@taucad/types/desktop-sandbox';
 
 /** The host environment, as far as shell composition reads it. */
 type HostEnvironment = Readonly<Record<string, string | undefined>>;
@@ -70,8 +71,6 @@ export type DesktopShellOptions = Readonly<{
    * it.
    */
   provider?: ShellProvider | undefined;
-  /** Injected for tests; otherwise {@link setUpWindowsShellSandbox}. */
-  setUpWindowsSandbox?: ((helperPath: string) => Promise<WindowsShellSandboxSetup>) | undefined;
   /**
    * The environment composition reads: `TAU_WINDOWS_SHELL_SANDBOX` and `TAU_WINDOWS_SANDBOX_HELPER` on Windows.
    * Defaults to `process.env`.
@@ -100,13 +99,6 @@ export type DesktopShellCheckouts = ReadonlyMap<string, ShellCheckout> &
 export type DesktopShell = Readonly<{
   /** The memoized probe; the first call starts it. */
   probe: () => Promise<ShellProbe>;
-  /**
-   * Run the shell's one-time setup when the probe asks for it (`provisioning-required`), then probe again. Only a use
-   * calls it, never a background probe: the Terminal's open and the agent's first `shell` call. On Windows it shows one
-   * administrator prompt (D15); a declined or failed setup answers `sandbox-unavailable` and the next use asks again.
-   * Any other probe answer comes back unchanged, and concurrent calls share one setup.
-   */
-  provision: () => Promise<ShellProbe>;
   /**
    * The shell one project's registry offers: register the project's run→checkout map and permission hooks, and read
    * the probe at every listing and call.
@@ -163,15 +155,15 @@ export const bundledShellSupervisor = (): SandboxShellProviderOptions['superviso
 };
 
 /**
- * The helper's file name, packaged under `<resources>/windows-sandbox/win32-x64/` by `desktop:prepare-windows-sandbox`
- * (`libs/sandbox/scripts/build-windows-sandbox.mts`).
+ * The launcher's file name, packaged under `<resources>/windows-sandbox/win32-x64/` by `desktop:prepare-windows-sandbox`
+ * (`libs/sandbox/scripts/build-windows-sandbox.mts`), beside the component `tau-sandbox-component.exe`.
  */
-const windowsSandboxHelperName = 'tau-windows-sandbox.exe';
+const windowsSandboxHelperName = 'tau-sandbox-launcher.exe';
 
 /**
  * Where the Windows shell sandbox helper is: `TAU_WINDOWS_SANDBOX_HELPER` when set (main sets it to the packaged
  * helper, `windowsShellSandboxEnvironment` in the desktop app); in source execution, the release build in the sandbox
- * library's Cargo target; packaged, `<resources>/windows-sandbox/win32-x64/tau-windows-sandbox.exe`. It does not check
+ * library's Cargo target; packaged, `<resources>/windows-sandbox/win32-x64/tau-sandbox-launcher.exe`. It does not check
  * that the file exists.
  *
  * @param input - The environment, Electron's resources folder and whether this module runs from source; each defaults
@@ -220,157 +212,72 @@ const enabledWindowsSandboxHelper = (environment: HostEnvironment): string | und
   return helper !== undefined && existsSync(helper) ? helper : undefined;
 };
 
-/** The outcome of {@link setUpWindowsShellSandbox}. @public */
-export type WindowsShellSandboxSetup = Readonly<{ status: 'set-up' }> | Readonly<{ status: 'failed'; message: string }>;
-
-/** Run one program and answer its standard output; rejects on a nonzero exit. */
-type RunProgram = (
-  file: string,
-  arguments_: readonly string[],
-  options: Readonly<{ timeoutMilliseconds: number }>,
-) => Promise<string>;
-
-const runProgram: RunProgram = async (file, arguments_, { timeoutMilliseconds }) =>
-  new Promise((resolve, reject) => {
-    execFile(
-      file,
-      [...arguments_],
-      { windowsHide: true, timeout: timeoutMilliseconds, maxBuffer: 64 * 1024 },
-      (error, stdout, stderr) => {
-        if (error === null) {
-          resolve(stdout);
-        } else {
-          reject(new Error(`${error.message} ${stderr}`.trim(), { cause: error }));
-        }
-      },
-    );
-  });
-
-/** A PowerShell single-quoted literal. */
-const powerShellLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
+/** What the shell says, beside the in-place message, while the sandbox waits for its setup. */
+const windowsSetupRecovery = "The shell and the Terminal are off on this PC until Tau's sandbox is set up.";
 
 /**
- * Run the Windows shell sandbox's one-time setup: the helper's `setup --for-user <SID>`, elevated through the fixed
- * Windows PowerShell's `Start-Process -Verb RunAs -Wait`, so Windows shows one administrator prompt (D15). The SID is the
- * current person's, read with System32's `whoami /user`; their host is the one that may read the sandbox password.
- * {@link DesktopShell.provision} calls it on the first Terminal open or agent `shell` call that finds the sandbox not set
- * up, and when the person chooses Set up in the Terminal.
- *
- * @public
- * @param helperPath - The helper ({@link bundledWindowsSandboxHelper}).
- * @param options - The host environment, for `SystemRoot`, and the program runner; injectable for tests.
- * @returns Whether setup completed; a declined prompt or a failed setup answers `failed`.
+ * Why an enabled Windows sandbox has no shell: its state is one setup repairs. The message is the charter's in-place
+ * text for that state, and the Terminal pane offers Set up beside it, which runs main's action, never this utility's.
  */
-export const setUpWindowsShellSandbox = async (
-  helperPath: string,
-  options: Readonly<{
-    environment?: HostEnvironment | undefined;
-    run?: RunProgram | undefined;
-  }> = {},
-): Promise<WindowsShellSandboxSetup> => {
-  const environment = options.environment ?? process.env;
-  const run = options.run ?? runProgram;
-  const systemRoot = environment['SystemRoot'] ?? environment['SYSTEMROOT'] ?? String.raw`C:\Windows`;
-  const system32 = win32.join(systemRoot, 'System32');
-  let sid: string;
-  try {
-    const identity = await run(win32.join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
-      timeoutMilliseconds: 10_000,
-    });
-    const match = /"(S-1-5-21(?:-\d+)+)"\s*$/u.exec(identity.trim());
-    if (match?.[1] === undefined) {
-      return {
-        status: 'failed',
-        message: 'Tau could not read your Windows account.',
-      };
-    }
-    sid = match[1];
-  } catch (error) {
-    return {
-      status: 'failed',
-      message: `Tau could not read your Windows account: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-  const script = [
-    "$ErrorActionPreference = 'Stop'",
-    `$setup = Start-Process -FilePath ${powerShellLiteral(helperPath)} -ArgumentList @('setup', '--for-user', ${powerShellLiteral(sid)}) -Verb RunAs -Wait -PassThru`,
-    'exit $setup.ExitCode',
-  ].join('; ');
-  try {
-    await run(
-      win32.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-      { timeoutMilliseconds: 10 * 60_000 },
-    );
-    return { status: 'set-up' };
-  } catch (error) {
-    return {
-      status: 'failed',
-      message: `The Windows shell sandbox was not set up: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-};
-
-/** What the person does about a Windows sandbox that needs its one-time setup, shown beside the pane's Set up action. */
-const windowsSetupRecovery =
-  'Start the Terminal or choose Set up, and approve the Windows administrator prompt. Tau asks once; then the shell and Terminal work.';
-
-/** What the person is told when the setup prompt was declined or setup failed; the next use asks again. */
-const windowsSetupDeclined = (diagnostic: string): ShellUnavailable => ({
-  status: 'unavailable',
-  code: 'sandbox-unavailable',
-  message: 'The Windows shell sandbox is not set up: the administrator prompt was declined or setup failed.',
-  recovery:
-    'Start the Terminal again, or ask the agent again, and approve the Windows administrator prompt. Tau starts no shell until the sandbox is set up.',
-  diagnostic,
-});
-
-/** Why an enabled Windows sandbox has no shell yet: its one-time elevated setup has not run. */
-const windowsSetupNeeded: ShellUnavailable = {
+const windowsSetupNeeded = (state: WindowsSandboxSetupState, diagnostic?: string): ShellUnavailable => ({
   status: 'unavailable',
   code: 'provisioning-required',
-  message: 'The Windows shell sandbox is not set up on this device.',
+  message: windowsSandboxMessage(state),
   recovery: windowsSetupRecovery,
-};
+  ...(diagnostic === undefined ? {} : { diagnostic }),
+});
 
 /**
- * The helper's own word that its elevated `setup` repairs a refusal: a runner copy older than the helper (an app
- * update), a missing sandbox account, or missing network rules (`libs/sandbox/windows-sandbox/src/win/launch.rs`).
+ * The launcher's own word that its elevated `setup` repairs a refusal: a missing sandbox account or network rules
+ * (`libs/sandbox/windows-sandbox/src/launcher/win/launch.rs`).
  */
 const windowsSetupRepairs = '(run setup again)';
 
 /**
- * Whether an enabled Windows sandbox needs its one-time setup, and what the person is told: not installed, or installed
- * but refused by the helper with a fault its `setup` repairs. Every other answer stands.
+ * The answer for an enabled Windows sandbox whose state is not `ready`, or `undefined` when the probe may run.
  *
- * @public
- * @param probe - What the shell probe answered.
- * @param installed - Whether the helper's `status` reports an install record.
- * @returns The `provisioning-required` answer, or `undefined` when setup would not help.
+ * @param reading - The sandbox's state, read from the launcher's `status --quick`.
+ * @returns `provisioning-required` for a state setup repairs, `sandbox-unavailable` otherwise.
  */
-export const windowsSandboxSetupNeeded = (probe: ShellProbe, installed: boolean): ShellUnavailable | undefined => {
-  if (!installed) {
-    return windowsSetupNeeded;
+const windowsStateAnswer = (reading: WindowsSandboxStateReading): ShellUnavailable | undefined => {
+  if (reading.state === 'ready') {
+    return undefined;
   }
-  if (
-    probe.status === 'unavailable' &&
-    probe.code === 'sandbox-unavailable' &&
-    probe.message.includes(windowsSetupRepairs)
-  ) {
-    return {
-      status: 'unavailable',
-      code: 'provisioning-required',
-      message: 'The Windows shell sandbox needs to be set up again on this device, for example after a Tau update.',
-      recovery: windowsSetupRecovery,
-      diagnostic: probe.diagnostic === undefined ? probe.message : `${probe.message}\n${probe.diagnostic}`,
-    };
+  const setupState = windowsSandboxSetupStates.find((state) => state === reading.state);
+  if (setupState !== undefined) {
+    return windowsSetupNeeded(setupState, reading.reason);
   }
-  return undefined;
+  return reading.state === 'app-outdated'
+    ? {
+        status: 'unavailable',
+        code: 'sandbox-unavailable',
+        message: "This version of Tau is older than Tau's sandbox on this PC serves.",
+        recovery: 'Update Tau, then start the Terminal again.',
+        diagnostic: reading.reason,
+      }
+    : {
+        status: 'unavailable',
+        code: 'sandbox-unavailable',
+        message: "Tau's sandbox cannot run on this PC right now.",
+        recovery: 'Restart Tau. If it happens again, reinstall Tau to restore its sandbox.',
+        diagnostic: reading.reason,
+      };
 };
 
-/** Whether a probe answer asks for the one-time setup, which only a use runs ({@link DesktopShell.provision}). */
-const asksForSetup = (probe: ShellProbe): boolean =>
-  probe.status === 'unavailable' && probe.code === 'provisioning-required';
+/**
+ * A probe refusal the launcher's own `setup` repairs (an account or rule removed after setup), as the state that
+ * offers Set up; every other answer stands.
+ *
+ * @param probe - What the shell probe answered.
+ * @returns The `provisioning-required` answer, or the probe unchanged.
+ */
+const withRepairOffered = (probe: ShellProbe): ShellProbe =>
+  probe.status === 'unavailable' && probe.code === 'sandbox-unavailable' && probe.message.includes(windowsSetupRepairs)
+    ? windowsSetupNeeded(
+        'needs-repair',
+        probe.diagnostic === undefined ? probe.message : `${probe.message}\n${probe.diagnostic}`,
+      )
+    : probe;
 
 /**
  * The one provider for this platform, chosen once (D3). macOS ships its Terminal with the PTY rows unverified (operator
@@ -529,10 +436,7 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
   const permissionModeOf = async (runId: string): Promise<PermissionMode> =>
     (await hooksOfRun(runId)?.permissionModeOf?.(runId)) ?? 'ask';
   let probing: Promise<ShellProbe> | undefined;
-  let provisioning: Promise<ShellProbe> | undefined;
   let recording: HostShell | undefined;
-  /* The last probe asked for the Windows sandbox's one-time setup: the registry then lists the setup-pending shell. */
-  let setupPending = false;
   const environment = options.environment ?? process.env;
   /* Read at each probe, as the provider is: a helper staged after start counts at the next one. */
   const windowsHelper = (): string | undefined =>
@@ -551,43 +455,43 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
           storeGuardPath: options.storeGuardPath,
           environment,
         });
-      /* An enabled Windows sandbox runs nothing until its one elevated setup has written the install record. */
+      /* An enabled Windows sandbox runs nothing until its state, read from the launcher's `status --quick` (which never
+         elevates), is `ready`. The status reads no journal, so none is named. */
       const helper = provider === undefined ? undefined : windowsHelper();
-      const windowsStatus = helper === undefined ? undefined : await readWindowsSandboxStatus(helper, { environment });
+      const windowsAnswer =
+        helper === undefined
+          ? undefined
+          : windowsStateAnswer(await readWindowsNativeSandboxState({ helperPath: helper, journalDirectory: tmpdir() }));
       const probed =
         provider === undefined
           ? noProvider(platform)
-          : windowsStatus?.installed === false
-            ? {
-                ...windowsSetupNeeded,
-                ...(windowsStatus.diagnostic === undefined ? {} : { diagnostic: windowsStatus.diagnostic }),
-              }
-            : await probeHostShell({
-                /* One sandbox account serves every Windows launch: one Terminal, and agent calls one at a time (A23). */
-                ...(platform === 'win32' ? { maxTerminals: 1, maxExecutions: 1 } : {}),
-                provider,
-                checkouts,
-                appDataRoots: options.appDataRoots,
-                projectRoots: () => [...new Set([...checkouts.projects.keys(), ...(options.projectRoots?.() ?? [])])],
-                platform,
-                ...(options.home === undefined ? {} : { home: options.home }),
-                ...(options.toolchain === undefined ? {} : { toolchain: options.toolchain }),
-                permissionModeOf,
-                /* I7: an earlier host's agent receipts wait for the project whose run records still name them. */
-                projectExecutions: () =>
-                  [...checkouts.projects.values()].flatMap((projectCheckouts) =>
-                    projectCheckouts.executions === undefined ? [] : [projectCheckouts.executions],
-                  ),
-              }).catch(
-                (error: unknown): ShellUnavailable => ({
-                  status: 'unavailable',
-                  code: 'sandbox-unavailable',
-                  message: `The shell sandbox could not be checked: ${error instanceof Error ? error.message : String(error)}`,
-                  recovery: 'Restart Tau. If it happens again, reinstall Tau to restore its sandbox components.',
-                }),
-              );
-      /* A refusal the helper's own setup repairs (an app update, a removed account) asks for setup again. */
-      const outcome = windowsStatus?.installed === true ? (windowsSandboxSetupNeeded(probed, true) ?? probed) : probed;
+          : (windowsAnswer ??
+            (await probeHostShell({
+              /* One sandbox account serves every Windows launch: one Terminal, and agent calls one at a time (A23). */
+              ...(platform === 'win32' ? { maxTerminals: 1, maxExecutions: 1 } : {}),
+              provider,
+              checkouts,
+              appDataRoots: options.appDataRoots,
+              projectRoots: () => [...new Set([...checkouts.projects.keys(), ...(options.projectRoots?.() ?? [])])],
+              platform,
+              ...(options.home === undefined ? {} : { home: options.home }),
+              ...(options.toolchain === undefined ? {} : { toolchain: options.toolchain }),
+              permissionModeOf,
+              /* I7: an earlier host's agent receipts wait for the project whose run records still name them. */
+              projectExecutions: () =>
+                [...checkouts.projects.values()].flatMap((projectCheckouts) =>
+                  projectCheckouts.executions === undefined ? [] : [projectCheckouts.executions],
+                ),
+            }).catch(
+              (error: unknown): ShellUnavailable => ({
+                status: 'unavailable',
+                code: 'sandbox-unavailable',
+                message: `The shell sandbox could not be checked: ${error instanceof Error ? error.message : String(error)}`,
+                recovery: 'Restart Tau. If it happens again, reinstall Tau to restore its sandbox components.',
+              }),
+            )));
+      /* A refusal the launcher's own setup repairs (a removed account) offers Set up as well. */
+      const outcome = helper === undefined ? probed : withRepairOffered(probed);
       /* A probe that leaves no shell drops its provider (a later probe makes a new one), so the custody it still holds,
          such as the probe's own recovered execution, is released now: from Node 26 a lock file left to garbage
          collection is an uncaught `ERR_INVALID_STATE`. An available provider serves for the process's life. */
@@ -622,10 +526,10 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
             },
         outcome.status === 'available' ? undefined : 'warn',
       );
-      setupPending = asksForSetup(outcome);
-      /* "Not set up" is asked again at the next probe, never kept: a status run that failed or ran late at app start
-         must not stand for the app's life (setup itself happens outside it, in an elevated helper). */
-      if (windowsStatus?.installed === false) {
+      /* A Windows sandbox that is not ready is read again at the next probe, never kept: main's Set up action, or an
+         administrator, may set it up while Tau runs, and a status run that failed at app start must not stand for the
+         app's life (I8). */
+      if (helper !== undefined && outcome.status !== 'available') {
         probing = undefined;
       }
       return outcome;
@@ -633,82 +537,8 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
     return probing;
   };
 
-  /*
-   * The one-time setup the probe asked for, then a fresh probe. Only an answer that offered setup is ever forgotten,
-   * so no shell that is serving anything is replaced; a declined or failed setup keeps it and offers setup again.
-   */
-  const provision = async (): Promise<ShellProbe> => {
-    provisioning ??= (async (): Promise<ShellProbe> => {
-      const current = await probe();
-      const helper = windowsHelper();
-      if (current.status === 'available' || current.code !== 'provisioning-required' || helper === undefined) {
-        return current;
-      }
-      options.log?.('shell.setup', { status: 'started' });
-      const setUp = await (options.setUpWindowsSandbox ?? setUpWindowsShellSandbox)(helper);
-      if (setUp.status === 'failed') {
-        options.log?.('shell.setup', { status: 'failed', message: setUp.message }, 'warn');
-        return windowsSetupDeclined(setUp.message);
-      }
-      options.log?.('shell.setup', { status: 'set-up' });
-      probing = undefined;
-      recording = undefined;
-      const next = await probe();
-      if (next.status === 'available') {
-        await next.shell.reconcile?.();
-      }
-      return next;
-    })();
-    try {
-      return await provisioning;
-    } finally {
-      provisioning = undefined;
-    }
-  };
-
-  /*
-   * Windows, sandbox not set up: the registry still lists `shell`, and its first call is the use that runs the one
-   * elevated setup. A run whose setup was declined is answered without another prompt (no prompt loop within one use);
-   * the next run asks again. Bounded: only the latest runs are remembered.
-   */
-  const declinedRuns = new Map<string, string>();
-  const pendingShell: HostShell = {
-    identity: {
-      platform: 'win32',
-      kind: 'powershell',
-      shellVersion: '',
-      shellDigest: '',
-      provider: 'tau-windows-sandbox-setup',
-    },
-    run: async (request) => {
-      let message = declinedRuns.get(request.runId);
-      if (message === undefined) {
-        const next = await provision();
-        if (next.status === 'available' && recording !== undefined) {
-          return recording.run(request);
-        }
-        message =
-          next.status === 'available'
-            ? 'The shell is not available to this project yet.'
-            : `${next.message} ${next.recovery}`;
-        declinedRuns.set(request.runId, message);
-        const [oldest] = declinedRuns.keys();
-        if (declinedRuns.size > 64 && oldest !== undefined) {
-          declinedRuns.delete(oldest);
-        }
-      }
-      return {
-        status: 'not-started',
-        code: 'shell-unavailable',
-        message: `${message} The command did not run; do not retry the shell in this turn.`,
-      };
-    },
-    openTerminal: async () => ({ ...windowsSetupNeeded, status: 'refused' }),
-  };
-
   return {
     probe,
-    provision,
     forProject: (projectRoot, projectCheckouts, projectHooks) => {
       checkouts.projects.set(projectRoot, projectCheckouts);
       if (projectHooks === undefined) {
@@ -716,14 +546,28 @@ export const createDesktopShell = (options: DesktopShellOptions): DesktopShell =
       } else {
         hooks.set(projectRoot, projectHooks);
       }
-      /* async-iife: bootstrap -- a project that can answer for its runs lets startup recovery finish (I7). */
-      void (async (): Promise<void> => {
-        const outcome = await probe();
-        if (outcome.status === 'available') {
-          await outcome.shell.reconcile?.();
+      /* A project that can answer for its runs lets startup recovery finish (I7). One at a time per project. */
+      let starting: Promise<void> | undefined;
+      const start = async (): Promise<void> => {
+        try {
+          const outcome = await probe();
+          if (outcome.status === 'available') {
+            await outcome.shell.reconcile?.();
+          }
+        } finally {
+          starting = undefined;
         }
-      })();
-      return () => recording ?? (setupPending && windowsHelper() !== undefined ? pendingShell : undefined);
+      };
+      starting = start();
+      /* While there is no shell, each agent read probes again, so a sandbox set up while the project is open (main's
+         Set up action, or an administrator) serves the agent without a restart. A sandbox that is not ready is never
+         kept by the probe, so this reads its state again; anything else answers from the probe's memo. */
+      return () => {
+        if (recording === undefined) {
+          starting ??= start();
+        }
+        return recording;
+      };
     },
     release: (projectRoot) => {
       checkouts.projects.delete(projectRoot);

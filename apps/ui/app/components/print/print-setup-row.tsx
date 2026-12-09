@@ -43,7 +43,7 @@ export function PrintSetupRow({
           </span>
           {isModified && onReset ? <ModifiedIndicator onReset={onReset} tooltip={`Reset ${label}`} /> : null}
         </div>
-        <div className='flex min-w-0 flex-1 items-center justify-end gap-2'>{children}</div>
+        <div className='flex min-w-0 flex-1 items-center justify-end touch-gap-2'>{children}</div>
       </div>
       {description ? <div className='text-xs text-muted-foreground/70'>{description}</div> : null}
     </div>

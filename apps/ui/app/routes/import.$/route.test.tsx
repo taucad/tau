@@ -24,7 +24,7 @@ const slugs = vi.hoisted(() => ({
   byId: new Map<string, { workspaceSlug: string; projectSlug: string }>(),
 }));
 const linkedImport = vi.hoisted(() => ({ prepare: vi.fn() }));
-const projects = vi.hoisted(() => ({ create: vi.fn() }));
+const projects = vi.hoisted(() => ({ create: vi.fn(), held: vi.fn(async (): Promise<unknown[]> => []) }));
 type RepositoryMetadata = Awaited<ReturnType<ReturnType<typeof getGitHubClient>['getRepository']>>;
 const getRepository = vi.hoisted(() =>
   vi.fn<GitHubApiClient['getRepository']>(async () => {
@@ -102,7 +102,7 @@ vi.mock('#hooks/use-projects.js', () => ({
 vi.mock('#hooks/use-project-manager.js', () => ({
   useProjectManager: () => ({
     createProject: projects.create,
-    getProjects: async () => [],
+    getProjects: projects.held,
     prepareImportStaging: async () => ({
       location: { kind: 'home' },
       scope: { backend: 'opfs' },
@@ -251,6 +251,38 @@ describe('ImportRoute GitHub card', () => {
     expect(screen.getByRole('link', { name: 'Open project' })).toHaveAttribute('href', '/w/home/part');
     expect(screen.getByRole('button', { name: 'Import and link' })).toBeDisabled();
     expect(linkedImport.prepare).not.toHaveBeenCalled();
+  });
+
+  it("should find a repository's project by the working copy its binding is kept under (project identity W5, audit row 19)", async () => {
+    const user = userEvent.setup();
+    const copyKey = 'wc_linkedcopy00000000000';
+    picked.selection = {
+      ...selection,
+      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+    };
+    /* A row whose key is minted: its binding is that working copy's, never its project id's. */
+    githubProjectBinding.set(copyKey, {
+      connectionId: '00000000-0000-4000-8000-000000000001',
+      repositoryId: selection.repository.id,
+      repositoryUrl: selection.repository.cloneUrl,
+      generation: 1,
+    });
+    projects.held.mockResolvedValueOnce([
+      {
+        projectId: 'proj_linkedproject0000000',
+        library: { workingCopyId: copyKey, projectId: 'proj_linkedproject0000000', lastActivityAt: 1 },
+        slugs: { workspaceSlug: 'home', projectSlug: 'linked' },
+      },
+    ]);
+    await renderImport();
+    await user.click(screen.getByRole('button', { name: 'Pick linked repository' }));
+    await user.click(screen.getByRole('button', { name: 'Import and link' }));
+
+    await waitFor(() => {
+      expect(projects.held).toHaveBeenCalled();
+    });
+    expect(linkedImport.prepare).not.toHaveBeenCalled();
+    expect(projects.create).not.toHaveBeenCalled();
   });
 
   it('should label the linked main file control', async () => {

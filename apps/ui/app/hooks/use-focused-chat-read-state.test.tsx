@@ -200,12 +200,12 @@ describe('useFocusedChatReadState', () => {
     const view = renderHook(() => {
       useFocusedChatReadState();
     });
-    expect(focusChat).toHaveBeenCalledExactlyOnceWith('chat-focused');
+    expect(focusChat).toHaveBeenCalledExactlyOnceWith('project-1', 'chat-focused');
     expect(blurChat).not.toHaveBeenCalled();
 
     view.unmount();
 
-    expect(blurChat).toHaveBeenCalledExactlyOnceWith('chat-focused');
+    expect(blurChat).toHaveBeenCalledExactlyOnceWith('project-1', 'chat-focused');
   });
 
   /* W20 pin (b): the sidebar's `unread` is the chat machine's `read` region and

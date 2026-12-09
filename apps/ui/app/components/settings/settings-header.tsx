@@ -1,0 +1,214 @@
+import { createContext, useContext, useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, Search } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { Button } from '@taucad/ui/components/button';
+import { DrawerAction } from '@taucad/ui/components/drawer';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
+import { SearchInput } from '@taucad/ui/components/search-input';
+import { cn } from '@taucad/ui/utils/cn';
+
+/*
+ * The phone Settings header (A5, OP92, OP97): Back, the title and `[magnifier, Close]` at the end. A page fills the end
+ * slot through `SettingsHeaderEnd` (Models' magnifier, Account's Save), which renders nothing where there is no phone
+ * header (desktop), so the page keeps its own control there.
+ */
+const SettingsHeaderEndContext = createContext<HTMLElement | undefined>(undefined);
+
+/** Provides the phone header's end slot to the section below it. */
+export const SettingsHeaderEndProvider = SettingsHeaderEndContext.Provider;
+
+/**
+ * Whether the section is drawn under the phone Settings header, whose end slot it can fill.
+ *
+ * @returns True on a phone inside Settings.
+ */
+export function useHasSettingsHeader(): boolean {
+  return useContext(SettingsHeaderEndContext) !== undefined;
+}
+
+/**
+ * Put controls in the phone Settings header's end slot, before Close. With `isReplacingClose` they take Close's place
+ * (Account's Save, OP97). Outside a phone header it renders nothing.
+ *
+ * @param props - The controls, and whether they replace Close.
+ * @returns The portal, or nothing.
+ */
+export function SettingsHeaderEnd({
+  isReplacingClose = false,
+  children,
+}: {
+  readonly isReplacingClose?: boolean;
+  readonly children: ReactNode;
+}): React.JSX.Element | undefined {
+  const slot = useContext(SettingsHeaderEndContext);
+  if (slot === undefined) {
+    return undefined;
+  }
+  return createPortal(
+    <div
+      data-slot='settings-header-end'
+      data-replaces-close={isReplacingClose ? '' : undefined}
+      className='flex min-w-0 flex-1 items-center justify-end touch-gap-2'
+    >
+      {children}
+    </div>,
+    slot,
+  );
+}
+
+/**
+ * The phone Settings header: a chrome Back, the centred title, the page's end controls and Close. While its search field
+ * is open the field takes the whole bar; while a page's control replaces Close, Close is hidden.
+ *
+ * @param props - Back, Close, the title, the root's own end controls and the ref of the slot pages fill.
+ * @returns The header.
+ */
+export function SettingsSheetHeader({
+  back,
+  backLabel = 'Back to Settings',
+  close,
+  end,
+  endSlotRef,
+  children,
+}: {
+  readonly back?: () => void;
+  readonly backLabel?: string;
+  readonly close: () => void;
+  /** The root's own end controls (its search), before Close. */
+  readonly end?: ReactNode;
+  /** Where a section puts its end controls (see {@link SettingsHeaderEnd}). */
+  readonly endSlotRef?: React.RefCallback<HTMLElement>;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <header data-slot='settings-sheet-header' className='shrink-0 border-b'>
+      <HeaderBar
+        className={cn(
+          'min-h-15 py-2',
+          // An open search field takes the bar: no Back, title or Close beside it.
+          'has-[[data-search-open]]:grid-cols-[minmax(0,1fr)] has-[[data-search-open]]:[&>[data-slot=header-bar-start]]:hidden has-[[data-search-open]]:[&>[data-slot=header-bar-title]]:hidden has-[[data-search-open]]:[&_[data-settings-close]]:hidden',
+          // A page's control in Close's place (Account's Save).
+          'has-[[data-replaces-close]]:[&_[data-settings-close]]:hidden',
+        )}
+        start={
+          back ? (
+            <DrawerAction type='button' aria-label={backLabel} onClick={back}>
+              <ChevronLeft aria-hidden className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />
+            </DrawerAction>
+          ) : (
+            <span aria-hidden className='size-11' />
+          )
+        }
+        end={
+          <>
+            {end}
+            <div ref={endSlotRef} data-slot='settings-header-end-slot' className='contents' />
+            <DrawerAction type='button' aria-label='Close settings' data-settings-close='' onClick={close}>
+              <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
+            </DrawerAction>
+          </>
+        }
+      >
+        {children}
+      </HeaderBar>
+    </header>
+  );
+}
+
+/**
+ * A page's search in the Settings header (A5, OP92): a 44 px chrome magnifier that turns into the focused 44 px search
+ * field with Cancel. Cancel, or Escape in the field, clears it and returns focus to the magnifier.
+ *
+ * @param props - The field's name and placeholder, its value and whether it is open.
+ * @returns The magnifier, or the field.
+ */
+export function SettingsHeaderSearch({
+  label,
+  placeholder,
+  value,
+  onValueChange,
+  isOpen,
+  onOpenChange,
+  inputRef,
+  onSubmit,
+}: {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly value: string;
+  readonly onValueChange: (value: string) => void;
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+  readonly inputRef?: React.Ref<HTMLInputElement>;
+  readonly onSubmit?: () => void;
+}): React.JSX.Element {
+  const magnifierRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(isOpen);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen) {
+      magnifierRef.current?.focus();
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+  const cancel = (): void => {
+    onValueChange('');
+    onOpenChange(false);
+  };
+
+  if (!isOpen) {
+    return (
+      <DrawerAction
+        ref={magnifierRef}
+        type='button'
+        aria-label={label}
+        data-slot='settings-search-trigger'
+        onClick={() => {
+          onOpenChange(true);
+        }}
+      >
+        <Search aria-hidden className='size-5' />
+      </DrawerAction>
+    );
+  }
+
+  return (
+    <form
+      role='search'
+      aria-label={label}
+      data-search-open=''
+      className='flex min-w-0 flex-1 items-center gap-2'
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit?.();
+      }}
+    >
+      <SearchInput
+        ref={inputRef}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the magnifier opens the field to type in.
+        autoFocus
+        controlSize='chrome'
+        containerClassName='min-w-0 flex-1'
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => {
+          onValueChange(event.target.value);
+        }}
+        onClear={() => {
+          onValueChange('');
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            cancel();
+          }
+        }}
+      />
+      <Button type='button' variant='ghost' controlSize='chrome' shape='round' className='shrink-0' onClick={cancel}>
+        Cancel
+      </Button>
+    </form>
+  );
+}

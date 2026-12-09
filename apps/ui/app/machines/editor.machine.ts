@@ -320,7 +320,14 @@ const loadEditorStateActor = fromSafeAsync<
   throw new Error('Not implemented. Please supply via provide.');
 });
 
-const saveEditorStateActor = fromSafeAsync<void, { editorState: EditorStateInput }>(async () => {
+/*
+ * The layout is saved for the route's project key; the consumer stores it under the working copy that key names
+ * (project identity blueprint, audit row 13).
+ */
+const saveEditorStateActor = fromSafeAsync<
+  void,
+  { projectId: string; editorState: Omit<EditorStateInput, 'workingCopyId'> }
+>(async () => {
   throw new Error('Not implemented. Please supply via provide.');
 });
 
@@ -898,8 +905,8 @@ export const editorMachine = setup({
               invoke: {
                 src: 'saveEditorStateActor',
                 input: ({ context }) => ({
+                  projectId: context.projectId,
                   editorState: {
-                    projectId: context.projectId,
                     openFiles: context.openFiles.filter((file) => !isVirtualDeclarationPath(file.path)),
                     activePaneId: context.openFiles.some(
                       (file) => file.paneId === context.activePaneId && isVirtualDeclarationPath(file.path),

@@ -2,8 +2,24 @@ import { clsx } from 'clsx';
 import type { ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
-/* Theme spacing beyond Tailwind's numeric scale, so `size-touch-row` replaces `h-8` rather than sitting beside it. */
-const twMerge = extendTailwindMerge({ extend: { theme: { spacing: ['touch-row'] } } });
+/* A spacing step of `touch-gap-*`: a number on the spacing scale, such as `2` or `1.5`. */
+const isSpacingStep = (value: string): boolean => /^\d+(?:\.\d+)?$/.test(value);
+
+/*
+ * Theme spacing beyond Tailwind's numeric scale, so `size-touch-row` replaces `h-8` rather than sitting beside it.
+ * `touch-gap-*` is a bar's gap (it also sets its children's reach) and `shape-round` is a full radius, so each
+ * replaces the class it stands in for (`gap-*`, `rounded-*`) instead of losing to it in sort order.
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: { spacing: ['touch-row'] },
+    classGroups: {
+      gap: [{ 'touch-gap': [isSpacingStep] }],
+      'gap-y': [{ 'touch-gap-y': [isSpacingStep] }],
+      rounded: ['shape-round'],
+    },
+  },
+});
 
 /**
  * Merge conditional class names and resolve conflicting Tailwind utilities.

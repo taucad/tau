@@ -566,12 +566,12 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         },
       },
     },
-    'gpt-6-astra': {
+    'gpt-6.2-astra': {
       enabled: true,
-      id: 'openai-gpt-6-astra',
+      id: 'openai-gpt-6.2-astra',
       providerKind: 'tau-hosted',
-      name: 'GPT-6 Astra',
-      slug: 'gpt-6-astra',
+      name: 'GPT-6.2 Astra',
+      slug: 'gpt-6.2-astra',
       recommended: true,
       description:
         "OpenAI's most capable model for the hardest CAD work: whole-assembly design, deep geometry debugging, and long multi-file refactors.",
@@ -579,22 +579,22 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         id: 'openai',
         name: 'OpenAI',
       },
-      model: 'gpt-6-astra',
+      model: 'gpt-6.2-astra',
       support: {
-        reasoning: { ...lowToExtraHighReasoning, ...effortInTranscript },
+        reasoning: { levels: ['low', 'medium', 'high', 'xhigh', 'max'], ...effortInTranscript },
         modalities: pdfInputModalities,
       },
       details: {
         family: 'gpt',
-        families: ['GPT-6'],
+        families: ['GPT-6.2'],
         contextWindow: 200_000, // Provider supports 1.05M tokens; Tau caps effective chat budget for cost and compaction reliability.
         maxTokens: 128_000,
-        knowledgeCutoff: '2026-04',
+        knowledgeCutoff: '2026-05',
         cost: {
-          inputTokens: 10,
-          outputTokens: 50,
-          cacheReadTokens: 1,
-          cacheWriteTokens: 12.5,
+          inputTokens: 8,
+          outputTokens: 40,
+          cacheReadTokens: 0.4,
+          cacheWriteTokens: 10,
         },
       },
       configuration: {
@@ -606,34 +606,34 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         },
       },
     },
-    'gpt-6-sol': {
+    'gpt-6.2-sol': {
       enabled: true,
-      id: 'openai-gpt-6-sol',
+      id: 'openai-gpt-6.2-sol',
       providerKind: 'tau-hosted',
-      name: 'GPT-6 Sol',
-      slug: 'gpt-6-sol',
+      name: 'GPT-6.2 Sol',
+      slug: 'gpt-6.2-sol',
       recommended: true,
       description:
-        'Cost-efficient GPT-6 model for complex CAD design, strong at planning multi-part assemblies and verifying its own work.',
+        'Cost-efficient GPT-6.2 model for complex CAD design, strong at planning multi-part assemblies and verifying its own work.',
       provider: {
         id: 'openai',
         name: 'OpenAI',
       },
-      model: 'gpt-6-sol',
+      model: 'gpt-6.2-sol',
       support: {
-        reasoning: { ...lowToHighReasoning, ...effortInTranscript },
+        reasoning: { levels: ['low', 'medium', 'high', 'xhigh', 'max'], ...effortInTranscript },
         modalities: pdfInputModalities,
       },
       details: {
         family: 'gpt',
-        families: ['GPT-6'],
+        families: ['GPT-6.2'],
         contextWindow: 200_000, // Provider supports 1.05M tokens; Tau caps effective chat budget for cost and compaction reliability.
         maxTokens: 128_000,
-        knowledgeCutoff: '2026-04',
+        knowledgeCutoff: '2026-06',
         cost: {
           inputTokens: 2,
           outputTokens: 10,
-          cacheReadTokens: 0.2,
+          cacheReadTokens: 0.1,
           cacheWriteTokens: 2.5,
         },
       },
@@ -668,7 +668,7 @@ export const modelList: Record<CloudCatalogProviderId, Record<string, ModelListE
         families: ['GPT-6'],
         contextWindow: 200_000, // Provider supports 1.05M tokens; Tau caps effective chat budget for cost and compaction reliability.
         maxTokens: 128_000,
-        knowledgeCutoff: '2026-04',
+        knowledgeCutoff: '2026-05',
         cost: {
           inputTokens: 0.1,
           outputTokens: 0.5,

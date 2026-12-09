@@ -18,13 +18,14 @@ export function ProjectExportAction({
         <Button
           variant='ghost'
           size='xs'
-          className={className ?? 'h-7 px-2 max-md:size-8'}
+          glyph='sm'
+          className={className ?? 'h-7 max-md:size-8'}
           aria-label='Export'
           onClick={() => {
             openPanel('export');
           }}
         >
-          <DownloadIcon className='size-3.5' aria-hidden />
+          <DownloadIcon aria-hidden />
           <span className={labelClassName ?? 'hidden @xl/viewer:inline'}>Export</span>
         </Button>
       </TooltipTrigger>

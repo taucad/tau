@@ -18,6 +18,7 @@ import CameraControlsImpl from 'camera-controls';
 import { detectPlatform } from '@taucad/ui/utils/platform';
 import { OrthographicCamera, Plane, Quaternion, Raycaster, Vector2, Vector3 } from 'three';
 import type { Camera } from 'three';
+import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { resolveDrag, toCameraDragButton } from '#graphics/three/controls/camera-presets.js';
 import type {
   CameraDragButton,
@@ -336,7 +337,8 @@ const cursorOnTargetPlane = ({
     ((point.clientX - rect.left) / rect.width) * 2 - 1,
     -((point.clientY - rect.top) / rect.height) * 2 + 1,
   );
-  scratch.raycaster.setFromCamera(scratch.ndc, camera);
+  // Under WebGPU's reversed depth Three's own orthographic ray starts beyond the target plane and misses it.
+  setRaycasterFromCamera(scratch.raycaster, scratch.ndc, camera);
   controls.getTarget(scratch.target, true);
   camera.getWorldDirection(scratch.forward);
   scratch.plane.setFromNormalAndCoplanarPoint(scratch.forward, scratch.target);

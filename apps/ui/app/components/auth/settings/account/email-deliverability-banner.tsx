@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BillingNotice, supportEmail } from '@taucad/billing-ui/components/billing/billing-primitives';
 import { ENV } from '#environment.config.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 type EmailDeliverability = {
   readonly deliverable: boolean;
@@ -47,7 +48,7 @@ export function EmailDeliverabilityBanner(): React.JSX.Element | undefined {
       We could not deliver email to{' '}
       {session?.user.email ? <span className='font-medium break-all'>{session.user.email}</span> : 'this address'}.
       Sign-in links, password resets and billing notices will not arrive. Email{' '}
-      <a className='underline' href={`mailto:${supportEmail}`}>
+      <a className={textLinkVariants({ underline: 'always' })} href={`mailto:${supportEmail}`}>
         {supportEmail}
       </a>{' '}
       and we will help.

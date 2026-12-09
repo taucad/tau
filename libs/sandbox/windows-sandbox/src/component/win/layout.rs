@@ -50,7 +50,7 @@ fn refuse(path: &str, why: &str) -> Error {
 }
 
 /// Open `path` itself, never what a reparse point there names. `None` when it does not exist.
-fn open_no_follow(path: &str, access: u32, share: u32) -> Result<Option<Owned>> {
+pub(super) fn open_no_follow(path: &str, access: u32, share: u32) -> Result<Option<Owned>> {
     let path_w = wide(path);
     let handle: HANDLE = unsafe {
         CreateFileW(
@@ -72,7 +72,7 @@ fn open_no_follow(path: &str, access: u32, share: u32) -> Result<Option<Owned>> 
     Ok(Some(Owned(handle)))
 }
 
-fn attributes(handle: &Owned, path: &str) -> Result<u32> {
+pub(super) fn attributes(handle: &Owned, path: &str) -> Result<u32> {
     let mut info = FILE_ATTRIBUTE_TAG_INFO { FileAttributes: 0, ReparseTag: 0 };
     check(
         unsafe {
@@ -88,7 +88,7 @@ fn attributes(handle: &Owned, path: &str) -> Result<u32> {
     Ok(info.FileAttributes)
 }
 
-fn owner(handle: &Owned, path: &str) -> Result<String> {
+pub(super) fn owner(handle: &Owned, path: &str) -> Result<String> {
     let mut owner: PSID = std::ptr::null_mut();
     let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     check_status(

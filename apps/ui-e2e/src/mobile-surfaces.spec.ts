@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
+import { closeOpenSheet } from '#support/phone-shell.js';
 
 /**
  * I1 on a real phone route: every Workbench surface is reachable by touch from the nav or All, opens in the sheet
@@ -66,12 +67,9 @@ test.each([
     const surface = selectors.getByRole('region', { name: title, exact: true });
     // oxlint-disable-next-line no-await-in-loop -- one surface at a time.
     await target.expectVisible(surface, 60_000);
-    // The closing All sheet hides the nav from the accessibility tree until its exit animation ends, so the nav's
-    // buttons are found by role only after it; poll as the Model check below does.
+    // The open drawer hides the nav (OP50): it closes to the Model view, and the nav shows again.
     // oxlint-disable-next-line no-await-in-loop -- one surface at a time.
-    await expect.poll(async () => target.getAttribute(navButton('All'), 'aria-current')).toBe('page');
-    // oxlint-disable-next-line no-await-in-loop -- one surface at a time.
-    await target.click(navButton('Model'), { touch: true });
+    await closeOpenSheet();
     // oxlint-disable-next-line no-await-in-loop -- one surface at a time.
     await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
     // oxlint-disable-next-line no-await-in-loop -- one surface at a time.

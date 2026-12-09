@@ -21,7 +21,24 @@ export type ChangeAvatarProps = {
   className?: string;
 };
 
-export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Element {
+/** What the avatar controls need: the hidden file input, the two actions and whether one is running. */
+export type AvatarActions = {
+  /** The hidden file input that Upload avatar opens; render it once beside the controls. */
+  readonly fileInput: React.JSX.Element;
+  readonly upload: () => void;
+  readonly remove: () => void;
+  readonly hasImage: boolean;
+  readonly isPending: boolean;
+  readonly isReady: boolean;
+};
+
+/**
+ * The avatar's upload and delete actions, shared by the Account row (`ChangeAvatar`) and the phone Account page's Edit
+ * photo (OP97).
+ *
+ * @returns The file input, the actions and their state.
+ */
+export function useAvatarActions(): AvatarActions {
   const { authClient, localization, avatar } = useAuth();
   const { data: session } = useSession(authClient);
 
@@ -33,7 +50,7 @@ export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Elemen
 
   const isPending = updatePending || isUploading || isDeleting;
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0];
     if (!file) {
       return;
@@ -63,7 +80,7 @@ export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Elemen
     setIsUploading(false);
   }
 
-  async function handleDelete() {
+  async function handleDelete(): Promise<void> {
     const currentImage = session?.user.image;
 
     updateUser(
@@ -85,9 +102,23 @@ export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Elemen
     );
   }
 
+  return {
+    fileInput: <input ref={fileInputRef} type='file' accept='image/*' className='hidden' onChange={handleFileChange} />,
+    upload: () => fileInputRef.current?.click(),
+    remove: handleDelete,
+    hasImage: Boolean(session?.user.image),
+    isPending,
+    isReady: session !== null && session !== undefined,
+  };
+}
+
+export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Element {
+  const { localization } = useAuth();
+  const { fileInput, upload, remove, hasImage, isPending, isReady } = useAvatarActions();
+
   return (
     <div className={cn('flex items-center gap-3', className)}>
-      <input ref={fileInputRef} type='file' accept='image/*' className='hidden' onChange={handleFileChange} />
+      {fileInput}
 
       <Button
         type='button'
@@ -95,14 +126,14 @@ export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Elemen
         className='h-auto w-auto rounded-full p-0'
         aria-label={localization.settings.uploadAvatar}
         disabled={isPending}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={upload}
       >
         <UserAvatar className='size-9' isPending={isPending} />
       </Button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant='outline' disabled={!session || isPending}>
+          <Button variant='outline' disabled={!isReady || isPending}>
             {isPending && <Spinner />}
 
             {localization.settings.changeAvatar}
@@ -110,13 +141,13 @@ export function ChangeAvatar({ className }: ChangeAvatarProps): React.JSX.Elemen
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align='end' className='min-w-fit'>
-          <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+          <DropdownMenuItem onClick={upload}>
             <Upload className='text-muted-foreground' />
 
             {localization.settings.uploadAvatar}
           </DropdownMenuItem>
 
-          <DropdownMenuItem variant='destructive' disabled={!session?.user.image} onClick={handleDelete}>
+          <DropdownMenuItem variant='destructive' disabled={!hasImage} onClick={remove}>
             <Trash2 />
 
             {localization.settings.deleteAvatar}

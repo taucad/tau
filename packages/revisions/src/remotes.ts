@@ -86,14 +86,37 @@ export const tauRemoteUrl = (apiBaseUrl: string, projectId: string): string => {
  * ```
  */
 export const tauCatalogueUrl = (apiBaseUrl: string | undefined, remoteUrl: string): string | undefined => {
+  const projectId = tauRemoteProjectId(apiBaseUrl, remoteUrl);
+  return apiBaseUrl === undefined || projectId === undefined
+    ? undefined
+    : `${apiBaseUrl.replace(/\/+$/u, '')}/v1/projects/${projectId}/git/catalogue`;
+};
+
+/**
+ * Which project a remote is the Tau Cloud repository of: the id its URL names when the URL is exactly this API's
+ * `/v1/git/<projectId>.git`, whatever the remote is called (a stock `git clone` names it `origin`). It is how a
+ * directory whose identity record is missing takes back its id (project identity OQ11).
+ *
+ * @param apiBaseUrl - Origin the Tau API is reachable at, or `undefined` before the page has said.
+ * @param remoteUrl - A remote's URL.
+ * @returns The project id, or `undefined` for any other URL.
+ * @public
+ *
+ * @example <caption>The project a clone's remote names</caption>
+ * ```typescript
+ * import { tauRemoteProjectId } from '@taucad/revisions';
+ *
+ * tauRemoteProjectId('https://api.tau.new', 'https://api.tau.new/v1/git/p1.git'); // 'p1'
+ * ```
+ */
+export const tauRemoteProjectId = (apiBaseUrl: string | undefined, remoteUrl: string): string | undefined => {
   if (apiBaseUrl === undefined || !isTauApiUrl(apiBaseUrl, remoteUrl)) {
     return undefined;
   }
-  const base = apiBaseUrl.replace(/\/+$/u, '');
   const projectId = /\/v1\/git\/([\w-]+)\.git\/?$/u.exec(remoteUrl)?.[1];
-  return projectId === undefined || remoteUrl.replace(/\/+$/u, '') !== tauRemoteUrl(base, projectId)
+  return projectId === undefined || remoteUrl.replace(/\/+$/u, '') !== tauRemoteUrl(apiBaseUrl, projectId)
     ? undefined
-    : `${base}/v1/projects/${projectId}/git/catalogue`;
+    : projectId;
 };
 
 /**

@@ -56,14 +56,7 @@ describe('ChatMessageFileAttachments', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open image side.png' }));
 
     expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
-    const downloadLink = screen.getByRole('link', { name: 'Download side.png' });
-    expect(downloadLink).toHaveAttribute('href', 'data:image/png;base64,image-2');
-    expect(downloadLink).toHaveAttribute('download', 'side.png');
-    downloadLink.addEventListener('click', (event) => {
-      event.preventDefault();
-    });
-    fireEvent.pointerDown(downloadLink);
-    fireEvent.click(downloadLink);
+    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
     expect(

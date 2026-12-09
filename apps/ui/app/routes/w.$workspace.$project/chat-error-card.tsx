@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
 import type React from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { cn } from '@taucad/ui/utils/cn';
 
 type ChatErrorCardTone = 'neutral' | 'warning' | 'notice';
@@ -75,7 +76,12 @@ export function ChatErrorCard({
       role={isAnnounced ? 'alert' : 'group'}
       aria-labelledby={isAnnounced ? undefined : titleId}
       data-slot='chat-error-card'
-      className={cn('flex min-w-0 flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm', className)}
+      className={cn(
+        'flex min-w-0 flex-col gap-2 rounded-md border bg-muted/40 p-2 text-sm',
+        // The paused and recovery cards in a phone drawer sit on its card fill, on the one drawer ground (OP12).
+        'in-data-[slot=drawer-content]:bg-(--drawer-card)',
+        className,
+      )}
       {...properties}
     >
       <div className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2'>
@@ -91,9 +97,10 @@ export function ChatErrorCard({
         {actions ? (
           <div
             data-slot='chat-error-card-actions'
-            className='ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5'
+            className='ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end touch-gap-1.5 touch-reach-y-0.75'
           >
-            {actions}
+            {/* Recovery actions are in-content: 24px filled capsules at phone width, the resolving one first (F20). */}
+            <ControlSurface surface='content'>{actions}</ControlSurface>
           </div>
         ) : null}
       </div>

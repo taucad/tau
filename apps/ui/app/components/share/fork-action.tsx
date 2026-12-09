@@ -114,16 +114,18 @@ export function ForkAction({ publication, files }: ForkActionProps): React.JSX.E
     <Button
       type='button'
       size='sm'
+      glyph='sm'
       variant='secondary'
       aria-label='Remix'
       aria-busy={isBusy}
-      className='max-md:size-8 max-md:px-0'
+      /* A glyph-only circle at the chrome height the publication bar gives it on a phone (Rule 6). */
+      className='max-md:aspect-square max-md:px-0'
       disabled={isBusy || files.size === 0}
       onClick={() => {
         void remix();
       }}
     >
-      <GitFork className='size-3.5 md:mr-1.5' aria-hidden />
+      <GitFork className='md:mr-1.5' aria-hidden />
       <span className='hidden md:inline'>Remix</span>
     </Button>
   );

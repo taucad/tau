@@ -10,7 +10,7 @@
  * authorize) is asked early, and only when the connect names its URL: a host that resolves the destination itself is
  * asked once, after the store exists, as before.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 
 import { createMemoryProvider } from '@taucad/filesystem/backend';
@@ -148,9 +148,11 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
   it('asks for info/refs before the store work settles, and validate and the connect-time fetch take that listing', async () => {
     const { actors, steps, listings, releaseInit } = await harness();
     const written = start(actors.remote.writeRemote, tauConnect);
-    await settle();
-    /* The advertisement is asked for while the store is still being created. */
-    expect(steps).toContain('list:tau@' + tauUrl);
+    /* The advertisement is asked for while the store is still being created: the store's creation is held until
+     * `releaseInit`, so the listing is awaited however many turns the hold check before it reads (OQ19, I13). */
+    await vi.waitFor(() => {
+      expect(steps).toContain('list:tau@' + tauUrl);
+    });
     expect(steps).not.toContain('init:end');
     releaseInit();
     await written;

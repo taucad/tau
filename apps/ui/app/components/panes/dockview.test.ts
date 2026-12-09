@@ -464,6 +464,8 @@ describe('dockviewStyleOverrides', () => {
 
   it('uses the compact 36px tab strip geometry', () => {
     expect(dockviewStyleOverrides).toContain('[--dv-tabs-and-actions-container-height:2.25rem]');
+    // Under a coarse pointer from md the strip is the shell's 40 px top row.
+    expect(dockviewStyleOverrides).toContain('md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.5rem]');
     expect(dockviewStyleOverrides).toContain('[--dv-tabs-and-actions-container-font-size:13px]');
     expect(dockviewStyleOverrides).toContain('[--dv-tab-font-size:13px]');
     expect(dockviewStyleOverrides).toContain('[--dv-tab-margin:0.25rem_0.125rem]');
@@ -480,7 +482,7 @@ describe('dockviewStyleOverrides', () => {
     expect(dockviewStyleOverrides).toContain('[&_.dv-groupview:focus-within_.dv-pane-action]:opacity-100');
     expect(dockviewStyleOverrides).toContain('[&_.dv-pane-action[aria-expanded=true]]:opacity-100');
     expect(dockviewStyleOverrides).toContain(
-      '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button]:!bg-transparent',
+      '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:not([aria-expanded=true],[data-context-menu-open])]:!bg-transparent',
     );
     expect(dockviewStyleOverrides).toContain(
       '[@media(hover:hover)]:[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:hover]:!bg-accent',

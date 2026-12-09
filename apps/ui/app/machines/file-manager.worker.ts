@@ -11,6 +11,7 @@
 
 import { computeEventRelay, exposeFileSystem, workerReadyMessageType, workspaceBridgeService } from '@taucad/fs-bridge';
 import { composeView } from '@taucad/filesystem/composed-view';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { withReadContentOps } from '@taucad/filesystem/content-ops';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
@@ -20,6 +21,7 @@ import {
   recordLastPush,
   sendKeepalivePush,
   tauCatalogueUrl,
+  tauRemoteProjectId,
 } from '@taucad/revisions';
 import type { PushRecorder } from '@taucad/revisions';
 import { serveTurnPlacementChannel } from '@taucad/agent-host/channel-client';
@@ -52,6 +54,7 @@ import { ensureBundledTypesMount } from '@taucad/editor-ui/lib/bundled-types-sen
 import { createLazyBundledTypesReads } from '@taucad/editor-ui/lib/bundled-types-lazy';
 import { homeBackendFromWorkerName, isSafeModeWorkerName } from '@taucad/files-ui/machines/file-manager-worker-name';
 import { trustFromWorkerName } from '#machines/file-manager-worker-trust.js';
+import { repositoryApiUrlFromWorkerName } from '#machines/file-manager-worker-repository.js';
 import { listWorkspaceDirectories } from '@taucad/files-ui/machines/file-manager-sync-fs-adapter';
 import {
   createCheckoutRoutes,
@@ -75,6 +78,8 @@ import {
   servicesUnavailableCode,
 } from '@taucad/files-ui/machines/file-manager-worker-node-port';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { workingCopyOpenedMessageType } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyOpenedMessage } from '@taucad/files-ui/filesystem/working-copy-row';
 
 /*
  * Tau #2014: this worker's timeline is its own, so the page cannot read the spans it records. Post each one to the
@@ -262,12 +267,19 @@ const buildBundledTypesPayload = (
     ),
   );
 
+/* Project identity OQ11: this deployment's API base URL, from the name the page started this worker with. */
+const repositoryApiUrl = repositoryApiUrlFromWorkerName(self.name);
+
 const fileService = new WorkspaceFileService({
   providerRegistry,
   resourceQueue,
   eventBus,
   mountTable,
   policy: tauPathPolicy,
+  /* A project directory with no identity record takes back the id its repository's own remote names. */
+  ...(repositoryApiUrl === undefined
+    ? {}
+    : { repositoryProjectId: (remoteUrl: string) => tauRemoteProjectId(repositoryApiUrl, remoteUrl) }),
   /* The `trust` option (STO-25 E1b), on the worker's name like Home's engine: a change applies at the next session. */
   trust: trustFromWorkerName(self.name),
 });
@@ -507,7 +519,19 @@ const revisionRegistry = createWorkerRevisionRegistry({
    * `RevisionStatus` projection comes from the Node side.
    */
   hostServesRevisions: (projectId) => hostServedProjects.has(projectId),
-  createPort: (projectId, credential, telemetryConsent) => {
+  /* The page keeps the rows: each open's own record devices go to the copy's row there, and its first open ends the
+   * row's byte-copy hold, which the copy's own hold record replaces (OQ19, OQ20). */
+  opened: (key, opened) => {
+    const message: WorkingCopyOpenedMessage = {
+      type: workingCopyOpenedMessageType,
+      key,
+      recordDevices: opened.recordDevices,
+    };
+    self.postMessage(message);
+  },
+  createPort: (copy, credential, telemetryConsent) => {
+    /* Every map below is the copy's, by its key: two copies of one project are two ports (W4, I7). */
+    const projectId = copy.key;
     const recorder = recordLastPush(
       createRevisionHttpClient({ credentials: 'include', ...createGitRemoteTransport(credential) }),
     );
@@ -530,7 +554,7 @@ const revisionRegistry = createWorkerRevisionRegistry({
     projectOpenTimers.set(projectId, openTimer);
     return createIsomorphicGitRevisionPort({
       filesystem: fileService.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
-      checkouts: checkoutRoutes(projectId),
+      checkouts: checkoutRoutes(copy),
       compute: revisionCompute,
       /*
        * D8: a Tau project's first open reads its hosted catalogue (heads by
@@ -558,10 +582,10 @@ const revisionRegistry = createWorkerRevisionRegistry({
       },
     });
   },
-  createCandidatePort: (projectId, credential, signal) =>
+  createCandidatePort: (copy, credential, signal) =>
     createIsomorphicGitRevisionPort({
-      filesystem: fileService.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
-      checkouts: checkoutRoutes(projectId),
+      filesystem: fileService.createRootedFileSystem(`/projects/${copy.key}`, undefined, { placeholders: 'raw' }),
+      checkouts: checkoutRoutes(copy),
       compute: revisionCompute,
       http: createRevisionHttpClient({
         credentials: 'include',
@@ -732,6 +756,8 @@ self.addEventListener(
       arenaSab?: SharedArrayBuffer;
       rootDirectory?: string;
       projectId?: unknown;
+      workingCopyId?: unknown;
+      cloudHeld?: unknown;
       hostServesRevisions?: unknown;
       action?: unknown;
       budget?: unknown;
@@ -761,13 +787,24 @@ self.addEventListener(
       return;
     }
     if (data.type === 'revisionsConnect' && data.port instanceof MessagePort) {
-      if (typeof data.projectId === 'string' && data.projectId.length > 0) {
+      /* W4: the copy's two keys, validated together (OQ3, I15), and whether its first-open hold step is owed. */
+      const keys = workingCopyKeysSchema.safeParse({ workingCopyId: data.workingCopyId, projectId: data.projectId });
+      if (keys.success) {
         if (data.hostServesRevisions === true) {
-          hostServedProjects.add(data.projectId);
+          hostServedProjects.add(keys.data.workingCopyId);
         } else {
-          hostServedProjects.delete(data.projectId);
+          hostServedProjects.delete(keys.data.workingCopyId);
         }
-        revisionRegistry.connect(data.port, data.projectId);
+        const devices: unknown =
+          typeof data.cloudHeld === 'object' && data.cloudHeld !== null
+            ? Reflect.get(data.cloudHeld, 'devices')
+            : undefined;
+        revisionRegistry.connect(data.port, {
+          ...keys.data,
+          ...(Array.isArray(devices)
+            ? { cloudHeld: { devices: devices.filter((device): device is string => typeof device === 'string') } }
+            : {}),
+        });
       } else {
         data.port.close();
       }

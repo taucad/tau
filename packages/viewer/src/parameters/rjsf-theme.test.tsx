@@ -172,6 +172,49 @@ describe('workbench group spacing', () => {
   });
 });
 
+describe('phone grouped pane body (OP15, OP16, OP59)', () => {
+  const renderGroup = () =>
+    renderSchemaForm({
+      schema: {
+        type: 'object',
+        properties: {
+          size: {
+            type: 'object',
+            title: 'Size',
+            properties: { width: { type: 'number', default: 10 }, depth: { type: 'number', default: 20 } },
+          },
+        },
+      },
+      formData: { size: { width: 12, depth: 20 } },
+      defaultParameters: { size: { width: 10, depth: 20 } },
+    });
+
+  it('should draw a top-level group as a card on the ground under a section label at phone width', () => {
+    renderGroup();
+
+    const trigger = screen.getByRole('button', { name: 'Group: Size' });
+    const group = trigger.closest('[data-slot=parameter-group]');
+    const body = group?.querySelector('[data-slot=parameter-group-body]');
+
+    expect(group).toHaveClass('max-md:border-0', 'max-md:data-[state=open]:bg-transparent');
+    expect(body).toHaveClass('max-md:rounded-xl', 'max-md:bg-(--drawer-card)', 'max-md:edge-needed:border');
+    expect(trigger.querySelector('h3')).toHaveClass('max-md:text-muted-foreground', 'font-medium');
+  });
+
+  it('should draw each field as a 44px row with a divider from the row text, its name regular weight', () => {
+    renderGroup();
+
+    const rows = document.querySelectorAll('[data-slot=parameter-field]');
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row).toHaveClass('max-md:min-h-touch-row', 'max-md:[[data-slot=parameter-field]+&]:before:inset-x-4');
+    }
+    /* A changed field's name is medium on desktop and regular at phone width (OP16, OP42). */
+    const name = document.querySelector('[aria-label="Parameter: Width"]');
+    expect(name).toHaveClass('font-medium', 'max-md:font-normal');
+  });
+});
+
 describe('SelectWidget', () => {
   describe('numeric enums', () => {
     it('should emit the original numeric enum value after selection', async () => {

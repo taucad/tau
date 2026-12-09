@@ -35,7 +35,7 @@ const fakeStore = {
 } as unknown as ChatSessionStore;
 
 vi.mock('#hooks/use-chat.js', () => ({
-  useChatContext: () => ({ activeChatId: 'chat_1' }),
+  useChatContext: () => ({ activeChatId: 'chat_1', activeChatKey: { routeKey: 'project_1', chatId: 'chat_1' } }),
   useChatSelector: (selector: (state: unknown) => unknown) => selector({}),
 }));
 vi.mock('#utils/run-auto-resume-plan.js', () => ({
@@ -185,9 +185,11 @@ describe('ChatResidual', () => {
       'The latest turns are on Studio Mac. They’ll appear here when it’s back online.Your message may already have reached Studio Mac.',
     );
     await user.click(screen.getByRole('button', { name: 'Send here instead' }));
-    expect(sendHere).toHaveBeenCalledWith('chat_1', 'queued_1', { kind: 'tau', model: 'openai-gpt-6-astra' });
+    /* Each names this working copy's chat (project identity W8). */
+    const chat = { routeKey: 'project_1', chatId: 'chat_1' };
+    expect(sendHere).toHaveBeenCalledWith(chat, 'queued_1', { kind: 'tau', model: 'openai-gpt-6-astra' });
     await user.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(discard).toHaveBeenCalledWith('chat_1', 'queued_1');
+    expect(discard).toHaveBeenCalledWith(chat, 'queued_1');
   });
 
   it('should show R1 alone for a remote computer it cannot read, with nothing queued', () => {

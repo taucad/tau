@@ -144,8 +144,9 @@ export const hostConnectorCallback =
 
     const publish = (): (() => void) => {
       let connectorActive = true;
+      /* This connector's copy's chat (audit row 22): another copy of the project may hold the same chat id. */
       const connect = async (chatId: string, route?: HostRoute) => {
-        const stored = await chatSessions.getChatHostSettings(chatId, route);
+        const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId }, route);
         const choices = ports.choices();
         const execution = stored?.activeExecution ?? choices.defaultExecution;
         const daemonHostId = daemonPlacementOf(execution);
@@ -251,13 +252,13 @@ export const hostConnectorCallback =
         /* Where `connect` would dial now, read as `connect` reads it, so a command can ride the chat's attachment when
          * that attachment is on the same host (WP-12 step 6); `undefined` when `connect` would refuse. */
         placement: async (chatId) => {
-          const stored = await chatSessions.getChatHostSettings(chatId);
+          const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
           const execution = stored?.activeExecution ?? ports.choices().defaultExecution;
           const daemonHostId = daemonPlacementOf(execution);
           return daemonHostId === undefined && execution.kind !== 'tau' ? undefined : { hostId: daemonHostId };
         },
         stoppability: async (chatId) => {
-          const stored = await chatSessions.getChatHostSettings(chatId);
+          const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
           const execution = stored?.activeExecution ?? ports.choices().defaultExecution;
           const daemonHostId = daemonPlacementOf(execution);
           if (daemonHostId !== undefined) {
@@ -274,7 +275,7 @@ export const hostConnectorCallback =
         /* Only a browser host hears what this page showed (T10); a run on a daemon is not timed. */
         presented: async (chatId, runId, at) => {
           try {
-            const stored = await chatSessions.getChatHostSettings(chatId);
+            const stored = await chatSessions.getChatHostSettings({ routeKey: projectId, chatId });
             if (daemonPlacementOf(stored?.activeExecution ?? ports.choices().defaultExecution) === undefined) {
               await noteBrowserRunPresented({ projectId, chatId, runId, at });
             }
@@ -312,7 +313,19 @@ export const hostConnectorCallback =
         const desktop = desktopBridge();
         return Promise.all([
           answer(async () => noteBrowserRunRated({ projectId, ...rating })),
-          ...(desktop === undefined ? [] : [answer(async () => desktop.agentHost.rated({ projectId, ...rating }))]),
+          ...(desktop === undefined
+            ? []
+            : [
+                answer(async () => {
+                  /* The desktop host is addressed by the copy's route key; the rating's report names the project id
+                   * the copy's row holds (project identity W8). */
+                  const config = await getProjectFileSystemConfig(projectId);
+                  if (config === undefined) {
+                    return 'pending';
+                  }
+                  return desktop.agentHost.rated({ projectId: config.projectId, routeKey: projectId, ...rating });
+                }),
+              ]),
         ]);
       };
       const ratings = chatSessions.ratings?.publishDelivery(projectId, rated);

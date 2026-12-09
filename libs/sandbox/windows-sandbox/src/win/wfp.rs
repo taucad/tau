@@ -1,9 +1,10 @@
-//! Persistent Windows Filtering Platform filters for the sandbox account (the plan is
-//! `crate::install::wfp_filters`).
+//! Persistent Windows Filtering Platform filters for the sandbox group, and so for every person's sandbox account
+//! (charter D8; the plan is `crate::install::wfp_filters`).
 //!
 //! Windows Firewall rules do not filter loopback or own-host traffic, and they do nothing while the firewall
 //! is off for a profile. These filters live in Tau's own provider and sublayer and match the sandbox
-//! account through `FWPM_CONDITION_ALE_USER_ID`, so they hold either way. `setup` installs them in one
+//! group through `FWPM_CONDITION_ALE_USER_ID` (an access check of the descriptor against the connecting token, which
+//! carries the group), so they hold either way. `setup` installs them in one
 //! transaction, `revoke` removes them, and `status`/`launch` confirm each is present. Codex's
 //! `windows-sandbox-rs/src/wfp.rs` was read as reference; this is written for Tau.
 
@@ -261,10 +262,11 @@ fn delete_filters(engine: HANDLE) -> Result<()> {
     Ok(())
 }
 
-/// Install (or rebuild) the filters for `account_sid` and `proxy_ports`, all or nothing. Returns their names.
-pub fn install(account_sid: &str, proxy_ports: &[u16]) -> Result<Vec<String>> {
+/// Install (or rebuild) the filters for the sandbox group `group_sid` and `proxy_ports`, all or nothing. Returns their
+/// names.
+pub fn install(group_sid: &str, proxy_ports: &[u16]) -> Result<Vec<String>> {
     let filters = wfp_filters(proxy_ports).map_err(Error::msg)?;
-    let user_sd = Descriptor::parse(&local_user_spec(account_sid))?;
+    let user_sd = Descriptor::parse(&local_user_spec(group_sid))?;
     let object_sd = Descriptor::parse(OBJECT_SDDL)?;
     let engine = Engine::open()?;
     engine.transaction(|handle| {

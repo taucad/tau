@@ -31,7 +31,7 @@ import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
 
 const worker = vi.hoisted(() => ({
-  getEditorState: vi.fn(async (projectId: string) => ({ projectId, openFiles: [] })),
+  getEditorState: vi.fn(async (workingCopyId: string) => ({ workingCopyId, openFiles: [] })),
   updateEditorState: vi.fn(async () => undefined),
 }));
 
@@ -57,7 +57,7 @@ const services = (): ProjectLibraryServices => ({
     getKernelProjectTemplate: notCalledSync,
   },
   buildUserMessage: notCalledSync,
-  cloudIntent: { set: notCalledSync },
+  cloudIntent: { set: notCalledSync, clear: () => undefined },
   isCaughtUp: notCalledSync,
 });
 
@@ -354,15 +354,16 @@ describe('ProjectLibrary', () => {
 
   it('should read and write editor state through the worker only once the project manager is ready (A6a)', async () => {
     const library = createLibrary();
-    const read = library.getEditorState('p1');
+    const read = library.getEditorState(copy);
     await flush();
     expect(worker.getEditorState).not.toHaveBeenCalled();
 
     library.start();
 
-    await expect(read).resolves.toEqual({ projectId: 'p1', openFiles: [] });
+    await expect(read).resolves.toEqual({ workingCopyId: copy, openFiles: [] });
+    expect(worker.getEditorState).toHaveBeenCalledWith(copy);
     const editorState: EditorStateInput = {
-      projectId: 'p1',
+      workingCopyId: copy,
       openFiles: [],
       activePaneId: undefined,
       focusedChatId: undefined,

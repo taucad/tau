@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import { Cpu, RotateCcw } from 'lucide-react';
 import {
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -12,6 +14,8 @@ import {
 } from '@taucad/ui/components/dropdown-menu';
 import { DropdownMenuSliderItem } from '@taucad/ui/components/menu-slider-item';
 import { keepMenuOpen, SettingsSubViewRow } from '#cad/settings-sub-view-row.jsx';
+import { SettingsNumberRow, useIsSettingsSheet } from '#cad/settings-number-row.jsx';
+import { useViewerSettingsResetPart } from '#cad/viewer-settings-reset.jsx';
 
 /** A JSON Schema node, as far as the kernel settings read one. */
 type SchemaNode = Readonly<{
@@ -324,7 +328,8 @@ type KernelSettingsProps = Readonly<{
 
 /**
  * The viewer settings menu's Kernel settings: one row reading "Defaults" or how many settings are changed, opening
- * the current view's options as a sub-view of radio lists, slider rows and switch rows, with Reset to defaults last.
+ * the current view's options as a sub-view of radio lists, slider rows and switch rows. Inside viewer settings the
+ * menu's one "Reset viewer settings" restores them (OP17); elsewhere Reset to defaults closes the sub-view.
  * The sub-view stays open on a choice.
  * @public
  */
@@ -337,35 +342,59 @@ export function KernelSettings({
 }: KernelSettingsProps): React.JSX.Element {
   const changedCount = countChangedSettings(groups, values, defaults);
   const valueAt = (path: readonly string[]): unknown => readPath(values, path) ?? readPath(defaults, path);
+  const isSheet = useIsSettingsSheet();
+  // Inside viewer settings the menu's one "Reset viewer settings" restores these too (OP17); elsewhere the sub-view
+  // keeps its own reset.
+  const hasMenuReset = useViewerSettingsResetPart(changedCount > 0, onReset);
   const renderNumber = (
     field: NumberField,
     row: Readonly<{ value: unknown; onValue: (next: number) => void; isInset?: boolean }>,
-  ): React.JSX.Element => (
-    <DropdownMenuSliderItem
-      key={field.path.join('.')}
-      isInset={row.isInset}
-      value={Number(row.value ?? field.shown)}
-      min={field.min}
-      max={field.max}
-      hasMinimum={field.hasMinimum}
-      hasMaximum={field.hasMaximum}
-      step={field.step}
-      trailingAdornment={field.unit}
-      aria-label={field.label}
-      onValueChange={(next) => {
-        // A typed value outside an exclusive bound is not a setting the kernel accepts.
-        if (
-          (field.exclusiveMinimum !== undefined && next <= field.exclusiveMinimum) ||
-          (field.exclusiveMaximum !== undefined && next >= field.exclusiveMaximum)
-        ) {
-          return;
-        }
-        row.onValue(next);
-      }}
-    >
-      {field.label}
-    </DropdownMenuSliderItem>
-  );
+  ): React.JSX.Element => {
+    const onValueChange = (next: number): void => {
+      // A typed value outside an exclusive bound is not a setting the kernel accepts.
+      if (
+        (field.exclusiveMinimum !== undefined && next <= field.exclusiveMinimum) ||
+        (field.exclusiveMaximum !== undefined && next >= field.exclusiveMaximum)
+      ) {
+        return;
+      }
+      row.onValue(next);
+    };
+    const value = Number(row.value ?? field.shown);
+    // OP86: in a sheet the row takes the Parameters pane's number field, fitted to the row.
+    return isSheet ? (
+      <SettingsNumberRow
+        key={field.path.join('.')}
+        isInset={row.isInset}
+        label={field.label}
+        aria-label={field.label}
+        value={value}
+        min={field.min}
+        max={field.max}
+        hasMinimum={field.hasMinimum}
+        hasMaximum={field.hasMaximum}
+        step={field.step}
+        unit={field.unit}
+        onValueChange={onValueChange}
+      />
+    ) : (
+      <DropdownMenuSliderItem
+        key={field.path.join('.')}
+        isInset={row.isInset}
+        value={value}
+        min={field.min}
+        max={field.max}
+        hasMinimum={field.hasMinimum}
+        hasMaximum={field.hasMaximum}
+        step={field.step}
+        trailingAdornment={field.unit}
+        aria-label={field.label}
+        onValueChange={onValueChange}
+      >
+        {field.label}
+      </DropdownMenuSliderItem>
+    );
+  };
   const renderEnum = (field: EnumField): React.JSX.Element => {
     const current = valueAt(field.path);
     const selected = typeof current === 'string' ? current : (field.defaultValue ?? kernelDefaultValue);
@@ -411,7 +440,9 @@ export function KernelSettings({
       onChange(withSetting({ values, defaults }, field.path, next));
     };
     return (
-      <div key={field.path.join('.')} className='flex flex-col gap-0.5'>
+      /* A fragment, not a wrapper: the radio group and Custom's values are the menu's own parts, so a drawer draws the
+         group's label over the choices' card, as every radio list's. */
+      <Fragment key={field.path.join('.')}>
         {/* The setting's group names the list. */}
         <DropdownMenuRadioGroup
           value={selected}
@@ -443,7 +474,7 @@ export function KernelSettings({
               });
             })
           : undefined}
-      </div>
+      </Fragment>
     );
   };
   return (
@@ -453,7 +484,8 @@ export function KernelSettings({
       value={changedCount === 0 ? 'Defaults' : `${changedCount} changed`}
     >
       {groups.map((group) => (
-        <div key={group.label ?? ''} role='group' aria-label={group.label} className='flex flex-col gap-0.5'>
+        /* The menu's own group: in a drawer its label sits over its cards, as every section's does. */
+        <DropdownMenuGroup key={group.label ?? ''} aria-label={group.label}>
           {/* The group is named for assistive technology; its heading is for the eye. */}
           {group.label ? <DropdownMenuLabel aria-hidden='true'>{group.label}</DropdownMenuLabel> : undefined}
           {group.fields.map((field) => {
@@ -483,19 +515,23 @@ export function KernelSettings({
             }
             return renderChoice(field);
           })}
-        </div>
+        </DropdownMenuGroup>
       ))}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        disabled={changedCount === 0}
-        onSelect={(event) => {
-          event.preventDefault();
-          onReset();
-        }}
-      >
-        <RotateCcw />
-        Reset to defaults
-      </DropdownMenuItem>
+      {hasMenuReset ? undefined : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={changedCount === 0}
+            onSelect={(event) => {
+              event.preventDefault();
+              onReset();
+            }}
+          >
+            <RotateCcw />
+            Reset to defaults
+          </DropdownMenuItem>
+        </>
+      )}
     </SettingsSubViewRow>
   );
 }

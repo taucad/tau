@@ -236,8 +236,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
    * rather than through a DOM-shape selector, so a wrapper around the header cannot drop the inset. The archive has
    * no header row, so it starts below the row the host's controls hold. */
   const chatLaneInsets = sidebarOpen
-    ? { header: 'pl-1', archive: undefined }
-    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9' };
+    ? /* Under touch the lane's toggle stands 8 px clear of the boundary, room for its reach (Rule 1). */
+      { header: 'pl-1 pointer-coarse:pl-2', archive: undefined }
+    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9 md:pointer-coarse:pt-10' };
 
   return (
     <ChatContextInsertionProvider>
@@ -259,7 +260,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
           data-chat-lane={areLanesReady ? (chatVisible ? 'shown' : 'hidden') : undefined}
         >
           {isClient && isEditorReady ? (
-            <div className='absolute top-1 right-1 z-10 flex gap-1'>
+            /* Under a coarse pointer from `md` the toggle is centred in the 40 px top row, 6 px clear of its top and
+                the window's edge, room for its reach (Rules 1 and 10); its slot in the viewer's tab bar moves with it. */
+            <div className='absolute top-1 right-1 z-10 flex gap-1 md:pointer-coarse:top-1.5 md:pointer-coarse:right-1.5'>
               <WorkbenchToggle
                 isOpen={workbenchVisible}
                 api={workbenchApi}

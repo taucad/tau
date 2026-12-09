@@ -3,6 +3,10 @@
  * the lazily loaded AurigaX renderer over `window.tau.terminal`.
  *
  * - Opening the pane starts one session when its project becomes available. Exits and refusals require an explicit retry.
+ * - On Windows, while Tau's sandbox waits for its setup (`provisioning-required`), the pane shows the in-place message
+ *   with Set up, which runs main's "Set up Tau's sandbox" once per click. Starting the Terminal never raises a prompt,
+ *   and a cancelled or failed setup leaves the same message with nothing raised again (Windows sandbox target state,
+ *   W3, UX03).
  * - Extra access is approved here, in pane chrome Tau draws, against the request id the host minted. Output is
  *   terminal data on a canvas; it can describe a decision but never make one (I9).
  * - The session lives while the pane is mounted, hidden or not, and ends when the pane closes, the project changes
@@ -33,6 +37,9 @@ import {
   ContextMenuItem,
 } from '@taucad/ui/components/context-menu';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
+import { desktopSandbox } from '@taucad/files-ui/filesystem/desktop-bridge';
+import { windowsSandboxActionName } from '@taucad/types/desktop-sandbox';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useCookie } from '#hooks/use-cookie.js';
 import { useProject } from '#hooks/use-project.js';
@@ -74,8 +81,8 @@ const endedCopy: Record<TerminalExitReason, string> = {
 };
 
 /**
- * The action an ended or refused pane offers: Set up for a shell whose one-time setup has not run (on Windows, one
- * administrator prompt), otherwise a plain restart.
+ * The action an ended or refused pane offers: Set up while Tau's sandbox waits for its setup (main's action, on Windows
+ * one administrator prompt), otherwise a plain restart.
  */
 const restartAction = (
   state: Extract<PaneState, { phase: 'ended' | 'refused' }>,
@@ -248,16 +255,18 @@ function TerminalAccessForm({
 /**
  * The Terminal pane body.
  *
- * @param props - The availability from the shared predicate and, for tests, a renderer loader.
+ * @param props - The availability from the shared predicate and, for tests, a renderer loader and the sandbox bridge.
  * @returns The pane.
  * @public
  */
 export function TerminalPane({
   availability,
   loadRenderer = loadTerminalRenderer,
+  sandbox = desktopSandbox(),
 }: {
   readonly availability: TerminalAvailability;
   readonly loadRenderer?: TerminalRendererLoader;
+  readonly sandbox?: DesktopSandboxBridge | undefined;
 }): React.JSX.Element {
   const actionsDescriptionId = useId();
   const [state, setState] = useState<PaneState>({ phase: 'idle' });
@@ -267,8 +276,8 @@ export function TerminalPane({
   const menuActionRef = useRef(false);
   const actionInputRef = useRef<HTMLInputElement>(null);
   const restartRef = useRef(false);
-  /* Set by the Set up action: the next start asks the host to run the shell's one-time setup first. */
-  const setUpRef = useRef(false);
+  /* Main's Set up action is running for this pane: its button waits, and no second click reaches main. */
+  const [isSettingUp, setIsSettingUp] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [screenReaderMode] = useCookie(cookieName.terminalScreenReader, true);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -368,9 +377,6 @@ export function TerminalPane({
   }, [state.phase]);
 
   const start = useCallback(async () => {
-    /* Read once: a start that cannot run leaves no setup request behind for a later one. */
-    const isSetUp = setUpRef.current;
-    setUpRef.current = false;
     const host = hostRef.current;
     if (!host || projectRoot === undefined || bridge === undefined) {
       return;
@@ -378,17 +384,11 @@ export function TerminalPane({
     teardown();
     targetRef.current = { projectRoot, bridge };
     const generation = generationRef.current;
-    /* Set until this start's shell opens or is refused: the setup notice then says how it went. */
-    let settingUp = isSetUp;
     setState({ phase: 'starting' });
     setIsRequestingAccess(false);
     setFindTerm(undefined);
     setAccessRequest(undefined);
-    setNotice(
-      settingUp
-        ? 'Setting up the shell sandbox. Approve the administrator prompt your computer shows; Tau asks only once.'
-        : undefined,
-    );
+    setNotice(undefined);
     let view: TerminalRendererView;
     try {
       view = await loadRenderer({
@@ -434,10 +434,6 @@ export function TerminalPane({
       }
       switch (frame.type) {
         case 'opened': {
-          if (settingUp) {
-            settingUp = false;
-            setNotice('The shell sandbox is set up.');
-          }
           setState({ phase: 'running', projectLabel: frame.session.projectLabel, access: frame.session.access });
           view.focus();
           break;
@@ -486,10 +482,6 @@ export function TerminalPane({
           sessionRef.current = undefined;
           setAccessRequest(undefined);
           restartRef.current = false;
-          if (settingUp) {
-            settingUp = false;
-            setNotice(undefined);
-          }
           setState({ phase: 'refused', refusal: frame });
           break;
         }
@@ -511,7 +503,7 @@ export function TerminalPane({
     });
     try {
       // Attach input before launching; synchronous frames wait until their session can acknowledge paint.
-      session = bridge.open({ projectRoot, size, ...(settingUp ? { setUp: true } : {}) }, (frame) => {
+      session = bridge.open({ projectRoot, size }, (frame) => {
         if (hasFailed || startup.overflow || generation !== generationRef.current) {
           return;
         }
@@ -697,15 +689,35 @@ export function TerminalPane({
                     ? `${endedCopy[state.reason]}${state.exitCode === null ? '' : ` Exit code ${String(state.exitCode)}.`}`
                     : `${state.refusal.message} ${state.refusal.recovery}`}
                 </span>
-                <Button
-                  size='sm'
-                  onClick={() => {
-                    setUpRef.current = restartAction(state).setUp;
-                    void start();
-                  }}
-                >
-                  {restartAction(state).label}
-                </Button>
+                {restartAction(state).setUp && sandbox === undefined ? null : (
+                  <Button
+                    size='sm'
+                    disabled={isSettingUp}
+                    aria-label={restartAction(state).setUp ? windowsSandboxActionName : undefined}
+                    onClick={() => {
+                      if (!restartAction(state).setUp || sandbox === undefined) {
+                        void start();
+                        return;
+                      }
+                      /* Main's action, once per click: a set-up sandbox starts the Terminal; anything else leaves
+                         this same message and raises nothing more until the next click. */
+                      setIsSettingUp(true);
+                      /* A target change or unmount while setup runs tears this Terminal down: its setup starts
+                         nothing then. */
+                      const generation = generationRef.current;
+                      // async-iife: bootstrap -- the outcome reports through state; nothing awaits the click.
+                      void (async () => {
+                        const outcome = await sandbox.setUp().catch(() => undefined);
+                        setIsSettingUp(false);
+                        if (outcome?.status === 'set-up' && generation === generationRef.current) {
+                          void start();
+                        }
+                      })();
+                    }}
+                  >
+                    {isSettingUp ? 'Setting up…' : restartAction(state).label}
+                  </Button>
+                )}
               </div>
             ) : null}
           </div>

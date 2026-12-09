@@ -61,7 +61,14 @@ const git = async (directory: string, args: readonly string[], input?: string): 
       }
       reject(new Error(`git ${args[0] ?? ''} exited ${String(code)}: ${decoder.decode(Buffer.concat(errors)).trim()}`));
     });
-    child.stdin.end(input ?? '');
+    /* Git may exit before it reads stdin (a command that takes none, or one that fails early); the write then fails
+     * with EPIPE, and its exit code, reported on close, is the answer. Without this listener EPIPE is uncaught. */
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') {
+        reject(error);
+      }
+    });
+    child.stdin.end(input);
   });
 
 const lines = (bytes: Uint8Array<ArrayBuffer>): string[] => decoder.decode(bytes).split('\n').filter(Boolean);

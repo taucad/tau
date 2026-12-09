@@ -4,8 +4,24 @@ import type { VariantProps } from 'class-variance-authority';
 
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
-import { Input } from '#components/input.js';
+import { useControlSize } from '#components/control-surface.js';
+import type { ControlSize } from '#components/control-surface.js';
+import { Input, fieldHostAttributes, fieldHostClass, focusHostField } from '#components/input.js';
 import { Textarea } from '#components/textarea.js';
+
+/*
+ * OP6: a leading icon sits as far from the field's start as from its top and bottom, `(height − icon) / 2` measured
+ * to the field's outer edge (so less the 1px border): 9px of padding for the 16px glyph in a 36px field. At phone
+ * width only: from `md` up the addon keeps today's 12px (no intended desktop change names it). Tailwind reads these
+ * classes from the source, so each is written out whole.
+ */
+/** The drawn height of an input group at phone width (Mobile UI Policy, Rule 2); from `md` up it is unchanged. */
+const inputGroupControlSizeClass: Record<ControlSize, string> = {
+  chrome:
+    'max-md:h-(--chrome-size) max-md:has-[>textarea]:h-auto max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--chrome-size)-1rem)/2-1px)]',
+  control:
+    'max-md:h-(--control-size) max-md:has-[>textarea]:h-auto max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((var(--control-size)-1rem)/2-1px)]',
+};
 
 /**
  * Groups an input with inline or block addons and actions.
@@ -19,14 +35,32 @@ import { Textarea } from '#components/textarea.js';
  * createElement(InputGroup);
  * ```
  */
-function InputGroup({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
+function InputGroup({
+  className,
+  controlSize,
+  onClick,
+  ...props
+}: React.ComponentProps<'div'> & {
+  /** Its drawn height at phone width: `chrome` (44px) or `control` (36px). Defaults to its container's, else unchanged. */
+  readonly controlSize?: ControlSize;
+}): React.JSX.Element {
+  const contextControlSize = useControlSize();
+  const resolvedControlSize = controlSize ?? contextControlSize;
   return (
     <div
       data-slot='input-group'
+      data-control-size={resolvedControlSize}
+      {...fieldHostAttributes}
       role='group'
       className={cn(
+        /* The field's tap host (Rule 1): a tap on the group or its reach focuses its control. */
+        fieldHostClass,
         'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30',
         'h-9 min-w-0 has-[>textarea]:h-auto',
+        /* Rule 3: below `md` a single-line group is the capsule, like `Input`; a group that wraps a textarea or stacks a
+           block addon keeps its corner (`rounded-md`, or the site's). */
+        'max-md:not-has-[>textarea]:not-has-[>[data-align^=block]]:shape-round',
+        'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((--spacing(9)-1rem)/2-1px)]',
 
         // Variants based on alignment.
         'has-[>[data-align=inline-start]]:[&>input]:pl-2',
@@ -40,8 +74,13 @@ function InputGroup({ className, ...props }: React.ComponentProps<'div'>): React
         // Error state.
         'has-[[data-slot][aria-invalid=true]]:border-feature',
 
+        resolvedControlSize && inputGroupControlSizeClass[resolvedControlSize],
         className,
       )}
+      onClick={(event) => {
+        onClick?.(event);
+        focusHostField(event);
+      }}
       {...props}
     />
   );
@@ -186,7 +225,8 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<'input'>)
     <Input
       data-slot='input-group-control'
       className={cn(
-        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent',
+        // The group draws the field's edge and corner, so the control inside has none at any width.
+        'flex-1 rounded-none border-0 bg-transparent shadow-none focus-visible:outline-none dark:bg-transparent max-md:rounded-none',
         className,
       )}
       {...props}

@@ -1,12 +1,24 @@
 /**
- * Resolve the deployment opt-in; absent, malformed and false values keep machines disabled.
+ * Explain a machine capability withheld because the Machines setting is off. Machines are off by default and turned on
+ * from Settings → Experimental.
  * @public
  */
-export const isMachinesFeatureEnabled = (value: unknown): boolean =>
-  value === true || (typeof value === 'string' && /^(1|true)$/iu.test(value));
+export const machinesDisabledMessage = 'Machines are off. Turn them on in Settings → Experimental.';
 
 /**
- * Explain a machine capability withheld by deployment policy.
+ * Explain a machine capability on a surface that cannot host machines (the web build): only the desktop app offers the
+ * Machines setting.
  * @public
  */
-export const machinesDisabledMessage = 'Machines are not available in this release.';
+export const machinesDesktopOnlyMessage = 'Machines are available in the Tau desktop app.';
+
+/**
+ * Why machines are unavailable here: on desktop, how to turn the setting on; elsewhere, which has no machine host and
+ * no Machines setting, that only the desktop app offers them.
+ *
+ * @param isDesktop - Whether the caller runs in the desktop app.
+ * @returns The message.
+ * @public
+ */
+export const machinesOffMessage = (isDesktop: boolean): string =>
+  isDesktop ? machinesDisabledMessage : machinesDesktopOnlyMessage;

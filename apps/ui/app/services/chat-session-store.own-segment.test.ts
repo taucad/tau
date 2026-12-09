@@ -290,7 +290,7 @@ const settle = async (milliseconds = 100): Promise<void> => {
 
 /** A send the admission turns into a `start`, as the composer's queued send does. */
 const queueAdmission = () =>
-  publishChatTurnAdmission(chatId, async (gesture) => {
+  publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
     if (gesture.kind !== 'send' || gesture.requestId === undefined) {
       throw new Error('Expected queued send');
     }

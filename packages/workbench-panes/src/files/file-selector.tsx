@@ -287,7 +287,7 @@ function FileBreadcrumbs({
           variant='ghost'
           size='xs'
           className={cn(
-            'my-1 shrink-0 snap-start rounded-xs',
+            'my-1 shrink-0 snap-start',
             currentPath === '' ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
           )}
           onClick={() => {
@@ -306,7 +306,7 @@ function FileBreadcrumbs({
                 variant='ghost'
                 size='xs'
                 className={cn(
-                  'max-w-32 shrink-0 rounded-xs',
+                  'max-w-32 shrink-0',
                   isLast ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
                 )}
                 onClick={() => {

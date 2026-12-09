@@ -1,4 +1,5 @@
-import { Check, CircleDashed, X } from 'lucide-react';
+import { Check, CircleDashed } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 type RequirementIndicatorProps = {
   readonly passedCount: number;
@@ -23,7 +24,7 @@ export function RequirementIndicator({
       )}
       {failedCount > 0 && (
         <span className='flex items-center text-feature'>
-          <X aria-hidden className='size-3' />
+          <CloseIcon aria-hidden className='size-3' />
           {failedCount}
           <span className='sr-only'> failed</span>
         </span>

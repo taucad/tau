@@ -267,7 +267,7 @@ const testAdmission = async (gesture: ChatTurnGesture): Promise<ChatTurn> => ({
 function startTurnOwner(store: ChatSessionStore, chatId: string, admit = testAdmission): () => void {
   const session = createActor(projectSessionMachine, { input: { projectId: testProjectId } });
   session.start();
-  const unpublish = publishChatTurnAdmission(chatId, admit);
+  const unpublish = publishChatTurnAdmission({ routeKey: testProjectId, chatId }, admit);
   const disconnect = store.publishProjectHostConnector(testProjectId, async () =>
     mock<AgentHostClient>({
       catchUp: writerOwnedCatchUp,
@@ -323,7 +323,11 @@ describe('chat session lifecycle wiring (via ChatSessionStore)', () => {
       await act(async () => {
         await result.current.actions.sendMessage(message, { queueIntent });
       });
-      expect(request).toHaveBeenCalledExactlyOnceWith(defaultTestChatId, { kind: 'send', message, queueIntent });
+      /* The send names this working copy's chat (project identity W8). */
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        { routeKey: testProjectId, chatId: defaultTestChatId },
+        { kind: 'send', message, queueIntent },
+      );
     },
   );
 
@@ -586,6 +590,32 @@ describe('hooks resolution rules', () => {
     expect(result.current.status).toBe('ready');
   });
 
+  /* Project identity W8: two working copies hold one chat id, and the other copy is the one opened last. A view of this
+   * copy reads this copy's chat, never the other's: its status, its transcript and its commands. */
+  it("reads its own working copy's chat when another copy of the project opened the same chat id last", () => {
+    const chatId = 'chat_two_copies';
+    const otherCopy = 'wc_othercopy000000000000';
+    const { result } = renderHook(
+      () => ({
+        status: useChatSelector((state) => state.status),
+        context: useChatContext(),
+        store: useChatSessionStore(),
+      }),
+      { wrapper: createWrapper(chatId) },
+    );
+    const other = result.current.store.acquire(chatId, otherCopy);
+    try {
+      expect(result.current.context.activeChatKey).toEqual({ routeKey: testProjectId, chatId });
+      act(() => {
+        publishLogRows(result.current.store, other.key, runningRows());
+      });
+      expect(result.current.store.getChatStatus(other.key)).toBe('streaming');
+      expect(result.current.status).toBe('ready');
+    } finally {
+      result.current.store.release(other.key);
+    }
+  });
+
   /* T2: the displayed transcript is the fold of the log, so its index is re-homed from the SDK chat's
    * replaced messages to the store's pure index and to the log rows that replace a message. */
   it('does not hide same-sized message order and map replacements', () => {
@@ -607,6 +637,26 @@ describe('hooks resolution rules', () => {
     expect(next.order).toEqual(['assistant_1', 'assistant_changed', 'assistant_3']);
     expect(next.messagesById.has('assistant_changed')).toBe(true);
     expect(next.messagesById.has('assistant_2')).toBe(false);
+  });
+
+  it("derives the chat's one task card source once per transcript, from its latest valid task-list update", () => {
+    const update = (toolCallId: string, input: unknown): MyUIMessage['parts'][number] =>
+      ({
+        type: 'tool-update_todos',
+        toolCallId,
+        state: 'input-available',
+        input,
+      }) as unknown as MyUIMessage['parts'][number];
+    const list = { chatId: 'chat_01', items: [{ id: 'a', title: 'Model the pyramid', status: 'pending' }] };
+    const older: MyUIMessage = { id: 'older', role: 'assistant', parts: [update('todos-1', list)] };
+    const newer: MyUIMessage = { id: 'newer', role: 'assistant', parts: [update('todos-2', { chatId: 'chat_01' })] };
+
+    const first = presentMessages([older, newer]);
+    // The newer update's input is malformed, so the card stays on the older one.
+    expect(first.latestTaskList?.part).toBe(older.parts[0]);
+
+    const fixed: MyUIMessage = { ...newer, parts: [update('todos-2', list)] };
+    expect(presentMessages([older, fixed], first).latestTaskList?.part).toBe(fixed.parts[0]);
   });
 
   it('refreshes the middle-message index when the log replaces a message without changing its ends', async () => {

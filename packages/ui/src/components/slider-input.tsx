@@ -388,8 +388,10 @@ export const SliderInput = ({
       className={cn(
         'group/slider-input relative flex items-center overflow-hidden',
         className,
-        'ring-1 ring-border/50 ring-inset focus-within:focus-outline',
-        disabled !== true && isReadOnly !== true && 'cursor-col-resize hover:ring-border',
+        /* A clean, crisp edge: the field's own fill and its value's fill, with no ring or rim around them. Keyboard
+           focus still draws the focus outline. */
+        'focus-within:focus-outline',
+        disabled !== true && isReadOnly !== true && 'cursor-col-resize',
         isReadOnly === true && disabled !== true && 'cursor-default',
         disabled === true && 'cursor-not-allowed',
       )}

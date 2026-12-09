@@ -11,6 +11,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
@@ -114,6 +115,18 @@ await test('C02: a source change without a version bump fails; a bump that appen
   assert.equal(declaredComponentVersion('const COMPONENT_VERSION: u32 = 7;\n'), undefined);
   assert.throws(() => parseComponentLedger('{"versions":[]}'));
   assert.throws(() => parseComponentLedger('{"versions":[{"componentVersion":1,"sourceDigest":"sha256:x"}]}'));
+});
+
+await test('C02: the ledger is read at a commit or a tree, none is at the empty tree, and an unknown base throws', () => {
+  /* A full release sweep sets NX_BASE to Git's empty tree, which is a tree, not a commit. */
+  const emptyTree = execFileSync('git', ['hash-object', '-t', 'tree', '--stdin'], {
+    input: '',
+    encoding: 'utf8',
+  }).trim();
+  assert.equal(ledgerAt(crateRoot, emptyTree), undefined);
+  assert.deepEqual(ledgerAt(crateRoot, 'HEAD'), ledgerAt(crateRoot, 'HEAD^{tree}'));
+  assert.notEqual(ledgerAt(crateRoot, 'HEAD'), undefined);
+  assert.throws(() => ledgerAt(crateRoot, `refs/heads/no-such-base-${'0'.repeat(8)}`));
 });
 
 await test('C02: the component in this checkout matches its ledger, and the ledger only grew since the base', async () => {

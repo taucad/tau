@@ -80,7 +80,16 @@ import type { MutationPipeline } from '#mutation-pipeline.js';
 import { isProjectDirectoryPath } from '#mutation-pipeline.js';
 import type { ProjectIndexes } from '#project-index/project-indexes.js';
 import { readDirectoryEntries } from '#backend/directory-entries.js';
-import { isDurableScope, projectLocatorFor } from '#backend/scope.js';
+import {
+  isDurableScope,
+  isInsideRealPath,
+  isSameRootFolder,
+  projectLocatorFor,
+  resolveRootFolder,
+  rootFolderOf,
+} from '#backend/scope.js';
+import type { RootFolder } from '#backend/scope.js';
+import { remoteUrlsOf } from '#git-config-remotes.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { projectRoute } from '#project-routes.js';
 import {
@@ -269,6 +278,14 @@ export type ProjectRootDiscoveryStatus =
       readonly status: 'inaccessible';
       readonly root: StorageRootConfig;
       readonly reason: string;
+      /**
+       * Set when this root is one folder with another configured root that the pass read (project identity OQ10): the
+       * key of that root, under which this one's directories are listed, and `reason` is `alias`. Its directories are
+       * observed through that root, so a caller that asks whether every directory was observed may count this root as
+       * observed when that root is `complete`. It is still not `complete` itself: nothing it holds is judged gone from
+       * it.
+       */
+      readonly aliasOf?: string;
     };
 
 /** Complete project-discovery result. Entries never imply an unreported root was empty. @public */
@@ -314,6 +331,9 @@ export const pendingProjectCommitInputSchema: z.ZodType<CommitPendingProjectDire
     scope: pendingProjectScopeSchema,
     files: z.record(z.string(), pendingProjectFileDescriptorSchema),
     manifest: z.instanceof(Uint8Array),
+    /* Read as a string: which kind of key it is depends on the project id beside it (I15). */
+    // oxlint-disable-next-line tau-lint/branded-id-field -- the transform below parses the key into its kind.
+    routeId: z.string().optional(),
     staging: z.object({ operationId: z.string().regex(/^[\w-]{1,128}$/u) }).optional(),
   })
   .superRefine((input, context) => {
@@ -380,6 +400,22 @@ export const pendingProjectCommitInputSchema: z.ZodType<CommitPendingProjectDire
         parent = parent.slice(0, parent.lastIndexOf('/'));
       }
     }
+  })
+  .transform(({ routeId, ...input }, context) => {
+    if (routeId === undefined) {
+      return input;
+    }
+    /* The route and the project are one pair (I15): a minted key, or the project id's own migrated key. */
+    const keys = workingCopyKeysSchema.safeParse({ workingCopyId: routeId, projectId: input.projectId });
+    if (!keys.success) {
+      context.addIssue({
+        code: 'custom',
+        path: ['routeId'],
+        message: 'Pending project route does not name the project',
+      });
+      return z.NEVER;
+    }
+    return { ...input, routeId: keys.data.workingCopyId };
   });
 
 /** The last segment of a root-relative directory, clamped to the manifest's name bound. */
@@ -436,6 +472,13 @@ export type ProjectDirectoryProbe = Readonly<{
   locations: readonly ProjectProbeLocation[];
   names?: readonly string[];
 }>;
+
+/**
+ * What a probe read, inside the authority: `vacant-declared` is `vacant` with a manifest present (a declaration that
+ * does not parse, or an identity that does not name the id), told apart from a husk so only it is named to the person
+ * (review round 3). It leaves the authority as `vacant`.
+ */
+type ProbedLocation = Readonly<{ locator: ProjectLocator; status: ProjectProbeLocation['status'] | 'vacant-declared' }>;
 
 /** A location the authority probes: the root it is in and the directory under it. */
 type ProbeTarget = Readonly<{ storageRootKey: string; relativeDirectory: string; locator?: ProjectLocator }>;
@@ -575,6 +618,13 @@ export class ProjectDirectories {
   private readonly _auditCycles = new Map<string, number>();
   /** When each root's audit last completed a whole cycle. */
   private readonly _auditCompleted = new Map<string, number>();
+  /** The project id a remote URL names when it is this deployment's repository URL (OQ11); none restores nothing. */
+  private readonly _repositoryProjectId: ((remoteUrl: string) => string | undefined) | undefined;
+  /** The roots that hold a registered route, preferred when two roots are one folder (OQ10, review M2 c). */
+  private readonly _routedRoots: () => ReadonlySet<string>;
+  private readonly _routesAt: ((storageRootKey: string, directory: string) => readonly string[]) | undefined;
+  /** The roots the last pass found to be one folder with a root it read, each to that root's key (OQ10). */
+  private _aliasRoots: ReadonlyMap<string, string> = new Map();
 
   /**
    * Create the project-directory lifecycle over the authority's collaborators.
@@ -596,6 +646,12 @@ export class ProjectDirectories {
     validateRoot?: (storageRootKey: string) => Promise<boolean>;
     channelsArmed?: (storageRootKey: string) => Promise<void>;
     onAuditChange?: (storageRootKey: string) => void;
+    /** The project id a git remote URL names when it is this deployment's own repository URL (project identity OQ11). */
+    repositoryProjectId?: (remoteUrl: string) => string | undefined;
+    /** The storage roots a registered project route names: of two roots that are one folder, the one read (OQ10). */
+    routedRoots?: () => ReadonlySet<string>;
+    /** The project routes staged on one physical directory (W7): what an identity write there names. */
+    routesAt?: (storageRootKey: string, directory: string) => readonly string[];
   }) {
     this._observedIdentityResolver = createProjectIdentityResolver({
       capacity: 0,
@@ -631,6 +687,9 @@ export class ProjectDirectories {
     this._validateRoot = options.validateRoot ?? (async () => false);
     this._channelsArmed = options.channelsArmed ?? (async () => undefined);
     this._onAuditChange = options.onAuditChange ?? (() => undefined);
+    this._repositoryProjectId = options.repositoryProjectId;
+    this._routedRoots = options.routedRoots ?? (() => new Set());
+    this._routesAt = options.routesAt;
   }
 
   /** Stop the bounded owner when its filesystem authority is disposed. */
@@ -644,6 +703,18 @@ export class ProjectDirectories {
    * directory of a configured root carrying `tau.json`; dot-prefixed children
    * hold app state and are never scanned.
    *
+   * One directory is never listed twice (project identity OQ10, I10). Since only immediate children are read, it can be
+   * reached twice only through two roots that are one folder, or, on a disk host, through a link to a directory another
+   * name reaches. So each available root is compared once with the roots before it (`isSameEntry` for a picked web
+   * folder, the real path on disk), and of roots that are one folder only one is scanned: the first in the list that
+   * holds a registered route, else the first in the list (review M2 c). The list is in workspace-id order, which says
+   * nothing about the folder, so a route is what keeps one root read from pass to pass and its rows where they are.
+   * While that root is away the other is the only one available and is read as any root is; when it comes back, the
+   * other is an alias again and its directories are unavailable, never gone. The others are reported `inaccessible`
+   * with the reason `alias` and `aliasOf` naming the root read, never as empty. Then copies of one id, and directories
+   * that carry no id, on a disk host are compared by real path, and a directory reached by a second name is listed
+   * once, under its own name. Both cost roots and copies, never a read per project.
+   *
    * @returns Manifests and per-root completeness from the configured physical roots.
    */
   public async listProjectManifests(): Promise<ProjectDiscoveryResult> {
@@ -651,22 +722,50 @@ export class ProjectDirectories {
     const roots: ProjectRootDiscoveryStatus[] = [];
     /** The provider of each root this pass completed, for the copies told apart by time. */
     const providers = new Map<string, FileSystemProvider>();
+    /** Each disk root's real path, for the copies compared by real path. */
+    const realRoots = new Map<string, string>();
+    /** Each root's provider, or why it is not read, before any is read: which of two roots is read needs both. */
+    const opened = new Map<string, Readonly<{ provider: FileSystemProvider }> | Readonly<{ reason: string }>>();
+    const folders: Array<Readonly<{ storageRootKey: string; folder: RootFolder }>> = [];
     /* oxlint-disable eslint/no-await-in-loop -- Root passes are deliberately serialized to bound filesystem-handle and IndexedDB pressure. */
-    for (const resolvedRoot of this._discoveryRoots()) {
-      const { root, storageRootKey } = resolvedRoot;
-      /* Home is the first root and is read first; a root that is lost, hung
-       * or still being admitted is reported by its state without resolving its
-       * provider, so it cannot hold Home's project list. */
+    for (const { scope, storageRootKey } of this._discoveryRoots()) {
+      /* A root that is lost, hung or still being admitted is reported by its state without resolving its provider, so
+       * it cannot hold Home's project list. */
       const state = this._rootState(storageRootKey);
       if (state !== undefined && state !== 'available') {
-        roots.push({ status: 'inaccessible', root, reason: state });
+        opened.set(storageRootKey, { reason: state });
         continue;
       }
-      let provider: FileSystemProvider;
+      /* Home's scan still waits for every root's folder (review round 2, nit, left as it is): on desktop Home is a disk
+       * root served by the same host as the others, and it may itself be the alias of a later root that holds routes, so
+       * which roots are read is known only once all are compared. A real path that stalls stalls that host's reads as
+       * any of its calls would. */
       try {
-        provider = await this._registry.getProvider(resolvedRoot.scope);
+        const provider = await this._registry.getProvider(scope);
+        opened.set(storageRootKey, { provider });
+        const folder = await rootFolderOf(scope, provider);
+        folders.push({ storageRootKey, folder });
+        if (folder !== undefined && 'realPath' in folder) {
+          realRoots.set(storageRootKey, folder.realPath);
+        }
       } catch (error) {
-        roots.push({ status: 'inaccessible', root, reason: errorMessage(error) });
+        opened.set(storageRootKey, { reason: errorMessage(error) });
+      }
+    }
+    const aliases = await this._aliasesOf(folders);
+    this._aliasRoots = aliases;
+    for (const resolvedRoot of this._discoveryRoots()) {
+      const { root, storageRootKey } = resolvedRoot;
+      /* Home is the first root and is read first. */
+      const open = opened.get(storageRootKey);
+      if (open === undefined || 'reason' in open) {
+        roots.push({ status: 'inaccessible', root, reason: open?.reason ?? 'The root is not configured.' });
+        continue;
+      }
+      const { provider } = open;
+      const aliasOf = aliases.get(storageRootKey);
+      if (aliasOf !== undefined) {
+        roots.push({ status: 'inaccessible', root, reason: 'alias', aliasOf });
         continue;
       }
       const readings = await this._passRoot(resolvedRoot, provider);
@@ -684,6 +783,10 @@ export class ProjectDirectories {
       roots.push({ status: 'complete', root });
     }
     /* oxlint-enable eslint/no-await-in-loop -- End bounded serial root scan. */
+    const linked = await this._linkedCopies(discovered, providers, realRoots);
+    if (linked.size > 0) {
+      discovered.splice(0, discovered.length, ...discovered.filter((entry) => !linked.has(entry)));
+    }
 
     const priority: Record<Exclude<FileSystemBackend, 'memory'>, number> = {
       indexeddb: 0,
@@ -736,9 +839,9 @@ export class ProjectDirectories {
    * question that needs every directory, and the one the index is never asked. Under `project:<id>`, which every Tau
    * writer of the id holds; every configured root must be available, each root's names are listed afresh, and each
    * directory's identity record is read through handles resolved for the sweep. A directory with no identity record
-   * counts by the id discovery would give it from `tau.json` (a legacy manifest's), writing nothing: a modern
-   * declaration with no record would be minted a new id, which is never this one. Any failure but a not-found answers
-   * `unknown`. What the sweep reads is evidence: a directory or a name the index has otherwise is read again by the
+   * counts by the id discovery would give it from `tau.json` (a legacy manifest's) or from its repository's own remote
+   * (OQ11), writing nothing: a modern declaration with neither would be minted a new id, which is never this one. Any
+   * failure but a not-found answers `unknown`. What the sweep reads is evidence: a directory or a name the index has otherwise is read again by the
    * next pass.
    *
    * The sweep's reads run in `lane` (FW4): `sweep`, its own bounded window, for a person waiting on it (a delete, an
@@ -846,8 +949,10 @@ export class ProjectDirectories {
    * Read known locations of an id from storage (fast-path FW3, `probe`): the caller's `locators` and the directories
    * the discovery index last read carrying the id (`locationsOf`), `except` left out, each under the id's lock and its
    * own physical lock, as `verifyProjectRoute` reads a route. Nothing is decided from the index: it only nominates, and
-   * each location's answer is the bytes read now. What a probe reads is evidence for the index. With `root`, the
-   * root's child names are listed afresh as well, for a new project's directory to be allocated against.
+   * each location's answer is the bytes read now. What a probe reads is evidence for the index. A location found holding
+   * the id that is `except` itself, reached by another name (a link to it, or a root that is one folder with its own),
+   * is left out, and one that cannot be told apart from it answers `unknown` (review B1). With `root`, the root's child
+   * names are listed afresh as well, for a new project's directory to be allocated against.
    *
    * @param request - The id and its nominations, and the root whose names to list.
    * @returns Each location's answer, and the root's names when they could be listed.
@@ -876,8 +981,18 @@ export class ProjectDirectories {
         .filter((target) => isProjectDirectoryPath(target.relativeDirectory))
         .map((target) => `${target.storageRootKey}:${target.relativeDirectory}`),
     ];
+    const { except } = request;
     const locations = await this._crossTabCoordinator.withLocks(locks, async () =>
-      this._resourceQueue.queueForMany(locks, async () => this._probe(projectId, targets)),
+      this._resourceQueue.queueForMany(locks, async () => {
+        const read = await this._probe(projectId, targets);
+        const probed = read.map(
+          ({ locator, status }): ProjectProbeLocation => ({
+            locator,
+            status: status === 'vacant-declared' ? 'vacant' : status,
+          }),
+        );
+        return except === undefined ? probed : this._besidesTarget(probed, except);
+      }),
     );
     return { locations, ...named };
   }
@@ -1187,12 +1302,11 @@ export class ProjectDirectories {
     input: CommitPendingProjectDirectoryInput,
     _context?: WorkspaceMutationContext,
   ): Promise<CommitPendingProjectDirectoryResult> {
-    const { path, files, manifest, scope, storageRootKey, projectId, staging } =
+    const { path, files, manifest, scope, storageRootKey, projectId, routeId, staging } =
       this._validatePendingProjectCommit(input);
     const provider = await this._registry.getProvider(scope);
-    /* W7 obligation: the route the committed directory will mount at is its project id's migrated key while every
-     * route id is one. Once the working-copies store mints keys, the commit must be told the new row's route id. */
-    const logicalRoot = projectRoute(migratedWorkingCopyId(projectId));
+    /* The route the committed directory will mount at: its row's key (W7), or a pre-W7 journal's migrated key. */
+    const logicalRoot = projectRoute(routeId ?? migratedWorkingCopyId(projectId));
     const physicalLock = `${storageRootKey}:${path}`;
     const locks = [`project:${projectId}`, physicalLock];
 
@@ -1473,6 +1587,149 @@ export class ProjectDirectories {
   }
 
   /**
+   * Which roots are one folder with another (OQ10): each root is compared once with the first root of each folder before
+   * it, so a pair is compared at most once. Of each folder's roots, the first in the list that holds a registered route
+   * is read, else the first in the list (review M2 c), and every other is mapped to it.
+   *
+   * @param folders - Each available root's folder identity, in list order.
+   * @returns Each root not to read, to the key of the root read for its folder.
+   */
+  private async _aliasesOf(
+    folders: ReadonlyArray<Readonly<{ storageRootKey: string; folder: RootFolder }>>,
+  ): Promise<ReadonlyMap<string, string>> {
+    const groups: string[][] = [];
+    const firstFolders: RootFolder[] = [];
+    /* oxlint-disable eslint/no-await-in-loop -- Stops at the first folder that is the same; one comparison per pair. */
+    for (const { storageRootKey, folder } of folders) {
+      let group: string[] | undefined;
+      if (folder !== undefined) {
+        for (const [index, first] of firstFolders.entries()) {
+          if (await isSameRootFolder(first, folder)) {
+            group = groups[index];
+            break;
+          }
+        }
+      }
+      if (group === undefined) {
+        groups.push([storageRootKey]);
+        firstFolders.push(folder);
+      } else {
+        group.push(storageRootKey);
+      }
+    }
+    /* oxlint-enable eslint/no-await-in-loop -- End pairwise comparison. */
+    const aliases = new Map<string, string>();
+    const routed = this._routedRoots();
+    for (const group of groups) {
+      const read = group.find((storageRootKey) => routed.has(storageRootKey)) ?? group[0];
+      for (const storageRootKey of group) {
+        if (read !== undefined && storageRootKey !== read) {
+          aliases.set(storageRootKey, read);
+        }
+      }
+    }
+    return aliases;
+  }
+
+  /**
+   * The disk entries that reach a directory another entry already reaches (OQ10). Only candidates are compared, by one
+   * real-path call each: copies of one id, and entries that carry no id (asking to be adopted, or invalid) when there
+   * are two or more of the same status, since a link to such a directory has no id to tell it by (review m4). Of each
+   * group that is one directory, the entry listed under its own name is kept (else the first). A real path that cannot
+   * be read keeps its entry: unknown is never taken for the same.
+   *
+   * @param entries - The pass's entries, in root order.
+   * @param providers - Each completed root's provider.
+   * @param realRoots - Each disk root's real path.
+   * @returns The entries to leave out.
+   */
+  private async _linkedCopies(
+    entries: readonly ProjectDiscoveryEntry[],
+    providers: ReadonlyMap<string, FileSystemProvider>,
+    realRoots: ReadonlyMap<string, string>,
+  ): Promise<Set<ProjectDiscoveryEntry>> {
+    /* What tells candidates apart before any real path is read: the id, or for an entry with none its status. */
+    const kindOf = (entry: ProjectDiscoveryEntry): string =>
+      entry.status === 'valid' || entry.status === 'route-blocked' ? `id\0${entry.projectId}` : entry.status;
+    const onDisk = entries.filter((entry) => realRoots.has(entry.locator.storageRootKey));
+    const counts = new Map<string, number>();
+    for (const entry of onDisk) {
+      counts.set(kindOf(entry), (counts.get(kindOf(entry)) ?? 0) + 1);
+    }
+    const copies = onDisk.filter((entry) => (counts.get(kindOf(entry)) ?? 0) > 1);
+    const linked = new Set<ProjectDiscoveryEntry>();
+    if (copies.length === 0) {
+      return linked;
+    }
+    const located = await Promise.all(
+      copies.map(async (entry) => {
+        const { storageRootKey, relativeDirectory } = entry.locator;
+        try {
+          return { entry, real: await providers.get(storageRootKey)?.realPath?.(relativeDirectory) };
+        } catch {
+          return { entry, real: undefined };
+        }
+      }),
+    );
+    const groups = new Map<string, Array<(typeof located)[number]>>();
+    for (const copy of located) {
+      if (copy.real !== undefined) {
+        const key = `${kindOf(copy.entry)}\0${copy.real}`;
+        groups.set(key, [...(groups.get(key) ?? []), copy]);
+      }
+    }
+    /* Listed under its own name: its real path is its root's real path, one separator and its name. A root at a
+     * volume's root (`/`, `D:\`) already ends in its separator, which is not doubled (review m2). */
+    const isDirect = ({ entry, real }: (typeof located)[number]): boolean => {
+      const root = (realRoots.get(entry.locator.storageRootKey) ?? '').replace(/[/\\]+$/u, '');
+      const separator = real?.charAt(root.length);
+      return (
+        (separator === '/' || separator === '\\') && real === `${root}${separator}${entry.locator.relativeDirectory}`
+      );
+    };
+    for (const group of groups.values()) {
+      if (group.length > 1) {
+        const kept = group.find((copy) => isDirect(copy)) ?? group[0];
+        for (const copy of group) {
+          if (copy !== kept) {
+            linked.add(copy.entry);
+          }
+        }
+      }
+    }
+    return linked;
+  }
+
+  /**
+   * The id a directory's repository's own remote names (OQ11): the remote whose URL is this deployment's repository
+   * URL, whatever it is called. `undefined` when no remote names one, when two name different ids, or when the host
+   * gave no URL test; {@link unknownIdentity} when the git config could not be read for any reason but not-found.
+   *
+   * @param provider - The directory's root provider.
+   * @param directory - The project directory, relative to its root, whose `.git/config` is read.
+   * @returns The id, nothing, or unknown.
+   */
+  private async _remoteIdentity(provider: FileSystemProvider, directory: string): Promise<string | undefined> {
+    const projectIdOf = this._repositoryProjectId;
+    if (projectIdOf === undefined) {
+      return undefined;
+    }
+    let config: string;
+    try {
+      config = new TextDecoder().decode(await provider.readFile(`${directory}/.git/config`));
+    } catch (error) {
+      return isNotFoundError(error) ? undefined : unknownIdentity;
+    }
+    const named = new Set(
+      remoteUrlsOf(config).flatMap((url) => {
+        const parsed = projectIdSchema.safeParse(projectIdOf(url));
+        return parsed.success ? [parsed.data] : [];
+      }),
+    );
+    return named.size === 1 ? [...named][0] : undefined;
+  }
+
+  /**
    * One root's share of the audit.
    *
    * @param root - The root, its scope and its index view.
@@ -1724,7 +1981,13 @@ export class ProjectDirectories {
       return isNotFoundError(error) ? undefined : unknownIdentity;
     }
     const legacy = convertLegacyProjectManifestBytes(manifestBytes);
-    return legacy.success ? legacy.data.projectId : undefined;
+    if (legacy.success) {
+      return legacy.data.projectId;
+    }
+    /* A declaration discovery would give an identity to takes back its remote's id, as discovery would restore it. One
+     * that does not parse is listed with no id, but its repository still names one: it counts as that id too, or as
+     * unknown when the config cannot be read, so the sweep never answers that no directory carries it (review m1). */
+    return this._remoteIdentity(provider, name);
   }
 
   /**
@@ -1782,7 +2045,8 @@ export class ProjectDirectories {
 
   /**
    * The known locations of an id (fast-path FW3, `K(P)`): the caller's nominations, then, with `known`, every directory
-   * the index last read carrying the id (`locationsOf`), each once, `except` left out.
+   * the index last read carrying the id (`locationsOf`), each once, `except` left out, and none under a root the last
+   * pass found to be an alias of another (OQ10).
    *
    * @param projectId - The id.
    * @param nominated - The caller's locators, the directories to leave out, and whether to add the index's.
@@ -1804,7 +2068,9 @@ export class ProjectDirectories {
     }
     const add = (target: ProbeTarget): void => {
       const key = `${target.storageRootKey}\0${target.relativeDirectory}`;
-      if (!seen.has(key)) {
+      /* A root the last pass found to be one folder with a root it read names that root's directories again: it is not
+       * probed (review B1). Should the folders have parted since, the sweep, which lists every root, still reads it. */
+      if (!seen.has(key) && !this._aliasRoots.has(target.storageRootKey)) {
         seen.add(key);
         targets.push(target);
       }
@@ -1830,10 +2096,10 @@ export class ProjectDirectories {
    * @param targets - The locations.
    * @returns Each location's answer.
    */
-  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProjectProbeLocation[]> {
+  private async _probe(projectId: ProjectId, targets: readonly ProbeTarget[]): Promise<ProbedLocation[]> {
     const roots = this._discoveryRoots();
     const probed = await Promise.all(
-      targets.map(async (target): Promise<ProjectProbeLocation | undefined> => {
+      targets.map(async (target): Promise<ProbedLocation | undefined> => {
         const root = roots.find((candidate) => candidate.storageRootKey === target.storageRootKey);
         const locator =
           target.locator ??
@@ -1879,13 +2145,13 @@ export class ProjectDirectories {
    * @param provider - The directory's root's provider.
    * @param projectId - The id.
    * @param at - The root and the directory under it.
-   * @returns `held`, `vacant` or `unknown`.
+   * @returns `held`, `vacant` (`vacant-declared` when a manifest is present) or `unknown`.
    */
   private async _probeOne(
     provider: FileSystemProvider,
     projectId: ProjectId,
     at: Readonly<{ storageRootKey: string; directory: string }>,
-  ): Promise<ProjectProbeLocation['status']> {
+  ): Promise<ProbedLocation['status']> {
     const { storageRootKey, directory } = at;
     workerTimings.count('discovery.probe');
     const version = this._index.version(storageRootKey, directory);
@@ -1919,14 +2185,14 @@ export class ProjectDirectories {
         directory,
         (reading) => reading.kind !== 'identified' || reading.projectId === legacyId,
       );
-      return legacyId === projectId ? 'held' : 'vacant';
+      return legacyId === projectId ? 'held' : 'vacant-declared';
     }
     let found: string;
     try {
       found = parseProjectIdentityBytes(identityResult.value).projectId;
     } catch {
       this._contradicted(storageRootKey, directory, (reading) => reading.kind !== 'identified');
-      return 'vacant';
+      return 'vacant-declared';
     }
     const read = readProjectManifestBytes(manifest);
     if (found !== projectId || (!read.success && legacyId === undefined)) {
@@ -1935,7 +2201,7 @@ export class ProjectDirectories {
         directory,
         (reading) => reading.kind !== 'identified' || (reading.projectId === found && found !== projectId),
       );
-      return 'vacant';
+      return 'vacant-declared';
     }
     /* Installed only under a name the root's listing holds exactly: on a volume that folds case, a locator spelled
      * another way reads a listed directory's bytes, and installing them would list it twice (review nit). */
@@ -1993,7 +2259,8 @@ export class ProjectDirectories {
    * the id (after a reload the index knows none), the identity sweep's directories other than the target, each probed in
    * turn, since only a directory read whole proves a copy. A held location counts only when a fresh listing of its root
    * names it exactly and it is not the target under another spelling (review M1): on a volume that folds case, a
-   * locator spelled differently reads the target's own files. `held` names the copies; otherwise `absent`, or `unknown`
+   * locator spelled differently reads the target's own files. Nor is it the target under another name (review B1): a
+   * link to the target, or the target reached through a root that is one folder with its own. `held` names the copies; otherwise `absent`, or `unknown`
    * with the locations that could not be read, which proves nothing.
    *
    * @param projectId - The id.
@@ -2025,19 +2292,43 @@ export class ProjectDirectories {
     );
     unreadable.push(...listed.unreadable);
     unknown ||= listed.unreadable.length > 0;
-    const held = [
-      ...probed
-        .filter((location) => location.status === 'held' && location.locator.storageRootKey !== target.storageRootKey)
-        .map((location) => location.locator),
-      ...listed.held,
-    ];
+    /* A held location that is the target reached by another name is the target: never a copy (review B1). */
+    const besides = await this._otherFolders(
+      [
+        ...probed
+          .filter((location) => location.status === 'held' && location.locator.storageRootKey !== target.storageRootKey)
+          .map((location) => location.locator),
+        ...listed.held,
+      ],
+      { storageRootKey: target.storageRootKey, relativeDirectory: target.providerBasePath },
+    );
+    const { held } = besides;
+    /* A folder that holds the target proves nothing, but it was read: it is not named to reconnect (review round 3). */
+    unreadable.push(...besides.unreadable);
+    unknown ||= besides.unreadable.length > 0 || besides.holders.length > 0;
     if (held.length === 0) {
       /* The sweep listed each root's names in this same hold, so what it finds needs no listing again; a name it
-       * found is exact, and the target is left out of it by name. */
+       * found is exact, and the target is left out of it by name, but not by another name, so that is checked too. */
       const swept = await this._sweptCopies(projectId, { except: target, excluded, probed });
-      held.push(...swept.held.map((location) => location.locator));
-      unreadable.push(...swept.unreadable);
-      unknown ||= swept.unknown || swept.leftOut;
+      const sweptBesides = await this._otherFolders(
+        swept.held.map((location) => location.locator),
+        { storageRootKey: target.storageRootKey, relativeDirectory: target.providerBasePath },
+      );
+      held.push(...sweptBesides.held);
+      /* A directory the sweep finds carrying the id that a probe cannot prove whole keeps the answer unknown. One with a
+       * manifest (a clone whose declaration does not parse, tied to the id by its remote) is named so the person learns
+       * which folder does (review round 2, m-c); a husk is not, since no reconnect makes it a copy (review round 3). */
+      unreadable.push(
+        ...swept.unreadable,
+        ...swept.unproven.filter(({ status }) => status === 'vacant-declared').map(({ locator }) => locator),
+        ...sweptBesides.unreadable,
+      );
+      unknown ||=
+        swept.unknown ||
+        swept.leftOut ||
+        swept.unproven.length > 0 ||
+        sweptBesides.unreadable.length > 0 ||
+        sweptBesides.holders.length > 0;
     }
     if (held.length > 0) {
       return { status: 'held', locators: held };
@@ -2051,19 +2342,21 @@ export class ProjectDirectories {
    *
    * @param projectId - The id.
    * @param leftOut - The target, the locations under a pending delete, and what was probed already.
-   * @returns The held copies, the unreadable locations, and whether the sweep itself could not answer.
+   * @returns The held copies, the unreadable locations, the ones found carrying the id that no probe proves a copy, and
+   *   whether the sweep itself could not answer.
    */
   private async _sweptCopies(
     projectId: ProjectId,
     leftOut: Readonly<{
       except: PhysicalDirectory;
       excluded: ReadonlySet<string>;
-      probed: readonly ProjectProbeLocation[];
+      probed: readonly ProbedLocation[];
     }>,
   ): Promise<
     Readonly<{
-      held: ProjectProbeLocation[];
+      held: ProbedLocation[];
       unreadable: ProjectLocator[];
+      unproven: ProbedLocation[];
       unknown: boolean;
       present: boolean;
       leftOut: boolean;
@@ -2072,7 +2365,14 @@ export class ProjectDirectories {
     const { except, excluded, probed } = leftOut;
     const absence = await this.verifyAbsent(projectId, { alreadyLocked: true, except, lane: 'sweep' });
     if (absence.status !== 'present') {
-      return { held: [], unreadable: [], unknown: absence.status === 'unknown', present: false, leftOut: false };
+      return {
+        held: [],
+        unreadable: [],
+        unproven: [],
+        unknown: absence.status === 'unknown',
+        present: false,
+        leftOut: false,
+      };
     }
     const keyOf = (locator: Readonly<{ storageRootKey: string; relativeDirectory: string }>): string =>
       `${locator.storageRootKey}\0${locator.relativeDirectory}`;
@@ -2090,6 +2390,7 @@ export class ProjectDirectories {
     return {
       held: swept.filter((location) => location.status === 'held'),
       unreadable: swept.filter((location) => location.status === 'unknown').map((location) => location.locator),
+      unproven: swept.filter((location) => location.status === 'vacant' || location.status === 'vacant-declared'),
       unknown: false,
       present: true,
       leftOut: absence.locators.some((locator) => excluded.has(keyOf(locator))),
@@ -2105,7 +2406,7 @@ export class ProjectDirectories {
    * @returns The locations that stand, and those whose root could not be listed.
    */
   private async _listedExactly(
-    held: readonly ProjectProbeLocation[],
+    held: readonly ProbedLocation[],
     target: PhysicalDirectory,
   ): Promise<Readonly<{ held: ProjectLocator[]; unreadable: ProjectLocator[] }>> {
     const roots = this._discoveryRoots();
@@ -2142,6 +2443,154 @@ export class ProjectDirectories {
     }
     /* oxlint-enable eslint/no-await-in-loop -- End of the listings. */
     return { held: kept, unreadable };
+  }
+
+  /**
+   * Leave out the held locations that are the target itself reached by another name (review B1). On a disk host each
+   * location's real path is compared with the target's: one call per location and one for the target, only for
+   * locations already read holding the id, never per directory. A picked web folder has no link to follow, so there a
+   * location is the target when its root is one folder with the target's (`isSameEntry`, no I/O) and its name folds to
+   * the target's. A location whose real path, or the target's, cannot be read is not counted as a copy and is returned
+   * as unreadable: unknown is never taken for another directory.
+   *
+   * @param held - The locations read holding the id.
+   * @param target - The directory being removed, or that a probe leaves out.
+   * @returns The locations that are other directories, those that could not be read or placed against the target, and
+   *   those that hold the target, which cannot be told apart from it.
+   */
+  private async _otherFolders(
+    held: readonly ProjectLocator[],
+    target: Readonly<{ storageRootKey: string; relativeDirectory: string }>,
+  ): Promise<Readonly<{ held: ProjectLocator[]; unreadable: ProjectLocator[]; holders: ProjectLocator[] }>> {
+    if (held.length === 0) {
+      return { held: [], unreadable: [], holders: [] };
+    }
+    const roots = this._discoveryRoots();
+    const opened = new Map<
+      string,
+      Promise<Readonly<{ provider: FileSystemProvider; folder: RootFolder }> | undefined>
+    >();
+    const open = async (storageRootKey: string) => {
+      let found = opened.get(storageRootKey);
+      if (found === undefined) {
+        const root = roots.find((candidate) => candidate.storageRootKey === storageRootKey);
+        found = (async () => {
+          if (root === undefined) {
+            return undefined;
+          }
+          try {
+            const provider = await this._registry.getProvider(root.scope);
+            /* A root with no real paths is told apart by its folder alone, which reads nothing (a picked web folder's
+             * handle); a disk root is compared by its entries' real paths instead. */
+            const folder = provider.realPath === undefined ? await rootFolderOf(root.scope, provider) : undefined;
+            return { provider, folder };
+          } catch {
+            return undefined;
+          }
+        })();
+        opened.set(storageRootKey, found);
+      }
+      return found;
+    };
+    let targetReal: Promise<string | undefined> | undefined;
+    const realOfTarget = async (provider: FileSystemProvider): Promise<string | undefined> => {
+      targetReal ??= (async () => {
+        try {
+          return await provider.realPath?.(target.relativeDirectory);
+        } catch {
+          return undefined;
+        }
+      })();
+      return targetReal;
+    };
+    const targetRoot = await open(target.storageRootKey);
+    const verdicts = await Promise.all(
+      held.map(async (locator): Promise<'other' | 'same' | 'unknown' | 'holds'> => {
+        const at = await open(locator.storageRootKey);
+        if (at === undefined || targetRoot === undefined) {
+          return 'unknown';
+        }
+        if (at.provider.realPath !== undefined && targetRoot.provider.realPath !== undefined) {
+          let real: string | undefined;
+          try {
+            real = await at.provider.realPath(locator.relativeDirectory);
+          } catch {
+            return 'unknown';
+          }
+          const own = await realOfTarget(targetRoot.provider);
+          if (own === undefined) {
+            return 'unknown';
+          }
+          /* A copy inside the target goes with it, so it is the target's (review round 2, B1-nested); one that holds the
+           * target cannot be told apart from it, and proves nothing. */
+          if (real === own || isInsideRealPath(real, own)) {
+            return 'same';
+          }
+          return isInsideRealPath(own, real) ? 'holds' : 'other';
+        }
+        if (at.provider.realPath !== undefined || targetRoot.provider.realPath !== undefined) {
+          /* A disk root and a browser engine never share a folder. */
+          return 'other';
+        }
+        const sameName = foldPathSpelling(locator.relativeDirectory) === foldPathSpelling(target.relativeDirectory);
+        const sameRoot =
+          locator.storageRootKey === target.storageRootKey ||
+          this._aliasRoots.get(locator.storageRootKey) === target.storageRootKey ||
+          this._aliasRoots.get(target.storageRootKey) === locator.storageRootKey ||
+          (await isSameRootFolder(at.folder, targetRoot.folder));
+        if (sameRoot) {
+          return sameName ? 'same' : 'other';
+        }
+        /* Two picked folders may nest (review round 2, B1-nested): a copy whose root is inside the target is the
+         * target's; one that holds the target's root under the copy proves nothing, nor does a pair the browser cannot
+         * place. A root with no handle (Home's engine, memory) is never inside a picked folder. */
+        if (at.folder === undefined || targetRoot.folder === undefined) {
+          return 'other';
+        }
+        const down = await resolveRootFolder(targetRoot.folder, at.folder);
+        const up = down === 'unknown' ? down : await resolveRootFolder(at.folder, targetRoot.folder);
+        if (down === 'unknown' || up === 'unknown') {
+          return 'unknown';
+        }
+        const under = (path: readonly string[] | 'outside', directory: string): boolean =>
+          path !== 'outside' && path.length > 0 && foldPathSpelling(path[0] ?? '') === foldPathSpelling(directory);
+        if (under(down, target.relativeDirectory) || (down !== 'outside' && down.length === 0 && sameName)) {
+          return 'same';
+        }
+        return under(up, locator.relativeDirectory) ? 'holds' : 'other';
+      }),
+    );
+    return {
+      held: held.filter((_, index) => verdicts[index] === 'other'),
+      unreadable: held.filter((_, index) => verdicts[index] === 'unknown'),
+      holders: held.filter((_, index) => verdicts[index] === 'holds'),
+    };
+  }
+
+  /**
+   * A probe's answers with the held locations that are `except` reached by another name left out, and those that
+   * cannot be told apart from it answered `unknown` (review B1).
+   *
+   * @param probed - Each location's answer.
+   * @param except - The directory the probe leaves out.
+   * @returns The answers.
+   */
+  private async _besidesTarget(
+    probed: readonly ProjectProbeLocation[],
+    except: Readonly<{ storageRootKey: string; relativeDirectory: string }>,
+  ): Promise<ProjectProbeLocation[]> {
+    const { held, unreadable, holders } = await this._otherFolders(
+      probed.filter((location) => location.status === 'held').map((location) => location.locator),
+      except,
+    );
+    return probed.flatMap((location): ProjectProbeLocation[] => {
+      if (location.status !== 'held' || held.includes(location.locator)) {
+        return [location];
+      }
+      return unreadable.includes(location.locator) || holders.includes(location.locator)
+        ? [{ locator: location.locator, status: 'unknown' }]
+        : [];
+    });
   }
 
   /**
@@ -2401,12 +2850,19 @@ export class ProjectDirectories {
         : await locked();
     if (result.status === 'applied') {
       const relativePath = input.path.slice(input.directory.length + 1);
-      /* W4/W7 obligation: an identity write names the path of the route its project id's migrated key gives, which is
-       * the directory's route while every route id is one. A minted route must reach this write to name its own path. */
-      const logicalPath = `${projectRoute(migratedWorkingCopyId(input.projectId))}/${relativePath}`;
-      this._projectIndexes.invalidate(logicalPath);
+      /* An identity write names the path under each route staged on its directory (W7): a working copy's route is its
+       * row's key, which the project id does not spell. A directory no route binds yet names its migrated route. */
+      const routes = this._routesAt?.(input.storageRootKey, input.directory) ?? [];
+      const logicalPaths = (routes.length === 0 ? [projectRoute(migratedWorkingCopyId(input.projectId))] : routes).map(
+        (route) => `${route}/${relativePath}`,
+      );
+      for (const logicalPath of logicalPaths) {
+        this._projectIndexes.invalidate(logicalPath);
+      }
       if (input.alreadyLocked !== true) {
-        this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });
+        for (const logicalPath of logicalPaths) {
+          this._pipeline.emitChangeEvent({ type: 'fileWritten', path: logicalPath, backend: input.scope.backend });
+        }
         this._crossTabCoordinator.notifyChanges([
           { type: 'directory-change', path: '/', authority: this._scopedPhysicalAuthority(input.scope, '') },
           namedDirectoryFact(input.storageRootKey, input.path),
@@ -2596,10 +3052,23 @@ export class ProjectDirectories {
     ) {
       return { reading: { kind: 'invalid', issue: read.issue }, determined: true };
     }
+    /* A missing identity record takes back the id the repository's own remote names (OQ11), through the same write
+     * that would otherwise record a fresh one. A config that cannot be read decides nothing: no id is written. */
+    const restored = identityResult.value === undefined ? await this._remoteIdentity(provider, directory) : undefined;
+    if (restored === unknownIdentity) {
+      return {
+        reading: {
+          kind: 'invalid',
+          issue: { code: 'identity-unavailable', message: 'The repository configuration could not be read.' },
+        },
+        determined: false,
+      };
+    }
     const identity = await this._resolveIdentity({
       ...exact,
       initialIdentity: { record: identityResult.value },
       manifestBytes: bytes,
+      ...(restored === undefined ? {} : { preferredProjectId: projectIdSchema.parse(restored) }),
     });
     switch (identity.status) {
       case 'resolved': {
@@ -2651,6 +3120,7 @@ export class ProjectDirectories {
     scope: StorageRootConfig;
     storageRootKey: string;
     projectId: ProjectId;
+    routeId: WorkingCopyId | undefined;
     staging: { readonly operationId: string } | undefined;
   } {
     const parsedInput = pendingProjectCommitInputSchema.safeParse(input);
@@ -2681,6 +3151,7 @@ export class ProjectDirectories {
       scope,
       storageRootKey,
       projectId,
+      routeId: parsedInput.data.routeId,
       staging: parsedInput.data.staging,
     };
   }

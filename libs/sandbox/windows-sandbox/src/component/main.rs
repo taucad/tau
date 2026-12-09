@@ -51,10 +51,14 @@ fn dispatch(command: Command) -> i32 {
         Command::Status { quick } => win::record::status(quick, &serde_json::Map::new()),
         Command::Setup { for_user, proxy_ports } => {
             match win::setup::setup(&win::setup::SetupOptions { for_user, proxy_ports }) {
-                Ok(record) => {
+                Ok(win::setup::SetupOutcome { record, migrated }) => {
                     // `setup` does not turn Windows Firewall on (machine policy); it says when it is off,
                     // since `launch` refuses until it is on.
                     let mut value = serde_json::to_value(&record).unwrap_or_default();
+                    // A v1 install it converted (charter W6): what of it went, and a folder it had to leave.
+                    if let Some(migrated) = migrated {
+                        value["migrated"] = migrated;
+                    }
                     match win::record::fence(Some(&record)) {
                         Ok(fence) => {
                             value["firewallEnabled"] = fence.firewall_enabled().into();
@@ -76,9 +80,14 @@ fn dispatch(command: Command) -> i32 {
                 }
             }
         }
-        Command::Revoke => match win::setup::revoke() {
-            Ok(()) => {
-                println!("{{\"installed\":false}}");
+        Command::Revoke { for_user } => match win::setup::revoke(for_user.as_deref()) {
+            Ok(remaining) => {
+                // What is left: `{"installed":false}` once the component is gone, else the persons it still serves.
+                let answer = match remaining {
+                    Some(record) => serde_json::json!({ "installed": true, "persons": record.persons }),
+                    None => serde_json::json!({ "installed": false }),
+                };
+                println!("{answer}");
                 0
             }
             Err(err) => {
@@ -99,7 +108,7 @@ fn dispatch(command: Command) -> i32 {
         }
         Command::Launch | Command::Restore { .. } | Command::AutoInherit { .. } => {
             eprintln!(
-                "tau-sandbox-component: launch, restore and auto-inherit are the launcher's (tau-windows-sandbox.exe)"
+                "tau-sandbox-component: launch, restore and auto-inherit are the launcher's (tau-sandbox-launcher.exe)"
             );
             2
         }

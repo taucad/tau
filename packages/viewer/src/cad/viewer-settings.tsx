@@ -1,5 +1,4 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
-import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import React, { useCallback, useRef, useState, useMemo } from 'react';
 import type { ClassValue } from 'clsx';
 import {
   Aperture,
@@ -15,13 +14,16 @@ import {
   Spline,
   Sparkles,
   ArrowUp,
+  RotateCcw,
   Timer,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Button } from '@taucad/ui/components/button';
+import { DrawerAction } from '@taucad/ui/components/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -30,20 +32,23 @@ import {
   DropdownMenuToggleGroupItem,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
-import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { AxisLabel } from '#cad/section-tool-row.jsx';
 import { InfoTooltip } from '@taucad/ui/components/info-tooltip';
 import { DropdownMenuSliderItem, preventMenuSliderEscapeDismissal } from '@taucad/ui/components/menu-slider-item';
 import { useCameraRig, useCameraSelector, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import type { ThreeCameraRig } from '@taucad/three/camera';
 import { clamp } from '@taucad/ui/utils/number';
 import { formatNumberEngineeringNotation } from '#utils/number.js';
 import { gridUnitOptions, maxGridDigits } from '#cad/grid-unit-options.js';
 import { keepMenuOpen, SettingsSubViewRow } from '#cad/settings-sub-view-row.jsx';
 import { measureViewerSettingsPlacement } from '#cad/viewer-settings-placement.js';
 import type { ViewerSettingsPlacement } from '#cad/viewer-settings-placement.js';
-import { useViewerViewFields, viewerViewFieldPaths } from '#cad/viewer-view-fields.jsx';
-import type { ViewerViewFieldPath, ViewerViewFields } from '#cad/viewer-view-fields.jsx';
+import { useViewerViewFields, viewerViewFieldDefaults, viewerViewFieldPaths } from '#cad/viewer-view-fields.jsx';
+import type { ViewerViewFieldPath, ViewerViewFields, ViewerViewFieldValues } from '#cad/viewer-view-fields.jsx';
+import { SettingsNumberRow, useIsSettingsSheet } from '#cad/settings-number-row.jsx';
+import { useViewerSettingsResetParts } from '#cad/viewer-settings-reset.jsx';
 
 // Up direction options
 type UpDirection = 'x' | 'y' | 'z';
@@ -76,79 +81,37 @@ const upDirectionOptions: Array<{
 
 /** The line under a leaf the person sets and this view does not. */
 const fromMyDefaults = 'From my defaults';
-/** The line beside the dot of a leaf this view sets. */
-const setInThisView = 'Set in this view';
-
-/** What one leaf's marks show in the menu: none without the host's `sourceOf`. */
-type LeafMark = Readonly<{
-  /** The person sets the leaf and this view does not. */
-  isFromDefaults: boolean;
-  /** The view sets the leaf: the dot's tooltip and its reset. */
-  reset?: Readonly<{ tooltip: string; onReset: () => void }>;
-}>;
-
-const noMark: LeafMark = { isFromDefaults: false };
 
 /**
- * One leaf's marks, from the host's view commands.
+ * Where one leaf's shown value comes from, as the menu marks it: nothing without the host's `sourceOf`. The marks are
+ * text only: viewer settings has one reset, "Reset viewer settings" (OP17), and no per-setting reset.
+ */
+type LeafMark = 'person' | 'view' | undefined;
+
+/**
+ * One leaf's mark, from the host's view commands.
  *
  * @param viewFields - The host's view commands.
  * @param leaf - The leaf.
- * @returns The marks; none when the host gives no `sourceOf`.
+ * @returns The mark; none when the host gives no `sourceOf` or the leaf has Tau's default.
  */
 const leafMark = (viewFields: ViewerViewFields | undefined, leaf: ViewerViewFieldPath): LeafMark => {
   const source = viewFields?.sourceOf?.(leaf);
-  if (viewFields === undefined || source === undefined || source === 'tau') {
-    return noMark;
-  }
-  if (source === 'person') {
-    return { isFromDefaults: true };
-  }
-  const tooltip = viewFields.inheritsFrom?.(leaf) === 'person' ? 'Reset to my default' : 'Reset to Tau default';
-  return {
-    isFromDefaults: false,
-    reset: {
-      tooltip,
-      onReset: () => {
-        viewFields.reset(leaf);
-      },
-    },
-  };
+  return source === 'person' || source === 'view' ? source : undefined;
 };
 
 /**
- * The dot beside a leaf this view sets; pressing it resets the leaf.
+ * A row's second line: "From my defaults" when the person sets the leaf and this view does not. A leaf the view sets
+ * has no line: the header's reset turning on says the view differs.
  *
- * @param props - The leaf's marks.
- * @returns The dot, or nothing when the view does not set the leaf.
- */
-function LeafDot({ mark }: { readonly mark: LeafMark }): React.JSX.Element | undefined {
-  return mark.reset ? (
-    <ModifiedIndicator tooltip={mark.reset.tooltip} tooltipSide='right' onReset={mark.reset.onReset} />
-  ) : undefined;
-}
-
-/**
- * A switch row's second line: "From my defaults" when the person sets the leaf and this view does not, or the dot and
- * "Set in this view" when the view sets it. The dot sits on this line, not in the title, so the switch's name stays its
- * title.
- *
- * @param mark - The leaf's marks.
+ * @param mark - The leaf's mark.
  * @param otherwise - The row's own second line, if it has one.
  * @returns The line, or `undefined` for none.
  */
-const sourceLine = (mark: LeafMark, otherwise?: string): React.ReactNode => {
+const sourceLine = (mark: LeafMark, otherwise?: string): string | undefined => {
   const own = otherwise === undefined ? '' : ` · ${otherwise}`;
-  if (mark.isFromDefaults) {
+  if (mark === 'person') {
     return `${fromMyDefaults}${own}`;
-  }
-  if (mark.reset) {
-    return (
-      <span className='flex items-center gap-1'>
-        <LeafDot mark={mark} />
-        {`${setInThisView}${own}`}
-      </span>
-    );
   }
   return otherwise;
 };
@@ -208,6 +171,23 @@ function SliderRowTrigger({
 }
 
 /**
+ * The angle the camera shows now, read at the moment of a step or a settled write rather than from the last render.
+ *
+ * @param cameraRig - The view's camera rig.
+ * @returns The requested vertical field of view in degrees; 0 is orthographic.
+ */
+const selectRequestedFieldOfView = (cameraRig: ThreeCameraRig): number =>
+  cameraRig.actorRef.getSnapshot().context.view.requestedVerticalFieldOfView;
+
+/**
+ * The camera throws on an angle outside its range, so typed values are clamped as well as stepped ones.
+ *
+ * @param value - A dragged, typed or stepped value.
+ * @returns The whole angle in 0–90°.
+ */
+const toFieldOfViewAngle = (value: number): number => clamp(Math.round(value), 0, maxVerticalFieldOfView);
+
+/**
  * The field of view, 0–90° where 0° is orthographic. The row owns its camera subscription, so a scrub re-renders
  * only this row.
  */
@@ -216,90 +196,150 @@ function FieldOfViewRow(): React.JSX.Element {
   const viewFields = useViewerViewFields();
   const fieldOfView = useCameraSelector((state) => state.context.view.requestedVerticalFieldOfView);
   const mark = leafMark(viewFields, 'fieldOfView');
-  /* The angle a view command is still writing, which the next step counts from until the camera shows it. `write`
-   * names the command, so an older write that is refused never clears a newer angle. */
-  const pendingRef = useRef<Readonly<{ angle: number; write: number }> | undefined>(undefined);
+  /*
+   * The camera shows every angle at once; the host's view record is written only for an angle the person settles on
+   * (a released drag, a typed value, an arrow step). A record write is a file write whose own publication reaches the
+   * camera much later, so a drag that waited on it moved the view a few times a second.
+   *
+   * `saved` is the angle the record holds while a drag previews or a write is in flight, and `writing` the angle the
+   * latest write is saving. An abandoned drag goes back to the angle being written, else the saved one; a refused
+   * latest write goes back to the saved one. `write` names each command, so an older write that settles late never
+   * touches a newer one.
+   */
+  const savedRef = useRef<number | undefined>(undefined);
+  const writingRef = useRef<Readonly<{ angle: number; write: number }> | undefined>(undefined);
   const writesRef = useRef(0);
-  useEffect(() => {
-    if (pendingRef.current?.angle === fieldOfView) {
-      pendingRef.current = undefined;
-    }
-  }, [fieldOfView]);
 
-  // The camera throws on an angle outside its range, so typed values are clamped as well as stepped ones.
+  const readFieldOfView = useCallback(() => selectRequestedFieldOfView(cameraRig), [cameraRig]);
+  const showFieldOfView = useCallback(
+    (verticalFieldOfView: number) => {
+      const current = readFieldOfView();
+      savedRef.current ??= current;
+      if (current !== verticalFieldOfView) {
+        cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView });
+      }
+    },
+    [cameraRig, readFieldOfView],
+  );
+
+  const previewFieldOfView = useCallback(
+    (value: number) => {
+      showFieldOfView(toFieldOfViewAngle(value));
+    },
+    [showFieldOfView],
+  );
+
+  const cancelFieldOfView = useCallback(() => {
+    const back = writingRef.current?.angle ?? savedRef.current;
+    if (writingRef.current === undefined) {
+      savedRef.current = undefined;
+    }
+    if (back !== undefined && back !== readFieldOfView()) {
+      cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: back });
+    }
+  }, [cameraRig, readFieldOfView]);
+
   const setFieldOfView = useCallback(
     (value: number) => {
-      const verticalFieldOfView = clamp(Math.round(value), 0, maxVerticalFieldOfView);
-      if (!viewFields) {
-        cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView });
-        return;
-      }
-      const written = viewFields.set('fieldOfView', verticalFieldOfView);
+      const verticalFieldOfView = toFieldOfViewAngle(value);
+      showFieldOfView(verticalFieldOfView);
+      const written = viewFields?.set('fieldOfView', verticalFieldOfView);
       if (written === undefined) {
+        // No host, or one that wrote at once: the camera's angle is the saved one.
+        savedRef.current = undefined;
+        writingRef.current = undefined;
         return;
       }
       writesRef.current += 1;
       const write = writesRef.current;
-      pendingRef.current = { angle: verticalFieldOfView, write };
-      const forgetRefused = async (): Promise<void> => {
+      writingRef.current = { angle: verticalFieldOfView, write };
+      const settle = async (): Promise<void> => {
         let saved = false;
         try {
           saved = await written;
         } catch {
           // The host reports its own failure.
         }
-        if (!saved && pendingRef.current?.write === write) {
-          pendingRef.current = undefined;
+        if (writingRef.current?.write !== write) {
+          return;
+        }
+        writingRef.current = undefined;
+        const back = savedRef.current;
+        // A drag still previewing past the saved angle keeps it as the angle to go back to.
+        savedRef.current = saved && readFieldOfView() !== verticalFieldOfView ? verticalFieldOfView : undefined;
+        if (!saved && back !== undefined && back !== readFieldOfView()) {
+          cameraRig.actorRef.send({ type: 'setVerticalFieldOfView', verticalFieldOfView: back });
         }
       };
-      void forgetRefused();
+      void settle();
     },
-    [cameraRig, viewFields],
+    [cameraRig, readFieldOfView, showFieldOfView, viewFields],
   );
 
   const stepFieldOfView = useCallback(
     (direction: -1 | 1, { shift }: { shift: boolean }) => {
-      const from = pendingRef.current?.angle ?? fieldOfView;
-      setFieldOfView(from + direction * (shift ? shiftVerticalFieldOfViewStep : 1));
+      // The camera already shows the last step, so the next one counts from it.
+      setFieldOfView(readFieldOfView() + direction * (shift ? shiftVerticalFieldOfViewStep : 1));
     },
-    [fieldOfView, setFieldOfView],
+    [readFieldOfView, setFieldOfView],
   );
+
+  const isSheet = useIsSettingsSheet();
+  const label = fieldOfView === 0 ? 'Orthographic' : 'Field of view';
 
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <SliderRowTrigger>
-            <DropdownMenuSliderItem
-              value={fieldOfView}
-              min={0}
-              max={maxVerticalFieldOfView}
-              step={1}
-              trailingAdornment='°'
-              aria-label='Field of view, 0° is orthographic'
-              onValueChange={setFieldOfView}
-              onStep={stepFieldOfView}
-            >
-              <Aperture />
-              {fieldOfView === 0 ? 'Orthographic' : 'Field of view'}
-            </DropdownMenuSliderItem>
-          </SliderRowTrigger>
-        </TooltipTrigger>
-        <TooltipContent side='right' sideOffset={12}>
-          Drag for field of view · 0° is orthographic
-          <br />
-          <span className='text-xs opacity-70'>
-            Click or Enter to type · ←→ step 1° · Shift 5° · P toggles orthographic
-          </span>
-        </TooltipContent>
-      </Tooltip>
-      {mark.isFromDefaults || mark.reset ? (
+      {isSheet ? (
+        // OP86: in a sheet the row takes the Parameters pane's number field, fitted to the row.
+        <SettingsNumberRow
+          icon={<Aperture />}
+          label={label}
+          aria-label='Field of view, 0° is orthographic'
+          value={fieldOfView}
+          min={0}
+          max={maxVerticalFieldOfView}
+          step={1}
+          unit='°'
+          onValueChange={previewFieldOfView}
+          onValueCommit={setFieldOfView}
+          onValueCancel={cancelFieldOfView}
+        />
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SliderRowTrigger>
+              <DropdownMenuSliderItem
+                value={fieldOfView}
+                min={0}
+                max={maxVerticalFieldOfView}
+                step={1}
+                trailingAdornment='°'
+                aria-label='Field of view, 0° is orthographic'
+                onValueChange={previewFieldOfView}
+                onValueCommit={setFieldOfView}
+                onValueCancel={cancelFieldOfView}
+                onStep={stepFieldOfView}
+              >
+                <Aperture />
+                {label}
+              </DropdownMenuSliderItem>
+            </SliderRowTrigger>
+          </TooltipTrigger>
+          <TooltipContent side='right' sideOffset={12}>
+            Drag for field of view · 0° is orthographic
+            <br />
+            <span className='text-xs opacity-70'>
+              Click or Enter to type · ←→ step 1° · Shift 5° · P toggles orthographic
+            </span>
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {mark === 'person' ? (
         <div
           data-slot='viewer-field-of-view-source'
           className={cn('flex items-center gap-2 px-3 pb-1.5 text-xs text-muted-foreground', inSettingsDrawerInset)}
         >
-          <LeafDot mark={mark} />
-          {mark.isFromDefaults ? fromMyDefaults : setInThisView}
+          {sourceLine(mark)}
         </div>
       ) : undefined}
     </>
@@ -319,7 +359,6 @@ function GridUnitsRow(): React.JSX.Element | undefined {
   const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
   const metersPerDisplayUnit = useGraphicsSelector((state) => state.context.displayUnits.length.metersPerUnit);
   const unit = useGraphicsSelector((state) => state.context.displayUnits.length.symbol);
-  const mark = leafMark(viewFields, 'grid.unit');
 
   const handleUnitChange = useCallback(
     (selectedUnit: string) => {
@@ -349,7 +388,6 @@ function GridUnitsRow(): React.JSX.Element | undefined {
       label='Grid & units'
       value={
         <>
-          <LeafDot mark={mark} />
           <span className='truncate'>{gridLabel}</span>
           {isGridSizeLocked ? <Lock aria-hidden='true' className='size-3' /> : undefined}
         </>
@@ -434,6 +472,157 @@ function TimeoutRow({ operationTimeout }: { readonly operationTimeout: ViewerOpe
         ))}
       </DropdownMenuRadioGroup>
     </SettingsSubViewRow>
+  );
+}
+
+/** The graphics event that sets each display leaf on the live owner. */
+const displayEvents = {
+  'display.surfaces': 'setSurfaceVisibility',
+  'display.lines': 'setLinesVisibility',
+  'display.gizmo': 'setGizmoVisibility',
+  'display.grid': 'setGridVisibility',
+  'display.axes': 'setAxesVisibility',
+  'display.matcap': 'setMatcapVisibility',
+} as const satisfies Partial<Record<ViewerViewFieldPath, string>>;
+
+/**
+ * "Reset viewer settings" (OP17): whether anything in the menu differs from its default, and the reset of all of it at
+ * once. With the host's `sourceOf`, a leaf differs when this view sets it, and the reset makes it inherit again; without
+ * it, a leaf differs from Tau's default, and the reset restores that, through the host's view commands when it gave
+ * them. The grid size lock, the render timeout and the kernel settings (`parts`) reset with them.
+ *
+ * @param operationTimeout - The embedder's render timeout, if it has one.
+ * @param isPartChanged - Whether a part outside the menu's own rows (a kernel's settings) differs.
+ * @param resetParts - Resets those parts.
+ * @returns Whether a reset would change anything, and the reset.
+ */
+function useResetViewerSettings(
+  operationTimeout: ViewerOperationTimeout | undefined,
+  isPartChanged: boolean,
+  resetParts: () => void,
+): Readonly<{ isChanged: boolean; reset: () => void }> {
+  const graphicsRef = useGraphics();
+  const cameraRig = useCameraRig();
+  const viewFields = useViewerViewFields();
+  const live: ViewerViewFieldValues = {
+    upDirection: useGraphicsSelector((state) => state.context.upDirection),
+    fieldOfView: useCameraSelector((state) => state.context.view.requestedVerticalFieldOfView),
+    'display.surfaces': useGraphicsSelector((state) => state.context.enableSurfaces),
+    'display.lines': useGraphicsSelector((state) => state.context.enableLines),
+    'display.gizmo': useGraphicsSelector((state) => state.context.enableGizmo),
+    'display.grid': useGraphicsSelector((state) => state.context.enableGrid),
+    'display.axes': useGraphicsSelector((state) => state.context.enableAxes),
+    'display.matcap': useGraphicsSelector((state) => state.context.enableMatcap),
+    'grid.unit': useGraphicsSelector((state) => state.context.displayUnits.length.symbol),
+  };
+  const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
+  const changedLeaves = viewerViewFieldPaths.filter((leaf) =>
+    viewFields?.sourceOf === undefined
+      ? !Object.is(live[leaf], viewerViewFieldDefaults[leaf])
+      : viewFields.sourceOf(leaf) === 'view',
+  );
+  const isTimeoutChanged = operationTimeout !== undefined && operationTimeout.value !== operationTimeout.defaultValue;
+  const isChanged = changedLeaves.length > 0 || isGridSizeLocked || isTimeoutChanged || isPartChanged;
+  const reset = (): void => {
+    for (const leaf of changedLeaves) {
+      if (viewFields) {
+        viewFields.reset(leaf);
+        continue;
+      }
+      switch (leaf) {
+        case 'upDirection': {
+          graphicsRef.send({ type: 'setUpDirection', payload: viewerViewFieldDefaults.upDirection });
+          break;
+        }
+        case 'fieldOfView': {
+          cameraRig.actorRef.send({
+            type: 'setVerticalFieldOfView',
+            verticalFieldOfView: viewerViewFieldDefaults.fieldOfView,
+          });
+          break;
+        }
+        case 'grid.unit': {
+          graphicsRef.send({ type: 'setGridUnit', payload: { unit: viewerViewFieldDefaults['grid.unit'] } });
+          break;
+        }
+        default: {
+          graphicsRef.send({ type: displayEvents[leaf], payload: viewerViewFieldDefaults[leaf] });
+        }
+      }
+    }
+    if (isGridSizeLocked) {
+      graphicsRef.send({ type: 'setGridSizeLocked', payload: false });
+    }
+    if (isTimeoutChanged) {
+      operationTimeout.onChange(operationTimeout.defaultValue);
+    }
+    resetParts();
+  };
+  return { isChanged, reset };
+}
+
+/**
+ * The menu's one reset, last in its root view: always rendered, so nothing moves when it turns on, and disabled while
+ * every setting has its default (OP17, D12). A phone's drawer has it in its header instead
+ * ({@link ResetViewerSettingsButton}).
+ */
+function ResetViewerSettingsItem({
+  isChanged,
+  onReset,
+}: Readonly<{ isChanged: boolean; onReset: () => void }>): React.JSX.Element {
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        data-slot='viewer-settings-reset'
+        disabled={!isChanged}
+        onSelect={(event) => {
+          // The menu stays open, so the reset is seen.
+          event.preventDefault();
+          onReset();
+        }}
+      >
+        <RotateCcw />
+        Reset viewer settings
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/**
+ * The phone drawer's one reset, in its header's end slot (OP17, WP5b's `drawerHeaderEnd`): the header's own action
+ * circle, as Close is, always rendered and disabled while every setting has its default.
+ */
+function ResetViewerSettingsButton({
+  isChanged,
+  onReset,
+}: Readonly<{ isChanged: boolean; onReset: () => void }>): React.JSX.Element {
+  return (
+    <DrawerAction aria-label='Reset viewer settings' disabled={!isChanged} onClick={onReset}>
+      <RotateCcw />
+    </DrawerAction>
+  );
+}
+
+/**
+ * One section of the root view: a label over its rows, a separator before every section but the first. It is called
+ * as a function, so the menu sees a fragment of its parts: on a phone's drawer the menu's own grouping then draws the
+ * label as the muted label over one card of the section's rows (OP2, OP65, Rule 5), as every responsive menu does.
+ *
+ * @param section - The section's label, whether it is the first and its rows.
+ * @returns The section's separator, label and rows.
+ */
+function viewerSettingsSection({
+  label,
+  isFirst = false,
+  children,
+}: Readonly<{ label: string; isFirst?: boolean; children: React.ReactNode }>): React.JSX.Element {
+  return (
+    <>
+      {isFirst ? undefined : <DropdownMenuSeparator />}
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      {children}
+    </>
   );
 }
 
@@ -524,7 +713,10 @@ export function ViewerSettings({
     };
   }, [graphicsRef, viewFields]);
 
-  const controlSize = useViewerControlSize();
+  const resetParts = useViewerSettingsResetParts();
+  const viewerReset = useResetViewerSettings(operationTimeout, resetParts.isChanged, resetParts.parts.reset);
+  /* The responsive menu opens as a drawer on a phone (`DropdownMenu`'s own test), with cards and a header reset. */
+  const isDrawer = useIsMobile();
 
   return (
     // On a phone the settings open in a bottom drawer (the responsive menu), where the placement is not read.
@@ -534,8 +726,10 @@ export function ViewerSettings({
           <DropdownMenuTrigger asChild>
             <Button
               ref={triggerRef}
-              variant='overlay'
-              size={controlSize}
+              variant='ghost'
+              size='icon-dense'
+              surface='toolbar'
+              shape='round'
               aria-label='Viewer settings'
               className={cn(className)}
             >
@@ -553,6 +747,7 @@ export function ViewerSettings({
         // Its width is the placement's `viewerSettingsMenuWidthPx`.
         className='w-72'
         drawerTitle='Viewer settings'
+        drawerHeaderEnd={<ResetViewerSettingsButton isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />}
         onEscapeKeyDown={preventMenuSliderEscapeDismissal}
         onPointerDownOutside={() => {
           isClosingFromPointerRef.current = true;
@@ -564,88 +759,106 @@ export function ViewerSettings({
           isClosingFromPointerRef.current = false;
         }}
       >
-        {!is2dGeometry && (
-          <>
-            <DropdownMenuLabel>Model</DropdownMenuLabel>
-            <DropdownMenuSwitchItem
-              icon={<Box />}
-              description={sourceLine(marks['display.surfaces'])}
-              isChecked={enableSurfaces}
-              onIsCheckedChange={handlers.surfaces}
-            >
-              Surfaces
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              icon={<Spline />}
-              description={sourceLine(marks['display.lines'])}
-              isChecked={enableLines}
-              onIsCheckedChange={handlers.lines}
-            >
-              Edges
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              icon={<Sparkles />}
-              description={sourceLine(
-                marks['display.matcap'],
-                `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
+        {!is2dGeometry &&
+          viewerSettingsSection({
+            isFirst: true,
+            label: 'Model',
+            children: (
+              <>
+                <DropdownMenuSwitchItem
+                  icon={<Box />}
+                  description={sourceLine(marks['display.surfaces'])}
+                  isChecked={enableSurfaces}
+                  onIsCheckedChange={handlers.surfaces}
+                >
+                  Surfaces
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Spline />}
+                  description={sourceLine(marks['display.lines'])}
+                  isChecked={enableLines}
+                  onIsCheckedChange={handlers.lines}
+                >
+                  Edges
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Sparkles />}
+                  description={sourceLine(
+                    marks['display.matcap'],
+                    `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
+                  )}
+                  isChecked={enableMatcap}
+                  onIsCheckedChange={handlers.matcap}
+                >
+                  Matcap{' '}
+                  <InfoTooltip>
+                    A material that gives models a consistent appearance independent of scene lighting.
+                    <br /> Rendering performance is improved with this enabled.
+                  </InfoTooltip>
+                </DropdownMenuSwitchItem>
+              </>
+            ),
+          })}
+        {viewerSettingsSection({
+          label: 'Viewport',
+          isFirst: is2dGeometry,
+          children: (
+            <>
+              {/* A phone's viewer draws no view cube, so it offers no switch for one. */}
+              <DropdownMenuSwitchItem
+                className={cn((is2dGeometry || isDrawer) && 'hidden')}
+                icon={<Rotate3D />}
+                description={sourceLine(marks['display.gizmo'])}
+                isChecked={enableGizmo}
+                onIsCheckedChange={handlers.gizmo}
+              >
+                Gizmo
+              </DropdownMenuSwitchItem>
+              <DropdownMenuSwitchItem
+                icon={<Grid3X3 />}
+                description={sourceLine(marks['display.grid'])}
+                isChecked={enableGrid}
+                onIsCheckedChange={handlers.grid}
+              >
+                Grid
+              </DropdownMenuSwitchItem>
+              <DropdownMenuSwitchItem
+                icon={<Axis3D />}
+                description={sourceLine(marks['display.axes'])}
+                isChecked={enableAxes}
+                onIsCheckedChange={handlers.axes}
+              >
+                Axes
+              </DropdownMenuSwitchItem>
+              {!is2dGeometry && (
+                <>
+                  <DropdownMenuToggleGroupItem
+                    value={upDirection}
+                    options={upDirectionOptions}
+                    onValueChange={handlers.upDirection}
+                  >
+                    <ArrowUp />
+                    Up Direction
+                  </DropdownMenuToggleGroupItem>
+                  <FieldOfViewRow />
+                </>
               )}
-              isChecked={enableMatcap}
-              onIsCheckedChange={handlers.matcap}
-            >
-              Matcap{' '}
-              <InfoTooltip>
-                A material that gives models a consistent appearance independent of scene lighting.
-                <br /> Rendering performance is improved with this enabled.
-              </InfoTooltip>
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSeparator />
-          </>
+              <GridUnitsRow />
+            </>
+          ),
+        })}
+        {viewerSettingsSection({
+          label: 'Rendering',
+          children: (
+            <>
+              {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
+              <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
+            </>
+          ),
+        })}
+        {isDrawer ? undefined : (
+          <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
         )}
-        <DropdownMenuLabel>Viewport</DropdownMenuLabel>
-        <DropdownMenuSwitchItem
-          className={cn(is2dGeometry && 'hidden')}
-          icon={<Rotate3D />}
-          description={sourceLine(marks['display.gizmo'])}
-          isChecked={enableGizmo}
-          onIsCheckedChange={handlers.gizmo}
-        >
-          Gizmo
-        </DropdownMenuSwitchItem>
-        <DropdownMenuSwitchItem
-          icon={<Grid3X3 />}
-          description={sourceLine(marks['display.grid'])}
-          isChecked={enableGrid}
-          onIsCheckedChange={handlers.grid}
-        >
-          Grid
-        </DropdownMenuSwitchItem>
-        <DropdownMenuSwitchItem
-          icon={<Axis3D />}
-          description={sourceLine(marks['display.axes'])}
-          isChecked={enableAxes}
-          onIsCheckedChange={handlers.axes}
-        >
-          Axes
-        </DropdownMenuSwitchItem>
-        {!is2dGeometry && (
-          <>
-            <DropdownMenuToggleGroupItem
-              value={upDirection}
-              options={upDirectionOptions}
-              onValueChange={handlers.upDirection}
-            >
-              <ArrowUp />
-              Up Direction
-              <LeafDot mark={marks.upDirection} />
-            </DropdownMenuToggleGroupItem>
-            <FieldOfViewRow />
-          </>
-        )}
-        <GridUnitsRow />
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Rendering</DropdownMenuLabel>
-        {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
-        {kernelSettings}
       </DropdownMenuContent>
     </DropdownMenu>
   );

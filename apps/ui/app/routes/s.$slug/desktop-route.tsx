@@ -38,6 +38,7 @@ import { Link, useParams } from 'react-router';
 import { CircleAlert, Link2, LogIn } from 'lucide-react';
 import { parseShareSlug } from '@taucad/share/locator';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Loader } from '@taucad/ui/components/loader';
 import { PublicationLockScreen } from '#components/share/publication-lock-screen.js';
 import type { PublicationLockScreenVariant } from '@taucad/publish-ui/components/share/publication-lock-screen';
@@ -176,7 +177,8 @@ function ShareNotice({
           <p className='font-medium'>{title}</p>
           <p className='text-sm text-muted-foreground'>{detail}</p>
         </div>
-        {action}
+        {/* The way onwards is a chrome capsule in a narrow window (Mobile UI Policy, Rule 4). */}
+        <ControlSurface surface='chrome'>{action}</ControlSurface>
       </div>
     </main>
   );

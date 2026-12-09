@@ -209,6 +209,8 @@ describe('DockviewTabOverflowPicker', () => {
       emptyListMessage: 'No open tabs found.',
       popoverProperties: { align: 'end' },
     });
+    // OP91: the list takes the shared 'auto' threshold (search above 8 tabs), never a count of its own.
+    expect(comboBox).not.toHaveProperty('isSearchEnabled');
 
     render(<>{comboBox.renderLabel(viewer, viewer)}</>);
     // Rows show the title only; the path stays searchable through the value above.

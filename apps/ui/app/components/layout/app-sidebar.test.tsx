@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppSidebar } from '#components/layout/app-sidebar.js';
-import { SidebarProvider } from '#components/ui/sidebar.js';
+import { SidebarProvider, SidebarTrigger } from '#components/ui/sidebar.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { featureFlagDefaults } from '#flags/flag.constants.js';
@@ -15,6 +15,7 @@ vi.mock('#cloud/nav-billing.js', async () => import('#cloud/nav-billing.funded.j
 
 const mockState = vi.hoisted(() => ({
   flags: undefined as FeatureFlags | undefined,
+  isMobile: false,
 }));
 
 vi.mock('#flags/use-feature.js', () => ({
@@ -22,7 +23,7 @@ vi.mock('#flags/use-feature.js', () => ({
 }));
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({
-  useIsMobile: () => false,
+  useIsMobile: () => mockState.isMobile,
 }));
 
 vi.mock('#components/nav/project-navigation.js', () => ({
@@ -30,15 +31,11 @@ vi.mock('#components/nav/project-navigation.js', () => ({
 }));
 
 vi.mock('#components/layout/command-palette.js', () => ({
-  Commands: () => <button type='button'>Search projects and chats</button>,
+  Commands: () => <button type='button'>Search</button>,
 }));
 
 vi.mock('#components/nav/project-navigation-command-items.js', () => ({
   ProjectNavigationCommandItems: () => undefined,
-}));
-
-vi.mock('#components/nav/nav-chat.js', () => ({
-  NavChat: () => null,
 }));
 
 vi.mock('#components/nav/nav-user.js', () => ({
@@ -55,6 +52,7 @@ function renderSidebar(): ReturnType<typeof render> {
       <KeyboardProvider>
         <TooltipProvider>
           <SidebarProvider>
+            <SidebarTrigger />
             <AppSidebar />
           </SidebarProvider>
         </TooltipProvider>
@@ -77,6 +75,7 @@ async function getMoreItem(name: string): Promise<HTMLElement | undefined> {
 describe('AppSidebar', () => {
   beforeEach(() => {
     mockState.flags = featureFlagDefaults;
+    mockState.isMobile = false;
     localStorage.clear();
     forgetClientFacts();
     vi.unstubAllEnvs();
@@ -84,6 +83,54 @@ describe('AppSidebar', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  /* Rule 11, D3: one pinned group of plain rows, New first and lit as the current page on Home only. */
+  it('should lead with New, Search, Projects and More in one group', () => {
+    renderSidebar();
+    const projects = getNavLink('Projects')!;
+    const group = projects.closest('[data-slot=sidebar-group]')!;
+    const names = [...group.querySelectorAll<HTMLElement>('a, button')].map(
+      (control) => control.getAttribute('aria-label') ?? control.textContent.trim(),
+    );
+
+    expect(names).toEqual(['New project', 'Search', 'Projects', 'More']);
+    expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute('href', '/');
+  });
+
+  /* OP13: the page's trigger draws the two-stroke glyph on a phone and the panel glyph on wide screens. */
+  it('should give the sidebar trigger the two-stroke glyph below md and the panel glyph above', () => {
+    renderSidebar();
+    const trigger = screen.getByRole('button', { name: 'Toggle Sidebar' });
+
+    expect(trigger.querySelector('[data-slot=sidebar-phone-icon]')).toHaveClass('md:hidden');
+    expect(trigger.querySelector('[data-slot=sidebar-panel-icon]')).toHaveClass('max-md:hidden');
+  });
+
+  /* OP70, OP39, Rule 7: the phone sidebar's header and bottom bar. */
+  it('should put the wordmark and Search in the phone header, with no Close, and the account and New project below', async () => {
+    mockState.isMobile = true;
+    renderSidebar();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+    const sidebar = await screen.findByRole('dialog', { name: 'Sidebar' });
+    const header = sidebar.querySelector<HTMLElement>('[data-slot=sidebar-header]')!;
+    const headerControls = [...header.querySelectorAll<HTMLElement>('a, button')];
+
+    expect(headerControls.map((control) => control.getAttribute('aria-label') ?? control.textContent)).toEqual([
+      'Home',
+      'Search',
+    ]);
+    expect(header.querySelector('button[aria-label*=Close]')).toBeNull();
+    const bottomBar = sidebar.querySelector<HTMLElement>('[data-slot=sidebar-bottom-bar]')!;
+    expect([...bottomBar.querySelectorAll<HTMLElement>('a, button')].map((control) => control.textContent)).toEqual([
+      'Account',
+      'New project',
+    ]);
+    // New and Search leave the list on a phone: Projects and More lead it.
+    expect(within(sidebar).queryByRole('link', { name: 'New project', hidden: false })).toBe(
+      bottomBar.querySelector('a'),
+    );
   });
 
   it('should place Projects directly in the sidebar and secondary destinations under More', async () => {

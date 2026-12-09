@@ -5,10 +5,12 @@
  */
 
 import { Fragment, useCallback, useRef, useState } from 'react';
-import { Compass, X } from 'lucide-react';
+import { Compass } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useActorRef, useSelector } from '@xstate/react';
 import { effectivePreset } from '@taucad/preferences';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { CoachMark } from '@taucad/ui/components/coach-mark';
 import { Heading } from '@taucad/ui/components/heading';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -271,92 +273,93 @@ function TourTipCard({ tip, arrival, hasTestRun, registry, send, fillComposer }:
         }
       }}
     >
-      <div className='flex items-start justify-between gap-3'>
-        <div className='flex flex-col gap-0.5'>
-          <span className='text-muted-foreground'>
-            {tourConceptCopy[tip.step]} · {tourChromeCopy.position(tip.index)}
-            {isReplay ? '' : ` · ${tourPaletteHint(getPlatform())}`}
-          </span>
-          <Heading level={2} variant='label'>
-            {copy.title}
-          </Heading>
-        </div>
-        <Button
-          variant='ghost'
-          size='icon-xs'
-          aria-label={isReplay ? tourChromeCopy.closeTour : tourChromeCopy.pause}
-          className='pointer-coarse:size-8'
-          onClick={close}
-        >
-          <X />
-        </Button>
-      </div>
-      <TipBody
-        copy={copy}
-        onChangeControls={
-          isViewerControlsEnabled && !isFallback
-            ? () => {
-                openSettings('viewer');
-              }
-            : undefined
-        }
-      />
-      {copy.tryIt === undefined || isFallback ? null : <p className='font-medium'>{copy.tryIt}</p>}
-      {showMe === undefined ? null : (
-        <Button variant='outline' size='xs' className='self-start pointer-coarse:h-8' onClick={showMe}>
-          {tourChromeCopy.showMe}
-        </Button>
-      )}
-      {copy.action === undefined || isFallback ? null : (
-        <Button variant='outline' size='xs' className='self-start pointer-coarse:h-8' onClick={fillComposer}>
-          {copy.action}
-        </Button>
-      )}
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        {isFallback ? (
-          <span />
-        ) : (
+      {/* The tip's actions are outlined capsules at phone width, 36px with a 44px target (Mobile UI Policy, Rules 1–4);
+          from `md` up they keep their sizes and reach 44px through the gaps under a coarse pointer. */}
+      <ControlSurface surface='chrome'>
+        <div className='flex items-start justify-between gap-3'>
+          <div className='flex flex-col gap-0.5'>
+            <span className='text-muted-foreground'>
+              {tourConceptCopy[tip.step]} · {tourChromeCopy.position(tip.index)}
+              {isReplay ? '' : ` · ${tourPaletteHint(getPlatform())}`}
+            </span>
+            <Heading level={2} variant='label'>
+              {copy.title}
+            </Heading>
+          </div>
           <Button
             variant='ghost'
-            size='xs'
-            className='pointer-coarse:h-8'
-            onClick={() => {
-              returnFocus();
-              send({ type: 'skip' });
-            }}
+            size='icon-xs'
+            aria-label={isReplay ? tourChromeCopy.closeTour : tourChromeCopy.pause}
+            className='touch-reach-2'
+            onClick={close}
           >
-            {isReplay ? tourChromeCopy.close : tourChromeCopy.skip}
+            <CloseIcon />
+          </Button>
+        </div>
+        <TipBody
+          copy={copy}
+          onChangeControls={
+            isViewerControlsEnabled && !isFallback
+              ? () => {
+                  openSettings('viewer');
+                }
+              : undefined
+          }
+        />
+        {copy.tryIt === undefined || isFallback ? null : <p className='font-medium'>{copy.tryIt}</p>}
+        {showMe === undefined ? null : (
+          <Button variant='outline' size='xs' className='self-start' onClick={showMe}>
+            {tourChromeCopy.showMe}
           </Button>
         )}
-        <span className='flex items-center gap-1.5'>
-          {isFallback ? null : (
+        {copy.action === undefined || isFallback ? null : (
+          <Button variant='outline' size='xs' className='self-start' onClick={fillComposer}>
+            {copy.action}
+          </Button>
+        )}
+        <div className='flex flex-wrap items-center justify-between touch-gap-2 touch-gap-y-2'>
+          {isFallback ? (
+            <span />
+          ) : (
             <Button
-              variant='outline'
+              variant='ghost'
               size='xs'
-              className='pointer-coarse:h-8'
-              disabled={!tip.hasPrevious}
               onClick={() => {
-                send({ type: 'back' });
+                returnFocus();
+                send({ type: 'skip' });
               }}
             >
-              {tourChromeCopy.back}
+              {isReplay ? tourChromeCopy.close : tourChromeCopy.skip}
             </Button>
           )}
-          {/* Next only marks this tip seen. It never performs the action the tip describes. */}
-          <Button
-            size='xs'
-            className='pointer-coarse:h-8'
-            onClick={() => {
-              if (tip.isLast) {
-                returnFocus();
-              }
-              send({ type: 'next' });
-            }}
-          >
-            {tip.isLast ? tourChromeCopy.done : tourChromeCopy.next}
-          </Button>
-        </span>
-      </div>
+          <span className='flex items-center touch-gap-1.5 max-md:touch-gap-2'>
+            {isFallback ? null : (
+              <Button
+                variant='outline'
+                size='xs'
+                disabled={!tip.hasPrevious}
+                onClick={() => {
+                  send({ type: 'back' });
+                }}
+              >
+                {tourChromeCopy.back}
+              </Button>
+            )}
+            {/* Next only marks this tip seen. It never performs the action the tip describes. */}
+            <Button
+              size='xs'
+              onClick={() => {
+                if (tip.isLast) {
+                  returnFocus();
+                }
+                send({ type: 'next' });
+              }}
+            >
+              {tip.isLast ? tourChromeCopy.done : tourChromeCopy.next}
+            </Button>
+          </span>
+        </div>
+      </ControlSurface>
     </CoachMark>
   );
 }
@@ -406,7 +409,7 @@ function TipBody({
         {copy.link === undefined || onChangeControls === undefined ? null : (
           <>
             {' '}
-            <Button variant='link' size='xs' className='h-auto p-0 align-baseline' onClick={onChangeControls}>
+            <Button variant='link' size='inline' onClick={onChangeControls}>
               {copy.link}
             </Button>
           </>

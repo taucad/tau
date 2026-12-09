@@ -6,7 +6,7 @@
  *
  * What a standard user can do before the first setup, and what setup does through a link, can only be tried before the
  * install exists, so the elevated step of `libs/sandbox/scripts/shell-conformance-windows.ps1` runs that drill and
- * writes what happened to `out/shell-conformance-windows/provisioning.json` without judging it; these rows decide. The
+ * writes what happened to `%ProgramFiles%\TauShellConformance\out\provisioning.json` without judging it; these rows decide. The
  * attempts on the finished install run here, as the standard user the suite runs as, and every verdict is read outside
  * the attempt: digests, owners, DACLs and listings.
  */
@@ -15,7 +15,6 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import type { NativeWorkerContext } from '#shell/windows-native-worker.fixture.js';
 
@@ -46,9 +45,10 @@ type Drill = Readonly<{
   plantedAfterSetup: Readonly<Record<string, string>>;
 }>;
 
+/* Written by the elevated step under the payload's administrator-only folder, where the standard user can only read. */
 const drillPath =
   process.env['TAU_SHELL_CONFORMANCE_PROVISIONING'] ??
-  fileURLToPath(new URL('../../../../out/shell-conformance-windows/provisioning.json', import.meta.url));
+  join(process.env['ProgramFiles'] ?? String.raw`C:\Program Files`, 'TauShellConformance', 'out', 'provisioning.json');
 
 const drill = (): Drill => {
   assert.ok(existsSync(drillPath), `no provisioning drill at ${drillPath}; the elevated setup step writes it`);
@@ -179,7 +179,10 @@ const installed = (context: ProvisioningContext): ReturnType<typeof layout> => {
   const status = quickStatus(context.helperPath);
   assert.equal(status['installed'], true, JSON.stringify(status));
   assert.equal(status['version'], 2, JSON.stringify(status));
-  const person = status['forUser'];
+  /* The suite's person, listed with their own sandbox account (charter D8). */
+  assert.equal(status['currentPerson'], true, JSON.stringify(status));
+  const persons = (status['persons'] ?? []) as ReadonlyArray<Readonly<{ sid: string; account: string }>>;
+  const person = persons.find((entry) => entry.account === status['account'])?.sid;
   assert.ok(typeof person === 'string' && person.startsWith('S-1-'), JSON.stringify(status));
   const paths = layout(person);
   assert.equal(String(status['runner']).toLowerCase(), paths.runner.toLowerCase(), JSON.stringify(status));

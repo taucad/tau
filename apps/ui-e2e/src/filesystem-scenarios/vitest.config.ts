@@ -39,6 +39,8 @@ if (trustSetting !== 'on' && trustSetting !== 'off') {
   throw new Error(`TAU_FS_TRUST must be on or off; got ${trustSetting}.`);
 }
 const recordSetting = process.env['TAU_FS_SCENARIO_RECORD'] ?? 'false';
+/* `assert` makes the wall-clock gates fail the run (the nightly); otherwise they are reported only (the merge queue). */
+const wallClockSetting = process.env['TAU_FS_SCENARIO_WALL_CLOCK'] ?? 'report';
 if (recordSetting !== 'true' && recordSetting !== 'false' && recordSetting !== 'force') {
   throw new Error(`TAU_FS_SCENARIO_RECORD must be true, false or force; got ${recordSetting}.`);
 }
@@ -128,6 +130,7 @@ export default defineConfig({
       filesystemScenarioRecord: recordSetting === 'force' ? 'force' : recordSetting === 'true',
       filesystemScenarioHead: head,
       filesystemScenarioTrust: trustSetting,
+      filesystemScenarioAssertWallClock: wallClockSetting === 'assert',
       filesystemScenarioOutput: resolve(workspaceRoot, 'out/test-results/filesystem-scenarios'),
     },
     // Artifact requirement: the harness writes its timing and count rows and, when recording, the committed baseline.

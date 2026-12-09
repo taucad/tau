@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T08:02:21.910Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T08:07:15.433Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (13 of 20)
 
@@ -33,10 +33,10 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 114 | 2026-12-09 | 2026-12-16 |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 115 | 2026-12-09 | 2026-12-16 |
 
 <details>
-<summary>73 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>74 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
@@ -47,71 +47,72 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/mobile-shell.spec.ts > docks the chat drawer over the hidden nav with its composer on screen at every detent at 390×844` | 50 | 2026-12-08 | 2026-12-15 |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 45 | 2026-12-08 | 2026-12-15 |
 | `ui-e2e › src/mobile-sidebar.spec.ts > starts a new chat with the composer focused and renames in place from the chat’s Options (OP53)` | 68 | 2026-12-08 | 2026-12-15 |
-| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 192 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 146 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 146 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 55 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 145 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 85 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 260 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 208 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 121 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 121 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 121 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 121 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to + → model pill → microphone → Send` | 86 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: false)` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: true)` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the details fields above the keyboard, scrolling a low one into view` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the file filter above the keyboard` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-panes.spec.ts > holds Parameters, Files, History and Kinematics at half at 320×640, their header strips dragging the sheet` | 106 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 111 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 320×640 (HDR-06)` | 142 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 390×844 (HDR-06)` | 142 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 320×640 (HDR-05, S7)` | 142 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 390×844 (HDR-05, S7)` | 142 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 320×640 (HDR-05, S19)` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 390×844 (HDR-05, S19)` | 107 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 277 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 67 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 62 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 62 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 62 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 62 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 156 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 134 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 120 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 120 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 35 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 37 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 37 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 84 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 84 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should converge two devices that changed different files` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should merge disjoint keys of one parameter record cleanly` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should refuse to undo past a decision with the merge sentence, writing nothing (D15)` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should settle the desktop on the browser’s pushed head within 5 s, without a reload` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should show a travelling decision on both devices and settle both when either decides (D14)` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should undo only its own change after the other device minted on top (D15)` | 21 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should back up a project that was never published` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should carry a restore on the browser to the desktop by fast-forward` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should merge and render ordered replies from two divergent device logs` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should report a sync state in the Sync region once a remote is connected` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep mine` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep theirs` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should round-trip 5 MiB STEP files on both clients without publishing exports or re-uploading LFS` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should show a connected Tau Cloud remote in the Sync region` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should open the browser’s backed-up project in a terminal with tau clone` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should show a revision the terminal saved as arrived while a turn holds the browser’s files` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should list the browser’s project in the desktop library and open it under the same id` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > chat attachments across two clients > should carry an image and a PDF once and render them on the second device` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should say Not backed up while the API is unreachable and push the queued close head on reconnect` | 20 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 193 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 147 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 147 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 56 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 146 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 86 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 261 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 209 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 122 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 122 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 122 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 122 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to + → model pill → microphone → Send` | 87 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: false)` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: true)` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the details fields above the keyboard, scrolling a low one into view` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the file filter above the keyboard` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-panes.spec.ts > holds Parameters, Files, History and Kinematics at half at 320×640, their header strips dragging the sheet` | 107 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 112 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 320×640 (HDR-06)` | 143 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 390×844 (HDR-06)` | 143 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 320×640 (HDR-05, S7)` | 143 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 390×844 (HDR-05, S7)` | 143 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 320×640 (HDR-05, S19)` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 390×844 (HDR-05, S19)` | 108 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 278 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 68 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 63 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 63 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 63 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 63 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 157 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 135 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 121 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 121 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 36 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 38 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 38 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 85 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 85 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should converge two devices that changed different files` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should merge disjoint keys of one parameter record cleanly` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should refuse to undo past a decision with the merge sentence, writing nothing (D15)` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should settle the desktop on the browser’s pushed head within 5 s, without a reload` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should show a travelling decision on both devices and settle both when either decides (D14)` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should undo only its own change after the other device minted on top (D15)` | 22 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should back up a project that was never published` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should carry a restore on the browser to the desktop by fast-forward` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should merge and render ordered replies from two divergent device logs` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should report a sync state in the Sync region once a remote is connected` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep mine` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep theirs` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should round-trip 5 MiB STEP files on both clients without publishing exports or re-uploading LFS` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should show a connected Tau Cloud remote in the Sync region` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should open the browser’s backed-up project in a terminal with tau clone` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should show a revision the terminal saved as arrived while a turn holds the browser’s files` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should list the browser’s project in the desktop library and open it under the same id` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > chat attachments across two clients > should carry an image and a PDF once and render them on the second device` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should say Not backed up while the API is unreachable and push the queued close head on reconnect` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 20 | 2026-12-09 | 2026-12-16 |
 
 </details>

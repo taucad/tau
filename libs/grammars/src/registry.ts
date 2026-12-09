@@ -10,6 +10,15 @@ const loaders: Readonly<Record<HighlightLanguage, Loader>> = {
     const { bash } = await import('#bash/index.js');
     return bash();
   },
+  // C is close enough to a subset of C++ that one standard parser serves both ids.
+  async c() {
+    const { cpp } = await import('@codemirror/lang-cpp');
+    return cpp();
+  },
+  async cpp() {
+    const { cpp } = await import('@codemirror/lang-cpp');
+    return cpp();
+  },
   async csharp() {
     const { csharp } = await import('#csharp/index.js');
     return csharp();

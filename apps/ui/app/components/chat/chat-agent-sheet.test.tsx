@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type { Model, ResolvedModel } from '#hooks/use-models.js';
@@ -369,6 +370,46 @@ describe('ChatAgentSheet', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to settings' }));
       fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
       expect(screen.getByPlaceholderText('Search agents…')).not.toHaveFocus();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
+  it('pushes the sheet as a page of the docked chat drawer on a phone, never a second drawer', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex()];
+    const focusEditor = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatAgentSheet agentConfig={noConfig} placements={state.placements} focusEditor={focusEditor} />
+            </DrawerContent>
+          </Drawer>
+        </TooltipProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: /^Agent and model/u });
+      fireEvent.click(trigger);
+      const page = await screen.findByRole('region', { name: 'Agent and model' });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      /* The first view takes the page's Back; a view under it brings its own, and Back steps to the first view. */
+      expect(within(page).getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      fireEvent.click(within(page).getByRole('button', { name: 'Agent: Tau. Change' }));
+      expect(within(page).queryByRole('button', { name: 'Back' })).toBeNull();
+      fireEvent.click(within(page).getByRole('button', { name: 'Back to settings' }));
+      expect(screen.getByRole('region', { name: 'Agent and model' })).toBeInTheDocument();
+
+      fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Agent and model' })).toBeNull();
+      });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+      expect(focusEditor).toHaveBeenCalled();
     } finally {
       viewport.isMobile = false;
     }

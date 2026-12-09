@@ -12,6 +12,11 @@ export type InfiniteGridVisualOverrides = {
   readonly largePhase?: readonly [number, number];
   /** View target's render-local tangent pair on the grid plane; the proxy and its fade centre on it. */
   readonly gridCenter?: readonly [number, number];
+  /**
+   * The opaque page colour drawn behind the viewer, in the linear working colour space; `undefined` for a transparent
+   * canvas. Over it, a grid drawn into a linear frame blends to the colour an sRGB-space composite would give.
+   */
+  readonly pageColor?: Color | undefined;
 };
 
 /**
@@ -49,4 +54,9 @@ export type InfiniteGridMaterialProperties = {
    * follow the camera: update it through {@link InfiniteGridMaterialHandle.applyVisualOverrides} as the view moves.
    */
   readonly gridCenter?: readonly [number, number];
+  /**
+   * The opaque page colour drawn behind the viewer, in the linear working colour space; `undefined` for a transparent
+   * canvas. Over it, a grid drawn into a linear frame blends to the colour an sRGB-space composite would give.
+   */
+  readonly pageColor?: Color | undefined;
 };

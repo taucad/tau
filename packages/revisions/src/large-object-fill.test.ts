@@ -322,6 +322,44 @@ describe('large-object fill', () => {
     expect(harness.reports.at(-1)?.facet).toBeUndefined();
   });
 
+  /* STO-25 E4f: the model waits on its render closure's large objects, so they are asked for before any other. */
+  it('asks for the render closure’s large objects before any other, in its order, from the fill’s start', async () => {
+    const harness = setup({ byOid: true, flushMilliseconds: 60_000 });
+    const closure = ['tau.json', 'models/b.step', 'main.scad', 'models/a.step'];
+    const done = harness.fill.fill(place, head, undefined, closure);
+    await vi.waitFor(() => {
+      expect(harness.fetchLargeObjects).toHaveBeenCalled();
+    });
+    const options = harness.fetchLargeObjects.mock.calls[0]?.[1] as Pick<ReadTreeOptions, 'firstLargeObjects'>;
+    /* Only the closure's placeholders, in the closure's order; `tau.json` and the source are no placeholders. */
+    expect([...(options.firstLargeObjects?.() ?? [])]).toStrictEqual([
+      pointerOf(parts['models/b.step']).pointer.oid,
+      pointerOf(parts['models/a.step']).pointer.oid,
+    ]);
+    harness.land('models/b.step');
+    /* Written as soon as it lands, as an opened path's object is, without waiting out the minute-long timer. */
+    await vi.waitFor(() => {
+      expect(harness.text('models/b.step')).toBe('solid bb');
+    });
+    harness.land('models/a.step');
+    harness.fetched()?.resolve(new Map());
+    await done;
+  });
+
+  it('asks for nothing first when the caller names no render closure', async () => {
+    const harness = setup({ byOid: true });
+    const done = harness.fill.fill(place, head);
+    await vi.waitFor(() => {
+      expect(harness.fetchLargeObjects).toHaveBeenCalled();
+    });
+    const options = harness.fetchLargeObjects.mock.calls[0]?.[1] as Pick<ReadTreeOptions, 'firstLargeObjects'>;
+    expect([...(options.firstLargeObjects?.() ?? [])]).toStrictEqual([]);
+    harness.land('models/a.step');
+    harness.land('models/b.step');
+    harness.fetched()?.resolve(new Map());
+    await done;
+  });
+
   /* D10: an opened path jumps the fill queue, and is written the moment its object lands. */
   it('asks for an opened path’s object first and writes it without waiting for the timer', async () => {
     const harness = setup({ flushMilliseconds: 60_000 });

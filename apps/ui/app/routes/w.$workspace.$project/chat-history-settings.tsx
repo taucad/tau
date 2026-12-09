@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
@@ -107,7 +108,10 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
           <Archive />
           Archived chats
         </DropdownMenuItem>
-        <ChatOptionsMeta />
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className='font-normal'>
+          <ChatOptionsMeta />
+        </DropdownMenuLabel>
       </DropdownMenuContent>
     </DropdownMenu>
   );

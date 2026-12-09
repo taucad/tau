@@ -2,7 +2,7 @@
  * This deployment's API base URL on the file-manager worker's name (project identity OQ11). The worker's authority
  * restores a project directory's missing identity record from the remote whose URL is this deployment's repository
  * URL, and the authority knows no origin of its own: the page reads it from its environment and it travels as a name
- * segment, as Home's engine, safe mode and the `trust` option do, so the worker reads it while its module evaluates.
+ * segment, as Home's engine and safe mode do, so the worker reads it while its module evaluates.
  * Dependency-free, so the worker imports it without the page's environment module.
  *
  * @module

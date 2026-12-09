@@ -9,6 +9,7 @@ import { ThoughtBubble } from '@taucad/ui-kit/icons/thought-bubble';
 import { MarkdownViewerChat } from '@taucad/chat-surfaces/components/markdown/markdown-viewer-chat';
 import {
   ChatActivityLineContent,
+  ChatRow,
   activityContainerClassName,
   activityLineClassName,
   useActivityRow,
@@ -133,15 +134,17 @@ export function ChatMessageReasoning({
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <CollapsibleTrigger asChild>
-        <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
-          <ChatActivityLineContent
-            leading={leading}
-            label={isLive ? <LiveActivityLabel fallback={label} /> : label}
-            meta={isLive ? <LiveActivityMeta /> : settledMeta}
-          />
-        </Button>
-      </CollapsibleTrigger>
+      <ChatRow>
+        <CollapsibleTrigger asChild>
+          <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
+            <ChatActivityLineContent
+              leading={leading}
+              label={isLive ? <LiveActivityLabel fallback={label} /> : label}
+              meta={isLive ? <LiveActivityMeta /> : settledMeta}
+            />
+          </Button>
+        </CollapsibleTrigger>
+      </ChatRow>
       {isLive ? <LiveActivityAnnouncement /> : undefined}
       <CollapsibleContent>
         <div

@@ -39,6 +39,7 @@ export const workspaceTests = [
   'src/generate-ui-components.test.ts',
   'src/flake-repro-workflow.test.ts',
   'src/formal-plugin-target.test.ts',
+  'src/main-end-to-end-workflow.test.ts',
   'src/nx-cache-inputs.test.ts',
   'src/paseo-absence.test.ts',
   'src/readme-shape.test.ts',

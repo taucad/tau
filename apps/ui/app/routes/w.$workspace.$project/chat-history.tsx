@@ -1,5 +1,9 @@
 import { frameHintKey } from '#lib/frame-hint.js';
-import { chatComposerDockClassName, chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import {
+  chatComposerDockClassName,
+  chatComposerTrayClassName,
+  chatComposerWidthTier,
+} from '@taucad/chat-ui/components/chat-input-styles';
 import { ChatMessageQueue } from '#components/chat/chat-message-queue.js';
 import { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
@@ -42,14 +46,7 @@ import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { ChatTitleBar } from '#routes/w.$workspace.$project/chat-title-bar.js';
 import { toggleChatKeyCombination } from '#routes/w.$workspace.$project/chat-lane-toggle.js';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
-import {
-  FloatingPanel,
-  FloatingPanelClose,
-  FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelErrorContent,
-} from '#components/ui/floating-panel.js';
+import { FloatingPanel, FloatingPanelContent, FloatingPanelErrorContent } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
@@ -70,7 +67,6 @@ import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
 import { DrawerPinnedBottom, useIsInsideDrawer } from '@taucad/ui/components/drawer';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /**
  * The composer's place: in the phone's docked chat drawer the drawer's bottom-pinned slot (OP83, A12), which keeps it on
@@ -154,7 +150,9 @@ const ChatScroller = forwardRef<HTMLDivElement, ScrollerProps & { className?: st
 
 const ChatHistoryHeader = (): undefined => undefined;
 /* The phone sheet at half on a short phone leaves the transcript too little height for the whole empty state:
- * there it keeps its icon and title, so nothing runs under the composer (a size container, queried by height). */
+ * there it keeps its icon and title, so nothing runs under the composer (a size container, queried by height). From md
+ * up the lane's divider resizes this box, so it is no query container there (R2, I3) and the trim is phone-only; a
+ * desktop lane spans the window's height, so only a window too short for the editor itself would have trimmed. */
 /* Only a chat whose load settled with no turns is empty: while it loads the feed draws nothing (U7, I21). */
 const ChatHistoryEmptyPlaceholder = ({
   context,
@@ -162,10 +160,14 @@ const ChatHistoryEmptyPlaceholder = ({
   readonly context?: ChatTranscriptState;
 }): React.JSX.Element | undefined =>
   context === 'empty' ? (
-    <div className='[container-type:size] mx-auto flex h-full w-[calc(100%_-_1rem)] max-w-xl px-3 py-6'>
-      <ChatHistoryEmpty className='[@container_(max-height:15rem)]:py-0 [@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
+    <div className='mx-auto flex h-full w-[calc(100%_-_1rem)] max-w-xl px-3 py-6 max-md:[container-type:size]'>
+      <ChatHistoryEmpty className='max-md:[@container_(max-height:15rem)]:py-0 max-md:[@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
     </div>
   ) : undefined;
+/** The composer region's widest box: `md:max-w-xl`, 36rem. */
+const laneComposerMaxWidth = 576;
+/** The lane composer's width class, the same at every lane width (R2, I3). */
+const laneComposerWidthTier = chatComposerWidthTier(laneComposerMaxWidth);
 // Initial positioning waits for Virtuoso's measured content, including an initially empty pane.
 const initialChatTurn = { index: 'LAST', align: 'end' } as const;
 
@@ -505,8 +507,15 @@ const ExpandedChatHistory = memo(function ({
         <ChatImageCarouselProvider>
           <ChatQuestionsProvider>
             <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
+              {/* The lane's divider resizes this box, so from md up it is no query container (R2, I3) and keeps only
+                  the size, layout and style containment the container gave it. On a phone no divider exists: there it
+                  stays a size container, so the composer and the questions cap their height at a share of the
+                  sheet's (`cqh`); on the desktop `cqh` falls back to the viewport's, which the lane nearly spans. */}
               <FloatingPanelContent
-                className={cn('min-h-0 overflow-hidden [container-type:size]', !isExpanded && 'hidden')}
+                className={cn(
+                  'min-h-0 overflow-hidden [contain:size_layout_style] max-md:[container-type:size]',
+                  !isExpanded && 'hidden',
+                )}
                 errorFallback={(errorProps) => (
                   <FloatingPanelErrorContent
                     {...errorProps}
@@ -522,22 +531,7 @@ const ExpandedChatHistory = memo(function ({
                   <div data-chat-drop-zone='' className='relative flex min-h-0 flex-1 flex-col'>
                     {/* Chat-restore time-travel: wire the store seams + surface a fork marker. */}
                     {/* The one header row: name, rename in place, chat menu, close. */}
-                    <FloatingPanelContentHeader className={cn('gap-1', headerClassName)}>
-                      <ChatTitleBar
-                        closeButton={
-                          <FloatingPanelClose
-                            label='Close Chat'
-                            icon={CloseIcon}
-                            tooltipContent={(isOpen) => (
-                              <div className='flex items-center gap-2'>
-                                {isOpen ? 'Close' : 'Open'} Chat
-                                <KeyShortcut variant='tooltip'>{formattedKeyCombination}</KeyShortcut>
-                              </div>
-                            )}
-                          />
-                        }
-                      />
-                    </FloatingPanelContentHeader>
+                    <ChatTitleBar className={cn('gap-1', headerClassName)} closeShortcut={formattedKeyCombination} />
 
                     {/* Main chat content area */}
                     <AtReferenceProvider treeService={treeService} chats={chats} knownTokens={knownTokens}>
@@ -604,6 +598,10 @@ const ExpandedChatHistory = memo(function ({
                         ref={composerAnchor}
                         role='region'
                         aria-label='Chat composer'
+                        /* The composer's width class (R2, I3): capped at `max-w-xl` (576 px) from md and docked across
+                         * a screen under 768 px below it, so it is compact at every lane width, and no divider step
+                         * writes it. */
+                        data-composer-width={laneComposerWidthTier}
                         className={cn(
                           /* A column that may shrink: the feed gives up its height first, then the composer's draft scrolls inside
                            * its box, so its bar is whole at any sheet height. */

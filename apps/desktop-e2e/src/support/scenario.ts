@@ -141,9 +141,13 @@ const expectComposerEditorFocused = async (page: Page, timeout = 30_000): Promis
 const composerFrameOf = (page: Page): Locator =>
   page.locator('[class*="group/chat-textarea"]').filter({ visible: true }).first();
 
-/** The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. */
+/**
+ * The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. It is
+ * named "Add context" since #3333 and "Add" before it. Both names match, because T-REH.2's producer is the newest
+ * published staging release, which can predate #3333 while these helpers drive it.
+ */
 const composerAddButton = (page: Page): Locator =>
-  composerFrameOf(page).getByRole('button', { name: 'Add', exact: true });
+  composerFrameOf(page).getByRole('button', { name: /^Add(?: context)?$/u });
 
 /**
  * Which generation of the composer's kernel and location pickers a build draws.
@@ -173,6 +177,33 @@ export const detectComposerPickers = async (page: Page): Promise<ComposerPickers
 const locationChipOf = (page: Page): Locator => page.getByRole('button', { name: /^Create in /u }).first();
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+
+/**
+ * A test_model card's headline for a run of `total` requirements (#3451): `Passed 1 requirement`, `Passed all 3
+ * requirements`, `1 of 3 requirements failed`, `3 requirements` while undecided, or `No tests ran`. A detail such as
+ * ` · 1 inconclusive` may follow it.
+ *
+ * @param total - The requirements GeoSpec selected.
+ * @returns The headline's pattern, anchored at its start.
+ */
+export const testRunHeadline = (total: number): RegExp =>
+  total === 0
+    ? /^No tests ran\b/u
+    : new RegExp(
+        `^(?:Passed ${total === 1 ? '' : 'all '}${String(total)} requirements?|\\d+ of ${String(total)} requirements? failed|${String(total)} requirements?)\\b`,
+        'u',
+      );
+
+/**
+ * A screenshot card's headline for `count` images of `file` (#3451): one image is named by its view, such as
+ * `Captured isometric view of main.scad`, and several by their count, `Captured 3 views of main.scad`.
+ *
+ * @param count - The images the capture returned.
+ * @param file - The captured file's name.
+ * @returns The headline's pattern.
+ */
+export const capturedHeadline = (count: number, file: string): RegExp =>
+  new RegExp(`Captured ${count === 1 ? '.+' : `${String(count)} views`} of ${escapeRegExp(file)}`, 'u');
 
 /** A setting's row in the + menu, named by the setting and, when given, exactly what it is set to. */
 const addMenuSettingRow = (page: Page, name: 'Kernel' | 'Location', value?: string): Locator => {
@@ -427,8 +458,9 @@ export const chooseNewProjectKernel = async (page: Page, kernelName: string): Pr
 };
 
 /**
- * Choose the CAD kernel from the + menu's Kernel view (#2902). Home starts on Auto. The view lists every kernel this
- * host offers, each row leading with the kernel's name (a badge and its one-line summary follow with no space), so the
+ * Choose the CAD kernel from the + menu's Kernel view (#2902). Home starts on Auto. The view lists the host's featured
+ * kernels and keeps the rest, such as JSCAD and Manifold on the desktop, behind *More kernels* (#3333), so a kernel that
+ * is not featured is found through the view's search. Each row leads with the kernel's name (a badge and its one-line summary follow with no space), so the
  * row is matched by that leading name. On the `pills` generation the kernel pill opens a searchable list instead, so
  * the search narrows it to that kernel before the row is chosen.
  *
@@ -447,10 +479,16 @@ export const selectKernel = async (
   } else {
     await openAddMenuView(page, 'Kernel');
   }
-  await page
+  const row = page
     .getByRole('option', { name: new RegExp(`^${escapeRegExp(kernelName)}`, 'u') })
-    .first()
-    .click();
+    .filter({ visible: true })
+    .first();
+  if (pickers === 'add-menu' && (await row.count()) === 0) {
+    /* The *More kernels* row can sit below a short window's edge, out of reach of a click, so the view's search finds
+     * the kernel instead: it lists each sub-view's matches below its own. */
+    await page.getByPlaceholder('Search', { exact: true }).filter({ visible: true }).last().fill(kernelName);
+  }
+  await row.click();
   await parkPointer(page);
 };
 

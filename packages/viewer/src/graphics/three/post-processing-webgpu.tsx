@@ -76,6 +76,7 @@ import { defaultPostProcessingSettings, resolveAoRadiusCssPixels } from '#graphi
 import type { PostProcessingSettings } from '#graphics/three/post-processing-settings.js';
 import { retireTransmissionCopy } from '#graphics/three/transmission-retirement.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
+import { createPageBackground } from '#graphics/three/page-background-output.js';
 import { createLogDepthAoAdapter } from '#graphics/three/gtao-log-depth.js';
 
 type PostProcessingPipelineResources = Readonly<{
@@ -434,6 +435,12 @@ const createPipelineResources = ({
 
     const scenePassColor = scenePass.getTextureNode('output');
     const scenePassDepth = scenePass.getTextureNode('depth');
+    const showPage = createPageBackground({
+      scene,
+      depth: scenePassDepth,
+      reversedDepth: gpuRenderer.reversedDepthBuffer,
+      toneMapping,
+    });
 
     depthRestoreMaterial = new NodeMaterial();
     depthRestoreMaterial.colorWrite = false;
@@ -452,7 +459,7 @@ const createPipelineResources = ({
     if (!withAo) {
       const toneMapped = (uv: Node<'vec2'>): Node<'vec4'> => {
         const encoded: Node = renderOutput(scenePassColor.sample(uv), toneMapping, LinearSRGBColorSpace);
-        return encoded as Node<'vec4'>;
+        return showPage(uv, encoded as Node<'vec4'>);
       };
       outputQuad = createOutputQuad(
         antialias ? createViewportFxaa(scenePassColor, toneMapped) : toneMapped(screenUV),
@@ -540,8 +547,11 @@ const createPipelineResources = ({
       const visibility = select<'float'>(displayMode.equal(2), float(1), aoFactor);
       const beforeTone = select<'float'>(compositeStage.equal(0), visibility, float(1));
       const afterTone = select<'float'>(compositeStage.equal(1), visibility, float(1));
-      const beauty = renderOutput(color.mul(vec4(vec3(beforeTone), 1)), toneMapping, LinearSRGBColorSpace).mul(
-        vec4(vec3(afterTone), 1),
+      const beauty = showPage(
+        uv,
+        renderOutput(color.mul(vec4(vec3(beforeTone), 1)), toneMapping, LinearSRGBColorSpace).mul(
+          vec4(vec3(afterTone), 1),
+        ),
       );
       return mix(beauty, vec4(vec3(aoFactor), color.a), select<'float'>(displayMode.equal(1), float(1), float(0)));
     };

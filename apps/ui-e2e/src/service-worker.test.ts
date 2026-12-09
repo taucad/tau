@@ -8,7 +8,8 @@
  * cross-origin isolated, from the precached shell with its headers replayed. API, auth, data requests and marketing
  * pages are never answered by it, and the precache holds exactly the list the build generated from the route-class
  * registry: no heavy family, wasm or worker asset. Settings, which the precache holds although no document loads it
- * (`workerHeldRoots`), opens offline on a device that never opened it online.
+ * (`workerHeldRoots`), opens offline on a device that never opened it online. Every loader-less app page opens offline
+ * from its own prerendered document, which the worker answers only when the navigation fails (offline-first Q4 A).
  *
  * Offline PWA blueprint WP1 adds two rows. R4, a guard that is green today: in a persistent profile, a project whose
  * kernel ran online renders its model offline with no failed kernel request. The U24 probe, report only: whether a
@@ -41,7 +42,9 @@ import type {
 } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
-import { settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+import { pageNeedsConnectionCopy, settingsNeedConnectionCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+// oxlint-disable-next-line no-restricted-imports -- the registry's own list: the row opens every page it names.
+import { offlineDocumentPaths, shellSentinel } from '../../ui/app/lib/route-classes.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
 
 type ServerBuild = Parameters<typeof createRequestHandler>[0]['build'];
 // oxlint-disable-next-line typescript/no-restricted-types -- Workbox's precache wire value for "no revision".
@@ -376,6 +379,58 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         .getByRole('combobox', { name: 'Reuse results' });
       await reopened.waitFor({ timeout: 60_000 });
       expect(await reopened.textContent()).toBe('Off');
+      await page.close();
+    } finally {
+      await fresh.close();
+    }
+  }, 300_000);
+
+  it('should open every loader-less app page offline from its own document, and none from it online (Q4 A)', async () => {
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects`);
+      await waitForControllingWorker(online);
+      // Online every app page is the function's document (Principal ruling 1), worker or not.
+      const live = await readOpen(online, await online.goto(`${origin()}/usage`));
+      expect(live.servedFromCache, '/usage online came from the precache').toBe(false);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      // A sentinel shell's path is opened at a real URL of its page (a project preview).
+      for (const path of offlineDocumentPaths.map((prerendered) =>
+        prerendered.replaceAll(shellSentinel, 'offline-sample'),
+      )) {
+        // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
+        const open = await readOpen(page, await page.goto(`${origin()}${path}`));
+        expect(open, path).toStrictEqual(isolatedFromCache);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await page.getByRole('main').waitFor({ timeout: 60_000 });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByRole('heading', { name: 'Something went wrong' }).count(), path).toBe(0);
+      }
+      // Pages that need the server, and any URL no page claims: Tau's own notice, never the browser's error page.
+      // `/` and `/?website` too: this context sets no `tau-entry`, so they are marketing, which the notice stands for offline.
+      for (const path of [
+        '/auth/cli',
+        '/machines/host-1/machine-1',
+        '/import/https/example.com/a',
+        '/no-such-page',
+        '/',
+        '/?website',
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
+        const open = await readOpen(page, await page.goto(`${origin()}${path}`));
+        expect(open, path).toStrictEqual(isolatedFromCache);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await page.getByRole('heading', { level: 1, name: pageNeedsConnectionCopy[0] }).waitFor({ timeout: 60_000 });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByText(pageNeedsConnectionCopy[1]).count(), path).toBe(1);
+      }
       await page.close();
     } finally {
       await fresh.close();

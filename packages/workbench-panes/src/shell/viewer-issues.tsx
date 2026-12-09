@@ -460,9 +460,7 @@ function IssueGlyphCounts({
     <>
       {/* Between 420 and 520 px the bar's controls are glyphs too, and "Build failed" gives way to the counts. */}
       {isFailed ? (
-        <span className='hidden text-foreground @max-[420px]/viewer:inline @min-[520px]/viewer:inline'>
-          Build failed
-        </span>
+        <span className='hidden text-foreground viewer-max-md:inline viewer-lg:inline'>Build failed</span>
       ) : null}
       {(['error', 'warning', 'info'] as const)
         .filter((severity) => counts[severity] > 0)

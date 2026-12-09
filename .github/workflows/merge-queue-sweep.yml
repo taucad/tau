@@ -14,13 +14,11 @@
 # created while it runs is never mistaken for a dead one. Concurrency sits on the job,
 # so the skipped runs for ordinary CI requests never cancel a sweep in progress.
 #
-# A group that merged has no queue branch either, but it is not dead: its commit is on
-# `main`, its required gate passed, and what still runs is non-gating, the shadow rows
-# (`ci.yml` job `e2e-shadow`, CI flake quarantine blueprint FQ-13). A shadow row cancelled
-# there leaves its flake-ledger count as it was, and on 2026-11-26 the sweep cancelled 59
-# of the 213 shadow rows of merged groups, so the slow rows rarely counted at all. The
-# sweep leaves such a run to finish: its rows are bounded by their own timeout, and the
-# push that follows reuses its verdict without running them again (`queue-verdict`).
+# A group that merged has no queue branch either, but it is not dead: its commit is on `main` and its required gate
+# passed. Until 2026-12-09 its run still held the non-gating shadow rows (`ci.yml` job `e2e-shadow`), and the sweep left
+# such a run to finish them. The shadow rows now run after the merge in `main-e2e.yml` (CI flake strategy reset WP6), so
+# a merged group's run holds nothing past its gate; the sweep still leaves it alone, since cancelling a run whose gate
+# passed would only turn its conclusion to `cancelled` for the queue-health report and the flake ledger, which read it.
 name: Merge queue sweep
 
 on:
@@ -74,7 +72,7 @@ jobs:
             # `ci-queue-health.ts` reads a landed commit). A failed lookup cancels, as before.
             landed=$(gh api "repos/${GH_REPO}/compare/${sha}...${BASE_BRANCH}?per_page=1" --jq '.status' 2> /dev/null || true)
             if [ "$landed" = identical ] || [ "$landed" = ahead ]; then
-              echo "Left run ${id} of merged queue branch ${branch} to finish its non-gating rows"
+              echo "Left run ${id} of merged queue branch ${branch}: its gate passed"
               left=$((left + 1))
               continue
             fi
@@ -85,4 +83,4 @@ jobs:
               echo "::warning::Could not cancel run ${id} (${branch}); it may have just finished"
             fi
           done <<< "$runs"
-          echo "Cancelled ${cancelled} run(s) of deleted merge-queue groups; left ${left} run(s) of merged groups to finish."
+          echo "Cancelled ${cancelled} run(s) of deleted merge-queue groups; left ${left} run(s) of merged groups."

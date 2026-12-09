@@ -76,14 +76,26 @@ describe('ChatMessageToolGlobSearch', () => {
     expect(screen.getByText('binary, 1.3MB')).toBeVisible();
   });
 
-  it('should draw the first 50 files and count the rest outside the scroll area', async () => {
+  it('should show the first 8 files and open the rest with a real control', async () => {
     const user = userEvent.setup();
     renderGlob(found(parts(60), { pattern: '**/*.scad' }));
     await user.click(screen.getByRole('button', { name: 'Found 60 .scad files' }));
 
-    expect(screen.getAllByTestId('file-extension-icon')).toHaveLength(50);
-    const more = screen.getByText('10 more files');
-    expect(more.closest('[class*="overflow-y-auto"]')).toBeNull();
+    expect(screen.getAllByTestId('file-extension-icon')).toHaveLength(8);
+    await user.click(screen.getByRole('button', { name: 'Show 52 more' }));
+    expect(screen.getAllByTestId('file-extension-icon')).toHaveLength(60);
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText(/more files/u)).not.toBeInTheDocument();
+  });
+
+  it('should count the files the result did not carry as not shown', async () => {
+    const user = userEvent.setup();
+    const part = found(parts(20), { pattern: '**/*.scad' });
+    part.output.totalFiles = 2400;
+    renderGlob(part);
+    await user.click(screen.getByRole('button', { name: 'Found 2,400 .scad files' }));
+
+    expect(screen.getByText('2,380 more not shown')).toBeVisible();
   });
 
   it('should read an empty result as one line', () => {
@@ -99,14 +111,27 @@ describe('ChatMessageToolGlobSearch', () => {
     expect(document.body.textContent).toBe('Finding files…');
   });
 
-  it('should say which pattern it could not search and why', () => {
+  it('should say which pattern it could not find, in which folder, and that the folder is missing', () => {
     renderGlob({
       toolCallId: 'g',
       state: 'output-error',
-      input: { pattern: '**/*.scad', path: 'missing' },
-      errorText: JSON.stringify({ success: false, errorCode: 'DIRECTORY_NOT_FOUND', message: 'Not found: missing' }),
+      input: { pattern: '**/*.scad', path: 'enclosure/old' },
+      errorText: JSON.stringify({ success: false, errorCode: 'FILE_NOT_FOUND', message: 'Not found: enclosure/old' }),
     });
 
-    expect(screen.getByRole('button', { name: /^Couldn.t find \*\*\/\*\.scad · folder not found$/u })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Couldn’t find **/*.scad in enclosure/old · folder not found' }),
+    ).toBeVisible();
+  });
+
+  it('should name only the pattern when the whole project was searched', () => {
+    renderGlob({
+      toolCallId: 'g',
+      state: 'output-error',
+      input: { pattern: '**/*.scad' },
+      errorText: JSON.stringify({ success: false, errorCode: 'TOOL_EXECUTION_TIMEOUT', message: 'Timed out' }),
+    });
+
+    expect(screen.getByRole('button', { name: 'Couldn’t find **/*.scad · timed out' })).toBeVisible();
   });
 });

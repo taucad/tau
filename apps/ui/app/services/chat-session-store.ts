@@ -38,6 +38,7 @@ import type { ObservationRead, ObservationWatch } from '@taucad/fs-client/observ
 import type { WatchEvent } from '@taucad/filesystem';
 import { createActor, createAsyncLogic, waitFor } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic } from 'xstate';
+import type { ChatError } from '@taucad/types';
 import type { CadAgentExecution, Chat as ChatEntity, MyUIMessage, TauAgentHostId } from '@taucad/chat';
 import { admitMessage, createToolPartAdmissionCache } from '@taucad/chat/schemas/tool-part-admission';
 import type { ToolPartDemotion } from '@taucad/chat/schemas/tool-part-admission';
@@ -53,17 +54,20 @@ import { isUnownedChatObservation } from '@taucad/ui-core/lib/chat-observation-g
 import { isWorkerCodeLoadFailure } from '@taucad/ui-core/lib/worker-factory';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
-import { waitUnlessGone } from '@taucad/ui-core/lib/xstate.lib';
+import { fromSafeAsync, waitUnlessGone } from '@taucad/ui-core/lib/xstate.lib';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
 import { chatReadReporter } from '#lib/chat-read-reporting.js';
 import { settleQueuedSend } from '#lib/queued-send-outcome.js';
 import type { QueuedSendOutcome } from '#lib/queued-send-outcome.js';
-import { chatSessionMachine } from '#machines/chat-session.machine.js';
+import { chatSessionMachine, selectChatGesture, selectChatTurn } from '#machines/chat-session.machine.js';
 import type {
+  ChatLogAtGesture,
   ChatRequest,
   ChatSessionActorRef,
   ChatSyncState,
+  ChatTurn,
   ChatTurnGesture,
+  ChatTurnRelease,
 } from '#machines/chat-session.machine.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { chatPersistenceMachine } from '@taucad/chat-ui/hooks/chat-persistence.machine';
@@ -93,17 +97,28 @@ import { deferredRecordStore, referencedAttachments, removeRecord } from '#servi
 import type { ComposerBinding, UnreadRecord } from '#services/chat-session-store-composer.js';
 import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { clearLedger } from '@taucad/chat-ui/services/rpc-ledger';
-import { parseErrorForPersistence } from '@taucad/chat-ui/utils/error.utils';
+import { parseAdmissionFailureForPersistence, parseErrorForPersistence } from '@taucad/chat-ui/utils/error.utils';
 import { waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
 import { buildEditedUserMessage, buildUserMessage, composeDraftText } from '#utils/chat.utils.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { chatTurnAdmission, chatTurnAdmit, clearChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
+import {
+  ChatTurnUnpublishedError,
+  admitChatTurn,
+  chatTurnAdmit,
+  clearChatTurnServices,
+} from '#chat-clients/_internal/chat-host-binding.js';
+import type { ChatTurnAdmissionInput, ChatTurnAdmitted } from '#chat-clients/_internal/chat-host-binding.js';
 import type { CommitCancelledDraftRestoreInput } from '@taucad/project-library/types/chat-storage.types';
 import { ENV } from '#environment.config.js';
 import { subscribeRunElsewhere } from '#hooks/run-elsewhere-clock.js';
-import { autoResumePlanOf, autoResumeStillAnswers, commandRefusalOf } from '#utils/run-auto-resume-plan.js';
+import {
+  autoResumePlanOf,
+  autoResumeStillAnswers,
+  commandRefusalOf,
+  refusalOfGesture,
+} from '#utils/run-auto-resume-plan.js';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 import {
   canAutoResumeModelPending,
@@ -120,12 +135,10 @@ import {
   selectCaughtUp,
   selectCurrentRun,
   selectOpenInterrupts,
-  selectRunFailure,
   selectRunElsewhereAwaitsPull,
   selectRunPhase,
   selectTranscript,
   selectTranscriptSource,
-  selectToolsInFlight,
   isRetractedRun,
 } from '#machines/chat-projection.logic.js';
 import type {
@@ -135,7 +148,7 @@ import type {
   ChatRunPhase as ProjectedRunPhase,
 } from '#machines/chat-projection.logic.js';
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
-import type { AgentLiveEvent, RowKey } from '@taucad/agent-host';
+import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import { refusalOf } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
@@ -309,6 +322,24 @@ const placeChat = (chat: ChatEntity, placement: TauAgentHostId | undefined): Cha
   const activeExecution = withChatPlacement(chat.activeExecution, placement);
   return activeExecution === chat.activeExecution ? chat : { ...chat, activeExecution };
 };
+
+/**
+ * What this page knows of a chat beyond its log (turn reduction TD4): its own overlay on what the log says.
+ *
+ * @public
+ */
+export type ChatPageFacts = Readonly<{
+  /** The log as last read (TD1): what rules 3 and 4 read; `undefined` before the session's first read. */
+  projection: ChatProjection | undefined;
+  /** Rule 1: this page's sidebar Stop is pending and still has something to stop in this log. */
+  stopped: boolean;
+  /** Rule 2: the page's turn is being admitted or awaits its run, its host-wait leg narrowed for the row. */
+  queued: boolean;
+  /** The page's turn is being admitted or awaits its run, as the chat's status and the composer read it. */
+  awaiting: boolean;
+  /** The chat's saved error, as its card reads it: live across tabs (TQ2 C). */
+  error: ChatError | undefined;
+}>;
 
 export type ChatSession = {
   readonly chatId: string;
@@ -789,8 +820,6 @@ type InternalSession = ChatSession & {
   readonly chatRoot: Actor<typeof chatSessionMachine>;
   /** React/view consumers currently observing this session. */
   viewRefcount: number;
-  /** Non-view ownership held while one logical run is active. */
-  runHeld: boolean;
   /** Original durable startup id; a later Start may supersede it with another id. */
   seedRequestId: string | undefined;
   /** The durable startup user row, kept until the host log includes it. */
@@ -806,12 +835,7 @@ type InternalSession = ChatSession & {
   observationRelease: (() => void) | undefined;
   /** Durable seed waiting for the focused admission and project connector to publish. */
   pendingSeedGesture: ChatTurnGesture | undefined;
-  /** The one command being dispatched, and the run this session holds while it is open. */
-  activeCommand: HostCommand | undefined;
   commandAbort: AbortController | undefined;
-  watchedRunId: string | undefined;
-  /** The attempt a dispatched Resume continues: its run awaits a later one, or this one running again. */
-  resumedAttempt: number | undefined;
   /**
    * The displayed source (T2): this device's views and overlay as of the last projection caught up with its read
    * answered, and other devices' views as of their last completed scan. Each advances on its own authority.
@@ -837,6 +861,20 @@ type InternalSession = ChatSession & {
   /** An empty transcript applied while the scan of other devices' history was pending; it settles once that scan has. */
   transcriptAwaitsForeignScan: boolean;
   commandInFlight: boolean;
+  /**
+   * The run of the turn L3 released while its command was still out, cleared with `commandInFlight`: a Stop pressed
+   * meanwhile is aimed at it, as the store's copy of the command aimed it (TD5). A turn an earlier release let go
+   * leaves it unset.
+   */
+  runRefusedWithCommandOut: string | undefined;
+  /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD5). */
+  seedAwaitsDispatch: boolean;
+  /**
+   * The turn's run was let go, with nothing awaited: a pause, an end not above the turn's attempt, any end while the
+   * log is faulted (L1 does not run then), or another run current. Until the next dispatch the turn holds nothing and
+   * names no run to the store's readers, as at W6b (TD5).
+   */
+  turnRunLetGo: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
   stop: PendingStop | undefined;
   /** The gate the outbox last waited on, for its diagnostic (logged once per change). */
@@ -863,6 +901,14 @@ type InternalSession = ChatSession & {
   /** The newest live run whose first model text this page has timed, or found already showing (T10). */
   presentedRunId: string | undefined;
   status: ChatStatus;
+  /** The awaiting fact the sidebar row last read (TD4 rule 2), so `#refreshStatus` wakes it when only that moved. */
+  rowAwaits: boolean;
+  /**
+   * The log as last read (turn reduction TD1): the projection while the chat's log is read, and otherwise the last one
+   * for which it was, kept across a lost read, a stopped attachment and a projection reset. `undefined` before the
+   * session's first read.
+   */
+  lastRead: ChatProjection | undefined;
   /** The project this chat belongs to, from its caller (PV-S4, L3 D9); never from focus. */
   readonly projectId: string;
   /** The chat machine's turn emits, subscribed once when its root is created. */
@@ -954,6 +1000,12 @@ const parkSend = (item: QueuedChatMessage): QueuedChatMessage => {
  * Whether a refused steer found its run already ended: `RUN_NOT_LIVE`, or `CHAT_RUN_LIVE` naming another run that has
  * since started. Either way nothing was stopped, and the steer must not be retargeted.
  */
+/** An answer of "applied with nothing to do" that names its run admitted or running (HA4 review N1, TD3 row 5). */
+const namesRunLive = (answer: CommandAnswer): boolean =>
+  answer.status === 'applied' &&
+  answer.effect === 'not-applied' &&
+  (answer.details['state'] === 'admitted' || answer.details['state'] === 'running');
+
 const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
   answer.status === 'refused' &&
   (answer.code === 'RUN_NOT_LIVE' ||
@@ -1033,7 +1085,43 @@ type PendingStop = Readonly<{
   sent: string | undefined;
   /** The cancel command this Stop sent: its answer settles this Stop and never a later one for the same run. */
   cancelId: string | undefined;
+  /**
+   * What the log showed when the sidebar's Stop was pressed (turn reduction TD4 rule 1): read only by
+   * {@link ChatSessionStore.getChatPageFacts}, so a targeted sidebar Stop reads "Stopped" while the log still shows its
+   * target or the run current at the press, and follows any other run. Written by a `close-chat` press and by a turn
+   * request made over one; every other write keeps it.
+   */
+  over: StopOver | undefined;
 }>;
+
+/**
+ * The stamp of TD4 rule 1. `run` names the log's current run at the press (`undefined`: the log held none); `deferred`
+ * is a press before the session's first read, which matches until that read stamps it; `request` is a turn requested
+ * over the Stop, which matches nothing.
+ */
+type StopOver =
+  | Readonly<{ kind: 'run'; runId: ChatLedger['currentRunId'] }>
+  | Readonly<{ kind: 'deferred' }>
+  | Readonly<{ kind: 'request' }>;
+
+/** A turn requested over a sidebar Stop: the Stop's words end there (TD4 rule 1, its third writer). */
+const requestedOver: StopOver = Object.freeze({ kind: 'request' });
+
+/** A sidebar Stop pressed before the session's first read: matched until that read stamps it (TD4 rule 1). */
+const deferredOver: StopOver = Object.freeze({ kind: 'deferred' });
+
+/**
+ * An answer this page received for a command that started no run (TD3 rows 3 to 5), or a queued send that a deleted
+ * chat's stopped queue no longer sends (`gone`, as L2's).
+ */
+type CommandOutcome = Readonly<{
+  cause: 'refused' | 'nothing' | 'gone';
+  commandId: HostCommand['commandId'] | undefined;
+}>;
+
+/** A pending Stop no new request can re-aim (TD2): in a take-back, or aimed at a named run. */
+const fixedStop = (session: Pick<InternalSession, 'stop'>): boolean =>
+  session.stop?.withdrawing !== undefined || session.stop?.target !== undefined;
 
 /** The run whose cancel the session's Stop has sent, read afresh: an awaited answer may find the Stop let go. */
 const sentCancel = (session: Pick<InternalSession, 'stop'>): string | undefined => session.stop?.cancelId;
@@ -1048,29 +1136,8 @@ const isComposerEmpty = (session: Pick<InternalSession, 'draftActorRef'>): boole
 const sameRowKey = (left: RowKey, right: RowKey): boolean =>
   left.leaderEpoch === right.leaderEpoch && left.sequence === right.sequence;
 
-/** A chat machine still showing a run as live: queued, running, or stopped with its turn not yet settled. */
-const isLive = (snapshot: ReturnType<ChatSessionActorRef['getSnapshot']>): boolean =>
-  snapshot.matches({ run: 'queued' }) ||
-  snapshot.matches({ run: 'running' }) ||
-  (snapshot.matches({ run: 'stopped' }) && snapshot.context.turn !== undefined);
-
-/**
- * Whether the end of the log's current run is this chat's to show: the machine is still showing a run live, and its
- * turn placed this run, it presents this run, or it holds no turn and is not admitting a gesture of its own. Such a
- * machine only observes the log, so whatever run it shows, the log's current run having ended means none is open
- * (A-1): a read can fold a run's `running` and its end together, end a run that never ran, or end a later run after
- * the one the machine presents. While this page admits its own gesture, that admission's answer moves the machine.
- * An idle chat is shown no history, a turn is never ended by an earlier run's row (W0.2), and an end is never shown
- * twice, which would settle a turn twice.
- */
-const endsHere = (snapshot: ReturnType<ChatSessionActorRef['getSnapshot']>, runId: string): boolean => {
-  const { turn, activeRunId } = snapshot.context;
-  const observesOnly = turn === undefined && !snapshot.matches({ run: { queued: 'admitting' } });
-  return (
-    isLive(snapshot) &&
-    (observesOnly || turn?.runId === runId || (activeRunId === runId && snapshot.matches({ run: 'running' })))
-  );
-};
+/** The chat's machine is admitting a gesture, holds a turn, or holds a gesture (TD1's `open` tag, MC-R28). */
+const isOpen = (snapshot: ReturnType<ChatSessionActorRef['getSnapshot']>): boolean => snapshot.hasTag('open');
 
 /** The two phases that OPEN a run and keep its project busy (I24); every other phase settles one. */
 const opensRun = (phase: ProjectedRunPhase): boolean => phase === 'admitted' || phase === 'running';
@@ -1081,6 +1148,18 @@ export const chatReadLossBoundMilliseconds = 10_000;
 /** The connection failures `sendHostCommand` retries; one thrown past its bound leaves a command's effect unknown. */
 const peerLossCodes: ReadonlySet<string> = new Set(['PEER_UNRESPONSIVE', 'PEER_GONE', 'PEER_CLOSED', 'CHANNEL_CLOSED']);
 const retainsLiveRun = (phase: ProjectedRunPhase): boolean => opensRun(phase) || phase === 'paused';
+
+/** A stamp written after the press (TD4 rule 1): the log's current run when it is not live, otherwise none. */
+const laterStamp = (projection: ChatProjection): StopOver => {
+  const run = selectCurrentRun(projection);
+  /* The ledger makes a run current only at its first lifecycle row, so its phase is set; `none` as `selectRunPhase`
+   * reads it. */
+  return { kind: 'run', runId: run === undefined || retainsLiveRun(run.lifecycle ?? 'none') ? undefined : run.runId };
+};
+
+/** A run that has ended in the ledger: completed, failed or cancelled (a pause is not an end). */
+const hasEnded = (lifecycle: string | undefined): boolean =>
+  lifecycle === 'completed' || lifecycle === 'failed' || lifecycle === 'cancelled';
 
 /* The `revision` region's three facts, as the project's route last reported them. */
 const sendRevisionFacts = (ref: ChatSessionActorRef, facts: ChatRevisionFacts): void => {
@@ -1569,7 +1648,21 @@ export class ChatSessionStore {
     this.#chatSessionLogic =
       chatSession ??
       chatSessionMachine.provide({
-        actors: { admitTurn: chatTurnAdmission, lookUpModelAttempt: modelAttemptLookup },
+        actors: {
+          /* The unpublished admission is the page's own refusal: stamped here, where the gesture and the error are both
+           * in hand (TD4 rule 3). The turn host's refusals are stamped by the host and pass through. */
+          admitTurn: fromSafeAsync<ChatTurnAdmitted, ChatTurnAdmissionInput>(async ({ input, signal }) => {
+            try {
+              return await admitChatTurn(input, signal);
+            } catch (error) {
+              if (error instanceof ChatTurnUnpublishedError) {
+                this.#refuseUnpublishedAdmission(input, error);
+              }
+              throw error;
+            }
+          }),
+          lookUpModelAttempt: modelAttemptLookup,
+        },
       });
     this.#rootOptions = rootOptions;
     if (projectSessions !== undefined) {
@@ -1625,7 +1718,7 @@ export class ChatSessionStore {
               status: session.status,
               phase: projection === undefined ? 'none' : selectRunPhase(projection),
               machineState: state.value,
-              activeRunId: state.context.activeRunId,
+              activeRunId: selectChatTurn(state)?.runId,
             },
           ];
         }),
@@ -2128,7 +2221,7 @@ export class ChatSessionStore {
       this.#latchUnreadTranscript(session);
     }
     // A retained sidebar observation may already be caught up and emit no new answer.
-    this.#syncProjection(key, 'open');
+    this.#syncProjection(key);
     // Nor will a foreign watch that closed before this session existed: its load may already have settled (I21).
     this.#latchIfForeignScanLost(key);
     // The root bound before the session was registered; its first read of the chat's waits is now.
@@ -2322,9 +2415,14 @@ export class ChatSessionStore {
     this.#latchIfForeignScanLost(key);
     /* R1's hold follows the read's status even when the answer leaves the projection as it was (HA5 I6). */
     this.#refreshReconnecting(key);
+    /* An answer that folds nothing new still makes the log read (TD1). */
+    const answered = this.#sessions.get(key);
+    if (answered !== undefined) {
+      this.#noteLogRead(answered);
+    }
     // A verified empty batch can leave the reducer unchanged while establishing read authority.
     if (answer.status === 'batch' && answer.events.length === 0) {
-      this.#syncProjection(key, 'none');
+      this.#syncProjection(key);
       this.#unreadTopic.emit();
     }
     this.startPendingSeed(key);
@@ -2904,29 +3002,11 @@ export class ChatSessionStore {
     }
     const gesture = session.pendingSeedGesture;
     session.pendingSeedGesture = undefined;
-    session.runHeld = true;
-    session.stateActorRef.send({ type: 'requestTurn', gesture });
-  }
-
-  /**
-   * Whether this chat's own turn owner is holding a turn, or taking one.
-   *
-   * The turn moved to the chat's session actor (policy §16), so the actor is
-   * the only authority on it. Readers that used to ask a proxy — the AI SDK's
-   * `submitted`/`streaming` status, which stays `ready` for the whole admission
-   * window — ask this instead.
-   *
-   * @param chatId - The chat to ask about.
-   * @returns Whether that chat's actor owns a turn right now.
-   * @public
-   */
-  public holdsTurn(chatId: string | ChatKey): boolean {
-    const key = this.#keyOf(chatId);
-    const snapshot = this.#sessions.get(key)?.stateActorRef.getSnapshot();
-    return (
-      snapshot !== undefined &&
-      (snapshot.context.turn !== undefined || snapshot.matches({ run: { queued: 'admitting' } }))
-    );
+    session.seedAwaitsDispatch = true;
+    /* The seed is a turn request like any other: it clears the chat's saved error in every tab (TQ2 C). */
+    session.persistenceActorRef.send({ type: 'turnRequested' });
+    this.#stampTurnRequest(session);
+    session.stateActorRef.send({ type: 'requestTurn', gesture, log: this.#logAtGesture(session) });
   }
 
   // -------------------------------------------------------------------------
@@ -3082,45 +3162,39 @@ export class ChatSessionStore {
     if (session === undefined) {
       return;
     }
-    /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
-    if (session.stop?.withdrawing !== undefined) {
-      return;
+    this.#stopSession(session, origin);
+    if (origin === 'close-chat') {
+      /* Every sidebar Stop, whatever else it did, withdraws an edit, regenerate or continue still being admitted, as
+       * the machine's `close` did (turn reduction TD4, difference 6). The id-less form is taken only in `admitting`,
+       * so after a take-back, or over a turn, it changes nothing. */
+      session.stateActorRef.send({ type: 'withdrawTurn' });
     }
-    /* Only the person's own Stop takes a send back; closing a chat or a project, or a new turn, lets it go out. */
-    const personal = origin === 'stop-button' || origin === 'stop-shortcut';
-    if (personal && !session.commandInFlight) {
-      const withdrawal = this.#withdrawDepartingSend(session, origin);
-      if (withdrawal !== undefined) {
-        void withdrawal;
-        return;
-      }
+  }
+
+  /**
+   * What this page knows of a chat that its log does not say (turn reduction TD4): the sidebar row, the Agents pane and
+   * the composer read what a chat is doing from the projection (`selectProjectedChatStatus`), with these facts as
+   * the page's overlay. Subscribers of {@link ChatSessionStore.subscribeChat} and of the session's machine and
+   * persistence actor hear each change.
+   *
+   * @param key - The copy's chat.
+   * @returns The page's facts, or `undefined` when the chat has no session on this page.
+   * @public
+   */
+  public getChatPageFacts(key: ChatKey): ChatPageFacts | undefined {
+    const session = this.#sessions.get(this.#keyOf(key));
+    if (session === undefined) {
+      return undefined;
     }
-    /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
-    if (personal && !session.commandInFlight && session.hostWait !== undefined) {
-      void this.#takeBackWaitingSend(session, origin);
-      return;
-    }
-    /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
-     * here. Otherwise the log's current run. */
-    const { activeCommand, departing, handedOff } = session;
-    const target = session.commandInFlight
-      ? activeCommand?.type === 'start' || activeCommand?.type === 'resume'
-        ? activeCommand.payload.runId
-        : undefined
-      : departing?.command === undefined
-        ? handedOff?.runId
-        : departing.requestId;
-    session.stop = {
-      origin,
-      withdrawing: undefined,
-      target: target ?? session.stop?.target,
-      sent: session.stop?.sent,
-      cancelId: session.stop?.cancelId,
+    const projection = this.#logAsLastRead(session);
+    const admitting = this.#isAdmittingTurn(session);
+    return {
+      projection,
+      stopped: this.#sidebarStopShows(session, projection),
+      queued: admitting || this.#rowAwaitsRun(session, projection),
+      awaiting: admitting || this.#awaitsRun(session),
+      error: session.persistenceActorRef.getSnapshot().context.persistedError,
     };
-    this.#chatTopics.get(key.chatId)?.emit();
-    if (!session.commandInFlight) {
-      void this.#cancelSessionRun(session);
-    }
   }
 
   /**
@@ -3394,6 +3468,178 @@ export class ChatSessionStore {
     await binding.record.attachments.retainOnly(referencedAttachments(session.draftActorRef.getSnapshot().context));
   }
 
+  #stopSession(session: InternalSession, origin: StopOrigin): void {
+    const { key } = session;
+    /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
+    if (session.stop?.withdrawing !== undefined) {
+      return;
+    }
+    /* Only the person's own Stop takes a send back, the sidebar's included (turn reduction W6b, D9); closing a project, or
+     * a new turn, lets it go out. */
+    const personal = origin === 'stop-button' || origin === 'stop-shortcut' || origin === 'close-chat';
+    if (personal && !session.commandInFlight) {
+      const withdrawal = this.#withdrawDepartingSend(session, origin);
+      if (withdrawal !== undefined) {
+        void withdrawal;
+        return;
+      }
+    }
+    /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
+    if (personal && !session.commandInFlight && session.hostWait !== undefined) {
+      void this.#takeBackWaitingSend(session, origin);
+      return;
+    }
+    /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
+     * here. Otherwise the log's current run. */
+    const { departing, handedOff } = session;
+    const target = session.commandInFlight
+      ? (this.#turnRun(session) ?? this.#refusedReadCommandRun(session))
+      : departing?.command === undefined
+        ? handedOff?.runId
+        : departing.requestId;
+    session.stop = {
+      origin,
+      withdrawing: undefined,
+      target: target ?? session.stop?.target,
+      sent: session.stop?.sent,
+      cancelId: session.stop?.cancelId,
+      over: origin === 'close-chat' ? this.#pressStamp(session, target) : session.stop?.over,
+    };
+    this.#chatTopics.get(key.chatId)?.emit();
+    if (!session.commandInFlight) {
+      void this.#cancelSessionRun(session);
+    }
+  }
+
+  /**
+   * Whether the chat's log is read (turn reduction TD1): its own log was read as of the projection's current reset, or a
+   * host answered, and the projection has no fault and is caught up; or the log is known empty. `selectCaughtUp` alone
+   * is not the predicate: a new projection reads as caught up before its first answer.
+   */
+  #isLogRead(session: InternalSession, projection: ChatProjection | undefined): projection is ChatProjection {
+    return (
+      projection !== undefined &&
+      ((this.#logRead(session.key) && projection.fault === undefined && selectCaughtUp(projection)) ||
+        session.seedLocalLogEmpty)
+    );
+  }
+
+  /** The log as last read (TD1): the projection while the log is read, else the last one for which it was. */
+  #logAsLastRead(session: InternalSession): ChatProjection | undefined {
+    const projection = this.#projectionContext(session.key);
+    return this.#isLogRead(session, projection) ? projection : session.lastRead;
+  }
+
+  /**
+   * Keep the log as last read, at every place the read can begin to hold: a projection snapshot, a host's answer, an own
+   * source's pass and a log known empty. At the session's first read a sidebar Stop pressed before it is stamped
+   * (TD4 rule 1, its second writer).
+   */
+  #noteLogRead(session: InternalSession, release = true): void {
+    const projection = this.#projectionContext(session.key);
+    if (!this.#isLogRead(session, projection) || session.lastRead === projection) {
+      return;
+    }
+    const first = session.lastRead === undefined;
+    session.lastRead = projection;
+    if (first && session.stop?.over?.kind === 'deferred') {
+      session.stop = { ...session.stop, over: laterStamp(projection) };
+    }
+    this.#chatTopics.get(session.chatId)?.emit();
+    /* The log became read: a gesture held for it is admitted or its run asked to stop (TD2). A snapshot runs the
+     * release itself, after it lets go of a Stop aimed at an ended run. */
+    if (release) {
+      this.#releaseTurn(session);
+    }
+  }
+
+  /**
+   * The stamp a `close-chat` press writes (TD4 rule 1). Before the first read every press defers it to that read. A
+   * press that computes its own target, is untargeted, or finds no stamp takes the log's current run. A press that only
+   * inherits the pending Stop's target keeps the stamp, unless a turn request wrote it: then it takes the current run
+   * only when that run is not live.
+   */
+  #pressStamp(session: InternalSession, computedTarget: string | undefined): StopOver {
+    const read = this.#logAsLastRead(session);
+    if (read === undefined) {
+      return deferredOver;
+    }
+    const pending = session.stop;
+    const inherits = computedTarget === undefined && pending?.target !== undefined;
+    if (!inherits || pending.over === undefined) {
+      return { kind: 'run', runId: selectCurrentRun(read)?.runId };
+    }
+    return pending.over.kind === 'request' ? laterStamp(read) : pending.over;
+  }
+
+  /** A turn requested over a sidebar Stop ends its words (TD4 rule 1), tested before the request reaches the machine. */
+  #stampTurnRequest(session: InternalSession): void {
+    if (session.stop?.origin === 'close-chat') {
+      session.stop = { ...session.stop, over: requestedOver };
+      this.#chatTopics.get(session.chatId)?.emit();
+    }
+  }
+
+  /** Save an admission refused because no turn host published it, as the gesture's refusal (TF5, TD4 rule 3). */
+  #refuseUnpublishedAdmission(input: ChatTurnAdmissionInput, error: ChatTurnUnpublishedError): void {
+    const session = this.#sessions.get(this.#keyOf(input.chatId, input.routeKey));
+    if (session === undefined) {
+      return;
+    }
+    session.persistenceActorRef.send({
+      type: 'setPersistedError',
+      error: refusalOfGesture(parseAdmissionFailureForPersistence(error), {
+        kind: input.gesture.kind,
+        projection: this.#logAsLastRead(session),
+        createId: () => generatePrefixedId(idPrefix.request),
+      }),
+    });
+  }
+
+  /**
+   * TD4 rule 1: this page's sidebar Stop is pending and still has something to stop in the log as last read. In a
+   * take-back; targeted, while the log's current run is its target or the run current at the press; untargeted, until
+   * its cancel's run has ended in the ledger.
+   */
+  #sidebarStopShows(session: InternalSession, projection: ChatProjection | undefined): boolean {
+    const { stop } = session;
+    if (stop?.origin !== 'close-chat') {
+      return false;
+    }
+    if (stop.withdrawing !== undefined) {
+      return true;
+    }
+    if (stop.target === undefined) {
+      return stop.sent === undefined || !hasEnded(projection?.ledger.runs[stop.sent]?.lifecycle);
+    }
+    if (projection === undefined) {
+      return stop.over?.kind === 'deferred';
+    }
+    const current = selectCurrentRun(projection)?.runId;
+    return current === stop.target || (stop.over?.kind === 'run' && stop.over.runId === current);
+  }
+
+  /**
+   * TD4 rule 2's awaiting fact for the sidebar row: `#awaitsRun`, with its host-wait leg narrowed to a waited command
+   * this page holds, while the log's current run is not live and the ledger does not hold the command's run. A host wait
+   * with no command held reads the log, as the build's idle machine did.
+   */
+  #rowAwaitsRun(session: InternalSession, projection: ChatProjection | undefined): boolean {
+    const wait = session.hostWait;
+    if (session.commandInFlight || wait === undefined) {
+      return this.#awaitsRun(session);
+    }
+    /* Only the host-wait leg is narrowed: a wait on another page's entry leaves this page's own command's legs. */
+    if (this.#heldTurn(session)?.request.command?.commandId !== wait.commandId) {
+      return this.#commandAwaitsRun(session);
+    }
+    const run = projection === undefined ? undefined : selectCurrentRun(projection);
+    return (
+      (run === undefined || !retainsLiveRun(run.lifecycle ?? 'none')) &&
+      projection?.ledger.runs[wait.runId] === undefined
+    );
+  }
+
   /**
    * The copy's chat a call addresses (audit row 22): the named copy's, or, for a call that names only the chat, the copy
    * whose session, else observation, else projection was added last. A chat no copy holds gets a key no map holds.
@@ -3613,6 +3859,12 @@ export class ChatSessionStore {
       if (gate.kind === 'hold') {
         return this.#holdQueue(session, record.items, gate.reason);
       }
+      /* Difference 8 (turn reduction TD1): a send is handed to the machine only over a log it has read quiet, so it
+       * waits in the queue before the session's first read, and after a reset over a run last read live. The read's
+       * own snapshot refreshes the queue. */
+      if (gate.kind === 'deliver' && this.#logAtGesture(session) !== 'quiet') {
+        return this.#holdQueue(session, record.items, 'log-not-caught-up');
+      }
       /* HA-I7: a pick held for an unsettled own run is applied, writes and mark, before the head may leave (AR5-4). */
       if (session.deferredPick !== undefined) {
         return this.#holdQueue(session, record.items, 'pick-deferred');
@@ -3629,6 +3881,8 @@ export class ChatSessionStore {
         const unknownEffect = (tags: Readonly<Record<string, string>>): void => {
           chatReadReporter.report('outbox.unknown-effect', { chatId: session.chatId, occurrence: commandId, tags });
         };
+        /* TD3: an answer this page receives releases the turn in its step, and ends the host wait by its command id. */
+        let released = false;
         try {
           let answer: Awaited<ReturnType<typeof sendHostCommand>>;
           try {
@@ -3678,30 +3932,35 @@ export class ChatSessionStore {
                 projection: this.#projectionContext(session.key),
               }),
             });
+            /* TD3 row 3 on a replay: the entry stays prepared and the strip offers Retry, as built. */
+            released = true;
+            this.#releaseTurn(session, { cause: 'refused', commandId });
             throw Object.assign(new Error('Your message wasn’t sent.'), { code: answer.code });
           }
-          if (answer.effect !== 'durable') {
-            /* HA-I4 (HA4, `QueuePlacement`'s `AnswerNoop`): applied with nothing to do. The item ends with no receipt and
-             * no run, so it is never sent again and nothing waits on it. Review N1: when the answer names the run live
-             * (`details.state`), a Stop pressed meanwhile is that run's to end, so it is sent rather than let go. */
-            const { runId } = item.command.payload;
-            if (session.stop?.target === runId) {
-              const { state } = answer.details;
-              if (state === 'admitted' || state === 'running') {
-                void this.#cancelSessionRun(session, runId);
-              } else {
-                this.#releaseStop(session);
-              }
+          if (answer.effect !== 'durable' && !namesRunLive(answer)) {
+            /* HA-I4 (HA4, `QueuePlacement`'s `AnswerNoop`): applied with nothing to do, and the answer names no run live.
+             * The item ends with no receipt and no run, so it is never sent again and nothing waits on it; a Stop aimed
+             * at its run has nothing to stop (TD3 row 5). */
+            if (session.stop?.target === item.command.payload.runId) {
+              this.#releaseStop(session);
             }
-            this.#endHostWait(session);
+            released = true;
+            this.#releaseTurn(session, { cause: 'nothing', commandId });
             const after = await session.messageQueueStore.end(item.id, commandId);
             this.#loadOutbox(session, after, false);
             return { items: after.items, status: 'changed' };
           }
+          /* TD3 row 5, the answer naming the run live: acknowledged as an accepted command is, so the receipt keeps
+           * the release's L2 off and the gate's `after-run-unseen` hold on until this page's log shows the run. */
         } catch (error) {
           /* No run started, so a Stop waiting for this replay's run has nothing to wait for. */
           if (session.stop?.target === item.command.payload.runId) {
             this.#releaseStop(session);
+          }
+          /* TD3 row 4 on a replay: released to `idle` with nothing stamped; the strip carries the error with Retry. An
+           * abort is no outcome (row 9). */
+          if (!released && !signal.aborted) {
+            this.#releaseTurn(session, { cause: 'nothing', commandId });
           }
           throw error;
         }
@@ -3768,7 +4027,7 @@ export class ChatSessionStore {
       }
       if (
         this.#currentDispatch(session) === undefined &&
-        session.stateActorRef.getSnapshot().matches({ run: 'failed' })
+        session.stateActorRef.getSnapshot().matches({ run: 'refused' })
       ) {
         return this.#refuseQueuedSend(session, item);
       }
@@ -3838,6 +4097,7 @@ export class ChatSessionStore {
         ? { sendingId }
         : {};
     session.messageQueueRef.send({ type: 'loaded', items: record.items, ...sending });
+    this.#releaseTurn(session);
   }
 
   /**
@@ -3862,7 +4122,7 @@ export class ChatSessionStore {
       items: record.items,
       caughtUp: caught !== undefined,
       readiness,
-      live: isLive(session.stateActorRef.getSnapshot()),
+      live: isOpen(session.stateActorRef.getSnapshot()),
       run: caught === undefined || run === undefined ? undefined : { runId: run.runId, phase: selectRunPhase(caught) },
       afterRunUnseen: caught !== undefined && isAfterRunUnseen(record, caught.ledger, observedPlacement),
       withdrawing: session.stop?.withdrawing,
@@ -3954,7 +4214,7 @@ export class ChatSessionStore {
     const { stop } = session;
     if (stop?.target === command.payload.runId && stop.withdrawing === undefined) {
       /* A Stop pressed while the send was out: nothing ran, so the person's own Stop takes it back. */
-      if (stop.origin === 'stop-button' || stop.origin === 'stop-shortcut') {
+      if (stop.origin === 'stop-button' || stop.origin === 'stop-shortcut' || stop.origin === 'close-chat') {
         void this.#takeBackWaitingSend(session, stop.origin);
       } else {
         this.#releaseStop(session);
@@ -3995,7 +4255,8 @@ export class ChatSessionStore {
    * order never changes, and the strip offers Retry with the reason, which a held row would not show.
    */
   async #refuseQueuedSend(session: InternalSession, item: QueuedChatMessage): Promise<QueueAdvanceResult> {
-    const reason = session.stateActorRef.getSnapshot().context.failureReason;
+    /* The chat's card says why when the refusal is its saved error (TF5); the strip names only what did not happen. */
+    const reason = session.persistenceActorRef.getSnapshot().context.persistedError;
     if (isComposerEmpty(session)) {
       const after = await session.messageQueueStore.update((record) =>
         record.items.length === 1 && record.items[0]?.id === item.id && record.items[0].command === undefined
@@ -4247,10 +4508,21 @@ export class ChatSessionStore {
     const queue = session.messageQueueRef.getSnapshot();
     /* Entries and receipt from one read: every record the strip draws passes through `#loadOutbox` first. */
     const record = session.outboxRecord;
-    const shown =
-      queue.status === 'active' && record !== undefined
-        ? selectDepartingSend({ ...queue.context, items: record.items }, this.#outboxGate(session, record, undefined))
+    const gate = record === undefined ? undefined : this.#outboxGate(session, record, undefined);
+    const departing =
+      queue.status === 'active' && record !== undefined && gate !== undefined
+        ? selectDepartingSend({ ...queue.context, items: record.items }, gate)
         : undefined;
+    /* While the log as last read shows a live run (after a reset over a run read live), the gate's `deliver` item stays
+     * a queued row, as the build's `machine-live` left it; a replayed entry and the one being sent stay departing. */
+    const read = this.#logAsLastRead(session);
+    const behindLive =
+      gate?.kind === 'deliver' &&
+      departing?.id === gate.item.id &&
+      departing.id !== queue.context.sendingId &&
+      read !== undefined &&
+      retainsLiveRun(selectRunPhase(read));
+    const shown = behindLive ? undefined : departing;
     if (shown?.id === session.departing?.id && shown?.message === session.departing?.message) {
       return;
     }
@@ -4284,13 +4556,13 @@ export class ChatSessionStore {
       return undefined;
     }
     const snapshot = session.stateActorRef.getSnapshot();
-    const held = snapshot.context.pendingGesture;
+    const held = selectChatGesture(snapshot);
     const admitting =
-      snapshot.matches({ run: { queued: 'admitting' } }) &&
+      snapshot.matches({ run: 'admitting' }) &&
       held?.kind === 'send' &&
       (held.queueId ?? held.message.id) === departing.id;
     /* Past admission the command is being prepared: only a cancel can stop it now. */
-    if (!admitting && (isLive(snapshot) || session.commandInFlight)) {
+    if (!admitting && (isOpen(snapshot) || session.commandInFlight)) {
       return undefined;
     }
     logFacts('info', '[ChatSessionStore] queued send withdrawn', {
@@ -4304,6 +4576,7 @@ export class ChatSessionStore {
       target: departing.requestId,
       sent: undefined,
       cancelId: undefined,
+      over: session.stop?.over,
     };
     if (admitting) {
       session.stateActorRef.send({ type: 'withdrawTurn', queueId: departing.id });
@@ -4375,9 +4648,10 @@ export class ChatSessionStore {
     if (waited === undefined) {
       return false;
     }
+    /* Not whether the wait still stands: a replay refused for good or thrown ends it by its command id (TD2), and the
+     * send is still taken back. */
     return (
       item.command.commandId === waited.commandId &&
-      session.hostWait?.commandId === waited.commandId &&
       this.#projectionContext(session.key)?.ledger.runs[waited.runId] === undefined
     );
   }
@@ -4386,12 +4660,9 @@ export class ChatSessionStore {
   #letGoOfWaitingTurn(session: InternalSession, waited: HostWait): void {
     this.#endHostWait(session);
     session.stateActorRef.send({ type: 'withdrawTurn', queueId: waited.queueId });
-    if (session.activeCommand?.type === 'start' && session.activeCommand.payload.runId === waited.runId) {
-      session.activeCommand = undefined;
-      session.watchedRunId = undefined;
-    }
+    /* After the machine let go of the turn, so the status its subscribers hear reads it (TD5). */
     this.#refreshStatus(session);
-    this.#scheduleRunReleaseIfTerminal(session);
+    this.#scheduleDisposalIfUnheld(session);
   }
 
   /**
@@ -4411,7 +4682,14 @@ export class ChatSessionStore {
       messageId: entry.id,
       origin,
     });
-    session.stop = { origin, withdrawing: entry.id, target: wait.runId, sent: undefined, cancelId: undefined };
+    session.stop = {
+      origin,
+      withdrawing: entry.id,
+      target: wait.runId,
+      sent: undefined,
+      cancelId: undefined,
+      over: session.stop?.over,
+    };
     this.#refreshDeparting(session);
     this.#chatTopics.get(session.chatId)?.emit();
     await this.#finishWithdrawal(session, entry, { waited: wait });
@@ -4690,8 +4968,10 @@ export class ChatSessionStore {
     const projected = this.#projectionContext(session.key);
     const runId =
       stop.target ??
-      (session.activeCommand?.type === 'start' || session.activeCommand?.type === 'resume'
-        ? session.activeCommand.payload.runId
+      this.#turnRun(session) ??
+      /* Never the log's current run while a command is out: the Stop is the command's (TD5). */
+      (session.commandInFlight
+        ? this.#refusedReadCommandRun(session)
         : projected === undefined
           ? undefined
           : selectCurrentRun(projected)?.runId);
@@ -4730,6 +5010,8 @@ export class ChatSessionStore {
       },
     };
     session.stop = { ...stop, sent: runId, cancelId: command.commandId };
+    /* The sidebar row reads an untargeted Stop's `sent` run (TD4 rule 1): this write can change its words. */
+    this.#chatTopics.get(session.chatId)?.emit();
     if ('withdraw' in command.payload) {
       session.takeBackRunId = runId;
     }
@@ -4809,12 +5091,146 @@ export class ChatSessionStore {
     );
   }
 
-  /** A Stop that has nothing left to wait for: the composer leaves `stopping`. */
+  /** A Stop that has nothing left to wait for: the composer leaves `stopping`. The turn's levels are read again (TD2). */
   #releaseStop(session: InternalSession): void {
     if (session.stop !== undefined) {
       session.stop = undefined;
       this.#chatTopics.get(session.chatId)?.emit();
+      this.#releaseTurn(session);
     }
+  }
+
+  /**
+   * The log at a gesture (TD1): `unknown` before the session's first read, and while that log's current run is live and
+   * a fixed Stop is pending (`stop.withdrawing` or `stop.target`, which a new request cannot re-aim); otherwise `live`
+   * or `quiet` by the current run of the log as last read.
+   */
+  #logAtGesture(session: InternalSession): ChatLogAtGesture {
+    const read = this.#logAsLastRead(session);
+    if (read === undefined) {
+      return 'unknown';
+    }
+    if (!retainsLiveRun(selectRunPhase(read))) {
+      return 'quiet';
+    }
+    return fixedStop(session) ? 'unknown' : 'live';
+  }
+
+  /**
+   * L2's facts (TD2): no command of this chat is in flight from this page, the caught-up ledger holds neither the turn's
+   * run nor its command, the outbox as last loaded holds no entry prepared with the turn's command, and its receipt does
+   * not name the turn's run as handed over and still unseen.
+   */
+  #outboxGone(session: InternalSession, turn: ChatTurn, caught: ChatProjection): boolean {
+    const commandId = turn.request.command?.commandId;
+    const record = session.outboxRecord;
+    if (session.commandInFlight || record === undefined) {
+      return false;
+    }
+    if (caught.ledger.runs[turn.runId] !== undefined) {
+      return false;
+    }
+    if (commandId !== undefined && caught.ledger.applied[commandId] !== undefined) {
+      return false;
+    }
+    if (record.items.some((item) => item.command !== undefined && item.command.commandId === commandId)) {
+      return false;
+    }
+    const observedPlacement = connectionPlacement(this.#connectedPlacement(session.key));
+    return !(record.afterRunId === turn.runId && isAfterRunUnseen(record, caught.ledger, observedPlacement));
+  }
+
+  /**
+   * The one sender of `turnReleased`, `logQuiet`, `logLive` and `logRefused` (chat session turn reduction TD2). Every
+   * rule is a level read again at each run: on every caught-up projection snapshot and when the log becomes read, after
+   * the store's handler of each machine transition, at every load of the outbox record, when the chat's read is refused
+   * for good, and at every `#releaseStop`. An answer this page received is handed in as `outcome` (TD3) and releases the
+   * turn in the same step; it also ends a host wait for its command, with or without a turn.
+   *
+   * @param session - The chat.
+   * @param outcome - An answer this page received for a command: refused for good, or applied with nothing to do.
+   */
+  #releaseTurn(session: InternalSession, outcome?: CommandOutcome): void {
+    if (this.#sessions.get(session.key) !== session) {
+      return;
+    }
+    const machine = session.stateActorRef;
+    if (machine.getSnapshot().status !== 'active') {
+      return;
+    }
+    if (outcome !== undefined) {
+      this.#sendRelease(session, outcome);
+    }
+    const turn = selectChatTurn(machine.getSnapshot());
+    const projection = this.#projectionContext(session.key);
+    const caught =
+      projection !== undefined && projection.fault === undefined && selectCaughtUp(projection) ? projection : undefined;
+    if (turn !== undefined && caught !== undefined) {
+      /* L1: the turn's run ended in the ledger above the turn's attempt (a pause is not an end). */
+      const run = caught.ledger.runs[turn.runId];
+      if (run !== undefined && hasEnded(run.lifecycle) && run.attempt > turn.attempt) {
+        this.#sendRelease(session, { cause: 'ended', runId: turn.runId, attempt: run.attempt });
+      } else if (turn.request.queueId !== undefined && this.#outboxGone(session, turn, caught)) {
+        /* L2: the queued send's command left the outbox with no run, and no page sends it any more. */
+        this.#sendRelease(session, { cause: 'gone', commandId: turn.request.command?.commandId });
+      }
+    }
+    const snapshot = machine.getSnapshot();
+    /* L3: the chat's read is refused for good; a dispatched turn and any held gesture are refused with it. */
+    if (
+      this.#observed.get(session.key)?.status === 'refused' &&
+      (snapshot.matches({ run: 'dispatched' }) || snapshot.matches({ run: 'holding' }))
+    ) {
+      const wait = session.hostWait;
+      if (wait !== undefined && wait.commandId === turn?.request.command?.commandId) {
+        this.#endHostWait(session);
+      }
+      /* The turn L3 releases with its command out keeps that command's run as a Stop's target (TD5). */
+      if (session.commandInFlight && selectChatTurn(snapshot) !== undefined) {
+        session.runRefusedWithCommandOut = this.#turnRun(session);
+      }
+      session.seedAwaitsDispatch = false;
+      machine.send({ type: 'logRefused' });
+      return;
+    }
+    if (!snapshot.matches({ run: { holding: 'log' } })) {
+      return;
+    }
+    const read = this.#logAsLastRead(session);
+    if (read === undefined) {
+      return;
+    }
+    if (!retainsLiveRun(selectRunPhase(read))) {
+      /* L4: the log as last read is quiet: the held gesture is admitted. */
+      machine.send({ type: 'logQuiet' });
+      return;
+    }
+    if (snapshot.matches({ run: { holding: { log: 'unread' } } }) && !fixedStop(session)) {
+      /* L5: the log's run is live and no fixed Stop is pending: ask it to stop, once. */
+      machine.send({ type: 'logLive' });
+    }
+  }
+
+  /**
+   * Tell the machine of one release (TD2). The host wait for the released command ends in the same step, with or without
+   * a turn.
+   */
+  #sendRelease(session: InternalSession, release: ChatTurnRelease): void {
+    const turn = selectChatTurn(session.stateActorRef.getSnapshot());
+    const commandId =
+      release.cause === 'ended'
+        ? turn?.runId === release.runId
+          ? turn.request.command?.commandId
+          : undefined
+        : release.commandId;
+    const wait = session.hostWait;
+    if (wait !== undefined && commandId !== undefined && wait.commandId === commandId) {
+      this.#endHostWait(session);
+    }
+    session.stateActorRef.send({ type: 'turnReleased', ...release });
+    /* After the machine let go of the turn, so the status its subscribers hear reads it (TD5). */
+    this.#refreshStatus(session);
+    this.#scheduleDisposalIfUnheld(session);
   }
 
   async #finishSeedLocalLogCheck(
@@ -4855,6 +5271,7 @@ export class ChatSessionStore {
     }
     if (empty) {
       session.seedLocalLogEmpty = true;
+      this.#noteLogRead(session);
       this.startPendingSeed(session.key);
     }
   }
@@ -4974,6 +5391,57 @@ export class ChatSessionStore {
   }
 
   /**
+   * Watch the chat's `chat.json` for the session's life (TQ2 C): a change and a `reset` (the watch lost events) each
+   * cause one read, which tells the session's persistence actor `recordChanged`, so a refusal saved or cleared in
+   * another tab shows here at once. The outbox's kind of watch, wrapped as the outbox's is. A watch that closes or fails
+   * is refreshed once when it had stayed registered for at least a second, the floor the own files' watch uses; one that
+   * cannot stay open is not re-opened in a loop, and the tab keeps its last read until the chat's next load. Where the
+   * store is given no `watchRecordFile` nothing is watched.
+   *
+   * @returns The release, called at the session's disposal.
+   */
+  #watchChatRecord(
+    projectId: string,
+    chatId: string,
+    persistence: Pick<ChatSession['persistenceActorRef'], 'send'>,
+  ): () => void {
+    const { watchRecordFile } = this.#deps;
+    if (watchRecordFile === undefined) {
+      return () => undefined;
+    }
+    const path = `/projects/${projectId}/${chatRecordsPath(chatId)}/chat.json`;
+    const observation = new ObservationService<void>({
+      resource: path,
+      watch: (invalidate: () => void, reset: () => void) =>
+        watchRecordFile(path, (event) => {
+          if (event.type === 'reset') {
+            reset();
+          } else {
+            invalidate();
+          }
+        }),
+      read: async (fence) => {
+        if (fence.isCurrent()) {
+          persistence.send({ type: 'recordChanged' });
+        }
+      },
+    });
+    const lease = observation.acquire();
+    let registeredAt = performance.now();
+    const unsubscribe = lease.subscribe(() => {
+      const { status } = lease.getSnapshot();
+      if ((status === 'closed' || status === 'error') && performance.now() - registeredAt >= 1000) {
+        registeredAt = performance.now();
+        lease.refresh();
+      }
+    });
+    return () => {
+      unsubscribe();
+      lease.release();
+    };
+  }
+
+  /**
    * Another tab or app writing the chat's own files (a shared folder's `tau serve`) wakes the source, as the host's
    * watch of its log woke the host read; the foreign segments have their own watch. Any event wakes it, a reset
    * included. A watch that closes wakes it too and is registered again; one that closes within a second of opening is
@@ -5051,7 +5519,7 @@ export class ChatSessionStore {
     observed.attachment?.send({ type: 'own-read' });
     this.#resumeOverlay(key, observed);
     this.#refreshReconnecting(key);
-    this.#syncProjection(key, 'none');
+    this.#syncProjection(key);
     this.#unreadTopic.emit();
     this.#latchIfForeignScanLost(key);
     this.startPendingSeed(key);
@@ -5577,7 +6045,7 @@ export class ChatSessionStore {
             observed.lossReport = undefined;
             observed.residual = undefined;
             this.#clearHostLoadFailure(key, observed);
-            this.#syncProjection(key, 'none');
+            this.#syncProjection(key);
             return;
           }
           const session = this.#sessions.get(key);
@@ -5632,9 +6100,11 @@ export class ChatSessionStore {
     session.persistenceActorRef.send({ type: 'turnRequested' });
     const owner = session.stateActorRef;
     /* Read before the send: the slot this gesture is about to overwrite. */
-    const displaced = owner.getSnapshot().context.pendingGesture;
-    owner.send({ type: 'requestTurn', gesture });
-    if (owner.getSnapshot().context.pendingGesture !== gesture) {
+    const displaced = selectChatGesture(owner.getSnapshot());
+    /* Before the send: its hold can ask a Stop of its own, which takes the sidebar Stop's origin (TD4 rule 1). */
+    this.#stampTurnRequest(session);
+    owner.send({ type: 'requestTurn', gesture, log: this.#logAtGesture(session) });
+    if (selectChatGesture(owner.getSnapshot()) !== gesture) {
       /* The chat was disposed under the gesture: its stopped root takes nothing, so the composer keeps the message. */
       if (settleComposer) {
         await this.#settleComposer(session, gesture, displaced);
@@ -5646,7 +6116,7 @@ export class ChatSessionStore {
      * The owner says when that is; nothing here polls it. A gesture queued
      * behind a live turn never enters `admitting`, and frees the composer at
      * once. */
-    const admitting = (): boolean => owner.getSnapshot().matches({ run: { queued: 'admitting' } });
+    const admitting = (): boolean => owner.getSnapshot().matches({ run: 'admitting' });
     if (admitting()) {
       await new Promise<void>((resolve) => {
         const settle = (): void => {
@@ -5713,8 +6183,8 @@ export class ChatSessionStore {
       await this.#restoreDraftMessage(session, returning);
       return;
     }
-    const held = session.stateActorRef.getSnapshot().context;
-    if (gesture.kind === 'send' && held.turn === undefined && held.pendingGesture === undefined) {
+    const held = session.stateActorRef.getSnapshot();
+    if (gesture.kind === 'send' && selectChatTurn(held) === undefined && selectChatGesture(held) === undefined) {
       /* Nothing took it: the admission refused it and the chat is holding
        * nothing, where the banner says why and the message comes back rather
        * than vanishing with the turn that never started (I5). */
@@ -5906,10 +6376,25 @@ export class ChatSessionStore {
       }),
       stateActorRef.subscribe(() => {
         const admits = this.#isAdmittingTurn(session);
-        if (admitting && !admits) {
+        const ended = admitting && !admits;
+        admitting = admits;
+        /* Difference 13: an admission that ended with no turn (refused, unpublished, withdrawn) holds nothing unless a
+         * command is in flight (TD2). */
+        if (ended && selectChatTurn(session.stateActorRef.getSnapshot()) === undefined) {
+          session.seedAwaitsDispatch = false;
+        }
+        if (ended) {
           this.#disposeIfUnreferenced(session);
         }
-        admitting = admits;
+        /* After the store's own handlers of the transition: `commandInFlight` is set by the dispatch's start, so a turn
+         * just taken is never released by L2 before its prepare write (TD2). */
+        this.#releaseTurn(session);
+        /* A release sent while the machine was still taking the turn (the dispatch's refusal) commits here, after the
+         * status its sender read: read it again once the machine has let go (TD5). It emits only on a change, and only
+         * for a session still open: the disposal above may have just closed it. */
+        if (this.#sessions.get(session.key) === session) {
+          this.#refreshStatus(session);
+        }
       }),
     ];
   }
@@ -5976,16 +6461,16 @@ export class ChatSessionStore {
       });
     });
     /*
-     * A resume refused at admission or at dispatch, or by a gesture held over it, puts the run back in `failed` on the
+     * A resume refused at admission or at dispatch, or by a gesture held over it, puts the turn in `refused` on the
      * same visible failure: the wait ends, spent, and the card offers Resume again. A resume that reached the host
-     * leaves `failed` and waits for its run to report instead.
+     * leaves `refused` and waits for its run to report instead.
      */
     const endRefusedResume = (): void => {
       if (
         resumed === undefined ||
         !live() ||
         this.#isAdmittingTurn(session) ||
-        !stateActorRef.getSnapshot().matches({ run: 'failed' })
+        !stateActorRef.getSnapshot().matches({ run: 'refused' })
       ) {
         return;
       }
@@ -5997,7 +6482,7 @@ export class ChatSessionStore {
       if (resumed === undefined) {
         return;
       }
-      if (!stateActorRef.getSnapshot().matches({ run: 'failed' })) {
+      if (!stateActorRef.getSnapshot().matches({ run: 'refused' })) {
         departed = true;
       } else if (departed) {
         endRefusedResume();
@@ -6053,24 +6538,36 @@ export class ChatSessionStore {
 
   /** Dispatch one admitted command; its run reaches the transcript through the projection alone (T3). */
   async #dispatchTurn(session: InternalSession, request: ChatRequest): Promise<void> {
+    /* A dispatch ends the seed's wait for one, whatever it then does (TD5). */
+    session.seedAwaitsDispatch = false;
     if (request.queueId !== undefined && session.messageQueueRef.getSnapshot().status !== 'active') {
+      /* The chat's queue was stopped (it was deleted): the send goes nowhere, as L2's queued send that no page sends any
+       * more, so the turn is released here and holds nothing (TD5). */
+      this.#releaseTurn(session, { cause: 'gone', commandId: request.command?.commandId });
       return;
     }
     const { command } = request;
     const connector = this.#projectHostConnectors.get(session.projectId);
     if (command === undefined || connector === undefined || (command.type !== 'start' && command.type !== 'resume')) {
+      /* Stamped as the gesture's refusal, so the row and the card read it after a reload too (TD4 rule 3). */
       session.persistenceActorRef.send({
         type: 'setPersistedError',
-        error: parseErrorForPersistence(new Error('This chat has no admitted host command or live connector.')),
+        error: refusalOfGesture(
+          parseErrorForPersistence(new Error('This chat has no admitted host command or live connector.')),
+          {
+            kind: request.kind,
+            projection: this.#logAsLastRead(session),
+            createId: () => generatePrefixedId(idPrefix.request),
+          },
+        ),
       });
-      session.stateActorRef.send({ type: 'runLifecycle', phase: 'failed' });
+      /* TD3 row 3: no command or connector, so the turn is released, refused, in this step. */
+      this.#releaseTurn(session, { cause: 'refused', commandId: command?.commandId });
       return;
     }
-    session.runHeld = true;
-    session.activeCommand = command;
-    session.watchedRunId = command.payload.runId;
-    session.resumedAttempt = this.#projectionContext(session.key)?.ledger.runs[command.payload.runId]?.attempt;
     session.commandInFlight = true;
+    session.runRefusedWithCommandOut = undefined;
+    session.turnRunLetGo = false;
     /* A Stop left from an earlier turn ends here; one aimed at this very request is carried out once it is accepted. */
     if (session.stop?.target !== command.payload.runId) {
       this.#releaseStop(session);
@@ -6083,7 +6580,7 @@ export class ChatSessionStore {
     let accepted = false;
     try {
       if (request.queueId !== undefined && command.type === 'start') {
-        await session.messageQueueStore.update((record) => {
+        const prepared = await session.messageQueueStore.update((record) => {
           if (!record.items.some((item) => item.id === request.queueId)) {
             throw new Error('Queued message is no longer available.');
           }
@@ -6093,6 +6590,8 @@ export class ChatSessionStore {
           };
         });
         abort.signal.throwIfAborted();
+        /* The loaded record holds the prepared entry from here, which keeps the release's L2 off (TD2). */
+        this.#loadOutbox(session, prepared);
       }
       let acceptingPlacement: string | undefined;
       /* Each connection is one try of the command; after a single try, a `not-applied` refusal proves it wrote nothing. */
@@ -6130,6 +6629,7 @@ export class ChatSessionStore {
         return;
       }
       session.commandInFlight = false;
+      session.runRefusedWithCommandOut = undefined;
       this.#refreshStatus(session);
       /* HA-I4: a queued Start's command stays in the outbox on a `wait`, which sends it again by its key: the chat
        * holds the turn meanwhile. */
@@ -6154,9 +6654,20 @@ export class ChatSessionStore {
         }
         throw refusalError(answer);
       }
-      if (answer.effect !== 'durable' || this.#sessions.get(session.key) !== session) {
+      if (this.#sessions.get(session.key) !== session) {
+        /* No run started here, so a Stop deferred to this command has nothing to wait for. */
+        this.#releaseStop(session);
+        return;
+      }
+      if (answer.effect !== 'durable') {
         /* No run started, so a Stop deferred to this command has nothing to wait for. */
         this.#releaseStop(session);
+        /* TD3 row 5: applied with nothing to do releases the turn, unless the answer names its run live (HA4 N1);
+         * then the run's end in the ledger does (L1). A queued send's entry stays prepared, as built, and its replay
+         * is answered by the same row. */
+        if (!namesRunLive(answer)) {
+          this.#releaseTurn(session, { cause: 'nothing', commandId: command.commandId });
+        }
         return;
       }
       accepted = true;
@@ -6193,7 +6704,7 @@ export class ChatSessionStore {
       }
       if (command.type === 'resume') {
         // The accepted command can answer before the follower folds its new running row: its run stays held.
-        this.#syncProjection(session.key, 'none');
+        this.#syncProjection(session.key);
         return;
       }
       if (
@@ -6206,8 +6717,6 @@ export class ChatSessionStore {
       if (abort.signal.aborted || session.commandAbort !== abort) {
         return;
       }
-      session.watchedRunId = undefined;
-      session.activeCommand = undefined;
       this.#refreshStatus(session);
       if (session.acceptedGesture?.runId === command.payload.runId) {
         session.acceptedGesture = undefined;
@@ -6225,12 +6734,8 @@ export class ChatSessionStore {
           projection: this.#projectionContext(session.key),
         }),
       });
-      session.stateActorRef.send({
-        type: 'runLifecycle',
-        phase: 'failed',
-        runId: command.payload.runId,
-        reason: error instanceof Error ? error.message : String(error),
-      });
+      /* TD3 rows 3 and 4 on the first dispatch: released, refused, stamped above. */
+      this.#releaseTurn(session, { cause: 'refused', commandId: command.commandId });
       if (accepted && session.stop !== undefined) {
         /* The host accepted it and only this page's bookkeeping failed: the run exists, so the Stop still ends it. */
         void this.#cancelSessionRun(session, command.payload.runId, true);
@@ -6241,13 +6746,14 @@ export class ChatSessionStore {
     } finally {
       if (session.commandAbort === abort) {
         session.commandInFlight = false;
+        session.runRefusedWithCommandOut = undefined;
         session.commandAbort = undefined;
         if (this.#observed.get(session.key)?.status === 'refused') {
           /* A command answered after its chat's log read was refused: nothing will fold its run here. */
           this.#releaseRefusedRun(session);
         } else {
           this.#refreshStatus(session);
-          this.#scheduleRunReleaseIfTerminal(session);
+          this.#scheduleDisposalIfUnheld(session);
         }
       }
     }
@@ -6267,7 +6773,7 @@ export class ChatSessionStore {
     if (facts !== undefined) {
       sendRevisionFacts(session.stateActorRef, facts);
     }
-    this.#syncProjection(session.key, 'open');
+    this.#syncProjection(session.key);
   }
 
   /** The chat's projection, created and started on its first answer. */
@@ -6278,10 +6784,6 @@ export class ChatSessionStore {
     }
     const projection = createActor(chatProjectionLogic, this.#rootOptions);
     this.#projections.set(key, projection);
-    /* The run and phase last presented, compared per snapshot: a replay's earlier pages are history and present
-     * nothing, so a phase moves only once the projection holds the log to its end. */
-    let presented: string | undefined;
-    let presentedAttempt: Readonly<{ runId: string; attempt: number }> | undefined;
     let attention: RowKey | undefined;
     let published: ChatProjection | undefined;
     /* The frame clock (WP-06, `LiveOverlay.tla` `FrameClock`): a snapshot that changes only the live preview is
@@ -6315,17 +6817,7 @@ export class ChatSessionStore {
         attention = nextAttention;
         this.#attentionMoved(key);
       }
-      const run = selectCaughtUp(context) ? selectCurrentRun(context) : undefined;
-      const runKey = run === undefined ? presented : `${run.runId}:${run.lifecycle}`;
-      const moved = runKey !== presented;
-      /* A later attempt of the run already presented reopened it, even when its `running` row folded in the same read
-       * as its end (a refusal ends a resumed attempt at once): the key alone cannot see a `failed` follow a `failed`. */
-      const previousAttempt = presentedAttempt?.runId === run?.runId ? presentedAttempt?.attempt : undefined;
-      const reopened =
-        previousAttempt !== undefined && (run?.attempt ?? 0) > previousAttempt && !opensRun(selectRunPhase(context));
-      presented = runKey;
-      presentedAttempt = run === undefined ? presentedAttempt : { runId: run.runId, attempt: run.attempt };
-      this.#syncProjection(key, reopened ? 'reopened' : moved ? 'moved' : 'none');
+      this.#syncProjection(key);
       this.#refreshReconnecting(key);
       this.#projectionTopics.get(key.chatId)?.emit();
     };
@@ -6359,15 +6851,13 @@ export class ChatSessionStore {
   }
 
   /**
-   * Hand the chat's machine and its project what the chat's projection says (G02–G04): tools and approvals counted
-   * per row, and the run's phase from its lifecycle rows. Nothing here reads the SDK's status or the transcript.
+   * Hand the chat's page and its project what the chat's projection says (G02–G04), and run the turn's release on it
+   * (turn reduction TD2). Nothing here reads the SDK's status or the transcript, and nothing of the run is copied into
+   * the chat's machine.
    *
    * @param key - The chat whose projection moved, or whose machine was just created.
-   * @param present - `moved`: the current run or its phase changed; `reopened`: a later attempt of the presented run
-   * reached a phase that does not open a run, so a dispatched `continue` is shown its reopening first; `open`: a new
-   * machine, shown a run still open; `none`: the run did not move.
    */
-  #syncProjection(key: ChatKey, present: 'moved' | 'reopened' | 'open' | 'none'): void {
+  #syncProjection(key: ChatKey): void {
     const session = this.#sessions.get(key);
     const projection = this.#projectionContext(key);
     const projectId = session?.projectId ?? this.#observed.get(key)?.projectId;
@@ -6402,13 +6892,13 @@ export class ChatSessionStore {
     if (session === undefined || projection === undefined) {
       return;
     }
+    this.#noteLogRead(session, false);
     this.#refreshStatus(session);
     if (!retainsLiveRun(selectRunPhase(projection))) {
       this.refreshMessageQueue(key);
     }
     this.#refreshDeparting(session);
     this.#presentTranscript(session, projection);
-    this.#syncTools(session, projection);
     const run = selectCaughtUp(projection) ? selectCurrentRun(projection) : undefined;
     const phase = selectRunPhase(projection);
     const view = run === undefined ? undefined : projection.views[run.runId];
@@ -6456,25 +6946,23 @@ export class ChatSessionStore {
     ) {
       void this.#cancelSessionRun(session);
     }
-    if (run !== undefined && present !== 'none' && (present !== 'open' || opensRun(phase) || phase === 'paused')) {
-      if (present === 'reopened' && session.stateActorRef.getSnapshot().matches({ run: { queued: 'dispatched' } })) {
-        /* A dispatched `continue` names no run, so it waits to see its run open again before an end is its own
-         * (`#presentRun`). Show it the reopening its read folded away; otherwise it would wait for good, holding every
-         * later gesture. */
-        this.#presentRun(session, { runId: run.runId, phase: 'running', reason: undefined });
-      }
-      this.#presentRun(session, { runId: run.runId, phase, reason: selectRunFailure(projection, run.runId) });
+    /* After the Stop aimed at an ended run was let go, so a Stop the release asks for names the run now live (TD2). */
+    if (selectCaughtUp(projection)) {
+      this.#releaseTurn(session);
     }
+    const held = this.#heldTurn(session);
     if (
-      session.watchedRunId !== undefined &&
+      held !== undefined &&
       run !== undefined &&
-      (session.watchedRunId !== run.runId || !opensRun(phase)) &&
+      (held.runId !== run.runId || !opensRun(phase)) &&
       !this.#awaitsRun(session)
     ) {
-      /* The held run ended, paused (ACP can continue the same attempt after approval) or another run is current. */
-      session.watchedRunId = undefined;
-      this.#scheduleRunReleaseIfTerminal(session);
+      /* The turn's run paused (ACP can continue the same attempt after approval), ended at an attempt not above the
+       * turn's (L1 has already run, so an end above it released the turn), ended at any attempt while the log is
+       * faulted (L1 does not run then), or another run is current: it is let go until the next dispatch. */
+      session.turnRunLetGo = true;
     }
+    this.#scheduleDisposalIfUnheld(session);
     if (
       session.refreshDeferred &&
       selectCaughtUp(projection) &&
@@ -6722,26 +7210,6 @@ export class ChatSessionStore {
     }
   }
 
-  /** The machine's tool and approval counts, compared with its own so nothing is sent twice (G03, G04). */
-  #syncTools(session: InternalSession, projection: ChatProjection): void {
-    const tools = selectToolsInFlight(projection);
-    const approvals = Object.keys(selectOpenInterrupts(projection)).length;
-    const { context } = session.stateActorRef.getSnapshot();
-    if (
-      tools.count === context.toolsInFlight &&
-      approvals === context.pendingApprovalCount &&
-      (tools.toolName === undefined || tools.toolName === context.toolName)
-    ) {
-      return;
-    }
-    session.stateActorRef.send({
-      type: 'toolParts',
-      inFlight: tools.count,
-      approvals,
-      ...(tools.toolName === undefined ? {} : { toolName: tools.toolName }),
-    });
-  }
-
   /** Refresh one project's run snapshot only when its projected run identities or classifications moved. */
   #refreshProjectRuns(projectId: string): void {
     const owner = this.#projectSessions.get(projectId);
@@ -6796,47 +7264,6 @@ export class ChatSessionStore {
       return;
     }
     owner.send({ type: 'projectedRunsChanged', runs: plan.liveChatIds, stoppableRuns: plan.stoppableChatIds });
-  }
-
-  /**
-   * Show the chat's machine one run's phase, as its log states it.
-   *
-   * A run's end reaches the machine only for the run it is presenting or the turn it placed: an idle chat that
-   * replays its log is shown no history, and a turn is never ended by an earlier run's row (W0.2). A `continue` names no
-   * run, so its run's replayed failure waits until the machine has seen that run open again.
-   *
-   * @param session - The chat.
-   * @param run - The run the log names, its lifecycle, and why it failed when it did.
-   */
-  #presentRun(
-    session: InternalSession,
-    {
-      runId,
-      phase,
-      reason,
-    }: Readonly<{
-      runId: string;
-      phase: ProjectedRunPhase;
-      reason: string | undefined;
-    }>,
-  ): void {
-    if (phase === 'none') {
-      return;
-    }
-    const snapshot = session.stateActorRef.getSnapshot();
-    const { turn } = snapshot.context;
-    if (turn?.runId !== undefined && turn.runId !== runId) {
-      return;
-    }
-    if (!opensRun(phase) && phase !== 'paused' && !endsHere(snapshot, runId)) {
-      return;
-    }
-    session.stateActorRef.send({
-      type: 'runLifecycle',
-      phase,
-      runId,
-      ...(phase === 'failed' && reason !== undefined ? { reason } : {}),
-    });
   }
 
   /**
@@ -7177,6 +7604,16 @@ export class ChatSessionStore {
                 this.#presentTranscript(session, this.#projectionContext(key));
                 void this.#refreshRemoteSegmentsSafely(input.chatId, session.projectId);
                 this.startPendingSeed(key);
+                if (loadedChat.error !== undefined) {
+                  /* The seed is being retried, so an older refusal leaves the record, in every tab (TQ2 C). A clear the
+                   * seed's own request sends inside this load is ignored, so the load clears it; a refusal of the seed
+                   * made during this write is held by the persistence machine and written at the load's end. A failed
+                   * write leaves the record as it was, as a failed clear does. */
+                  await depsRef()
+                    .chatRecordsOf(projectId)
+                    .patchChat(input.chatId, 'error', undefined)
+                    .catch(() => undefined);
+                }
                 return { chat: { ...loadedChat, error: undefined }, heldPlacement };
               }
 
@@ -7192,6 +7629,13 @@ export class ChatSessionStore {
           clearErrorActor: createAsyncLogic({
             run: async ({ input }) => {
               await depsRef().chatRecordsOf(projectId).patchChat(input.chatId, 'error', undefined);
+            },
+          }),
+          /* TQ2 C: the record's saved error, read again whenever `chat.json` changes in any tab. */
+          readErrorActor: createAsyncLogic({
+            run: async ({ input }) => {
+              const row = await readChatRow(input.chatId);
+              return { chatId: input.chatId, error: row?.error };
             },
           }),
           /* The chat owns intent; the device owns placement (XD2). `chat.json` takes the portable execution, and a
@@ -7341,6 +7785,7 @@ export class ChatSessionStore {
     });
 
     persistenceActorRef.start();
+    const releaseChatRecordWatch = this.#watchChatRecord(projectId, key.chatId, persistenceActorRef);
     draftActorRef.start();
     composerRecordRef.start();
     /* A held placement becomes this tab's once it can reach it, as when a loopback daemon is handed to it (XD2). */
@@ -7446,7 +7891,6 @@ export class ChatSessionStore {
       composer,
       composerWork: new Set(),
       viewRefcount: 1,
-      runHeld: false,
       seedRequestId: undefined,
       seedMessage: undefined,
       seedRemoteReadVersion: undefined,
@@ -7454,10 +7898,7 @@ export class ChatSessionStore {
       seedLocalLogCheck: undefined,
       observationRelease: undefined,
       pendingSeedGesture: undefined,
-      activeCommand: undefined,
       commandAbort: undefined,
-      watchedRunId: undefined,
-      resumedAttempt: undefined,
       displayedOwn: undefined,
       displayedRemote: undefined,
       displayedFold: noMessages,
@@ -7470,6 +7911,9 @@ export class ChatSessionStore {
       transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
       commandInFlight: false,
+      runRefusedWithCommandOut: undefined,
+      seedAwaitsDispatch: false,
+      turnRunLetGo: false,
       stop: undefined,
       queueHold: undefined,
       refreshDeferred: false,
@@ -7479,10 +7923,13 @@ export class ChatSessionStore {
       presentationWatch: undefined,
       presentedRunId: undefined,
       status: 'ready',
+      rowAwaits: false,
+      lastRead: undefined,
       turnSubscriptions: [],
       offerChatWaits: () => undefined,
       dispose: () => {
         unsubscribeReachability?.();
+        releaseChatRecordWatch();
         heldSubscription.unsubscribe();
         for (const subscription of departingSubscriptions) {
           subscription.unsubscribe();
@@ -7521,7 +7968,7 @@ export class ChatSessionStore {
         loading = 'loading';
       } else if (loading === 'loading' && !snapshot.context.isLoadingChat) {
         loading = 'loaded';
-        this.#syncProjection(session.key, 'open');
+        this.#syncProjection(session.key);
       }
     });
 
@@ -7542,11 +7989,20 @@ export class ChatSessionStore {
    * Resume whose run has not reopened (a later attempt, or its attempt running again after a native pause).
    */
   #awaitsRun(session: InternalSession): boolean {
-    const command = session.activeCommand;
     /* A send waiting for its host reads as on its way, with Stop to take it back. */
     if (session.commandInFlight || session.hostWait !== undefined) {
       return true;
     }
+    return this.#commandAwaitsRun(session);
+  }
+
+  /**
+   * `#awaitsRun`'s command legs, read from the machine's turn (TD5): a Start whose run is unfolded, or a Resume whose
+   * run the ledger holds at the turn's attempt and not open.
+   */
+  #commandAwaitsRun(session: InternalSession): boolean {
+    const turn = this.#heldTurn(session);
+    const command = turn?.request.command;
     /* A refused read folds nothing more, so the run a command waits for would never arrive. */
     if (
       (command?.type !== 'start' && command?.type !== 'resume') ||
@@ -7559,18 +8015,18 @@ export class ChatSessionStore {
       return run === undefined;
     }
     return (
-      run !== undefined &&
-      run.attempt === session.resumedAttempt &&
-      run.lifecycle !== 'admitted' &&
-      run.lifecycle !== 'running'
+      run !== undefined && run.attempt === turn?.attempt && run.lifecycle !== 'admitted' && run.lifecycle !== 'running'
     );
   }
 
   /** Tell the chat's subscribers when its status moved (T3): the status callback of a stream no longer does. */
   #refreshStatus(session: InternalSession): void {
     const status = this.getChatStatus(session.key);
-    if (session.status !== status) {
+    /* The sidebar row reads the awaiting fact itself (TD4 rule 2), which can move under an unchanged `streaming`. */
+    const rowAwaits = this.#rowAwaitsRun(session, this.#logAsLastRead(session));
+    if (session.status !== status || session.rowAwaits !== rowAwaits) {
       session.status = status;
+      session.rowAwaits = rowAwaits;
       this.#chatTopics.get(session.chatId)?.emit();
     }
   }
@@ -7580,22 +8036,67 @@ export class ChatSessionStore {
    * the run would never arrive, and the held session could never be disposed (a later reattach must not revive it).
    */
   #releaseRefusedRun(session: InternalSession): void {
-    session.watchedRunId = undefined;
-    if (!session.commandInFlight) {
-      session.activeCommand = undefined;
-    }
     this.#refreshStatus(session);
-    this.#scheduleRunReleaseIfTerminal(session);
+    this.#scheduleDisposalIfUnheld(session);
+    /* L3: the turn and any held gesture are refused with the read (TD3 row 10). */
+    this.#releaseTurn(session);
   }
 
-  #scheduleRunReleaseIfTerminal(session: InternalSession): void {
+  /**
+   * The session's hold against disposal (TD2, TD5): a command in flight; or the machine's turn until its run is let go
+   * (`turnRunLetGo`, set only by a caught-up snapshot while nothing is awaited: a pause, an end not above the turn's
+   * attempt, any end while the log is faulted, or another run current); or a gesture held while the seed awaits its
+   * dispatch. The turn stays across a pause; only the marker lets it go, as the store let go of its watched run only
+   * there.
+   */
+  #holdsRun(session: InternalSession): boolean {
+    if (session.commandInFlight) {
+      return true;
+    }
+    if (selectChatTurn(session.stateActorRef.getSnapshot()) === undefined) {
+      return this.#holdsSeedGesture(session);
+    }
+    return !session.turnRunLetGo;
+  }
+
+  /**
+   * The run of the command in flight whose turn L3 released (TD5): a Stop stays that command's, owed until the log shows
+   * its run. After a release that named the command first (L1, an outcome) there is none, and the Stop reads the log.
+   */
+  #refusedReadCommandRun(session: InternalSession): string | undefined {
+    return session.commandInFlight ? session.runRefusedWithCommandOut : undefined;
+  }
+
+  /**
+   * A gesture the machine holds in `holding.log`, with no turn yet, while the seed's start awaits its dispatch: the seed's
+   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it (TD5). At W6b the seed's
+   * start held it until L4 dispatched it or L3 refused it, unless a `#scheduleRunReleaseIfTerminal` call with no
+   * watched run and no command out dropped it first (a replay outcome's release, a waiting send's take-back); keeping
+   * it until L4 or L3 is the accepted seed residual, a difference from the build and from W6b alike. With no seed
+   * awaiting, a held gesture holds nothing.
+   */
+  #holdsSeedGesture(session: InternalSession): boolean {
+    return session.seedAwaitsDispatch && session.stateActorRef.getSnapshot().matches({ run: { holding: 'log' } });
+  }
+
+  /**
+   * The machine's turn as the store's readers take it (TD5): none once its run was let go (a pause, an end not above the
+   * turn's attempt, any end while the log is faulted, or another run current) until the next dispatch, as the deleted
+   * copy of the command was cleared then.
+   */
+  #heldTurn(session: InternalSession): ChatTurn | undefined {
+    return session.turnRunLetGo ? undefined : selectChatTurn(session.stateActorRef.getSnapshot());
+  }
+
+  /** The run the held turn dispatches: a Start's or a Resume's, else none. */
+  #turnRun(session: InternalSession): string | undefined {
+    const command = this.#heldTurn(session)?.request.command;
+    return command?.type === 'start' || command?.type === 'resume' ? command.payload.runId : undefined;
+  }
+
+  /** Dispose an unviewed session once nothing holds it, after the current step. */
+  #scheduleDisposalIfUnheld(session: InternalSession): void {
     queueMicrotask(() => {
-      if (!session.runHeld || session.watchedRunId !== undefined || session.commandInFlight) {
-        return;
-      }
-      session.runHeld = false;
-      session.activeCommand = undefined;
-      this.#refreshStatus(session);
       this.#disposeIfUnreferenced(session);
     });
   }
@@ -7608,16 +8109,16 @@ export class ChatSessionStore {
    * holds no session: reacquisition can start it with its original command id.
    *
    * @param session - The chat to ask about.
-   * @returns Whether its actor is in `run.queued.admitting`.
+   * @returns Whether its actor is in `run.admitting`.
    */
   #isAdmittingTurn(session: InternalSession): boolean {
-    return session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } });
+    return session.stateActorRef.getSnapshot().matches({ run: 'admitting' });
   }
 
   #disposeIfUnreferenced(session: InternalSession): void {
     if (
       session.viewRefcount > 0 ||
-      session.runHeld ||
+      this.#holdsRun(session) ||
       this.#isAdmittingTurn(session) ||
       this.#sessions.get(session.key) !== session
     ) {
@@ -7867,7 +8368,7 @@ export class ChatSessionStore {
       // A rescan that finds the same foreign history leaves the reducer unchanged, yet it is what makes the local
       // log displayable again: a turn logged while it was out was held back, and nothing else would present it.
       if (this.#projectionContext(key) === before) {
-        this.#syncProjection(key, 'none');
+        this.#syncProjection(key);
       }
       const session = this.#sessions.get(key);
       if (session?.pendingSeedGesture !== undefined) {

@@ -25,6 +25,7 @@ import { noBareTimeIdentifierRule } from './rules/no-bare-time-identifier.js';
 import { noAsyncIifeRule } from './rules/no-async-iife.js';
 import { noBareRandomUuidRule } from './rules/no-bare-random-uuid.js';
 import { noDirectIndexeddbRule } from './rules/no-direct-indexeddb.js';
+import { noBodyPortalRule } from './rules/no-body-portal.js';
 import { noCloudImportOutsideLoaderRule } from './rules/no-cloud-import-outside-loader.js';
 import { codeLoadingOwnerRule } from './rules/code-loading-owner.js';
 import { noBareRpcErrorCodeRule } from './rules/no-bare-rpc-error-code.js';
@@ -76,12 +77,13 @@ import { noPinnedTestOrderRule } from './rules/no-pinned-test-order.js';
 import { brandedIdFieldRule } from './rules/branded-id-field.js';
 import { brandedIdSignatureRule } from './rules/branded-id-signature.js';
 import { idDeclarationRule } from './rules/id-declaration.js';
+import { noStyleCustomPropertyWriteRule } from './rules/no-style-custom-property-write.js';
 
 /** @type {Plugin} */
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.45.0',
+    version: '1.47.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -102,6 +104,7 @@ const plugin = {
     'no-async-iife': noAsyncIifeRule,
     'no-bare-random-uuid': noBareRandomUuidRule,
     'no-direct-indexeddb': noDirectIndexeddbRule,
+    'no-body-portal': noBodyPortalRule,
     'no-cloud-import-outside-loader': noCloudImportOutsideLoaderRule,
     'code-loading-owner': codeLoadingOwnerRule,
     'no-bare-rpc-error-code': noBareRpcErrorCodeRule,
@@ -153,6 +156,7 @@ const plugin = {
     'branded-id-field': brandedIdFieldRule,
     'branded-id-signature': brandedIdSignatureRule,
     'id-declaration': idDeclarationRule,
+    'no-style-custom-property-write': noStyleCustomPropertyWriteRule,
   },
 };
 

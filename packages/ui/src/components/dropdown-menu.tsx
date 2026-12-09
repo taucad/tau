@@ -1,4 +1,4 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useEmbeddedSurfaceContainer, useOverlayContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownMenu as DropdownMenuPrimitive, Slot as SlotPrimitive } from 'radix-ui';
@@ -41,7 +41,7 @@ import {
   menuSwitchRowVariants,
   menuViewBackClass,
 } from '#components/menu.variants.js';
-import { SwitchRowLabel } from '#components/switch-row-label.js';
+import { RowLabel } from '#components/row-label.js';
 import {
   usePushPageHost,
   useViewStack,
@@ -50,7 +50,7 @@ import {
   ViewStackBackContent,
 } from '#components/view-stack.js';
 import type { ViewStack } from '#components/view-stack.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { MenuBackdropContext, OverlayBackdrop, closeOnBackdrop } from '#components/overlay-backdrop.js';
 import {
   dropdownMenuDrawerContext as DropdownMenuDrawerContext,
   useIsDropdownMenuDrawer,
@@ -94,11 +94,62 @@ function DropdownMenu({
         ) : (
           // A menu inside a responsive menu's drawer is a menu again: its parts must not take the drawer's forms.
           <DropdownMenuDrawerContext.Provider value={undefined}>
-            <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...properties} />
+            <DropdownMenuPopoverRoot {...properties} />
           </DropdownMenuDrawerContext.Provider>
         )}
       </DropdownMenuDrawerHeaderContext.Provider>
     </InteractiveHostContext.Provider>
+  );
+}
+
+/**
+ * A menu that opens as a popover. Unless the caller chooses `modal`, it is non-modal with a backdrop (R1): Radix's
+ * modality writes to the document (a scroll-lock `<style>`, `pointer-events: none` on `<body>`, `aria-hidden` on every
+ * other part of the page), and each write restyles the whole application. The backdrop under the content gives what
+ * modality gave the pointer instead: an outside press only closes the menu, and focus returns to the trigger. The
+ * keyboard is unchanged: the menu takes focus, Tab stays in it, Escape closes it and returns focus. A caller that passes
+ * `modal` gets Radix's own behaviour for that value, without the backdrop.
+ */
+function DropdownMenuPopoverRoot({
+  modal,
+  open: openProperty,
+  defaultOpen = false,
+  onOpenChange,
+  ...properties
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>): React.JSX.Element {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
+  const open = openProperty ?? uncontrolledOpen;
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProperty === undefined) {
+        setUncontrolledOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [openProperty, onOpenChange],
+  );
+  const backdrop = React.useMemo(
+    () =>
+      modal === undefined
+        ? {
+            isOpen: open,
+            close() {
+              setOpen(false);
+            },
+          }
+        : undefined,
+    [modal, open, setOpen],
+  );
+  return (
+    <MenuBackdropContext.Provider value={backdrop}>
+      <DropdownMenuPrimitive.Root
+        data-slot='dropdown-menu'
+        {...properties}
+        modal={modal ?? false}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </MenuBackdropContext.Provider>
   );
 }
 
@@ -137,7 +188,7 @@ function assignRef<T>(
   }
 }
 
-/** A responsive menu pushed as a page of the floating drawer or page it opens in (OP19): its open state. */
+/** A responsive menu pushed as a page of the drawer or page it opens in (OP19): its open state. */
 type DropdownMenuPageState = { readonly open: boolean; readonly setOpen: (open: boolean) => void };
 
 const DropdownMenuPageContext = React.createContext<DropdownMenuPageState | undefined>(undefined);
@@ -150,9 +201,9 @@ const firstDrawerItemSelector =
   '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"], [data-tooltip-trigger])';
 
 /**
- * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a floating drawer or the
- * Settings page pushes its items as a page there (OP19, OP93); one opened from any other drawer (a docked pane) stacks
- * its own drawer on it (R3-2).
+ * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a bottom drawer (a
+ * floating sheet or a docked workbench pane) or the Settings page pushes its items as a page there (OP19, OP93); one
+ * opened from a side or top drawer stacks its own drawer on it.
  */
 function DropdownMenuDrawer({
   open: openProperty,
@@ -202,7 +253,7 @@ function DropdownMenuDrawer({
 }
 
 /**
- * Portals dropdown-menu content into the document body.
+ * Portals dropdown-menu content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through a dropdown portal.</caption>
@@ -221,7 +272,20 @@ function DropdownMenuPortal({
     // A drawer's rows are already in its portal.
     return <DropdownMenuDrawerPortal>{properties.children}</DropdownMenuDrawerPortal>;
   }
-  return <DropdownMenuPrimitive.Portal data-slot='dropdown-menu-portal' {...properties} />;
+  return <DropdownMenuPopoverPortal {...properties} />;
+}
+
+/**
+ * A popover menu's portal: the overlay container unless the caller names one.
+ *
+ * @param properties - Radix portal properties.
+ * @returns The Radix portal, mounted in the overlay container.
+ */
+function DropdownMenuPopoverPortal(
+  properties: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>,
+): React.JSX.Element {
+  const container = useOverlayContainer();
+  return <DropdownMenuPrimitive.Portal data-slot='dropdown-menu-portal' container={container} {...properties} />;
 }
 
 /** A responsive menu's portal in its drawer: nothing of its own, since the drawer's rows are already portaled. */
@@ -396,6 +460,7 @@ function DropdownMenuContent({
   drawerHeaderEnd,
   children,
   onEscapeKeyDown,
+  onInteractOutside,
   ...properties
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   /**
@@ -415,8 +480,9 @@ function DropdownMenuContent({
    */
   readonly drawerHeaderEnd?: React.ReactNode;
 }): React.JSX.Element | undefined {
-  const fullscreenElement = useFullscreenElement();
-  const surfaceContainer = useResponsiveSurfaceContainer();
+  const container = useOverlayContainer();
+  const surfaceContainer = useEmbeddedSurfaceContainer();
+  const backdrop = React.useContext(MenuBackdropContext);
   const drawer = React.useContext(DropdownMenuDrawerContext);
   const page = React.useContext(DropdownMenuPageContext);
   const stack = useViewStack<string>('root');
@@ -463,33 +529,44 @@ function DropdownMenuContent({
   const resolvedAlignOffset = alignOffset ?? (side === 'left' || side === 'right' ? menuSideAlignOffset : undefined);
 
   return (
-    <DropdownMenuPrimitive.Portal container={surfaceContainer ?? fullscreenElement}>
-      <DropdownMenuPrimitive.Content
-        collisionBoundary={surfaceContainer}
-        data-slot='dropdown-menu-content'
-        sideOffset={sideOffset}
-        side={side}
-        alignOffset={resolvedAlignOffset}
-        className={cn(
-          menuContentVariants(),
-          'max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto',
-          className,
-        )}
-        {...properties}
-        onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
-        onClick={(event: React.MouseEvent<HTMLDivElement>) => {
-          // Prevent clicks inside portaled dropdown content from bubbling to
-          // ancestor DrawerHandle elements, which would cycle snap points via
-          // vaul's handleStartCycle.
-          event.stopPropagation();
-          onClick?.(event);
-        }}
-      >
-        <DropdownMenuViews stack={stack} rootTitle={drawerTitle}>
-          {children}
-        </DropdownMenuViews>
-      </DropdownMenuPrimitive.Content>
-    </DropdownMenuPrimitive.Portal>
+    <>
+      {/* Before the content's portal, which mounts a frame later, so the content paints above it. */}
+      {backdrop?.isOpen ? <OverlayBackdrop container={container} /> : undefined}
+      <DropdownMenuPrimitive.Portal container={container}>
+        <DropdownMenuPrimitive.Content
+          collisionBoundary={surfaceContainer}
+          data-slot='dropdown-menu-content'
+          sideOffset={sideOffset}
+          side={side}
+          alignOffset={resolvedAlignOffset}
+          className={cn(
+            menuContentVariants(),
+            'max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto',
+            className,
+          )}
+          {...properties}
+          onCloseAutoFocus={(event: Event) => {
+            /* The stack outlives the content: a sub-view left open by an outside press must not survive the close,
+               since the next open's submenus take new ids and none would match it (an empty menu). */
+            stack.reset();
+            properties.onCloseAutoFocus?.(event);
+          }}
+          onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
+          onInteractOutside={closeOnBackdrop(backdrop, onInteractOutside)}
+          onClick={(event: React.MouseEvent<HTMLDivElement>) => {
+            // Prevent clicks inside portaled dropdown content from bubbling to
+            // ancestor DrawerHandle elements, which would cycle snap points via
+            // vaul's handleStartCycle.
+            event.stopPropagation();
+            onClick?.(event);
+          }}
+        >
+          <DropdownMenuViews stack={stack} rootTitle={drawerTitle}>
+            {children}
+          </DropdownMenuViews>
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </>
   );
 }
 
@@ -597,7 +674,7 @@ function DropdownMenuDrawerItems({
  * row's text, and the divider under it, starts on one line.
  */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-[var(--drawer-row-gap,0.75rem)] [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-x-[var(--drawer-row-gap,0.75rem)] [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
@@ -1121,14 +1198,9 @@ function DropdownMenuSwitchItem({
           }
         }}
       >
-        <SwitchRowLabel
-          icon={icon}
-          description={description}
-          titleId={`${id}-title`}
-          descriptionId={`${id}-description`}
-        >
+        <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
           {children}
-        </SwitchRowLabel>
+        </RowLabel>
         <SwitchIndicator isChecked={isChecked} />
       </button>
     );
@@ -1143,9 +1215,9 @@ function DropdownMenuSwitchItem({
       }}
       {...properties}
     >
-      <SwitchRowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
+      <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
         {children}
-      </SwitchRowLabel>
+      </RowLabel>
       <Switch
         checked={isChecked}
         aria-labelledby={`${id}-title`}
@@ -1314,19 +1386,13 @@ function DropdownMenuLabel({
 function DropdownMenuSeparator({
   className,
   ...properties
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>): React.JSX.Element {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>): React.ReactNode {
   const drawer = React.useContext(DropdownMenuDrawerContext);
   if (drawer) {
-    const { asChild: _asChild, ...separator } = properties;
-    return (
-      <div
-        role='separator'
-        data-slot='dropdown-menu-separator'
-        // Inset like the row dividers: from the rows' text to the rows' right inset.
-        className={cn(menuSeparatorVariants(), 'my-1 mr-4 ml-11', className)}
-        {...separator}
-      />
-    );
+    /* A drawer's separator parts cards as spacing: the menu's cards end a card at one they can see
+       (`DropdownMenuDrawerCards`). One that renders sits inside a card, in a component the menu cannot see into, where
+       the rows' own dividers already part it from its neighbours, so it draws nothing: never a second line. */
+    return null;
   }
   return (
     <DropdownMenuPrimitive.Separator

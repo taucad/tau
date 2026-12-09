@@ -1,5 +1,5 @@
+import { OverlayPortal } from '@taucad/ui/components/overlay-root';
 import { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react';
-import { createPortal } from 'react-dom';
 import { Extension } from '@tiptap/core';
 import { Suggestion } from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
@@ -452,24 +452,25 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
     );
   };
 
-  return createPortal(
-    <div
-      ref={containerReference}
-      className={cn(menuContentVariants(), 'fixed max-h-64 w-64')}
-      style={{
-        left: rect.left,
-        top: rect.top - 8,
-        transform: 'translateY(-100%)',
-      }}
-      data-testid='context-suggestion-dropdown'
-    >
+  return (
+    <OverlayPortal>
       <div
-        className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
-        data-testid='context-suggestion-scroll-area'
+        ref={containerReference}
+        className={cn(menuContentVariants(), 'fixed max-h-64 w-64')}
+        style={{
+          left: rect.left,
+          top: rect.top - 8,
+          transform: 'translateY(-100%)',
+        }}
+        data-testid='context-suggestion-dropdown'
       >
-        {drilledCategory ? renderDrilledView() : hasQuery ? renderFlatSearch() : renderRootView()}
+        <div
+          className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
+          data-testid='context-suggestion-scroll-area'
+        >
+          {drilledCategory ? renderDrilledView() : hasQuery ? renderFlatSearch() : renderRootView()}
+        </div>
       </div>
-    </div>,
-    document.body,
+    </OverlayPortal>
   );
 });

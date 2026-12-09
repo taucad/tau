@@ -110,7 +110,10 @@ describe('ChatMessageToolAskQuestions', () => {
 
   it('says no answer was recorded when nothing was answered or applied', () => {
     renderAsk(settled({ status: 'defaulted', path: '.tau/q.yaml', answers: [] }, 2));
-    expect(screen.getByRole('button', { name: 'No answer recorded' })).toBeVisible();
+    // Nothing to open: no chevron, no empty body (A3).
+    expect(screen.getByText('No answer').parentElement).toHaveTextContent('No answer recorded');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.querySelector('.lucide-chevron-right')).toBeNull();
   });
 
   it('names what it could not ask about', () => {

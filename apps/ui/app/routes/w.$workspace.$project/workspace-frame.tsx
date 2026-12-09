@@ -539,12 +539,13 @@ export function ChatLaneFrame({
   const departing = useDepartingFirstMessage(useProjectComposerHandOff(pathname).scope);
   return (
     <div
-      className='flex size-full flex-col bg-sidebar/50'
+      /* In the phone's docked drawer the frame is on the drawer's surface, as the chat pane it stands in for is. */
+      className='flex size-full flex-col bg-sidebar/50 in-data-[placement=docked]:bg-(--drawer-surface)'
       /* The chat pane's slot, so the lane inherits the chat pane's chrome wherever it stands in for it. */
       data-slot='floating-panel'
       data-testid='chat-lane-frame'
     >
-      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 md:pointer-coarse:h-10 [[data-slot=drawer-content]_&]:h-(--drawer-bar-height) [[data-slot=drawer-content]_&]:px-4'>
+      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 in-data-[placement=docked]:bg-(--drawer-surface) md:pointer-coarse:h-10 [[data-slot=drawer-content]_&]:h-(--drawer-ruled-bar-height) [[data-slot=drawer-content]_&]:px-4'>
         {headerStatus}
       </div>
       <div className='relative min-h-0 flex-1'>

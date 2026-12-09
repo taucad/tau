@@ -37,7 +37,7 @@ type DebugProbeGlobals = {
   __tauCaptureSectionCuts?: (cutLists: ReadonlyArray<readonly SectionCutValues[]>) => Promise<string[]>;
   /**
    * Park the chat's next admission, so a row can make a gesture, a reload or a
-   * stop land inside `run.queued.admitting`.
+   * stop land inside `run.admitting`.
    * @see armChatTurnHold
    */
   __tauHoldChatTurn?: (hold: ChatTurnHold) => void;

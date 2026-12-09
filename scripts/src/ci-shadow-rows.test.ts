@@ -319,7 +319,15 @@ describe('the shadow-row registry', () => {
       const config = JSON.parse(readFileSync(resolve(root, file), 'utf8')) as { name: string; targets: Targets };
       const names = (target: string): string[] =>
         (config.targets[target]?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string');
-      return { file, project: config.name, shadow: names(shadowTarget), queue: names(queueTarget) };
+      // `test:e2e:main`: ring 1's wide set (CI flake strategy reset WP7), suites that left the gate.
+      return {
+        file,
+        project: config.name,
+        shadow: names(shadowTarget),
+        queue: names(queueTarget),
+        nightly: names('test:e2e:nightly'),
+        main: names('test:e2e:main'),
+      };
     });
     expect(workspace.rows).toEqual(
       listed
@@ -329,11 +337,14 @@ describe('the shadow-row registry', () => {
     expect(new Set(workspace.rows.map((row) => row.projectFile))).toEqual(
       new Set(listed.filter(({ shadow }) => shadow.length > 0).map(({ file }) => file)),
     );
-    // The DC-25 and DC-27 suites are each a shadow row or a gating one, never neither (DC-26's viewer rows: the shadow
-    // lane test).
+    // The DC-25 and DC-27 suites are each a shadow row, a gating one, a ring 1 one or a nightly one (ring 2, WP5),
+    // exactly one (DC-26's viewer rows: the shadow lane test).
     const [desktop, ui] = listed;
     const placed = (entry: typeof ui, target: string): number =>
-      Number(entry?.shadow.includes(target)) + Number(entry?.queue.includes(target));
+      Number(entry?.shadow.includes(target)) +
+      Number(entry?.queue.includes(target)) +
+      Number(entry?.nightly.includes(target)) +
+      Number(entry?.main.includes(target));
     for (const target of [
       'test:e2e:service-worker',
       'test:e2e:browser-host-chat',
@@ -344,8 +355,8 @@ describe('the shadow-row registry', () => {
     ]) {
       expect(placed(ui, target), `ui-e2e:${target}`).toBe(1);
     }
-    const journeys = [...(ui?.shadow ?? []), ...(ui?.queue ?? [])].filter((target) =>
-      target.startsWith('test:e2e:journey-'),
+    const journeys = [...(ui?.shadow ?? []), ...(ui?.queue ?? []), ...(ui?.nightly ?? []), ...(ui?.main ?? [])].filter(
+      (target) => target.startsWith('test:e2e:journey-'),
     );
     expect(journeys.length).toBeGreaterThanOrEqual(15);
     for (const target of [

@@ -5,15 +5,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import {
-  FloatingPanel,
-  FloatingPanelClose,
-  FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
-} from '#components/ui/floating-panel.js';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { FloatingPanel, FloatingPanelContent, PaneHeader } from '#components/ui/floating-panel.js';
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 
@@ -44,13 +36,9 @@ function DockedPanel({
           <DrawerTitle className='sr-only'>Workbench</DrawerTitle>
           <DrawerDescription className='sr-only'>Review panes</DrawerDescription>
           <FloatingPanel side='right' isOpen>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Parameters</FloatingPanelContentTitle>
-              {headerExtra}
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelClose icon={CloseIcon} tooltipContent={() => 'Close panel'} />
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
+            <FloatingPanelContent>
+              <PaneHeader title='Parameters' actions={headerExtra} />
+            </FloatingPanelContent>
           </FloatingPanel>
         </DrawerContent>
       </Drawer>
@@ -82,19 +70,19 @@ describe('FloatingPanel docked in a detented drawer', () => {
 
   it('should paint its header and body the docked drawer surface, the grabber row colour, with no band of its own', () => {
     render(
-      <Drawer open handleOnly modal={false} snapPoints={[0.5, 1]}>
-        <DrawerContent placement='docked'>
-          <DrawerTitle className='sr-only'>Workbench</DrawerTitle>
-          <DrawerDescription className='sr-only'>Review panes</DrawerDescription>
-          <FloatingPanel side='right' isOpen>
-            <FloatingPanelContent>
-              <FloatingPanelContentHeader>
-                <FloatingPanelContentTitle>Chat</FloatingPanelContentTitle>
-              </FloatingPanelContentHeader>
-            </FloatingPanelContent>
-          </FloatingPanel>
-        </DrawerContent>
-      </Drawer>,
+      <TooltipProvider>
+        <Drawer open handleOnly modal={false} snapPoints={[0.5, 1]}>
+          <DrawerContent placement='docked'>
+            <DrawerTitle className='sr-only'>Workbench</DrawerTitle>
+            <DrawerDescription className='sr-only'>Review panes</DrawerDescription>
+            <FloatingPanel side='right' isOpen>
+              <FloatingPanelContent>
+                <PaneHeader title='Chat' />
+              </FloatingPanelContent>
+            </FloatingPanel>
+          </DrawerContent>
+        </Drawer>
+      </TooltipProvider>,
     );
 
     const header = screen.getByText('Chat').closest('[data-slot="floating-panel-content-header"]')!;
@@ -107,6 +95,18 @@ describe('FloatingPanel docked in a detented drawer', () => {
       'in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
     );
     expect(body).toHaveClass('bg-sidebar/50', 'in-data-[placement=docked]:bg-(--drawer-surface)');
+  });
+
+  it('should lay the real drawer bar out as Close, the centred title, then the actions (Rule 6a)', () => {
+    render(<DockedPanel headerExtra={<button type='button'>Reset</button>} onOpenChange={vi.fn()} />);
+
+    const header = document.querySelector<HTMLElement>('[data-slot="floating-panel-content-header"]')!;
+    const controls = [...header.querySelectorAll('button, h2')].map(
+      (element) => element.getAttribute('aria-label') ?? element.textContent,
+    );
+    expect(controls).toEqual(['Close Parameters', 'Parameters', 'Reset']);
+    expect(header).toHaveAttribute('data-drawer-grab-strip');
+    expect(header).toHaveClass('h-(--drawer-ruled-bar-height)!', 'px-4');
   });
 
   it('should let a sheet a header control opened take its own clicks', () => {

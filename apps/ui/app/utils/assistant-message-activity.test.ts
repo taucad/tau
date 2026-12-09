@@ -10,7 +10,9 @@ import { initialChatProjection, reduceChatProjection, selectTranscript } from '#
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import {
   activityFamily,
+  activityLineText,
   classifyActivityPart,
+  countFailedActivity,
   describeActivity,
   findLastMeaningfulPartIndex,
   groupAssistantParts,
@@ -18,6 +20,12 @@ import {
   splitWorkingNarrative,
   toolIdWords,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
+import {
+  browseFailurePrefix,
+  failedOutcomeOf,
+  isPartlyReadBrowse,
+  isUnreadBrowse,
+} from '@taucad/chat-ui/utils/tool-outcome';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 
@@ -219,8 +227,12 @@ describe('assistant message activity', () => {
     const codexMcp = dynamic({ kind: 'execute', title: 'mcp.github.search_issues' });
     expect(activityFamily(claudeMcp)).toBe('mcp');
     expect(activityFamily(codexMcp)).toBe('mcp');
-    expect(describeActivity([tool('tool-shell'), claudeMcp, codexMcp])).toBe('Ran commands, called tools');
-    expect(describeActivity([{ ...codexMcp, state: 'input-available' } as unknown as Part])).toBe('Calling tools');
+    expect(describeActivity([tool('tool-shell'), claudeMcp, codexMcp])).toBe(
+      'Ran commands, called linear and github tools',
+    );
+    expect(describeActivity([{ ...codexMcp, state: 'input-available' } as unknown as Part])).toBe(
+      'Calling github tools',
+    );
     // Tau's own tools reached through Tau MCP keep their own families.
     expect(activityFamily(dynamic({ nativeName: 'read_file' }))).toBe('read');
   });
@@ -240,7 +252,43 @@ describe('assistant message activity', () => {
       ...dynamic({ kind: 'execute', title: 'mcp.github.create_issue' }),
       output: { result: { isError: true, content: [{ type: 'text', text: 'Bad credentials' }] } },
     } as unknown as Part;
-    expect(describeActivity([failed], { countFailures: true })).toBe('Called tools · 1 failed');
+    expect(describeActivity([failed])).toBe('Called github tools');
+    expect(countFailedActivity([failed])).toBe(1);
+    expect(groupAssistantParts([failed])[0]).toMatchObject({ summary: 'Called github tools', failures: 1 });
+  });
+
+  it('names the servers of an mcp family: one, two, never three or a name that is not plain words', () => {
+    const mcp = (server: string, state = 'output-available'): Part =>
+      ({
+        ...dynamic({ toolName: `mcp__${server}__list`, state }),
+        toolCallId: `mcp-${server}-${state}`,
+        toolMetadata: { tau: { nativeName: `mcp__${server}__list` } },
+      }) as unknown as Part;
+
+    expect(describeActivity([mcp('linear'), mcp('linear')])).toBe('Called linear tools');
+    expect(describeActivity([mcp('linear', 'input-available')])).toBe('Calling linear tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('linear')])).toBe('Called linear and github tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('figma')])).toBe('Called tools');
+    expect(describeActivity([mcp('linear'), mcp('github'), mcp('figma', 'input-available')])).toBe('Calling tools');
+    expect(describeActivity([mcp('a<b>c')])).toBe('Called tools');
+    expect(describeActivity([mcp('a_very_long_server_name_indeed')])).toBe('Called tools');
+    expect(describeActivity([mcp('linear', 'approval-requested')])).toBe('Tool calls awaiting approval');
+  });
+
+  it('keeps the one title of an other family, and counts the tools of one with several', () => {
+    const other = (title: string, state = 'output-available'): Part =>
+      ({ ...dynamic({ kind: 'other', title, state }), toolCallId: `${title}-${state}` }) as unknown as Part;
+
+    expect(describeActivity([other('Inspect gimbal'), other('Inspect gimbal')])).toBe('Inspect gimbal');
+    expect(describeActivity([other('Inspect gimbal'), other('Measure part'), other('Fit mount')])).toBe(
+      'Used 3 other tools',
+    );
+    expect(describeActivity([other('Inspect gimbal'), other('Measure part', 'input-available')])).toBe(
+      'Using other tools',
+    );
+    expect(describeActivity([tool('tool-read_file'), other('Inspect gimbal'), other('Measure part')])).toBe(
+      'Read files, used 2 other tools',
+    );
   });
 
   it('parses qualified MCP tool ids and reads tool ids as words', () => {
@@ -282,11 +330,25 @@ describe('assistant message activity', () => {
 
     const groups = groupAssistantParts(parts);
 
-    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands · 3 failed' });
-    expect(splitWorkingNarrative(groups)?.summary).toBe('Read files, ran commands');
-    expect(describeActivity([passed, tool('tool-shell', 'output-denied')], { countFailures: true })).toBe(
-      'Ran commands',
-    );
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
+    expect(splitWorkingNarrative(groups)).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
+    expect(countFailedActivity([passed, tool('tool-shell', 'output-denied')])).toBe(0);
+    expect(activityLineText('Read files, ran commands', 3)).toBe('Read files, ran commands · 3 failed');
+    expect(activityLineText('Ran commands', 0)).toBe('Ran commands');
+    expect(activityLineText('Ran commands', 1240)).toBe('Ran commands · 1,240 failed');
+  });
+
+  it('folds to the sum of its group lines’ counts', () => {
+    const failedRead = { ...tool('tool-read_file', 'output-error'), toolCallId: 'read-failed' } as unknown as Part;
+    const failedRender = {
+      ...tool('tool-evaluate_model'),
+      toolCallId: 'render-failed',
+      output: { status: 'error' },
+    } as unknown as Part;
+    const groups = groupAssistantParts([failedRead, text('Trying again.'), failedRender, text('Done.')]);
+
+    expect(groups.flatMap((group) => (group.kind === 'aggregated' ? [group.failures] : []))).toEqual([1, 1]);
+    expect(splitWorkingNarrative(groups)?.failures).toBe(2);
   });
 
   it('counts a model evaluation whose verdict is error, never a ready or preliminary one', () => {
@@ -298,12 +360,9 @@ describe('assistant message activity', () => {
         output: { status },
       }) as unknown as Part;
 
-    expect(describeActivity([evaluation('error'), evaluation('ready')], { countFailures: true })).toMatch(
-      / · 1 failed$/,
-    );
-    expect(describeActivity([evaluation('ready'), evaluation('error', true)], { countFailures: true })).not.toMatch(
-      /failed/,
-    );
+    expect(countFailedActivity([evaluation('error'), evaluation('ready')])).toBe(1);
+    expect(countFailedActivity([evaluation('ready'), evaluation('error', true)])).toBe(0);
+    expect(describeActivity([evaluation('error')])).toBe('Rendered models');
   });
 
   it('keeps a failed task-list update as its failed step', () => {
@@ -313,7 +372,7 @@ describe('assistant message activity', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts[1]).toBe(failed);
-    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks · 1 failed' });
+    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks', failures: 1 });
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
@@ -516,6 +575,140 @@ describe('assistant message activity', () => {
 
     expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'write', 'research']);
     expect(groups[3]).toMatchObject({ kind: 'aggregated', partIndices: [3, 4] });
+  });
+});
+
+describe('failedOutcomeOf: a step counts as failed exactly when its row draws the error tone', () => {
+  const settled = (type: string, output: unknown, input: unknown = {}): Part =>
+    ({ type, toolCallId: `${type}-settled`, state: 'output-available', input, output }) as unknown as Part;
+  const errored = (errorText: string): Part =>
+    ({ ...tool('tool-read_file', 'output-error'), errorText }) as unknown as Part;
+  const page = (content: string): { url: string; content: string } => ({ url: 'https://example.com', content });
+  const unread = page(`${browseFailurePrefix} HTTP 404 Not Found.`);
+  const read = page('# Example\nText.');
+
+  it.each([
+    ['a tool error', errored(JSON.stringify({ errorCode: 'FILE_NOT_FOUND', message: 'File not found' })), true],
+    ['plain error text', errored('exit 1'), true],
+    ['a stop by the person', errored(JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'Stopped.' })), false],
+    ['a cancelled call', errored(JSON.stringify({ status: 'cancelled' })), false],
+    [
+      'a call interrupted with its host',
+      errored(JSON.stringify({ status: 'interrupted', errorCode: 'CLIENT_DISCONNECTED', message: 'Host stopped.' })),
+      false,
+    ],
+    ['an error verdict', settled('tool-evaluate_model', { status: 'error' }), true],
+    ['a ready verdict', settled('tool-evaluate_model', { status: 'ready' }), false],
+    ['a command that exited 2', settled('tool-shell', { status: 'completed', exitCode: 2 }), true],
+    ['a command that exited 0', settled('tool-shell', { status: 'completed', exitCode: 0 }), false],
+    ['a command that timed out', settled('tool-shell', { status: 'timed-out' }), true],
+    ['a signalled command', settled('tool-shell', { status: 'signalled' }), true],
+    ['a command that never started', settled('tool-shell', { status: 'not-started' }), true],
+    [
+      'an ACP command that exited 1',
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- the exec tool's wire output key.
+      { ...dynamic({ kind: 'execute' }), output: { exit_code: 1 } } as unknown as Part,
+      true,
+    ],
+    [
+      'an MCP result that says isError',
+      { ...dynamic(), output: { result: { isError: true } } } as unknown as Part,
+      true,
+    ],
+    ['an MCP error beside its result', { ...dynamic(), output: { error: 'Bad credentials' } } as unknown as Part, true],
+    [
+      'a test run with a failed requirement',
+      settled('tool-test_model', { passes: [], failures: [{ id: 'r1', status: 'failed' }], passed: 2, total: 3 }),
+      true,
+    ],
+    [
+      'a test run that is only undecided',
+      settled('tool-test_model', { passes: [], failures: [{ id: 'r1', status: 'inconclusive' }], passed: 2, total: 3 }),
+      false,
+    ],
+    ['a browse where no page loaded', settled('tool-web_browser', [unread, unread]), true],
+    ['a browse that read some pages', settled('tool-web_browser', [read, unread]), false],
+    [
+      'a refused add',
+      settled(
+        'tool-install_packages',
+        { issues: [{ code: 'no-matching-version' }], manifestChanged: false, packages: [] },
+        { add: { 'left-pad': '^9' } },
+      ),
+      true,
+    ],
+    [
+      'an add that only skipped a script',
+      settled(
+        'tool-install_packages',
+        { issues: [{ code: 'install-script-skipped' }], manifestChanged: true, packages: [{ name: 'a' }] },
+        { add: { a: '^1' } },
+      ),
+      false,
+    ],
+    [
+      'a refused install that locked nothing',
+      settled('tool-install_packages', { issues: [{ code: 'lock-invalid' }], packages: [] }),
+      true,
+    ],
+    [
+      'a rejected parameter change',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'rejected' } }),
+      true,
+    ],
+    [
+      'a parameter change known not applied',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'known-not-applied-failure' } }),
+      true,
+    ],
+    [
+      'an indeterminate parameter change',
+      settled('tool-apply_parameter_operation', { outcome: { status: 'indeterminate' } }),
+      false,
+    ],
+    [
+      'an unresolved parameter read with an error',
+      settled('tool-get_parameters', { status: 'unresolved', diagnostics: [{ severity: 'error' }] }),
+      true,
+    ],
+    [
+      'an unresolved parameter read with only warnings',
+      settled('tool-get_parameters', { status: 'unresolved', diagnostics: [{ severity: 'warning' }] }),
+      false,
+    ],
+    ['a rejected job', settled('tool-request_job', { job: { state: 'rejected' } }), true],
+    ['a failed job', settled('tool-request_job', { job: { state: 'failed' } }), true],
+    ['an unconfirmed job', settled('tool-request_job', { job: { state: 'unknown' } }), false],
+    ['a refused program', settled('tool-check_job', { status: 'refused' }), true],
+    ['a rejected machine action', settled('tool-machine_action', { status: 'rejected' }), true],
+    ['a refused machine action', settled('tool-machine_action', { status: 'refused' }), false],
+    ['a rejected stop', settled('tool-stop_machine', { status: 'rejected' }), true],
+    [
+      'a test run reached through Tau MCP',
+      {
+        ...dynamic({ nativeName: 'test_model' }),
+        output: { passes: [], failures: [{ id: 'r1', status: 'failed' }], passed: 0, total: 1 },
+      } as unknown as Part,
+      true,
+    ],
+    ['a running call', tool('tool-shell', 'input-available'), false],
+    ['a denied call', tool('tool-shell', 'output-denied'), false],
+    [
+      'a preliminary error verdict',
+      { ...settled('tool-evaluate_model', { status: 'error' }), preliminary: true } as unknown as Part,
+      false,
+    ],
+  ])('%s → %s', (_name, part, isFailed) => {
+    expect(failedOutcomeOf(part)).toBe(isFailed);
+    expect(countFailedActivity([part])).toBe(isFailed ? 1 : 0);
+  });
+
+  it('tells a partly read browse from an unread one', () => {
+    expect(isUnreadBrowse([unread])).toBe(true);
+    expect(isPartlyReadBrowse([unread])).toBe(false);
+    expect(isPartlyReadBrowse([read, unread])).toBe(true);
+    expect(isUnreadBrowse([])).toBe(false);
+    expect(isUnreadBrowse('not pages')).toBe(false);
   });
 });
 

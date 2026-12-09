@@ -6,16 +6,17 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import type { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
-  ChatToolCardList,
   ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import type { ChatToolCardStatus, ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { formatDisplayLabel } from '@taucad/ui/utils/label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
@@ -25,8 +26,24 @@ type Diagnostic = NonNullable<GetParametersOutput['diagnostics']>[number];
 /** The longest a structured value is shown before it is cut. */
 const structuredValueLimit = 40;
 
-const countOf = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+/** Longest reason a header carries after its " · ": one short clause, never a paragraph. */
+const reasonLimit = 60;
+
+/**
+ * A message's first sentence, cut to fit a header's outcome slot: "Height must be at most 300". A bare code says
+ * nothing to a person and gives no reason.
+ *
+ * @param message - A host's or machine's message.
+ * @returns The reason, or `undefined` for an empty message or a bare code.
+ */
+export const reasonLine = (message: string): string | undefined => {
+  const line = message.replaceAll(/\s+/gu, ' ').trim();
+  if (line === '' || /^[A-Z][A-Z0-9_]*$/u.test(line)) {
+    return undefined;
+  }
+  const sentence = (/^.+?[.!?](?= |$)/u.exec(line)?.[0] ?? line).replace(/\.$/u, '');
+  return sentence.length > reasonLimit ? `${sentence.slice(0, reasonLimit - 1).trimEnd()}…` : sentence;
+};
 
 /**
  * A parameter's name as the Parameters pane shows it: each segment of its instance pointer in Title Case, a nested
@@ -154,52 +171,63 @@ const diagnosticKey = (diagnostic: Diagnostic): string =>
 
 type Reading = {
   readonly verb: string;
-  readonly detail: ReactNode;
+  readonly target: ReactNode;
+  /** The target as plain text, for its `title`. */
+  readonly targetText: string;
+  readonly outcome?: string;
   readonly status: ChatToolCardStatus;
   readonly icon: typeof SlidersHorizontal;
   readonly tone?: ChatToolIconTone;
 };
 
+/** A file, linked, and its name as text. */
+type FileName = Readonly<{ node: ReactNode; text: string }>;
+
 /** How a settled read reads in the header. */
-const readingOf = (output: GetParametersOutput, file: ReactNode): Reading => {
+const readingOf = (output: GetParametersOutput, file: FileName): Reading => {
   const diagnostics = output.diagnostics ?? [];
-  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 'error').length;
+  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
   if (output.status === 'unresolved') {
+    const [firstError] = errors;
     return {
-      verb: 'Couldn’t read',
-      detail: <>parameters of {file}</>,
-      status: errors > 0 ? 'error' : 'warning',
-      icon: errors > 0 ? XCircle : AlertTriangle,
-      tone: errors > 0 ? 'error' : 'warning',
+      verb: 'Couldn’t',
+      target: <>read parameters of {file.node}</>,
+      targetText: `read parameters of ${file.text}`,
+      ...(firstError === undefined
+        ? {}
+        : { outcome: reasonLine(firstError.message) ?? countOf(errors.length, 'error') }),
+      status: errors.length > 0 ? 'error' : 'warning',
+      icon: errors.length > 0 ? XCircle : AlertTriangle,
+      tone: errors.length > 0 ? 'error' : 'warning',
     };
   }
   const groups = Object.keys(output.current?.entry.groups ?? {}).length;
-  const group = groups > 1 && output.current !== undefined ? ` · ${output.current.entry.activeGroup} group` : '';
-  const issues = diagnostics.length > 0 ? ` · ${countOf(diagnostics.length, errors > 0 ? 'error' : 'warning')}` : '';
+  const group = groups > 1 && output.current !== undefined ? `${output.current.entry.activeGroup} group` : undefined;
+  const issues =
+    diagnostics.length > 0 ? countOf(diagnostics.length, errors.length > 0 ? 'error' : 'warning') : undefined;
+  const outcome = [group, issues].filter((part) => part !== undefined).join(' · ');
+  const withOutcome = outcome === '' ? {} : { outcome };
   if (output.parameters === undefined) {
     return {
       verb: 'Read',
-      detail: (
-        <>
-          parameter manifest of {file}
-          {group}
-          {issues}
-        </>
-      ),
+      target: <>parameter manifest of {file.node}</>,
+      targetText: `parameter manifest of ${file.text}`,
+      ...withOutcome,
       status: 'ready',
       icon: SlidersHorizontal,
     };
   }
   const count = Object.keys(output.parameters).length;
+  const what = count === 0 ? 'no parameters in' : `${countOf(count, 'parameter')} of`;
   return {
     verb: count === 0 ? 'Found' : 'Read',
-    detail: (
+    target: (
       <>
-        {count === 0 ? 'no parameters' : countOf(count, 'parameter')} {count === 0 ? 'in' : 'of'} {file}
-        {group}
-        {issues}
+        {what} {file.node}
       </>
     ),
+    targetText: `${what} ${file.text}`,
+    ...withOutcome,
     status: 'ready',
     icon: SlidersHorizontal,
   };
@@ -210,27 +238,43 @@ function ParametersBody({ output }: { readonly output: GetParametersOutput }): R
   const diagnostics = output.diagnostics ?? [];
   return (
     <ChatToolCardContent>
-      <ChatToolCardList maxHeight='max-h-48'>
-        {parameters.map(([pointer, parameter]) => (
-          <ParameterRow key={pointer} pointer={pointer} parameter={parameter} />
-        ))}
-        {diagnostics.map((diagnostic) => (
-          <DiagnosticRow key={diagnosticKey(diagnostic)} diagnostic={diagnostic} />
-        ))}
-      </ChatToolCardList>
+      <ChatToolCardBody>
+        <ChatToolCappedList
+          label='Parameters'
+          rows={[
+            ...diagnostics.map((diagnostic) => (
+              <DiagnosticRow key={diagnosticKey(diagnostic)} diagnostic={diagnostic} />
+            )),
+            ...parameters.map(([pointer, parameter]) => (
+              <ParameterRow key={pointer} pointer={pointer} parameter={parameter} />
+            )),
+          ]}
+        />
+      </ChatToolCardBody>
     </ChatToolCardContent>
   );
 }
 
-function PendingCard({ verb, detail }: { readonly verb: string; readonly detail: ReactNode }): React.JSX.Element {
+type HeaderWords = Pick<Reading, 'verb' | 'target' | 'targetText' | 'outcome'>;
+
+function Headline({ words }: { readonly words: HeaderWords }): React.JSX.Element {
+  return (
+    <ChatToolHeadline
+      verb={words.verb}
+      target={words.target}
+      targetText={words.targetText}
+      {...(words.outcome === undefined ? {} : { outcome: words.outcome })}
+    />
+  );
+}
+
+function PendingCard({ words }: { readonly words: HeaderWords }): React.JSX.Element {
   return (
     <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={SlidersHorizontal} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb={verb}>
-            <ChatToolDescription>{detail}</ChatToolDescription>
-          </ChatToolLabel>
+          <Headline words={words} />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
     </ChatToolCard>
@@ -243,9 +287,7 @@ function SettledCard({ reading, body }: { readonly reading: Reading; readonly bo
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={reading.icon} {...(reading.tone === undefined ? {} : { tone: reading.tone })} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb={reading.verb}>
-            <ChatToolDescription>{reading.detail}</ChatToolDescription>
-          </ChatToolLabel>
+          <Headline words={reading} />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       {body}
@@ -267,13 +309,24 @@ export function ChatMessageToolGetParameters({
   readonly part: AdmittedToolPart<typeof toolName.getParameters>;
 }): React.JSX.Element {
   const targetFile = part.input?.targetFile;
-  const file = targetFile === undefined || targetFile === '' ? 'a file' : <ParameterFileLink targetFile={targetFile} />;
+  const file: FileName =
+    targetFile === undefined || targetFile === ''
+      ? { node: 'a file', text: 'a file' }
+      : { node: <ParameterFileLink targetFile={targetFile} />, text: targetFile };
 
   switch (part.state) {
     case 'input-streaming':
     case 'input-available':
     case 'approval-responded': {
-      return <PendingCard verb='Reading' detail={<>parameters of {file}…</>} />;
+      return (
+        <PendingCard
+          words={{
+            verb: 'Reading',
+            target: <>parameters of {file.node}…</>,
+            targetText: `parameters of ${file.text}…`,
+          }}
+        />
+      );
     }
 
     case 'approval-requested': {
@@ -281,7 +334,8 @@ export function ChatMessageToolGetParameters({
         <SettledCard
           reading={{
             verb: 'Awaiting approval',
-            detail: <>to read parameters of {file}</>,
+            target: <>to read parameters of {file.node}</>,
+            targetText: `to read parameters of ${file.text}`,
             status: 'warning',
             icon: SlidersHorizontal,
             tone: 'warning',
@@ -295,7 +349,8 @@ export function ChatMessageToolGetParameters({
         <SettledCard
           reading={{
             verb: 'Not approved',
-            detail: <>· read parameters of {file}</>,
+            target: <>· read parameters of {file.node}</>,
+            targetText: `read parameters of ${file.text}`,
             status: 'ready',
             icon: SlidersHorizontal,
           }}
@@ -315,7 +370,7 @@ export function ChatMessageToolGetParameters({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={SlidersHorizontal} noun='parameter read' />;
+      return <ChatToolError errorText={part.errorText} action={`read parameters of ${file.text}`} />;
     }
   }
 }

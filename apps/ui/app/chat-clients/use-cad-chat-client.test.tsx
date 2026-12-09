@@ -351,9 +351,10 @@ const installSessionStore = (partial: Partial<ChatSessionStore>): void => {
           position: { cursor: 1 },
           currentRunId: runId,
           runs: {
+            /* A ledger run's attempts start at 1; a continue's turn takes it (turn reduction TD1). */
             [runId]: browserHostHarness.projectedFailure
-              ? { lifecycle: 'failed', failure: browserHostHarness.projectedFailure }
-              : { lifecycle: browserHostHarness.run?.state ?? 'paused' },
+              ? { lifecycle: 'failed', attempt: 1, failure: browserHostHarness.projectedFailure }
+              : { lifecycle: browserHostHarness.run?.state ?? 'paused', attempt: 1 },
           },
         },
         endCursor: 1,
@@ -1179,6 +1180,7 @@ describe('useCadChatClient', () => {
 
     await expect(composeTurn({ kind: 'continue' })).resolves.toMatchObject({
       runId: 'run_live',
+      attempt: 1,
       leaseTurnId: 'user_1',
       request: { kind: 'continue', command: { type: 'resume', payload: { runId: 'run_live' } } },
     });

@@ -89,6 +89,7 @@ export function ChatTurnHost(): ReactNode {
       if (gesture.kind === 'send' && gesture.command !== undefined) {
         return {
           runId: gesture.command.payload.runId,
+          attempt: 0,
           leaseTurnId: gesture.message.id,
           request: { kind: 'send', message: gesture.message, command: gesture.command, queueId: gesture.queueId },
         };
@@ -110,7 +111,7 @@ export function ChatTurnHost(): ReactNode {
           ? { autoKernel: { ownerAtAdmission: kernelOwnerRef.current, readOwner: () => kernelOwnerRef.current } }
           : {}),
       });
-      const track = (turn: ChatTurn & { runId: string }): ChatTurn => {
+      const track = (turn: ChatTurn): ChatTurn => {
         turnTelemetry.admitted(turn.runId);
         return turn;
       };
@@ -168,9 +169,11 @@ export function ChatTurnHost(): ReactNode {
           setActiveExecutionRef.current(execution);
         }
         if (intent.trigger === 'resume') {
-          const { runId } = projectedRun!;
+          const { runId, attempt } = projectedRun!;
           return track({
             runId,
+            /* Charter D8: a `continue` waits above the attempt its own caught-up read holds. */
+            attempt,
             leaseTurnId: intent.leaseTurnId,
             request: {
               kind: 'continue',
@@ -244,7 +247,7 @@ export function ChatTurnHost(): ReactNode {
                   command,
                 }
               : { kind: 'regenerate', command };
-        return track({ runId, leaseTurnId: intent.leaseTurnId, request });
+        return track({ runId, attempt: 0, leaseTurnId: intent.leaseTurnId, request });
       } catch (error) {
         turnTelemetry.refused(error);
         surfaceDispatchFailure(error, gesture.kind);

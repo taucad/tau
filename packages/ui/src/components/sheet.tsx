@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Dialog as SheetPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
@@ -55,7 +56,8 @@ function SheetClose({ ...properties }: React.ComponentProps<typeof SheetPrimitiv
 }
 
 function SheetPortal({ ...properties }: React.ComponentProps<typeof SheetPrimitive.Portal>): React.JSX.Element {
-  return <SheetPrimitive.Portal data-slot='sheet-portal' {...properties} />;
+  const container = useOverlayContainer();
+  return <SheetPrimitive.Portal data-slot='sheet-portal' container={container} {...properties} />;
 }
 
 function SheetOverlay({

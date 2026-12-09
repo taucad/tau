@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /**
  * Configure timing for descendants implementing the APG tooltip pattern.
@@ -95,9 +95,9 @@ function TooltipContent({
   children,
   ...properties
 }: React.ComponentProps<typeof TooltipPrimitive.Content>): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
+  const container = useOverlayContainer();
   return (
-    <TooltipPrimitive.Portal container={fullscreenElement}>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Content
         data-slot='tooltip-content'
         sideOffset={sideOffset}

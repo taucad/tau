@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render as renderElement, screen } from '@testing-library/react';
-import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolInvocation } from '@taucad/chat';
@@ -49,13 +48,15 @@ const layout: WorkbenchLayoutSnapshot['layout'] = {
   workbench: { kind: 'group', tabs: [{ kind: 'file', path: 'docs/review.md' }] },
 };
 
-/* The Restore button explains itself in a tooltip, which needs the app's provider. */
-const render = (ui: React.ReactElement): ReturnType<typeof renderElement> =>
-  renderElement(ui, { wrapper: TooltipProvider });
 const restoreButton = (): HTMLElement => screen.getByRole('button', { name: 'Restore previous layout' });
 /** Open the card's row, so its grid and Restore button are in the page. */
 const openCard = async (): Promise<void> => {
   await userEvent.click(screen.getByRole('button', { name: /^(?:Arranged|Unchanged)/u }));
+};
+/** The words that describe the Restore button, as assistive technology reads them. */
+const restoreReason = (): string | undefined => {
+  const id = restoreButton().getAttribute('aria-describedby');
+  return id === null ? undefined : (document.querySelector(`[id="${id}"]`)?.textContent ?? undefined);
 };
 
 afterEach(() => {
@@ -80,6 +81,10 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     expect(screen.queryByText(/"open"/u)).not.toBeInTheDocument();
     expect(screen.queryByText(/Adoption|records were written/u)).not.toBeInTheDocument();
     expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
+    /* The reason is text beside the button, for touch as for keyboard, and not part of its name. */
+    expect(screen.getByText('This page hasn’t shown this arrangement yet.')).toBeVisible();
+    expect(restoreReason()).toBe('This page hasn’t shown this arrangement yet.');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('should preserve disclosure and focus while adoption and refusal update', async () => {
@@ -117,7 +122,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       restoreButton().focus();
     });
     expect(restoreButton()).toHaveFocus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent("This page hasn't shown this arrangement yet.");
+    expect(restoreReason()).toBe('This page hasn’t shown this arrangement yet.');
     await userEvent.click(restoreButton());
     expect(controller.restorePreviousArrangement).not.toHaveBeenCalled();
     act(() => {
@@ -130,6 +135,7 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       listener?.();
     });
     expect(restoreButton()).toHaveAttribute('aria-disabled', 'false');
+    expect(restoreButton()).not.toHaveAttribute('aria-describedby');
     act(() => {
       current = {
         layout,
@@ -141,10 +147,16 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     });
     await userEvent.keyboard(' ');
     expect(header).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent('Telemetry could not be shown');
+    /* What could not be shown is the header's outcome; its names wait in the body, and nothing is announced. */
+    expect(header).toHaveAccessibleName('Arranged 1 view, 1 file · 1 not shown');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Telemetry/u)).not.toBeInTheDocument();
+    await userEvent.keyboard(' ');
+    expect(screen.getByText('Telemetry can’t be shown while debug mode is off.')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('should keep a restore receipt visible when collapsed and disable an immediate toggle', async () => {
+  it('should keep a restore receipt in the body and disable an immediate toggle', async () => {
     const shown: WorkbenchLayoutSnapshot = {
       layout,
       layoutDigest: digest,
@@ -178,9 +190,12 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     await act(async () => {
       gate.resolve(true);
     });
-    expect(screen.getByText('Restored the previous layout.')).toBeVisible();
+    /* Folded, nothing of the card shows outside its disclosure. */
+    expect(screen.queryByText('Restored the previous layout.')).not.toBeInTheDocument();
     await userEvent.click(header);
+    expect(screen.getByRole('status')).toHaveTextContent('Restored the previous layout.');
     expect(restoreButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(restoreReason()).toBe('Restored the previous layout.');
   });
 
   it('should render safe empty and unchanged summaries without inferring adoption', () => {
@@ -340,15 +355,38 @@ describe('ChatMessageToolArrangeWorkbench', () => {
   });
 
   it.each([
-    'VALIDATION_ERROR',
-    'FILE_NOT_FOUND',
-    'RECORD_CONFLICT',
-    'INVALID_RECORD',
-    'USER_INTERRUPTED',
-    'CLIENT_DISCONNECTED',
-    'TOOL_EXECUTION_TIMEOUT',
-    'TOOL_OUTPUT_VALIDATION_FAILED',
-  ] as const)('preserves the %s refusal and its message', async (code) => {
+    [
+      'VALIDATION_ERROR',
+      'VALIDATION_ERROR exact refusal',
+      'The arrangement that was asked for wasn’t valid. Nothing changed.',
+    ],
+    ['FILE_NOT_FOUND', 'not found', 'A file in the arrangement doesn’t exist.'],
+    [
+      'RECORD_CONFLICT',
+      'RECORD_CONFLICT exact refusal',
+      'The workbench changed while it was being arranged. Part of the arrangement may already be in place.',
+    ],
+    [
+      'INVALID_RECORD',
+      'INVALID_RECORD exact refusal',
+      'A saved workbench record couldn’t be read, so it was left as it was.',
+    ],
+    [
+      'CLIENT_DISCONNECTED',
+      'connection lost',
+      'It isn’t clear whether the arrangement was applied. Part of it may already be in place.',
+    ],
+    [
+      'TOOL_EXECUTION_TIMEOUT',
+      'timed out',
+      'It isn’t clear whether the arrangement was applied. Part of it may already be in place.',
+    ],
+    [
+      'TOOL_OUTPUT_VALIDATION_FAILED',
+      'unreadable result',
+      'It isn’t clear whether the arrangement was applied. Part of it may already be in place.',
+    ],
+  ] as const)('says a %s failure as a failed arrangement, in the person’s words', async (code, reason, explanation) => {
     controller.snapshot.mockReturnValue(undefined);
     controller.subscribe.mockReturnValue(() => undefined);
     render(
@@ -362,10 +400,65 @@ describe('ChatMessageToolArrangeWorkbench', () => {
       />,
     );
     const header = screen.getByRole('button');
-    expect(header).toHaveTextContent(`workbench arrangement · ${code} exact refusal`);
+    expect(header).toHaveTextContent(`Couldn’t arrange the workbench · ${reason}`);
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
+    /* The advice is the card's, inside its disclosure: nothing shows folded, and nothing is announced. */
+    expect(screen.queryByText(explanation)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await userEvent.click(header);
-    expect(screen.getByText(`${code} exact refusal`, { selector: 'p' })).toBeVisible();
-    expect(screen.queryByText(/"errorCode"/u)).not.toBeInTheDocument();
+    expect(screen.getByText(explanation)).toBeVisible();
+    expect(screen.queryByText(/before retrying|"errorCode"/u)).not.toBeInTheDocument();
+  });
+
+  it('says a stopped arrangement as a stop, not a failure', async () => {
+    controller.snapshot.mockReturnValue(undefined);
+    controller.subscribe.mockReturnValue(() => undefined);
+    render(
+      <ChatMessageToolArrangeWorkbench
+        part={admittedForTest({
+          toolCallId: output.toolCallId,
+          input: output.input,
+          state: 'output-error',
+          errorText: JSON.stringify({ errorCode: 'USER_INTERRUPTED', message: 'Stopped.', validationErrors: [] }),
+        })}
+      />,
+    );
+    const header = screen.getByRole('button');
+    expect(header).toHaveTextContent('Stopped · arrange the workbench');
+    expect(document.querySelector('[data-tone="error"]')).toBeNull();
+    await userEvent.click(header);
+    expect(screen.getByText('You stopped the reply before this step finished.')).toBeVisible();
+  });
+
+  it('keeps a reloaded transcript silent: no alert and no status for a failed or a restored arrangement', () => {
+    controller.snapshot.mockReturnValue({ layout, layoutDigest: digest, appliedDigest: digest, refused: [] });
+    controller.subscribe.mockReturnValue(() => undefined);
+    const { container } = render(
+      <>
+        <ChatMessageToolArrangeWorkbench
+          part={admittedForTest({
+            toolCallId: 'failed',
+            input: output.input,
+            state: 'output-error',
+            errorText: JSON.stringify({ errorCode: 'RECORD_CONFLICT', message: 'Conflict.', validationErrors: [] }),
+          })}
+        />
+        <ChatMessageToolArrangeWorkbench
+          part={admittedForTest(
+            admittedForTest({
+              ...output,
+              output: {
+                ...output.output,
+                revisions: [{ path: workbenchPaths.layout, digest: viewDigest, previousDigest: digest }],
+              },
+            }),
+          )}
+        />
+      </>,
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(container.textContent).toBe('Couldn’t arrange the workbench · ConflictArranged 1 view, 1 file');
   });
 
   it.each(['false', 'reject'] as const)('reports a %s Restore outcome and enables retry', async (outcome) => {
@@ -443,7 +536,9 @@ describe('ChatMessageToolArrangeWorkbench', () => {
         )}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Arranging workbench' }));
+    /* Nothing has arrived to draw, so the pending row promises nothing: no button and no chevron. */
+    expect(screen.getByText('Arranging').parentElement).toHaveTextContent('Arranging workbench');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="layout-grid"]')).toBeNull();
   });
 });

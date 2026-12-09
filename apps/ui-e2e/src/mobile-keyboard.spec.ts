@@ -114,6 +114,6 @@ test('keeps a picker drawer search above the keyboard', async () => {
     selectors.getByRole('dialog', { name: 'All surfaces' }).getByRole('button', { name: 'Open file', exact: true }),
     { touch: true },
   );
-  await target.expectVisible(selectors.getByRole('dialog', { name: 'Open File', exact: true }));
+  await target.expectVisible(selectors.getByRole('region', { name: 'Open File', exact: true }));
   await expectTypable(selectors.getByCss(`${drawer} [cmdk-input]`).last());
 });

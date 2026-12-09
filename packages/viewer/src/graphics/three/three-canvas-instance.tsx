@@ -22,6 +22,7 @@ import { OverlayDepthProvider, SceneOverlay } from '#graphics/three/scene-overla
 import { ModelEmphasisOverlay } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { Scene } from '#graphics/three/scene.jsx';
 import { AxesHelper } from '#graphics/three/react/axes-helper.jsx';
+import { PageBackgroundProvider } from '#graphics/three/react/page-background.jsx';
 import { ThreeGraphicsBackendProvider } from '#graphics/three/three-graphics-backend-context.jsx';
 import type { ThreeContextProperties } from '#graphics/three/three-viewer-properties.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
@@ -43,7 +44,8 @@ import type { webglContextMachine } from '#machines/webgl-context.machine.js';
 const applyCanvasResize = (getState: () => RootState | undefined, measure: () => void): void => {
   const previousSize = getState()?.size;
   // Commit both React roots before drawing: the camera, composer and gizmo
-  // must see the new viewport in this same prepaint ResizeObserver delivery.
+  // must see the new viewport in the same task that draws it, a mount's
+  // prepaint ResizeObserver delivery or a held resize's settle.
   flushThreeSync(() => {
     flushSync(measure);
   });
@@ -392,35 +394,37 @@ export function ThreeCanvasInstance({
     >
       <CanvasRendererLifetime factory={glProperty} />
       {/* Both execution backends consume node materials. Effective API is reported above after init. */}
-      <ThreeGraphicsBackendProvider value='webgpu'>
-        <OverlayDepthProvider>
-          <Scene
-            enableGizmo={enableGizmo}
-            enableDamping={enableDamping}
-            enableZoom={enableZoom}
-            enablePan={enablePan}
-            secondaryMouseButtonMode={secondaryMouseButtonMode}
-            stageOptions={stageOptions}
-            zoomSpeed={zoomSpeed}
-            gizmoContainer={gizmoContainer}
-            gizmoStyle={gizmoStyle}
-            orbitStyle={cameraInput?.orbitStyle}
-          >
-            {children}
-          </Scene>
-          <PostProcessing settings={postProcessingSettings} />
-          {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
-          <ModelEmphasisOverlay />
-          <SceneOverlay overlayActive={enableAxes || enableGrid}>
-            {enableAxes ? <AxesHelper /> : null}
-            {enableGrid ? <Grid /> : null}
-          </SceneOverlay>
-          {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
-        </OverlayDepthProvider>
-        {showRenderFps && isTauDebugEnabled ? (
-          <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
-        ) : null}
-      </ThreeGraphicsBackendProvider>
+      <PageBackgroundProvider>
+        <ThreeGraphicsBackendProvider value='webgpu'>
+          <OverlayDepthProvider>
+            <Scene
+              enableGizmo={enableGizmo}
+              enableDamping={enableDamping}
+              enableZoom={enableZoom}
+              enablePan={enablePan}
+              secondaryMouseButtonMode={secondaryMouseButtonMode}
+              stageOptions={stageOptions}
+              zoomSpeed={zoomSpeed}
+              gizmoContainer={gizmoContainer}
+              gizmoStyle={gizmoStyle}
+              orbitStyle={cameraInput?.orbitStyle}
+            >
+              {children}
+            </Scene>
+            <PostProcessing settings={postProcessingSettings} />
+            {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
+            <ModelEmphasisOverlay />
+            <SceneOverlay overlayActive={enableAxes || enableGrid}>
+              {enableAxes ? <AxesHelper /> : null}
+              {enableGrid ? <Grid /> : null}
+            </SceneOverlay>
+            {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
+          </OverlayDepthProvider>
+          {showRenderFps && isTauDebugEnabled ? (
+            <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
+          ) : null}
+        </ThreeGraphicsBackendProvider>
+      </PageBackgroundProvider>
     </Canvas>
   );
 

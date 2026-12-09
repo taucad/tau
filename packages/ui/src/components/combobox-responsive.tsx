@@ -26,6 +26,7 @@ import {
 } from '#components/drawer.js';
 import { Popover, PopoverContent, PopoverTrigger } from '#components/popover.js';
 import { cn } from '#utils/cn.js';
+import { useIsCoarsePointer } from '#hooks/use-coarse-pointer.js';
 import {
   comboboxViewTriggerClass,
   menuGroupHeadingClass,
@@ -54,26 +55,6 @@ const tabbableSelector =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const drawerListHeight = 'calc(100dvh - env(safe-area-inset-top) - var(--drawer-bar-height) - var(--spacing) * 6)';
-
-const coarsePointerQuery = '(pointer: coarse)';
-const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
-  if (typeof globalThis.matchMedia !== 'function') {
-    return () => undefined;
-  }
-  const query = globalThis.matchMedia(coarsePointerQuery);
-  query.addEventListener('change', onChange);
-  return () => {
-    query.removeEventListener('change', onChange);
-  };
-};
-const readCoarsePointer = (): boolean =>
-  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarsePointerQuery).matches;
-const readNoCoarsePointer = (): boolean => false;
-
-/** Whether the primary pointer is a finger: a touch sheet opens with no highlighted row (re-review sN5). */
-function useIsCoarsePointer(): boolean {
-  return React.useSyncExternalStore(subscribeCoarsePointer, readCoarsePointer, readNoCoarsePointer);
-}
 
 type GroupedItems<T> = {
   /** The group's heading, and its key unless it has one; empty for a group with no heading. */
@@ -272,8 +253,8 @@ function ComboBoxList<T>({
   const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
-  /* Inside a floating drawer or the Settings page a phone list pushes a page there, never a second drawer (OP19,
-     OP93); `isNested={false}` keeps its own drawer. */
+  /* Inside a drawer (a floating sheet or a docked pane) or the Settings page a phone list pushes a page there, never
+     a second drawer (OP19, OP93); `isNested={false}` keeps its own drawer. */
   const pushHost = usePushPageHost();
   const isPage = isMobile && pushHost !== undefined && isNestedProperty !== false;
   const openPath = subViewPath(subViews ?? [], stack.views);
@@ -486,6 +467,8 @@ function ComboBoxList<T>({
 
   if (isPage) {
     const backLabel = openSubView ? `Back to ${backTitle}` : 'Back';
+    /* What a caller marks its popover or drawer with (a composer's focus scope) marks the page too. */
+    const pageMarks = Object.fromEntries(Object.entries(properties).filter(([key]) => key.startsWith('data-')));
     return (
       <>
         <SlotPrimitive.Slot
@@ -500,7 +483,10 @@ function ComboBoxList<T>({
         </SlotPrimitive.Slot>
         {open ? (
           <DrawerPushPage
+            {...pageMarks}
             data-slot='combobox-page'
+            /* The list's cards sit on the page's ground, as they do on a drawer's. */
+            className='[&_[data-slot=command]]:bg-transparent'
             title={levelTitle}
             backLabel={backLabel}
             onBack={stepBack}
@@ -894,8 +880,8 @@ function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsPr
 
 /**
  * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
- * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
- * any other drawer, its drawer stacks on it with a Back control.
+ * inside a bottom drawer (a floating sheet or a docked workbench pane) or the Settings page on mobile, it pushes a
+ * page there instead (OP19, OP93); from inside a side or top drawer, its drawer stacks on it with a Back control.
  *
  * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
  * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's value.
@@ -1509,7 +1495,7 @@ function NestedItemList<T>({
             <CommandItem
               forceMount
               value={backValue}
-              data-slot='combobox-view-back'
+              data-combobox-part='view-back'
               aria-label={`Back to ${parentTitle}`}
               className={menuViewBackClass}
               onSelect={() => {
@@ -1533,13 +1519,13 @@ function NestedItemList<T>({
           </React.Fragment>
         ))}
         {isSearching || triggerSubViews.length === 0 ? null : (
-          <CommandGroup data-slot='combobox-sub-views' className={menuViewFooterClass}>
+          <CommandGroup data-combobox-part='sub-views' className={menuViewFooterClass}>
             {triggerSubViews.map((subView) => (
               <CommandItem
                 key={subView.id}
                 value={viewValue(subView.id)}
                 keywords={[subView.title]}
-                data-slot='combobox-sub-view-trigger'
+                data-combobox-part='sub-view-trigger'
                 aria-haspopup='true'
                 className={comboboxViewTriggerClass}
                 onSelect={() => {

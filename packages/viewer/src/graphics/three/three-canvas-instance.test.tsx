@@ -245,6 +245,12 @@ vi.mock('#environment/viewer-environment.jsx', async (importOriginal) => ({
   useViewerFeature: (key: string) => enabledFeatures.has(key),
 }));
 
+// The page background reads the live page and renderer; its pixels are covered by page-background.browser.test.ts.
+vi.mock('#graphics/three/react/page-background.jsx', () => ({
+  PageBackgroundProvider: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
+  usePageBackground: () => undefined,
+}));
+
 vi.mock('#graphics/three/scene.jsx', () => ({
   Scene: ({ children, enableGizmo }: { readonly children: React.ReactNode; readonly enableGizmo: boolean }) => (
     <div>

@@ -267,13 +267,13 @@ export function ViewerToolButton({
           data-tool={tool}
           className={cn(
             'data-[active=true]:bg-accent data-[active=true]:[&_svg]:text-viewer-tool-active',
-            label !== undefined && 'gap-1 text-xs md:@min-[520px]/viewer:w-auto md:@min-[520px]/viewer:px-2',
+            label !== undefined && 'gap-1 text-xs md:viewer-lg:w-auto md:viewer-lg:px-2',
             className,
           )}
           onClick={isDisabled ? undefined : onSelect}
         >
           {icon}
-          {label === undefined ? null : <span className='hidden md:@min-[520px]/viewer:inline'>{label}</span>}
+          {label === undefined ? null : <span className='hidden md:viewer-lg:inline'>{label}</span>}
         </Button>
       </TooltipTrigger>
       <TooltipContent>

@@ -10,12 +10,21 @@ import type { FilesEntry } from '@taucad/workbench-panes/files/files-source';
 import { useOptionalFileServices } from '#hooks/use-file-services.js';
 import {
   Drawer,
+  DrawerAction,
+  DrawerBar,
+  DrawerClose,
   DrawerContent,
   DrawerDescription,
+  DrawerDivider,
   DrawerList,
+  DrawerPushPage,
   DrawerTitle,
   DrawerTrigger,
+  drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { usePushPageHost } from '@taucad/ui/components/view-stack';
+import { Slot as SlotPrimitive } from 'radix-ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { Button } from '@taucad/ui/components/button';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
@@ -127,6 +136,7 @@ export function FileSelector({
   initialPath,
 }: FileSelectorProps): React.JSX.Element {
   const fileServices = useOptionalFileServices();
+  const pushHost = usePushPageHost();
   const contextSearch = useFileSelectorContextSearch(shouldIncludeDirectories ?? shouldShowDirectoriesOnly);
   const isExplicitBrowse = explicitSource !== undefined;
 
@@ -242,12 +252,57 @@ export function FileSelector({
     />
   );
 
+  /* Opened from a drawer (a phone's docked workbench pane), the list is a page pushed in that drawer, never a second
+     drawer over it (Mobile UI Policy, Rule 5, OP19). */
+  if (isMobile && pushHost !== undefined) {
+    return (
+      <>
+        <SlotPrimitive.Slot
+          aria-haspopup='dialog'
+          aria-expanded={open}
+          data-state={open ? 'open' : 'closed'}
+          onClick={() => {
+            handleOpenChange(!open);
+          }}
+        >
+          {triggerButton}
+        </SlotPrimitive.Slot>
+        {open ? (
+          <DrawerPushPage
+            data-slot='file-selector-page'
+            title={title}
+            onBack={() => {
+              handleOpenChange(false);
+            }}
+          >
+            <span className='sr-only'>{description}</span>
+            <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
+          </DrawerPushPage>
+        ) : null}
+      </>
+    );
+  }
+
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={handleOpenChange}>
         <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-        <DrawerContent>
-          <DrawerTitle className='sr-only'>{title}</DrawerTitle>
+        {/* One colour from the grabber down: the drawer takes the browser's own surface, so no band parts header from list. */}
+        <DrawerContent className='[--drawer-surface:var(--popover)]'>
+          {/* Mobile UI Policy, Rule 6a: Close at the start, the title centred, a hairline under the bar. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
+          </DrawerBar>
+          <DrawerDivider />
           <DrawerDescription className='sr-only'>{description}</DrawerDescription>
           <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
         </DrawerContent>

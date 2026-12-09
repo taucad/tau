@@ -308,9 +308,15 @@ describe('ChatSessionStore approval cycles through the displayed fold (T3)', () 
     const session = store.acquire('chat', 'project');
     const unobserve = store.observe('chat', 'project');
     const unpublish = store.publishProjectHostConnector('project', host.connect);
-    /* What the composer offers Stop on (`useChatTextareaLogic`'s `canStop`) beside a streaming status. */
-    const stopOffered = (): boolean =>
-      session.stateActorRef.getSnapshot().context.pendingApprovalCount > 0 || store.isStopping('chat');
+    /* What the composer offers Stop on (`useChatTextareaLogic`'s `canStop`) beside a streaming status. The open
+     * approvals are the log's: the machine keeps no copy of them since turn reduction W6b. */
+    const stopOffered = (): boolean => {
+      const projection = store.getProjection('chat');
+      return (
+        (projection !== undefined && Object.keys(Projection.selectOpenInterrupts(projection)).length > 0) ||
+        store.isStopping('chat')
+      );
+    };
     try {
       await vi.waitFor(() => {
         expect(['submitted', 'streaming']).toContain(store.getChatStatus('chat'));

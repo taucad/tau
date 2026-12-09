@@ -33,17 +33,21 @@ export type RouteDelivery = 'static-shell' | 'prerendered' | 'function' | 'cdn-s
 
 /**
  * How the web app's one service worker answers a document request of a class (progressive loading PL7, ruling OD3).
- * The worker precaches the class's one document with the deploy it was built by, and replays it whole, headers
- * included; it never synthesises a document.
+ * The worker precaches the class's document, or its pages' documents ({@link DocumentRouteClass.offline}), with the
+ * deploy it was built by, and replays each whole, headers included; it never synthesises a document.
  *
  * - `cache-first`: from the precache, so an installed visitor opens the class with no request and offline. A reload, or
  *   a newer worker installing or waiting, asks the network first instead, so a reload never lands on a replaced deploy.
  * - `network-first`: the network, answered from the precache when it fails or has not answered within the worker's
  *   bound.
+ * - `offline-only`: the network always, and the precached document only when that navigation fails with a network
+ *   error, never on a timer; so online the page is always the function's document (offline-first course review Q4 A,
+ *   {@link DocumentRouteClass.offline}).
  *
- * A class without one is never answered by the worker: its documents, data requests and everything else pass through.
+ * A class that names none, as {@link RouteClassBase.worker} or through {@link DocumentRouteClass.offline}, is never
+ * answered by the worker: its documents, data requests and everything else pass through.
  */
-export type WorkerDelivery = 'cache-first' | 'network-first';
+export type WorkerDelivery = 'cache-first' | 'network-first' | 'offline-only';
 
 type RouteClassBase = Readonly<{
   /** Key in `critical-budget.json` and in reports. */
@@ -74,8 +78,11 @@ type RouteClassBase = Readonly<{
   send?: readonly string[];
   /** The worker bundles a first send boots, by their entry's file stem (`agent-host.worker`), for the send tier. */
   sendWorkers?: readonly string[];
-  /** How the service worker answers the class's documents; absent when it never does. */
-  worker?: WorkerDelivery;
+  /**
+   * How the service worker answers the class's documents; absent when it answers none, or only the pages the class
+   * names in {@link DocumentRouteClass.offline}, which are always `offline-only`.
+   */
+  worker?: Exclude<WorkerDelivery, 'offline-only'>;
 }>;
 
 /** A class served by one prerendered document for all of its URLs. */
@@ -109,6 +116,14 @@ export type DocumentRouteClass = RouteClassBase &
     delivery: Exclude<RouteDelivery, 'static-shell'>;
     /** The one path a `prerendered` class's document is prerendered at, when the service worker answers it. */
     path?: string;
+    /**
+     * The pages of the class the service worker answers `offline-only` (offline-first course review Q4 A), each a URL
+     * pattern as {@link StaticShellClass.match} is: a literal path is prerendered at itself; a pattern with `:name`
+     * segments is a sentinel shell, prerendered with {@link shellSentinel} in each, as the project shell is, so its server
+     * render must read no parameter. Each is rendered with no visitor and no deployment answer and moved to
+     * {@link offlineDocumentFile} (`scripts/place-static-shells.ts`) so no static file answers the page or its data online.
+     */
+    offline?: readonly string[];
   }>;
 
 export type RouteClass = StaticShellClass | DocumentRouteClass;
@@ -203,6 +218,23 @@ const homeClass: StaticShellClass = {
   warms: 'project',
 };
 
+/**
+ * Tau's own offline notice (offline-first course review Q4 A): one static page, written by the build
+ * (`scripts/write-offline-notice.ts`, `app/offline/offline-notice.ts`) and answered `offline-only` for every navigation
+ * no other worker class answers: a page that needs the server, a parameterised page with no shell, a page whose route
+ * the precache refuses (`/convert`, a heavy family), the not-found page and any URL no page claims. It owns no route
+ * and runs no app code, so it can stand for any URL; it is last in the registry, so the worker tries it last.
+ */
+const offlineNoticeClass: DocumentRouteClass = {
+  id: 'offline-notice',
+  label: 'offline notice',
+  delivery: 'prerendered',
+  routes: [],
+};
+
+/** The notice's file, relative to the client output directory. */
+export const offlineNoticeFile = `${shellSentinel}/offline/notice/index.html`;
+
 /** The registry. Order is report order. */
 export const routeClasses: readonly RouteClass[] = [
   projectClass,
@@ -246,6 +278,25 @@ export const routeClasses: readonly RouteClass[] = [
       'welcome',
       'workflows',
     ],
+    /*
+     * Every loader-less page that renders for no visitor at its own URL, and the project preview as a sentinel shell. The
+     * rest open offline as Tau's notice ({@link offlineNoticeClass}), `/convert` among them because its viewer is a heavy
+     * family the precache refuses; `route-classes.test.ts` holds the split.
+     */
+    offline: [
+      '/community',
+      '/files',
+      '/invitations',
+      '/machines',
+      '/parts',
+      '/plugins',
+      '/projects',
+      '/projects/new',
+      '/usage',
+      '/w/:workspace/:project/preview',
+      '/welcome',
+      '/workflows',
+    ],
   },
   {
     id: 'resource',
@@ -275,6 +326,7 @@ export const routeClasses: readonly RouteClass[] = [
     /* `loader` and `loader_.glass` are routes only in a debug-routes build (`lib/debug-routes-gate.ts`). */
     routes: ['[__e2e].*', '[__debug].*', 'loader', 'loader_.glass'],
   },
+  offlineNoticeClass,
 ];
 
 /** The classes served by a static shell. */
@@ -331,9 +383,18 @@ const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\
  * @param routeClass - A static-shell class.
  * @returns The anchored expression.
  */
-export const shellPathExpression = (routeClass: StaticShellClass): RegExp =>
+export const shellPathExpression = (routeClass: StaticShellClass): RegExp => patternExpression(routeClass.match);
+
+/**
+ * The regular expression a URL pattern's URLs match: its segments, each `:name` one {@link shellSegment}, and an
+ * optional trailing slash.
+ *
+ * @param pattern - A URL pattern ({@link StaticShellClass.match}).
+ * @returns The anchored expression.
+ */
+const patternExpression = (pattern: string): RegExp =>
   new RegExp(
-    `^${routeClass.match
+    `^${pattern
       .split('/')
       .map((segment) => (segment.startsWith(':') ? `(${shellSegment})` : escapeRegExp(segment)))
       .join('/')}/?$`,
@@ -366,6 +427,19 @@ export const isStaticShellPath = (pathname: string): boolean => {
 /** The paths the build prerenders a shell at. */
 export const staticShellPrerenderPaths = (): string[] => staticShellClasses.map((routeClass) => routeClass.shellPath);
 
+/**
+ * Where a page's offline document is prerendered: its pattern with {@link shellSentinel} for each parameter.
+ *
+ * @param pattern - A {@link DocumentRouteClass.offline} entry.
+ * @returns The prerender path.
+ */
+const offlinePrerenderPath = (pattern: string): string => pattern.replaceAll(/:\w+/gu, shellSentinel);
+
+/** Where every offline document is prerendered ({@link DocumentRouteClass.offline}), sentinel shells included. */
+export const offlineDocumentPaths: readonly string[] = routeClasses.flatMap((routeClass) =>
+  routeClass.delivery === 'static-shell' ? [] : (routeClass.offline ?? []).map((page) => offlinePrerenderPath(page)),
+);
+
 /** The files React Router's prerender pass writes for one path, relative to the client output directory. */
 export type PrerenderedFiles = Readonly<{ document: string; data: readonly string[] }>;
 
@@ -397,6 +471,16 @@ export const shellDocumentFile = (routeClass: StaticShellClass): string =>
   routeClass.via === 'edge'
     ? `${shellSentinel}/${routeClass.id}/index.html`
     : prerenderedFiles(routeClass.shellPath).document;
+
+/**
+ * The file a page's offline document is served from, relative to the client output directory: under
+ * `__shell/offline/`, a path no route or rewrite answers, so the page's own static path stays empty.
+ *
+ * @param path - An {@link offlineDocumentPaths} entry.
+ * @returns The `index.html` path.
+ */
+export const offlineDocumentFile = (path: string): string =>
+  `${shellSentinel}/offline/${prerenderedFiles(path).document}`;
 
 /**
  * The static shell edge function's paths (`netlify/edge-functions/static-shell.ts`): each shell pattern in URLPattern
@@ -509,14 +593,28 @@ export type WorkerRouteClass = Readonly<{
 
 /**
  * The classes the service worker answers, each with its precached document: a static shell's served file
- * ({@link shellDocumentFile}), or a prerendered class's own document at {@link DocumentRouteClass.path}.
+ * ({@link shellDocumentFile}), a prerendered class's own document at {@link DocumentRouteClass.path}, or one per
+ * offline page of a class ({@link DocumentRouteClass.offline}).
  *
  * @returns The worker's classes, in registry order.
  */
 export const workerRouteClasses = (): WorkerRouteClass[] =>
   routeClasses.flatMap((routeClass): WorkerRouteClass[] => {
+    if (routeClass === offlineNoticeClass) {
+      return [{ routeClass, delivery: 'offline-only', document: `/${offlineNoticeFile}`, matches: () => true }];
+    }
     if (routeClass.worker === undefined) {
-      return [];
+      return routeClass.delivery === 'static-shell'
+        ? []
+        : (routeClass.offline ?? []).map((page) => {
+            const expression = patternExpression(page);
+            return {
+              routeClass,
+              delivery: 'offline-only',
+              document: `/${offlineDocumentFile(offlinePrerenderPath(page))}`,
+              matches: (pathname: string) => expression.test(pathname),
+            };
+          });
     }
     if (routeClass.delivery === 'static-shell') {
       const expression = shellPathExpression(routeClass);
@@ -557,7 +655,8 @@ const marketingQueryParameters = new Set([
  * Whether a document request for `/` is one the deployed site answers with Home, the way the marketing edge function
  * decides it (`selectDelivery` and `resolveMarketingUrl` in `netlify/edge-functions/marketing.ts`): the `tau-entry=app`
  * preference without `?website`, or a query the edge function leaves to the app ({@link appStartUrl}). Any other `/` is
- * marketing, which the service worker never answers.
+ * marketing, which the service worker never answers from its cache while the network answers; it answers it with Tau's
+ * offline notice only when the navigation fails, once it wholly holds the notice.
  *
  * @param search - The request's query.
  * @param tauEntry - The `tau-entry` cookie's value, or `undefined` when unset or unreadable.

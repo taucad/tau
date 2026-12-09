@@ -1,5 +1,5 @@
+import { OverlayPortal } from '@taucad/ui/components/overlay-root';
 import { useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
 
 /*
  * On a phone a comment's card is a sheet docked above the keyboard, not a popover beside its pin (charter, desktop and
@@ -62,22 +62,23 @@ export function CommentSheet({
   readonly children: React.ReactNode;
 }): React.ReactNode {
   const inset = useKeyboardInset();
-  return createPortal(
-    <div
-      role='dialog'
-      aria-label={label}
-      data-comment-ui=''
-      className='fixed inset-x-0 z-50 rounded-t-xl border-t border-border bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-popover-foreground shadow-lg'
-      style={{ bottom: inset }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      {children}
-    </div>,
-    document.body,
+  return (
+    <OverlayPortal>
+      <div
+        role='dialog'
+        aria-label={label}
+        data-comment-ui=''
+        className='fixed inset-x-0 z-50 rounded-t-xl border-t border-border bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-popover-foreground shadow-lg'
+        style={{ bottom: inset }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        {children}
+      </div>
+    </OverlayPortal>
   );
 }

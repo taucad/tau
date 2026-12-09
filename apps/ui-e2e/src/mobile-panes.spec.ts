@@ -220,15 +220,22 @@ const probeHeaderStrip = (region: Element): Readonly<{ covered: readonly string[
       covered.push(control.getAttribute('aria-label') ?? control.textContent.trim());
     }
   }
-  // The strip's blank middle: between the title and the actions, clear of every control.
+  // The strip's widest blank run, clear of every control: Close at the start, the centred title capsule, the actions.
   const box = header.getBoundingClientRect();
-  const controls = [...header.querySelectorAll('button, a[href], [role=button]')].map((control) =>
-    control.getBoundingClientRect(),
-  );
-  const title = header.firstElementChild?.getBoundingClientRect();
-  const left = Math.max(box.left, ...controls.filter((c) => c.right < box.left + box.width / 2).map((c) => c.right));
-  const right = Math.min(box.right, ...controls.filter((c) => c.left > box.left + box.width / 2).map((c) => c.left));
-  const x = title && title.right < right ? (Math.max(left, title.right) + right) / 2 : (left + right) / 2;
+  const controls = [...header.querySelectorAll('button, a[href], [role=button]')]
+    .map((control) => control.getBoundingClientRect())
+    .filter((control) => control.width > 0 && control.height > 0)
+    .toSorted((first, second) => first.left - second.left);
+  let x = box.left + box.width / 2;
+  let widest = 0;
+  let cursor = box.left;
+  for (const control of [...controls, { left: box.right, right: box.right }]) {
+    if (control.left - cursor > widest) {
+      widest = control.left - cursor;
+      x = (cursor + control.left) / 2;
+    }
+    cursor = Math.max(cursor, control.right);
+  }
   const blank = document.elementFromPoint(x, box.top + box.height / 2);
   return { covered, blankIsGrabber: blank?.closest('[data-vaul-handle]') !== null && blank !== null };
 };

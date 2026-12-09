@@ -23,14 +23,17 @@
     },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": [
-        "test:e2e:svg-viewer",
-        "test:e2e:gltf-batches",
-        "test:e2e:viewer-resize",
-        "test:e2e:post-processing-antialias"
-      ],
+      "dependsOn": ["test:e2e:svg-viewer", "test:e2e:gltf-batches"],
       "metadata": {
-        "description": "The shadow rows of this project (CI decomposition DC-26, operator ruling Q1 option C, global review ruling 8): suites on probation for this project's test:e2e:queue, which the first promotion creates. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, and e2e-nightly.yml no longer runs them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4 (testing policy § 16.6). Each of test:e2e's four tasks is a row: each was green in the e2e-nightly runs 46302771008 and 46503836994. They open no chat, so they capture no chat log. post-processing-antialias's open issue (#2279) is its hardware-only rows, which run in test:e2e:webgpu, not here."
+        "description": "The shadow rows of this project (CI decomposition DC-26, operator ruling Q1 option C, global review ruling 8): suites on probation for this project's test:e2e:queue, which the first promotion creates. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, and e2e-nightly.yml no longer runs them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4 (testing policy § 16.6). Each of test:e2e's four tasks was a row: each was green in the e2e-nightly runs 46302771008 and 46503836994. test:e2e:viewer-resize and test:e2e:post-processing-antialias left for test:e2e:nightly (ring 2) after they went red in ring 1. They open no chat, so they capture no chat log. post-processing-antialias's open issue (#2279) is its hardware-only rows, which run in test:e2e:webgpu, not here."
+      }
+    },
+    "test:e2e:nightly": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:viewer-resize", "test:e2e:post-processing-antialias"],
+      "metadata": {
+        "description": "Ring 2 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, WP5, ruling O2): the suites of this project that e2e-nightly.yml runs on its schedule, each as its own job (jobPerDependency). Both were shadow rows (test:e2e:shadow) and left ring 1 (main-e2e.yml) when they went red there on the same tests in every run since the merge group of #3481 (ring 1 dispatch 48272637397): viewer-resize on SVG grid parity, the empty viewer's axes and grid, and transparent-surface ambient occlusion (owner taucad/tau-brain#318); post-processing-antialias on stroke coverage, stencil-cap occlusion and node-view isolation (owner taucad/tau-brain#319). The whole rows moved, so no file is held out (testing policy § 16.6). Each suite has one owner in .github/e2e-nightly-owners.json; the nightly watchdog alerts when one has been red for 14 days, and at 30 days it is fixed, rewritten or deleted by decision. Running this target runs them all.",
+        "jobPerDependency": true
       }
     },
     "test:e2e:svg-viewer": {

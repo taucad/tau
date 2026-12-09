@@ -614,3 +614,41 @@ describe('focus outline fallback', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('installed root height', () => {
+  const installedQuery = '@media (display-mode: standalone), (display-mode: fullscreen) {';
+  const rootDeclaration = 'min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));';
+  const withoutComments = (css: string): string => css.replaceAll(/\/\*[\s\S]*?\*\//gu, '');
+  const blockDepthAt = (css: string, index: number): number => {
+    const before = css.slice(0, index);
+    return (before.match(/\{/gu)?.length ?? 0) - (before.match(/\}/gu)?.length ?? 0);
+  };
+
+  it('lengthens the root by the top inset, capped at the large viewport, in installed display modes only', () => {
+    const styles = withoutComments(appStyles);
+    const queryStart = styles.indexOf(installedQuery);
+    const htmlStart = styles.indexOf('html {', queryStart);
+
+    expect(queryStart).toBeGreaterThan(styles.indexOf('@layer base'));
+    /* Outside any layer, as measured on the device: a layered rule would lose to unlayered utilities. */
+    expect(blockDepthAt(styles, queryStart)).toBe(0);
+    expect(htmlStart).toBeGreaterThan(queryStart);
+    expect(blockDepthAt(styles, htmlStart)).toBe(1);
+    expect(readRuleBody(htmlStart, styles).trim()).toBe(rootDeclaration);
+    expect(styles.split(installedQuery)).toHaveLength(2);
+  });
+
+  it('scopes nothing else to the installed display mode and sets the root height nowhere else', () => {
+    const repositoryRoot = join(process.cwd(), '../..');
+    const styleSheets = ['apps/ui/app/**/*.css', 'packages/ui/src/**/*.css', 'apps/libs/*/src/**/*.css'].flatMap(
+      (pattern) => globSync(pattern, { cwd: repositoryRoot }),
+    );
+    const occurrences = (pattern: RegExp): string[] =>
+      styleSheets.flatMap((file) =>
+        [...withoutComments(readFileSync(join(repositoryRoot, file), 'utf8')).matchAll(pattern)].map(() => file),
+      );
+
+    expect(occurrences(/display-mode/gu)).toEqual(['apps/ui/app/styles/global.css', 'apps/ui/app/styles/global.css']);
+    expect(occurrences(/safe-area-inset-top, 0px\)\)\)/gu)).toEqual(['apps/ui/app/styles/global.css']);
+  });
+});

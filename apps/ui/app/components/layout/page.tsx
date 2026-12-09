@@ -52,9 +52,9 @@ const sidebarMinimumWidth = 192;
 const sidebarMaximumWidth = 480;
 const sidebarKeyboardResizeStep = 16;
 
-const headerOffsetClasses = 'mt-(--header-height) h-[calc(100dvh-var(--header-height)-1px)]';
+const headerOffsetClasses = 'mt-(--header-height) h-[calc(100%-var(--header-height)-1px)]';
 // A phone-only bar offsets the page below `md` only; from `md` up the page keeps the headerless layout.
-const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100dvh-var(--header-height)-1px)]';
+const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100%-var(--header-height)-1px)]';
 /**
  * Without a header, the closed sidebar's titlebar controls overlay the page top from `md` up; a page that draws its
  * own bar (`enablePageHeader: false`) keeps this inset as the shell gives a headerless page.
@@ -459,6 +459,83 @@ const WebTitlebarControls = ({
 );
 
 /**
+ * The shell's children that take their width from `--titlebar-controls-width`, which follows `--sidebar-panel-width`
+ * while the sidebar is open. A divider drag sizes them directly (R3).
+ */
+const titlebarWidthSelector = ['web-titlebar-controls', 'desktop-titlebar', 'desktop-drag-band']
+  .map((slot) => `:scope > [data-slot=${slot}]`)
+  .join(', ');
+
+/**
+ * Keeps `--sidebar-panel-width` on the shell in step with the sidebar pane without writing it at pointer rate.
+ *
+ * The property is inherited by every element of the application, so writing it restyles all of them: 28.5 ms per step
+ * in WebKit (editor layout performance, Finding 5). Allotment already sizes both panes inline, so during a drag only
+ * the titlebar controls, the property's one live consumer, need the new width, and they take it as their own `width`.
+ * The property is written once on release, and at once for a change outside a drag (a keyboard step, a reset).
+ */
+const useSidebarPanelWidth = (
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
+  shellRef: React.RefObject<HTMLDivElement | null>,
+  widthRef: React.RefObject<number>,
+): {
+  readonly onChange: (sizes: number[]) => void;
+  readonly onDragStart: () => void;
+  readonly onDragEnd: () => void;
+} => {
+  const publishedWidthRef = useRef(sidebarPreferredWidth);
+  const isDraggingRef = useRef(false);
+
+  const sizedConsumers = useCallback(
+    (): HTMLElement[] => [...(shellRef.current?.querySelectorAll<HTMLElement>(titlebarWidthSelector) ?? [])],
+    [shellRef],
+  );
+
+  const publish = useCallback(() => {
+    const shell = shellRef.current;
+    if (!shell || publishedWidthRef.current === widthRef.current) {
+      return;
+    }
+    publishedWidthRef.current = widthRef.current;
+    // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- once per drag release or keyboard step, never per pointer move.
+    shell.style.setProperty('--sidebar-panel-width', `${widthRef.current}px`);
+  }, [shellRef, widthRef]);
+
+  const onChange = useCallback(
+    (sizes: number[]) => {
+      const width = sizes[0];
+      if (width === undefined || width <= 0) {
+        return;
+      }
+      widthRef.current = width;
+      if (!isDraggingRef.current) {
+        publish();
+        return;
+      }
+      // Matches `calc(var(--sidebar-panel-width) - 1px)`, the open sidebar's titlebar width.
+      for (const consumer of sizedConsumers()) {
+        consumer.style.width = `${width - 1}px`;
+      }
+    },
+    [publish, sizedConsumers, widthRef],
+  );
+
+  const onDragStart = useCallback(() => {
+    isDraggingRef.current = true;
+  }, []);
+
+  const onDragEnd = useCallback(() => {
+    isDraggingRef.current = false;
+    publish();
+    for (const consumer of sizedConsumers()) {
+      consumer.style.removeProperty('width');
+    }
+  }, [publish, sizedConsumers]);
+
+  return { onChange, onDragStart, onDragEnd };
+};
+
+/**
  * The shell's first-paint geometry. Allotment sizes its panes from a measurement after
  * hydration, so the server markup's panes had no position or width and the first paint
  * could lay the content out at the window's left edge (Finding 5). These classes place
@@ -487,6 +564,11 @@ const ApplicationShell = ({
   const allotmentRef = useRef<AllotmentHandle>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const sidebarWidthRef = useRef(sidebarPreferredWidth);
+  const {
+    onChange: onSidebarPanelChange,
+    onDragStart: onSidebarPanelDragStart,
+    onDragEnd: onSidebarPanelDragEnd,
+  } = useSidebarPanelWidth(shellRef, sidebarWidthRef);
 
   const resizeSidebar = useCallback(
     (direction: 'narrower' | 'wider') => {
@@ -553,13 +635,9 @@ const ApplicationShell = ({
         separator={false}
         snap={false}
         className='size-full [--separator-border:var(--sidebar-border)]'
-        onChange={(sizes) => {
-          const sidebarWidth = sizes[0];
-          if (sidebarWidth !== undefined && sidebarWidth > 0) {
-            sidebarWidthRef.current = sidebarWidth;
-            shellRef.current?.style.setProperty('--sidebar-panel-width', `${sidebarWidth}px`);
-          }
-        }}
+        onChange={onSidebarPanelChange}
+        onDragStart={onSidebarPanelDragStart}
+        onDragEnd={onSidebarPanelDragEnd}
       >
         <Allotment.Pane
           key='app-sidebar'
@@ -758,7 +836,7 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
             <section
               ref={pageScrollRef}
               className={cn(
-                'h-dvh',
+                'h-full',
                 isDocumentScroll && 'overflow-x-auto overflow-y-auto',
                 sectionClass,
                 phoneAction !== undefined && pageActionClearance,

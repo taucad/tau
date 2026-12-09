@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 85 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 87 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -115,7 +115,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `ActionButtonProps`
 - `@taucad/ui/components/nested-action.variants`: Shared interaction styling for actions nested inside a hovered or selected surface.
   - Exports: `nestedActionClass`
-- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
+- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover and keyboard focus (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
   - Exports: `textLinkVariants`, `textLinkToneVariants`
   - Types: `TextLinkVariantProps`
   - Variants (`textLinkVariants`): underline `hover`, `always` (default `hover`)
@@ -138,6 +138,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/menu-disclosure-item`: For menus rendered in a plain popover (the viewer's), where rows are buttons with the menuitem role.
   - Exports: `DropdownMenuDisclosureItem`, `ContextMenuDisclosureItem`, `MenuDisclosureItem`
   - Types: `MenuDisclosureItemProperties`
+- `@taucad/ui/components/row-label`: The label of a row (a menu item, a picker option, a drawer row, a switch row): an optional leading icon, the title and, when there is one, a description under it.
+  - Exports: `RowLabel`
+  - Types: `RowLabelProperties`
 - `@taucad/ui/components/menu-slider-item`: A menu row holding a labelled {@link SliderInput}; pointer and key events stay in the slider instead of driving the menu.
   - Exports: `preventMenuSliderEscapeDismissal`, `MenuSliderItem`, `DropdownMenuSliderItem`, `ContextMenuSliderItem`, `DropdownMenuSelectItem`
   - Types: `MenuSliderItemProperties`
@@ -148,6 +151,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 ## Overlays
 
+Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered once after the application) and writes nothing at document level: no `<style>`, no `<body>` style or child, no scroll lock. `DropdownMenu` and `ContextMenu` are non-modal by default, and they and `Select` draw a transparent backdrop that only dismisses and returns focus. Keyboard, focus and screen-reader behaviour stays that of the Radix primitive (editor layout performance R1, I4 and I6).
+
+- `@taucad/ui/components/overlay-root`: The application's one overlay root: a persistent, empty element after the application, rendered once by the document.
+  - Exports: `OverlayPortal`, `OverlayRoot`
 - `@taucad/ui/components/dialog`: Owns the modal dialog state and focus lifecycle.
   - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - `@taucad/ui/components/alert-dialog`: Owns state and focus for a modal confirmation dialog.
@@ -174,6 +181,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `CoachMarkAnchor`, `CoachMarkProps`
 
 ## Layout and panes
+
+A box a divider resizes is never a query container (`@container`, `container-type`): in WebKit each divider step would restyle its whole subtree. Its layout owner publishes a width tier as an attribute instead, writing it only when a breakpoint is crossed, and CSS reads it through the custom variants in `@taucad/ui/styles/tokens.css`: `data-viewer-width` (`viewer-max-sm:`, `viewer-max-md:`, `viewer-lg:`, `viewer-max-xl:`, `viewer-xl:`; `@taucad/workbench-panes/shell/viewer-width`) and `data-composer-width` (`composer-compact:`; `chatComposerWidthTier` in `@taucad/chat-ui/components/chat-input-styles`). A box no divider resizes publishes from its own ResizeObserver entry (`observeViewerWidth`). A query container is fine on a small leaf no divider resizes (editor layout performance R2, I3).
 
 - `@taucad/ui/components/card`: Render a visual content surface.
   - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`

@@ -28,6 +28,12 @@
  *    yields to a static file, so either would answer the `/` and root data requests the marketing edge function leaves
  *    to the function (`scripts/place-static-shells.ts`).
  *
+ * Each loader-less app page's offline document (offline-first course review Q4 A, `offlineDocumentPaths`) is moved into
+ * place with nothing left at the page's own static path, and gets the function document's headers, so a page the worker
+ * answers offline is cross-origin isolated as it is online ({@link checkOfflineDocument}). It is not held to invariants
+ * 1 to 3: online the function's document carries the deployment answer the prerender withholds, and the worker answers
+ * the prerender only offline.
+ *
  * Shell invariant 7 (no early kernel) is `check-critical-budget.mts`, which reads every prerendered document.
  *
  * Usage (after `nx build ui`, with the build's TAU_API_URL, TAU_WEBSOCKET_URL and TAU_FRONTEND_URL):
@@ -44,7 +50,15 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { ServerBuild } from 'react-router';
 /* oxlint-disable no-restricted-imports -- Native Node build check reads app modules without bundler aliases. */
-import { prerenderedFiles, shellDocumentFile, shellSentinel, staticShellClasses } from '../app/lib/route-classes.ts';
+import {
+  offlineDocumentFile,
+  offlineDocumentPaths,
+  offlineNoticeFile,
+  prerenderedFiles,
+  shellDocumentFile,
+  shellSentinel,
+  staticShellClasses,
+} from '../app/lib/route-classes.ts';
 import type { StaticShellClass } from '../app/lib/route-classes.ts';
 import { resolveContentSecurityPolicyEnvironment } from '../app/lib/content-security-policy.server.ts';
 import { tauInlineScriptHashes } from '../app/lib/inline-script-hashes.ts';
@@ -306,6 +320,94 @@ export const findStrayPrerenderOutputs = (
 };
 
 /**
+ * Every failed check of one page's offline document.
+ *
+ * @param input - The page, whether a file exists in the client output, the function document's headers for the page
+ *   and the static headers its offline document gets.
+ * @returns One message per failure; empty when the document holds.
+ */
+export const checkOfflineDocument = (
+  input: Readonly<{
+    path: string;
+    exists: (file: string) => boolean;
+    functionHeaders: Headers;
+    staticHeaders: ReadonlyMap<string, string>;
+    /** The moved document, read to hold a sentinel shell to invariant 6; omitted when it was not prerendered. */
+    html?: string;
+  }>,
+): string[] => {
+  const problems: string[] = [];
+  const document = offlineDocumentFile(input.path);
+  if (!input.exists(document)) {
+    problems.push(`${document} was not prerendered`);
+  }
+  const { document: prerendered, data } = prerenderedFiles(input.path);
+  for (const file of [prerendered, ...data].filter((candidate) => input.exists(candidate))) {
+    problems.push(`${file} is still in the client output, where it would answer requests the function serves`);
+  }
+  const folder = input.path.replaceAll(/^\/+|\/+$/gu, '');
+  if (folder !== '' && !input.exists(prerendered) && input.exists(folder)) {
+    problems.push(
+      `${folder} is still in the client output, where a static server would redirect ${input.path} to ${input.path}/`,
+    );
+  }
+  if (input.path.includes(shellSentinel) && input.html !== undefined) {
+    for (const leak of findSentinelLeaks(input.html, shellSentinel)) {
+      problems.push(`the shell renders its placeholder: ${leak}`);
+    }
+  }
+  problems.push(...headerParityProblems(input.functionHeaders, input.staticHeaders));
+  return problems.map((problem) => `${input.path}: ${problem}`);
+};
+
+/** The parity headers an offline document gets otherwise than the function document. */
+const headerParityProblems = (functionHeaders: Headers, staticHeaders: ReadonlyMap<string, string>): string[] =>
+  parityHeaders.flatMap((name) => {
+    const expected = functionHeaders.get(name) ?? undefined;
+    const actual = staticHeaders.get(name);
+    return expected === actual
+      ? []
+      : [
+          `${name}: the function sends ${JSON.stringify(expected)}, the offline document gets ${JSON.stringify(actual)}`,
+        ];
+  });
+
+/**
+ * Every failed check of Tau's offline notice (offline-first course review Q4 A, `scripts/write-offline-notice.ts`):
+ * written, running no script but the theme script (`clientFactsScript`) and preloading no module, and served with the
+ * function document's headers.
+ *
+ * @param input - The notice as written (`undefined` when missing), and the headers to compare.
+ * @returns One message per failure; empty when the notice holds.
+ */
+export const checkOfflineNotice = (
+  input: Readonly<{ html: string | undefined; functionHeaders: Headers; staticHeaders: ReadonlyMap<string, string> }>,
+): string[] => {
+  const problems: string[] = [];
+  if (input.html === undefined) {
+    problems.push(`${offlineNoticeFile} was not written`);
+  } else {
+    // Only the theme script may run: none of the exemptions the shells get (React Router's loader, `window.ENV`).
+    for (const link of input.html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*>/giu)) {
+      const href = /\bhref="([^"]+)"/iu.exec(link[0])?.[1] ?? '';
+      problems.push(`it preloads a module (${href}); the notice runs no app code`);
+    }
+    for (const [, attributes = '', source = ''] of input.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/giu)) {
+      const loaded = /\bsrc="([^"]+)"/iu.exec(attributes)?.[1];
+      if (loaded !== undefined) {
+        problems.push(`it loads a script (${loaded}); the notice runs no app code`);
+      } else if (/\btype\s*=\s*["']?module/iu.test(attributes)) {
+        problems.push(`it runs an inline module script: ${JSON.stringify(source.slice(0, 120))}`);
+      } else if (scriptHashSource(source) !== tauInlineScriptHashes.clientFacts) {
+        problems.push(`it runs an inline script other than the theme script: ${JSON.stringify(source.slice(0, 120))}`);
+      }
+    }
+  }
+  problems.push(...headerParityProblems(input.functionHeaders, input.staticHeaders));
+  return problems.map((problem) => `offline notice: ${problem}`);
+};
+
+/**
  * Every failed invariant of one shell.
  *
  * @param input - The prerendered shell, the documents the server build rendered, its build id and the static headers.
@@ -364,6 +466,9 @@ export const checkShell = (
   }
   return problems.map((problem) => `${routeClass.label}: ${problem}`);
 };
+
+/** A file's text, or `undefined` when it is missing. */
+const readIfPresent = (file: string): string | undefined => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 
 const scriptDirectory = fileURLToPath(new URL('.', import.meta.url));
 const appDirectory = join(scriptDirectory, '..');
@@ -443,7 +548,33 @@ const main = async (): Promise<number> => {
       );
     }
   }
+  for (const path of offlineDocumentPaths) {
+    const functionResponse = await render(path, visitors[1]);
+    const offlineProblems = checkOfflineDocument({
+      path,
+      exists: (relative) => existsSync(join(buildDirectory, 'client', relative)),
+      functionHeaders: functionResponse.headers,
+      staticHeaders: staticHeadersFor(`/${offlineDocumentFile(path)}`, files),
+      html: readIfPresent(join(buildDirectory, 'client', offlineDocumentFile(path))),
+    });
+    problems.push(...offlineProblems);
+    if (offlineProblems.length === 0) {
+      console.log(
+        `✓ ${path}: ${offlineDocumentFile(path)} is in place, nothing is left at ${path}, and it gets the function's headers`,
+      );
+    }
+  }
   /* oxlint-enable no-await-in-loop */
+  const notFound = await render('/no-such-page', visitors[1]);
+  const noticeProblems = checkOfflineNotice({
+    html: readIfPresent(join(buildDirectory, 'client', offlineNoticeFile)),
+    functionHeaders: notFound.headers,
+    staticHeaders: staticHeadersFor(`/${offlineNoticeFile}`, files),
+  });
+  problems.push(...noticeProblems);
+  if (noticeProblems.length === 0) {
+    console.log(`✓ offline notice: ${offlineNoticeFile} runs no app code and gets the function's headers`);
+  }
   for (const problem of problems) {
     console.error(`✗ ${problem}`);
   }

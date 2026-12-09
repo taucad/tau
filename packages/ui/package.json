@@ -91,6 +91,7 @@
     "./components/more-icon": "./src/components/more-icon.tsx",
     "./components/navigation-menu": "./src/components/navigation-menu.tsx",
     "./components/nested-action.variants": "./src/components/nested-action.variants.ts",
+    "./components/overlay-root": "./src/components/overlay-root.tsx",
     "./components/pane-spacing.variants": "./src/components/pane-spacing.variants.ts",
     "./components/pane-virtual-list": "./src/components/pane-virtual-list.tsx",
     "./components/pane-search": "./src/components/pane-search.tsx",
@@ -101,6 +102,7 @@
     "./components/progress": "./src/components/progress.tsx",
     "./components/radio-group": "./src/components/radio-group.tsx",
     "./components/resizable": "./src/components/resizable.tsx",
+    "./components/row-label": "./src/components/row-label.tsx",
     "./components/scroll-area": "./src/components/scroll-area.tsx",
     "./components/search-input": "./src/components/search-input.tsx",
     "./components/search-surface": "./src/components/search-surface.tsx",
@@ -412,6 +414,11 @@
         "import": "./dist/components/nested-action.variants.mjs",
         "default": "./dist/components/nested-action.variants.mjs"
       },
+      "./components/overlay-root": {
+        "types": "./dist/components/overlay-root.d.mts",
+        "import": "./dist/components/overlay-root.mjs",
+        "default": "./dist/components/overlay-root.mjs"
+      },
       "./components/pane-spacing.variants": {
         "types": "./dist/components/pane-spacing.variants.d.mts",
         "import": "./dist/components/pane-spacing.variants.mjs",
@@ -461,6 +468,11 @@
         "types": "./dist/components/resizable.d.mts",
         "import": "./dist/components/resizable.mjs",
         "default": "./dist/components/resizable.mjs"
+      },
+      "./components/row-label": {
+        "types": "./dist/components/row-label.d.mts",
+        "import": "./dist/components/row-label.mjs",
+        "default": "./dist/components/row-label.mjs"
       },
       "./components/scroll-area": {
         "types": "./dist/components/scroll-area.d.mts",

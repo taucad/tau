@@ -32,28 +32,57 @@ const delta = (text: string, sourceGeneration: string, runId = 'run_1'): SourceL
   sourceGeneration,
 });
 
-const attach = () => {
+/** `tail`: what the host sends in the step that registers the subscription, as a host with a tail does (D5). */
+const openBlock: SourceLiveEvent = {
+  type: 'text-start',
+  chatId,
+  runId: 'run_1',
+  messageId: 'assistant_1',
+  contentIndex: 0,
+  sourceGeneration: 'host-a',
+};
+
+/** A tail's replayed delta: the block so far, from offset 0. */
+const tailDelta = (text: string): SourceLiveEvent => ({
+  type: 'text-delta',
+  chatId,
+  runId: 'run_1',
+  messageId: 'assistant_1',
+  contentIndex: 0,
+  delta: text,
+  offset: 0,
+  sourceGeneration: 'host-a',
+});
+
+const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: readonly SourceLiveEvent[] }> = {}) => {
   const projection = createActor(chatProjectionLogic).start();
   let listener: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
   const read = vi.fn();
   const catchUp = vi.fn();
   const onSubscribed = vi.fn();
+  const close = vi.fn(async () => undefined);
+  const connect = vi.fn(
+    async () =>
+      ({
+        read,
+        catchUp,
+        subscribe: vi.fn(),
+        subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+          listener = next;
+          for (const event of options.tail ?? []) {
+            next(chatId, event);
+          }
+          return vi.fn();
+        },
+        close,
+      }) as unknown as AgentHostClient,
+  );
   const attachment = createActor(hostAttachment, {
     input: {
       chatId,
-      local: async () => true,
+      local: options.local ?? (async () => true),
       onSubscribed,
-      connect: async () =>
-        ({
-          read,
-          catchUp,
-          subscribe: vi.fn(),
-          subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
-            listener = next;
-            return vi.fn();
-          },
-          close: vi.fn(async () => undefined),
-        }) as unknown as AgentHostClient,
+      connect,
       projection,
     },
   }).start();
@@ -67,6 +96,8 @@ const attach = () => {
     read,
     catchUp,
     onSubscribed,
+    connect,
+    close,
     text,
     emit: (event: SourceLiveEvent) => listener?.(chatId, event),
     ready: async () =>
@@ -74,6 +105,22 @@ const attach = () => {
         expect(listener).toBeDefined();
       }),
   };
+};
+
+/**
+ * A local placement decided only once the connection is open, with its run already read: the host's tail meets the
+ * attachment before `local()` answers whenever the attachment subscribes before it asks.
+ */
+const attachUndecided = async (tail: readonly SourceLiveEvent[]) => {
+  const placement = Promise.withResolvers<boolean>();
+  const chat = attach({ local: async () => placement.promise, tail });
+  chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+  await vi.waitFor(() => {
+    expect(chat.connect).toHaveBeenCalledOnce();
+  });
+  await chat.connect.mock.results[0]!.value;
+  placement.resolve(true);
+  return chat;
 };
 
 describe('hostAttachment on a local placement (HA1)', () => {
@@ -100,6 +147,71 @@ describe('hostAttachment on a local placement (HA1)', () => {
 
     expect(chat.text()).toBe('Hello');
     chat.attachment.stop();
+  });
+
+  it('should show a tail the host sends before the placement is known to be local (D5, W2)', async () => {
+    const chat = await attachUndecided([openBlock, tailDelta('Tau Host completed')]);
+
+    await vi.waitFor(() => {
+      expect(chat.text()).toBe('Tau Host completed');
+    });
+    chat.attachment.stop();
+  });
+
+  it('should show the whole stream when early events larger than the local hold meet an admitted run', async () => {
+    const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
+    const chat = await attachUndecided([openBlock, ...stream.map((text) => delta(text, 'host-a'))]);
+    await vi.waitFor(() => {
+      expect(chat.onSubscribed).toHaveBeenCalledOnce();
+    });
+
+    /* The run was read before the subscription, so nothing is held: every event is shown as it arrives. */
+    await vi.waitFor(() => {
+      expect(chat.text()).toBe(stream.join(''));
+    });
+    chat.attachment.stop();
+  });
+
+  it('should keep the shown text a prefix of the stream when the early events are larger than the local hold (I5)', async () => {
+    const chat = attach();
+    await chat.ready();
+    const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
+    chat.emit(openBlock);
+    for (const text of stream) {
+      chat.emit(delta(text, 'host-a'));
+    }
+    chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+    chat.attachment.send({ type: 'own-read' });
+
+    /* The hold dropped the second delta at its bound, so the block stops at the first: the third is not appended. */
+    expect(chat.text()).toBe(stream[0]);
+
+    chat.emit(delta('d', 'host-a'));
+    expect(chat.text()).toBe(stream[0]);
+
+    /* The block's end carries its whole content: the page shows it, the dropped middle included. */
+    chat.emit({ ...openBlock, type: 'text-end', content: `${stream.join('')}d` });
+    expect(chat.text()).toBe(`${stream.join('')}d`);
+    chat.attachment.stop();
+  });
+
+  it('should close a dialled connection when stopped before the placement is ever decided', async () => {
+    const chat = attach({
+      local: async () =>
+        new Promise<boolean>(() => {
+          /* Never settles. */
+        }),
+    });
+    await vi.waitFor(() => {
+      expect(chat.connect).toHaveBeenCalledOnce();
+    });
+    await chat.connect.mock.results[0]!.value;
+
+    chat.attachment.stop();
+
+    await vi.waitFor(() => {
+      expect(chat.close).toHaveBeenCalledOnce();
+    });
   });
 
   it("should drop a fenced writer's deltas once the resumed run's newer writer has been seen", async () => {

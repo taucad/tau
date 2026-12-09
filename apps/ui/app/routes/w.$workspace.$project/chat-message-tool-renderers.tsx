@@ -1,4 +1,3 @@
-import { ListTodo } from 'lucide-react';
 import type { UIMessagePart } from 'ai';
 import type { ToolName } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
@@ -67,7 +66,7 @@ function TaskListUpdateRenderer({
   readonly part: AdmittedToolPart<typeof toolName.updateTodos>;
 }): React.JSX.Element | undefined {
   return part.state === 'output-error' ? (
-    <ChatToolError errorText={part.errorText} icon={ListTodo} noun='task list update' action='update the task list' />
+    <ChatToolError errorText={part.errorText} action='update the task list' />
   ) : undefined;
 }
 

@@ -54,9 +54,9 @@ const hostExcluded = process.env['TAU_E2E_HOST_TIER'] === 'true' ? [] : hostSpec
 const picogkExcluded = process.env['TAU_E2E_PICOGK_TIER'] === 'true' ? [] : ['src/picogk-browser.spec.ts'];
 /**
  * The timing-budget specs (CI decomposition ruling D-DC17, operator Q3 option B) measure runner speed as much as the
- * product, so they run only in `test:e2e:timing-budgets` (`timing-budgets.yml`, non-gating on `main` pushes that
- * affect `ui`), never in the `test:e2e` nightly shards. `TAU_E2E_TIMING_BUDGET_SPECS=true` admits them: that target
- * sets it, and so do the two tiers that name one of them for a different purpose (`test:e2e:webgpu` on real WebGPU
+ * product, so they run only in `test:e2e:timing-budgets` (ring 2: e2e-nightly.yml's `test:e2e:nightly` row, each spec
+ * sampled several times against a rolling baseline, non-gating), never in the `test:e2e` nightly shards.
+ * `TAU_E2E_TIMING_BUDGET_SPECS=true` admits them: that target sets it, and so do the two tiers that name one of them for a different purpose (`test:e2e:webgpu` on real WebGPU
  * hardware, `test:e2e:cloud-load` for home-load-gate's cloud-only rows), each passing its own file list.
  * `test:e2e:timing-budgets`' command lists the same files (scripts/src/timing-budgets-workflow.test.ts).
  */

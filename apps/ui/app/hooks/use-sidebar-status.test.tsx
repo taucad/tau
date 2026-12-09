@@ -13,11 +13,12 @@ import * as questionTool from '@taucad/chat-ui/utils/question-tool';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
-import type { ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
+import type { ChatRunPhase, ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
 import { projectSessionMachine } from '#machines/project-session.machine.js';
 import type { ProjectSessionActorRef, ProjectSessionCloseReason } from '#machines/project-session.machine.js';
 import type { SessionsActorRef, SessionsProjectStatus } from '#machines/sessions.machine.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type * as ProjectionLogic from '#machines/chat-projection.logic.js';
 
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { peekRevisionClient } from '@taucad/revisions-ui/services/revision-client-registry';
@@ -26,9 +27,9 @@ import {
   chatStatusLabel,
   readProjectStatus,
   selectChatFacts,
-  selectChatStatus,
   selectProjectFacts,
   selectProjectRow,
+  selectSessionChatStatus,
   useChatSidebarStatus,
   useProjectSidebarRow,
   useSidebarCommands,
@@ -38,8 +39,56 @@ import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import { toSnapshotCallback } from '@taucad/ui-core/lib/xstate-test.utils';
 import type { SnapshotListener } from '@taucad/ui-core/lib/xstate-test.utils';
 
-/* The registry and the revision clients are the hooks' two inputs; the chat
- * machines below are real, because the pins are about what they say. */
+/* The registry and the revision clients are the hooks' two inputs. A chat with a session reads its log (TD4): each
+ * chat's run, calls in flight and open approvals are set on a stand-in log below, through the projection's own
+ * selectors, so the row's derivation is what is under test. The chat machines stay real: they are the chats' roots, and
+ * their `revision` region still carries the branch and dirty facets. */
+
+type LogFacts = {
+  lifecycle?: string;
+  failure?: string;
+  tools: { count: number; toolName?: string };
+  approvals: number;
+};
+
+const logs = vi.hoisted(() => ({
+  facts: new Map<string, LogFacts>(),
+  listeners: new Map<string, Set<() => void>>(),
+  /** The stand-in projection of each chat, which only the selectors below read. */
+  projections: new Map<string, Record<string, unknown>>(),
+}));
+
+vi.mock('#machines/chat-projection.logic.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProjectionLogic>();
+  const standIn = (projection: Readonly<Record<string, unknown>>): LogFacts | undefined => {
+    const chatId = (projection as { readonly standInLog?: string }).standInLog;
+    return chatId === undefined ? undefined : logs.facts.get(chatId);
+  };
+  return {
+    ...actual,
+    selectCaughtUp: (projection: ProjectionLogic.ChatProjection) =>
+      standIn(projection) === undefined ? actual.selectCaughtUp(projection) : true,
+    selectCurrentRun: (projection: ProjectionLogic.ChatProjection) => {
+      const facts = standIn(projection);
+      if (facts === undefined) {
+        return actual.selectCurrentRun(projection);
+      }
+      return facts.lifecycle === undefined ? undefined : { runId: 'run_1', lifecycle: facts.lifecycle };
+    },
+    selectToolsInFlight: (projection: ProjectionLogic.ChatProjection) =>
+      standIn(projection)?.tools ?? actual.selectToolsInFlight(projection),
+    selectOpenInterrupts: (projection: ProjectionLogic.ChatProjection) => {
+      const facts = standIn(projection);
+      return facts === undefined
+        ? actual.selectOpenInterrupts(projection)
+        : Object.fromEntries(Array.from({ length: facts.approvals }, (_, index) => [`interrupt_${String(index)}`, {}]));
+    },
+    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: string) => {
+      const facts = standIn(projection);
+      return facts === undefined ? actual.selectRunFailure(projection, runId) : facts.failure;
+    },
+  };
+});
 vi.mock('#hooks/use-cloud-projects.js', () => ({ useTauCloudIntent: () => undefined }));
 /* A5b: a person's open goes to focus, which opens with the request it kept (I4). */
 const focusSend = vi.hoisted(() => vi.fn());
@@ -222,19 +271,66 @@ const sessionRefFor = (projectId: string): ProjectSessionActorRef =>
 /** The chats whose transient cause the store says has held (HA-I8). */
 const reconnecting = new Set<string>();
 
-/** The chat store's roots, as the sidebar reads them (PV-S5). */
+/** The chats whose sidebar Stop is pending (TD4 rule 1). */
+const stopping = new Set<string>();
+const chatListeners = new Map<string, Set<() => void>>();
+
+/** One subscription per call, as the store's topics keep it: the same listener bound twice is two subscriptions. */
+const listen = (registry: Map<string, Set<() => void>>, chatId: string, listener: () => void): (() => void) => {
+  const listeners = registry.get(chatId) ?? new Set();
+  registry.set(chatId, listeners);
+  const subscription = (): void => {
+    listener();
+  };
+  listeners.add(subscription);
+  return () => {
+    listeners.delete(subscription);
+  };
+};
+
+/** The working copy's chat root (project identity W8): the sidebar names a chat by its route key and its id. */
+type CopyChat = Readonly<{ routeKey: string; chatId: string }>;
+
+const rootOf = ({ routeKey, chatId }: CopyChat): ChatSessionActorRef | undefined =>
+  fakeRegistry.chatReferences[routeKey]?.[chatId];
+
+const persistenceStandIn = { subscribe: () => ({ unsubscribe: () => undefined }) };
+
+/** The chat store's roots, as the sidebar reads them (PV-S5), and each session's page facts over its log. */
 const fakeChats = {
   chatRootsOf: (projectId: string) => new Map(Object.entries(fakeRegistry.chatReferences[projectId] ?? {})),
   observedChatIdsOf: () => [],
   getProjection: () => undefined,
-  subscribeProjection: () => () => undefined,
+  get: (chat: CopyChat) => {
+    const root = rootOf(chat);
+    return root === undefined ? undefined : { stateActorRef: root, persistenceActorRef: persistenceStandIn };
+  },
+  getChatPageFacts: (chat: CopyChat) => {
+    const { chatId } = chat;
+    return rootOf(chat) === undefined
+      ? undefined
+      : {
+          projection: logs.facts.has(chatId) ? logs.projections.get(chatId) : undefined,
+          stopped: stopping.has(chatId),
+          queued: false,
+          awaiting: false,
+          error: undefined,
+        };
+  },
+  subscribeChat: (chatId: string, listener: () => void) => listen(chatListeners, chatId, listener),
+  subscribeProjection: (chatId: string, listener: () => void) => listen(logs.listeners, chatId, listener),
   subscribeMembership: () => () => undefined,
-  isUnread: (chatId: string) => fakeRegistry.unread.has(chatId),
+  isUnread: (chat: string | CopyChat) => fakeRegistry.unread.has(typeof chat === 'string' ? chat : chat.chatId),
   isReconnecting: (chatId: string) => reconnecting.has(chatId),
   subscribeUnread: () => () => undefined,
 } as unknown as ChatSessionStore;
 
 const resetRegistry = (): void => {
+  logs.facts.clear();
+  logs.listeners.clear();
+  logs.projections.clear();
+  stopping.clear();
+  chatListeners.clear();
   fakeRegistry.refs = {};
   fakeRegistry.status = {};
   fakeRegistry.closed = {};
@@ -304,16 +400,76 @@ const revisions = (projectId: string, overrides: RevisionOverrides = {}): void =
   fakeRegistry.revisionClients.set(projectId, { status: () => projection, subscribe: () => () => undefined });
 };
 
-/** One live chat machine, driven by the events the architecture's table names. */
-const driveChat = (
-  projectId: string,
-  chatId: string,
-  events: readonly ChatSessionMachineEvent[],
-): ChatSessionActorRef => {
+/**
+ * The events the architecture's table names that the chat's log carries: its run, its calls and its approvals. The
+ * machine took them until turn reduction W6b removed its run copy; the table keeps their shapes as its own log rows.
+ */
+type LogEvent =
+  | { readonly type: 'runLifecycle'; readonly phase: ChatRunPhase; readonly runId?: string; readonly reason?: string }
+  | { readonly type: 'interruptRecorded'; readonly state: 'requested' | 'resolved'; readonly count?: number }
+  | { readonly type: 'toolParts'; readonly inFlight: number; readonly approvals: number; readonly toolName?: string };
+
+/** One row of the table: a log row, or an event the chat's machine takes. */
+type TableEvent = LogEvent | ChatSessionMachineEvent;
+
+const isLogEvent = (event: TableEvent): event is LogEvent =>
+  event.type === 'runLifecycle' || event.type === 'toolParts' || event.type === 'interruptRecorded';
+
+const endedPhases = new Set(['completed', 'failed', 'cancelled']);
+
+/** Fold one row of the table into the chat's stand-in log. */
+const foldLog = (chatId: string, event: LogEvent): void => {
+  const facts = logs.facts.get(chatId) ?? { tools: { count: 0 }, approvals: 0 };
+  switch (event.type) {
+    case 'runLifecycle': {
+      const ended = endedPhases.has(event.phase);
+      logs.facts.set(chatId, {
+        lifecycle: event.phase,
+        failure: event.phase === 'failed' ? event.reason : undefined,
+        tools: ended ? { count: 0 } : facts.tools,
+        approvals: ended ? 0 : facts.approvals,
+      });
+      break;
+    }
+    case 'toolParts': {
+      logs.facts.set(chatId, { ...facts, tools: { count: event.inFlight, toolName: event.toolName } });
+      break;
+    }
+    case 'interruptRecorded': {
+      /* As the machine counts one: an absent count is one more open approval when requested, none when resolved. */
+      logs.facts.set(chatId, {
+        ...facts,
+        approvals: event.count ?? (event.state === 'requested' ? Math.max(facts.approvals, 1) : 0),
+      });
+      break;
+    }
+  }
+  /* A new projection per fold, as the store's snapshots are. */
+  logs.projections.set(chatId, { standInLog: chatId });
+};
+
+const chatIdsByRoot = new WeakMap<ChatSessionActorRef, string>();
+
+/** One row of the table, for an open chat: the log's rows fold into its log, the rest reach its machine. */
+const drive = (actor: ChatSessionActorRef, event: TableEvent): void => {
+  const chatId = chatIdsByRoot.get(actor)!;
+  if (isLogEvent(event)) {
+    foldLog(chatId, event);
+    for (const listener of new Set(logs.listeners.get(chatId))) {
+      listener();
+    }
+    return;
+  }
+  actor.send(event);
+};
+
+/** One open chat: its live machine, and its log, driven by the events the architecture's table names. */
+const driveChat = (projectId: string, chatId: string, events: readonly TableEvent[]): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId } });
   actor.start();
+  chatIdsByRoot.set(actor, chatId);
   for (const event of events) {
-    actor.send(event);
+    drive(actor, event);
   }
   fakeRegistry.chatReferences[projectId] ??= {};
   fakeRegistry.chatReferences[projectId][chatId] = actor;
@@ -339,12 +495,24 @@ beforeEach(() => {
   sessionSend.mockReset();
   /* `ProjectChatItem` acquires a chat session on mount (`useChatSession`), so
    * the store mock owes the verbs that acquisition and its read use. */
+  /* The store's own Stop: a sidebar Stop is pending until its log answers (TD4 rule 1). */
+  stopRun.mockImplementation((key: string | Readonly<{ chatId: string }>, origin: string) => {
+    const chatId = typeof key === 'string' ? key : key.chatId;
+    if (origin === 'close-chat') {
+      stopping.add(chatId);
+      for (const listener of new Set(chatListeners.get(chatId))) {
+        listener();
+      }
+    }
+  });
   vi.mocked(useChatSessionStore).mockReturnValue({
     stopRun,
     observe: () => () => undefined,
     acquire: acquireSession,
     release: releaseSession,
-    get: () => undefined,
+    get: fakeChats.get,
+    getChatPageFacts: fakeChats.getChatPageFacts,
+    subscribeChat: fakeChats.subscribeChat,
     subscribeMembership: fakeChats.subscribeMembership,
     chatRootsOf: fakeChats.chatRootsOf,
     observedChatIdsOf: fakeChats.observedChatIdsOf,
@@ -367,7 +535,7 @@ afterEach(() => {
 const agentStateRows: ReadonlyArray<{
   readonly signal: string;
   readonly target: 'chat' | 'project';
-  readonly events: readonly ChatSessionMachineEvent[];
+  readonly events: readonly TableEvent[];
   readonly state?: string;
   readonly label: string | undefined;
   readonly mark: string;
@@ -596,17 +764,17 @@ const agentStateRows: ReadonlyArray<{
   },
 ];
 
-describe('use-sidebar-status — pin (a): every agent-state row renders from a driven machine (V22)', () => {
+describe('use-sidebar-status — pin (a): every agent-state row renders from the chat’s log (V22, TD4)', () => {
   it.each(agentStateRows)(
     '$signal',
     ({ target, events, state, label, mark, sentence, revision, conflictedChats, attention, unread }) => {
       liveProject(sidebarProject.id);
       if (target === 'chat') {
-        const actor = driveChat(sidebarProject.id, sidebarChat.id, events);
+        driveChat(sidebarProject.id, sidebarChat.id, events);
         if (unread === true) {
           fakeRegistry.unread.add(sidebarChat.id);
         }
-        const status = selectChatStatus(actor.getSnapshot(), unread === true);
+        const status = selectSessionChatStatus(fakeChats, { routeKey: sidebarProject.id, chatId: sidebarChat.id })!;
         expect(status.state).toBe(state);
         expect(chatStatusLabel(status)).toBe(label);
         render(<ProjectChatList project={sidebarProject} isProjectActive={false} />);
@@ -655,20 +823,20 @@ describe('use-sidebar-status — pin (a): every agent-state row renders from a d
     // @ts-expect-error -- PV-A7: "Finishing…" cannot be represented.
     const finishing: ChatSidebarState = 'finishing';
     expect(finishing).toBe('finishing');
-    const actor = driveChat('bracket', 'arm', [
+    driveChat('bracket', 'arm', [
       { type: 'runLifecycle', phase: 'running' },
       { type: 'runLifecycle', phase: 'completed' },
     ]);
-    const status = selectChatStatus(actor.getSnapshot(), false);
+    const status = selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!;
     expect(status.state).toBe('done');
     expect(chatStatusLabel(status)).toBe('Done');
   });
 
   it('carries a failed run its reason', () => {
-    const actor = driveChat('bracket', 'arm', [
-      { type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' },
-    ]);
-    expect(chatStatusLabel(selectChatStatus(actor.getSnapshot(), false))).toBe('Failed · kernel crashed while meshing');
+    driveChat('bracket', 'arm', [{ type: 'runLifecycle', phase: 'failed', reason: 'kernel crashed while meshing' }]);
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'arm' })!)).toBe(
+      'Failed · kernel crashed while meshing',
+    );
   });
 
   /* HA-I8: the row says "Reconnecting…" exactly while the store's transient cause fact holds, and its run state else. */
@@ -889,8 +1057,11 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
   });
 
   it('names the chat facts the row draws', () => {
-    const facts = (events: readonly ChatSessionMachineEvent[]) =>
-      selectChatFacts(selectChatStatus(driveChat('bracket', 'probe', events).getSnapshot(), false));
+    const facts = (events: readonly TableEvent[]) => {
+      logs.facts.delete('probe');
+      driveChat('bracket', 'probe', events);
+      return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'probe' })!);
+    };
     expect(facts([{ type: 'runLifecycle', phase: 'paused' }])).toEqual({
       mark: 'attention',
       sentence: 'Waiting for you',
@@ -916,7 +1087,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
     expect(row.attention).toBe(2);
     expect(row.running).toBe(1);
     // The ask ends: the run works on, and the chat no longer needs the person.
-    asking.send({ type: 'toolParts', inFlight: 0, approvals: 0 });
+    drive(asking, { type: 'toolParts', inFlight: 0, approvals: 0 });
     expect(rowOf('desk').attention).toBe(1);
   });
 });
@@ -952,7 +1123,7 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
 
     act(() => {
       for (const [index, actor] of actors.entries()) {
-        actor.send({ type: 'toolParts', inFlight: 1, approvals: 0, toolName: `tool_${String(index)}` });
+        drive(actor, { type: 'toolParts', inFlight: 1, approvals: 0, toolName: `tool_${String(index)}` });
       }
     });
 
@@ -960,7 +1131,7 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
     expect(renders.length).toBeLessThanOrEqual(chatIds.length + 1);
   });
 
-  it('wakes a chat row when its own machine moves and leaves its siblings alone', () => {
+  it('wakes a chat row when its own log moves and leaves its siblings alone', () => {
     liveProject('bracket');
     const moved = driveChat('bracket', 'one', []);
     driveChat('bracket', 'two', []);
@@ -981,7 +1152,7 @@ describe('use-sidebar-status — pin (e): the render-count bound (V24 seam)', ()
     renders.length = 0;
 
     act(() => {
-      moved.send({ type: 'runLifecycle', phase: 'admitted' });
+      drive(moved, { type: 'runLifecycle', phase: 'admitted' });
     });
 
     expect(renders).toEqual(['one']);
@@ -1033,7 +1204,7 @@ describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run a
 
     /* The run's owner is asked once — the store's `stopRequest`, the same verb
      * the composer's *Stop* sends — and nothing stopped the chat's machine. */
-    expect(stopRun).toHaveBeenCalledExactlyOnceWith('sweep', 'close-chat');
+    expect(stopRun).toHaveBeenCalledExactlyOnceWith({ routeKey: 'bracket', chatId: 'sweep' }, 'close-chat');
     expect(fakeRegistry.chatReferences['bracket']?.['sweep']).toBe(actor);
     expect(actor.getSnapshot().status).toBe('active');
     expect(screen.getByRole('button').textContent).toBe('Stopped');
@@ -1070,11 +1241,13 @@ describe('use-sidebar-status — pin (P68): confirmed project closes finish thro
 describe('use-sidebar-status — pin (P64): sync remains a project fact', () => {
   it('leaves the chat rows of a conflicted project saying what they are doing', () => {
     liveProject('enclosure');
-    const actor = driveChat('enclosure', 'one', [
+    driveChat('enclosure', 'one', [
       { type: 'syncState', state: 'conflicted' },
       { type: 'runLifecycle', phase: 'running' },
     ]);
-    expect(chatStatusLabel(selectChatStatus(actor.getSnapshot(), false))).toBe('Working…');
+    expect(chatStatusLabel(selectSessionChatStatus(fakeChats, { routeKey: 'enclosure', chatId: 'one' })!)).toBe(
+      'Working…',
+    );
   });
 });
 
@@ -1254,21 +1427,22 @@ describe('use-sidebar-status — pin (R3/R4): the bind key carries what the row 
     driveChat('bracket', 'sweep', []);
     function Row(): React.JSX.Element {
       const status = useChatSidebarStatus('bracket', 'sweep');
-      return <span>{status === undefined ? 'gone' : status.state}</span>;
+      return <span>{status === undefined ? 'gone' : (status.branch ?? status.state)}</span>;
     }
     render(<Row />);
     expect(screen.getByText('idle')).toBeTruthy();
 
     /* A chat released and acquired again gets a fresh root under the same id;
-     * the ids are identical across the swap, so only actor identity can catch it. */
+     * the ids are identical across the swap, so only actor identity can catch it. The root's own region that the row
+     * still reads is its `revision` region (the branch chip). */
     const replacement = driveChat('bracket', 'sweep', []);
     act(() => {
       notifyRegistry();
     });
     act(() => {
-      replacement.send({ type: 'runLifecycle', phase: 'admitted' });
+      replacement.send({ type: 'turnFinalized', branch: 'arm-fillet' });
     });
-    expect(screen.getByText('queued')).toBeTruthy();
+    expect(screen.getByText('arm-fillet')).toBeTruthy();
   });
 });
 
@@ -1318,6 +1492,7 @@ const compiledHooks = await (async () => {
     '@taucad/chat-ui/utils/question-tool': questionTool,
     '@taucad/chat-ui/utils/error.utils': await import('@taucad/chat-ui/utils/error.utils'),
     '#machines/sessions.machine.js': await import('#machines/sessions.machine.js'),
+    '#machines/chat-session.machine.js': await import('#machines/chat-session.machine.js'),
     '#services/sessions-store.js': await import('#services/sessions-store.js'),
     '@taucad/revisions-ui/services/revision-client-registry':
       await import('@taucad/revisions-ui/services/revision-client-registry'),
@@ -1325,6 +1500,7 @@ const compiledHooks = await (async () => {
     '#hooks/chat-session-store-provider.js': await import('#hooks/chat-session-store-provider.js'),
     '@taucad/ui-core/lib/xstate.lib': await import('@taucad/ui-core/lib/xstate.lib'),
     '#machines/chat-projection.logic.js': await import('#machines/chat-projection.logic.js'),
+    '#utils/run-auto-resume-plan.js': await import('#utils/run-auto-resume-plan.js'),
     '#workbench-records/record-issues.js': await import('#workbench-records/record-issues.js'),
   };
   const linked = compiled.code
@@ -1371,7 +1547,7 @@ describe('use-sidebar-status — pin (P66): every row reads its value from the s
       liveProject('bracket', { runs: 1 });
       liveProject('gearbox');
       notifyRegistry();
-      chat.send({ type: 'runLifecycle', phase: 'admitted' });
+      drive(chat, { type: 'runLifecycle', phase: 'admitted' });
     });
 
     expect(screen.getByTestId('project').textContent).toBe('busy');

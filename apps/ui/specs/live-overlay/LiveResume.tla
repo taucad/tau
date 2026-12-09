@@ -54,13 +54,15 @@
 (*                   FALSE: it keeps growing (`no-cap-TailBounded`)        *)
 (* Environment switches: Relay (the subscriber is on a worker that only    *)
 (* relays), AllowHandover (fences and new generations happen), TailCap     *)
-(* (below NBlocks * MaxLen the tail overflows), FoldCheckpoint (the page   *)
-(* folds a block's checkpoint row, as built and as the charter has it; on  *)
-(* in every target), Labelled (`act` names each step, for the graph        *)
-(* export).                                                                *)
+(* (below NBlocks * MaxLen the tail overflows), SubBudget (a subscribe on  *)
+(* the writer's worker sends its tail only while it fits; past it, none),  *)
+(* FoldCheckpoint (the page folds a block's checkpoint row, as built and   *)
+(* as the charter has it; on in every target), Labelled (`act` names each  *)
+(* step, for the graph export).                                            *)
 (*                                                                         *)
-(* Left out: tool parts (a late subscriber gets a call's start, no input    *)
-(* deltas and the whole input on its end, all idempotent); ACP deltas      *)
+(* Left out: tool parts (a late subscriber sent its tail gets a call's     *)
+(* start, no input deltas and the whole input on its end; one sent no tail *)
+(* gets the input deltas as before; all idempotent); ACP deltas            *)
 (* (they state their offsets and take the rule of a replayed delta);       *)
 (* pauses (they retire nothing and publish nothing); the attachment's      *)
 (* resubscription after an unknown-run hold overflows (the model's one run *)
@@ -72,12 +74,13 @@
 (* subscriptions, one to three units of content. In the nightly tier       *)
 (* `target-wide` checks the relay at two subscriptions, `target-long` at   *)
 (* three units, and `target-direct-wide` and `target-handover-wide` check  *)
-(* safety at two blocks.                                                   *)
+(* safety at two blocks (`target-handover-wide-fits` with every tail       *)
+(* sent).                                                                  *)
 (*                                                                         *)
 (* Correspondence:                                                         *)
 (*   Start/Produce/EndBlock  `onLiveEvent` -> `createFanOut` `publish`      *)
 (*                           (`agent-launcher.ts`)                         *)
-(*   tail, TailEvents        `launchers/live-tail.ts` (W2)                  *)
+(*   tail, TailEvents        `launchers/live-tail.ts` (W2, #3540)           *)
 (*   Subscribe               `createFanOut` `subscribe`                     *)
 (*   Post, Answer, RelayFrame `browser/live-relay.ts` (W3), `leadership.ts` *)
 (*   Deliver                 `live-anchor.ts` (W4) ahead of                 *)
@@ -93,10 +96,12 @@ CONSTANTS NBlocks,        \* blocks of the step's one message
           MaxSubs,        \* subscriptions the environment makes
           MaxGens,        \* changes of writer generation or holder
           TailCap,        \* the tail's cap, in content units
+          SubBudget,      \* the most tail a subscribe sends, in content units; past it, none
           KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk, FoldSparesAnchored,
           DropAtCap, Relay, AllowHandover, FoldCheckpoint, Labelled
 
 ASSUME /\ NBlocks \in Nat \ {0} /\ MaxLen \in Nat \ {0} /\ MaxSubs \in Nat /\ MaxGens \in Nat /\ TailCap \in Nat
+       /\ SubBudget \in Nat
        /\ \A k \in {KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk,
                     FoldSparesAnchored, DropAtCap, Relay, AllowHandover, FoldCheckpoint, Labelled} : k \in BOOLEAN
 
@@ -138,13 +143,14 @@ VARIABLES
   resubs,      \* resubscriptions this attachment made for the block (reset only by Lost)
   folded,      \* the page folded the block's final row
   cpFolded,    \* the page folded the block's checkpoint row
+  withheld,    \* the block had an entry the current subscription was not sent: its tail was past SubBudget
   misplaced,   \* monitor: content landed at a position other than the one it was produced at
   over,        \* monitor: the page showed more than the host produced
   act          \* the step's label, for the graph export; constant unless Labelled
 
 hostVars == <<started, produced, ended, orphan, durable, durableLen, runOver, gen, gens, tail, msgDropped, disturbed>>
 relayVars == <<holder, heard, await, cid, askq, bcast, chan, asks, hseen>>
-pageVars == <<sub, subs, wire, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+pageVars == <<sub, subs, wire, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 vars == <<hostVars, relayVars, pageVars, act>>
 
 Label(l) == IF Labelled THEN l ELSE "-"
@@ -204,6 +210,7 @@ TypeOK ==
   /\ shown \in [Blocks -> Nat]
   /\ anchored \in [Blocks -> BOOLEAN] /\ gap \in [Blocks -> BOOLEAN] /\ waitEnd \in [Blocks -> BOOLEAN]
   /\ resubs \in [Blocks -> Nat] /\ folded \in [Blocks -> BOOLEAN] /\ cpFolded \in [Blocks -> BOOLEAN]
+  /\ withheld \in [Blocks -> BOOLEAN]
   /\ misplaced \in BOOLEAN /\ over \in BOOLEAN
   /\ act \in STRING
 
@@ -221,7 +228,7 @@ Init ==
   /\ shown = [c \in Blocks |-> 0]
   /\ anchored = None /\ gap = None /\ waitEnd = None
   /\ resubs = [c \in Blocks |-> 0]
-  /\ folded = None /\ cpFolded = None
+  /\ folded = None /\ cpFolded = None /\ withheld = None
   /\ misplaced = FALSE /\ over = FALSE
   /\ act = Label("Init")
 
@@ -245,7 +252,7 @@ Start(b) ==
   /\ act' = Label("Start")
   /\ UNCHANGED <<produced, ended, orphan, durable, durableLen, runOver, gen, gens, msgDropped, disturbed>>
   /\ UNCHANGED <<holder, heard, await, cid, askq, chan, asks, hseen>>
-  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 
 \* One delta. It extends the block's entry while the generation is live; without StartOnly a delta for a block with
 \* no entry creates one at its own position (a tail rebuilt from the middle of a block), unless the message's tail was
@@ -268,7 +275,7 @@ Produce(b) ==
   /\ act' = Label("Produce")
   /\ UNCHANGED <<started, ended, orphan, durable, durableLen, runOver, gen, gens>>
   /\ UNCHANGED <<holder, heard, await, cid, askq, chan, asks, hseen>>
-  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 
 \* The block's end carries its whole content; the block stays in the tail until its final row.
 EndBlock(b) ==
@@ -278,7 +285,7 @@ EndBlock(b) ==
   /\ act' = Label("EndBlock")
   /\ UNCHANGED <<started, produced, orphan, durable, durableLen, runOver, gen, gens, tail, msgDropped, disturbed>>
   /\ UNCHANGED <<holder, heard, await, cid, askq, chan, asks, hseen>>
-  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 
 \* A durable checkpoint row of an open block: it holds the content so far (`durableLen`, read only by the page's fold,
 \* so left at 0 without FoldCheckpoint). With BlockRetire it retires nothing.
@@ -345,16 +352,24 @@ NewGeneration ==
 AskFrom(a, h) ==
   /\ await' = TRUE /\ cid' = cid + 1 /\ askq' = cid + 1 /\ asks' = a + 1 /\ hseen' = h
 
+\* The writer's `createFanOut` sends the whole tail only while it fits the page's early staging (W2, #3540,
+\* `liveTailSubscriberBytes`), here SubBudget units of content; past it the subscriber is sent no tail at all, as
+\* without KeepTail, and the blocks it was not sent are marked `withheld` for this subscription. The targets set it
+\* below their cap, so both branches are explored; their twins `target-direct-fits` and `target-handover-wide-fits` set
+\* it at the cap so that every tail, the two-block tail with content in both included, is sent.
+Withhold == KeepTail /\ TailSize(tail) > SubBudget
+
 DoSubscribe ==
   /\ sub' = TRUE
   /\ anchored' = None
   /\ gap' = None
   /\ IF Local
-     THEN /\ wire' = TailEvents
+     THEN /\ wire' = IF Withhold THEN <<>> ELSE TailEvents
+          /\ withheld' = IF Withhold THEN [c \in Blocks |-> tail[c].st = "entry"] ELSE None
           /\ await' = FALSE /\ asks' = 0 /\ hseen' = 0 /\ UNCHANGED <<cid, askq>>
      ELSE IF holder = "other" /\ Sync /\ heard
-     THEN /\ wire' = <<>> /\ AskFrom(0, 1)
-     ELSE /\ wire' = <<>>
+     THEN /\ wire' = <<>> /\ withheld' = None /\ AskFrom(0, 1)
+     ELSE /\ wire' = <<>> /\ withheld' = None
           /\ await' = FALSE /\ asks' = 0 /\ hseen' = (IF holder = "other" /\ heard THEN 1 ELSE 0)
           /\ UNCHANGED <<cid, askq>>
 
@@ -385,7 +400,7 @@ Unsubscribe ==
   /\ act' = Label("Unsubscribe")
   /\ UNCHANGED hostVars
   /\ UNCHANGED <<holder, heard, cid, askq, bcast, chan, asks, hseen>>
-  /\ UNCHANGED <<subs, shown, anchored, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<subs, shown, anchored, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 
 \* The subscription ends on its own or the client dies: the loss is reported and the overlay cleared (HA2, HA3), down to
 \* what the folded durable rows hold; the store replaces the attachment, so its per-block resubscription counts start
@@ -399,7 +414,7 @@ Lost ==
   /\ act' = Label("Lost")
   /\ UNCHANGED hostVars
   /\ UNCHANGED <<holder, heard, cid, askq, bcast, chan, asks, hseen>>
-  /\ UNCHANGED <<subs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<subs, folded, cpFolded, withheld, misplaced, over>>
 
 Cleared(f, b) == [f EXCEPT ![b] = FALSE]
 
@@ -461,7 +476,7 @@ Deliver ==
   /\ act' = Label("Deliver")
   /\ UNCHANGED hostVars
   /\ UNCHANGED relayVars
-  /\ UNCHANGED <<sub, subs, resubs, folded, cpFolded>>
+  /\ UNCHANGED <<sub, subs, resubs, folded, cpFolded, withheld>>
 
 \* The page folds a block's durable row, whatever its subscription. Without FoldSparesAnchored a checkpoint row raises
 \* what the page shows to at least the row's content and the block then counts as anchored until a subscription
@@ -490,7 +505,7 @@ FoldDurable(b) ==
   /\ act' = Label("FoldDurable")
   /\ UNCHANGED hostVars
   /\ UNCHANGED relayVars
-  /\ UNCHANGED <<sub, subs, wire, resubs, misplaced, over>>
+  /\ UNCHANGED <<sub, subs, wire, resubs, withheld, misplaced, over>>
 
 -----------------------------------------------------------------------------
 (* Relay *)
@@ -536,7 +551,7 @@ RelayFrame ==
   /\ act' = Label("RelayFrame")
   /\ UNCHANGED hostVars
   /\ UNCHANGED <<holder, heard, bcast>>
-  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over>>
+  /\ UNCHANGED <<sub, subs, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over>>
 
 \* The holder's first heartbeat is heard: the subscription has heard one more holder, and a subscriber registered
 \* without a holder asks it now.
@@ -633,8 +648,11 @@ Reach == Local \/ (holder = "other" /\ heard)
 \* its wire is empty, a block the tail holds is not in waitEnd. So Converges is not met vacuously by a block that
 \* stopped growing. On a relaying worker a block may wait for its end while no holder is heard, until the first
 \* heartbeat's `lt` anchors it; a block the tail lost (a fence, an overflow) may wait for its end for good.
+\* A block whose entry the current subscription was not sent (`withheld`, the tail past SubBudget) is read as without a
+\* tail, as built before W2: it may wait for its end.
 NoGivingUpWithATail ==
-  KeepTail => \A b \in Blocks : (sub /\ ~await /\ wire = <<>> /\ Reach /\ tail[b].st = "entry") => ~waitEnd[b]
+  KeepTail =>
+    \A b \in Blocks : (sub /\ ~await /\ wire = <<>> /\ Reach /\ tail[b].st = "entry" /\ ~withheld[b]) => ~waitEnd[b]
 
 \* The quiescence predicate of Converges (formal verification policy rule 5): nothing is in flight to the subscriber
 \* and no resubscription or `lt` is owed.
@@ -643,10 +661,12 @@ Quiescent ==
   /\ \A b \in Blocks : ~gap[b]
   /\ ~await
 
-Converged == \A b \in Blocks : shown[b] = produced[b]
+Converged == \A b \in Blocks : ~withheld[b] => shown[b] = produced[b]
 
 \* I6: with a subscriber attached from some point on, one live generation throughout and no overflow, the page's live
-\* text reaches the host's. The host takes finitely many steps, so it is idle from some point on in every behaviour.
+\* text of every block its subscription was sent (not `withheld`) reaches the host's. A withheld block is read as
+\* without a tail, as in NoGivingUpWithATail. The host takes finitely many steps, so it is idle from some point on in
+\* every behaviour.
 \* The #2297 lasso as built: one delta, then a subscriber with no tail, then the host idle, Quiescent with
 \* shown < produced.
 Converges == <>[](sub /\ ~disturbed) => <>[](Quiescent /\ Converged)

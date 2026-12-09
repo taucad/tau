@@ -5,6 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import type { EvaluateModelOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import type { KernelIssue } from '@taucad/runtime';
+import { CheckCircle } from 'lucide-react';
 import {
   ChatMessageToolGetKernelResult,
   readingOf,
@@ -76,9 +77,21 @@ describe('readingOf', () => {
       ...Array.from({ length: 20 }, () => issue({ severity: 'warning', message: 'w' })),
     ];
     expect(readingOf({ status: 'error', kernelIssues })).toMatchObject({
-      verb: 'Failed to render',
+      verb: 'Couldn’t render',
       suffix: '10 errors, 20 warnings',
+      tone: 'error',
     });
+  });
+
+  /* R14: the glyph reports the step. A ready render with warnings keeps its success glyph, untoned, and counts them. */
+  it('should keep the success glyph with no tone on a ready render with warnings', () => {
+    const reading = readingOf({
+      status: 'ready',
+      kernelIssues: Array.from({ length: 29 }, () => issue({ severity: 'warning', message: 'w' })),
+    });
+    expect(reading).toMatchObject({ verb: 'Rendered', suffix: '29 warnings', status: 'ready' });
+    expect(reading.icon).toBe(CheckCircle);
+    expect(reading.tone).toBeUndefined();
   });
 });
 
@@ -124,7 +137,7 @@ describe('ChatMessageToolGetKernelResult', () => {
 
   it('should show a ready render’s facts on opening', async () => {
     renderPart(settled({ status: 'ready', build: { reused: false, elapsed: 450 } }));
-    expect(header()).toBe(`Rendered${targetFile}`);
+    expect(header()).toBe(`Rendered ${targetFile}`);
     await userEvent.click(screen.getByRole('button'));
     expect(screen.getByText('Built in 450 ms')).toBeInTheDocument();
   });
@@ -170,7 +183,7 @@ describe('ChatMessageToolGetKernelResult', () => {
     );
     await userEvent.click(screen.getAllByRole('button')[0]!);
     expect(screen.queryByText('Issue 8')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '4 more' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show 4 more' }));
     expect(screen.getByText('Issue 11')).toBeInTheDocument();
   });
 

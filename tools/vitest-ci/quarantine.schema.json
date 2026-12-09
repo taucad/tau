@@ -44,7 +44,12 @@
           "issue": {
             "type": "integer",
             "minimum": 1,
-            "description": "The owner issue on taucad/tau."
+            "description": "The owner issue: on tracker, else on taucad/tau."
+          },
+          "tracker": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+            "description": "The repository that holds the owner issue, when it is not taucad/tau (the private flake tracker)."
           },
           "class": {
             "enum": [

@@ -5,38 +5,47 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
-  ChatToolCardList,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import {
-  ChatToolMoreCount,
   FilePathRow,
-  countOf,
   fileNameOf,
+  folderNotFoundReasons,
   isProjectRoot,
 } from '#components/chat/chat-tool-file-operation.js';
 import { DirectoryLink } from '#components/files/directory-link.js';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { formatToolFileMetadata } from '@taucad/project-workspace/utils/chat-tool-file-metadata';
 
-/** The most matches a result draws; the rest are counted beneath it. */
-const shownEntryLimit = 50;
+/** The most matches a result draws; the rest are counted beneath it as not shown. */
+const shownEntryLimit = 200;
 
 /** `*.scad` and `**\/*.scad` name a kind of file; any other pattern is quoted as written. */
 const extensionPattern = /^(?:\*\*\/)?\*\.([\w-]+)$/u;
 
-/** What a pattern finds, as a phrase: `.scad files`, or `files matching enclosure/**`. */
-function FoundNoun({ pattern, count }: { readonly pattern: string; readonly count?: number }): ReactNode {
+/** What a pattern finds, as words: `.scad files`, or `files matching enclosure/**`. */
+const foundNounText = (pattern: string, count?: number): string => {
   const extension = extensionPattern.exec(pattern)?.[1];
   if (extension !== undefined) {
     return count === undefined ? `.${extension} files` : countOf(count, `.${extension} file`);
+  }
+  return `${count === undefined ? 'files' : countOf(count, 'file')} matching ${pattern}`;
+};
+
+/** What a pattern finds, as a phrase: `.scad files`, or `files matching enclosure/**` with the pattern in code. */
+function FoundNoun({ pattern, count }: { readonly pattern: string; readonly count?: number }): ReactNode {
+  if (extensionPattern.test(pattern)) {
+    return foundNounText(pattern, count);
   }
   const files = count === undefined ? 'files' : countOf(count, 'file');
   return (
@@ -49,6 +58,33 @@ function FoundNoun({ pattern, count }: { readonly pattern: string; readonly coun
 /** Where the search looked, when it was narrowed: ` in lib/parts`. */
 const scopeOf = (input: Pick<GlobSearchInput, 'path'>): string =>
   isProjectRoot(input.path) ? '' : ` in ${String(input.path).replace(/\/$/u, '')}`;
+
+/** The headline of a search for `pattern`: the verb, then what it found and where, with its words as plain text. */
+function GlobHeadline({
+  verb,
+  input,
+  count,
+  ellipsis = '',
+}: {
+  readonly verb: string;
+  readonly input: Pick<GlobSearchInput, 'pattern' | 'path'>;
+  readonly count?: number;
+  readonly ellipsis?: string;
+}): React.JSX.Element {
+  const scope = `${scopeOf(input)}${ellipsis}`;
+  return (
+    <ChatToolHeadline
+      verb={verb}
+      target={
+        <>
+          <FoundNoun pattern={input.pattern} {...(count === undefined ? {} : { count })} />
+          {scope}
+        </>
+      }
+      targetText={`${foundNounText(input.pattern, count)}${scope}`}
+    />
+  );
+}
 
 export function ChatMessageToolGlobSearch({
   part,
@@ -68,12 +104,7 @@ export function ChatMessageToolGlobSearch({
               {input === undefined ? (
                 <ChatToolLabel verb='Finding files…' />
               ) : (
-                <ChatToolLabel verb='Finding'>
-                  <ChatToolDescription>
-                    <FoundNoun pattern={input.pattern} />
-                    {scopeOf(input)}…
-                  </ChatToolDescription>
-                </ChatToolLabel>
+                <GlobHeadline verb='Finding' input={input} ellipsis='…' />
               )}
             </ChatToolCardTitle>
           </ChatToolCardHeader>
@@ -92,37 +123,39 @@ export function ChatMessageToolGlobSearch({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={Files} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={isEmpty ? 'Found no' : 'Found'}>
-                <ChatToolDescription>
-                  <FoundNoun pattern={input.pattern} {...(isEmpty ? {} : { count: totalFiles })} />
-                  {scopeOf(input)}
-                </ChatToolDescription>
-              </ChatToolLabel>
+              <GlobHeadline
+                verb={isEmpty ? 'Found no' : 'Found'}
+                input={input}
+                {...(isEmpty ? {} : { count: totalFiles })}
+              />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
           {isEmpty ? undefined : (
             <ChatToolCardContent>
-              <ChatToolCardList maxHeight='max-h-48'>
-                {shown.map((entry) =>
-                  entry.isDirectory === true ? (
-                    <ChatToolCardListItem key={entry.path} icon={Folder} className='[&>span]:flex-1'>
-                      <FilePathRow
-                        path={entry.path}
-                        name={<DirectoryLink path={entry.path}>{fileNameOf(entry.path)}</DirectoryLink>}
-                      />
-                    </ChatToolCardListItem>
-                  ) : (
-                    <ChatToolCardListItem
-                      key={entry.path}
-                      className='[&>span]:flex-1'
-                      iconNode={<FileExtensionIcon filename={entry.path} className='mt-0.5 size-3 shrink-0' />}
-                    >
-                      <FilePathRow path={entry.path} meta={formatToolFileMetadata(entry)} />
-                    </ChatToolCardListItem>
-                  ),
-                )}
-              </ChatToolCardList>
-              <ChatToolMoreCount count={Math.max(totalFiles, entries.length) - shown.length} singular='file' />
+              <ChatToolCardBody>
+                <ChatToolCappedList
+                  label='Files found'
+                  omitted={Math.max(totalFiles, entries.length) - shown.length}
+                  rows={shown.map((entry) =>
+                    entry.isDirectory === true ? (
+                      <ChatToolCardListItem key={entry.path} icon={Folder} className='[&>span]:flex-1'>
+                        <FilePathRow
+                          path={entry.path}
+                          name={<DirectoryLink path={entry.path}>{fileNameOf(entry.path)}</DirectoryLink>}
+                        />
+                      </ChatToolCardListItem>
+                    ) : (
+                      <ChatToolCardListItem
+                        key={entry.path}
+                        className='[&>span]:flex-1'
+                        iconNode={<FileExtensionIcon filename={entry.path} className='mt-0.5 size-3 shrink-0' />}
+                      >
+                        <FilePathRow path={entry.path} meta={formatToolFileMetadata(entry)} />
+                      </ChatToolCardListItem>
+                    ),
+                  )}
+                />
+              </ChatToolCardBody>
             </ChatToolCardContent>
           )}
         </ChatToolCard>
@@ -131,12 +164,12 @@ export function ChatMessageToolGlobSearch({
 
     case 'output-error': {
       const pattern = part.input?.pattern;
+      const scope = part.input === undefined ? '' : scopeOf(part.input);
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={Files}
-          noun='file search'
-          action={pattern === undefined ? 'find files' : `find ${pattern}`}
+          action={`${pattern === undefined ? 'find files' : `find ${pattern}`}${scope}`}
+          {...(scope === '' ? {} : { reasons: folderNotFoundReasons })}
         />
       );
     }

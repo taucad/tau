@@ -11,6 +11,8 @@ import { graphicsMachine } from '#machines/graphics.machine.js';
 import { phoneLineToolCount, ViewerControls } from '#cad/viewer-controls.jsx';
 import type { ViewerControlsProps } from '#cad/viewer-controls.jsx';
 import { ViewerToolButton } from '#cad/section-view-control.jsx';
+import { CommentPinsProvider } from '#cad/comment-pins.jsx';
+import type { CommentPinsHost } from '#cad/comment-pins.jsx';
 
 const mocks = vi.hoisted(() => ({ isMobile: false }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => mocks.isMobile }));
@@ -26,7 +28,11 @@ afterEach(() => {
   mocks.isMobile = false;
 });
 
-function renderBar(mobileAction?: React.ReactNode, props?: Omit<ViewerControlsProps, 'mobileAction'>): void {
+function renderBar(
+  mobileAction?: React.ReactNode,
+  props?: Omit<ViewerControlsProps, 'mobileAction'>,
+  host?: CommentPinsHost,
+): void {
   actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
     { input: {} },
@@ -35,7 +41,9 @@ function renderBar(mobileAction?: React.ReactNode, props?: Omit<ViewerControlsPr
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
-          <ViewerControls mobileAction={mobileAction} {...props} />
+          <CommentPinsProvider host={host}>
+            <ViewerControls mobileAction={mobileAction} {...props} />
+          </CommentPinsProvider>
         </GraphicsProvider>
       </TooltipProvider>
     </KeyboardProvider>,
@@ -350,5 +358,21 @@ describe('ViewerControls desktop line fitted to its frame', () => {
     expect(narrow).toContain('Viewer settings');
     expect(narrow[0]).toBe('Section view');
     expect(narrow.length * 40).toBeLessThanOrEqual(wide.length * 40 - 40 - 16);
+  });
+});
+
+describe('ViewerControls earlier comments', () => {
+  it("should say in the bar's row that an earlier message's comments are shown, and hide them from it", async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    renderBar(undefined, undefined, { pins: [], onPlace: vi.fn(), earlier: { count: 2, onHide } });
+    expect(screen.getByText('Showing 2 comments from an earlier message')).toHaveAttribute('role', 'status');
+    await user.click(screen.getByRole('button', { name: 'Hide earlier comments' }));
+    expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  it("should add no row while the pins are the draft's", () => {
+    renderBar(undefined, undefined, { pins: [], onPlace: vi.fn() });
+    expect(screen.queryByRole('button', { name: 'Hide earlier comments' })).not.toBeInTheDocument();
   });
 });

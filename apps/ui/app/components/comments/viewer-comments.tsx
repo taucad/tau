@@ -91,8 +91,6 @@ export type ViewerCommentsValue = Readonly<{
   move: (number: number, pick: CommentSurfacePick) => void;
   /** The pins are a sent message's or an open edit's: shown here, changed elsewhere. */
   isReadOnly: boolean;
-  /** Ends the look at a sent message's comments, when that is what the viewer shows. */
-  hideShown: (() => void) | undefined;
   /** The comments whose model has changed since their picture was taken (charter I5). */
   outdated: ReadonlySet<number>;
   /** The comments pinned on a section cap whose cut is not showing. */
@@ -582,9 +580,14 @@ export function ViewerComments({
 
   const presented = useCallback(() => (graphicsRef ? selectPresentedView(graphicsRef) : undefined), [graphicsRef]);
 
+  // While a sent message's comments are shown, the viewer's bar says so and hides them (not an edit's: it has its own).
+  const earlier = useMemo(
+    () => (shown !== undefined && hideShown !== undefined ? { count: comments.length, onHide: hideShown } : undefined),
+    [comments.length, hideShown, shown],
+  );
   const host = useMemo<CommentPinsHost | undefined>(
-    () => (isEnabled ? { pins, onPlace: handlePlace } : undefined),
-    [handlePlace, isEnabled, pins],
+    () => (isEnabled ? { pins, onPlace: handlePlace, ...(earlier === undefined ? {} : { earlier }) } : undefined),
+    [earlier, handlePlace, isEnabled, pins],
   );
   const value = useMemo<ViewerCommentsValue | undefined>(
     () =>
@@ -598,7 +601,6 @@ export function ViewerComments({
             remove,
             move,
             isReadOnly,
-            hideShown: shown === undefined ? undefined : hideShown,
             outdated,
             offCap,
             showSection,
@@ -606,21 +608,7 @@ export function ViewerComments({
             presented,
           }
         : undefined,
-    [
-      close,
-      comments,
-      hideShown,
-      isEnabled,
-      isReadOnly,
-      move,
-      openNumber,
-      offCap,
-      outdated,
-      remove,
-      setText,
-      showSection,
-      shown,
-    ],
+    [close, comments, isEnabled, isReadOnly, move, openNumber, offCap, outdated, remove, setText, showSection],
   );
 
   return (

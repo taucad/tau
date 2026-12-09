@@ -2,9 +2,10 @@
  * The phone chat title and the Tasks sheet it opens (OP36, OP53, OP55; R2-3: phone only).
  *
  * The chat title is a chrome capsule: the task progress glyph, the chat's name and "n/m" at the end (Claude screens
- * 29–30), one line with no chevron (OP34, OP35). Tapping it opens a standard drawer, Close at the start and the title
- * "Tasks", whose one group card is the task checklist, at the primitive's 50% opening snap. It reads the chat's
- * latest task list, the one the transcript draws as its task card, so the two never disagree.
+ * 29–30), one line with no chevron (OP34, OP35). Tapping it opens a standard drawer, Close at the start and a title
+ * that repeats the capsule with "Tasks" for the chat's name (progress glyph, "Tasks", "n/m"), whose one group card is
+ * the task checklist, at the primitive's 50% opening snap. It reads the chat's latest task list, the one the desktop
+ * transcript draws as its task card; a phone's transcript draws no card, so the list has one place there.
  */
 import { useState } from 'react';
 // oxlint-disable-next-line no-restricted-imports -- `Ellipsis` is a task status glyph inside its own ring, not a More button.
@@ -19,7 +20,6 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerGroup,
-  DrawerGroupLabel,
   DrawerTitle,
   DrawerTrigger,
   drawerBarTitleClass,
@@ -156,13 +156,26 @@ export function ChatTasksTitle({
           }
           end={<span aria-hidden />}
         >
-          <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>Tasks</DrawerTitle>
+          {/* The capsule's own row with "Tasks" for the chat's name: its glyph and count are the only progress shown. */}
+          <DrawerTitle
+            data-slot='chat-tasks-title'
+            className={cn(drawerBarTitleClass, 'flex items-center justify-center gap-1.5')}
+          >
+            <TaskProgressGlyph done={done} total={items.length} />
+            <span className='text-base leading-5 font-semibold'>Tasks</span>
+            <span
+              aria-hidden
+              data-slot='chat-tasks-count'
+              className='text-sm leading-5 font-normal text-muted-foreground tabular-nums'
+            >
+              {count}
+            </span>
+          </DrawerTitle>
         </DrawerBar>
-        <DrawerDescription className='sr-only'>The agent’s task list for this chat.</DrawerDescription>
+        <DrawerDescription className='sr-only'>
+          The agent’s task list for this chat, {done} of {items.length} done.
+        </DrawerDescription>
         <div className='min-h-0 overflow-y-auto pt-2 pb-4'>
-          <DrawerGroupLabel>
-            {done} of {items.length} done
-          </DrawerGroupLabel>
           <DrawerGroup>
             <ol aria-label='Tasks' data-slot='task-checklist' className='flex flex-col py-2'>
               {items.map((item, index) => (

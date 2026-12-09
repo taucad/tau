@@ -522,6 +522,11 @@ const AssistantActivityGroup = memo(function AssistantActivityGroup({
   readonly isLive: boolean;
   readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
+  /* A phone shows the latest task list in the Tasks sheet the chat title opens, so its transcript draws no card. */
+  const isMobile = useIsMobile();
+  if (isMobile && taskList !== undefined) {
+    return undefined;
+  }
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,
@@ -758,14 +763,19 @@ export const ChatMessage = memo(function ({
     return usageDataParts;
   });
   // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date, and an answer still
-  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place.
+  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place. A
+  // phone draws no task card (the Tasks sheet holds the list), so the latest task list alone is nothing visible there.
+  const isMobile = useIsMobile();
   const hasVisibleContent = useChatSelector((state) => {
     const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
     if (message_?.role === messageRole.user) {
       return true;
     }
     const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
-    return !isStreaming && findLastMeaningfulPartIndex(message_?.parts ?? []) >= 0;
+    const hiddenPart = isMobile ? state.latestTaskList?.part : undefined;
+    const parts = message_?.parts ?? [];
+    const shownParts = hiddenPart === undefined ? parts : parts.filter((part) => part !== hiddenPart);
+    return !isStreaming && findLastMeaningfulPartIndex(shownParts) >= 0;
   });
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();

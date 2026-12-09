@@ -189,13 +189,10 @@ export function ProjectNavigation({ className }: { readonly className?: string }
       {/* No caption, no live count and no idle-close menu over the list (sidebar hierarchy blueprint Q2, amending
           sidebar v2 D5 and D19): the app closes idle projects itself, and Close stays on each project's menus. */}
       <SidebarGroup className={cn('px-2 group-data-[collapsible=icon]:hidden max-md:px-3 max-md:pt-1.5', className)}>
-        {/* One row pitch, `gap-0.5`, between closed projects and inside a group. An expanded project is a group with
-            12 px above and below it (Q13, amending D10's 4 px), since space alone now ends a group. */}
-        <SidebarMenu
-          data-slot='project-list'
-          className='gap-0.5 [&>li+li[data-expanded=true]]:mt-3 [&>li[data-expanded=true]+li]:mt-3'
-          aria-busy={isAwaitingListing ? true : undefined}
-        >
+        {/* One row pitch, `gap-0.5`, for every project and chat row, open or closed (amending Q13's 12 px around an
+            open project): opening a project only inserts its chats, so no row above it moves and rows below move by
+            exactly the chats' pitch. The chevron column and the name's weight end a group, not space. */}
+        <SidebarMenu data-slot='project-list' className='gap-0.5' aria-busy={isAwaitingListing ? true : undefined}>
           {isAwaitingListing
             ? skeletonWidths.map((width, index) => (
                 // oxlint-disable-next-line react/no-array-index-key -- one page of fixed placeholder rows

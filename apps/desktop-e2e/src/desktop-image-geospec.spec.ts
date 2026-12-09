@@ -139,7 +139,8 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     await glbCapture.click();
     await svgCapture.click();
     const isometricCapture = page.getByRole('img', { name: 'isometric view' });
-    const drawingCapture = page.getByRole('img', { name: 'drawing view' });
+    // A drawing capture names its image by its sheet (#3451): `Shape 1 view`, not `drawing view`.
+    const drawingCapture = page.getByRole('img', { name: /^(?!isometric view$).+ view$/u });
     await expectCount(isometricCapture, 1);
     await expectCount(drawingCapture, 1);
     /* Captures are chat attachments (#917): each image shows an object URL over the bytes of
@@ -174,7 +175,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
     /* The fixture says a line before every tool, so each tool is a group of one. Like every run of tools it has a
      * summary line, "Ran tests", and opening that shows the run's own row, "Passed all 2 requirements". */
-    const testGroup = page.getByRole('button', { name: 'Ran tests', exact: true });
+    const testGroup = page.getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u });
     await expectVisible(testGroup, 300_000);
     await testGroup.click();
     const testRun = page.getByRole('button', { name: testRunHeadline(2) });
@@ -452,7 +453,12 @@ it('accepts the project Runtime mesh', async () => {
       .getByRole('button', { name: /^Worked\b/u })
       .last()
       .click();
-    // Each tool is a group of one here too, so the test run's own row opens its checks.
+    /* Each tool is a group of one here too. Its summary line, "Ran tests · 1 failed" since #3477, opens first, and the
+     * test run's own row then opens its checks. */
+    await page
+      .getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u })
+      .last()
+      .click();
     await page.getByRole('button', { name: testRunHeadline(3) }).click();
     await expectVisible(page.getByText('1. rejects the impossible fixed box volume', { exact: true }));
     const requestCount = fixture.gatewayRequests.length;

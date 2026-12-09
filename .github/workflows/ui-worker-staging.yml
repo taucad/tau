@@ -93,7 +93,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           TAU_UI_WORKER_NAME: ${{ vars.TAU_UI_WORKER_NAME }}
           MESSAGE: ${{ github.workflow }} ${{ github.sha }}
-        run: npx --yes wrangler@4.166.0 deploy --name "$TAU_UI_WORKER_NAME" --message "$MESSAGE"
+        # Wrangler bundles first (dry run), the bundle is rewritten as ASCII so V8 stores its source as Latin-1 rather
+        # than UTF-16 (scripts/escape-worker-bundle.mts: ~32 MiB less per isolate, under the 128 MiB limit), and that
+        # exact file is uploaded unbundled with the same config.
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.166.0 deploy --name "$TAU_UI_WORKER_NAME" --dry-run --outdir build/worker
+          node scripts/escape-worker-bundle.mts build/worker/app.js
+          npx --yes wrangler@4.166.0 deploy build/worker/app.js -c wrangler.jsonc --no-bundle \
+            --name "$TAU_UI_WORKER_NAME" --message "$MESSAGE"
 
       # A new workers.dev Worker answers 404 for up to a minute after its first deploy, so every error is retried.
       - name: Check the Worker answers

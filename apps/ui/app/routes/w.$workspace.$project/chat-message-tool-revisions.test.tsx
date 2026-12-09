@@ -9,8 +9,8 @@
  * verb that changes it.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
@@ -51,33 +51,21 @@ vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCardContent({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
     return <div>{children}</div>;
   },
-  ChatToolCardList({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <ul aria-label='history rows'>{children}</ul>;
+  ChatToolCardBody({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+    return <div data-slot='tool-card-body'>{children}</div>;
   },
-  ChatToolCardListItem({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <li>{children}</li>;
-  },
-}));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
-  ChatToolDescription({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <span data-testid='chat-tool-description'>{children}</span>;
-  },
-}));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
-  ChatToolLabel({
-    verb,
+  ChatToolCardListItem({
     children,
+    icon: Icon,
   }: {
-    readonly verb: React.ReactNode;
-    readonly children?: React.ReactNode;
+    readonly children: React.ReactNode;
+    readonly icon?: React.ComponentType<{ className?: string }>;
   }): React.JSX.Element {
     return (
-      <span>
-        <span data-testid='chat-tool-verb'>{verb}</span>
-        {children ? <> {children}</> : undefined}
-      </span>
+      <div data-slot='history-row'>
+        {Icon === undefined ? undefined : <Icon className='row-icon' />}
+        {children}
+      </div>
     );
   },
 }));
@@ -120,14 +108,17 @@ const revision = (
 const at = (createdAt = 1_789_225_647_000): string =>
   new Date(createdAt).toLocaleTimeString(undefined, { timeStyle: 'short' });
 
-const verb = (): string => screen.getByTestId('chat-tool-verb').textContent;
-/** The header's muted words after the verb: its detail, then its suffix when it has one. */
+const verb = (): string | undefined =>
+  document.querySelector('[data-slot="tool-headline-verb"]')?.textContent ?? undefined;
+/** The headline's words after the verb: its target, then its outcome (" · 3 files changed") when it has one. */
 const descriptions = (): readonly string[] =>
-  screen.queryAllByTestId('chat-tool-description').map((element) => element.textContent);
+  [...document.querySelectorAll('[data-slot="tool-headline-target"], [data-slot="tool-headline-outcome"]')].map(
+    (element) => element.textContent.trim(),
+  );
+/** The shared capped list the card's rows sit in, when it has any. */
+const list = (): Element | undefined => document.querySelector('[data-slot="tool-capped-list"]') ?? undefined;
 const rows = (): readonly string[] =>
-  within(screen.getByRole('list', { name: 'history rows' }))
-    .getAllByRole('listitem')
-    .map((item) => item.textContent);
+  [...(list()?.querySelectorAll('[data-slot="history-row"]') ?? [])].map((item) => item.textContent);
 
 /** M11: no "Rev " followed by a digit and no "revision" for a save, anywhere on the card. */
 const expectNoSaveNumber = (): void => {
@@ -136,7 +127,16 @@ const expectNoSaveNumber = (): void => {
   expect(text).not.toMatch(/\brevisions?\b/iu);
 };
 
-afterEach(cleanup);
+/* A fixed clock on the fixtures' own day, so their rows read as today's: a time, not a date (M5). */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(1_789_225_647_000);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('ChatMessageToolRevisions', () => {
   it('says where the project is and lists entries by time and title, with no number', () => {
@@ -347,7 +347,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(descriptions()).toEqual(['an entry with what came before it', '· no changes']);
-    expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
+    expect(list()).toBeUndefined();
   });
 
   it('marks which branch a describe is on with no number, and counts the rest', () => {
@@ -384,7 +384,7 @@ describe('ChatMessageToolRevisions', () => {
 
     expect(verb()).toBe('No history yet');
     expect(descriptions()).toEqual([]);
-    expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
+    expect(list()).toBeUndefined();
     expect(screen.getByRole('article', { name: 'history tool card' }).dataset['collapsible']).toBe('false');
   });
 
@@ -441,7 +441,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(verb()).toBe('No history yet');
-    expect(screen.queryByRole('list', { name: 'history rows' })).toBeNull();
+    expect(list()).toBeUndefined();
     expectNoSaveNumber();
   });
   it('reads a conflict as the branch it is with, names both sides and marks the files that keep one side', () => {
@@ -490,6 +490,51 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(rows()).toHaveLength(8);
-    expect(screen.getByRole('button', { name: '4 more' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show 4 more' })).toBeTruthy();
+  });
+
+  it('shows a time for today’s entries and the short date for older ones, the full moment in its title (M5)', () => {
+    const today = 1_789_225_647_000;
+    const older = today - 4 * 24 * 60 * 60 * 1000;
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(
+          answered(
+            { action: 'log' },
+            {
+              where: 'main',
+              revisions: [revision(), revision({ revisionId: 'r-old', summary: 'Earlier', createdAt: older })],
+            },
+          ),
+        )}
+      />,
+    );
+
+    const times = [...document.querySelectorAll('time')];
+    expect(times.map((time) => time.textContent)).toEqual([
+      at(today),
+      new Date(older).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    ]);
+    expect(times[1]).toHaveAttribute('dateTime', new Date(older).toISOString());
+    expect(times[1]).toHaveAttribute(
+      'title',
+      new Date(older).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' }),
+    );
+  });
+
+  it('marks branch rows with the branch glyph, not the history clock (M9)', () => {
+    render(
+      <ChatMessageToolRevisions
+        part={admittedForTest(
+          answered(
+            { action: 'describe' },
+            { where: 'main', branch: 'main', branches: [{ name: 'main', revisionId: 'a' }] },
+          ),
+        )}
+      />,
+    );
+    const row = document.querySelector('[data-slot="history-row"]');
+    expect(row).toHaveTextContent('maincurrent');
+    expect(row?.querySelector('svg.row-icon')).toHaveClass('lucide-git-branch');
   });
 });

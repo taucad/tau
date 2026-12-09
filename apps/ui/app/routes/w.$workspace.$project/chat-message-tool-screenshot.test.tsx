@@ -48,6 +48,19 @@ vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCardContent({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
     return <div>{children}</div>;
   },
+  ChatToolCardBody({
+    children,
+    variant = 'ruled',
+  }: {
+    readonly children: React.ReactNode;
+    readonly variant?: string;
+  }): React.JSX.Element {
+    return (
+      <div data-slot='tool-card-body' data-variant={variant}>
+        {children}
+      </div>
+    );
+  },
 }));
 
 vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
@@ -204,6 +217,15 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
 
     expect(screen.getByTestId('chat-tool-card-title').textContent).toBe('Captured Floor plan');
     expect(screen.getByText('section').tagName).toBe('CODE');
+    /* X6: the note is text in the ruled body; the images sit in the plain one, at the same indent. */
+    expect(screen.getByText('section').closest('[data-slot="tool-card-body"]')).toHaveAttribute(
+      'data-variant',
+      'ruled',
+    );
+    expect(screen.getByText('top', { selector: 'figcaption' }).closest('[data-slot="tool-card-body"]')).toHaveAttribute(
+      'data-variant',
+      'plain',
+    );
   });
 
   it('should name a stored capture by what it shows when its bytes are not here', () => {

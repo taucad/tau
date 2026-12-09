@@ -15,6 +15,7 @@ vi.mock('@taucad/ui-kit/icons/file-extension-icon', () => ({ FileExtensionIcon: 
 vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
   DiffViewer: ({ originalContent }: { readonly originalContent: string }) => <pre>{originalContent}</pre>,
   getFirstChangedLine: () => 1,
+  getDiffLineCount: () => 1,
 }));
 
 type DeleteInvocation = ToolInvocation<typeof toolName.deleteFile>;
@@ -42,7 +43,7 @@ describe('ChatMessageToolDeleteFile', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
   });
 
-  it('should count the deleted lines without a trailing-newline line and keep the content behind a request', async () => {
+  it('should count the deleted lines without a trailing-newline line and show the content on the first open', async () => {
     const user = userEvent.setup();
     const part = completed();
     part.output.diffStats = {
@@ -52,13 +53,13 @@ describe('ChatMessageToolDeleteFile', () => {
       modifiedContent: '',
     };
     renderDelete(part);
-    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts -3' }));
+    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts · -3' }));
     const card = screen.getByRole('region', { name: 'Deleted lib/skids.ts' });
-    // Opening says what went; the content itself waits for a second, explicit request.
-    expect(within(card).queryByText(/one/u)).not.toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: 'Open in viewer' })).not.toBeInTheDocument();
-    await user.click(within(card).getByRole('button', { name: 'Show the 3 deleted lines' }));
+    // One open shows what went: no second toggle, no Open or Copy for a file that is gone.
     expect(within(card).getByText(/one/u)).toBeVisible();
+    expect(within(card).queryByRole('button', { name: /deleted/u })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Open in viewer' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Copy file contents' })).not.toBeInTheDocument();
   });
 
   it('should keep a pending deletion on one line, named only once its path is complete', () => {
@@ -96,9 +97,11 @@ describe('ChatMessageToolDeleteFile', () => {
         message: 'File not found: `lib/skids.ts`',
       }),
     });
-    const trigger = screen.getByRole('button', { name: /Couldn.t delete skids\.ts · not found/u });
+    const trigger = screen.getByRole('button', { name: /^Couldn.t delete skids\.ts · not found$/u });
     expect(trigger).not.toHaveTextContent('FILE_NOT_FOUND');
     await user.click(trigger);
-    expect(screen.getByText('lib/skids.ts', { selector: 'code' })).toBeVisible();
+    // Opened, the card explains in Tau's words; the host's message is debug detail only.
+    expect(screen.getByText(/There.s nothing at that path\./u)).toBeVisible();
+    expect(screen.queryByText('lib/skids.ts', { selector: 'code' })).not.toBeInTheDocument();
   });
 });

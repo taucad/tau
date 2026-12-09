@@ -209,7 +209,7 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
     renderChat();
 
     // The failing part is replaced in place by its compact failed step.
-    expect(screen.getByText(/Tau couldn't show this step\. \(TypeError\)/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Couldn’t show this step' })).toBeInTheDocument();
     // Its siblings in the same message and the other messages stay.
     expect(screen.getByText('Sibling text before the plan')).toBeInTheDocument();
     expect(screen.getByText('Sibling text after the plan')).toBeInTheDocument();
@@ -220,7 +220,7 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
     // The panel's boundary was never reached.
     expect(screen.queryByText('Chat Unavailable')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
-    expect(screen.queryByText("Tau couldn't show this message.", { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Couldn’t show this message' })).not.toBeInTheDocument();
   });
 
   it('should report the contained part once, under the part boundary', () => {
@@ -253,7 +253,7 @@ describe('ChatPart containment in the chat (T-CONTAIN)', () => {
 
     renderChat();
 
-    expect(screen.getByText(/Tau couldn't show this message\. \(RangeError\)/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Couldn’t show this message' })).toBeInTheDocument();
     expect(screen.getByText('An earlier answer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fillet it' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();

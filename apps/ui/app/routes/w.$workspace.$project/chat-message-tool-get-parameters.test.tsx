@@ -12,9 +12,9 @@ import {
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
     </div>
   ),
 }));
@@ -191,7 +191,11 @@ describe('ChatMessageToolGetParameters', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Couldn’t read parameters of main.scad' }));
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Couldn’t read parameters of main.scad · The saved parameter values could not be read',
+      }),
+    );
 
     expect(screen.getByText('The saved parameter values could not be read.')).toBeVisible();
     expect(screen.getByText('Height:')).toBeVisible();
@@ -210,7 +214,7 @@ describe('ChatMessageToolGetParameters', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('parameter read: boom');
+    expect(screen.getByRole('alert')).toHaveTextContent('read parameters of main.scad: boom');
   });
 
   it('should say an approval is awaited or was refused', () => {

@@ -5,24 +5,26 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
-  ChatToolCardList,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolAction, ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { ChatToolMoreCount, countOf, isProjectRoot } from '#components/chat/chat-tool-file-operation.js';
+import { folderNotFoundReasons, isProjectRoot } from '#components/chat/chat-tool-file-operation.js';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { DirectoryLink } from '#components/files/directory-link.js';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { formatToolFileMetadata } from '@taucad/project-workspace/utils/chat-tool-file-metadata';
 
-/** The most entries a listing draws; the rest are counted beneath it. */
-const shownEntryLimit = 50;
+/** The most entries a listing draws; the rest are counted beneath it as not shown. */
+const shownEntryLimit = 200;
 
 /**
  * Joins a parent directory path with a basename. Tolerates root-listing
@@ -37,12 +39,16 @@ function joinChildPath(parent: string, name: string): string {
   return `${parent.replace(/\/$/, '')}/${name}`;
 }
 
+/** A listed folder in words: `the project root`, or its path without a trailing slash. */
+const folderText = (path: string | undefined): string =>
+  path === undefined || isProjectRoot(path) ? 'the project root' : path.replace(/\/$/u, '');
+
 /** A listed folder as the header names it: `the project root`, or its path as a link that reveals it. */
 function FolderName({ path }: { readonly path: string | undefined }): ReactNode {
   if (path === undefined || isProjectRoot(path)) {
     return 'the project root';
   }
-  const display = path.replace(/\/$/u, '');
+  const display = folderText(path);
   return <DirectoryLink path={display}>{display}</DirectoryLink>;
 }
 
@@ -95,11 +101,15 @@ export function ChatMessageToolListDirectory({
       }
       return (
         <PendingRow>
-          <ChatToolLabel verb='Listing'>
-            <ChatToolDescription>
-              <FolderName path={part.input.path} />…
-            </ChatToolDescription>
-          </ChatToolLabel>
+          <ChatToolHeadline
+            verb='Listing'
+            target={
+              <>
+                <FolderName path={part.input.path} />…
+              </>
+            }
+            targetText={`${folderText(part.input.path)}…`}
+          />
         </PendingRow>
       );
     }
@@ -114,10 +124,12 @@ export function ChatMessageToolListDirectory({
             <ChatToolCardHeader>
               <ChatToolCardIcon icon={FolderOpen} />
               <ChatToolCardTitle>
-                <ChatToolDescription>
-                  {isProjectRoot(path) ? 'The project root' : <FolderName path={path} />}{' '}
-                  <ChatToolAction>is empty</ChatToolAction>
-                </ChatToolDescription>
+                <ChatToolHeadline
+                  verb='Listed'
+                  target={<FolderName path={path} />}
+                  targetText={folderText(path)}
+                  outcome='empty'
+                />
               </ChatToolCardTitle>
             </ChatToolCardHeader>
           </ChatToolCard>
@@ -139,20 +151,27 @@ export function ChatMessageToolListDirectory({
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={FolderOpen} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb='Listed'>
-                <ChatToolDescription>
-                  {countOf(entries.length, 'item')} in <FolderName path={path} />
-                </ChatToolDescription>
-              </ChatToolLabel>
+              <ChatToolHeadline
+                verb='Listed'
+                target={
+                  <>
+                    {countOf(entries.length, 'item')} in <FolderName path={path} />
+                  </>
+                }
+                targetText={`${countOf(entries.length, 'item')} in ${folderText(path)}`}
+              />
             </ChatToolCardTitle>
           </ChatToolCardHeader>
           <ChatToolCardContent>
-            <ChatToolCardList maxHeight='max-h-48'>
-              {shown.map((entry) => (
-                <EntryRow key={entry.name} entry={entry} parent={path} />
-              ))}
-            </ChatToolCardList>
-            <ChatToolMoreCount count={sortedEntries.length - shown.length} singular='item' />
+            <ChatToolCardBody>
+              <ChatToolCappedList
+                label={`Files in ${folderText(path)}`}
+                rows={shown.map((entry) => (
+                  <EntryRow key={entry.name} entry={entry} parent={path} />
+                ))}
+                omitted={sortedEntries.length - shown.length}
+              />
+            </ChatToolCardBody>
           </ChatToolCardContent>
         </ChatToolCard>
       );
@@ -163,9 +182,8 @@ export function ChatMessageToolListDirectory({
       return (
         <ChatToolError
           errorText={part.errorText}
-          icon={FolderOpen}
-          noun='directory list'
-          action={isProjectRoot(path) ? 'list the project root' : `list ${String(path).replace(/\/$/u, '')}`}
+          action={`list ${folderText(path)}`}
+          {...(isProjectRoot(path) ? {} : { reasons: folderNotFoundReasons })}
         />
       );
     }

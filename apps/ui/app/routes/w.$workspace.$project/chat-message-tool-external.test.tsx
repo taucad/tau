@@ -37,6 +37,7 @@ vi.mock('@taucad/files-ui/components/files/file-link', () => ({
 vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
   DiffViewer: ({ modifiedContent }: { readonly modifiedContent: string }) => <pre>{modifiedContent}</pre>,
   getFirstChangedLine: () => 1,
+  getDiffLineCount: (_original: string, modified: string) => modified.split('\n').length,
 }));
 const imageHash = 'c'.repeat(64);
 const attachmentDirectory = '/projects/p1/.tau/chats/c1/attachments';
@@ -437,6 +438,8 @@ describe('the external tool-call renderer', () => {
     renderExternal(part);
     await user.click(screen.getByRole('button', { name: /main.scad/ }));
     expect(screen.getByText('cube(12);')).toBeVisible();
+    // Like a Tau edit's row, the file's new text can be copied.
+    expect(screen.getByRole('button', { name: 'Copy file contents' })).toBeVisible();
     expect(screen.queryByText(/Received unknown part/)).not.toBeInTheDocument();
   });
 
@@ -535,9 +538,47 @@ describe('the external tool-call renderer', () => {
     ]);
 
     renderExternal(part);
-    await user.click(screen.getByRole('button', { name: /openscad main.scad/ }));
-    expect(screen.getByText(/ERROR: Parser error/)).toBeVisible();
+    // A command that exited non-zero says how it ended in its verb, as the shell card does (A4), and takes the error tone.
+    const header = screen.getByRole('button', { name: 'Failed (exit 1) openscad main.scad' });
+    expect(header.querySelector('[data-tone="error"]')).not.toBeNull();
+    await user.click(header);
+    // Command output stays in the code face.
+    expect(screen.getByText(/ERROR: Parser error/).tagName).toBe('PRE');
     expect(screen.queryByText(/terminal-1/)).not.toBeInTheDocument();
+  });
+
+  it('keeps Ran and no tone for a command that exited 0', () => {
+    renderExternal({
+      type: 'dynamic-tool',
+      toolName: 'shell',
+      toolCallId: 'call-ok',
+      state: 'output-available',
+      input: { command: 'pnpm test' },
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Codex wire output keys.
+      output: { formatted_output: 'ok', exit_code: 0 },
+      toolMetadata: { tau: { kind: 'execute', title: 'pnpm test', nativeName: 'shell' } },
+    } as DynamicToolUIPart);
+
+    const header = screen.getByRole('button', { name: 'Ran pnpm test' });
+    expect(header.querySelector('[data-tone="error"]')).toBeNull();
+  });
+
+  it('sets a thought in the reading face, not as code', async () => {
+    const user = userEvent.setup();
+    renderExternal({
+      type: 'dynamic-tool',
+      toolName: 'think',
+      toolCallId: 'call-think',
+      state: 'output-available',
+      input: {},
+      output: [{ type: 'content', content: { type: 'text', text: 'The wall is too thin; thicken it to 2 mm.' } }],
+      toolMetadata: { tau: { kind: 'think', title: 'Checking the wall' } },
+    } as DynamicToolUIPart);
+
+    await user.click(screen.getByRole('button', { name: /Checking the wall/u }));
+    const prose = screen.getByText('The wall is too thin; thicken it to 2 mm.');
+    expect(prose.tagName).toBe('P');
+    expect(prose.closest('pre')).toBeNull();
   });
 
   it('names the skills a compound read command loaded, and keeps the command in the body', async () => {
@@ -604,10 +645,11 @@ describe('the external tool-call renderer', () => {
     ]);
 
     renderExternal(part);
-    const header = screen.getByRole('button', { name: /Attempted/u });
+    const header = screen.getByRole('button', { name: /^Couldn’t finish reading/u });
     expect(header).toMatchTextContent(
-      /^Attempted reading geospec-authoring\/api-types\.md, checking for dotnet · GeoSpecMeshIntegrityExpectation: \{ Exit code 1$/u,
+      /^Couldn’t finish reading geospec-authoring\/api-types\.md, checking for dotnet · GeoSpecMeshIntegrityExpectation: \{ Exit code 1$/u,
     );
+    expect(document.body.textContent).not.toMatch(/Attempted/u);
     await user.click(header);
     expect(screen.getByText(/^GeoSpecMeshIntegrityExpectation: \{\s+Exit code 1$/u).tagName).toBe('P');
     expect(document.body.textContent).not.toContain('formatted_output');
@@ -633,9 +675,9 @@ describe('the external tool-call renderer', () => {
     };
 
     renderExternal(part);
-    const header = screen.getByRole('button', { name: /^Stopped pnpm geospec run x+…$/u });
+    const header = screen.getByRole('button', { name: /^Stopped · finish running pnpm geospec run x+…$/u });
     await user.click(header);
-    expect(screen.getByText('Interrupted by user.')).toBeVisible();
+    expect(screen.getByText('You stopped the reply before this step finished.')).toBeVisible();
     expect(document.body.textContent).not.toContain('errorCode');
   });
 
@@ -801,7 +843,8 @@ describe('foreign MCP tool calls', () => {
     renderExternal(mcpPart('mcp.github.search_issues', { kind: 'execute', output: { result: { content: [] } } }));
 
     expect(screen.getByRole('button', { name: 'Called list issues on linear' })).toBeVisible();
-    expect(screen.getByText(/search issues on github · no results/u)).toBeVisible();
+    const headlines = [...document.querySelectorAll('[data-slot="tool-headline"]')].map((line) => line.textContent);
+    expect(headlines).toContain('Called search issues on github · no results');
     expect(document.body.textContent).not.toMatch(/mcp__|mcp\.|_issues/u);
   });
 
@@ -820,8 +863,9 @@ describe('foreign MCP tool calls', () => {
       }),
     );
 
-    expect(screen.getByRole('button', { name: 'Called read text file src/bracket.ts on filesystem' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Called search issues “bracket” on linear' })).toBeVisible();
+    // The tool and server lead; what it acted on is the outcome, which keeps its place on a narrow line.
+    expect(screen.getByRole('button', { name: 'Called read text file on filesystem · src/bracket.ts' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Called search issues on linear · “bracket”' })).toBeVisible();
   });
 
   it('keeps the lines of a text result, wrapped rather than clipped', async () => {
@@ -833,15 +877,17 @@ describe('foreign MCP tool calls', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
+    // A server's words are prose, in the reading face (A6).
     const block = screen.getByText(/CAD-101 Bracket redesign/u);
-    expect(block.tagName).toBe('PRE');
+    expect(block.tagName).toBe('P');
+    expect(block.closest('pre')).toBeNull();
     expect(block.textContent).toBe('CAD-101 Bracket redesign — In Progress\nCAD-102 Lid hinge — Todo');
     expect(block).toHaveClass('whitespace-pre-wrap');
   });
 
   it('summarizes structured content as a count and each row’s key fields, with the rest counted', async () => {
     const user = userEvent.setup();
-    const issues = Array.from({ length: 8 }, (_, index) => ({
+    const issues = Array.from({ length: 10 }, (_, index) => ({
       identifier: `CAD-${String(101 + index)}`,
       title: `Issue ${String(index + 1)}`,
       state: { name: 'Todo' },
@@ -857,9 +903,15 @@ describe('foreign MCP tool calls', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
-    expect(screen.getByText('8 issues')).toBeVisible();
+    expect(screen.getByText('10 issues')).toBeVisible();
     expect(screen.getByText('CAD-101 · Issue 1 · Todo')).toBeVisible();
-    expect(screen.getByText('2 more')).toBeVisible();
+    expect(screen.queryByText('CAD-110 · Issue 10 · Todo')).toBeNull();
+    // The rest open from a real control, not a count that cannot be pressed (X7).
+    const more = screen.getByRole('button', { name: 'Show 2 more' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(screen.getByText('CAD-110 · Issue 10 · Todo')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
     expect(document.body.textContent).not.toMatch(/[{}"]|identifier/u);
   });
 

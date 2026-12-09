@@ -14,6 +14,7 @@ import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils'
 import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
+  activityLineText,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
   splitWorkingNarrative,
@@ -312,7 +313,6 @@ function renderAssistantPartContent(
             mediaType: part.mediaType,
             ...(part.filename ? { filename: part.filename } : {}),
           }}
-          className='my-2'
         />
       );
     }
@@ -427,10 +427,11 @@ function renderActivityGroup(
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
+      failures={group.failures}
       isSettled={!context.isMessageActive}
       {...(isLive
         ? {
-            label: <LiveActivityLabel fallback={group.summary} />,
+            label: <LiveActivityLabel fallback={activityLineText(group.summary, group.failures)} />,
             leading: <LiveActivityLeading />,
             meta: <LiveActivityMeta />,
             announcement: <LiveActivityAnnouncement />,
@@ -672,6 +673,7 @@ function AssistantParts({
             <ChatWorkedFold
               key='worked-fold'
               summary={fold.summary}
+              failures={fold.failures}
               elapsed={elapsed}
               trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
             >

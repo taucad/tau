@@ -279,7 +279,7 @@ describe('a Stop’s target while a command is out', () => {
     });
   });
 
-  it('after L1 released its turn and L3 then refused the read, a Stop has no target: on acceptance its one cancel names the log’s live run, as built', async () => {
+  it('after L1 released its turn and L3 then refused the read, a Stop has no target: on acceptance its one cancel names the log’s live run, as at W6b (difference 14)', async () => {
     const answers = createAnswers(['req_r']);
     await onQuietLog('chat_w6c_stop_l1_l3', { answer: answers.respond, observed: true }, async (tab, log) => {
       await tab.store.requestTurn(tab.chatId, regenerate('r'));

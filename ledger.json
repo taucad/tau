@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T01:58:31.945Z",
+  "updatedAt": "2026-12-09T02:10:08.364Z",
   "ingested": [
     {
       "run": 45529566550,
@@ -21156,6 +21156,31 @@
       "counted": 3391,
       "replayed": 17886,
       "rejected": 0
+    },
+    {
+      "run": 48206850048,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "e3472d3d27ac292c48dd47ea1c28212423613712",
+      "at": "2026-12-09T02:10:01Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48209982487,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "639aff37bef3ebb6bfb4aa19cbebca85d9821768",
+      "at": "2026-12-09T02:09:56Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21502,14 +21527,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 444,
-      "tests": 444,
+      "executions": 445,
+      "tests": 445,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-09T01:40:35Z",
+      "lastSeen": "2026-12-09T02:09:56Z",
       "targets": {
-        "vitest linux-x64 project=suites": 411
+        "vitest linux-x64 project=suites": 412
       }
     },
     "archive-core:test": {
@@ -230676,6 +230701,15 @@
         "attempt": 1,
         "at": "2026-12-08T11:22:06Z"
       }
+    },
+    "packages/host/quarantine.json [\"src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store\",null,\"win32\",null] #3473 2026-12-09": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store",
+      "since": "2026-12-09T02:10:08.364Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     }
   },
   "identityTracks": {

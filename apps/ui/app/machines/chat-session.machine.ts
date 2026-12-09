@@ -147,6 +147,12 @@ export type ChatSessionMachineInput = Readonly<{
  * the automatic resume's plan while `autoResume` waits, the heartbeat in `remotePull.awaiting`, and the branch in
  * `revision.line.onBranch`.
  *
+ * Per-state context is types only (xstate alpha.59): a key written on entry stays in the snapshot unless the transition
+ * that leaves its state clears it. Every exit from a wait, from `awaiting` and from `onBranch` writes its key
+ * `undefined`, so the plan, the heartbeat and the branch hold a value only while their state is active (D21). The run
+ * region's turn and gesture are not cleared on exit; they are read only through `selectChatTurn` and
+ * `selectChatGesture`.
+ *
  * @public
  */
 export type ChatSessionMachineContext = Readonly<{
@@ -343,8 +349,8 @@ const autoResumeStates = {
   resuming: '#autoResumeResuming',
 } as const;
 
-/* A per-state key, read by a delay, which `setup` types with the root context only. A delay runs only on entry to the
- * state that holds its key, so the key is that state's (MC-R26). */
+/* A per-state key, read by a delay, which `setup` types with the root context only, or by a selector after `matches`,
+ * whose narrowed context is untyped. Either reads it only while the state that holds the key is active (MC-R26). */
 const stateContextOf = <StateContext>(context: unknown): Partial<StateContext> =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- per-state keys, read only inside their states.
   context as Partial<StateContext>;
@@ -383,7 +389,7 @@ const autoResumeDue = (context: ChatSessionMachineContext, plan: AutoResumePlan,
 
 const withdrawAutoResume = ({ context }: ChatSessionArgs<EventOf<'autoResumeWithdrawn'>>, enq: ChatSessionEnqueue) => {
   announce(context, enq);
-  return { target: autoResumeStates.idle };
+  return { target: autoResumeStates.idle, context: { autoResume: undefined } };
 };
 
 /* A gesture (the card's Resume, a new message) supersedes the wait, so the wait never resumes a second time; and the
@@ -393,7 +399,7 @@ const spendAutoResume = (
   enq: ChatSessionEnqueue,
 ) => {
   announce(context, enq);
-  return { target: autoResumeStates.idle, context: { autoResumeSpent: context.autoResume.key } };
+  return { target: autoResumeStates.idle, context: { autoResume: undefined, autoResumeSpent: context.autoResume.key } };
 };
 
 const runStates = {
@@ -469,7 +475,7 @@ export const chatSessionMachine = setup({
     tags: types<ChatSessionTag>(),
     transitionMeta: types<{ tla: ChatSessionAction }>(),
   },
-  /* MC-R26: every fact but the root's is its states' context, only while it exists. */
+  /* MC-R26: every fact but the root's is typed as its states' context and read only inside them. */
   states: {
     run: {
       states: {
@@ -751,6 +757,7 @@ export const chatSessionMachine = setup({
                     target: autoResumeStates.idle,
                     context: {
                       fault: failureMessage(event.error, 'lookUpModelAttempt failed'),
+                      autoResume: undefined,
                       autoResumeSpent: context.autoResume.key,
                     },
                   };
@@ -790,7 +797,7 @@ export const chatSessionMachine = setup({
               return { target: 'awaiting', reenter: true };
             },
           },
-          on: { runElsewherePullSettled: { target: 'idle' } },
+          on: { runElsewherePullSettled: { target: 'idle', context: { pullHeartbeatMilliseconds: undefined } } },
         },
       },
     },
@@ -807,7 +814,7 @@ export const chatSessionMachine = setup({
             turnFinalized: ({ context, event }, enq) => {
               announce(context, enq);
               return event.branch === 'main'
-                ? { target: '.onMain' }
+                ? { target: '.onMain', context: { branch: undefined } }
                 : { target: '.onBranch', context: { branch: event.branch } };
             },
           },

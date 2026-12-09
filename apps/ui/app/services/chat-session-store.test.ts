@@ -10940,6 +10940,11 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     });
     expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
+    /* D21 (W6e): the raw key is cleared too, not only hidden by the selector. */
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw key, whatever the per-state types say.
+    expect(
+      (session.stateActorRef.getSnapshot().context as { readonly autoResume?: unknown }).autoResume,
+    ).toBeUndefined();
 
     clock.advance(60_000);
     await Promise.resolve();
@@ -10967,6 +10972,11 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     await Promise.resolve();
     expect(continues()).toHaveLength(1);
     expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
+    /* D21 (W6e): the raw key is cleared too, not only hidden by the selector. */
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw key, whatever the per-state types say.
+    expect(
+      (session.stateActorRef.getSnapshot().context as { readonly autoResume?: unknown }).autoResume,
+    ).toBeUndefined();
     store.release(session.chatId);
   });
 

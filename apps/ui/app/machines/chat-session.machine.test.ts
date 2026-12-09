@@ -594,7 +594,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
           JSON.stringify([
             snapshot.value,
             'gesture' in snapshot.context,
-            /* The plan in hand: a waiting state's context, absent in `idle` (W6e). */
+            /* The plan in hand: a waiting state's context, written undefined on leaving it (W6e, D21). */
             snapshot.matches({ autoResume: 'idle' }) ? undefined : snapshot.context.autoResume?.key,
             snapshot.context.autoResumeSpent,
           ]),
@@ -814,6 +814,112 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
     clock.advance(600_000);
 
     expect(pulls).toHaveLength(3);
+    actor.stop();
+  });
+
+  /*
+   * D21 on turn reduction W6e: per-state context is types only in xstate alpha.59, so a key written on entry outlives
+   * its state unless the exit clears it. These rows read the raw snapshot and its persisted form, as a persisted
+   * snapshot or a devtool would: no plan outside a wait, no branch off `onBranch`, no heartbeat outside `awaiting`.
+   */
+  type RawContext = Partial<Record<'autoResume' | 'autoResumeSpent' | 'branch' | 'pullHeartbeatMilliseconds', unknown>>;
+  const rawContexts = (actor: { getSnapshot: () => { context: unknown }; getPersistedSnapshot: () => unknown }) => [
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw keys, whatever the per-state types say.
+    actor.getSnapshot().context as RawContext,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- as above, after serialization.
+    (actor.getPersistedSnapshot() as { context: RawContext }).context,
+  ];
+
+  it('clears the plan when the failure is withdrawn', () => {
+    const { actor } = startOnClock();
+    actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
+    actor.send({ type: 'autoResumeWithdrawn' });
+    expect(autoResumeState(actor)).toBe('idle');
+    for (const context of rawContexts(actor)) {
+      expect(context.autoResume).toBeUndefined();
+    }
+    actor.stop();
+  });
+
+  it('clears the plan when the resumed wait is withdrawn', () => {
+    const { actor, clock } = startOnClock();
+    actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
+    clock.advance(3000);
+    expect(autoResumeState(actor)).toBe('resuming');
+    actor.send({ type: 'autoResumeWithdrawn' });
+    for (const context of rawContexts(actor)) {
+      expect(context.autoResume).toBeUndefined();
+    }
+    actor.stop();
+  });
+
+  it('clears the plan when a gesture spends it', () => {
+    const { actor } = startOnClock();
+    actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
+    actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'quiet' });
+    expect(autoResumeState(actor)).toBe('idle');
+    for (const context of rawContexts(actor)) {
+      expect(context.autoResume).toBeUndefined();
+      expect(context.autoResumeSpent).toBe(countdownPlan(1).key);
+    }
+    actor.stop();
+  });
+
+  it('clears the plan when the run’s bound spends it', async () => {
+    const { actor, clock } = startOnClock();
+    actor.send({ type: 'autoResumeOffered', plan: pendingPlan });
+    await clock.advanceAsync(20_000);
+    expect(autoResumeState(actor)).toBe('idle');
+    for (const context of rawContexts(actor)) {
+      expect(context.autoResume).toBeUndefined();
+      expect(context.autoResumeSpent).toBe(pendingPlan.key);
+    }
+    actor.stop();
+  });
+
+  it('clears the plan when the attempt lookup throws', async () => {
+    const clock = new StepClock();
+    const actor = createActor(
+      chatSessionMachine.provide({
+        actors: {
+          lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
+            run: async () => {
+              throw new Error('route broke');
+            },
+          }),
+        },
+      }),
+      { input: { chatId: 'chat-1', projectId: 'proj_1' }, clock },
+    ).start();
+    actor.send({ type: 'autoResumeOffered', plan: pendingPlan });
+    await clock.advanceAsync(0);
+    expect(autoResumeState(actor)).toBe('idle');
+    for (const context of rawContexts(actor)) {
+      expect(context.autoResume).toBeUndefined();
+      expect(context.autoResumeSpent).toBe(pendingPlan.key);
+    }
+    actor.stop();
+  });
+
+  it('keeps no branch once the chat’s turn lands back on main', () => {
+    const { actor } = startOnClock();
+    actor.send({ type: 'turnFinalized', branch: 'agent/idea-2' });
+    actor.send({ type: 'turnFinalized', branch: 'main' });
+    expect(actor.getSnapshot().matches({ revision: { line: 'onMain' } })).toBe(true);
+    for (const context of rawContexts(actor)) {
+      /* As built the root key read `main`; per-state it is gone. Either way the left branch is not kept. */
+      expect(context.branch).toBeOneOf([undefined, 'main']);
+    }
+    actor.stop();
+  });
+
+  it('keeps no heartbeat once no run elsewhere awaits a pull', () => {
+    const { actor } = startOnClock();
+    actor.send({ type: 'runElsewhereAwaitsPull', heartbeatMilliseconds: 60_000 });
+    actor.send({ type: 'runElsewherePullSettled' });
+    for (const context of rawContexts(actor)) {
+      expect(context.pullHeartbeatMilliseconds).toBeUndefined();
+    }
     actor.stop();
   });
 });

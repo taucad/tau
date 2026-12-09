@@ -2,7 +2,7 @@ import { Component, Fragment, createContext, useContext } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
-import { Button } from '@taucad/ui/components/button';
+import { ChatToolRowAction } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { messageLabel, reportToolPartFailure, toolPartLabel } from '#lib/chat-part-reporting.js';
 import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
@@ -171,21 +171,20 @@ function FailedStep({
   retry,
 }: PartBoundaryFallbackProps & { readonly action: string; readonly text: string }): React.JSX.Element {
   return (
-    <div className='flex min-w-0 items-start gap-1' data-slot='chat-part-failed'>
-      <ChatToolError
-        className='min-w-0 flex-1'
-        action={action}
-        errorText={JSON.stringify({ errorCode: renderFailedCode, message: errorName(error) })}
-        reasons={{ [renderFailedCode]: '' }}
-        explanation={text}
-      />
-      {retry === undefined ? undefined : (
-        <Button variant='ghost' size='xs' className='shrink-0' onClick={retry}>
-          <RotateCcw />
-          Retry
-        </Button>
-      )}
-    </div>
+    <ChatToolError
+      action={action}
+      errorText={JSON.stringify({ errorCode: renderFailedCode, message: errorName(error) })}
+      reasons={{ [renderFailedCode]: '' }}
+      explanation={text}
+      actions={
+        retry === undefined ? undefined : (
+          <ChatToolRowAction onClick={retry}>
+            <RotateCcw />
+            Retry
+          </ChatToolRowAction>
+        )
+      }
+    />
   );
 }
 

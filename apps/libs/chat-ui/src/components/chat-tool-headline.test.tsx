@@ -34,9 +34,12 @@ describe('ChatToolHeadline', () => {
     expect(target?.style.minWidth).toBe('min(12ch, 100%)');
   });
 
-  it('floors a short target at its own length, and takes the floor and title the caller gives', () => {
+  it('never cuts a target that fits its floor, and takes the floor and title the caller gives', () => {
     const short = render(<ChatToolHeadline verb='Read' target='a.ts' />);
-    expect(slot(short.container, 'target')?.style.minWidth).toBe('min(4ch, 100%)');
+    const shortTarget = slot(short.container, 'target');
+    expect(shortTarget).toHaveClass('shrink-0');
+    expect(shortTarget).not.toHaveClass('shrink-[999]');
+    expect(shortTarget?.style.minWidth).toBe('');
     short.unmount();
 
     const { container } = render(
@@ -44,11 +47,11 @@ describe('ChatToolHeadline', () => {
         verb='Called'
         target={<em>list_issues on linear</em>}
         targetText='list_issues on linear'
-        targetFloor={40}
+        targetFloor={8}
       />,
     );
     expect(slot(container, 'target')).toHaveAttribute('title', 'list_issues on linear');
-    expect(slot(container, 'target')?.style.minWidth).toBe('min(21ch, 100%)');
+    expect(slot(container, 'target')?.style.minWidth).toBe('min(8ch, 100%)');
   });
 
   it('begins the outcome with " · " and caps it at 60% of the line, untinted', () => {

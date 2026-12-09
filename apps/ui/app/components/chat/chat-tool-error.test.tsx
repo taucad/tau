@@ -2,6 +2,8 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ToolExecutionError } from '@taucad/chat';
+import { RotateCcw, XCircle } from 'lucide-react';
+import { ChatToolRowAction } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
 const flags = vi.hoisted(() => ({ tauDebug: false }));
@@ -158,12 +160,16 @@ describe('ChatToolError failure sentence', () => {
     expect(screen.getByText('.foo').tagName).toBe('CODE');
   });
 
-  it('reads “finish this step” for a caller that names no action yet, and never “Attempted”', () => {
-    // oxlint-disable-next-line typescript/no-deprecated -- the transition allowance under test, removed in part B.
-    render(<ChatToolError errorText={JSON.stringify(createError('TOOL_EXECUTION_ERROR'))} noun='file read' />);
+  it('requires the action, so no row can read “Attempted” or a default', () => {
+    const errorText = JSON.stringify(createError('TOOL_EXECUTION_ERROR'));
+    // @ts-expect-error -- `action` is required: the step's own words name what failed.
+    render(<ChatToolError errorText={errorText} />);
+    // @ts-expect-error -- the caller's icon is gone: every failure draws `XCircle`.
+    expect(<ChatToolError errorText={errorText} action='read lid.scad' icon={XCircle} />).toBeDefined();
+    // @ts-expect-error -- the noun is gone: the action names the step.
+    expect(<ChatToolError errorText={errorText} action='read lid.scad' noun='file read' />).toBeDefined();
 
-    expect(trigger()).toHaveAccessibleName('Couldn’t finish this step · Test error message');
-    expect(document.body.textContent).not.toMatch(/Attempted|file read/u);
+    expect(document.body.textContent).not.toMatch(/Attempted|finish this step/u);
   });
 });
 
@@ -310,5 +316,35 @@ describe('ChatToolError debug details', () => {
     expect(details).toHaveTextContent('input.name: Required');
     expect(details).toHaveTextContent('Raw output');
     expect(details).toHaveTextContent('"value": 42');
+  });
+});
+
+describe('ChatToolError actions', () => {
+  it('puts the row’s own control beside the trigger, never inside it, and pressing it leaves the row closed', async () => {
+    const retry = vi.fn();
+    render(
+      <ChatToolError
+        errorText={envelope('FILE_NOT_FOUND')}
+        action='read lid.scad'
+        actions={
+          <ChatToolRowAction onClick={retry}>
+            <RotateCcw />
+            Retry
+          </ChatToolRowAction>
+        }
+      />,
+    );
+    const row = screen.getByRole('button', { name: 'Couldn’t read lid.scad · not found' });
+    const control = screen.getByRole('button', { name: 'Retry' });
+
+    expect(control.closest('[data-slot="tool-card-actions"]')).not.toBeNull();
+    expect(control).toHaveAttribute('data-row-action');
+    expect(row.contains(control)).toBe(false);
+    expect(control.closest('[data-slot="chat-row"]')).toBe(row.closest('[data-slot="chat-row"]'));
+
+    await userEvent.click(control);
+
+    expect(retry).toHaveBeenCalledOnce();
+    expect(row).toHaveAttribute('aria-expanded', 'false');
   });
 });

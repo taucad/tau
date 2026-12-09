@@ -17,7 +17,9 @@ import {
   ChatToolCardIcon,
   ChatToolCardListItem,
   ChatToolCardTitle,
+  ChatToolRowAction,
 } from '@taucad/chat-ui/components/chat-tool-card';
+import type { ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
 import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
@@ -27,7 +29,6 @@ import { useExportToDisk } from '@taucad/files-ui/components/files/use-export-to
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ExportFormatComboboxLabel, getExportFormatValue } from '@taucad/files-ui/components/files/export-selector';
 import { groupExportFormatsByFidelity } from '@taucad/workbench-panes/export/export-source';
-import { Button } from '@taucad/ui/components/button';
 import { ButtonGroup } from '@taucad/ui/components/button-group';
 import { Loader } from '@taucad/ui/components/loader';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
@@ -118,21 +119,19 @@ export const groupExportWarnings = (warnings: ReadonlyArray<Pick<ExportWarning, 
 };
 
 /**
- * What an export made, as its headline names it: the file made and the file it was made from.
+ * What an export made, as its headline names it: the file made. The source file is named in the opened row, so the
+ * size and warnings stay readable in a narrow chat column.
  *
  * @param files - The files the export wrote.
- * @param targetFile - The source file.
- * @returns `netlist.txt from main.tsx`, `part-1.stl and 11 more from main.tsx`.
+ * @param targetFile - The source file, named only when the export wrote nothing.
+ * @returns `netlist.txt`, `part-1.stl and 11 more`.
  */
 export const exportTarget = (files: ReadonlyArray<Pick<ExportedFile, 'name'>>, targetFile: string): string => {
-  const source = getBasename(targetFile);
   const [first] = files;
   if (first === undefined) {
-    return source;
+    return getBasename(targetFile);
   }
-  return files.length === 1
-    ? `${first.name} from ${source}`
-    : `${first.name} and ${formatCount(files.length - 1)} more from ${source}`;
+  return files.length === 1 ? first.name : `${first.name} and ${formatCount(files.length - 1)} more`;
 };
 
 /**
@@ -240,24 +239,22 @@ function ExportDownloadControl({
     [onExportAs],
   );
 
-  /* The two halves are the smallest standard sizes (`xs`, `icon-xs`), joined by the shared ButtonGroup; the row's
-     actions slot owns their place and height. */
+  /* Both halves are the row's own controls (`ChatToolRowAction`), joined by the shared ButtonGroup: the row box owns
+     their size, look and place, so neither can stand taller than the row or nearer than the stack's gap to the block
+     above it. */
   return (
     <ButtonGroup aria-label='Download'>
-      <Button
+      <ChatToolRowAction
         aria-label={files.length === 1 ? `Download ${files[0]!.name}` : `Download ${formatCount(files.length)} files`}
         aria-busy={isReading}
-        variant='outline'
-        size='xs'
         disabled={isReading || files.length === 0}
         onClick={() => {
           void onDownload();
         }}
-        type='button'
       >
         {isReading ? <Loader /> : <Download />}
         <span className={downloadLabelClassName}>Download</span>
-      </Button>
+      </ChatToolRowAction>
       <ComboBoxResponsive
         className="data-[slot='popover-content']:w-55"
         description={`Makes a new file from ${source} and downloads it.`}
@@ -287,17 +284,15 @@ function ExportDownloadControl({
         searchPlaceHolder='Filter formats…'
         title='Export in another format'
       >
-        <Button
+        <ChatToolRowAction
+          kind='icon'
           aria-expanded={isMenuOpen}
           aria-haspopup='listbox'
           aria-label='Export in another format'
           aria-busy={isExporting}
-          variant='outline'
-          size='icon-xs'
-          type='button'
         >
           {isExporting ? <Loader /> : <ChevronDown />}
-        </Button>
+        </ChatToolRowAction>
       </ComboBoxResponsive>
     </ButtonGroup>
   );
@@ -411,7 +406,7 @@ export function ChatMessageToolExportGeometry({
           >
             <ChatToolCardIcon
               icon={isLeaky ? AlertTriangle : FileOutput}
-              {...(isLeaky ? { tone: 'warning' as const } : {})}
+              {...(isLeaky ? ({ tone: 'warning' } satisfies { tone: ChatToolIconTone }) : {})}
             />
             <ChatToolCardTitle>
               <ChatToolHeadline

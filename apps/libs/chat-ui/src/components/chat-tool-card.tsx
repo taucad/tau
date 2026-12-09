@@ -6,7 +6,12 @@ import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { AnimatedShinyText } from '#components/animated-shiny-text.js';
-import { ActivityRowBoundary, activityChevronClassName, useActivityRow } from '#components/chat-activity-group.js';
+import {
+  ActivityRowBoundary,
+  ChatRow,
+  activityChevronClassName,
+  useActivityRow,
+} from '#components/chat-activity-group.js';
 import { chatToolListRuleClassName } from '#components/chat-tool-capped-list.js';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -113,7 +118,7 @@ function ChatToolCard({
         open={isOpen}
         className={cn(
           'group/chat-tool-card',
-          variant === 'card' && '@container/chat-tool-card my-1 overflow-hidden rounded-md border bg-neutral/10',
+          variant === 'card' && '@container/chat-tool-card overflow-hidden rounded-md border bg-neutral/10',
           className,
         )}
         data-variant={variant}
@@ -143,7 +148,29 @@ type ChatToolCardHeaderProps = {
   readonly actions?: React.ReactNode;
 };
 
-/** Puts a header's own controls after its trigger, as its sibling; without `actions` the trigger stands alone, unchanged. */
+/** The row's own controls, after its trigger and never inside it. */
+function HeaderActions({ actions }: { readonly actions: React.ReactNode }): React.JSX.Element {
+  return (
+    <div data-slot='tool-card-actions' className='flex shrink-0 items-center gap-1'>
+      {actions}
+    </div>
+  );
+}
+
+/**
+ * Puts a minimal header in its row box (`ChatRow`, a fixed 24 px, 32 px under a coarse pointer), with its own controls
+ * after the trigger as its sibling. The box, not its tallest child, sets the row's height.
+ */
+function inRow(header: React.JSX.Element, actions: React.ReactNode): React.JSX.Element {
+  return (
+    <ChatRow className='gap-1'>
+      {header}
+      {actions === undefined ? undefined : <HeaderActions actions={actions} />}
+    </ChatRow>
+  );
+}
+
+/** Puts a card header's own controls after its trigger, as its sibling; without `actions` the trigger stands alone. */
 function withActions(header: React.JSX.Element, actions: React.ReactNode): React.JSX.Element {
   if (actions === undefined) {
     return header;
@@ -152,9 +179,7 @@ function withActions(header: React.JSX.Element, actions: React.ReactNode): React
   return (
     <div className='flex min-w-0 items-center gap-1'>
       {header}
-      <div data-slot='tool-card-actions' className='flex shrink-0 items-center gap-1'>
-        {actions}
-      </div>
+      <HeaderActions actions={actions} />
     </div>
   );
 }
@@ -165,8 +190,9 @@ function ChatToolCardHeader({
   trailing,
   actions,
 }: ChatToolCardHeaderProps): React.JSX.Element {
-  const className = actions === undefined ? receivedClassName : cn('min-w-0 flex-1', receivedClassName);
   const { variant, isOpen, isCollapsible } = useChatToolCard();
+  /* Beside its controls, the trigger fills what they leave; alone, it keeps its own width. */
+  const className = actions === undefined ? receivedClassName : cn('min-w-0 flex-1', receivedClassName);
 
   if (variant === 'minimal') {
     // Minimal variant: icon (from children), text, then chevron at end (if collapsible)
@@ -183,7 +209,7 @@ function ChatToolCardHeader({
 
     // When not collapsible, don't use trigger
     if (!isCollapsible) {
-      return withActions(
+      return inRow(
         <div
           className={cn(
             '-ml-2 flex h-6 w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1.5 overflow-hidden px-2 text-sm font-medium text-muted-foreground',
@@ -196,7 +222,7 @@ function ChatToolCardHeader({
       );
     }
 
-    return withActions(
+    return inRow(
       <CollapsibleTrigger asChild>
         <Button
           variant='ghost'
@@ -356,6 +382,59 @@ function ChatToolCardActions({ children, className }: ChatToolCardActionsProps):
 }
 
 // ============================================================================
+// ChatToolRowAction
+// ============================================================================
+
+type ChatToolRowActionProps = Omit<
+  React.ComponentProps<typeof Button>,
+  'size' | 'variant' | 'className' | 'surface' | 'controlSize' | 'grow' | 'shape' | 'glyph'
+> & {
+  /** `label` (default): a glyph and words, Button `xs`. `icon`: a glyph alone, Button `icon-xs`; give it an `aria-label`. */
+  readonly kind?: 'label' | 'icon';
+};
+
+/**
+ * The one control a row's header holds in its `actions`, alone or inside a `ButtonGroup`: the row box's own part, at
+ * the size table's 24 px, so it is never taller than the row it stands in (closeout R15).
+ *
+ * It takes its size from `kind` (`xs` or `icon-xs`) and its look from where the row stands: `outline` on a row of its
+ * own, `ghost` inside an activity container, whose cell would leave a border 2 px from the cell's hairline. A caller
+ * cannot pass a size, a variant or a class, and no surrounding `ControlSurface` grows it.
+ *
+ * @param properties - The control's kind and the Button's other properties: its children, label and handlers.
+ * @returns The control, marked `data-row-action`.
+ *
+ * @example <caption>A failed step's retry</caption>
+ * ```tsx
+ * <ChatToolError
+ *   errorText={errorText}
+ *   action='show this step'
+ *   actions={
+ *     <ChatToolRowAction onClick={retry}>
+ *       <RotateCcw />
+ *       Retry
+ *     </ChatToolRowAction>
+ *   }
+ * />
+ * ```
+ */
+function ChatToolRowAction({ kind = 'label', ...properties }: ChatToolRowActionProps): React.JSX.Element {
+  const card = useContext(ChatToolCardContext);
+  const activityRow = useActivityRow();
+  const placement: ChatToolCardPlacement = card?.placement ?? (activityRow === undefined ? 'standalone' : 'row');
+  return (
+    <Button
+      type='button'
+      {...properties}
+      data-row-action=''
+      variant={placement === 'row' ? 'ghost' : 'outline'}
+      size={kind === 'icon' ? 'icon-xs' : 'xs'}
+      surface='none'
+    />
+  );
+}
+
+// ============================================================================
 // ChatToolCardContent
 // ============================================================================
 
@@ -493,6 +572,7 @@ export {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardActions,
+  ChatToolRowAction,
   ChatToolCardContent,
   ChatToolCardBody,
   ChatToolCardList,
@@ -500,4 +580,10 @@ export {
   useChatToolCard,
 };
 
-export type { ChatToolCardVariant, ChatToolCardStatus, ChatToolIconTone, ChatToolCardBodyVariant };
+export type {
+  ChatToolCardVariant,
+  ChatToolCardStatus,
+  ChatToolIconTone,
+  ChatToolCardBodyVariant,
+  ChatToolRowActionProps,
+};

@@ -66,12 +66,12 @@ const programFacts = (program: CheckJobOutput['program']): string | undefined =>
 };
 
 /**
- * The machine's display name, when the answer carries one. `check_job` reports none today, and a machine id says
- * little to a person, so the card names no machine rather than its id.
+ * The machine's display name, when the answer carries one. An answer recorded before `check_job` reported it has
+ * none, and a machine id says little to a person, so the card then names no machine rather than its id.
  */
 const machineNameOf = (output: CheckJobOutput): string | undefined => {
-  const name: unknown = Reflect.get(output, 'machineName');
-  return typeof name === 'string' && name.trim() !== '' ? name : undefined;
+  const name = output.machineName?.trim();
+  return name === undefined || name === '' ? undefined : name;
 };
 
 /**

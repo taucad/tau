@@ -12,6 +12,7 @@ import {
   ChatToolCardTitle,
   ChatToolCardBody,
 } from '@taucad/chat-ui/components/chat-tool-card';
+import type { ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
 import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
@@ -177,6 +178,9 @@ function PackageRow({
   );
 }
 
+/** One package the call changed, and how. */
+type PackageChange = { readonly name: string; readonly change: 'added' | 'removed' | 'upgraded' };
+
 /**
  * The opened card's rows, in the order a person reads them (M1): the issues, then the packages the call named with
  * what happened to each, then the other locked packages behind "Show 11 unchanged". A plain install or check lists every
@@ -215,12 +219,12 @@ function InstallRows({
   }
   const versionOf = (name: string): string | undefined => output.packages.find((item) => item.name === name)?.version;
   /* A refused call changed nothing, so it names no package as changed. */
-  const changed = isRefused
+  const changed: readonly PackageChange[] = isRefused
     ? []
     : [
-        ...add.map((name) => ({ name, change: 'added' as const })),
-        ...remove.map((name) => ({ name, change: 'removed' as const })),
-        ...upgrade.map((name) => ({ name, change: 'upgraded' as const })),
+        ...add.map((name): PackageChange => ({ name, change: 'added' })),
+        ...remove.map((name): PackageChange => ({ name, change: 'removed' })),
+        ...upgrade.map((name): PackageChange => ({ name, change: 'upgraded' })),
       ];
   const changedNames = new Set(changed.map((item) => item.name));
   const changedRows = changed.map(({ name, change }) => {
@@ -293,7 +297,7 @@ export function ChatMessageToolInstallPackages({
           <ChatToolCardHeader>
             <ChatToolCardIcon
               icon={reading.isRefused ? XCircle : Package}
-              {...(reading.isRefused ? { tone: 'error' as const } : {})}
+              {...(reading.isRefused ? ({ tone: 'error' } satisfies { tone: ChatToolIconTone }) : {})}
             />
             <ChatToolCardTitle>
               <ChatToolHeadline verb={reading.verb} target={target} outcome={outcome} />

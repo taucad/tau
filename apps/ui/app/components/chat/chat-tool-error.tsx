@@ -1,5 +1,4 @@
 import { CircleStop, XCircle } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import { parseToolErrorEnvelope, parseToolErrorText } from '@taucad/chat/utils';
 import {
   ChatToolCard,
@@ -97,9 +96,6 @@ const stoppedSentence = 'You stopped the reply before this step finished.';
 /** The opened sentence of a failure with no words of its own. */
 const silentFailureSentence = 'The step failed without saying why.';
 
-/** The action a caller that names none fails: the transition default until every caller passes one. */
-const defaultAction = 'finish this step';
-
 /** Longest reason the closed line carries: one short clause, never a paragraph. */
 const reasonLimit = 60;
 
@@ -193,11 +189,8 @@ const failureText = (
 type ChatToolErrorProps = {
   /** Raw error text of the part's `output-error` state. */
   readonly errorText: string;
-  /**
-   * What the step tried to do, imperative, with its object: `read lid.scad`, `search for “wall” in enclosure/old`.
-   * Required once every caller passes one; until then a missing action reads `finish this step`.
-   */
-  readonly action?: string;
+  /** What the step tried to do, imperative, with its object: `read lid.scad`, `search for “wall” in enclosure/old`. */
+  readonly action: string;
   /**
    * Closed-line words for a code, where the caller knows better than the shared table: `{ FILE_NOT_FOUND: 'folder not
    * found' }`. An empty string leaves the closed line without a reason.
@@ -206,17 +199,10 @@ type ChatToolErrorProps = {
   /** The opened card's sentence, replacing the shared one. */
   readonly explanation?: string;
   /**
-   * Ignored: every failure draws `XCircle` (blueprint R2).
-   *
-   * @deprecated Remove it from the call site; it goes with WP-0's integration close.
+   * The row's own controls, after its trigger and never inside it: `ChatToolRowAction`s, such as a failed step's
+   * "Retry". Pressing one does not open the row.
    */
-  readonly icon?: LucideIcon;
-  /**
-   * Ignored: the action names the step.
-   *
-   * @deprecated Pass `action` instead; it goes with WP-0's integration close.
-   */
-  readonly noun?: string;
+  readonly actions?: React.ReactNode;
   readonly className?: string;
   readonly isOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -240,9 +226,10 @@ type ChatToolErrorProps = {
  */
 export function ChatToolError({
   errorText,
-  action = defaultAction,
+  action,
   reasons,
   explanation,
+  actions,
   className,
   isOpen,
   onOpenChange,
@@ -261,7 +248,7 @@ export function ChatToolError({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
-      <ChatToolCardHeader>
+      <ChatToolCardHeader actions={actions}>
         {isStop ? <ChatToolCardIcon icon={CircleStop} /> : <ChatToolCardIcon icon={XCircle} tone='error' />}
         <ChatToolCardTitle>
           {isStop ? (

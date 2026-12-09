@@ -313,7 +313,6 @@ function renderAssistantPartContent(
             mediaType: part.mediaType,
             ...(part.filename ? { filename: part.filename } : {}),
           }}
-          className='my-2'
         />
       );
     }

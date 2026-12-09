@@ -925,6 +925,8 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
             targetFile={sanitizeAgentPath(diff.path)}
             toolStatus={part.state}
             diffStats={createFileEditDiffStats(diff.oldText ?? '', diff.newText)}
+            /* Like a Tau edit's row: the file's new text, to copy, unless the edit emptied it. */
+            {...(diff.newText === '' ? {} : { copyContent: diff.newText })}
           />
         ))}
       </>

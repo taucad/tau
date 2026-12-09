@@ -126,13 +126,13 @@ export function ChatMessageToolAskQuestions({
       return ask === undefined ? (
         <AskingCard topics={topicsOf(part.input?.questions)} />
       ) : (
-        <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />
+        <ChatQuestionCard shouldReportOnScreen ask={ask} />
       );
     }
 
     case 'output-available': {
       if (ask !== undefined) {
-        return <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />;
+        return <ChatQuestionCard shouldReportOnScreen ask={ask} />;
       }
       const { output, input } = part;
       const outcome = askOutcomeOf(output, input.questions);
@@ -215,6 +215,6 @@ export function ChatMessageToolExternalOrQuestion({
   return ask === undefined ? (
     <ChatMessageToolExternal part={part} />
   ) : (
-    <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />
+    <ChatQuestionCard shouldReportOnScreen ask={ask} />
   );
 }

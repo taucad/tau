@@ -108,14 +108,15 @@ const revision = (
 const at = (createdAt = 1_789_225_647_000): string =>
   new Date(createdAt).toLocaleTimeString(undefined, { timeStyle: 'short' });
 
-const verb = (): string | null | undefined => document.querySelector('[data-slot="tool-headline-verb"]')?.textContent;
+const verb = (): string | undefined =>
+  document.querySelector('[data-slot="tool-headline-verb"]')?.textContent ?? undefined;
 /** The headline's words after the verb: its target, then its outcome (" · 3 files changed") when it has one. */
 const descriptions = (): readonly string[] =>
   [...document.querySelectorAll('[data-slot="tool-headline-target"], [data-slot="tool-headline-outcome"]')].map(
     (element) => element.textContent.trim(),
   );
 /** The shared capped list the card's rows sit in, when it has any. */
-const list = (): Element | null => document.querySelector('[data-slot="tool-capped-list"]');
+const list = (): Element | undefined => document.querySelector('[data-slot="tool-capped-list"]') ?? undefined;
 const rows = (): readonly string[] =>
   [...(list()?.querySelectorAll('[data-slot="history-row"]') ?? [])].map((item) => item.textContent);
 
@@ -346,7 +347,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(descriptions()).toEqual(['an entry with what came before it', '· no changes']);
-    expect(list()).toBeNull();
+    expect(list()).toBeUndefined();
   });
 
   it('marks which branch a describe is on with no number, and counts the rest', () => {
@@ -383,7 +384,7 @@ describe('ChatMessageToolRevisions', () => {
 
     expect(verb()).toBe('No history yet');
     expect(descriptions()).toEqual([]);
-    expect(list()).toBeNull();
+    expect(list()).toBeUndefined();
     expect(screen.getByRole('article', { name: 'history tool card' }).dataset['collapsible']).toBe('false');
   });
 
@@ -440,7 +441,7 @@ describe('ChatMessageToolRevisions', () => {
     );
 
     expect(verb()).toBe('No history yet');
-    expect(list()).toBeNull();
+    expect(list()).toBeUndefined();
     expectNoSaveNumber();
   });
   it('reads a conflict as the branch it is with, names both sides and marks the files that keep one side', () => {

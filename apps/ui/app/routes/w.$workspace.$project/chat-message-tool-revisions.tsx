@@ -1,4 +1,5 @@
 import { Bot, FileDiff, FilePlus, FileX, GitBranch, History } from 'lucide-react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
@@ -127,6 +128,8 @@ const isSameDay = (first: Date, second: Date): boolean =>
  * @returns The time element, or nothing for an entry with no time.
  */
 function EntryWhen({ createdAt }: { readonly createdAt: number }): React.JSX.Element | undefined {
+  /* The day the row was first drawn: what "today" means for it, read once rather than on every render. */
+  const [today] = useState(() => new Date());
   if (createdAt <= 0) {
     return undefined;
   }
@@ -136,7 +139,7 @@ function EntryWhen({ createdAt }: { readonly createdAt: number }): React.JSX.Ele
       dateTime={date.toISOString()}
       title={date.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}
     >
-      {isSameDay(date, new Date())
+      {isSameDay(date, today)
         ? entryTime(createdAt)
         : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
     </time>

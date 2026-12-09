@@ -361,7 +361,9 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
 
     const error = screen.getByTestId('chat-tool-error');
     expect(error.dataset['action']).toBe('list exports');
-    expect(error.dataset['reasons']).toBe(JSON.stringify({ ['FILE_NOT_FOUND']: 'folder not found' }));
+    expect(JSON.parse(error.dataset['reasons'] ?? '{}')).toStrictEqual(
+      Object.fromEntries([['FILE_NOT_FOUND', 'folder not found']]),
+    );
   });
 
   it('shows only the verb until the call is complete', () => {

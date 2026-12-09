@@ -152,7 +152,7 @@ const netlist = (overrides: Partial<ExportOutput> = {}): ExportInvocation => ({
   },
 });
 
-const stagingName = 'Exported netlist.txt from main.tsx · 1.0 KB · 29 warnings';
+const stagingName = 'Exported netlist.txt · 1.0 KB · 29 warnings';
 
 describe('chat export geometry download', () => {
   beforeEach(() => {
@@ -279,7 +279,7 @@ describe('chat export geometry row', () => {
       'Port pin1 on R1 is missing a trace · and 11 similar',
       'Port pin1 on J1 is not connected · and 4 similar',
     ]);
-    const total = rows.reduce((sum, row) => sum + 1 + Number(/and (\d+) similar/u.exec(row ?? '')?.[1] ?? 0), 0);
+    const total = rows.reduce((sum, row) => sum + 1 + Number(/and (\d+) similar/u.exec(row)?.[1] ?? 0), 0);
     expect(total).toBe(29);
     expect(document.body.textContent).not.toContain('more warnings');
   });
@@ -309,7 +309,7 @@ describe('chat export geometry row', () => {
         })}
       />,
     );
-    const trigger = screen.getByRole('button', { name: 'Exported other.glb from other.ts · 4 B · not watertight' });
+    const trigger = screen.getByRole('button', { name: 'Exported other.glb · 4 B · not watertight' });
     expect(trigger.querySelector('svg[data-tone="warning"]')).not.toBeNull();
     await user.click(trigger);
     expect(
@@ -334,7 +334,7 @@ describe('chat export geometry row', () => {
         })}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Exported a.stl and 1 more from main.tsx · 14.0 MB' }));
+    await user.click(screen.getByRole('button', { name: 'Exported a.stl and 1 more · 14.0 MB' }));
     expect(screen.getByText('b.stl').parentElement).toHaveTextContent('b.stl · 7.0 MB');
   });
 });
@@ -342,9 +342,9 @@ describe('chat export geometry row', () => {
 describe('chat export geometry record', () => {
   it('names the file made and the file it came from', () => {
     const file = { name: 'netlist.txt' };
-    expect(exportTarget([file], 'boards/main.tsx')).toBe('netlist.txt from main.tsx');
+    expect(exportTarget([file], 'boards/main.tsx')).toBe('netlist.txt');
     expect(exportTarget([{ name: 'part-1.stl' }, ...Array.from({ length: 11 }, () => file)], 'main.tsx')).toBe(
-      'part-1.stl and 11 more from main.tsx',
+      'part-1.stl and 11 more',
     );
   });
 
@@ -385,8 +385,8 @@ describe('chat export geometry record', () => {
       render(
         <ChatMessageToolExportGeometry part={admittedForTest(netlist({ warnings: [warning('Pad 1 is open')] }))} />,
       );
-      await user.click(screen.getByRole('button', { name: 'Exported netlist.txt from main.tsx · 1.0 KB · 1 warning' }));
-      expect(screen.getByText('Pad 1 is open').closest('[data-slot="tool-capped-list"]')).toHaveTextContent(
+      await user.click(screen.getByRole('button', { name: 'Exported netlist.txt · 1.0 KB · 1 warning' }));
+      expect(screen.getByText('Pad 1 is open').closest('[data-slot="tool-capped-list"]')).toMatchTextContent(
         /^Pad 1 is open$/u,
       );
     });

@@ -28,13 +28,26 @@ vi.mock('#components/files/directory-link.js', () => ({
 vi.mock('@taucad/editor-ui/components/markdown/markdown-viewer', () => ({
   MarkdownViewer: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
+/* What the export row reads to download and export again; the row's controls are what the X10 gate looks at. */
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ geometryUnits: new Map(), projectRef: { send: vi.fn(), getSnapshot: vi.fn() } }),
+}));
+vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ readRawBytes: vi.fn() }) }));
+vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
+  useProjectWorkspace: () => ({ openPanel: vi.fn() }),
+}));
+vi.mock('@taucad/files-ui/components/files/use-export-to-disk', () => ({
+  useExportToDisk: () => ({ exportToDisk: vi.fn(), isExporting: false }),
+}));
 
 /*
  * Blueprint R4: a row draws the error tone if and only if its step counts in "· N failed". Each fixture renders through
  * the seam's renderer map inside a settled activity group, as the transcript draws it, and the row's
  * `[data-tone='error']` must agree with `failedOutcomeOf`.
  *
- * WP-0 part B adds the fixtures whose cards land in WP-2 (a refused install) and WP-4 (a shell error that is not JSON).
+ * The same fixtures hold the row-rhythm gate (X10, R15): a control in a header's `actions` is a `ChatToolRowAction`
+ * (`data-row-action`), and no card's root carries a block margin, because the answer's stack owns the space between
+ * blocks.
  */
 
 type Fixture = Readonly<{ name: string; part: MyMessagePart }>;
@@ -82,6 +95,39 @@ const fixtures: readonly Fixture[] = [
   errored('list error', { type: 'tool-list_directory', input: { path: 'enclosure' } }, notFound),
   errored('task list error', { type: 'tool-update_todos', input: {} }, notFound),
   errored('shell envelope error', { type: 'tool-shell', input: { command: 'npm test' } }, notFound),
+  errored('shell plain error', { type: 'tool-shell', input: { command: 'npm test' } }, 'spawn npm ENOENT'),
+  settled(
+    'install refused',
+    { type: 'tool-install_packages', input: { add: { 'simplex-noise': '^9.0.0' } } },
+    {
+      manifestChanged: false,
+      lockChanged: false,
+      packages: [],
+      issues: [{ code: 'no-matching-version', name: 'simplex-noise', message: 'No version of simplex-noise matches.' }],
+    },
+  ),
+  settled(
+    'install added',
+    { type: 'tool-install_packages', input: { add: { 'simplex-noise': '^4.0.0' } } },
+    {
+      manifestChanged: true,
+      lockChanged: true,
+      packages: [{ name: 'simplex-noise', version: '4.0.3' }],
+      issues: [],
+    },
+  ),
+  settled(
+    'export with warnings',
+    { type: 'tool-export_model', input: { targetFile: 'main.tsx', to: 'netlist' } },
+    {
+      to: 'netlist',
+      exportId: 'netlist',
+      files: [
+        { name: 'netlist.txt', artifactPath: '.tau/artifacts/netlist.txt', mimeType: 'text/plain', byteLength: 1024 },
+      ],
+      warnings: [{ code: 'UNKNOWN', severity: 'warning', message: 'Port pin1 on LED1 is missing a trace' }],
+    },
+  ),
   settled(
     'render error verdict',
     { type: 'tool-evaluate_model', input: { targetFile: 'main.scad' } },
@@ -228,8 +274,30 @@ describe('tone and count are one fact (R4)', () => {
     expect(row!.querySelector('[data-tone="error"]') !== null).toBe(failedOutcomeOf(part));
   });
 
-  it('covers failed and settled steps alike', () => {
+  it('covers failed and settled steps alike, and a row with its own controls', () => {
     expect(fixtures.filter(({ part }) => failedOutcomeOf(part)).length).toBeGreaterThan(10);
     expect(fixtures.filter(({ part }) => !failedOutcomeOf(part)).length).toBeGreaterThan(8);
+  });
+});
+
+/** A class that puts space outside a block's own box: the stack's gap is the only space between blocks (R15). */
+const blockMargin = /(?:^|\s)-?m[ytb]-/u;
+
+describe('the stack owns the space between blocks, and a row’s controls are its own (X10)', () => {
+  it.each(fixtures.map(({ name, part }) => [name, part] as const))('%s', (_name, part) => {
+    const { container } = render(<Row part={part} />);
+
+    for (const control of container.querySelectorAll('[data-slot="tool-card-actions"] button')) {
+      expect(control).toHaveAttribute('data-row-action');
+    }
+    const root = container.firstElementChild;
+    expect(root).not.toBeNull();
+    expect(root!.getAttribute('class') ?? '').not.toMatch(blockMargin);
+  });
+
+  it('reaches a row that has its own controls', () => {
+    const { container } = render(<Row part={fixtures.find(({ name }) => name === 'export with warnings')!.part} />);
+
+    expect(container.querySelectorAll('[data-row-action]').length).toBeGreaterThan(0);
   });
 });

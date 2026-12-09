@@ -172,9 +172,6 @@
   "app/routes/w.$workspace.$project/chat-message-reasoning.tsx": {
     "overrides": 1
   },
-  "app/routes/w.$workspace.$project/chat-message-tool-export-geometry.tsx": {
-    "overrides": 3
-  },
   "app/routes/w.$workspace.$project/chat-message-tool-web-browser.tsx": {
     "glyphs": 1
   },

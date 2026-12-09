@@ -468,7 +468,7 @@ export function CollapsibleFileOperation({
           <ChatToolCardBody variant='plain'>
             <section
               aria-label={`${isStreaming ? active : past} ${targetFile}`}
-              className='group/file-op @container/code my-1 overflow-hidden rounded-md border bg-neutral/10'
+              className='group/file-op @container/code overflow-hidden rounded-md border bg-neutral/10'
             >
               <div className='flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground'>
                 <FileExtensionIcon filename={filename} className='size-3 shrink-0' />

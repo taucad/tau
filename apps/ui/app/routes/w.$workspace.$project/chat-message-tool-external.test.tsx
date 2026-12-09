@@ -438,6 +438,8 @@ describe('the external tool-call renderer', () => {
     renderExternal(part);
     await user.click(screen.getByRole('button', { name: /main.scad/ }));
     expect(screen.getByText('cube(12);')).toBeVisible();
+    // Like a Tau edit's row, the file's new text can be copied.
+    expect(screen.getByRole('button', { name: 'Copy file contents' })).toBeVisible();
     expect(screen.queryByText(/Received unknown part/)).not.toBeInTheDocument();
   });
 

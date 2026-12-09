@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import { failedSuffix } from '#utils/count-of.js';
+import { chatRowClassName } from '#components/chat-block-stack.js';
 
 /** What a row learns from the activity group it sits in. */
 export type ActivityRow = {
@@ -30,8 +31,32 @@ export function ActivityRowBoundary({ children }: { readonly children: React.Rea
   return <ActivityRowContext value={undefined}>{children}</ActivityRowContext>;
 }
 
-/** The surface an opened activity line reveals: the group's rows, or a thought's text. */
-export const activityContainerClassName = 'mt-0.5 mb-1.5 overflow-hidden rounded-lg border bg-background';
+/**
+ * The surface an opened activity line reveals: the group's rows, or a thought's text. It ends at its own box: the
+ * stack's gap, not a margin, keeps the next block away.
+ */
+export const activityContainerClassName = 'mt-0.5 overflow-hidden rounded-lg border bg-background';
+
+/**
+ * One transcript row's fixed box (`chatRowClassName`), marked `data-slot='chat-row'`: the activity line, the thought
+ * line, the fold line, the live line and a minimal tool row each stand in one.
+ *
+ * @param properties - What the row holds: its trigger or line, and any controls beside it.
+ * @returns The row.
+ */
+export function ChatRow({
+  children,
+  className,
+}: {
+  readonly children: React.ReactNode;
+  readonly className?: string;
+}): React.JSX.Element {
+  return (
+    <div data-slot='chat-row' className={cn(chatRowClassName, className)}>
+      {children}
+    </div>
+  );
+}
 
 /** The shared disclosure chevron: always visible, because a touch screen has no hover to reveal it. */
 export const activityChevronClassName =
@@ -188,17 +213,19 @@ export function ChatActivityGroup({
           }
         }}
       >
-        <CollapsibleTrigger asChild>
-          <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
-            <ChatActivityLineContent
-              label={label ?? summary}
-              leading={leading}
-              meta={meta}
-              trailing={trailing}
-              {...(isLive ? {} : { failures })}
-            />
-          </Button>
-        </CollapsibleTrigger>
+        <ChatRow>
+          <CollapsibleTrigger asChild>
+            <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
+              <ChatActivityLineContent
+                label={label ?? summary}
+                leading={leading}
+                meta={meta}
+                trailing={trailing}
+                {...(isLive ? {} : { failures })}
+              />
+            </Button>
+          </CollapsibleTrigger>
+        </ChatRow>
         {announcement}
         <CollapsibleContent>
           <div

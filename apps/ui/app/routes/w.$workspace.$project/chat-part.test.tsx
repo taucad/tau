@@ -162,6 +162,17 @@ describe('ChatPart', () => {
     expect(document.body.textContent).not.toContain(sentinel);
   });
 
+  it('should offer Retry as the failed row’s own control, beside its line and never inside it', async () => {
+    await renderPart(ItemsCard, todosPart('output-available', sentinel));
+
+    const step = screen.getByRole('button', { name: 'Couldn’t show this step' });
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(retry.closest('[data-slot="tool-card-actions"]')).not.toBeNull();
+    expect(retry).toHaveAttribute('data-row-action');
+    expect(step).not.toContainElement(retry);
+    expect(retry.closest('[data-slot="chat-row"]')).toBe(step.closest('[data-slot="chat-row"]'));
+  });
+
   it('should keep the error name for Tau’s debug setting', async () => {
     flags.tauDebug = true;
     await renderPart(ItemsCard, todosPart('output-available', sentinel));

@@ -10,7 +10,7 @@ type ChatToolHeadlineProps = {
   readonly target?: React.ReactNode;
   /** The target as plain text: its `title`, and the source of its floor. Required when `target` is not a string. */
   readonly targetText?: string;
-  /** Characters of the target that always stay visible. Default 12. */
+  /** Characters of the target that always stay visible. Default 12. A target no longer than this never truncates. */
   readonly targetFloor?: number;
   /** The short result, read after " · ". Holds its width until the target is at its floor, then truncates; at most 60% of the line. */
   readonly outcome?: React.ReactNode;
@@ -56,16 +56,26 @@ export function ChatToolHeadline({
   className,
 }: ChatToolHeadlineProps): React.JSX.Element {
   const title = targetText ?? (typeof target === 'string' ? target : undefined);
-  const floor = Math.min(title?.length ?? 0, targetFloor);
+  const length = title?.length ?? 0;
+  /* A target no longer than its floor never gives way: its own text is its width. A `ch` floor would be wider than
+   * most proportional text of that many characters, and the excess would open a gap before the outcome. */
+  const isWhole = length > 0 && length <= targetFloor;
+  const floor = isWhole ? 0 : Math.min(length, targetFloor);
   return (
-    <span data-slot='tool-headline' className={cn('flex min-w-0 items-baseline', className)}>
+    /* `text-start`: inside a button the centred default would set a floored target's text off its box's start. */
+    <span data-slot='tool-headline' className={cn('flex min-w-0 items-baseline text-start', className)}>
       <span data-slot='tool-headline-verb' className={cn('shrink-0 whitespace-nowrap', verbClassName)}>
         {verb}
       </span>
       {isShown(target) ? (
         <span
           data-slot='tool-headline-target'
-          className={cn('min-w-0 shrink-[999] truncate whitespace-pre', detailClassName, isCode && 'font-mono')}
+          className={cn(
+            'truncate whitespace-pre',
+            isWhole ? 'shrink-0' : 'min-w-0 shrink-[999]',
+            detailClassName,
+            isCode && 'font-mono',
+          )}
           title={title}
           style={floor > 0 ? { minWidth: `min(${String(floor)}ch, 100%)` } : undefined}
         >

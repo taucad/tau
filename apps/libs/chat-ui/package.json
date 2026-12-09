@@ -32,6 +32,7 @@
     "./components/cad-reference-chip": "./src/components/cad-reference-chip.tsx",
     "./components/change-indicator": "./src/components/change-indicator.tsx",
     "./components/chat-activity-group": "./src/components/chat-activity-group.tsx",
+    "./components/chat-block-stack": "./src/components/chat-block-stack.ts",
     "./components/chat-context-insertion": "./src/components/chat-context-insertion.tsx",
     "./components/chat-input-styles": "./src/components/chat-input-styles.ts",
     "./components/chat-message-queue-view": "./src/components/chat-message-queue-view.tsx",

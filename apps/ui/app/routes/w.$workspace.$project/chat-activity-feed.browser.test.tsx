@@ -2,19 +2,23 @@ import '#styles/global.css';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { MemoryRouter } from 'react-router';
 import { cleanup, render, screen } from '@testing-library/react';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
+import { chatBlockStackClassName, chatRowClassName } from '@taucad/chat-ui/components/chat-block-stack';
+import { assertChatRowRhythm, probeChatRowRhythm } from '#routes/w.$workspace.$project/chat-row-rhythm.probe.js';
 
 /**
  * Review screenshots of the activity feed (chat activity feed blueprint): every line state the transcript draws, with
  * the production `ChatMessage`, renderer map, cards and styles, and only the chat store and run state stubbed.
  *
  * Each scene asserts the contract it shows before it is captured: one live line at most, present tense only on it,
- * a summary line for a single row, the latest three thumbnails and the count of earlier ones.
+ * a summary line for a single row, the latest three thumbnails and the count of earlier ones. Every capture also runs
+ * the row-rhythm probe (`chat-row-rhythm.probe.ts`, closeout X10): the answer's blocks stand 8 px apart with no margin
+ * of their own, and every row is its fixed box.
  */
 
 type ChatStatus = 'ready' | 'streaming' | 'submitted' | 'error';
@@ -95,12 +99,19 @@ vi.mock('#hooks/use-project.js', () => ({
     appliedEntryRevisions: new Map(),
     viewRecords: workbench.views,
     editorRef: { send: () => undefined },
+    /* What an export row reads to download its files and export again. */
+    geometryUnits: new Map(),
+    projectRef: { send: () => undefined, getSnapshot: () => ({ context: { geometryUnits: new Map() } }) },
   }),
+}));
+vi.mock('#hooks/use-file-manager.js', () => ({
+  useFileManager: () => ({ readRawBytes: async () => new Uint8Array() }),
 }));
 // The answer's action row (rating, usage) is not part of the feed under review.
 vi.mock('#routes/w.$workspace.$project/chat-message-rating.js', () => ({ ChatMessageRating: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-message-data-usage.js', () => ({ ChatMessageDataUsage: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
+  useProjectWorkspace: () => ({ openPanel: () => undefined }),
   useWorkbenchLayoutController: () => ({
     snapshot: () => workbench.snapshot,
     subscribe: () => () => undefined,
@@ -318,7 +329,10 @@ const shoot = async (name: string): Promise<void> => {
   await new Promise((resolve) => {
     setTimeout(resolve, 600);
   });
-  await page.screenshot({ element: screen.getByTestId('frame'), path: `${evidence}/${name}.png` });
+  const frame = screen.getByTestId('frame');
+  await page.screenshot({ element: frame, path: `${evidence}/${name}.png` });
+  // Every frame holds the row rhythm (X10): captured first, so a frame that breaks it can be looked at.
+  assertChatRowRhythm(name, { root: frame });
 };
 
 const open = async (name: RegExp | string): Promise<void> => {
@@ -375,7 +389,7 @@ describe('Activity feed screenshots', () => {
   });
   const visibleThumbnails = (): { images: number; count: string } => {
     const thumbnails = document.querySelector<HTMLElement>(
-      '[data-slot="activity-group"] > button [data-slot="media-thumbnails"]',
+      '[data-slot="activity-group"] > [data-slot="chat-row"] > button [data-slot="media-thumbnails"]',
     )!;
     const isShown = (element: Element): boolean => element.getClientRects().length > 0;
     return {
@@ -425,7 +439,9 @@ describe('Activity feed screenshots', () => {
       run: 'tool',
     });
     expect(liveLines()).toHaveLength(1);
-    const line = document.querySelector<HTMLElement>('[data-slot="activity-group"][data-live] > button')!;
+    const line = document.querySelector<HTMLElement>(
+      '[data-slot="activity-group"][data-live] > [data-slot="chat-row"] > button',
+    )!;
     expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
@@ -556,7 +572,9 @@ describe('Activity feed screenshots', () => {
     });
     expect(liveLines()).toHaveLength(0);
     // The folded line previews the narrative's latest images, as every activity line does.
-    const foldPreview = document.querySelector('[data-slot="worked-fold"] > button [data-slot="media-thumbnails"]');
+    const foldPreview = document.querySelector(
+      '[data-slot="worked-fold"] > [data-slot="chat-row"] > button [data-slot="media-thumbnails"]',
+    );
     expect(foldPreview?.querySelectorAll('img')).toHaveLength(3);
     await shoot('09-settled-folded');
     await open(/^Worked for 5m 3\ds/u);
@@ -703,7 +721,7 @@ describe('Activity feed screenshots', () => {
     expect(document.body.textContent).not.toMatch(/denied/u);
     await shoot('14-failed-call-folded');
     await open(/^Worked for/u);
-    await open('Read files, ran commands, captured images · 1 failed');
+    await open(/^Read files, ran commands, captured images · 1 failed$/u);
     expect(
       screen.getByRole('region', { name: 'Read files, ran commands, captured images · 1 failed details' }),
     ).toBeVisible();
@@ -1234,10 +1252,209 @@ describe('Activity feed screenshots', () => {
     await open(/^Found 3 machines/u);
     await open(/^Read Workshop X1C/u);
     await open(/^Read print profiles/u);
-    await open(/^Ready to print/u);
+    await open(/^Ready to simulate/u);
     await shoot('21-machines-open');
     await page.elementLocator(document.body).hover({ position: { x: 1, y: 1 } });
     document.documentElement.classList.add('dark');
     await shoot('21-machines-open-dark');
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Row rhythm (closeout X10, R15): the staging turn whose "Download" controls touched the block above them, rebuilt.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+const exportWarning = (message: string) => ({ code: 'UNKNOWN', severity: 'warning', message });
+/** The staging export: the circuit kernel's netlist of an LED board, one 1.0 KB file, 29 warnings of three kinds. */
+const exportRow = (id: string): MyMessagePart =>
+  ({
+    type: 'tool-export_model',
+    toolCallId: id,
+    state: 'output-available',
+    input: { targetFile: 'main.tsx', to: 'netlist' },
+    output: {
+      to: 'netlist',
+      exportId: 'netlist',
+      files: [
+        { name: 'netlist.txt', artifactPath: '.tau/artifacts/netlist.txt', mimeType: 'text/plain', byteLength: 1024 },
+      ],
+      warnings: [
+        ...Array.from({ length: 12 }, (_, index) =>
+          exportWarning(
+            `Port pin${String((index % 2) + 1)} on LED${String(Math.floor(index / 2) + 1)} is missing a trace`,
+          ),
+        ),
+        ...Array.from({ length: 12 }, (_, index) =>
+          exportWarning(
+            `Port pin${String((index % 2) + 1)} on R${String(Math.floor(index / 2) + 1)} is missing a trace`,
+          ),
+        ),
+        ...Array.from({ length: 5 }, (_, index) =>
+          exportWarning(`Port pin${String(index + 1)} on J1 is not connected`),
+        ),
+      ],
+    },
+  }) as unknown as MyMessagePart;
+const taskList = (id: string): MyMessagePart =>
+  ({
+    type: 'tool-update_todos',
+    toolCallId: id,
+    state: 'output-available',
+    input: {
+      chatId: 'chat-feed',
+      items: [
+        { id: 'cause', title: 'Find the cause of each render problem', status: 'done' },
+        { id: 'schematic', title: 'Show the LEDs properly in the schematic', status: 'in_progress' },
+        { id: 'copper', title: 'Clean, fully connected copper wiring with ground fill', status: 'pending' },
+        { id: 'labels', title: 'Tidy labels and part markings', status: 'pending' },
+        { id: 'check', title: 'Re-check board, schematic and 3D', status: 'pending' },
+      ],
+    },
+    output: { status: 'saved' },
+  }) as unknown as MyMessagePart;
+
+/**
+ * The staging turn, in order: a thought line, a paragraph, an export row, an activity line, the task card, an activity
+ * line, an export row, an activity line with images, an export row; live, the live line ends it.
+ */
+const collisionParts = (): MyMessagePart[] => [
+  timedThought('**Fixing the render issues**\n\nGoing through every problem the renders showed.', 4),
+  text(
+    'I’ll go through every problem the renders showed: the LEDs missing from the schematic, the stray connection points and the uncoloured LEDs. First I’ll pin down what causes each one.',
+  ),
+  exportRow('x1'),
+  readFile('c1', 'main.tsx'),
+  command('c2', 'tsc --noEmit'),
+  taskList('todo-1'),
+  readFile('c3', 'lib/leds.tsx'),
+  exportRow('x2'),
+  readFile('c4', 'lib/board.tsx'),
+  capture('c5', images.slice(0, 5)),
+  exportRow('x3'),
+];
+
+const collisionScene = (width: number, isLive: boolean): Scene => ({
+  messages: [
+    request(7 * 60 * second, 'Fix all issues identified in the render.'),
+    answer(
+      collisionParts(),
+      isLive ? { startedAgo: 7 * 60 * second } : { startedAgo: 7 * 60 * second, endedAt: Date.now() },
+    ),
+  ],
+  status: isLive ? 'streaming' : 'ready',
+  run: isLive ? 'working' : undefined,
+  width,
+});
+
+/** Turns touch emulation (a coarse pointer, touch events) on or off for the page. */
+const emulateTouch = async (isEnabled: boolean): Promise<void> => {
+  const session = cdp();
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: isEnabled, maxTouchPoints: isEnabled ? 5 : 1 });
+  await session.send('Emulation.setEmitTouchEventsForMouse', { enabled: isEnabled, configuration: 'mobile' });
+};
+
+/** Every export row's "Download" stands at least the stack's gap below the block before it. */
+const expectDownloadsClear = (): void => {
+  const downloads = page.getByRole('button', { name: 'Download netlist.txt' }).elements();
+  expect(downloads.length).toBeGreaterThan(0);
+  for (const download of downloads) {
+    const row = download.closest('[data-slot="tool-card-actions"]')!.closest('[data-slot="chat-row"]')!;
+    const block = row.closest('[data-variant="minimal"]')!;
+    const before = block.previousElementSibling ?? block.parentElement!.previousElementSibling;
+    expect(before).not.toBeNull();
+    const space = download.getBoundingClientRect().top - before!.getBoundingClientRect().bottom;
+    expect(space, `Download under ${before!.textContent.slice(0, 40)}`).toBeGreaterThanOrEqual(8 - 0.5);
+    expect(download.getBoundingClientRect().top).toBeGreaterThanOrEqual(row.getBoundingClientRect().top - 0.5);
+    expect(download.getBoundingClientRect().bottom).toBeLessThanOrEqual(row.getBoundingClientRect().bottom + 0.5);
+  }
+};
+
+describe('Row rhythm', () => {
+  it('the probe fails a row given a 32 px control and a block given a margin', () => {
+    render(
+      <div data-testid='probe-fixture' className='w-80'>
+        <div data-slot='chat-block-stack' className={chatBlockStackClassName}>
+          <div data-slot='chat-row' className={chatRowClassName}>
+            <span>Exported netlist.txt</span>
+            <button type='button' className='h-8 border'>
+              Download
+            </button>
+          </div>
+          <p className='my-1'>A paragraph with its own margin.</p>
+          <div data-slot='chat-row' className={chatRowClassName}>
+            <span>Read files</span>
+          </div>
+        </div>
+      </div>,
+    );
+
+    const checks = probeChatRowRhythm({ root: screen.getByTestId('probe-fixture') }).map(({ check }) => check);
+
+    expect(checks).toContain('row-overflow');
+    expect(checks).toContain('margin');
+    expect(checks).toContain('gap');
+  });
+
+  it('the probe passes the same stack once the control is the row’s size and the block has no margin', () => {
+    render(
+      <div data-testid='probe-fixture' className='w-80'>
+        <div data-slot='chat-block-stack' className={chatBlockStackClassName}>
+          <div data-slot='chat-row' className={chatRowClassName}>
+            <span>Exported netlist.txt</span>
+            <button type='button' className='h-6 border'>
+              Download
+            </button>
+          </div>
+          <p>A paragraph.</p>
+        </div>
+      </div>,
+    );
+
+    expect(probeChatRowRhythm({ root: screen.getByTestId('probe-fixture') })).toEqual([]);
+  });
+
+  it('collision: every Download stands 8 px clear of the block above it, light, dark and narrow', async () => {
+    mount(collisionScene(440, true));
+    expect(page.getByRole('button', { name: 'Download netlist.txt' }).elements()).toHaveLength(3);
+    expectDownloadsClear();
+    await shoot('rhythm/collision-light');
+
+    cleanup();
+    mount(collisionScene(440, true), 'dark');
+    expectDownloadsClear();
+    await shoot('rhythm/collision-dark');
+
+    cleanup();
+    mount(collisionScene(280, true));
+    expectDownloadsClear();
+    await shoot('rhythm/collision-narrow');
+  });
+
+  it('collision: with touch, every row is 32 px and Download still stands clear', async () => {
+    await page.viewport(1024, 768);
+    await emulateTouch(true);
+    try {
+      expect(globalThis.matchMedia('(pointer: coarse)').matches).toBe(true);
+      mount(collisionScene(440, true));
+      for (const row of document.querySelectorAll('[data-slot="chat-row"]')) {
+        expect(row.getBoundingClientRect().height).toBe(32);
+      }
+      expectDownloadsClear();
+      await shoot('rhythm/collision-touch');
+    } finally {
+      await emulateTouch(false);
+      await page.viewport(900, 900);
+    }
+  });
+
+  it('collision: the ended turn folds, and opened, its narrative keeps the same 8 px rhythm', async () => {
+    mount(collisionScene(440, false));
+    await shoot('rhythm/collision-folded');
+    await open(/^Worked for/u);
+    expect(screen.getByRole('region', { name: 'Working narrative' })).toHaveAttribute('data-slot', 'chat-block-stack');
+    await shoot('rhythm/collision-fold-open');
+    /* With a line opened inside the fold, the blocks around it still stand 8 px apart. */
+    await open(/^Read files/u);
+    await shoot('rhythm/collision-fold-open-line');
   });
 });

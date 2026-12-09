@@ -1538,7 +1538,11 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       };
       setMessages([message]);
       const rendered = render(<ChatMessage messageId={message.id} />);
-      expect(screen.getByRole('button', { name: 'Arranging workbench' })).toBeVisible();
+      /* A running arrangement with no layout to show has nothing to open (M3): its line is text, not a disclosure. */
+      expect(screen.getByText('Arranging').closest('[data-slot="tool-headline"]')).toHaveTextContent(
+        'Arranging workbench',
+      );
+      expect(screen.queryByRole('button', { name: 'Arranging workbench' })).toBeNull();
       message = {
         ...message,
         parts: [
@@ -1580,7 +1584,9 @@ describe('ChatMessage external Tau MCP porcelain', () => {
       };
       setMessages([message]);
       rendered.rerender(<ChatMessage key='interrupted' messageId={message.id} />);
-      expect(screen.getByRole('alert')).toHaveTextContent('outcome is unconfirmed');
+      /* A step the person stopped reads as theirs, and history is silent (R10): no alert. */
+      expect(screen.getByRole('button', { name: 'Stopped · arrange the workbench' })).toBeVisible();
+      expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByTestId('chat-activity-group')).toBeNull();
     },
   );

@@ -61,7 +61,7 @@ const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100
  *
  * @public
  */
-export const desktopTitlebarInset = 'md:sidebar-closed:pt-9 md:pointer-coarse:sidebar-closed:pt-11.25';
+export const desktopTitlebarInset = 'md:sidebar-closed:pt-9 md:pointer-coarse:sidebar-closed:pt-10';
 
 /*
  * Each history entry keeps its place in the shell's scroller. React Router's
@@ -331,9 +331,9 @@ const resolveHeaderLayout = ({
     isPhoneOnly,
     insetClass: isDesktopTarget
       ? '[--header-height:calc(var(--spacing)*9)]'
-      : /* Under a coarse pointer from `md` the top row is 44 px above its hairline, so its 28 px controls reach 44
-           (Rule 1, OP27). */
-        '[--header-height:calc(var(--spacing)*13)] md:[--header-height:calc(var(--spacing)*9)] md:pointer-coarse:[--header-height:calc(var(--spacing)*11.25)]',
+      : /* Under a coarse pointer from `md` the top row is 40 px, 4 px taller than the desktop's, and its 28 px controls
+           reach its height (Rule 10, WCAG 2.5.8). */
+        '[--header-height:calc(var(--spacing)*13)] md:[--header-height:calc(var(--spacing)*9)] md:pointer-coarse:[--header-height:calc(var(--spacing)*10)]',
     sectionClass: headerOffsetClasses,
     ...phone,
   };
@@ -450,9 +450,9 @@ const WebTitlebarControls = ({
   <div
     data-slot='web-titlebar-controls'
     /* Under touch the bar gives Toggle Sidebar and Home 8 px of reach above and below (Rule 1). From `md` under touch
-       the bar is the 44 px top row, so that reach stays on screen, and the 12 px gap leaves Toggle Sidebar its own 8 px
-       reach beside Home's. A fine pointer keeps the 36 px bar and the 4 px gap. */
-    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center touch-gap-1 bg-transparent pr-1 pl-2 touch-reach-y-2 md:flex md:pointer-coarse:h-11 md:pointer-coarse:touch-gap-3'
+       the bar is the 40 px top row, so its controls reach its height, and the 8 px gap gives each 4 px of reach along
+       the bar, a 36×40 target (Rule 10). A fine pointer keeps the 36 px bar and the 4 px gap. */
+    className='fixed top-0 left-0 z-50 hidden h-9 w-(--titlebar-controls-width) items-center touch-gap-1 bg-transparent pr-1 pl-2 touch-reach-y-2 md:flex md:pointer-coarse:h-10 md:pointer-coarse:touch-gap-2'
   >
     <TitlebarNavigation onSidebarResize={onSidebarResize} />
   </div>

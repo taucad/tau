@@ -24,8 +24,6 @@ describe('SidebarMenuButton disclosure size', () => {
       'in-data-[slot=sidebar]:max-md:h-9',
       'in-data-[slot=sidebar]:max-md:w-full',
       'ml-5.5',
-      'md:pointer-coarse:ml-7',
-      'md:pointer-coarse:pl-2',
       'in-data-[slot=sidebar]:max-md:ml-0',
       'in-data-[slot=sidebar]:max-md:pl-9.5',
       'touch-target',

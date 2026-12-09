@@ -431,6 +431,54 @@ describe('the hold waits for the log to catch up', () => {
   });
 });
 
+describe('a run that paused while its command was out is let go only at a snapshot', () => {
+  /** A regenerate whose run the log shows paused while its command is still out, with its last view closed. */
+  const pausedWhileOut = async (
+    tab: Parameters<Parameters<typeof onQuietLog>[2]>[0],
+    log: Parameters<Parameters<typeof onQuietLog>[2]>[1],
+    answers: ReturnType<typeof createAnswers>,
+  ): Promise<void> => {
+    await tab.store.requestTurn(tab.chatId, regenerate('r'));
+    await vi.waitFor(() => {
+      expect(turnsSent(tab)).toEqual(['req_r']);
+    });
+    log.read([admitted(0, 'req_r', 'r'), lifecycleRow(1, 'running', 'req_r'), lifecycleRow(2, 'paused', 'req_r')]);
+    await settle();
+    tab.store.release(tab.chatId);
+    await settle();
+    expect(tab.store.get(tab.chatId)).toBeDefined();
+    answers.resolve('req_r', applied({ commandId: 'req_r' } as HostCommand));
+    await settle();
+    /* The answer reads no snapshot: the paused run is not let go yet. */
+    expect(tab.store.get(tab.chatId)).toBeDefined();
+  };
+
+  it('reopened by the next snapshot, it holds the session until it ends', async () => {
+    const answers = createAnswers(['req_r']);
+    await onQuietLog('chat_w6c_paused_out_reopened', { answer: answers.respond }, async (tab, log) => {
+      await pausedWhileOut(tab, log, answers);
+      log.read([lifecycleRow(3, 'running', 'req_r')]);
+      await settle();
+      expect(tab.store.get(tab.chatId)).toBeDefined();
+      log.read([lifecycleRow(4, 'completed', 'req_r')]);
+      await vi.waitFor(() => {
+        expect(tab.store.get(tab.chatId)).toBeUndefined();
+      }, bound);
+    });
+  });
+
+  it('still paused at the next snapshot, it lets the session go there', async () => {
+    const answers = createAnswers(['req_r']);
+    await onQuietLog('chat_w6c_paused_out_still', { answer: answers.respond }, async (tab, log) => {
+      await pausedWhileOut(tab, log, answers);
+      log.read([]);
+      await vi.waitFor(() => {
+        expect(tab.store.get(tab.chatId)).toBeUndefined();
+      }, bound);
+    });
+  });
+});
+
 describe('listed difference: a continue awaits its run at the attempt its admission read', () => {
   /*
    * A listed difference of turn reduction W6c, accepted by the blueprint's owner: the attempt a continue awaits is the

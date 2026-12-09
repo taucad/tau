@@ -175,12 +175,8 @@ const yesNo = (value: boolean | undefined): string => (value === undefined ? 'un
 function useProbeReading(dependencies: readonly unknown[]): ProbeReading | undefined {
   const [reading, setReading] = useState<ProbeReading | undefined>(undefined);
   useEffect(() => {
-    let frame = 0;
     const schedule = (): void => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        setReading(readProbe(document));
-      });
+      setReading(readProbe(document));
     };
     schedule();
     const viewport = globalThis.visualViewport;
@@ -198,10 +194,13 @@ function useProbeReading(dependencies: readonly unknown[]): ProbeReading | undef
       query.addEventListener('change', schedule);
     }
     /* A drawer's transition and a returning app change sizes without a viewport event. */
-    const rereadInterval = globalThis.setInterval(schedule, 1000);
+    document.addEventListener('transitionend', schedule, { capture: true });
+    document.addEventListener('visibilitychange', schedule);
+    globalThis.addEventListener('pageshow', schedule);
     return () => {
-      cancelAnimationFrame(frame);
-      globalThis.clearInterval(rereadInterval);
+      document.removeEventListener('transitionend', schedule, { capture: true });
+      document.removeEventListener('visibilitychange', schedule);
+      globalThis.removeEventListener('pageshow', schedule);
       globalThis.removeEventListener('resize', schedule);
       globalThis.removeEventListener('orientationchange', schedule);
       document.removeEventListener('scroll', schedule, { capture: true });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -134,6 +134,7 @@ vi.mock('#routes/w.$workspace.$project/chat-lane-toggle.js', () => ({
   LaneHairline: () => <hr data-slot='lane-hairline' />,
 }));
 
+const { Drawer, DrawerContent, DrawerTitle } = await import('@taucad/ui/components/drawer');
 const { ChatTitleBar } = await import('#routes/w.$workspace.$project/chat-title-bar.js');
 const { WorkspaceLanesContext } = await import('#routes/w.$workspace.$project/project-workspace-context.js');
 
@@ -363,6 +364,7 @@ describe('ChatTitleBar', () => {
       expect(capsule).toHaveAttribute('aria-haspopup', 'dialog');
     });
 
+    /* Outside a drawer (no push host) the sheet keeps a drawer of its own. */
     it('should open a Tasks drawer whose only group is the checklist, and no chat list (OP53, OP55)', async () => {
       const user = userEvent.setup();
       render(<ChatTitleBar />);
@@ -402,6 +404,89 @@ describe('ChatTitleBar', () => {
       });
       await waitFor(() => {
         expect(title()).toHaveFocus();
+      });
+    });
+
+    describe('inside the docked chat drawer (Rule 5 push, 2026-12-09)', () => {
+      const renderDocked = (): void => {
+        render(
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatTitleBar />
+            </DrawerContent>
+          </Drawer>,
+        );
+      };
+      const page = async (): Promise<HTMLElement> => screen.findByRole('region', { name: 'Tasks' });
+      /* A tap focuses the capsule, then opens the page (vaul's pointer handlers need a real browser). */
+      const tap = (element: HTMLElement): void => {
+        act(() => {
+          element.focus();
+        });
+        fireEvent.click(element);
+      };
+
+      it('should push Tasks as a page of the chat drawer, never a second drawer', async () => {
+        renderDocked();
+
+        tap(title());
+        const tasksPage = await page();
+        expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+        expect(screen.queryByRole('dialog', { name: 'Tasks' })).toBeNull();
+        expect(tasksPage.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+        expect(tasksPage).toHaveAttribute('data-slot', 'chat-tasks-sheet');
+        expect(title()).toHaveAttribute('aria-expanded', 'true');
+        expect(title()).toHaveAttribute('aria-haspopup', 'dialog');
+
+        /* Back leads the header and the title repeats the capsule with "Tasks" for the chat's name. */
+        const header = tasksPage.querySelector('[data-slot=push-page-header]')!;
+        expect(header.querySelector('[data-slot=header-bar-start]')).toContainElement(
+          within(tasksPage).getByRole('button', { name: 'Back' }),
+        );
+        const heading = within(tasksPage).getByRole('heading', { name: /Tasks/u });
+        expect(header).toContainElement(heading);
+        expect(
+          [...heading.querySelectorAll('[data-slot]')].map((node) => (node as HTMLElement).dataset['slot']),
+        ).toEqual(['chat-tasks-title', 'task-glyph', 'chat-tasks-count']);
+        expect(heading).toHaveTextContent('Tasks1/3');
+
+        expect(tasksPage.querySelectorAll('[data-slot=drawer-group]')).toHaveLength(1);
+        const checklist = within(tasksPage).getByRole('list', { name: 'Tasks' });
+        expect(
+          within(checklist)
+            .getAllByRole('listitem')
+            .map((item) => item.textContent),
+        ).toEqual(['done: Sketch the profile', 'in progress: Extrude the boss', 'pending: Fillet the edges']);
+      });
+
+      it('should pop back to the chat on Back and give focus back to the title', async () => {
+        renderDocked();
+
+        tap(title());
+        tap(within(await page()).getByRole('button', { name: 'Back' }));
+        await waitFor(() => {
+          expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
+        });
+        expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+        expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+        expect(title()).toHaveAttribute('aria-expanded', 'false');
+        await waitFor(() => {
+          expect(title()).toHaveFocus();
+        });
+      });
+
+      it('should pop back on Escape', async () => {
+        renderDocked();
+
+        tap(title());
+        fireEvent.keyDown(await page(), { key: 'Escape' });
+        await waitFor(() => {
+          expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
+        });
+        await waitFor(() => {
+          expect(title()).toHaveFocus();
+        });
       });
     });
 

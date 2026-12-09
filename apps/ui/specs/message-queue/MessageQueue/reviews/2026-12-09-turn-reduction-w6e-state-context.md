@@ -3,13 +3,5 @@ Turn reduction W6e: the rest of the session machine's per-state context (MC-R26)
 Against `MessageQueue.tla`: the model reads only the run region's turn (`Holds(t)` through the `open` tag, `Deliver`, `Withdraw`, `ReleaseTurn`), which this change does not touch. The `autoResume`, `remotePull` and `revision` regions are outside the spec's alphabet, so the state graph and every verdict are unchanged.
 
 ```sha256
-
-```
-
-```sha256
-
-```
-
-```sha256
-9c247a6083993a76612135b9f5b56eb0a343096ffde40f87f0b2a916474ef1a7  apps/ui/app/machines/chat-session.machine.ts
+518fe2ea5577acf8458217a8eeb17e73134e858f52a5effab7d60a51caebe968  apps/ui/app/machines/chat-session.machine.ts
 ```

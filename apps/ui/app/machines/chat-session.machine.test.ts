@@ -584,22 +584,31 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
   });
 
   it('answers every sampled wait event, or declares it ignored, in every reachable state (audit R5)', () => {
+    /* States reached with a plan in `autoResume.idle`: the plan is written undefined on leaving a wait (W6e, D21). */
+    const stalePlans: string[] = [];
     expect(
       unansweredEvents(chatSessionMachine, {
         input: { chatId: 'chat-1', projectId: 'proj_1' },
         events: waitEvents,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
-        serializeState: (snapshot) =>
-          JSON.stringify([
+        serializeState: (snapshot) => {
+          /* The raw key, as a persisted snapshot holds it, whatever the per-state types say. */
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw key, read in every state.
+          const plan = (snapshot.context as { readonly autoResume?: AutoResumePlan }).autoResume;
+          if (plan !== undefined && snapshot.matches({ autoResume: 'idle' })) {
+            stalePlans.push(JSON.stringify(snapshot.value));
+          }
+          return JSON.stringify([
             snapshot.value,
             'gesture' in snapshot.context,
-            /* The plan in hand: a waiting state's context, written undefined on leaving it, as built (W6e, D21). */
-            snapshot.matches({ autoResume: 'idle' }) ? undefined : snapshot.context.autoResume?.key,
+            plan?.key,
             snapshot.context.autoResumeSpent,
-          ]),
+          ]);
+        },
       }),
     ).toEqual([]);
+    expect(stalePlans).toEqual([]);
   });
 
   it('leaves no dead letter, unanswered delivery or fault over a turn’s life', async () => {

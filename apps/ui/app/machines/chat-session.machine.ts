@@ -172,7 +172,12 @@ export type ChatTurnContext = Readonly<{ turn: ChatTurn }>;
 export type ChatHeldTurnContext = Readonly<{ turn: ChatTurn; gesture: ChatTurnGesture }>;
 /** The automatic resume in hand, in `autoResume.counting`, `awaitingAttempt` and `resuming`. @public */
 export type ChatAutoResumeContext = Readonly<{ autoResume: AutoResumePlan }>;
-/** The heartbeat between two asks for a pull, in `remotePull.awaiting`. Milliseconds. @public */
+/**
+ * The heartbeat between two asks for a pull, in `remotePull.awaiting`. Milliseconds. Before the first
+ * `runElsewhereAwaitsPull` the key is absent, where as built the root held 0; nothing reads it outside `awaiting`.
+ *
+ * @public
+ */
 export type ChatRemotePullContext = Readonly<{ pullHeartbeatMilliseconds: number }>;
 /** The branch the chat's last settled turn landed on, in `revision.line.onBranch`. @public */
 export type ChatBranchContext = Readonly<{ branch: string }>;

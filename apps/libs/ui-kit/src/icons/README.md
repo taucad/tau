@@ -66,12 +66,15 @@ pnpm nx run ui-kit:generate-svg-sprite
   MIT), path data unchanged and set in white on a C# brand purple `#68217A` rounded square,
   matching the `cpp.svg` treatment. The C# mark is a Microsoft trademark, used here to
   denote the language.
-- `c.svg`, `cpp.svg` and `arduino.svg` use the `c.svg`, `cplusplus.svg` and `arduino.svg`
+- `c.svg` uses the community C hexagon mark (C has no official logo), the public-domain
+  [`C_Programming_Language.svg`](https://commons.wikimedia.org/wiki/File:C_Programming_Language.svg)
+  on Wikimedia Commons, its hexagon, ring and right face kept as path data and redrawn in white
+  on a `#3949AB` rounded square (the mark's own indigo) so it matches `cpp.svg` and `csharp.svg`.
+- `cpp.svg` and `arduino.svg` use the `cplusplus.svg` and `arduino.svg`
   glyphs of [Simple Icons](https://simpleicons.org/) 16.40.0 (npm `simple-icons`), licensed
   under CC0-1.0, path data unchanged and set in white on the `csharp.svg` rounded square so
-  the language icons read as one family: C on `#3949AB` (the C logo's indigo; Simple Icons'
-  `#A8B9CC` is too light for a white glyph), C++ on its brand blue `#00599C`, and Arduino on
-  its brand teal `#00878F`. The C++ and Arduino marks are trademarks of the Standard C++
+  the language icons read as one family: C++ on its brand blue `#00599C`, and Arduino on its
+  brand teal `#00878F`. The C++ and Arduino marks are trademarks of the Standard C++
   Foundation and Arduino SA, used here to denote the language.
 - `picovoxel.svg` is the canonical project-owned PicoVoxel mark, `assets/logo.svg` in
   [taucad/picovoxel](https://github.com/taucad/picovoxel) at commit

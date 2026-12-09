@@ -485,9 +485,9 @@ function FloatingPanelContentHeader({ children, className }: FloatingPanelConten
         'relative',
         floatingPanelContentHeaderVariants({ side }),
         isMobile && 'h-10 pr-2',
-        // In a phone drawer the header is a drawer bar: 60px, its actions inset 16px, as every drawer's header is.
-        // `!`: the header's own `max-md:` height and inset come later in the sheet.
-        isMobile && isInsideDrawer && 'h-(--drawer-bar-height)! pr-4!',
+        // In a phone drawer the header is a drawer bar: a 60px row over its own hairline, its actions inset 16px, as every
+        // drawer's header is, on both sides. `!`: the header's own `max-md:` height and insets come later in the sheet.
+        isMobile && isInsideDrawer && 'h-(--drawer-ruled-bar-height)! px-4!',
         /* A docked drawer's header is on the drawer's surface, as its grabber row and the pane under it are: one colour
            from the grabber down, the hairline alone parting header from body. */
         'in-data-[placement=docked]:bg-(--drawer-surface) in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',

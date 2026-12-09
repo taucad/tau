@@ -229,7 +229,9 @@ function Drawer({
 }
 
 /**
- * Creates a drawer nested inside another drawer.
+ * Creates a drawer nested inside another drawer. The drawer under it keeps its size and position: vaul's
+ * `Drawer.NestedRoot` scales the parent back while a nested drawer is open, so this renders a plain root marked
+ * `nested` and never calls the parent's nested callbacks. Mobile drawers never shrink.
  *
  * @public
  * @example <caption>Render a nested drawer root.</caption>
@@ -253,7 +255,8 @@ function DrawerNestedRoot({
   return (
     <DrawerSnapContext.Provider value={snaps}>
       <DrawerReachContext.Provider value={reach}>
-        <DrawerPrimitive.NestedRoot
+        <DrawerPrimitive.Root
+          nested
           data-slot='drawer-nested-root'
           container={container}
           repositionInputs={repositionInputs}
@@ -630,7 +633,9 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
     'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))*var(--drawer-float))]',
     'border after:hidden',
     'rounded-t-(--drawer-top-radius) rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
-    '[clip-path:inset(0_0_var(--drawer-clip,0px)_0_round_var(--drawer-top-radius)_var(--drawer-top-radius)_calc(var(--drawer-radius)*var(--drawer-float))_calc(var(--drawer-radius)*var(--drawer-float)))]',
+    /* The clip only cuts the bottom: its top corners stay square, since the box's own radius already rounds them, and a
+       rounded clip over the 1px border antialiases the border's curve away. */
+    '[clip-path:inset(0_0_var(--drawer-clip,0px)_0_round_0_0_calc(var(--drawer-radius)*var(--drawer-float))_calc(var(--drawer-radius)*var(--drawer-float)))]',
     /* At full the box stands on the screen bottom: its body ends above the home indicator, counted once (R3-1). */
     'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
     '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
@@ -1143,6 +1148,9 @@ function DrawerContent({
           '[--drawer-radius:calc(var(--spacing)*11)]',
           /* Every drawer's header row (`DrawerBar`) is 60px: a 44px action with 8px above and below. A grab strip is one. */
           '[--drawer-bar-height:calc(var(--spacing)*15)] [--drawer-grab-strip-height:var(--drawer-bar-height)] [--drawer-handle-reach:0px]',
+          /* A header that draws its own bottom hairline (`border-b`) takes the bar's 60px plus that 1px, so its row matches a
+             `DrawerBar` followed by a `DrawerDivider` and every drawer's hairline sits at the same height. */
+          '[--drawer-ruled-bar-height:calc(var(--drawer-bar-height)+1px)]',
           /* Only where nothing else drags the sheet does the grabber's target reach over a grab strip. */
           isHandleOnly && 'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
           'select-none',

@@ -126,7 +126,23 @@ describe('the ejection rule', () => {
     const plan = planEntries({ state, projects, quarantines: [], pending: [], today: '2026-12-07' });
 
     expect(plan.admitted.map((planned) => planned.id)).toEqual([latency]);
-    expect(plan.admitted[0]?.entry.evidence).toContain('ejected #3318, #3407 from the merge queue in 7 days');
+    expect(plan.admitted[0]?.entry.evidence).toContain(
+      'ejected taucad/tau#3318, taucad/tau#3407 from the merge queue in 7 days',
+    );
+  });
+
+  it('should never propose a test whose title says it is only reported: the title changes with the run', () => {
+    const state = emptyState(new Date('2026-12-01T00:00:00Z'));
+    ejectAndPass(state, { id: 100, at: '2026-12-04T06:00:00Z', pr: 3318 });
+    ejectAndPass(state, { id: 400, at: '2026-12-07T09:30:00Z', pr: 3407 });
+    const reported = `${latency} [wall-clock: reported only]`;
+    const { [latency]: identity, ...rest } = state.identities;
+    state.identities = identity ? { ...rest, [reported]: identity } : rest;
+
+    const plan = planEntries({ state, projects, quarantines: [], pending: [], today: '2026-12-07' });
+
+    expect(plan.admitted).toEqual([]);
+    expect(plan.refused.find((refusal) => refusal.id === reported)?.kind).toBe('reported-only');
   });
 
   it('should not count one pull request twice, a shadow row, or ejections more than seven days apart', () => {

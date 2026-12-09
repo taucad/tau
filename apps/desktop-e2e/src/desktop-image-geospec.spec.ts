@@ -23,6 +23,7 @@ import {
 import type { GatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
+  capturedHeadline,
   connectPickedFolder,
   expectCount,
   expectSignedIn,
@@ -30,6 +31,7 @@ import {
   selectChatModel,
   selectKernel,
   submitPrompt,
+  testRunHeadline,
 } from '#support/scenario.js';
 
 const solidSource = `import { drawCircle } from 'replicad';
@@ -130,8 +132,8 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();
     }
-    const glbCapture = page.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u });
-    const svgCapture = page.getByRole('button', { name: /Captured 1 screenshot of drawing\.ts/u });
+    const glbCapture = page.getByRole('button', { name: capturedHeadline(1, 'main.ts') });
+    const svgCapture = page.getByRole('button', { name: capturedHeadline(1, 'drawing.ts') });
     await expectVisible(glbCapture);
     await expectVisible(svgCapture);
     await glbCapture.click();
@@ -171,11 +173,11 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     }
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
     /* The fixture says a line before every tool, so each tool is a group of one. Like every run of tools it has a
-     * summary line, "Ran tests", and opening that shows the run's own row, "Tested 2 requirements". */
+     * summary line, "Ran tests", and opening that shows the run's own row, "Passed all 2 requirements". */
     const testGroup = page.getByRole('button', { name: 'Ran tests', exact: true });
     await expectVisible(testGroup, 300_000);
     await testGroup.click();
-    const testRun = page.getByRole('button', { name: /^Tested 2 requirements\b/u });
+    const testRun = page.getByRole('button', { name: testRunHeadline(2) });
     await expectVisible(testRun);
     await testRun.click();
     const results = page.locator('[data-target-file="checks.geospec.ts"]');
@@ -228,9 +230,9 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();
     }
-    await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u }));
-    await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of drawing\.ts/u }));
-    await page.getByRole('button', { name: /^Tested 2 requirements\b/u }).click();
+    await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'main.ts') }));
+    await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'drawing.ts') }));
+    await page.getByRole('button', { name: testRunHeadline(2) }).click();
     const replayedResults = page.locator('[data-target-file="checks.geospec.ts"]');
     await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     await expectVisible(replayedResults.getByText(/reports an intentionally impossible volume$/u));
@@ -451,7 +453,7 @@ it('accepts the project Runtime mesh', async () => {
       .last()
       .click();
     // Each tool is a group of one here too, so the test run's own row opens its checks.
-    await page.getByRole('button', { name: /^Tested 3 requirements\b/u }).click();
+    await page.getByRole('button', { name: testRunHeadline(3) }).click();
     await expectVisible(page.getByText('1. rejects the impossible fixed box volume', { exact: true }));
     const requestCount = fixture.gatewayRequests.length;
     await page.reload({ waitUntil: 'domcontentloaded' });

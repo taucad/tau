@@ -8,17 +8,19 @@ import { RecordIssuesAction } from '#routes/w.$workspace.$project/record-issues-
 import { useProjectWorkspace, useWorkspaceLanes } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 export const WorkbenchToggleSlot = (): React.JSX.Element => (
-  <span aria-hidden className='size-7 shrink-0' data-testid='workbench-toggle-slot' />
+  /* Under a coarse pointer from `md` the floating toggle stands 2 px further in (`chat-interface-desktop.tsx`). */
+  <span aria-hidden className='size-7 shrink-0 md:pointer-coarse:mr-0.5' data-testid='workbench-toggle-slot' />
 );
 
 // The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height.
+// In a viewer under 20rem the cluster heads its own row (`dockview-theme.ts`), so no hairline leads it.
 const GroupSeparator = (): React.JSX.Element => (
-  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4' />
+  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4 md:viewer-max-sm:hidden' />
 );
 
 /**
  * The viewer's top-right cluster, the shared `ViewerHeaderActions`: the project group — the revision trigger,
- * the settings-records trigger when a record needs a person, Share and Export (folding to icons below `@xl/viewer`) —
+ * the settings-records trigger when a record needs a person, Share and Export (folding to icons below the `xl` viewer tier) —
  * and, while the workbench lane is hidden, the slot its floating toggle lands in. One geometry (`PaneButton`, 28 px) and a hairline
  * before every group, the first included, so the cluster reads apart from the
  * tabs on its left. The chat lane's toggle is not here: it heads the chat pane

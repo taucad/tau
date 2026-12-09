@@ -7,7 +7,11 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
 import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
-import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import type {
+  ProjectLibraryState,
+  ProjectLibraryLocatorUpdate,
+} from '@taucad/project-library/types/project-library.types';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import type {
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
@@ -22,9 +26,9 @@ import { seedInitialWorkbenchFiles } from '#workbench-records/initial-files.js';
 /**
  * Type for initial editor state overrides during project creation.
  * Uses PartialDeep to allow partial nested layout objects.
- * Excludes projectId and focusedChatId as those are set automatically.
+ * Excludes workingCopyId and focusedChatId as those are set automatically.
  */
-export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'projectId' | 'focusedChatId'>>;
+export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'workingCopyId' | 'focusedChatId'>>;
 
 // Create a singleton instance of the storage provider
 const storage = new IndexedDbStorageProvider();
@@ -70,7 +74,7 @@ export function pickDuplicatedFocusedChatId(args: {
 }
 
 const createInitialEditorState = (args: {
-  readonly projectId: string;
+  readonly workingCopyId: WorkingCopyId;
   /** Absent when the project was created without a chat (review R5). */
   readonly chatId: string | undefined;
   readonly overrides?: InitialEditorState;
@@ -82,7 +86,7 @@ const createInitialEditorState = (args: {
   const panelState = mergePanelState(defaultPanelState, args.overrides?.panelState);
 
   return {
-    projectId: args.projectId,
+    workingCopyId: args.workingCopyId,
     openFiles,
     activePaneId: args.overrides?.activePaneId,
     focusedChatId: args.chatId,
@@ -105,8 +109,11 @@ const objectStoreWorker = {
     return storage.getAppUiPreferences();
   },
 
-  async setProjectDisclosure(projectId: string, expanded: boolean | undefined): Promise<AppUiPreferences | undefined> {
-    return storage.setProjectDisclosure(projectId, expanded);
+  async setProjectDisclosure(
+    workingCopyId: WorkingCopyId,
+    expanded: boolean | undefined,
+  ): Promise<AppUiPreferences | undefined> {
+    return storage.setProjectDisclosure(workingCopyId, expanded);
   },
 
   // ============================================================================
@@ -117,6 +124,8 @@ const objectStoreWorker = {
   async prepareProjectCreation(options: {
     manifest: ProjectManifest;
     projectId: string;
+    /** The created copy's key, which its library row and layout are stored under (project identity W5). */
+    workingCopyId: WorkingCopyId;
     /** Omitted to create the project and no chat at all (review R5). */
     chat?: Omit<Chat, 'id' | 'resourceId' | 'createdAt' | 'updatedAt' | 'recencyAt'>;
     /** Where the chat's attachment references are copied from; see `PendingCreateProjectOperation`. */
@@ -152,7 +161,11 @@ const objectStoreWorker = {
       projectId: options.projectId,
       ...options.storage,
       manifest: project,
-      library: { projectId: options.projectId, lastActivityAt: timestamp },
+      library: {
+        workingCopyId: options.workingCopyId,
+        projectId: projectIdSchema.parse(options.projectId),
+        lastActivityAt: timestamp,
+      },
       files:
         options.seedWorkbench === false
           ? options.files
@@ -165,7 +178,7 @@ const objectStoreWorker = {
       ...(chat === undefined ? {} : { chat }),
       ...(options.attachmentSource === undefined ? {} : { attachmentSource: options.attachmentSource }),
       editorState: createInitialEditorState({
-        projectId: options.projectId,
+        workingCopyId: options.workingCopyId,
         chatId: chat?.id,
         overrides: options.editorState,
         timestamp,
@@ -178,7 +191,11 @@ const objectStoreWorker = {
   /** Prepare stable replay data before any cross-store duplicate writes. */
   async prepareProjectDuplicate(options: {
     sourceProjectId: string;
+    /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
+    sourceWorkingCopyId: WorkingCopyId;
     targetProjectId: string;
+    /** The duplicate's key, which its library row and layout are stored under. */
+    targetWorkingCopyId: WorkingCopyId;
     targetManifest: ProjectManifest;
     files: Record<string, { content: Uint8Array<ArrayBuffer> }>;
     storage: PendingProjectStorage;
@@ -202,7 +219,7 @@ const objectStoreWorker = {
         deletedAt: undefined,
       };
     });
-    const sourceEditorState = await storage.getEditorState(options.sourceProjectId);
+    const sourceEditorState = await storage.getEditorState(options.sourceWorkingCopyId);
     const mappedFocusedChatId = pickDuplicatedFocusedChatId({
       sourceFocusedChatId: sourceEditorState?.focusedChatId,
       chatIdMapping,
@@ -210,7 +227,7 @@ const objectStoreWorker = {
     });
     const editorState = mappedFocusedChatId
       ? {
-          projectId: options.targetProjectId,
+          workingCopyId: options.targetWorkingCopyId,
           openFiles: sourceEditorState?.openFiles ?? [],
           activePaneId: sourceEditorState?.activePaneId,
           focusedChatId: mappedFocusedChatId,
@@ -229,7 +246,11 @@ const objectStoreWorker = {
       ...options.storage,
       sourceProjectId: options.sourceProjectId,
       manifest: newProject,
-      library: { projectId: options.targetProjectId, lastActivityAt: timestamp },
+      library: {
+        workingCopyId: options.targetWorkingCopyId,
+        projectId: projectIdSchema.parse(options.targetProjectId),
+        lastActivityAt: timestamp,
+      },
       files: seedInitialWorkbenchFiles(options.files, newProject.assets.main?.entryPath),
       chats: clonedChats,
       editorState,
@@ -298,18 +319,22 @@ const objectStoreWorker = {
     return operationId;
   },
 
-  /* The project's chats go with its directory: they are files inside it (W17). */
-  async deleteProjectResources(projectId: string): Promise<void> {
-    await storage.deleteEditorState(projectId);
-    await storage.deleteProjectLibraryState(projectId);
+  /* The copy's chats go with its directory: they are files inside it (W17). Its device state is its own (W5). */
+  async deleteProjectResources(workingCopyId: WorkingCopyId): Promise<void> {
+    await storage.deleteEditorState(workingCopyId);
+    await storage.deleteProjectLibraryState(workingCopyId);
   },
 
-  async getProjectLibraryState(projectId: string): Promise<ProjectLibraryState | undefined> {
-    return storage.getProjectLibraryState(projectId);
+  async getProjectLibraryState(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> {
+    return storage.getProjectLibraryState(workingCopyId);
   },
 
-  async getProjectLibraryStates(projectIds?: readonly string[]): Promise<ProjectLibraryState[]> {
-    return storage.getProjectLibraryStates(projectIds);
+  async getProjectLibraryStates(workingCopyIds?: readonly WorkingCopyId[]): Promise<ProjectLibraryState[]> {
+    return storage.getProjectLibraryStates(workingCopyIds);
+  },
+
+  async setProjectLibraryLocators(updates: readonly ProjectLibraryLocatorUpdate[]): Promise<number> {
+    return storage.setProjectLibraryLocators(updates);
   },
 
   async createProjectLibraryState(state: ProjectLibraryState): Promise<ProjectLibraryState> {
@@ -320,36 +345,42 @@ const objectStoreWorker = {
     return storage.createProjectLibraryStates(states);
   },
 
-  async touchProjectActivity(projectId: string, activityAt?: number): Promise<ProjectLibraryState | undefined> {
-    return storage.touchProjectActivity(projectId, activityAt);
+  async touchProjectActivity(
+    workingCopyId: WorkingCopyId,
+    activityAt?: number,
+  ): Promise<ProjectLibraryState | undefined> {
+    return storage.touchProjectActivity(workingCopyId, activityAt);
   },
 
-  async setGeoSpecCandidateConsent(projectId: string, enabled: boolean): Promise<ProjectLibraryState | undefined> {
-    return storage.setGeoSpecCandidateConsent(projectId, enabled);
+  async setGeoSpecCandidateConsent(
+    workingCopyId: WorkingCopyId,
+    enabled: boolean,
+  ): Promise<ProjectLibraryState | undefined> {
+    return storage.setGeoSpecCandidateConsent(workingCopyId, enabled);
   },
 
-  async trashProject(projectId: string, deletedAt?: number): Promise<ProjectLibraryState | undefined> {
-    return storage.trashProject(projectId, deletedAt);
+  async trashProject(workingCopyId: WorkingCopyId, deletedAt?: number): Promise<ProjectLibraryState | undefined> {
+    return storage.trashProject(workingCopyId, deletedAt);
   },
 
-  async restoreProject(projectId: string): Promise<ProjectLibraryState | undefined> {
-    return storage.restoreProject(projectId);
+  async restoreProject(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined> {
+    return storage.restoreProject(workingCopyId);
   },
 
   // ============================================================================
   // Editor State Methods
   // ============================================================================
 
-  async getEditorState(projectId: string): Promise<EditorState | undefined> {
-    return storage.getEditorState(projectId);
+  async getEditorState(workingCopyId: WorkingCopyId): Promise<EditorState | undefined> {
+    return storage.getEditorState(workingCopyId);
   },
 
   async updateEditorState(editorState: EditorStateInput): Promise<EditorState> {
     return storage.updateEditorState(editorState);
   },
 
-  async deleteEditorState(projectId: string): Promise<void> {
-    return storage.deleteEditorState(projectId);
+  async deleteEditorState(workingCopyId: WorkingCopyId): Promise<void> {
+    return storage.deleteEditorState(workingCopyId);
   },
 };
 

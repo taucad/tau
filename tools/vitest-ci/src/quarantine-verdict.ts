@@ -131,7 +131,9 @@ export const decideVerdict = (input: VerdictInput): Verdict => {
     }
     const covered = input.tests.filter((test) => test.file === file && variantCovers(entry.variant, variantOf(test)));
     if (covered.length > 0 && !covered.some((test) => identity(test) === entry.test)) {
-      gating.push(`quarantine entry "${entry.test}" (#${entry.issue}) matches no test in ${file}`);
+      gating.push(
+        `quarantine entry "${entry.test}" (${entry.tracker ?? ''}#${entry.issue}) matches no test in ${file}`,
+      );
     }
   }
   return { pass: gating.length === 0, excused, gating };
@@ -240,7 +242,7 @@ const writeSummary = (summary: string | undefined, project: string, excused: Ver
   }
   const rows = excused.map(
     ({ test, entry }) =>
-      `| ${project} | ${identity(test).replaceAll('|', String.raw`\|`)} | #${entry.issue} | ${entry.class} | ${entry.expires} |`,
+      `| ${project} | ${identity(test).replaceAll('|', String.raw`\|`)} | ${entry.tracker ?? ''}#${entry.issue} | ${entry.class} | ${entry.expires} |`,
   );
   try {
     appendFileSync(
@@ -333,7 +335,7 @@ export class QuarantineVerdict implements Reporter {
       );
     }
     for (const { test, entry } of verdict.excused) {
-      const message = `quarantined failure, non-gating, #${entry.issue} (${entry.class}, owner ${entry.owner}, expires ${entry.expires}): ${identity(test)}`;
+      const message = `quarantined failure, non-gating, ${entry.tracker ?? ''}#${entry.issue} (${entry.class}, owner ${entry.owner}, expires ${entry.expires}): ${identity(test)}`;
       log(onGitHub ? `::notice title=Quarantined failure::${escapeAnnotation(message)}` : `quarantine: ${message}`);
     }
     writeSummary(env['GITHUB_STEP_SUMMARY'], recording.project, verdict.excused);

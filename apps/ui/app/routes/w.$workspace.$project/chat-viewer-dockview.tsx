@@ -23,7 +23,7 @@ import type {
 import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
 import type { ViewFieldPath, WorkbenchView } from '@taucad/workbench';
-import { Box } from 'lucide-react';
+import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
@@ -61,6 +61,7 @@ import { setLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { useCommandPaletteItems } from '#components/layout/command-palette.js';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
+import { publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import type * as ChatViewerModule from '#routes/w.$workspace.$project/chat-viewer.js';
 import { provideViewerChunk } from '#runtime/project-runtime.session.js';
 import { pageProjectOpenPerformance } from '@taucad/ui-core/lib/project-open-performance';
@@ -283,6 +284,27 @@ export function ViewerPanel({
   /* E2c (`admissionOrder` flag): the viewer is one heavy unit the admission fold admits; without the flag, `open`. Its
    * canvas's first presented frame ends the unit (the runtime's admission facts child), not this pane's mount. */
   const admission = useAdmissionGate('viewer');
+  /* The stage publishes its width tier from the sizes Dockview lays the panel out at, so it is no query container
+   * (R2, I3): a divider step that crosses no tier boundary writes nothing. */
+  const panelApi = properties.api;
+  const attachViewer = useCallback(
+    // oxlint-disable-next-line no-restricted-types -- React's ref callback type admits null.
+    (element: HTMLDivElement | null) => {
+      if (element === null) {
+        return undefined;
+      }
+      const removeAnchor = viewerAnchor(element);
+      publishViewerWidth(element, panelApi.width);
+      const subscription = panelApi.onDidDimensionsChange(({ width }) => {
+        publishViewerWidth(element, width);
+      });
+      return () => {
+        subscription.dispose();
+        removeAnchor?.();
+      };
+    },
+    [panelApi, viewerAnchor],
+  );
   if (!isVisible) {
     return undefined;
   }
@@ -291,7 +313,7 @@ export function ViewerPanel({
   }
   return isLayoutReady && admission === 'open' ? (
     /* The product tour's Look around tip hangs from this viewer's corner; the first viewer on the page is used. */
-    <div ref={viewerAnchor} className='size-full'>
+    <div ref={attachViewer} className='size-full'>
       <Suspense fallback={<ViewerFrame />}>
         <ChatViewer viewId={viewId} entryPath={entryPath} panelApi={properties.api} profile={profile} />
       </Suspense>
@@ -313,17 +335,13 @@ function ViewerChunkFailed(): React.JSX.Element {
   // The admission fold reports that the chunk failed, not its rejection, so the owner is asked without one.
   const isOffline = readCodeLoadFailureOutcome(undefined, isOnline) === 'offline';
   return (
-    <div
+    <PanelEmptyState
       role='alert'
       data-slot='viewer-chunk-failed'
-      className='flex size-full flex-col items-center justify-center gap-4 p-6 text-center'
+      icon={isOffline ? WifiOff : AlertTriangle}
+      title={isOffline ? codeNotOnDeviceCopy[0] : "Couldn't load the viewer"}
+      description={isOffline ? codeNotOnDeviceCopy[1] : 'Reload the page to try again.'}
     >
-      <div className='space-y-1'>
-        <p className='text-sm font-medium'>{isOffline ? codeNotOnDeviceCopy[0] : "Couldn't load the viewer"}</p>
-        <p className='text-xs text-muted-foreground'>
-          {isOffline ? codeNotOnDeviceCopy[1] : 'Reload the page to try again.'}
-        </p>
-      </div>
       <Button
         variant='outline'
         size='sm'
@@ -334,7 +352,7 @@ function ViewerChunkFailed(): React.JSX.Element {
       >
         {isOffline ? offlineRetryLabel : 'Reload'}
       </Button>
-    </div>
+    </PanelEmptyState>
   );
 }
 
@@ -1273,7 +1291,7 @@ export const ViewerDockview = memo(function ({
           entryPath={activeViewerEntryPath}
         />
       ) : null}
-      <div ref={dockRef} className='@container/viewer relative size-full'>
+      <div ref={dockRef} data-slot='viewer-dock' className='relative size-full'>
         {/* D1: phones keep the mounted viewer and its file state without desktop tabs or split/close actions.
           Dockview observes the hidden header's zero height and gives that space back to the canvas. */}
         <Dockview

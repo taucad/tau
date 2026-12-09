@@ -9,18 +9,18 @@ describe('selectChatActivityCue', () => {
     },
   );
   it.each([
-    ['queued', 'Planning next moves…'],
-    ['working', 'Planning next moves…'],
-    ['tool', 'Planning next moves…'],
+    ['queued', 'Planning next moves'],
+    ['working', 'Planning next moves'],
+    ['tool', 'Planning next moves'],
     ['approval', 'Waiting for approval'],
     ['question', 'Waiting for your answer'],
-    ['reconnecting', 'Reconnecting…'],
+    ['reconnecting', 'Reconnecting'],
   ] as const)('should describe host state %s while the SDK is ready', (runState, sentence) => {
     expect(selectChatActivityCue({ runState, chatStatus: 'ready' })?.sentence).toBe(sentence);
   });
   it('should cover admission before the run exists', () => {
     expect(selectChatActivityCue({ runState: undefined, chatStatus: 'submitted' })?.sentence).toBe(
-      'Planning next moves…',
+      'Planning next moves',
     );
     expect(selectChatActivityCue({ runState: undefined, chatStatus: 'ready' })).toBeUndefined();
   });
@@ -28,10 +28,10 @@ describe('selectChatActivityCue', () => {
     // Chat UX F1: a turn being admitted, or a send leaving for one, reads like the turn it starts.
     expect(selectChatActivityCue({ runState: 'queued', chatStatus: 'ready' })?.sentence).not.toMatch(/queued/iu);
     expect(selectChatActivityCue({ runState: 'done', chatStatus: 'ready', sending: true })?.sentence).toBe(
-      'Planning next moves…',
+      'Planning next moves',
     );
     expect(selectChatActivityCue({ runState: undefined, chatStatus: 'ready', sending: true })?.sentence).toBe(
-      'Planning next moves…',
+      'Planning next moves',
     );
   });
   it('should say a send that waits for its host is queued, and why, over the turn it will start (PERF-5)', () => {
@@ -50,10 +50,10 @@ describe('selectChatActivityCue', () => {
           { type: 'text', text: 'Earlier commentary', providerMetadata: { common: { messagePhase: 'commentary' } } },
         ],
       })?.sentence,
-    ).toBe('Planning next moves…');
+    ).toBe('Planning next moves');
   });
   it('should show a newly submitted request before the previous terminal host state catches up', () => {
-    expect(selectChatActivityCue({ runState: 'done', chatStatus: 'submitted' })?.sentence).toBe('Planning next moves…');
+    expect(selectChatActivityCue({ runState: 'done', chatStatus: 'submitted' })?.sentence).toBe('Planning next moves');
   });
 
   it('should name the running command over an earlier open thought', () => {
@@ -91,23 +91,23 @@ describe('selectChatActivityCue', () => {
           },
         ],
       })?.sentence,
-    ).toBe('Planning next moves…');
+    ).toBe('Planning next moves');
   });
-  it('should use a generic thought label and distinguish writing from a resting checkpoint', () => {
+  it('should use a generic thought label, and say nothing while the answer streams but plan at a resting checkpoint', () => {
     expect(
       selectChatActivityCue({
         runState: 'working',
         chatStatus: 'streaming',
         parts: [{ type: 'reasoning', text: 'Earlier\n**Checking the wall thickness**', state: 'streaming' }],
       })?.sentence,
-    ).toBe('Thinking…');
+    ).toBe('Thinking');
     expect(
       selectChatActivityCue({
         runState: 'working',
         chatStatus: 'streaming',
         parts: [{ type: 'text', text: 'Result', state: 'streaming' }],
-      })?.sentence,
-    ).toBe('Writing response…');
+      }),
+    ).toBeUndefined();
     expect(
       selectChatActivityCue({
         runState: 'working',
@@ -121,11 +121,11 @@ describe('selectChatActivityCue', () => {
           },
         ],
       })?.sentence,
-    ).toBe('Planning next moves…');
+    ).toBe('Planning next moves');
   });
 });
 
-it('should use explicit commentary verbatim through checkpoints and subsequent reasoning', () => {
+it('should never echo commentary: the live line sits right under the paragraph it would repeat', () => {
   const text = '**Literal progress**, not a parsed heading.\nSecond line.';
   const parts = [
     {
@@ -136,9 +136,9 @@ it('should use explicit commentary verbatim through checkpoints and subsequent r
     },
     { type: 'reasoning', text: '**Unrelated title**\nReasoning paragraph', state: 'streaming' },
   ] as const;
-  expect(selectChatActivityCue({ runState: 'working', chatStatus: 'streaming', parts })?.sentence).toBe(text);
+  expect(selectChatActivityCue({ runState: 'working', chatStatus: 'streaming', parts })?.sentence).toBe('Thinking');
   expect(selectChatActivityCue({ runState: 'working', chatStatus: 'submitted', parts })?.sentence).toBe(
-    'Planning next moves…',
+    'Planning next moves',
   );
   for (const runState of ['done', 'failed', 'stopped'] as const) {
     expect(selectChatActivityCue({ runState, chatStatus: 'streaming', parts })).toBeUndefined();
@@ -147,7 +147,7 @@ it('should use explicit commentary verbatim through checkpoints and subsequent r
     'Waiting for approval',
   );
   expect(selectChatActivityCue({ runState: 'reconnecting', chatStatus: 'streaming', parts })?.sentence).toBe(
-    'Reconnecting…',
+    'Reconnecting',
   );
 });
 
@@ -172,8 +172,8 @@ it.each(['final_answer', 'partial_answer', 'future_phase', undefined])(
             providerMetadata: { common: phase === undefined ? {} : { messagePhase: phase } },
           },
         ],
-      })?.sentence,
-    ).toBe('Writing response…');
+      }),
+    ).toBeUndefined();
   },
 );
 
@@ -200,7 +200,7 @@ it('should let tool activity supersede commentary and not resurrect it when the 
           },
         ],
       })?.sentence,
-    ).toBe(state === 'input-available' ? 'Running commands' : 'Planning next moves…');
+    ).toBe(state === 'input-available' ? 'Running commands' : 'Planning next moves');
   }
 });
 
@@ -290,12 +290,44 @@ it('should prefer active tools and not resurrect summaries after a later tool or
       chatStatus: 'streaming',
       parts: [summary, { ...tool, state: 'output-available', output: 'done' }],
     })?.sentence,
-  ).toBe('Planning next moves…');
+  ).toBe('Planning next moves');
   expect(
     selectChatActivityCue({
       runState: 'working',
       chatStatus: 'streaming',
       parts: [summary, { type: 'text', text: 'Answer', state: 'streaming' }],
+    }),
+  ).toBeUndefined();
+});
+
+it('should name a thought by the last title it wrote for itself, as the composer status once did', () => {
+  const thought = (text: string, state: 'streaming' | 'done' = 'streaming') =>
+    selectChatActivityCue({
+      runState: 'working',
+      chatStatus: 'streaming',
+      parts: [{ type: 'reasoning', text, state }],
+    })?.sentence;
+
+  expect(thought('**Testing the room layout**\n\nI am checking the hall width first.')).toBe('Testing the room layout');
+  expect(thought('**Testing the room layout**\n\nChecked.\n\n**Evaluating table feet**\n\nThe feet')).toBe(
+    'Evaluating table feet',
+  );
+  expect(thought('## Checking `main.ts`\n\nProse.')).toBe('Checking main.ts');
+  // A finished thought still names the work until something later does.
+  expect(thought('**Testing the room layout**', 'done')).toBe('Testing the room layout');
+  // Prose, or bold words inside prose, never names the work.
+  expect(thought('I think **this** wall is thin.')).toBe('Thinking');
+});
+
+it('should drop a thought’s title once later commentary or a tool takes over', () => {
+  expect(
+    selectChatActivityCue({
+      runState: 'working',
+      chatStatus: 'streaming',
+      parts: [
+        { type: 'reasoning', text: '**Testing the room layout**', state: 'done' },
+        { type: 'text', text: 'I’ll arrange the four views in a grid.', state: 'done' },
+      ],
     })?.sentence,
-  ).toBe('Writing response…');
+  ).toBe('Planning next moves');
 });

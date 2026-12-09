@@ -832,9 +832,8 @@ function PostProcessingWebGpuActive({
         pointMeters: snapshot.view.target,
       });
       targetRef.current.set(target.x, target.y, target.z);
-      invalidate();
     },
-    [cameraRig, gl, invalidate],
+    [cameraRig],
   );
   useCameraRetarget(retarget);
 

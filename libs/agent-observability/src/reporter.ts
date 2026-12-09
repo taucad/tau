@@ -344,7 +344,8 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
       clearTimeout(timer);
     });
     stop = result.stop;
-    if (result.stop === 'retry' && !closed) {
+    /* A drain cancelled for running too long holds what it did not send: it is tried again, like a retry. */
+    if ((result.stop === 'retry' || result.stop === 'aborted') && !closed) {
       cancelRetry = schedule(() => {
         cancelRetry = undefined;
         void retry();
@@ -398,10 +399,22 @@ export const createEvidenceReporter = (options: EvidenceReporterOptions): Eviden
       counts.pending += projection.pending;
       counts.openForeignTails += projection.foreignTails.filter((tail) => tail.open).length;
     }
-    await outbox.enqueue(projections.flatMap((projection) => projection.evidence));
-    /* Only once held: a run whose evidence could not be queued is projected again next time. */
+    /*
+     * Only once held: a run whose evidence could not be queued, or that a full queue refused, is projected again next
+     * time. Evidence the outbox drops on purpose (out of scope, expired) or already holds settles all the same. One
+     * projection at a time, so each run's refusals are its own.
+     */
+    const refused = new Set<number>();
     for (const [index, projection] of projections.entries()) {
-      if (projection.pending === 0 && !projection.foreignTails.some((tail) => tail.open)) {
+      const fullBefore = outbox.report().full;
+      // oxlint-disable-next-line no-await-in-loop -- the outbox queues in order; each run's count must be its own.
+      const { full } = await outbox.enqueue(projection.evidence);
+      if (full > fullBefore) {
+        refused.add(index);
+      }
+    }
+    for (const [index, projection] of projections.entries()) {
+      if (!refused.has(index) && projection.pending === 0 && !projection.foreignTails.some((tail) => tail.open)) {
         remember(settledKey(unsettled[index]!));
       }
     }

@@ -30,6 +30,13 @@ describe('typed question controls', () => {
     expect(screen.getByRole('button', { name: 'Confirm selection' })).toHaveAttribute('aria-busy', 'true');
   });
 
+  it('should let an option grow past the 24px phone chip of the content surface when its text wraps', () => {
+    render(<TypedQuestionField question={question} isOpen onHold={vi.fn()} onAnswer={vi.fn()} />);
+    for (const option of screen.getAllByRole('button', { name: 'Same' })) {
+      expect(option).toHaveClass('max-md:h-auto');
+    }
+  });
+
   it('should reject fractional integers and preserve exact numeric values', () => {
     const answer = vi.fn();
     render(

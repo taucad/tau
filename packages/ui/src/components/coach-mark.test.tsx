@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { CoachMark } from '#components/coach-mark.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { Button } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 function Harness({ onEscape }: { readonly onEscape?: () => void }): React.JSX.Element {
   const [anchor, setAnchor] = useState<HTMLButtonElement | undefined>(undefined);
@@ -108,5 +110,30 @@ describe('CoachMark', () => {
 
     expect(frame.body.querySelector('[role="dialog"]')).not.toBeNull();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('should start its content without the anchor surface, as an overlay does', () => {
+    function SurfaceHarness(): React.JSX.Element {
+      const [anchor, setAnchor] = useState<HTMLButtonElement | undefined>(undefined);
+      return (
+        <ControlSurface surface='card'>
+          <button
+            type='button'
+            ref={(node) => {
+              setAnchor(node ?? undefined);
+            }}
+          >
+            Anchor
+          </button>
+          <CoachMark anchor={anchor} label='Tip'>
+            <Button variant='outline'>Next</Button>
+          </CoachMark>
+        </ControlSurface>
+      );
+    }
+    render(<SurfaceHarness />);
+
+    /* The card surface would give the button the coarse-pointer stand-in fill. */
+    expect(screen.getByRole('button', { name: 'Next' }).className).not.toContain('pointer-coarse:bg-muted');
   });
 });

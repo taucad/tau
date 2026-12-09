@@ -135,6 +135,11 @@
     "reason": "test fixture read from another project"
   },
   {
+    "file": "apps/libs/api-git-core/src/version-skew/provenance-corpus.test.ts",
+    "target": "packages/revisions/src/provenance/corpus/**",
+    "reason": "pushes the provenance golden corpus, which the revisions package owns, through the pre-receive hook (P8)"
+  },
+  {
     "file": "apps/libs/project-library/src/discovery-budget.test.ts",
     "target": "packages/filesystem/src/testing/discovery-unit-cost.json",
     "reason": "holds the library budget's per-call rows to the unit costs the filesystem cost test measures"
@@ -563,6 +568,11 @@
     "file": "apps/ui-e2e/vitest.config.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
+  },
+  {
+    "file": "apps/ui/app/db/device-state-keys.boundary.test.ts",
+    "target": "apps/libs",
+    "reason": "enumerates the client libraries under apps/libs to scan every device-state key and key path the browser app's sources write for a project id"
   },
   {
     "file": "apps/ui/app/lib/critical-graph.node.test.ts",
@@ -1023,6 +1033,11 @@
     "file": "scripts/src/formal-nightly-mutants-workflow.test.ts",
     "target": "nx.json",
     "reason": "reads workspace-root configuration or inventory"
+  },
+  {
+    "file": "scripts/src/quarantine-only-selection.test.ts",
+    "target": ".github/actions/setup-nx/action.yml",
+    "reason": "runs the quarantine-only selection step of the setup-nx composite action it checks; .github is not an Nx project"
   },
   {
     "file": "scripts/src/formal-toolchain-cache-workflow.test.ts",

@@ -279,6 +279,76 @@ describe('ImageMarkupDialog', () => {
     expect(marks().map((mark) => mark.kind)).toEqual(['arrow']);
   });
 
+  it('should keep the marks on Save, and put the record back as it opened on Close', async () => {
+    const user = userEvent.setup();
+    const opened = store.state.annotations;
+    const onClose = vi.fn();
+    function Harness(): React.JSX.Element {
+      const annotations = useSyncExternalStore(store.subscribe, () => store.state.annotations);
+      return (
+        <ImageMarkupDialog
+          image={{ url, mediaType: 'image/png' }}
+          directory={undefined}
+          record={{ annotations, setAnnotations: store.set, dropAttachments }}
+          onClose={onClose}
+        />
+      );
+    }
+    render(
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>,
+    );
+    const surface = screen.getByRole('img', { name: /^Image with/u });
+    await user.click(screen.getByRole('radio', { name: 'Rectangle (R)' }));
+    drag(surface, [0.1, 0.1], [0.4, 0.4]);
+    expect(marks()).toHaveLength(1);
+    // No "Done": Save keeps the marks, Close sits after it.
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+    const toolbar = screen.getByRole('toolbar', { name: 'Mark up tools' });
+    const save = within(toolbar).getByRole('button', { name: 'Save' });
+    const close = within(toolbar).getByRole('button', { name: 'Close' });
+    expect(save.nextElementSibling).toBe(close);
+    await user.click(close);
+    expect(store.state.annotations).toBe(opened);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(dropAttachments).not.toHaveBeenCalled();
+  });
+
+  it('should treat Escape as Close once no open step is left to undo', async () => {
+    const user = userEvent.setup();
+    const opened = store.state.annotations;
+    const onClose = vi.fn();
+    function Harness(): React.JSX.Element {
+      const annotations = useSyncExternalStore(store.subscribe, () => store.state.annotations);
+      return (
+        <ImageMarkupDialog
+          image={{ url, mediaType: 'image/png' }}
+          directory={undefined}
+          record={{ annotations, setAnnotations: store.set, dropAttachments }}
+          onClose={onClose}
+        />
+      );
+    }
+    render(
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>,
+    );
+    const surface = screen.getByRole('img', { name: /^Image with/u });
+    click(surface, [0.25, 0.5]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment 1' }), { target: { value: 'Here' } });
+    // The first Escape closes the open card; the comment stays.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(store.state.annotations?.comments).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    // The next is Close: the record goes back as mark up opened it.
+    await user.keyboard('{Escape}');
+    expect(store.state.annotations).toBe(opened);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('should move a picture pin by dragging its head', () => {
     store.set({ ...blank(), comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }] });
     const surface = renderDialog();
@@ -296,7 +366,7 @@ describe('ImageMarkupDialog', () => {
     renderDialog();
     await user.click(screen.getByRole('button', { name: 'Comment at the centre' }));
     expect(store.state.annotations?.comments[0]?.at).toEqual([0.5, 0.5]);
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     const head = screen.getByRole('button', { name: 'Comment 1' });
     head.focus();
     await user.keyboard('{ArrowRight}{Shift>}{ArrowDown}{/Shift}');

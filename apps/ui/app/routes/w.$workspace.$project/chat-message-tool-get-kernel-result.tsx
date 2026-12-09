@@ -1,6 +1,8 @@
-import { CheckCircle, XCircle, AlertTriangle, Info } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import { CheckCircle, CircleDashed, XCircle, AlertTriangle, Info } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
+import type { EvaluateModelOutput } from '@taucad/chat';
 import type { IssueSeverity, KernelIssue } from '@taucad/runtime';
 import {
   ChatToolCard,
@@ -8,249 +10,260 @@ import {
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
-  ChatToolCardList,
+  ChatToolCardBody,
   ChatToolCardListItem,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import type { ChatToolCardStatus, ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
-import { MarkdownViewer } from '@taucad/editor-ui/components/markdown/markdown-viewer';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
+const severityIcons = {
+  error: XCircle,
+  warning: AlertTriangle,
+  info: Info,
+} as const satisfies Record<IssueSeverity, typeof XCircle>;
+
+/** Only an error is coloured, so the eye goes to real failures; a warning's shape says enough. */
+const severityIconClass = {
+  error: 'text-feature',
+  warning: 'text-muted-foreground',
+  info: 'text-muted-foreground',
+} as const satisfies Record<IssueSeverity, string>;
+
+/** A number of millimetres without float noise: `80`, `12.5`. */
+const millimetres = (value: number): string => String(Number(value.toFixed(1)));
+
+/** Milliseconds as a person reads a duration: `450 ms`, `1.2 s`. */
+const durationText = (milliseconds: number): string =>
+  milliseconds < 1000
+    ? `${String(Math.round(milliseconds))} ms`
+    : `${String(Number((milliseconds / 1000).toFixed(1)))} s`;
+
 /**
- * Maps issue severity to appropriate icon component.
- */
-function getSeverityIcon(severity: IssueSeverity): typeof AlertTriangle {
-  switch (severity) {
-    case 'error': {
-      return XCircle;
-    }
-
-    case 'warning': {
-      return AlertTriangle;
-    }
-
-    case 'info': {
-      return Info;
-    }
-  }
-}
-
-/**
- * Maps issue severity to appropriate icon color class.
+ * What a ready render produced, in one line: its size, its parts and what the build cost.
  *
- * Only `error` is colored (red) so the eye is drawn to real failures.
- * Warnings and info stay muted — the icon shape (AlertTriangle / Info) is
- * enough to convey severity without competing with destructive states.
+ * @param output - The evaluation.
+ * @returns For example `80 × 40 × 12 mm · 3 parts · built in 1.2 s`, or `undefined` when the result says none of it.
  */
-function getSeverityIconClass(severity: IssueSeverity): string {
-  switch (severity) {
-    case 'error': {
-      return 'text-feature';
-    }
-
-    case 'warning':
-    case 'info': {
-      return 'text-muted-foreground';
-    }
-  }
-}
-
-type IssueCounts = {
-  readonly errorCount: number;
-  readonly warningCount: number;
-  readonly infoCount: number;
-  readonly hasErrors: boolean;
+export const renderFacts = (output: Pick<EvaluateModelOutput, 'summary' | 'build'>): string | undefined => {
+  const { summary, build } = output;
+  const facts = [
+    ...(summary?.bounds === undefined
+      ? []
+      : [
+          `${millimetres(summary.bounds.size.x)} × ${millimetres(summary.bounds.size.y)} × ${millimetres(summary.bounds.size.z)} mm`,
+        ]),
+    ...(summary === undefined ? [] : [countOf(summary.componentCount, 'part')]),
+    ...(build === undefined
+      ? []
+      : [build.reused ? 'reused an earlier build' : `built in ${durationText(build.elapsed)}`]),
+  ];
+  const line = facts.join(' · ');
+  return line === '' ? undefined : `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
 };
 
+type Reading = Readonly<{
+  verb: string;
+  /** The headline's outcome after the file, held while the file name gives way: `29 warnings`, `1 error`. */
+  suffix?: string;
+  status: ChatToolCardStatus;
+  icon: typeof XCircle;
+  tone?: ChatToolIconTone;
+}>;
+
+const isGeometryInvalid = (issue: KernelIssue): boolean =>
+  issue.code === 'GEOMETRY_INVALID' && issue.severity === 'error';
+
 /**
- * Counts kernel issues by severity. Title copy is composed at the call site so
- * the filename can render as an inline {@link ViewerLink}.
+ * How a settled evaluation reads in its header. The verdict is the output's `status`, never its issues' severities: a
+ * ready model may carry error-severity notes, and a model whose geometry is invalid rendered but is not usable. A
+ * ready render keeps its success glyph with no tone however many warnings the model carries, and says their count
+ * (closeout R14): the glyph reports the step, the words report the model.
+ *
+ * @param output - The evaluation.
+ * @returns The header's parts.
  */
-function getIssueCounts(issues: KernelIssue[]): IssueCounts {
-  let errorCount = 0;
-  let warningCount = 0;
-  let infoCount = 0;
-
-  for (const issue of issues) {
-    if (issue.severity === 'error') {
-      errorCount++;
-    } else if (issue.severity === 'warning') {
-      warningCount++;
-    } else {
-      infoCount++;
-    }
+export const readingOf = (output: Pick<EvaluateModelOutput, 'status' | 'kernelIssues'>): Reading => {
+  const issues = output.kernelIssues ?? [];
+  const errors = issues.filter((issue) => issue.severity === 'error').length;
+  const warnings = issues.filter((issue) => issue.severity === 'warning').length;
+  if (output.status === 'ready') {
+    return {
+      verb: 'Rendered',
+      ...(warnings === 0 ? {} : { suffix: countOf(warnings, 'warning') }),
+      status: 'ready',
+      icon: CheckCircle,
+    };
   }
-
+  /* Only an invalid body failed: the model rendered, and the viewer holds its mesh. */
+  if (errors > 0 && issues.filter((issue) => issue.severity === 'error').every((issue) => isGeometryInvalid(issue))) {
+    return {
+      verb: 'Rendered',
+      suffix: ['geometry invalid', ...(warnings === 0 ? [] : [countOf(warnings, 'warning')])].join(', '),
+      status: 'error',
+      icon: XCircle,
+      tone: 'error',
+    };
+  }
+  const counts = [
+    ...(errors === 0 ? [] : [countOf(errors, 'error')]),
+    ...(warnings === 0 ? [] : [countOf(warnings, 'warning')]),
+  ];
   return {
-    errorCount,
-    warningCount,
-    infoCount,
-    hasErrors: errorCount > 0,
+    verb: 'Couldn’t render',
+    ...(counts.length === 0 ? {} : { suffix: counts.join(', ') }),
+    status: 'error',
+    icon: XCircle,
+    tone: 'error',
   };
-}
+};
 
 function FilenameLink({ targetFile }: { readonly targetFile: string }): React.JSX.Element {
   return <ViewerLink path={targetFile}>{targetFile}</ViewerLink>;
 }
 
+/**
+ * Where an issue is: `12:7` in the file the header names, the whole `file:12:7` in another, opening the editor there.
+ */
+function IssueLocation({
+  location,
+  targetFile,
+}: {
+  readonly location: NonNullable<KernelIssue['location']>;
+  readonly targetFile: string;
+}): React.JSX.Element {
+  const isSameFile = location.fileName === targetFile;
+  const position = `${String(location.startLineNumber)}:${String(location.startColumn)}`;
+  return (
+    <FileLink
+      asChild
+      path={location.fileName}
+      lineNumber={location.startLineNumber}
+      column={location.startColumn}
+      tone='muted'
+      className={isSameFile ? 'font-mono text-xs' : 'block truncate font-mono text-xs'}
+    >
+      <span>{isSameFile ? position : `${location.fileName}:${position}`}</span>
+    </FileLink>
+  );
+}
+
+function IssueRow({ issue, targetFile }: { readonly issue: KernelIssue; readonly targetFile: string }): ReactNode {
+  const { location, severity } = issue;
+  const isSameFile = location?.fileName === targetFile;
+  return (
+    <ChatToolCardListItem icon={severityIcons[severity]} iconClassName={severityIconClass[severity]}>
+      {location === undefined ? undefined : <IssueLocation location={location} targetFile={targetFile} />}
+      {location !== undefined && isSameFile ? ' ' : undefined}
+      <ChatToolProse text={issue.message} isInline />
+    </ChatToolCardListItem>
+  );
+}
+
+function PendingCard({ targetFile }: { readonly targetFile: string | undefined }): React.JSX.Element {
+  const hasFile = targetFile !== undefined && targetFile !== '';
+  return (
+    <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={CircleDashed} />
+        <ChatToolCardTitle>
+          <ChatToolHeadline
+            verb='Rendering'
+            target={
+              hasFile ? (
+                <>
+                  <FilenameLink targetFile={targetFile} />…
+                </>
+              ) : (
+                'model…'
+              )
+            }
+            targetText={hasFile ? `${targetFile}…` : 'model…'}
+          />
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+    </ChatToolCard>
+  );
+}
+
+/**
+ * The transcript's record of one `evaluate_model` call: whether the model rendered, with its size and build cost when
+ * it did, and each diagnostic, its place in the file and its message, when there are any.
+ *
+ * @param props - The tool part this message carries.
+ * @param props.part - The `evaluate_model` invocation, in whatever state it is in.
+ * @returns The card.
+ */
 export function ChatMessageToolGetKernelResult({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.evaluateModel>;
+  readonly part: AdmittedToolPart<typeof toolName.evaluateModel>;
 }): React.JSX.Element {
   switch (part.state) {
-    case 'input-streaming': {
-      const targetFile = part.input?.targetFile;
-
-      return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={CheckCircle} />
-            <ChatToolCardTitle>
-              <ChatToolLabel verb='Rendering'>
-                {targetFile ? (
-                  <ChatToolDescription>
-                    <FilenameLink targetFile={targetFile} />
-                    ...
-                  </ChatToolDescription>
-                ) : (
-                  <ChatToolDescription>...</ChatToolDescription>
-                )}
-              </ChatToolLabel>
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
-      );
-    }
-
+    case 'input-streaming':
     case 'input-available': {
-      const { targetFile } = part.input;
-
-      return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={CheckCircle} />
-            <ChatToolCardTitle>
-              <ChatToolLabel verb='Rendering'>
-                <ChatToolDescription>
-                  <FilenameLink targetFile={targetFile} />
-                  ...
-                </ChatToolDescription>
-              </ChatToolLabel>
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
-      );
+      return <PendingCard targetFile={part.input?.targetFile} />;
     }
 
     case 'output-available': {
       const { output } = part;
       const { targetFile } = part.input;
-      const { status, kernelIssues = [] } = output;
-
-      const hasIssues = kernelIssues.length > 0;
-
-      // Without diagnostics there is nothing to disclose, regardless of render status.
-      if (!hasIssues) {
-        return (
-          <ChatToolCard variant='minimal' status={status === 'error' ? 'error' : 'ready'} isCollapsible={false}>
-            <ChatToolCardHeader>
-              <ChatToolCardIcon
-                icon={status === 'error' ? XCircle : CheckCircle}
-                tone={status === 'error' ? 'error' : undefined}
-              />
-              <ChatToolCardTitle>
-                <ChatToolLabel verb={status === 'error' ? 'Failed to render' : 'Rendered'}>
-                  <ChatToolDescription>
-                    <FilenameLink targetFile={targetFile} />
-                  </ChatToolDescription>
-                </ChatToolLabel>
-              </ChatToolCardTitle>
-            </ChatToolCardHeader>
-          </ChatToolCard>
-        );
-      }
-
-      // Has issues - determine severity for styling
-      const counts = getIssueCounts(kernelIssues);
-      const { hasErrors, warningCount } = counts;
-      const headerIcon = hasErrors ? XCircle : AlertTriangle;
-      // Only failures get a colored leading icon. Warnings render the
-      // AlertTriangle shape (which is enough to convey severity) without a
-      // tone so the success/warning headers don't visually compete with real
-      // failures.
-      const headerIconTone = hasErrors ? 'error' : undefined;
-      const borderClass = hasErrors ? 'border-feature/30' : 'border-warning/30';
-      const cardStatus = hasErrors ? 'error' : 'warning';
-
-      const titleLabel = ((): React.ReactNode => {
-        if (hasErrors) {
-          return (
-            <ChatToolLabel verb='Failed to render'>
-              <ChatToolDescription>
-                <FilenameLink targetFile={targetFile} />
-              </ChatToolDescription>
-            </ChatToolLabel>
-          );
-        }
-
-        const warningSuffix = `with ${warningCount} ${warningCount === 1 ? 'warning' : 'warnings'}`;
-        return (
-          <ChatToolLabel verb='Rendered'>
-            <ChatToolDescription>
-              <FilenameLink targetFile={targetFile} /> {warningSuffix}
-            </ChatToolDescription>
-          </ChatToolLabel>
-        );
-      })();
+      const issues = output.kernelIssues ?? [];
+      const reading = readingOf(output);
+      const facts = output.status === 'ready' ? renderFacts(output) : undefined;
+      const hasBody = issues.length > 0 || facts !== undefined;
 
       return (
-        <ChatToolCard variant='minimal' status={cardStatus} isDefaultOpen={false}>
+        <ChatToolCard variant='minimal' status={reading.status} isCollapsible={hasBody} isDefaultOpen={false}>
           <ChatToolCardHeader>
-            <ChatToolCardIcon icon={headerIcon} tone={headerIconTone} />
-            <ChatToolCardTitle>{titleLabel}</ChatToolCardTitle>
+            <ChatToolCardIcon icon={reading.icon} {...(reading.tone === undefined ? {} : { tone: reading.tone })} />
+            {/* The verb and the count hold their room; a narrow pane cuts the file name between them. */}
+            <ChatToolCardTitle>
+              <ChatToolHeadline
+                verb={reading.verb}
+                target={<FilenameLink targetFile={targetFile} />}
+                targetText={targetFile}
+                outcome={reading.suffix}
+              />
+            </ChatToolCardTitle>
           </ChatToolCardHeader>
-          <ChatToolCardContent>
-            <ChatToolCardList maxHeight='max-h-48' className={borderClass}>
-              {kernelIssues.map((issue, index) => {
-                const { location, severity } = issue;
-                const key = `${location?.startLineNumber ?? index}-${issue.message}`;
-                const issueIcon = getSeverityIcon(severity);
-                const issueIconClass = getSeverityIconClass(severity);
-
-                return (
-                  <ChatToolCardListItem key={key} icon={issueIcon} iconClassName={issueIconClass}>
-                    <span className='flex min-w-0 flex-1 flex-col items-start gap-0.5 @xs:flex-row @xs:gap-1'>
-                      {location ? (
-                        <FileLink
-                          asChild
-                          path={location.fileName}
-                          lineNumber={location.startLineNumber}
-                          column={location.startColumn}
-                          className='min-w-0 truncate font-mono text-xs text-muted-foreground/70 hover:text-foreground'
-                        >
-                          <span>
-                            {location.fileName}:{location.startLineNumber}:{location.startColumn}
-                          </span>
-                        </FileLink>
-                      ) : undefined}
-                      <MarkdownViewer className='inline w-auto min-w-0 font-mono text-xs wrap-break-word text-inherit'>
-                        {issue.message}
-                      </MarkdownViewer>
-                    </span>
-                  </ChatToolCardListItem>
-                );
-              })}
-            </ChatToolCardList>
-          </ChatToolCardContent>
+          {hasBody ? (
+            <ChatToolCardContent>
+              <ChatToolCardBody>
+                {facts === undefined ? undefined : <ChatToolCardListItem>{facts}</ChatToolCardListItem>}
+                {issues.length === 0 ? undefined : (
+                  <ChatToolCappedList
+                    label='Issues'
+                    rows={issues.map((issue, index) => (
+                      <IssueRow
+                        // oxlint-disable-next-line react/no-array-index-key -- two issues can share place and words
+                        key={`${String(index)}-${issue.message}`}
+                        issue={issue}
+                        targetFile={targetFile}
+                      />
+                    ))}
+                  />
+                )}
+              </ChatToolCardBody>
+            </ChatToolCardContent>
+          ) : undefined}
         </ChatToolCard>
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={XCircle} noun='kernel render' />;
+      const targetFile = part.input?.targetFile;
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          action={targetFile === undefined || targetFile === '' ? 'render the model' : `render ${targetFile}`}
+        />
+      );
     }
 
     case 'approval-requested':

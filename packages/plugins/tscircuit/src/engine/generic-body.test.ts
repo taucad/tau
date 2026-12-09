@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import * as gltfTransform from '@gltf-transform/core';
+import { srgbToLinear } from '@taucad/geometry-core';
 import { WebIO, getBounds } from '@gltf-transform/core';
 import { describe, expect, it } from 'vitest';
 
@@ -69,6 +70,7 @@ describe('generic bodies', () => {
     ['simple_resistor', 'package'],
     ['simple_fuse', 'moulded'],
     ['simple_switch', 'plastic'],
+    ['simple_led', 'led'],
   ] as const)('reads a %s as a %s body', (ftype, kind) => {
     expect(genericBodyOf(inductor(), 'L1', ftype)?.kind).toBe(kind);
   });
@@ -95,7 +97,7 @@ describe('generic bodies', () => {
 
   it('builds the body as a closed box in KiCad frame: Z-up millimetres standing on z = 0', async () => {
     const body: GenericBody = { kind: 'ceramic', width: 4, depth: 2, height: 1, x: 0.5, y: -0.5 };
-    const document = await new WebIO().readBinary(await buildGenericBodyGlb(body, gltfTransform));
+    const document = await new WebIO().readBinary(await buildGenericBodyGlb(body, { ...gltfTransform, srgbToLinear }));
     const [scene] = document.getRoot().listScenes();
     const bounds = getBounds(scene!);
     expect(bounds.min).toEqual([-1.5, -1.5, 0]);
@@ -114,11 +116,11 @@ describe('generic bodies', () => {
       const stored = normal.getElement(indices.getScalar(triangle * 3), []);
       expect(cross.reduce((sum, value, axis) => sum + value * stored[axis]!, 0)).toBeGreaterThan(0);
     }
-    // Stored as sRGB, as the converter reads KiCad colours; presentation classifies it as fired ceramic.
+    // KiCad's `brown body`, stored linear as glTF and the pack's models store colours.
     expect(document.getRoot().listMaterials()[0]?.getBaseColorFactor()).toEqual([
-      expect.closeTo(0.71, 5),
-      expect.closeTo(0.56, 5),
-      expect.closeTo(0.42, 5),
+      expect.closeTo(0.1187, 3),
+      expect.closeTo(0.0595, 3),
+      expect.closeTo(0.0382, 3),
       1,
     ]);
   });

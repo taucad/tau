@@ -29,6 +29,8 @@ permissions:
   actions: read
   # The open flake owner issues: a never-quarantine flake pages only when its issue is escalated or unclaimed (W9).
   issues: read
+  # The open pull requests: a flake ledger quarantine pull request open for more than two hours pages (reset WP4).
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}

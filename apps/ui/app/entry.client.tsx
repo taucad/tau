@@ -27,6 +27,8 @@ import { ENV } from '#environment.config.js';
 import { isRemoteHostHarness } from '#utils/remote-host-harness.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
 import { desktopSafeMode } from '#lib/desktop-safe-mode.js';
+import { isDesktopTarget } from '#lib/build-target.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
 /* D21: started before hydration and never stopped, so the frames that block the first paint are
  * recorded too (the observer is buffered, and the platform only reports frames over 50 ms). */
@@ -49,6 +51,25 @@ installStaleBuildRecovery();
 
 // FP10: a module worker whose code failed to load is replaced by a new worker, within a bound, then the recovery above.
 installWorkerRealmRecovery();
+
+/**
+ * Relay the Machines setting to the desktop services utility, so the agent's machine tools follow it at once. The relay
+ * loads on its own, so the web build, where the branch below is dead, never requests it.
+ */
+const startMachinesSettingRelay = async (): Promise<void> => {
+  try {
+    const { relayMachinesSetting } = await loadCode(async () => import('#flags/machines-setting-relay.js'));
+    relayMachinesSetting();
+  } catch (error) {
+    // Each agent connection still carries the setting; only a change on an open connection waits for the next one.
+    console.warn('The Machines setting relay did not load.', error);
+  }
+};
+
+if (isDesktopTarget()) {
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- awaiting here would hold hydration back for the relay.
+  void startMachinesSettingRelay();
+}
 
 // TAU-UI-S: notice a deploy before the next click; the root's client middleware then loads the next page as a document.
 installLiveBuildChecks();

@@ -588,7 +588,7 @@ describe('WorkspaceFrame', () => {
       const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Chat message' });
       const send = screen.getByRole('button', { name: 'Send' });
       expect(send.closest('[inert]')).toBeNull();
-      expect(screen.getByRole('button', { name: 'Add', hidden: true }).closest('[inert]')).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'Add context', hidden: true }).closest('[inert]')).not.toBeNull();
 
       input.value = 'Make a bracket.';
       input.dispatchEvent(new InputEvent('input', { bubbles: true }));

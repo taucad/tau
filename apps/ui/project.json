@@ -566,7 +566,8 @@
       "parallelism": false,
       "dependsOn": ["copy-assets", "^copy-assets"],
       "metadata": {
-        "description": "The agent host worker suite for capabilities, recovery and channel diagnostics (agent-host.vitest.browser.config.ts). One task of test:e2e."
+        "description": "The agent host worker suite for capabilities, recovery and channel diagnostics (agent-host.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{projectRoot}",

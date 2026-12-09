@@ -51,12 +51,22 @@ import { requireAccessibleNameRule } from './rules/require-accessible-name.js';
 import { noLabelReplacingLoaderRule } from './rules/no-label-replacing-loader.js';
 import { noArbitraryPixelSizeRule } from './rules/no-arbitrary-pixel-size.js';
 import { noAccentHoverRule } from './rules/no-accent-hover.js';
+import { noRawTextLinkRule } from './rules/no-raw-text-link.js';
+import { noButtonGlyphSizeRule } from './rules/no-button-glyph-size.js';
 import { noButtonSizeOverrideRule } from './rules/no-button-size-override.js';
+import { noAdhocChipRule } from './rules/no-adhoc-chip.js';
+import { noDrawerCustomHeightRule } from './rules/no-drawer-custom-height.js';
+import { noHoverOnlyRevealRule } from './rules/no-hover-only-reveal.js';
+import { noLocalHitAreaRule } from './rules/no-local-hit-area.js';
+import { noPhoneControlHeightRule } from './rules/no-phone-control-height.js';
+import { noRawTextSizeInDensityRule } from './rules/no-raw-text-size-in-density.js';
+import { noOpenStateDataAttributeRule } from './rules/no-open-state-data-attribute.js';
 import { noRawTextFieldRule } from './rules/no-raw-text-field.js';
 import { noRawUiElementRule } from './rules/no-raw-ui-element.js';
 import { noTrivialButtonBaseRule } from './rules/no-trivial-button-base.js';
 import { requireCoarsePointerFieldTextRule } from './rules/require-coarse-pointer-field-text.js';
 import { noRawHeadingTypeRule } from './rules/no-raw-heading-type.js';
+import { noRawSetFromCameraRule } from './rules/no-raw-set-from-camera.js';
 import { noRaisedOverlayLayerRule } from './rules/no-raised-overlay-layer.js';
 import { noPluginDefaultExportRule } from './rules/no-plugin-default-export.js';
 import { noPluginDefaultImportRule } from './rules/no-plugin-default-import.js';
@@ -66,12 +76,13 @@ import { noPinnedTestOrderRule } from './rules/no-pinned-test-order.js';
 import { brandedIdFieldRule } from './rules/branded-id-field.js';
 import { brandedIdSignatureRule } from './rules/branded-id-signature.js';
 import { idDeclarationRule } from './rules/id-declaration.js';
+import { noStyleCustomPropertyWriteRule } from './rules/no-style-custom-property-write.js';
 
 /** @type {Plugin} */
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.40.0',
+    version: '1.46.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -118,12 +129,22 @@ const plugin = {
     'no-label-replacing-loader': noLabelReplacingLoaderRule,
     'no-arbitrary-pixel-size': noArbitraryPixelSizeRule,
     'no-accent-hover': noAccentHoverRule,
+    'no-raw-text-link': noRawTextLinkRule,
+    'no-button-glyph-size': noButtonGlyphSizeRule,
     'no-button-size-override': noButtonSizeOverrideRule,
+    'no-adhoc-chip': noAdhocChipRule,
+    'no-drawer-custom-height': noDrawerCustomHeightRule,
+    'no-hover-only-reveal': noHoverOnlyRevealRule,
+    'no-local-hit-area': noLocalHitAreaRule,
+    'no-phone-control-height': noPhoneControlHeightRule,
+    'no-raw-text-size-in-density': noRawTextSizeInDensityRule,
+    'no-open-state-data-attribute': noOpenStateDataAttributeRule,
     'require-coarse-pointer-field-text': requireCoarsePointerFieldTextRule,
     'no-raw-text-field': noRawTextFieldRule,
     'no-raw-ui-element': noRawUiElementRule,
     'no-trivial-button-base': noTrivialButtonBaseRule,
     'no-raw-heading-type': noRawHeadingTypeRule,
+    'no-raw-set-from-camera': noRawSetFromCameraRule,
     'no-raised-overlay-layer': noRaisedOverlayLayerRule,
     'no-plugin-default-export': noPluginDefaultExportRule,
     'no-plugin-default-import': noPluginDefaultImportRule,
@@ -133,6 +154,7 @@ const plugin = {
     'branded-id-field': brandedIdFieldRule,
     'branded-id-signature': brandedIdSignatureRule,
     'id-declaration': idDeclarationRule,
+    'no-style-custom-property-write': noStyleCustomPropertyWriteRule,
   },
 };
 

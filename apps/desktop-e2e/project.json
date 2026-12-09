@@ -24,13 +24,20 @@
     "test": {
       "executor": "nx:noop"
     },
+    "test:e2e:queue": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:project-quit"],
+      "metadata": {
+        "description": "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue when the desktop lane selects a project or the entry changes a file of this project, not whenever this project is affected (lane names that plan lane, as test:e2e:shadow's does; CI decomposition DC-27), and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all.",
+        "lane": "desktop"
+      }
+    },
     "test:e2e:shadow": {
       "executor": "nx:noop",
       "dependsOn": [
         "test:e2e:onboarding",
         "test:e2e:chat",
         "test:e2e:project-recovery",
-        "test:e2e:project-quit",
         "test:e2e:project-workbench",
         "test:e2e:two-client-live",
         "test:e2e:two-client-continue",

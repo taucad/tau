@@ -5,9 +5,7 @@
  * the same records, so a change applies without a reload. "Show gizmo" is the View defaults row: a style change never
  * touches it, and it never touches the style.
  */
-import { Badge } from '@taucad/ui/components/badge';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Switch } from '@taucad/ui/components/switch';
 import {
   effectiveGizmoStyle,
@@ -28,6 +26,8 @@ import type {
   ViewerPreferences,
 } from '@taucad/preferences';
 import { SettingsGroup, SettingsRow } from '#components/settings/settings-item.js';
+import { SettingsChoice } from '#components/settings/settings-choice.js';
+import type { SettingsChoiceOption } from '#components/settings/settings-choice.js';
 import {
   gizmoStyleCopy,
   linuxAltNote,
@@ -49,27 +49,21 @@ type ViewerWrites = Readonly<{
   onWrite: (result: PersonSettingsWriteResult) => void;
 }>;
 
-/** The trigger's value fills its column, so the suggestion's badge sits at the right edge beside the chevron. */
-const suggestedTriggerClassName = 'w-64 max-w-full *:data-[slot=select-value]:w-full';
+/** The desktop trigger keeps its shipped width. */
+const choiceTriggerClassName = 'w-64';
 
-/** An option's name, with the suggestion marked at the right edge. */
-function OptionLabel({
-  name,
-  isSuggested,
-}: {
-  readonly name: string;
-  readonly isSuggested: boolean;
-}): React.JSX.Element {
-  return (
-    <span className='flex w-full min-w-0 items-center justify-between gap-2'>
-      <span className='truncate'>{name}</span>
-      {isSuggested ? (
-        <Badge variant='secondary' className='shrink-0'>
-          {suggestedLabel}
-        </Badge>
-      ) : undefined}
-    </span>
-  );
+/** A choice's options from its copy, the tool answer's suggestion marked inside the open choice only (OP77). */
+function choiceOptions<Id extends string>(
+  ids: readonly Id[],
+  copy: Readonly<Record<Id, Readonly<{ name: string; hint: string }>>>,
+  suggestion?: Id,
+): ReadonlyArray<SettingsChoiceOption<Id>> {
+  return ids.map((id) => ({
+    value: id,
+    name: copy[id].name,
+    description: copy[id].hint,
+    ...(id === suggestion ? { badge: suggestedLabel } : {}),
+  }));
 }
 
 /**
@@ -114,27 +108,14 @@ export function NavigationGroup({ profile, viewer, writeViewer, onWrite }: Viewe
                 onReset={resetPreset}
               />
             )}
-            <Select
-              size='md'
+            <SettingsChoice
+              label={viewerControlCopy.mouseControls.title}
+              description={viewerControlCopy.mouseControls.description}
+              options={choiceOptions(mousePresetIds, mousePresetCopy, suggestion)}
               value={preset}
-              onValueChange={(next) => {
-                const id = mousePresetIds.find((each) => each === next);
-                if (id !== undefined) {
-                  choosePreset(id);
-                }
-              }}
-            >
-              <SelectTrigger className={suggestedTriggerClassName} aria-label={viewerControlCopy.mouseControls.title}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {mousePresetIds.map((id) => (
-                  <SelectItem key={id} value={id} textValue={mousePresetCopy[id].name}>
-                    <OptionLabel name={mousePresetCopy[id].name} isSuggested={id === suggestion} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              triggerClassName={choiceTriggerClassName}
+              onValueChange={choosePreset}
+            />
           </>
         }
       >
@@ -158,27 +139,14 @@ export function NavigationGroup({ profile, viewer, writeViewer, onWrite }: Viewe
                 }}
               />
             )}
-            <Select
-              size='md'
+            <SettingsChoice
+              label={viewerControlCopy.orbitStyle.title}
+              description={viewerControlCopy.orbitStyle.description}
+              options={choiceOptions(orbitStyleIds, orbitStyleCopy)}
               value={controls.orbitStyle ?? 'turntable'}
-              onValueChange={(next) => {
-                const id = orbitStyleIds.find((each) => each === next);
-                if (id !== undefined) {
-                  chooseOrbitStyle(id);
-                }
-              }}
-            >
-              <SelectTrigger className={suggestedTriggerClassName} aria-label={viewerControlCopy.orbitStyle.title}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {orbitStyleIds.map((id) => (
-                  <SelectItem key={id} value={id} textValue={orbitStyleCopy[id].name}>
-                    {orbitStyleCopy[id].name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              triggerClassName={choiceTriggerClassName}
+              onValueChange={chooseOrbitStyle}
+            />
           </>
         }
       />
@@ -257,27 +225,14 @@ export function GizmoGroup({ profile, viewer, writeViewer, onWrite }: ViewerWrit
                 onReset={resetStyle}
               />
             )}
-            <Select
-              size='md'
+            <SettingsChoice
+              label={viewerControlCopy.gizmoStyle.title}
+              description={viewerControlCopy.gizmoStyle.description}
+              options={choiceOptions(gizmoStyleIds, gizmoStyleCopy, suggestion)}
               value={style}
-              onValueChange={(next) => {
-                const id = gizmoStyleIds.find((each) => each === next);
-                if (id !== undefined) {
-                  chooseStyle(id);
-                }
-              }}
-            >
-              <SelectTrigger className={suggestedTriggerClassName} aria-label={viewerControlCopy.gizmoStyle.title}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {gizmoStyleIds.map((id) => (
-                  <SelectItem key={id} value={id} textValue={gizmoStyleCopy[id].name}>
-                    <OptionLabel name={gizmoStyleCopy[id].name} isSuggested={id === suggestion} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              triggerClassName={choiceTriggerClassName}
+              onValueChange={chooseStyle}
+            />
           </>
         }
       />

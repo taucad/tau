@@ -27,6 +27,16 @@ export type NavigableViewer = Readonly<{
   controls: CameraControlsImpl;
   /** Steps the controls one frame, as the canvas's loop does. */
   tick: () => void;
+  /**
+   * Runs one frame of R3F's demand loop: the frame callbacks with the frame in progress, then the frame is spent. The
+   * stub root's `invalidate` keeps R3F 9's count (`invalidate` and `loop` in `@react-three/fiber`'s `events` module):
+   * outside a frame it owes one frame, inside one it owes this frame and the next.
+   */
+  renderFrame: () => void;
+  /** The frames R3F's demand loop owes the canvas: how many more it will render without a new request. */
+  owedFrames: () => number;
+  /** The view's retained camera consumers, as `useCameraRetarget` registers them; the adapter retargets each per change. */
+  consumers: Set<CameraUpdateHandler>;
   stop: () => void;
 }>;
 
@@ -64,6 +74,8 @@ export const startNavigableViewer = (
     },
   });
   let ticker: Ticker | undefined;
+  let owed = 0;
+  let isFrameInProgress = false;
   const state = {
     camera: rig.activeCamera as Camera,
     controls: null as RootState['controls'],
@@ -72,7 +84,9 @@ export const startNavigableViewer = (
     scene: new Scene(),
     raycaster: new Raycaster(),
     size: { width: 800, height: 600, top: 0, left: 0 },
-    invalidate: () => undefined,
+    invalidate: () => {
+      owed = isFrameInProgress ? 2 : 1;
+    },
     set(patch: Partial<RootState>) {
       Object.assign(state, patch);
     },
@@ -85,6 +99,7 @@ export const startNavigableViewer = (
     },
   } as unknown as RootState;
   const routing: CameraInputRouting = { cameraInput: { preset }, enablePan: true, enableZoom: true };
+  const consumers = new Set<CameraUpdateHandler>();
   graphics.send({ type: 'canvasAttached', canvasId: 'canvas', kind: 'canvas' });
   graphics.getSnapshot().context.canvas?.ref.send({
     type: 'hostCreated',
@@ -101,13 +116,22 @@ export const startNavigableViewer = (
       root: state,
       rig,
       connectorRef,
-      consumersRef: { current: new Set() },
+      consumersRef: { current: consumers },
       getUpAxis: () => 'z',
       getCameraRouting: () => routing,
     }),
   });
   const tick = (): void => {
     ticker?.current(state, 1 / 60);
+  };
+  const renderFrame = (): void => {
+    isFrameInProgress = true;
+    try {
+      tick();
+    } finally {
+      isFrameInProgress = false;
+    }
+    owed = Math.max(0, owed - 1);
   };
   if (options.model === true) {
     graphics.send({ type: 'sceneRadiusUpdated', radius: 0.1, centerMeters: [0, 0, 0] });
@@ -126,6 +150,9 @@ export const startNavigableViewer = (
     rig,
     controls: state.controls as unknown as CameraControlsImpl,
     tick,
+    renderFrame,
+    owedFrames: () => owed,
+    consumers,
     stop() {
       graphics.stop();
       rig.dispose();

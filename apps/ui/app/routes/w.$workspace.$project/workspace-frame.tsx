@@ -185,6 +185,11 @@ export function WorkspaceFrame({
       data-workspace-pending={isPending || undefined}
       className={cn(
         'size-full bg-background md:relative md:isolate',
+        /* Controls win (Rule 1, ruling D): under a coarse pointer the shell's Allotment boundary and its widened target
+         * sit at z-index 1 and yield to each touch host in its panes, but the frame's own stacking context holds the
+         * workspace's hosts, such as the chat lane's toggle beside the boundary. The frame takes that layer itself,
+         * later in the tree, so its controls stack above the boundary, which keeps its sidebar side free to drag. */
+        'md:pointer-coarse:z-1',
         /* A15b2: drawn ahead of the route, the frame's layers (the lanes, the phone frame, the destination's composer
          * box) show alone; the page being left stays in place, unseen, until the route's commit replaces it. */
         '[&[data-workspace-pending]>:not([data-slot=workspace-frame-lanes]):not([data-slot=workspace-frame-phone]):not([data-slot=workspace-frame-composer])]:invisible',
@@ -479,7 +484,7 @@ export function WorkbenchLaneFrame(): React.JSX.Element {
  */
 function FrameTabStrip({ label }: { readonly label: string }): React.JSX.Element {
   return (
-    <div className='h-9 shrink-0 border-b border-border'>
+    <div className='h-9 shrink-0 border-b border-border md:pointer-coarse:h-10'>
       <FrameWaitSkeleton shape='tabs' label={label} />
     </div>
   );
@@ -539,7 +544,7 @@ export function ChatLaneFrame({
       data-slot='floating-panel'
       data-testid='chat-lane-frame'
     >
-      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 [[data-slot=drawer-content]_&]:h-(--drawer-bar-height) [[data-slot=drawer-content]_&]:px-4'>
+      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 md:pointer-coarse:h-10 [[data-slot=drawer-content]_&]:h-(--drawer-ruled-bar-height) [[data-slot=drawer-content]_&]:px-4'>
         {headerStatus}
       </div>
       <div className='relative min-h-0 flex-1'>

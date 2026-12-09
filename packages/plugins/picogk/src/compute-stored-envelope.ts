@@ -37,6 +37,15 @@ export const encodeStoredEnvelope = (input: {
   return bytes;
 };
 /**
+ * The decode allowance in a stored envelope's header. A resident envelope was checked whole when it became resident, so
+ * its field is read instead of re-hashing the envelope.
+ * @param bytes - A validated envelope.
+ * @returns Its native decode allowance.
+ * @internal
+ */
+export const storedNativeAllowance = (bytes: Uint8Array<ArrayBuffer>): number =>
+  Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(24, true));
+/**
  * Validate lengths/version/flags/body SHA before decode. Returned body is a view, never another full copy.
  * @internal
  * @param input - Private codec or lifecycle input.

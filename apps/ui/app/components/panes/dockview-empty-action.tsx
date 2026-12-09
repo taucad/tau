@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
-import { X } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 type DockviewEmptyActionProps = Omit<ComponentProps<typeof Button>, 'variant'>;
 
@@ -25,7 +25,7 @@ export function DockviewEmptyCloseAction({
 }: DockviewEmptyActionProps): React.JSX.Element {
   return (
     <DockviewEmptyAction {...properties} className={cn('bg-transparent text-muted-foreground', className)}>
-      <X aria-hidden className='size-3.5 shrink-0' />
+      <CloseIcon aria-hidden className='size-3.5 shrink-0' />
       {children}
     </DockviewEmptyAction>
   );

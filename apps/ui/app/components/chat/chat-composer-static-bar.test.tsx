@@ -1,13 +1,14 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { cn } from '@taucad/ui/utils/cn';
+import { Button } from '@taucad/ui/components/button';
 import { ChatComposerStaticBar, staticReasoningLevelNames } from '#components/chat/chat-composer-static-bar.js';
 import {
-  chatComposerGhostPillClassName,
-  chatComposerModelTriggerClassName,
+  chatComposerAddMenuTitle,
+  chatComposerAddTriggerProps,
+  chatComposerModelPillProps,
 } from '@taucad/chat-ui/components/chat-input-styles';
-import { ghostPillClass, reasoningLevelNames } from '#components/chat/chat-agent-sheet.js';
+import { reasoningLevelNames } from '#components/chat/chat-agent-sheet.js';
 
 const composer = vi.hoisted((): { value: Record<string, unknown> } => ({ value: {} }));
 vi.mock('#hooks/active-chat-provider.js', () => ({ useChatComposer: () => composer.value }));
@@ -28,6 +29,12 @@ const renderBar = (isEmpty = true): HTMLElement =>
     </TooltipProvider>,
   ).container;
 
+/** The classes a Button draws from these props, as the rich bar renders it. */
+const classOf = (props: React.ComponentProps<typeof Button>): string[] =>
+  render(<Button {...props} />)
+    .container.querySelector('button')!
+    .className.split(' ');
+
 describe('ChatComposerStaticBar', () => {
   beforeEach(() => {
     composer.value = {
@@ -41,10 +48,16 @@ describe('ChatComposerStaticBar', () => {
     const container = renderBar();
     const bar = container.querySelector('[data-slot="composer-bar"]');
     expect(bar).toHaveAttribute('inert');
-    expect(bar?.querySelector('[aria-label="Add"]')).toHaveClass('h-7', 'w-7', 'rounded-full', 'px-0');
-    expect(bar?.querySelector('[data-slot="agent-trigger"]')).toHaveClass(
-      ...cn(chatComposerModelTriggerClassName).split(' '),
+    /* The same Button props as the rich bar's + and model pill, so the swap moves no pixel. */
+    expect(bar?.querySelector(`[aria-label="${chatComposerAddMenuTitle}"]`)).toHaveClass(
+      ...classOf(chatComposerAddTriggerProps),
     );
+    expect(bar?.querySelector('[data-slot="agent-trigger"]')).toHaveClass(...classOf(chatComposerModelPillProps));
+    /* + then the model pill on the left (OP24); Send alone on the right. */
+    const [left, right] = bar?.children ?? [];
+    expect(left?.querySelector('[data-slot="agent-trigger"]')).not.toBeNull();
+    expect(right?.querySelector('[aria-label="Send"]')).not.toBeNull();
+    expect(right?.querySelector('[data-slot="agent-trigger"]')).toBeNull();
     expect(bar?.querySelector('[data-slot="trigger-model"]')).toHaveTextContent('Haiku 5.5');
   });
 
@@ -77,12 +90,24 @@ describe('ChatComposerStaticBar', () => {
     expect(renderBar().querySelector('[data-slot="trigger-model-placeholder"]')).not.toBeNull();
   });
 
-  /* The bar is a copy of the rich bar's resting face, so the copy's words and pills are pinned to the originals. */
-  it('uses the agent sheet’s pill and level names', () => {
-    expect(chatComposerGhostPillClassName).toBe(ghostPillClass);
-    expect(cn(chatComposerModelTriggerClassName)).toBe(
-      cn(ghostPillClass, 'max-w-64 min-w-0 shrink gap-1 pr-2 text-foreground'),
-    );
+  it('shows the recommended level without a Recommended badge; the badge lives only in the model sheet (OP77)', () => {
+    const opus = {
+      ...haiku,
+      name: 'Opus 5.5',
+      model: {
+        provider: { id: 'anthropic' },
+        support: { reasoning: { levels: ['low', 'medium', 'high'] } },
+        configuration: { thinking: { type: 'adaptive' }, outputConfig: { effort: 'medium' } },
+      },
+    };
+    composer.value = { ...composer.value, model: { model: opus, effort: 'medium' } };
+    const trigger = renderBar().querySelector('[data-slot="agent-trigger"]');
+    expect(trigger?.querySelector('[data-slot="trigger-level"]')).not.toBeNull();
+    expect(trigger).not.toHaveTextContent('Recommended');
+  });
+
+  /* The bar is a copy of the rich bar's resting face, so the copy's words are pinned to the originals. */
+  it('uses the agent sheet’s level names', () => {
     expect(staticReasoningLevelNames).toEqual(reasoningLevelNames);
   });
 });

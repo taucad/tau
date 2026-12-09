@@ -1,237 +1,194 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import type { ToolInvocation } from '@taucad/chat';
+import { userEvent } from '@testing-library/user-event';
+import type { EvaluateModelOutput, ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import type { KernelIssue } from '@taucad/runtime';
-import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/chat-message-tool-get-kernel-result.js';
-
-vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
-  ChatToolCard({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div data-testid='chat-tool-card'>{children}</div>;
-  },
-  ChatToolCardHeader({
-    children,
-    className,
-  }: {
-    readonly children: React.ReactNode;
-    readonly className?: string;
-  }): React.JSX.Element {
-    return (
-      <div data-testid='chat-tool-card-header' data-classname={className ?? ''}>
-        {children}
-      </div>
-    );
-  },
-  ChatToolCardIcon({ tone }: { readonly tone?: string }): React.JSX.Element {
-    return <span data-testid='chat-tool-card-icon' data-tone={tone ?? ''} />;
-  },
-  ChatToolCardTitle({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div data-testid='chat-tool-card-title'>{children}</div>;
-  },
-  ChatToolCardContent({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div>{children}</div>;
-  },
-  ChatToolCardList({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <ul>{children}</ul>;
-  },
-  ChatToolCardListItem({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <li>{children}</li>;
-  },
-}));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
-  ChatToolDescription({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <span data-testid='chat-tool-description'>{children}</span>;
-  },
-}));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
-  ChatToolLabel({
-    verb,
-    children,
-  }: {
-    readonly verb: React.ReactNode;
-    readonly children?: React.ReactNode;
-  }): React.JSX.Element {
-    return (
-      <span data-testid='chat-tool-label'>
-        <span data-testid='chat-tool-verb'>{verb}</span>
-        {children ? <> {children}</> : undefined}
-      </span>
-    );
-  },
-}));
+import { CheckCircle } from 'lucide-react';
+import {
+  ChatMessageToolGetKernelResult,
+  readingOf,
+  renderFacts,
+} from '#routes/w.$workspace.$project/chat-message-tool-get-kernel-result.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText }: { readonly errorText: string }): React.JSX.Element {
-    return <div data-testid='chat-tool-error'>{errorText}</div>;
-  },
-}));
-
-vi.mock('@taucad/files-ui/components/files/file-link', () => ({
-  FileLink({ children, path }: { readonly children: React.ReactNode; readonly path: string }): React.JSX.Element {
-    return (
-      <a data-testid='file-link' data-path={path} href={`#${path}`}>
-        {children}
-      </a>
-    );
-  },
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action?: string }) => (
+    <div role='alert'>
+      {action}: {errorText}
+    </div>
+  ),
 }));
 
 vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
-  ViewerLink({ children, path }: { readonly children: React.ReactNode; readonly path: string }): React.JSX.Element {
-    return (
-      <a data-testid='viewer-link' data-path={path} href={`#${path}`}>
-        {children}
-      </a>
-    );
-  },
+  ViewerLink: ({ children, path }: { readonly children: React.ReactNode; readonly path: string }) => (
+    <a href={`#viewer:${path}`}>{children}</a>
+  ),
 }));
 
-vi.mock('@taucad/editor-ui/components/markdown/markdown-viewer', () => ({
-  MarkdownViewer({ children }: { readonly children: string }): React.JSX.Element {
-    return <span>{children}</span>;
-  },
+vi.mock('@taucad/files-ui/components/files/file-link', () => ({
+  FileLink: ({ children, path }: { readonly children: React.ReactNode; readonly path: string }) => (
+    <a href={`#file:${path}`}>{children}</a>
+  ),
 }));
 
-type KernelInvocation = ToolInvocation<typeof toolName.evaluateModel>;
-type KernelOutputAvailable = Extract<KernelInvocation, { state: 'output-available' }>;
-type KernelInputAvailable = Extract<KernelInvocation, { state: 'input-available' }>;
+type Invocation = ToolInvocation<typeof toolName.evaluateModel>;
 
-const buildOutputPart = (targetFile: string, output: KernelOutputAvailable['output']): KernelOutputAvailable => ({
-  toolCallId: 'tc_1',
+const targetFile = 'models/bracket.ts';
+
+const settled = (output: EvaluateModelOutput): Invocation => ({
+  toolCallId: 'evaluate-1',
   state: 'output-available',
   input: { targetFile },
   output,
 });
 
-const buildInputPart = (targetFile: string): KernelInputAvailable => ({
-  toolCallId: 'tc_1',
-  state: 'input-available',
-  input: { targetFile },
+const issue = (overrides: Partial<KernelIssue> & Pick<KernelIssue, 'severity' | 'message'>): KernelIssue => ({
+  code: 'RUNTIME',
+  ...overrides,
 });
 
-afterEach(() => {
-  cleanup();
+const renderPart = (part: Invocation) => render(<ChatMessageToolGetKernelResult part={admittedForTest(part)} />);
+
+/** The header: everything the trigger reads, as one string. */
+const header = (): string => screen.getAllByRole('button')[0]?.textContent ?? '';
+
+afterEach(cleanup);
+
+describe('readingOf', () => {
+  it('should take a ready verdict from status even when an issue is an error', () => {
+    expect(readingOf({ status: 'ready', kernelIssues: [issue({ severity: 'error', message: 'x' })] }).verb).toBe(
+      'Rendered',
+    );
+  });
+
+  it('should read invalid geometry as rendered, with its own note', () => {
+    const reading = readingOf({
+      status: 'error',
+      kernelIssues: [issue({ code: 'GEOMETRY_INVALID', severity: 'error', message: 'The solid is open.' })],
+    });
+    expect(reading).toMatchObject({ verb: 'Rendered', suffix: 'geometry invalid', tone: 'error' });
+  });
+
+  it('should count errors and warnings of a failed render', () => {
+    const kernelIssues = [
+      ...Array.from({ length: 10 }, () => issue({ severity: 'error', message: 'e' })),
+      ...Array.from({ length: 20 }, () => issue({ severity: 'warning', message: 'w' })),
+    ];
+    expect(readingOf({ status: 'error', kernelIssues })).toMatchObject({
+      verb: 'Couldn’t render',
+      suffix: '10 errors, 20 warnings',
+      tone: 'error',
+    });
+  });
+
+  /* R14: the glyph reports the step. A ready render with warnings keeps its success glyph, untoned, and counts them. */
+  it('should keep the success glyph with no tone on a ready render with warnings', () => {
+    const reading = readingOf({
+      status: 'ready',
+      kernelIssues: Array.from({ length: 29 }, () => issue({ severity: 'warning', message: 'w' })),
+    });
+    expect(reading).toMatchObject({ verb: 'Rendered', suffix: '29 warnings', status: 'ready' });
+    expect(reading.icon).toBe(CheckCircle);
+    expect(reading.tone).toBeUndefined();
+  });
 });
 
-describe('ChatMessageToolGetKernelResult — file-aware titles', () => {
-  it('should render "Rendered <filename>" with a ViewerLink on success and an untoned leading icon', () => {
-    const part = buildOutputPart('lib/skids.ts', { status: 'ready' });
-
-    render(<ChatMessageToolGetKernelResult part={part} />);
-
-    const title = screen.getByTestId('chat-tool-card-title');
-    expect(title.textContent).toContain('Rendered');
-    expect(title.textContent).toContain('lib/skids.ts');
-
-    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Rendered');
-    expect(screen.getByTestId('chat-tool-description').textContent).toContain('lib/skids.ts');
-
-    const link = screen.getByTestId('viewer-link');
-    expect(link.dataset['path']).toBe('lib/skids.ts');
-
-    // Success states deliberately stay muted — the leading icon carries no
-    // tone so only failures (red) draw the eye.
-    const header = screen.getByTestId('chat-tool-card-header');
-    expect(header.dataset['classname']).toBe('');
-    expect(screen.getByTestId('chat-tool-card-icon').dataset['tone']).toBe('');
+describe('renderFacts', () => {
+  it('should say the size, the parts and what the build cost', () => {
+    expect(
+      renderFacts({
+        summary: {
+          bounds: {
+            min: { x: 0, y: 0, z: 0 },
+            max: { x: 80, y: 40, z: 12.5 },
+            size: { x: 80, y: 40, z: 12.5 },
+            unit: 'mm',
+          },
+          componentCount: 3,
+          triangles: 10,
+          vertices: 8,
+        },
+        build: { reused: false, elapsed: 1240 },
+      }),
+    ).toBe('80 × 40 × 12.5 mm · 3 parts · built in 1.2 s');
   });
 
-  it('should render "Failed to render <filename>" with the icon toned error (not the header)', () => {
-    const issues: KernelIssue[] = [
-      {
-        severity: 'error',
-        code: 'RUNTIME',
-        message: 'This shape has not type, it is null',
-        location: { fileName: 'lib/skids.ts', startLineNumber: 46, startColumn: 34, endLineNumber: 46, endColumn: 34 },
-      },
-    ];
-    const part = buildOutputPart('lib/skids.ts', { status: 'error', kernelIssues: issues });
-
-    render(<ChatMessageToolGetKernelResult part={part} />);
-
-    const title = screen.getByTestId('chat-tool-card-title');
-    expect(title.textContent).toContain('Failed to render');
-    expect(title.textContent).toContain('lib/skids.ts');
-
-    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Failed to render');
-    expect(screen.getByTestId('chat-tool-description').textContent).toContain('lib/skids.ts');
-
-    const headerLinks = screen.getAllByTestId('viewer-link').filter((link) => link.dataset['path'] === 'lib/skids.ts');
-    expect(headerLinks.length).toBeGreaterThan(0);
-
-    const header = screen.getByTestId('chat-tool-card-header');
-    expect(header.dataset['classname']).toBe('');
-    // Header icon is the only colored element (icon at index 0; per-issue icons follow in the list).
-    const icons = screen.getAllByTestId('chat-tool-card-icon');
-    expect(icons[0]?.dataset['tone']).toBe('error');
+  it('should say a reused build in a sentence of its own', () => {
+    expect(renderFacts({ build: { reused: true, elapsed: 2 } })).toBe('Reused an earlier build');
   });
 
-  it('should render "Rendered <filename> with N warning(s)" with an untoned leading icon (warnings are not failures)', () => {
-    const issues: KernelIssue[] = [
-      {
-        severity: 'warning',
-        code: 'RUNTIME',
-        message: 'Possible numerical precision issue',
-        location: { fileName: 'lib/skids.ts', startLineNumber: 12, startColumn: 4, endLineNumber: 12, endColumn: 4 },
-      },
-    ];
-    const part = buildOutputPart('lib/skids.ts', { status: 'ready', kernelIssues: issues });
+  it('should say nothing when the result says none of it', () => {
+    expect(renderFacts({})).toBeUndefined();
+  });
+});
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
-
-    const title = screen.getByTestId('chat-tool-card-title');
-    expect(title.textContent).toContain('Rendered');
-    expect(title.textContent).toContain('lib/skids.ts');
-    expect(title.textContent).toContain('with 1 warning');
-    expect(title.textContent).not.toContain('warnings');
-
-    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Rendered');
-    const description = screen.getByTestId('chat-tool-description');
-    expect(description.textContent).toContain('lib/skids.ts');
-    expect(description.textContent).toContain('with 1 warning');
-
-    const header = screen.getByTestId('chat-tool-card-header');
-    expect(header.dataset['classname']).toBe('');
-    const icons = screen.getAllByTestId('chat-tool-card-icon');
-    expect(icons[0]?.dataset['tone']).toBe('');
+describe('ChatMessageToolGetKernelResult', () => {
+  it('should read a pending render with its file and one ellipsis', () => {
+    renderPart({ toolCallId: 'evaluate-1', state: 'input-available', input: { targetFile } });
+    expect(screen.getByText('Rendering').parentElement?.textContent).toBe(`Rendering ${targetFile}…`);
   });
 
-  it('should render "Rendered <filename> with N warnings" when multiple warnings are present', () => {
-    const issues: KernelIssue[] = [
-      {
-        severity: 'warning',
-        code: 'RUNTIME',
-        message: 'Warning A',
-        location: { fileName: 'lib/skids.ts', startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 },
-      },
-      {
-        severity: 'warning',
-        code: 'RUNTIME',
-        message: 'Warning B',
-        location: { fileName: 'lib/skids.ts', startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1 },
-      },
-    ];
-    const part = buildOutputPart('lib/skids.ts', { status: 'ready', kernelIssues: issues });
-
-    render(<ChatMessageToolGetKernelResult part={part} />);
-
-    const title = screen.getByTestId('chat-tool-card-title');
-    expect(title.textContent).toContain('with 2 warnings');
+  it('should read a pending render with no file yet as the model', () => {
+    renderPart({ toolCallId: 'evaluate-1', state: 'input-streaming', input: undefined });
+    expect(screen.getByText('Rendering').parentElement?.textContent).toBe('Rendering model…');
   });
 
-  it('should render "Rendering <filename>..." while loading when targetFile is known', () => {
-    const part = buildInputPart('lib/skids.ts');
+  it('should show a ready render’s facts on opening', async () => {
+    renderPart(settled({ status: 'ready', build: { reused: false, elapsed: 450 } }));
+    expect(header()).toBe(`Rendered ${targetFile}`);
+    await userEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('Built in 450 ms')).toBeInTheDocument();
+  });
 
-    render(<ChatMessageToolGetKernelResult part={part} />);
+  it('should not open a ready render the result says nothing more about', () => {
+    renderPart(settled({ status: 'ready' }));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 
-    const title = screen.getByTestId('chat-tool-card-title');
-    expect(title.textContent).toContain('Rendering');
-    expect(title.textContent).toContain('lib/skids.ts');
+  it('should count the issues after the file, and place each one by line and column in that file', async () => {
+    renderPart(
+      settled({
+        status: 'error',
+        kernelIssues: [
+          issue({
+            severity: 'error',
+            message: 'Parameter `holeCount` is unused.',
+            location: { fileName: targetFile, startLineNumber: 12, startColumn: 7 },
+          }),
+          issue({
+            severity: 'warning',
+            message: 'Elsewhere.',
+            location: { fileName: 'lib/holes.ts', startLineNumber: 3, startColumn: 1 },
+          }),
+        ],
+      }),
+    );
+    expect(header()).toContain('· 1 error, 1 warning');
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    expect(screen.getByText('12:7')).toBeInTheDocument();
+    expect(screen.getByText('lib/holes.ts:3:1')).toBeInTheDocument();
+    expect(screen.getByText('holeCount').tagName).toBe('CODE');
+  });
 
-    const link = screen.getByTestId('viewer-link');
-    expect(link.dataset['path']).toBe('lib/skids.ts');
+  it('should count the issues past the first eight outside the list', async () => {
+    renderPart(
+      settled({
+        status: 'error',
+        kernelIssues: Array.from({ length: 12 }, (_, index) =>
+          issue({ severity: 'error', message: `Issue ${String(index)}` }),
+        ),
+      }),
+    );
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    expect(screen.queryByText('Issue 8')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show 4 more' }));
+    expect(screen.getByText('Issue 11')).toBeInTheDocument();
+  });
+
+  it('should name the render it could not do when the call fails', () => {
+    renderPart({ toolCallId: 'evaluate-1', state: 'output-error', input: { targetFile }, errorText: 'No kernel.' });
+    expect(screen.getByRole('alert')).toHaveTextContent(`render ${targetFile}: No kernel.`);
   });
 });

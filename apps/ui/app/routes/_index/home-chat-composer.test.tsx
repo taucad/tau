@@ -86,11 +86,15 @@ describe('Home chat composer', () => {
     expect(container.querySelector('textarea')).toHaveAttribute('autofocus');
     const bar = container.querySelector('[data-slot="composer-bar"]')!;
     expect(bar).toHaveAttribute('inert');
-    expect(bar.querySelector('[aria-label="Add"]')).not.toBeNull();
+    expect(bar.querySelector('[aria-label="Add context"]')).not.toBeNull();
     expect(bar.querySelector('[aria-label="Create in Home"]')).toBeNull();
     expect(bar.querySelector('[data-slot="kernel-pill"]')).toBeNull();
     expect(bar.querySelector('[data-slot="trigger-model"]')).toHaveTextContent('Haiku 5.5');
     expect(bar.querySelector('[aria-label="Send"]')).toHaveAttribute('aria-disabled', 'true');
+    /* + and the model pill together on the left, Send alone on the right (OP24). */
+    const [left, right] = bar.children;
+    expect(left?.querySelector('[data-slot="trigger-model"]')).not.toBeNull();
+    expect(right?.querySelector('[data-slot="trigger-model"]')).toBeNull();
   });
 
   /* Gate finding 1 (#1562): first paint waits until the parser has passed the whole composer. */

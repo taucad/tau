@@ -185,6 +185,11 @@ describe('entryProblems', () => {
       '"owner" must be a GitHub login, without "@"',
       '"issue" must be the owner issue number',
     ]);
+    // The owner issue on the private flake tracker (ruling O4).
+    expect(entryProblems(entry({ tracker: 'taucad/tau-brain' }), context, today)).toEqual([]);
+    expect(entryProblems(entry({ tracker: 'tau-brain' }), context, today)).toEqual([
+      '"tracker" must be the owner issue\'s repository, "<owner>/<name>"',
+    ]);
   });
 
   it('rejects a test in the never-quarantine set, by path or by project tag', () => {
@@ -307,6 +312,7 @@ describe('quarantine.schema.json', () => {
       'owner',
       'renewal',
       'test',
+      'tracker',
       'variant',
     ]);
     expect(item.properties['class']?.enum).toEqual([...quarantineClasses]);

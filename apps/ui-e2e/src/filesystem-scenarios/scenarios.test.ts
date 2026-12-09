@@ -150,6 +150,15 @@ describe('scenarioTable', () => {
       }
     }
   });
+
+  it('should mark every count gate on a wall-clock metric as wall-clock, so the merge queue never asserts a time', () => {
+    const timeMetric = /latency|duration|milliseconds|p95$/iu;
+    for (const gate of scenarioTable.flatMap((row) => row.gates)) {
+      if (timeMetric.test(gate.metric)) {
+        expect(gate.qualifier?.kind, gate.id).toBe('wall-clock');
+      }
+    }
+  });
 });
 
 describe('evaluateGate', () => {

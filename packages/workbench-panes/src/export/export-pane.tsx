@@ -52,6 +52,7 @@ import type {
   ExportSource,
   ExportUnavailable,
 } from '#export/export-source.js';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 // Shared static fields for export form context (no search; nested groups start collapsed)
 const exportFormContextBase: Pick<RJSFContext, 'searchTerm' | 'allExpanded' | 'shouldShowField'> = {
@@ -423,7 +424,6 @@ function GeometryUnitSelector({
         searchPlaceHolder='Filter files…'
         title='Select geometry unit'
         description='Choose which file to export geometry from.'
-        isSearchEnabled={entries.length > 5}
         popoverProperties={{ className: 'w-[min(100vw-2rem,280px)]' }}
         onSelect={onSelect}
       >
@@ -616,13 +616,13 @@ function ExportFormatSettings({
 
   return (
     <Collapsible className='overflow-hidden rounded-lg border border-border bg-background'>
-      <CollapsibleTrigger className='group/collapsible flex h-8 w-full items-center justify-between rounded-lg px-2 text-left transition-colors duration-150 hover:bg-accent data-[state=open]:rounded-b-none data-[state=open]:bg-accent motion-reduce:transition-none'>
+      <CollapsibleTrigger className='group/collapsible flex h-8 w-full items-center justify-between rounded-lg px-2 text-left transition-colors duration-150 hover:bg-accent data-[state=open]:rounded-b-none data-[state=open]:bg-accent motion-reduce:transition-none pointer-coarse:min-h-touch-row'>
         <h3 className='min-w-0 flex-1 truncate text-[13px] font-medium text-foreground'>Export options</h3>
         <span className='mr-2 shrink-0 text-xs text-muted-foreground'>{isModified ? 'Modified' : 'Defaults'}</span>
         <ChevronRight className='size-3 text-muted-foreground transition-transform duration-150 ease-out group-data-[state=open]/collapsible:rotate-90 motion-reduce:transition-none' />
       </CollapsibleTrigger>
       <CollapsibleContent
-        className='overflow-hidden border-t border-border px-0 py-0 [--param-field-h:1.5rem] data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none pointer-coarse:[--param-field-h:2.5rem] pointer-coarse:[&_input]:text-base'
+        className='overflow-hidden border-t border-border px-0 py-0 [--param-field-h:1.5rem] data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base'
         style={
           {
             '--param-field-radius': 'var(--radius-md)',
@@ -1061,98 +1061,100 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   const settingsEntry = entryWithSettings(selectedEntry);
 
   return (
-    <div data-slot='export-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      {preferenceHealth.error ? (
+    <PaneSurface>
+      <div data-slot='export-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        {preferenceHealth.error ? (
+          <div
+            role='alert'
+            aria-label='Export settings unavailable'
+            className='flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs'
+          >
+            <span>{preferenceHealth.error}</span>
+            <Button variant='ghost' size='sm' aria-label='Retry export settings' onClick={preferenceHealth.retry}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         <div
-          role='alert'
-          aria-label='Export settings unavailable'
-          className='flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs'
+          data-slot='export-scroll-body'
+          className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'
         >
-          <span>{preferenceHealth.error}</span>
-          <Button variant='ghost' size='sm' aria-label='Retry export settings' onClick={preferenceHealth.retry}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
-      <div
-        data-slot='export-scroll-body'
-        className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'
-      >
-        <div className='flex min-h-full flex-col gap-2'>
-          <section aria-label='Source' className='overflow-hidden rounded-xl border border-border bg-card'>
-            <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Source</h2>
-            <div className='p-3'>
-              <GeometryUnitSelector
-                entries={cuEntries}
-                selectedEntryPath={selectedEntryPath}
-                mainEntryPath={mainEntryPath}
-                FileIcon={EntryIcon}
-                onSelect={setSelectedEntryPath}
-              />
-            </div>
-          </section>
-
-          {entryState.hasGeometry ? (
-            availableFormats.length > 0 ? (
-              <>
-                <section aria-label='Format' className='overflow-hidden rounded-xl border border-border bg-card'>
-                  <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Format</h2>
-                  <div className='flex flex-col gap-3 p-3'>
-                    <FormatSelector
-                      formats={availableFormats}
-                      selectedFormat={selectedFormat}
-                      FileIcon={EntryIcon}
-                      onSelect={handleFormatSelect}
-                    />
-
-                    {settingsEntry ? (
-                      <ExportFormatSettings
-                        key={settingsEntry.format}
-                        entry={settingsEntry}
-                        formatContent={formatContent[settingsEntry.format] ?? {}}
-                        formatOptions={formatOptions[settingsEntry.format] ?? {}}
-                        optionStore={source.optionStore}
-                        lengthDisplaySymbol={lengthDisplaySymbol}
-                        onError={source.notices?.error}
-                        onContentChange={handleContentChange}
-                        onOptionsChange={handleOptionsChange}
-                      />
-                    ) : null}
-                  </div>
-                </section>
-
-                <DestinationSection
-                  hasDownload={offersDownload}
-                  hasProject={offersProject}
-                  isDestinationFixed={isDestinationFixed}
-                  shouldDownload={shouldDownload}
-                  shouldSaveToProject={shouldSaveToProject}
-                  isExportDisabled={selectedFormat === undefined || isExporting || !hasDestination}
-                  exportLabel={formatButtonLabel(selectedFormat, isExporting, hasDestination)}
-                  status={status}
-                  onDownloadToggle={handleDownloadToggle}
-                  onSaveToggle={handleSaveToggle}
-                  onExport={handleExport}
+          <div className='flex min-h-full flex-col gap-2'>
+            <section aria-label='Source' className='overflow-hidden rounded-xl border border-border bg-card'>
+              <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Source</h2>
+              <div className='p-3'>
+                <GeometryUnitSelector
+                  entries={cuEntries}
+                  selectedEntryPath={selectedEntryPath}
+                  mainEntryPath={mainEntryPath}
+                  FileIcon={EntryIcon}
+                  onSelect={setSelectedEntryPath}
                 />
-              </>
-            ) : (
-              <FormatsNotice entryPath={selectedEntryPath} unavailable={entryState.unavailable} />
-            )
-          ) : (
-            <PanelEmptyState
-              icon={Info}
-              title='No geometry to export for this file'
-              description={
+              </div>
+            </section>
+
+            {entryState.hasGeometry ? (
+              availableFormats.length > 0 ? (
                 <>
-                  Generate or compute geometry for {selectedEntryPath === '' ? 'this file' : selectedEntryPath} to
-                  enable export options.
+                  <section aria-label='Format' className='overflow-hidden rounded-xl border border-border bg-card'>
+                    <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Format</h2>
+                    <div className='flex flex-col gap-3 p-3'>
+                      <FormatSelector
+                        formats={availableFormats}
+                        selectedFormat={selectedFormat}
+                        FileIcon={EntryIcon}
+                        onSelect={handleFormatSelect}
+                      />
+
+                      {settingsEntry ? (
+                        <ExportFormatSettings
+                          key={settingsEntry.format}
+                          entry={settingsEntry}
+                          formatContent={formatContent[settingsEntry.format] ?? {}}
+                          formatOptions={formatOptions[settingsEntry.format] ?? {}}
+                          optionStore={source.optionStore}
+                          lengthDisplaySymbol={lengthDisplaySymbol}
+                          onError={source.notices?.error}
+                          onContentChange={handleContentChange}
+                          onOptionsChange={handleOptionsChange}
+                        />
+                      ) : null}
+                    </div>
+                  </section>
+
+                  <DestinationSection
+                    hasDownload={offersDownload}
+                    hasProject={offersProject}
+                    isDestinationFixed={isDestinationFixed}
+                    shouldDownload={shouldDownload}
+                    shouldSaveToProject={shouldSaveToProject}
+                    isExportDisabled={selectedFormat === undefined || isExporting || !hasDestination}
+                    exportLabel={formatButtonLabel(selectedFormat, isExporting, hasDestination)}
+                    status={status}
+                    onDownloadToggle={handleDownloadToggle}
+                    onSaveToggle={handleSaveToggle}
+                    onExport={handleExport}
+                  />
                 </>
-              }
-              className='m-0 h-auto min-h-40 flex-1 rounded-xl border bg-card'
-            />
-          )}
+              ) : (
+                <FormatsNotice entryPath={selectedEntryPath} unavailable={entryState.unavailable} />
+              )
+            ) : (
+              <PanelEmptyState
+                icon={Info}
+                title='No geometry to export for this file'
+                description={
+                  <>
+                    Generate or compute geometry for {selectedEntryPath === '' ? 'this file' : selectedEntryPath} to
+                    enable export options.
+                  </>
+                }
+                className='m-0 h-auto min-h-40 flex-1 rounded-xl border bg-card'
+              />
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }

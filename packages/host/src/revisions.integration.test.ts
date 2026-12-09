@@ -1655,8 +1655,12 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
         branch: 'side',
         from: revisionId(desktopReceipt.commitId),
       });
-      expect(linked?.root.startsWith(join(configDirectory, 'checkouts', 'proj_AAAAAAAAAAAAAAAAAAAAA'))).toBe(true);
-      expect(linked?.root.startsWith(workspaceRoot)).toBe(false);
+      /* A linked root is the tree's resolved path, the one git records and a listing reports (Windows names the
+       * temporary directory `RUNNER~1` too), so it is compared with the resolved directories. */
+      expect(
+        linked?.root.startsWith(join(await realpath(configDirectory), 'checkouts', 'proj_AAAAAAAAAAAAAAAAAAAAA')),
+      ).toBe(true);
+      expect(linked?.root.startsWith(await realpath(workspaceRoot))).toBe(false);
       expect(existsSync(join(linked?.root ?? '', 'part.ts'))).toBe(true);
     } finally {
       delete process.env['TAU_CONFIG_DIR'];

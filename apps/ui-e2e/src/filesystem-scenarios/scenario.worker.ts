@@ -261,7 +261,7 @@ const percentile = (values: readonly number[], fraction: number): number => {
  * @param projectId - The project.
  * @returns `materialize(entries)`, which writes the tree over an empty checkout.
  */
-const checkoutMaterializer = (projectId: string, ids?: Readonly<{ objectFormat: 'sha1' }>) => {
+const checkoutMaterializer = (projectId: string) => {
   const live = service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' });
   const memo = createCaptureMemo();
   const exclude = (path: string): boolean => !tauPathPolicy.classify(path).versioned;
@@ -299,8 +299,6 @@ const checkoutMaterializer = (projectId: string, ids?: Readonly<{ objectFormat: 
         }
       }
     },
-    /* A fill from a revision carries each file's blob id, as `createRevisionActors` passes the store's format (E1b). */
-    ...(ids === undefined ? {} : { objectFormat: async () => ids.objectFormat }),
   });
   const place: Checkout = {
     id: `checkout-${projectId}`,
@@ -983,7 +981,7 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
     case 'cold-fill': {
       /*
        * S21's and S5's fill (E1b): a store over the checkout, then the fixture written by the revisions package's own
-       * tree write with each file's blob id, as a clone's checkout writes every file of its revision, and that tree
+       * tree write, as a clone's checkout writes every file of its revision, and that tree
        * recorded as the head. What the store's setup wrote is written again by the fill.
        */
       const { raw, port, actors } = revisionsOver(projectId);
@@ -994,7 +992,7 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
           // oxlint-disable-next-line no-await-in-loop -- a handful of setup files, removed before the fill rewrites them.
           await raw.unlink(path);
         }
-        const files = await checkoutMaterializer(projectId, { objectFormat: 'sha1' })(
+        const files = await checkoutMaterializer(projectId)(
           new ImmutableRevisionTree([
             ...entries.map((entry): [string, Uint8Array<ArrayBuffer>, '100644'] => [
               entry.path,

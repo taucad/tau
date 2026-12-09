@@ -28,10 +28,12 @@ import { maximumChangesetEntries } from '#changeset.js';
  * and preview by an opaque grant, and `importCopy`, which copies its files into
  * a root host-side and answers the facts hashed from what landed (D12, I6);
  * version 13 adds `describe`, the facts of the host's disk a client needs before
- * it can honour the provider contract, such as whether files keep a mode.
+ * it can honour the provider contract, such as whether files keep a mode;
+ * version 14 adds `realPath`, a path's host real path with links followed, so
+ * discovery can tell one folder reached by two names (project identity OQ10).
  * @public
  */
-export const nodeFsProtocolVersion = 13;
+export const nodeFsProtocolVersion = 14;
 
 /**
  * Most watch events one frame carries. The host sends what one native callback reported as one frame, so a bulk
@@ -220,6 +222,7 @@ export const nodeFsRequestSchema = z.discriminatedUnion('op', [
   z.object({ ...rooted, op: z.literal('readdirEntries'), path: z.string() }),
   z.object({ ...rooted, op: z.literal('readdirWithStats'), path: z.string() }),
   z.object({ ...rooted, op: z.literal('stat'), path: z.string() }),
+  z.object({ ...rooted, op: z.literal('realPath'), path: z.string() }),
   z.object({ ...rooted, op: z.literal('getFileMode'), path: z.string() }),
   z.object({ ...rooted, op: z.literal('setFileMode'), path: z.string(), mode: z.enum(['100644', '100755']) }),
   z.object({ ...rooted, op: z.literal('mkdir'), path: z.string() }),
@@ -360,6 +363,7 @@ export const nodeFsResultSchemas = {
   readdirEntries: z.array(z.object({ name: z.string(), kind: z.enum(['file', 'dir']) })),
   readdirWithStats: z.array(z.object({ name: z.string() }).and(fileStatSchema)),
   stat: fileStatSchema,
+  realPath: z.string(),
   getFileMode: fileModeSchema,
   setFileMode: z.undefined(),
   mkdir: z.undefined(),

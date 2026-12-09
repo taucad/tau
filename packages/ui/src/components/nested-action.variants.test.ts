@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 
-describe('nestedActionVariants', () => {
+describe('nestedActionClass', () => {
   it('should expose the shared hover and open treatment', () => {
-    expect(nestedActionVariants()).toContain('hover:bg-nested-action-hover');
-    expect(nestedActionVariants()).toContain('data-[state=open]:bg-nested-action-hover');
+    expect(nestedActionClass).toContain('hover:bg-nested-action-hover');
+    expect(nestedActionClass).toContain('trigger-open:bg-nested-action-hover');
+    expect(nestedActionClass).toContain('trigger-open:inset-ring-(--trigger-open-ring)');
   });
 });

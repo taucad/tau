@@ -115,12 +115,23 @@ type ClearedToolResult = {
   readonly replacement: Extract<AgentMessage, { readonly role: 'toolResult' }>;
 };
 
+/**
+ * The reply a turn ends on when its history could not be made to fit.
+ *
+ * It says nothing: the reply slot holds only what the model wrote (agent prose policy rule 14). The failure travels
+ * as `errorMessage` and its coded diagnostic, which the run's failure and the chat's own card are read from.
+ *
+ * @param model - The model the turn was to call.
+ * @param error - Why the history could not be made to fit.
+ * @param timestamp - When the turn ended.
+ * @returns A stream that starts and ends on the empty failed reply.
+ */
 const failureStream = (model: Model<Api>, error: HostCompactionError, timestamp: number) => {
   const output = createAssistantMessageEventStream();
   const diagnostic = createTransportFailureDiagnostic(error, timestamp);
   const message: AssistantMessage = {
     role: 'assistant',
-    content: [{ type: 'text', text: `Compaction failed: ${error.message}` }],
+    content: [],
     api: model.api,
     provider: model.provider,
     model: model.id,

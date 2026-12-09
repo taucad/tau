@@ -352,6 +352,8 @@ export type SyncMachineEmitted =
       lagSince?: SyncLagSince;
       /** `.git/sync-pending` depth when the push started; on a push only. */
       pending?: number;
+      /** The failure class of a push that threw (never a sentence), for the host's local phase line (WP10). */
+      code?: SyncFailureReason;
     }>;
 
 /**
@@ -364,8 +366,11 @@ export type SyncMachineEmitted =
  */
 export type SyncLagSince = 'change' | 'queue' | 'request';
 
-/** How one push or pull ended, in telemetry's bounded words. @public */
-export type SyncAttemptOutcome = 'ok' | 'retry' | 'quota_refused' | 'offline' | 'error';
+/**
+ * How one push or pull ended, in telemetry's bounded words. `engine_unavailable`: git could not start on this device
+ * (I8), so the attempt never reached the remote (cloud backup admission WP10). @public
+ */
+export type SyncAttemptOutcome = 'ok' | 'retry' | 'quota_refused' | 'offline' | 'engine_unavailable' | 'error';
 
 /** What `readPending` is asked, and what the record answers. @public */
 export type SyncReadPendingActorInput = Readonly<{ projectId: string }>;
@@ -598,6 +603,10 @@ const terminalFailureCodes: ReadonlySet<string> = new Set([
   'LFS_REMOTE_UNSUPPORTED',
   /* W9 R5: safe mode refuses Tau Cloud before any request; only a normal restart ends it. */
   'REMOTE_SAFE_MODE',
+  /* Project identity OQ19: a held copy is refused before any request until the person chooses. */
+  'CLOUD_HELD',
+  /* Project identity R6: the directory holds another project now; only reopening it ends that. */
+  'PROJECT_CHANGED',
 ]);
 
 const codeOf = (error: unknown): string | undefined => {
@@ -683,6 +692,11 @@ export const syncFailureReason = (error: unknown): SyncFailureReason => {
     /* No status at all is the one failure that really is connectivity. */
     case 'ENGINE_FAILED': {
       return 'offline';
+    }
+    /* Git could not start on this device (I8, M4 review M2 (a)): its own class, so the page says so in its own words
+     * and the host's sentence never reaches it. */
+    case 'ENGINE_UNAVAILABLE': {
+      return 'engineWaiting';
     }
     default: {
       return 'unknown';
@@ -1148,7 +1162,12 @@ const rememberFetch = (
 const reportPushAttempt = (
   context: SyncMachineContext,
   enq: SyncEnqueue,
-  attempt: Readonly<{ outcome: SyncAttemptOutcome; lagMilliseconds?: number; lagSince?: SyncLagSince }>,
+  attempt: Readonly<{
+    outcome: SyncAttemptOutcome;
+    lagMilliseconds?: number;
+    lagSince?: SyncLagSince;
+    code?: SyncFailureReason;
+  }>,
 ): void => {
   enq.emit({
     type: 'syncAttempt',
@@ -1172,6 +1191,9 @@ const reportPullAttempt = (context: SyncMachineContext, enq: SyncEnqueue, outcom
 /* The bounded telemetry word for a thrown push or pull. */
 const thrownOutcome = (error: unknown): SyncAttemptOutcome => {
   const why = syncFailureReason(error);
+  if (why === 'engineWaiting') {
+    return 'engine_unavailable';
+  }
   return why === 'offline' ? 'offline' : why === 'quota' ? 'quota_refused' : isFatal(error) ? 'error' : 'retry';
 };
 
@@ -2212,7 +2234,10 @@ const syncMachineDefinition = setup({
          * close would leave an empty queue and claim it was backed up.
          */
         onError: ({ context, event }, enq) => {
-          reportPushAttempt(context, enq, { outcome: thrownOutcome(event.error) });
+          reportPushAttempt(context, enq, {
+            outcome: thrownOutcome(event.error),
+            code: syncFailureReason(event.error),
+          });
           return {
             target: 'recording',
             context: {

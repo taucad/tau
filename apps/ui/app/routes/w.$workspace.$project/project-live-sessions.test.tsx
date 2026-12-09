@@ -29,7 +29,7 @@ import { AppRuntimeProvider } from '#runtime/app-runtime-provider.js';
 import { createAppRuntime } from '#runtime/app-runtime.js';
 import type * as CloudProjectsModule from '#hooks/use-cloud-projects.js';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
-import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 import type { sessionsMachine } from '#machines/sessions.machine.js';
 import { projectSessionParkWindowMilliseconds } from '#machines/project-session.machine.js';
 import { SessionsProvider, useLiveProjectIds } from '#hooks/use-sessions.js';
@@ -569,7 +569,7 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   ProjectWorkspaceProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({ ProjectShareRouteIntent: () => null }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-sync-placeholder.js', () => ({ ProjectSyncAnnouncement: () => null }));
 vi.mock('#routes/w.$workspace.$project/unsaved-parameter-drafts-dialog.js', () => ({
   UnsavedParameterDraftsDialog: () => null,
@@ -585,8 +585,8 @@ const parameterService = mock<ParameterSetService>({
 });
 
 const unpublishConnector = vi.fn();
-async function stopProjectedRun(chatId: string): Promise<'stopped' | 'continuing' | 'absent'> {
-  fixtures.order.push(`cancel:${chatId}`);
+async function stopProjectedRun(chat: string | ChatKey): Promise<'stopped' | 'continuing' | 'absent'> {
+  fixtures.order.push(`cancel:${typeof chat === 'string' ? chat : chat.chatId}`);
   return 'stopped';
 }
 
@@ -1256,7 +1256,8 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
    * joins later and is stopped. The close must still ask for both and complete.
    */
   it('should cancel every stoppable chat, including one whose projection has not moved since it was listed', async () => {
-    vi.mocked(chatSessions.cancelProjectedRun).mockImplementation(async (chatId) => {
+    vi.mocked(chatSessions.cancelProjectedRun).mockImplementation(async (chat) => {
+      const chatId = typeof chat === 'string' ? chat : chat.chatId;
       fixtures.order.push(`cancel:${chatId}`);
       return chatId === 'chat-still' ? 'absent' : 'stopped';
     });
@@ -1283,9 +1284,14 @@ describe('cancelRuns on close (A0.2 item 8, D18)', () => {
       });
       await flushTasks();
 
-      expect(new Set(vi.mocked(chatSessions.cancelProjectedRun).mock.calls.map(([chatId]) => chatId))).toEqual(
-        new Set(['chat-moving', 'chat-still']),
+      /* Each run of this session's own copy (audit row 22), never another copy's chat of the same id. */
+      expect(vi.mocked(chatSessions.cancelProjectedRun).mock.calls.map(([chat]) => chat)).toEqual(
+        expect.arrayContaining([
+          { routeKey: projectA, chatId: 'chat-moving' },
+          { routeKey: projectA, chatId: 'chat-still' },
+        ]),
       );
+      expect(chatSessions.cancelProjectedRun).toHaveBeenCalledTimes(2);
       const answers = await Promise.all(
         vi
           .mocked(chatSessions.cancelProjectedRun)

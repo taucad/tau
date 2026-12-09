@@ -87,11 +87,11 @@ export function DetailsToggle({
 }): React.JSX.Element {
   return (
     <CollapsibleTrigger asChild>
-      <Button variant='outline' size='xs' className={cn('group/details', className)}>
+      <Button variant='outline' size='xs' glyph='xs' className={cn('group/details', className)}>
         {label}
         <ChevronDown
           aria-hidden
-          className='size-3 text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
+          className='text-muted-foreground transition-transform group-data-[state=open]/details:rotate-180 motion-reduce:transition-none'
         />
       </Button>
     </CollapsibleTrigger>
@@ -120,9 +120,14 @@ export function ActionsRow({
 }): React.JSX.Element {
   const hasVerbs = Children.toArray(children).length > 0;
   return (
-    <div data-slot={slot} className='@container/actions flex flex-wrap items-center justify-between gap-2'>
+    /* A bar of actions (Mobile UI Policy, Rule 1): the gaps give each action its reach toward 44px under a coarse
+       pointer. */
+    <div
+      data-slot={slot}
+      className='@container/actions flex flex-wrap items-center justify-between touch-gap-2 touch-gap-y-2'
+    >
       {children}
-      <div data-slot='actions-end' className={cn('flex shrink-0 items-center gap-2', !hasVerbs && 'ml-auto')}>
+      <div data-slot='actions-end' className={cn('flex shrink-0 items-center touch-gap-2', !hasVerbs && 'ml-auto')}>
         {end}
         <DetailsToggle />
       </div>

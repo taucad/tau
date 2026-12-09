@@ -37,6 +37,7 @@
  * @module
  */
 import { createCallbackLogic } from 'xstate';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { randomUuid } from '@taucad/utils/id';
 import type { ActorRefFrom, CallbackActorLogic, EventObject } from 'xstate';
 import type { CheckoutRootConfig } from '@taucad/filesystem';
@@ -218,6 +219,9 @@ export type SessionRevisionsEmitted =
   /** The answer to `quiesce`, with the refusal's message if the client refused (A7c). */
   | Readonly<{ type: 'syncQuiesced'; requestId: string; error?: string }>;
 
+/** The policy-close facts `revisions` relays (row S3). */
+type SessionRevisionState = Extract<SessionRevisionsEmitted, { type: 'revisionState' }>;
+
 export type SessionRevisionsLogic = CallbackActorLogic<SessionRevisionsEvent, SessionRevisionsInput>;
 
 /** The callback a `revisions` child runs, for a composition that loads this module lazily (D5). */
@@ -389,34 +393,40 @@ export const createSessionRevisionsAheadPorts = (
   },
 });
 
+/** One linked checkout a route is installed for: its id and the tree its working copy's registry records (OQ6). */
+type LinkedCheckout = Readonly<{ checkoutId: string; tree: string | undefined }>;
+
 /**
- * Give this project's linked checkouts their routes (blueprint S27, W2 review R4), as `WorkbenchCheckoutRoot` did.
+ * Give this working copy's linked checkouts their routes (blueprint S27, W2 review R4), as `WorkbenchCheckoutRoot` did.
  *
  * A checkout rides its own project's storage root in the dot-prefixed space project discovery never scans (charter
- * D4), so a route needs no new capability and no new storage root, only a base path beside the project.
+ * D4), so a route needs no new capability and no new storage root, only a base path beside the project: the tree the
+ * copy's registry records (project identity OQ6), mounted at `/checkouts/<routeId>/<id>` under the copy's own key.
  *
  * @returns The re-issue, or `undefined` when the set was already installed.
  */
 const mountCheckoutRoutes = (
-  projectId: string,
-  linkedIds: string,
+  routeKey: string,
+  linked: readonly LinkedCheckout[],
   syncProjectRoots: () => Promise<void>,
 ): Promise<void> | undefined => {
-  if (linkedIds === '') {
+  if (linked.length === 0) {
     /* Nothing to mount is still an answer: a discarded branch's route must go, or its rooted views keep answering
      * from a tree nothing writes. */
     return setCheckoutRootConfigs([]) ? syncProjectRoots() : undefined;
   }
   return (async () => {
     const configuration = await getProjectRootConfigs();
-    const project = configuration.projects.find((config) => config.projectId === projectId);
+    /* The copy's own route row, by its key: another copy of the project has its own (W2, W4). */
+    const project = configuration.projects.find((config) => config.routeId === routeKey);
     if (project === undefined) {
       return;
     }
-    const routes: readonly CheckoutRootConfig[] = linkedIds.split(' ').map((checkoutId) => ({
+    const routes: readonly CheckoutRootConfig[] = linked.map(({ checkoutId, tree }) => ({
       ...project,
       checkoutId,
-      providerBasePath: `.tau/checkouts/${projectId}/${checkoutId}`,
+      /* A record written before OQ6 has no recorded tree: its tree is at the path its id derives. */
+      providerBasePath: tree ?? `.tau/checkouts/${project.projectId}/${checkoutId}`,
     }));
     if (setCheckoutRootConfigs(routes)) {
       await syncProjectRoots();
@@ -861,7 +871,10 @@ export const sessionRevisionsCallback =
      * editor's recording, as the binding's effect re-ran on the projection and the recording: what a policy close may
      * rely on goes to the session, and the chats' `revision` region to the chat store.
      */
-    let relayedFor: Readonly<{ status: RevisionStatusProjection; recording: boolean }> | undefined;
+    /* The facts last relayed, compared by value: a projection moves on facets no fact reads (the graph head, the
+     * branch rows), and each one arrives as a new object, so its identity says nothing about the facts. */
+    let relayedState: SessionRevisionState | undefined;
+    let relayedChatFacts: ChatRevisionFacts | undefined;
     let chatsReady = false;
     /* A14: the file check, told on its first word and on each change after it. The session starts this client's
      * check as pending; the first word always goes out, so a word the session got from before cannot stand. */
@@ -891,24 +904,31 @@ export const sessionRevisionsCallback =
         chatsReady = ready;
         sendBack({ type: 'revisionChatsChanged', ready });
       }
-      if (status === undefined || (relayedFor?.status === status && relayedFor.recording === recording)) {
+      if (status === undefined) {
         return;
       }
-      relayedFor = { status, recording };
       const { sync } = status;
-      sendBack({
+      const state = replaceEqualDeep(relayedState, {
         type: 'revisionState',
         dirty: status.projectDirty,
         recording,
         pushed: sync.state === 'noRemote' || sync.state === 'backedUp',
         pendingCount: sync.pendingCount,
-      });
+      } satisfies SessionRevisionState);
+      if (state !== relayedState) {
+        relayedState = state;
+        sendBack(state);
+      }
       /* R11: the branch the checkout is on gives `revision.line` its producer. */
-      ports.chatFacts(projectId, {
+      const chatFacts = replaceEqualDeep(relayedChatFacts, {
         dirty: status.projectDirty,
         sync: chatSyncOf(sync),
         ...(status.line.kind === 'unknown' ? {} : { branch: status.line.name }),
-      });
+      } satisfies ChatRevisionFacts);
+      if (chatFacts !== relayedChatFacts) {
+        relayedChatFacts = chatFacts;
+        ports.chatFacts(projectId, chatFacts);
+      }
     };
 
     /*
@@ -922,12 +942,15 @@ export const sessionRevisionsCallback =
     const followCheckout = (): void => {
       const status = client?.status();
       const checkoutRoot = status?.checkoutRoot;
-      /* The route ids, not the rows: the facet array is rebuilt on every publication. */
-      const linkedIds = (status?.branches ?? [])
-        .flatMap((row) =>
-          row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${row.checkoutId}` ? [] : [row.checkoutId],
-        )
-        .join(' ');
+      /* The route ids and trees, not the rows: the facet array is rebuilt on every publication. A linked checkout's route
+       * names the copy's key, and the session's key is its route's, which is that working copy's key (project identity
+       * W5), minted for every row added since W7. */
+      const linked: LinkedCheckout[] = (status?.branches ?? []).flatMap((row) =>
+        row.checkoutId === undefined || row.checkoutRoot !== `/checkouts/${projectId}/${row.checkoutId}`
+          ? []
+          : [{ checkoutId: row.checkoutId, tree: row.checkoutTree }],
+      );
+      const linkedIds = linked.map(({ checkoutId, tree }) => `${checkoutId}=${tree ?? ''}`).join(' ');
       const key = !focused || checkoutRoot === undefined ? undefined : `${checkoutRoot}\0${linkedIds}`;
       if (key === checkoutFor) {
         return;
@@ -941,7 +964,7 @@ export const sessionRevisionsCallback =
       if (key === undefined || checkoutRoot === undefined) {
         return;
       }
-      const mounted = mountCheckoutRoutes(projectId, linkedIds, syncProjectRoots);
+      const mounted = mountCheckoutRoutes(projectId, linked, syncProjectRoots);
       if (mounted === undefined) {
         /* The file manager's own guard drops a `setRoot` that moves nothing, so following is idempotent. */
         fileManagerRef.send({ type: 'setRoot', path: checkoutRoot, projectId });

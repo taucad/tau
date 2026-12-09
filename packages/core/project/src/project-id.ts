@@ -11,7 +11,7 @@
  * parses. The two never assign to each other: a project id becomes a working-copy id only through
  * `migratedWorkingCopyId` or `workingCopyKeysSchema` (OQ3).
  */
-import { idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
+import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { z } from 'zod';
 import { projectIdSchema } from '#project-id-schema.js';
@@ -35,6 +35,24 @@ export const workingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(
   prefixedIdFormat({ prefix: idPrefix.workingCopy, noun: 'working-copy id' }),
 );
 
+/**
+ * Mint a fresh project id, by parse of a newly generated value: a project born on this device.
+ *
+ * @returns A new project id.
+ * @public
+ */
+export const generateProjectId = (): ProjectId => projectIdSchema.parse(generatePrefixedId(idPrefix.project));
+
+/**
+ * Mint a fresh working-copy key, by parse of a newly generated value: the key of every row the working-copies store
+ * adds after its upgrade (OQ3). A key is never reassigned.
+ *
+ * @returns A new working-copy key.
+ * @public
+ */
+export const generateWorkingCopyId = (): WorkingCopyId =>
+  workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
+
 /*
  * Module-private: the only schema that brands a project-id-shaped string as a key. Its format is the project id's own
  * schema rather than a second `prefixedIdFormat` over `proj`, so the working-copy kind claims only its own prefix
@@ -44,8 +62,9 @@ export const workingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(
 const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
 
 /*
- * Neither this conversion nor `workingCopyKeysSchema` knows a row's origin. W7's `workingCopies` store must allow a key
- * shaped like a project id only on a row whose origin is 'migrated' (OQ3); that is not enforced here.
+ * Neither this conversion nor `workingCopyKeysSchema` knows a row's origin: the `workingCopies` store's row read
+ * (`@taucad/files-ui/filesystem/working-copy-row`) allows a key shaped like a project id only on a row whose origin is
+ * 'migrated' (OQ3).
  */
 /**
  * The key of a migrated row: a row the device store's upgrade carried over keeps its project id as its key, so no

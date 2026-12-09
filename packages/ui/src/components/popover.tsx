@@ -1,9 +1,9 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useEmbeddedSurfaceContainer, useOverlayContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Popover as PopoverPrimitive, Slot as SlotPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { ControlSurface } from '#components/control-surface.js';
 
 /**
  * Coordinate an anchored non-modal surface. No single APG pattern covers generic
@@ -62,6 +62,7 @@ function PopoverTrigger({ ...properties }: React.ComponentProps<typeof PopoverPr
  */
 function PopoverContent({
   className,
+  children,
   align = 'center',
   sideOffset = 4,
   withPortal = true,
@@ -79,24 +80,30 @@ function PopoverContent({
    */
   readonly withPortal?: boolean;
 }): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
-  const surfaceContainer = useResponsiveSurfaceContainer();
+  const container = useOverlayContainer();
+  const surfaceContainer = useEmbeddedSurfaceContainer();
   const Component = withPortal ? PopoverPrimitive.Portal : SlotPrimitive.Slot;
 
   return (
-    <Component {...(withPortal ? { container: surfaceContainer ?? fullscreenElement } : {})}>
-      <PopoverPrimitive.Content
-        collisionBoundary={surfaceContainer}
-        data-slot='popover-content'
-        align={align}
-        sideOffset={sideOffset}
-        className={cn(
-          popoverSurfaceVariants(),
-          'z-50 w-72 origin-(--radix-popover-content-transform-origin) p-4',
-          className,
-        )}
-        {...properties}
-      />
+    <Component {...(withPortal ? { container } : {})}>
+      {/* What a popover opens starts without a surface, so its opener's never reaches it. The provider wraps the
+          content rather than sitting inside it, so `asChild` still merges onto the caller's element. */}
+      <ControlSurface surface={undefined}>
+        <PopoverPrimitive.Content
+          collisionBoundary={surfaceContainer}
+          data-slot='popover-content'
+          align={align}
+          sideOffset={sideOffset}
+          className={cn(
+            popoverSurfaceVariants(),
+            'z-50 w-72 origin-(--radix-popover-content-transform-origin) p-4',
+            className,
+          )}
+          {...properties}
+        >
+          {children}
+        </PopoverPrimitive.Content>
+      </ControlSurface>
     </Component>
   );
 }

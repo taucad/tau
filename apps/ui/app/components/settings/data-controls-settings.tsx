@@ -17,6 +17,8 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { legalUrl } from '#lib/legal-url.js';
 import { setAnonymousRevisions, useAnonymousRevisions } from '@taucad/revisions-ui/lib/revision-actor';
 import { Button } from '@taucad/ui/components/button';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 function LearnMore(): React.JSX.Element {
   return (
@@ -24,7 +26,7 @@ function LearnMore(): React.JSX.Element {
       href={legalUrl('privacy#2-improving-tau-with-your-chats')}
       target='_blank'
       rel='noopener noreferrer'
-      className='underline hover:text-foreground'
+      className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
     >
       Learn more
     </a>
@@ -53,6 +55,8 @@ function ImproveServiceRow(): React.JSX.Element {
     enabled: isSignedIn,
   });
   const purposes = useTelemetryPurposes();
+  // On a phone "Learn more" and the About line are one thing: the link moves onto the About page (OP78).
+  const isMobile = useIsMobile();
 
   return (
     <SettingsRow
@@ -63,6 +67,11 @@ function ImproveServiceRow(): React.JSX.Element {
           <p>Covers your chats, the designs Tau generates for you and summaries of agent tasks.</p>
           <p>On by default on the free plan. Off on paid plans until you turn it on.</p>
           <p>Rating a reply shares that rating and the reply it rates.</p>
+          {isMobile ? (
+            <p>
+              <LearnMore />
+            </p>
+          ) : null}
         </>
       }
       description={
@@ -72,7 +81,8 @@ function ImproveServiceRow(): React.JSX.Element {
               'Couldn’t load this setting. Check your connection and refresh.'
             ) : (
               <>
-                Control whether your chats are used for improving the service. <LearnMore />
+                Control whether your chats are used for improving the service.{isMobile ? null : ' '}
+                {isMobile ? null : <LearnMore />}
               </>
             )
           ) : (
@@ -127,7 +137,7 @@ function DesktopAnalyticsRow(): React.JSX.Element | undefined {
             href={legalUrl('cookies')}
             target='_blank'
             rel='noopener noreferrer'
-            className='underline hover:text-foreground'
+            className={textLinkVariants({ tone: 'brighten', underline: 'always' })}
           >
             {desktopAnalyticsCopy.learnMore}
           </a>
@@ -204,6 +214,10 @@ export function DataControlsSettings(): React.JSX.Element {
           control={
             <Button
               variant='outline'
+              /* A settings row is a card surface: at phone width the 36 px stand-in-filled capsule (Rules 2–4), and 4 px
+                 of free room above and below give it a 44 px target (Rule 1). A fine pointer keeps today's button. */
+              surface='card'
+              className='touch-reach-y-1'
               onClick={() => {
                 setIsCookiePreferencesOpen(true);
               }}

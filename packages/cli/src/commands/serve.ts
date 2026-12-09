@@ -1097,9 +1097,6 @@ export const serveCommand = defineCommand({
     },
   },
   async run({ args }) {
-    if (args.machines && !/^(1|true)$/iu.test(process.env['TAU_MACHINES_ENABLED'] ?? '')) {
-      throw new Error('Machines are not available in this release.');
-    }
     /* Local-first (charter D29): the relay, pairing and the trust acknowledgement are opt-in together. */
     const relay = args.relay === undefined || args.relay === '' ? undefined : args.relay;
     if (relay !== undefined && !args.trustProjects) {

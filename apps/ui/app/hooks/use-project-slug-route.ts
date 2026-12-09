@@ -10,9 +10,10 @@
  * it generates.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { idPrefix } from '@taucad/types/constants';
 import { useProjects } from '#hooks/use-projects.js';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectUrl, projectUrlOr } from '@taucad/files-ui/utils/project-url.utils';
@@ -22,11 +23,51 @@ const equalsFolded = (a: string, b: string): boolean => a.toLocaleLowerCase() ==
 const isWorkspaceId = (value: string): boolean => value.startsWith(`${idPrefix.workspace}_`);
 const isProjectId = (value: string): boolean => value.startsWith(`${idPrefix.project}_`);
 
-type RouteProject = Pick<ProjectListItem, 'id' | 'locator' | 'slugs'>;
+type RouteProject = Pick<ProjectListItem, 'id' | 'projectId' | 'locator' | 'slugs' | 'lastActivityAt' | 'deletedAt'>;
 
-/** Resolve a unique project by slug or durable id, rejecting ambiguous and old engine slugs. */
+/**
+ * Of the copies a project-id segment names, the one the open table opens (project identity blueprint, the open table):
+ * the most recently active one outside Trash, or, when every one is in Trash, the most recently active of those, whose
+ * route says so and offers its restore. Listing order never decides.
+ */
+const openTableChoice = (copies: readonly RouteProject[]): string | undefined => {
+  const recentFirst = copies.toSorted(
+    (left, right) => right.lastActivityAt - left.lastActivityAt || left.id.localeCompare(right.id),
+  );
+  return (recentFirst.find((copy) => copy.deletedAt === undefined) ?? recentFirst[0])?.id;
+};
+
+/**
+ * Resolve a working copy by slug or by the project id it holds, rejecting ambiguous and old engine slugs. A
+ * project-id segment is compared with each row's project id, never its working-copy key, which no URL carries (OQ23);
+ * when it names several placed copies in the workspace, the open table's rule chooses one, and the route's canonical
+ * correction then shows that copy's own slug URL.
+ *
+ * When every placed copy the segment names is in Trash while this device has a copy of the project in a folder that is
+ * away, and none it cannot read, the segment resolves to nothing, so the route's notice asks as the open table does
+ * (`planCloudOpen`): a copy outside Trash may be in that folder (N4).
+ *
+ * @param listing - `projects`: the listing, the Trash included. `awayCopies` and `unknownCopies`: the rows the listing
+ * did not list, as it reports them. `retained`: the copy this project-id segment already resolved to while the route
+ * stayed on it, kept while it is still among the matches (the canonical correction is a `replaceState`, so the router
+ * keeps the project-id segment, and a listing change that made another copy more recent must not switch the open copy
+ * mid-session).
+ * @param workspaceSegment - The workspace segment: a slug or a workspace id.
+ * @param projectSegment - The project segment: a slug or a project id.
+ * @returns The working copy's key, or nothing.
+ */
 export function resolveProjectRoute(
-  projects: readonly RouteProject[],
+  {
+    projects,
+    retained,
+    awayCopies = [],
+    unknownCopies = [],
+  }: Readonly<{
+    projects: readonly RouteProject[];
+    retained?: string | undefined;
+    awayCopies?: ReadonlyArray<Readonly<{ projectId: ProjectId }>>;
+    unknownCopies?: ReadonlyArray<Readonly<{ projectId: ProjectId }>>;
+  }>,
   workspaceSegment: string,
   projectSegment: string,
 ): string | undefined {
@@ -34,28 +75,37 @@ export function resolveProjectRoute(
     return undefined;
   }
 
-  let resolvedId: string | undefined;
-  for (const candidate of projects) {
+  const matches = projects.filter((candidate) => {
     if (!candidate.slugs) {
-      continue;
+      return false;
     }
     const workspaceMatches = isWorkspaceId(workspaceSegment)
       ? candidate.locator.backend === 'webaccess' && candidate.locator.workspaceId === workspaceSegment
       : equalsFolded(candidate.slugs.workspaceSlug, workspaceSegment);
     const projectMatches = isProjectId(projectSegment)
-      ? candidate.id === projectSegment
+      ? candidate.projectId === projectSegment
       : equalsFolded(candidate.slugs.projectSlug, projectSegment);
-    if (!workspaceMatches || !projectMatches) {
-      continue;
+    return workspaceMatches && projectMatches;
+  });
+  if (isProjectId(projectSegment)) {
+    if (retained !== undefined && matches.some((candidate) => candidate.id === retained)) {
+      return retained;
     }
-    // A folded slug can name different projects or workspaces. Listing order
-    // must never decide which project's session receives the navigation.
-    if (resolvedId !== undefined && resolvedId !== candidate.id) {
+    const ofProject = (copy: Readonly<{ projectId: ProjectId }>): boolean => copy.projectId === projectSegment;
+    if (
+      matches.length > 0 &&
+      matches.every((candidate) => candidate.deletedAt !== undefined) &&
+      awayCopies.some((copy) => ofProject(copy)) &&
+      !unknownCopies.some((copy) => ofProject(copy))
+    ) {
       return undefined;
     }
-    resolvedId = candidate.id;
+    return openTableChoice(matches);
   }
-  return resolvedId;
+  // A folded slug can name different projects or workspaces. Listing order must never decide which copy's session
+  // receives the navigation.
+  const [only, ...others] = matches;
+  return others.some((candidate) => candidate.id !== only?.id) ? undefined : only?.id;
 }
 
 /** Resolution outcome. `resolving` must not render a not-found. */
@@ -127,12 +177,27 @@ export function useCanonicalProjectUrlCorrection(
   return canonicalSlugs;
 }
 
-/** `proj_` id addressed by slug or id segments in the `/w/` grammar. */
+/**
+ * `proj_` id addressed by slug or id segments in the `/w/` grammar. A project-id segment keeps the copy it resolved to
+ * for as long as the segments stay and that copy is still among its matches (N1): the open copy never switches under a
+ * session because another copy became more recent.
+ */
 export function useProjectIdBySlugs(workspaceSlug: string, projectSlug: string): SlugResolution<string> {
-  const { projects, isLoading } = useProjects({ scope: 'all' });
+  const { projects, awayCopies, unknownCopies, isLoading } = useProjects({
+    scope: 'all',
+  });
+  const segments = `${workspaceSlug}/${projectSlug}`;
+  const [kept, setKept] = useState<Readonly<{ segments: string; id: string }> | undefined>();
+  const retained = kept?.segments === segments ? kept.id : undefined;
+  const projectId = isLoading
+    ? undefined
+    : resolveProjectRoute({ projects, retained, awayCopies, unknownCopies }, workspaceSlug, projectSlug);
+  if (projectId !== undefined && isProjectId(projectSlug) && retained !== projectId) {
+    /* Derived state, set in render: the next render reads it before any effect could act on another copy. */
+    setKept({ segments, id: projectId });
+  }
   if (isLoading) {
     return { status: 'resolving' };
   }
-  const projectId = resolveProjectRoute(projects, workspaceSlug, projectSlug);
   return projectId ? { status: 'resolved', value: projectId } : { status: 'not-found' };
 }

@@ -141,7 +141,7 @@ test('adopts the recommendation when nobody answers and delivers a late answer a
 
   await target.click(selectors.getByRole('button', { name: 'Answer anyway' }));
   await target.click(facetedGem());
-  await target.click(submitAnswer());
+  await target.click(selectors.getByRole('button', { name: 'Send', exact: true }));
 
   await target.expectVisible(selectors.getByText(lateText, { exact: true }), 120_000);
   const texts = requestTexts(await target.readAgentHostGatewayRequests());

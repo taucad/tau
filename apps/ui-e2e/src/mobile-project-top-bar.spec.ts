@@ -5,11 +5,13 @@ import * as target from '#support/external-target.js';
 import { prepareComposerPage, readHomeJson } from '#support/chat-attachments.js';
 import { answerIfAsked, createBranchHere, pickBranchVerb, switchToBranch } from '#support/revision-session.js';
 import { waitForStageReady } from '#support/viewer-stage.js';
+import { tapDestination } from '#support/phone-shell.js';
 
 /**
- * W2 on a real phone route (D2, D3, EQ2 = H1; canvas HDR-03, HDR-07, HDR-08): the project's top bar is one 48px row of
- * three controls — sidebar, title with its status line, Share — each a 40px target inside the bar, with no horizontal
- * overflow at 320px and 390px. The title opens the project sheet, where History, Export and Details live once and
+ * W2 on a real phone route (D2, D3, EQ2 = H1; canvas HDR-03, HDR-07, HDR-08; Rule 6, OP27, OP35, OP75): the project's
+ * top bar is one 52px `HeaderBar` of three 44px chrome controls — the sidebar circle, the title capsule holding the
+ * project's name alone, the Share circle — with no horizontal overflow at 320px and 390px. The status line lives in
+ * the project sheet. The title opens the project sheet, where History, Export and Details live once and
  * open their surfaces; the viewer's dock strip no longer carries Share, Export or the revision trigger.
  */
 
@@ -30,7 +32,7 @@ type BarGeometry = {
     readonly width: number;
     readonly height: number;
   }>;
-  /** Text lines inside the title button: the name and the status line, each one line high. */
+  /** Text lines inside the title capsule: the name alone, one line high (OP35, OP75). */
   readonly titleLines: ReadonlyArray<{ readonly height: number; readonly scrollWidth: number; readonly width: number }>;
   readonly statusText: string;
 };
@@ -63,7 +65,7 @@ const readBar = async (): Promise<BarGeometry> =>
       documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
       controls,
       titleLines,
-      statusText: bar.querySelector('[data-slot="status-line"]')?.textContent.trim() ?? '',
+      statusText: title?.textContent.trim() ?? '',
     };
   });
 
@@ -80,10 +82,10 @@ const openPhoneProject = async (viewport: { readonly width: number; readonly hei
 test.each([
   { width: 320, height: 640 },
   { width: 390, height: 844 },
-])('fits three 40px controls in one 48px project bar at $width×$height', async (viewport) => {
+])('fits three 44px chrome controls in one 52px project bar at $width×$height', async (viewport) => {
   await openPhoneProject(viewport);
   await target.expectVisible(topBar(), 60_000);
-  // The status line answers once the revision root has; before that it says History is loading, never empty.
+  // The capsule names the project once it has loaded.
   await expect
     .poll(
       async () => {
@@ -96,8 +98,8 @@ test.each([
 
   const geometry = await readBar();
   expect(geometry.bar.top).toBeLessThanOrEqual(0.5);
-  expect(geometry.bar.height).toBeGreaterThanOrEqual(47.5);
-  expect(geometry.bar.height).toBeLessThanOrEqual(48.5);
+  expect(geometry.bar.height).toBeGreaterThanOrEqual(51.5);
+  expect(geometry.bar.height).toBeLessThanOrEqual(53.5);
   expect(geometry.bar.right).toBeLessThanOrEqual(viewport.width + 0.5);
   expect(geometry.overflow).toBeLessThanOrEqual(0);
   expect(geometry.documentOverflow).toBeLessThanOrEqual(0);
@@ -108,16 +110,17 @@ test.each([
   expect(sidebar?.name).toBe('Open sidebar');
   expect(share?.name).toBe('Share');
   for (const control of geometry.controls) {
-    expect(control.height).toBeGreaterThanOrEqual(40);
+    expect(control.height).toBeGreaterThanOrEqual(43.5);
+    expect(control.height).toBeLessThanOrEqual(44.5);
     expect(control.top).toBeGreaterThanOrEqual(geometry.bar.top - 0.5);
     expect(control.bottom).toBeLessThanOrEqual(geometry.bar.top + geometry.bar.height + 0.5);
   }
-  expect(sidebar!.width).toBeGreaterThanOrEqual(40);
-  expect(share!.width).toBeGreaterThanOrEqual(40);
+  expect(sidebar!.width).toBeGreaterThanOrEqual(43.5);
+  expect(share!.width).toBeGreaterThanOrEqual(43.5);
   expect(sidebar!.right).toBeLessThanOrEqual(title!.left + 0.5);
   expect(title!.right).toBeLessThanOrEqual(share!.left + 0.5);
-  // The title takes the rest, and its name and status line each stay one line, truncating on their own.
-  expect(geometry.titleLines).toHaveLength(2);
+  // The capsule holds one line, the name, which truncates first (OP35, OP75).
+  expect(geometry.titleLines).toHaveLength(1);
   for (const line of geometry.titleLines) {
     expect(line.height).toBeLessThanOrEqual(20.5);
   }
@@ -173,20 +176,45 @@ test.each([
  * another holder takes a project file's exclusive handle, as a second tab or a full disk would.
  */
 
+/** The project sheet's status line (OP75: the title capsule holds the name alone). */
+const sheetStatusLine = (): Locator => projectSheet().getByCss('[data-slot="status-line"]');
+
 /**
- * The status line's words, as text in the title button under the project's name.
+ * Read the project sheet's status line, opening the sheet from the title when it is closed and closing it again, so a
+ * caller finds the page as it left it.
  *
- * @param words - The line, whole.
+ * @returns The line's words.
  */
-const statusLine = (words: string): Locator => titleButton().getByText(words, { exact: true });
-/** Wait for the status line to read `words`, whole. */
-const expectStatus = async (words: string, timeout = 60_000): Promise<void> =>
-  target.expectVisible(statusLine(words), timeout);
-/** Wait for the status line to stop mentioning `words`. */
-const expectStatusWithout = async (words: string): Promise<void> =>
-  target.expectCount(titleButton().getByText(words), 0, 60_000);
-/** The status glyph, named for what its colour says to a person who does not see it. */
-const attentionGlyph = (): Locator => titleButton().getByRole('img', { name: 'Needs attention', exact: true });
+const readSheetStatus = async (): Promise<string> => {
+  const wasOpen = await target.isVisible(projectSheet());
+  if (!wasOpen) {
+    await target.click(titleButton(), { touch: true });
+    await target.expectVisible(projectSheet());
+  }
+  const words = ((await target.textContent(sheetStatusLine())) ?? '').trim();
+  if (!wasOpen) {
+    await target.keyboardPress('Escape');
+    await target.expectCount(projectSheet(), 0);
+  }
+  return words;
+};
+
+/** The title capsule holds the project's name and no status line, word or glyph (OP75). */
+const expectTitleOnly = async (): Promise<void> => {
+  await target.expectCount(titleButton().getByCss('[data-slot="status-line"]'), 0);
+  await target.expectCount(titleButton().getByCss('svg'), 0);
+};
+/** Wait for the sheet's status line to read `words`, whole, while the title holds the name alone. */
+const expectStatus = async (words: string, timeout = 60_000): Promise<void> => {
+  await expect.poll(readSheetStatus, { timeout }).toBe(words);
+  await expectTitleOnly();
+};
+/** Wait for the sheet's status line to stop mentioning `words`. */
+const expectStatusWithout = async (words: string): Promise<void> => {
+  await expect.poll(readSheetStatus, { timeout: 60_000 }).not.toContain(words);
+};
+/** The sheet's status glyph, named for what its colour says to a person who does not see it. */
+const attentionGlyph = (): Locator => projectSheet().getByRole('img', { name: 'Needs attention', exact: true });
 
 const holdProjectFile = async (path: string): Promise<void> =>
   target.evaluate(async (held) => {
@@ -250,9 +278,6 @@ const openTouchPhone = async (viewport: { width: number; height: number }, route
 /** The project's directory in Home, which the fixture names after the URL's last segment. */
 const projectDirectory = async (): Promise<string> => target.evaluate(() => location.pathname.split('/').pop() ?? '');
 
-const navButton = (name: string): Locator =>
-  selectors.getByRole('navigation', { name: 'Workbench' }).getByRole('button', { name, exact: true });
-
 /** Open a destination from the project sheet, as the person does from the title. */
 const openFromProjectSheet = async (name: 'History' | 'Export' | 'Details'): Promise<void> => {
   await target.click(titleButton(), { touch: true });
@@ -269,7 +294,8 @@ const revisionsStrip = (): Locator =>
 
 /** Change the seed's Width parameter, which lives in versioned `.tau/parameters`, so the files differ from the head. */
 const editWidth = async (value: string): Promise<void> => {
-  await target.click(navButton('Parameters'), { touch: true });
+  // An open drawer hides the nav (OP50): the shell closes it to the Model view first.
+  await tapDestination('Parameters');
   const width = selectors.getByRole('region', { name: 'Parameters', exact: true }).getByLabelText('Input for Width');
   await target.expectVisible(width.first(), 60_000);
   await target.fill(width.first(), value);
@@ -321,6 +347,8 @@ test.each([
 
     // The view record's write is refused: turning the section on is a change the store cannot confirm.
     await holdProjectFile(viewRecord);
+    // A phone's viewer bar starts closed behind its toggle.
+    await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }), { touch: true });
     await target.click(
       selectors
         .getByRole('group', { name: 'Viewer controls' })
@@ -328,14 +356,14 @@ test.each([
       { touch: true },
     );
     await expectStatus('Couldn’t confirm the save · 1 issue', 60_000);
-    await target.expectVisible(attentionGlyph());
     // Still three controls: the record issues have no trigger of their own on a phone (I4).
     await target.expectCount(topBar().getByRole('button'), 3);
-    await target.screenshot(undefined, `mobile-status-save-not-confirmed-${String(viewport.width)}.png`);
 
-    // The title opens the project sheet, which carries the recovery.
+    // The title opens the project sheet, which carries the line and the recovery.
     await target.click(titleButton(), { touch: true });
     await target.expectVisible(projectSheet());
+    await target.expectVisible(attentionGlyph());
+    await target.screenshot(undefined, `mobile-status-save-not-confirmed-${String(viewport.width)}.png`);
     const retry = projectSheet().getByRole('button', { name: 'Retry save', exact: true });
     await target.expectVisible(retry, 30_000);
     await target.screenshot(undefined, `mobile-project-sheet-retry-save-${String(viewport.width)}.png`);
@@ -364,10 +392,10 @@ test.each([
     await editWidth('32');
     await saveRevisionFromSheet();
     await expectStatus('Couldn’t confirm the save', 120_000);
-    await target.expectVisible(attentionGlyph());
     // The project sheet names the branch it still holds: main, never *Setting up*.
     await target.click(titleButton(), { touch: true });
     await target.expectVisible(projectSheet());
+    await target.expectVisible(attentionGlyph());
     await target.expectContainingText(
       projectSheet().getByRole('button', { name: 'History', exact: true }),
       'main',
@@ -456,10 +484,6 @@ test.each([
 
     // D3: one word, and the colour is the glyph's alone (I4: the line stays muted).
     await expectStatus('Conflict', 60_000);
-    const glyph = titleButton().getByCss('[data-slot="status-line-icon"]');
-    await target.expectAttribute(glyph, 'aria-label', 'Warning');
-    await target.expectClass(glyph, /\btext-warning\b/u);
-    await target.expectClass(titleButton().getByCss('[data-slot="status-line"]'), /\btext-muted-foreground\b/u);
     // Still three controls: the decision has no trigger of its own in the bar (D2, I4).
     await target.expectCount(topBar().getByRole('button'), 3);
     const conflictBar = await readBar();
@@ -473,6 +497,10 @@ test.each([
       .getByRole('list', { name: 'Decision', exact: true })
       .getByRole('button', { name: 'History', exact: true });
     await target.expectVisible(decide, 30_000);
+    const glyph = sheetStatusLine().getByCss('[data-slot="status-line-icon"]');
+    await target.expectAttribute(glyph, 'aria-label', 'Warning');
+    await target.expectClass(glyph, /\btext-warning\b/u);
+    await target.expectClass(sheetStatusLine(), /\btext-muted-foreground\b/u);
     await target.expectCount(projectSheet().getByRole('button', { name: 'History', exact: true }), 1);
     await target.expectAccessibleDescription(decide, 'Needs your decision on main');
     await target.screenshot(undefined, `mobile-project-sheet-conflict-${String(viewport.width)}.png`);

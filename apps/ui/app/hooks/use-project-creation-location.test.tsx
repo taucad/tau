@@ -10,6 +10,7 @@ import type {
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
 import {
   WorkspaceIdentityConflictError,
+  WorkspaceOverlapError,
   workspaceIdentityConflictCopy,
 } from '@taucad/ui-core/filesystem/workspace-errors';
 
@@ -41,7 +42,9 @@ const mockToastInfo = vi.fn();
 /** The root file manager's published root statuses, as the hook reads them (D1). */
 const rootStatusState = vi.hoisted(() => ({ roots: [] as unknown[] }));
 const rootStatusListeners = new Set<() => void>();
-const mockFileManagerRef = {
+/* One per test: the Home fallback's notice is claimed once per file manager (B9), so a shared ref would carry one
+ * test's claim into the next and make the notice depend on the order the tests run in. */
+const createFileManagerRef = () => ({
   getSnapshot: () => ({ status: 'active', context: { rootStatuses: rootStatusState.roots } }),
   subscribe: (listener: (() => void) | { readonly next?: () => void }) => {
     const notify = typeof listener === 'function' ? listener : () => listener.next?.();
@@ -53,7 +56,8 @@ const mockFileManagerRef = {
     };
   },
   send: vi.fn(),
-};
+});
+let mockFileManagerRef = createFileManagerRef();
 /** Publish new root statuses, as the file service does when a root's admission settles. */
 const publishRootStatuses = (roots: unknown[]): void => {
   rootStatusState.roots = roots;
@@ -177,6 +181,7 @@ describe('useProjectCreationLocation', () => {
     mockReplaceWorkspaceHandle.mockResolvedValue(undefined);
     mockGetPreference.mockResolvedValue({ location: { kind: 'home' }, repaired: undefined });
     rootStatusState.roots = [];
+    mockFileManagerRef = createFileManagerRef();
     Object.defineProperty(globalThis.window, 'showDirectoryPicker', {
       configurable: true,
       value: vi.fn(),
@@ -584,6 +589,27 @@ describe('useProjectCreationLocation', () => {
       kind: 'workspace',
       workspaceId: disconnected.workspaceId,
     });
+  });
+
+  it('explains a reconnect refused for a folder nested with another workspace (project identity OQ10)', async () => {
+    const disconnected = workspace('wsp_disconnected', 'Disconnected', 1);
+    mockListWorkspaces.mockResolvedValue([disconnected]);
+    mockGetPreference.mockResolvedValue({
+      location: { kind: 'workspace', workspaceId: disconnected.workspaceId },
+      repaired: undefined,
+    });
+    mockGetWorkspace.mockResolvedValue(undefined);
+    vi.mocked(globalThis.window.showDirectoryPicker).mockResolvedValue({ name: 'Parts' } as FileSystemDirectoryHandle);
+    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: 'wsp_other' });
+    mockReplaceWorkspaceHandle.mockRejectedValue(refusal);
+    const { result } = renderHook(() => useProjectCreationLocation());
+    await waitForReady(result);
+
+    await act(async () => {
+      await capableReady(result.current).selectedWorkspaceRecovery?.run();
+    });
+
+    expect(mockToastError).toHaveBeenCalledWith(refusal.message);
   });
 
   it('keeps action identities stable across ready-state refreshes', async () => {

@@ -1,4 +1,5 @@
 import type { WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 import type { MobilePanelId } from '#constants/editor.constants.js';
 import type { GraphicsBackendPreference } from '@taucad/viewer/graphics/graphics-settings';
@@ -96,8 +97,8 @@ export type PanelState = {
  * CLI/multi-frontend reuse.
  */
 export type EditorState = {
-  /** Primary key, references Project.id */
-  projectId: string;
+  /** Primary key: the working copy whose layout this is (project identity blueprint, audit row 13). */
+  workingCopyId: WorkingCopyId;
   /** Open files/tabs in the editor */
   openFiles: OpenFile[];
   /** Currently active pane id (stable across renames) */

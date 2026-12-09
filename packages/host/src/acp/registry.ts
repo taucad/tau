@@ -40,7 +40,7 @@ import { discoveredModeOptions, grokNoAutoFallback } from '#acp/acp-modes.js';
 import { openAcpSession } from '#acp/acp-session.js';
 import { acpLocateContext, locateAcpCli } from '#acp/locate.js';
 import type { AcpExecutableFileSystem } from '#acp/locate.js';
-import type { AcpSession } from '#acp/session.js';
+import type { AcpFieldPath, AcpSession } from '#acp/session.js';
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 import type { ExternalAgentDescriptor, ExternalAgentRefusalCode } from '@taucad/agent-host/wire';
 
@@ -208,17 +208,18 @@ export type AcpAgentProfile = {
    */
   readonly fallbackExecutables?: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> | undefined;
   /**
-   * Where this agent puts a tool call's *programmatic* name, as dotted paths
-   * into the notification, tried in order.
+   * Where this agent puts a tool call's *programmatic* name, as paths into the
+   * notification (dotted, or as keys when one holds a dot), tried in order.
    *
-   * Absent — which both reviewed agents are — means `acpNativeToolNamePaths`:
-   * ACP's own `name`, then Claude's `_meta.claudeCode.toolName`, then Codex's
-   * `rawInput.tool`. It is one ordered chain rather than a per-agent switch
-   * because the three never collide (V-W3 evidence), so an adapter that adopts
+   * Absent — which every reviewed agent is — means `acpNativeToolNamePaths`:
+   * ACP's own `name`, then Claude's `_meta.claudeCode.toolName`, then Grok's
+   * `_meta["x.ai/tool"].name`, then Codex's `rawInput.tool`. It is one ordered
+   * chain rather than a per-agent switch because they never collide (V-W3
+   * evidence), so an adapter that adopts
    * the standard field is served by the first entry with no entry here at all.
    * Override it only for an adapter that puts the name somewhere none reach.
    */
-  readonly nativeToolName?: readonly string[] | undefined;
+  readonly nativeToolName?: readonly AcpFieldPath[] | undefined;
   /**
    * Milliseconds the model probe waits after `session/new` for this agent to
    * push its own model list, never past the probe's deadline.

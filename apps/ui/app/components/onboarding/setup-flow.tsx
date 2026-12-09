@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import type { GizmoStyleId, GoalId, LanguageId, MousePresetId, OrbitStyleId, ToolId } from '@taucad/preferences';
 import { resetLeaf } from '@taucad/preferences';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Heading } from '@taucad/ui/components/heading';
 import { cn } from '@taucad/ui/utils/cn';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -78,9 +79,12 @@ function SetupHeader({
         </nav>
       )}
       {isDone ? null : (
-        <Button variant='ghost' size='sm' onClick={onSkip}>
-          {setupChromeCopy.skip}
-        </Button>
+        /* Page chrome (Mobile UI Policy, Rule 4): an outlined 36px capsule at phone width. */
+        <ControlSurface surface='chrome'>
+          <Button variant='ghost' size='sm' onClick={onSkip}>
+            {setupChromeCopy.skip}
+          </Button>
+        </ControlSurface>
       )}
     </header>
   );
@@ -322,31 +326,34 @@ export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: Se
       </div>
 
       {isDone ? null : (
-        <footer className='flex items-center justify-between gap-3 border-t px-4 py-3 sm:px-6'>
-          <Button
-            variant='ghost'
-            onClick={() => {
-              goTo(steps[index - 1] ?? current);
-            }}
-            disabled={index === 0}
-          >
-            <ArrowLeft />
-            {setupChromeCopy.back}
-          </Button>
-          {index === steps.length - 1 ? (
-            <Button onClick={finish}>{setupChromeCopy.finish}</Button>
-          ) : (
+        /* A form's footer (Rule 4): outlined 36px capsules at phone width, their hit areas reaching across the gap. */
+        <ControlSurface surface='chrome'>
+          <footer className='flex items-center justify-between touch-gap-3 border-t px-4 py-3 sm:px-6'>
             <Button
+              variant='ghost'
               onClick={() => {
-                telemetry.stepCompleted(current, readRecord());
-                goTo(steps[index + 1] ?? 'done');
+                goTo(steps[index - 1] ?? current);
               }}
+              disabled={index === 0}
             >
-              {setupChromeCopy.continue}
-              <ArrowRight />
+              <ArrowLeft />
+              {setupChromeCopy.back}
             </Button>
-          )}
-        </footer>
+            {index === steps.length - 1 ? (
+              <Button onClick={finish}>{setupChromeCopy.finish}</Button>
+            ) : (
+              <Button
+                onClick={() => {
+                  telemetry.stepCompleted(current, readRecord());
+                  goTo(steps[index + 1] ?? 'done');
+                }}
+              >
+                {setupChromeCopy.continue}
+                <ArrowRight />
+              </Button>
+            )}
+          </footer>
+        </ControlSurface>
       )}
     </div>
   );

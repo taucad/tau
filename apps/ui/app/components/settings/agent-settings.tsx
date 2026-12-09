@@ -2,6 +2,9 @@ import { useId } from 'react';
 import { SettingsGroup, SettingsItem, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
 import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { Switch } from '@taucad/ui/components/switch';
+import { formatKeyCombination } from '@taucad/ui/utils/keys';
+import { usePlatform } from '@taucad/ui/hooks/use-platform';
+import { sendNowKeyCombination } from '#components/chat/chat-textarea-submit-button.js';
 import { useCookie } from '#hooks/use-cookie.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useDeploymentMode } from '#cloud/use-deployment-mode.js';
@@ -22,12 +25,14 @@ function SwitchSetting({
   settingId,
   title,
   description,
+  info,
   isChecked,
   onIsCheckedChange,
 }: {
   readonly settingId: SettingId;
   readonly title: string;
   readonly description: string;
+  readonly info?: React.ReactNode;
   readonly isChecked: boolean;
   readonly onIsCheckedChange: (isChecked: boolean) => void;
 }): React.JSX.Element | undefined {
@@ -39,6 +44,7 @@ function SwitchSetting({
       htmlFor={id}
       title={title}
       description={description}
+      {...(info === undefined ? {} : { info })}
       control={<Switch id={id} aria-label={title} checked={isChecked} onCheckedChange={onIsCheckedChange} />}
     />
   );
@@ -76,6 +82,8 @@ export function AgentSettings(): React.JSX.Element {
   const [includeActiveFile, setIncludeActiveFile] = useCookie(cookieName.chatCtxActive, true);
   const [includeOpenFiles, setIncludeOpenFiles] = useCookie(cookieName.chatCtxOpen, true);
   const [testingEnabled, setTestingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
+  const [isQueueingFollowUps, setIsQueueingFollowUps] = useCookie(cookieName.chatQueueFollowUps, false);
+  const sendNowKeys = formatKeyCombination(sendNowKeyCombination, usePlatform());
 
   return (
     <div className='flex flex-col gap-6 pb-6'>
@@ -89,6 +97,19 @@ export function AgentSettings(): React.JSX.Element {
             onIsCheckedChange={setShowCredits}
           />
         ) : null}
+        <SwitchSetting
+          settingId='queue-follow-ups'
+          title='Queue follow-ups'
+          description='Hold messages sent while the agent works until it finishes'
+          info={
+            <>
+              <p>Off: a message you send while the agent works stops its turn and is sent now. Work so far is kept.</p>
+              <p>On: it waits until the turn finishes. Press {sendNowKeys} or Send now to send it right away.</p>
+            </>
+          }
+          isChecked={isQueueingFollowUps}
+          onIsCheckedChange={setIsQueueingFollowUps}
+        />
         <SwitchSetting
           settingId='testing-tools'
           title='Testing tools'

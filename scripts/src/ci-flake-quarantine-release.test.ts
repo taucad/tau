@@ -733,7 +733,7 @@ describe('the release job', () => {
     expect(pull.head).toMatch(/^flake-expiry\//u);
     expect(requests.some((request) => request.path === '/graphql')).toBe(true);
     const note = requests.find((request) => request.path.endsWith('/issues/12/comments'))?.body as { body: string };
-    expect(note.body).toContain('The removal is #9001, eligible for squash auto-merge.');
+    expect(note.body).toContain('The removal is taucad/tau#9001, eligible for squash auto-merge.');
     expect(note.body).toContain('may renew it once');
     expect(requests.find((request) => request.path.endsWith('/issues/12/labels'))?.body).toEqual({
       labels: ['flake:needs-operator'],

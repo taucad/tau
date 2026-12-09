@@ -271,6 +271,8 @@ describe('approved record grammar', () => {
     expect(() => workbenchPaths.view('../front')).toThrow();
     expect(workbenchPaths.device('proj_Aa09_Zz')).toBe('/.tau/workbench/proj_Aa09_Zz.json');
     expect(() => workbenchPaths.device('../proj_bad')).toThrow();
+    /* A working copy's own key names its own device record (project identity W5). */
+    expect(workbenchPaths.device('wc_Aa09Zz000000000000000')).toBe('/.tau/workbench/wc_Aa09Zz000000000000000.json');
     expect(paneTabSchema.safeParse({ kind: 'pane', pane: 'settings' }).success).toBe(false);
     expect(
       workbenchLayoutSchema.safeParse({

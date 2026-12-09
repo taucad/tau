@@ -37,6 +37,7 @@ describe('RootCommandPaletteItems', () => {
       'set-up-tau',
       'sign-in',
       'sign-out',
+      'viewport-probe',
     ]);
     expect(registered.some((item) => item.id.startsWith('recent-project-'))).toBe(false);
   });
@@ -51,5 +52,13 @@ describe('RootCommandPaletteItems', () => {
 
     const item = registered.find(({ id }) => id === 'set-up-tau');
     expect(item).toEqual(expect.objectContaining({ label: 'Set up Tau', link: '/welcome?entry=palette', visible }));
+  });
+
+  /* The staging viewport probe is listed only where its route exists: harness builds. */
+  it('hides the viewport probe outside the observability harness', () => {
+    render(<RootCommandPaletteItems match={{ id: 'root' } as UIMatch} />);
+
+    const item = registered.find(({ id }) => id === 'viewport-probe');
+    expect(item).toEqual(expect.objectContaining({ link: '/__debug/viewport', visible: false }));
   });
 });

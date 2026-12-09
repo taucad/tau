@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Popper } from 'radix-ui/internal';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
+import { ControlSurface } from '#components/control-surface.js';
+import { getOverlayRoot } from '#hooks/responsive-surface.js';
 
 /**
  * What a coach mark can be placed beside: an element, or any object that reports a rectangle (a point on screen, a
@@ -34,8 +36,8 @@ export type CoachMarkProps = Omit<
     /** Other keys pressed while focus is inside the tip. */
     onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
     /**
-     * The element the tip is portalled into. Defaults to the body of the anchor's own document, so a tip beside a
-     * control in a popped-out window opens in that window.
+     * The element the tip is portalled into. Defaults to the application's overlay root, or the body of the anchor's
+     * own document when it has none, so a tip beside a control in a popped-out window opens in that window.
      */
     container?: Element;
   }>;
@@ -50,10 +52,12 @@ const portalTarget = (anchor: CoachMarkAnchor, container: Element | undefined): 
   if (container !== undefined) {
     return container;
   }
+  const overlayRoot = getOverlayRoot();
   if (isElement(anchor)) {
-    return anchor.ownerDocument.body;
+    /* A tip beside a control in a popped-out window opens in that window. */
+    return overlayRoot?.ownerDocument === anchor.ownerDocument ? overlayRoot : anchor.ownerDocument.body;
   }
-  return typeof document === 'undefined' ? undefined : document.body;
+  return overlayRoot ?? (typeof document === 'undefined' ? undefined : document.body);
 };
 
 /**
@@ -128,7 +132,8 @@ function CoachMark({
           }}
           {...properties}
         >
-          {children}
+          {/* An overlay starts without a surface, so the anchor's never reaches the tip (Mobile UI Policy, Rule 2). */}
+          <ControlSurface surface={undefined}>{children}</ControlSurface>
         </Popper.Content>,
         target,
       )}

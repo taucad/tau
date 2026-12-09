@@ -2,6 +2,8 @@ import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
+import { MenuBackdropContext, OverlayBackdrop, closeOnBackdrop } from '#components/overlay-backdrop.js';
 import {
   menuItemVariants,
   menuContentVariants,
@@ -12,8 +14,17 @@ import {
   subMenuSideAlignOffset,
 } from '#components/menu.variants.js';
 
+/*
+ * Whether the context menu around a trigger is open. Radix renders neither `aria-haspopup` nor `aria-expanded` on a
+ * context-menu trigger, so the trigger carries `data-context-menu-open` while its menu is open: the third arm of the
+ * `trigger-open` variant (Rule 8).
+ */
+const ContextMenuOpenContext = React.createContext(false);
+
 /**
- * Owns the open state and focus lifecycle for a context menu.
+ * Owns the open state and focus lifecycle for a context menu. Unless the caller chooses `modal`, it is non-modal with a
+ * backdrop under its content, so opening it writes nothing to the document and an outside press only closes it (R1;
+ * see `DropdownMenu`).
  *
  * @public
  * @example <caption>Create a context menu root.</caption>
@@ -24,12 +35,54 @@ import {
  * createElement(ContextMenu);
  * ```
  */
-function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.JSX.Element {
-  return <ContextMenuPrimitive.Root data-slot='context-menu' {...props} />;
+function ContextMenu({
+  modal,
+  open: openProperty,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.JSX.Element {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
+  const isOpen = openProperty ?? uncontrolledOpen;
+  const handleOpenChange = React.useCallback(
+    (open: boolean) => {
+      if (openProperty === undefined) {
+        setUncontrolledOpen(open);
+      }
+      onOpenChange?.(open);
+    },
+    [openProperty, onOpenChange],
+  );
+  const backdrop = React.useMemo(
+    () =>
+      modal === undefined
+        ? {
+            isOpen,
+            close() {
+              handleOpenChange(false);
+            },
+          }
+        : undefined,
+    [modal, isOpen, handleOpenChange],
+  );
+
+  return (
+    <ContextMenuOpenContext.Provider value={isOpen}>
+      <MenuBackdropContext.Provider value={backdrop}>
+        <ContextMenuPrimitive.Root
+          data-slot='context-menu'
+          {...props}
+          modal={modal ?? false}
+          open={isOpen}
+          onOpenChange={handleOpenChange}
+        />
+      </MenuBackdropContext.Provider>
+    </ContextMenuOpenContext.Provider>
+  );
 }
 
 /**
- * Defines the region that opens a context menu on right-click or long press.
+ * Defines the region that opens a context menu on right-click or long press. While its menu is open it carries
+ * `data-context-menu-open`, so a control or row it wraps stays lit through `trigger-open:`.
  *
  * @public
  * @example <caption>Render a context-menu target.</caption>
@@ -43,7 +96,14 @@ function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimit
 function ContextMenuTrigger({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>): React.JSX.Element {
-  return <ContextMenuPrimitive.Trigger data-slot='context-menu-trigger' {...props} />;
+  const isOpen = React.useContext(ContextMenuOpenContext);
+  return (
+    <ContextMenuPrimitive.Trigger
+      data-slot='context-menu-trigger'
+      data-context-menu-open={isOpen ? '' : undefined}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -72,7 +132,7 @@ function ContextMenuGroup({
 }
 
 /**
- * Portals context-menu content into the document body.
+ * Portals context-menu content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through a context-menu portal.</caption>
@@ -84,7 +144,8 @@ function ContextMenuGroup({
  * ```
  */
 function ContextMenuPortal({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Portal>): React.JSX.Element {
-  return <ContextMenuPrimitive.Portal data-slot='context-menu-portal' {...props} />;
+  const container = useOverlayContainer();
+  return <ContextMenuPrimitive.Portal data-slot='context-menu-portal' container={container} {...props} />;
 }
 
 /**
@@ -213,20 +274,28 @@ function ContextMenuSubContent({
  */
 function ContextMenuContent({
   className,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>): React.JSX.Element {
+  const container = useOverlayContainer();
+  const backdrop = React.useContext(MenuBackdropContext);
   return (
-    <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Content
-        data-slot='context-menu-content'
-        className={cn(
-          menuContentVariants(),
-          'max-h-(--radix-context-menu-content-available-height) origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto',
-          className,
-        )}
-        {...props}
-      />
-    </ContextMenuPrimitive.Portal>
+    <>
+      {/* Before the content's portal, which mounts a frame later, so the content paints above it. */}
+      {backdrop?.isOpen ? <OverlayBackdrop container={container} /> : undefined}
+      <ContextMenuPrimitive.Portal container={container}>
+        <ContextMenuPrimitive.Content
+          data-slot='context-menu-content'
+          className={cn(
+            menuContentVariants(),
+            'max-h-(--radix-context-menu-content-available-height) origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto',
+            className,
+          )}
+          {...props}
+          onInteractOutside={closeOnBackdrop(backdrop, onInteractOutside)}
+        />
+      </ContextMenuPrimitive.Portal>
+    </>
   );
 }
 

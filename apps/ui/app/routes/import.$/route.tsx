@@ -6,7 +6,8 @@ import type { MetaDescriptor } from 'react-router';
 import { useEffect, useId, useRef, useState, useCallback, useMemo } from 'react';
 import { useActorRef, useSelector } from '@xstate/react';
 import { createCallbackLogic } from 'xstate';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
 // oxlint-disable-next-line import/extensions -- React Router generates this virtual route-type module.
@@ -23,7 +24,8 @@ import { PageNotice } from '#components/layout/page-notice.js';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
 import { Button } from '@taucad/ui/components/button';
-import { Input } from '@taucad/ui/components/input';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import { Input, InputHost } from '@taucad/ui/components/input';
 import { useProjects } from '#hooks/use-projects.js';
 import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -886,8 +888,10 @@ export default function ImportRoute(): React.JSX.Element {
     try {
       await withNamedLock(`tau:github-import:${String(linkedSelection.repository.id)}`, async () => {
         const held = await projectManager.getProjects({ includeDeleted: true });
+        /* A binding is its working copy's, kept under the row's key (project identity W5, audit row 19). */
         const existing = held.find(
-          (project) => githubProjectBinding.get(project.projectId)?.repositoryId === linkedSelection.repository.id,
+          (project) =>
+            githubProjectBinding.get(project.library.workingCopyId)?.repositoryId === linkedSelection.repository.id,
         );
         if (existing !== undefined) {
           if (existing.library.deletedAt !== undefined) {
@@ -940,6 +944,7 @@ export default function ImportRoute(): React.JSX.Element {
               },
             }),
         });
+        /* Bound to the created row's key, which `createProject` returns as `id` (W7). */
         githubProjectBinding.set(created.id, {
           connectionId: linkedSelection.connection.id,
           repositoryId: linkedSelection.repository.id,
@@ -1095,459 +1100,473 @@ export default function ImportRoute(): React.JSX.Element {
       const isFetchingFiles = gitHubState.matches('fetchingFiles');
 
       return (
-        <PageContent className='space-y-6'>
-          <PageHeader title='Import' />
-          {/* Keep the shared-link offer scoped to the repository named on arrival. */}
-          {arrivalRepository.owner.length > 0 &&
-          arrivalRepository.owner === repoOwner &&
-          arrivalRepository.repo === repoName ? (
-            <OpenInDesktop continueLabel='Import in the browser' />
-          ) : undefined}
-          {isValidRepo ? (
-            <section aria-labelledby='review-repository' className='space-y-6 border-t pt-6'>
-              <div className='space-y-1'>
-                <Heading level={2} variant='item' id='review-repository'>
-                  Review repository
-                </Heading>
-                <p className='text-sm text-muted-foreground'>A copy of the chosen branch is added to your projects.</p>
-              </div>
-              {!isCheckingOrFetching && !repoMetadata ? (
-                <PageNotice
-                  title='Couldn’t open this repository'
-                  message={repositoryUnavailableAdvice(gitHubError, githubConnectionAvailable !== false)}
-                  detail={gitHubError?.message ?? "Tau couldn't find a public repository at this address."}
-                >
-                  {githubConnectionAvailable === false ? undefined : (
-                    <Button
-                      variant='outline'
-                      className='h-auto min-h-8 whitespace-normal'
-                      onClick={cancelRepositoryReview}
-                    >
-                      Choose a private repository from GitHub
-                    </Button>
-                  )}
-                </PageNotice>
-              ) : undefined}
-              <div className='grid gap-x-8 gap-y-5 md:grid-cols-[12rem_minmax(0,1fr)]'>
-                <span className='text-sm font-medium'>Repository</span>
-                <div className='min-w-0 space-y-4'>
-                  <RepositoryCard
-                    metadata={repoMetadata}
-                    owner={repoOwner}
-                    repo={repoName}
-                    isLoading={isCheckingOrFetching}
-                  />
-                  {!isCheckingOrFetching && repoMetadata?.isPrivate ? (
-                    <p className='text-sm text-muted-foreground'>
-                      This is a private repository. Make sure you have access permissions to import it.
-                    </p>
-                  ) : undefined}
+        /* A form page: its controls take the chrome look and the 36px control size at phone width (Rule 4). */
+        <ControlSurface surface='chrome'>
+          <PageContent className='space-y-6'>
+            <PageHeader title='Import' />
+            {/* Keep the shared-link offer scoped to the repository named on arrival. */}
+            {arrivalRepository.owner.length > 0 &&
+            arrivalRepository.owner === repoOwner &&
+            arrivalRepository.repo === repoName ? (
+              <OpenInDesktop continueLabel='Import in the browser' />
+            ) : undefined}
+            {isValidRepo ? (
+              <section aria-labelledby='review-repository' className='space-y-6 border-t pt-6'>
+                <div className='space-y-1'>
+                  <Heading level={2} variant='item' id='review-repository'>
+                    Review repository
+                  </Heading>
+                  <p className='text-sm text-muted-foreground'>
+                    A copy of the chosen branch is added to your projects.
+                  </p>
                 </div>
-                {repoMetadata && !isCheckingOrFetching ? (
-                  <>
-                    <span id={branchLabelId} className='text-sm font-medium'>
-                      Branch
-                    </span>
-                    <div className='max-w-sm'>
-                      {branches.length > 0 ? (
-                        <BranchSelector
-                          labelId={branchLabelId}
-                          branches={branches}
-                          selectedBranch={selectedBranch}
-                          isLoadingMore={isLoadingMoreBranches}
-                          onSelect={(branch) => {
-                            gitHubActorRef.send({ type: 'selectBranch', branch });
-                          }}
-                          onLoadMore={
-                            hasMoreBranches
-                              ? () => {
-                                  gitHubActorRef.send({ type: 'loadMoreBranches' });
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : failureOf(fetchErrors.branches) === 'serverNotConfigured' ? (
-                        <p role='status' className='text-sm'>
-                          This server isn’t set up to list branches, so import will use the{' '}
-                          <span className='font-mono'>{selectedBranch}</span> branch. Its administrator can enable
-                          branch listing with <span className='font-mono'>GITHUB_API_TOKEN</span>.
-                        </p>
-                      ) : fetchErrors.branches ? (
-                        <p role='status' className='text-sm'>
-                          Couldn’t list branches. Import will use the{' '}
-                          <span className='font-mono'>{selectedBranch}</span> branch.
-                        </p>
-                      ) : (
-                        <p className='font-mono text-sm'>{selectedBranch}</p>
-                      )}
-                    </div>
-                    <span id={folderLabelId} className='text-sm font-medium'>
-                      Folder
-                    </span>
-                    <div className='max-w-sm'>
-                      {hasRepoFolders ? (
-                        <FileSelector
-                          shouldShowDirectoriesOnly
-                          id={folderTriggerId}
-                          aria-labelledby={`${folderLabelId} ${folderTriggerId}`}
-                          dataSource={repoFoldersDataSource}
-                          selectedFile={selectedFolder}
-                          rootLabel='Whole repository'
-                          isDisabled={isLoadingFiles}
-                          placeholder='Whole repository'
-                          title='Select folder'
-                          description='Import the whole repository or one of its folders'
-                          searchPlaceholder='Search folders…'
-                          emptyMessage='No folders found'
-                          onSelect={(folder) => {
-                            gitHubActorRef.send({ type: 'selectFolder', path: folder });
-                          }}
-                        />
-                      ) : (
-                        <p className='font-mono text-sm'>{selectedFolder || 'Whole repository'}</p>
-                      )}
-                    </div>
-                    <span id={mainFileLabelId} className='text-sm font-medium'>
-                      Main file
-                    </span>
-                    <div role='group' aria-labelledby={mainFileLabelId} className='max-w-sm space-y-2'>
-                      {folderFiles.length > 0 || isLoadingFiles ? (
-                        <FileSelector
-                          dataSource={repoFilesDataSource}
-                          selectedFile={gitHubSelectedMainFile}
-                          isLoading={isLoadingFiles}
-                          placeholder='Select main file…'
-                          title='Select main file'
-                          description='Choose the main entry path for your project'
-                          emptyMessage='No files found'
-                          onSelect={(file) => {
-                            gitHubActorRef.send({ type: 'selectMainFile', file });
-                          }}
-                        />
-                      ) : (
-                        <p className='text-sm text-muted-foreground'>
-                          {fetchErrors.files
-                            ? 'Could not list files. You can choose a main file after download.'
-                            : 'You can choose a main file after download.'}
-                        </p>
-                      )}
-                      {gitHubSelectedMainFile ? (
-                        <p className='font-mono text-xs break-all text-muted-foreground'>{gitHubSelectedMainFile}</p>
-                      ) : undefined}
-                    </div>
-                  </>
+                {!isCheckingOrFetching && !repoMetadata ? (
+                  <PageNotice
+                    title='Couldn’t open this repository'
+                    message={repositoryUnavailableAdvice(gitHubError, githubConnectionAvailable !== false)}
+                    detail={gitHubError?.message ?? "Tau couldn't find a public repository at this address."}
+                  >
+                    {githubConnectionAvailable === false ? undefined : (
+                      <Button
+                        variant='outline'
+                        className='h-auto min-h-8 whitespace-normal max-md:h-auto max-md:min-h-(--control-size)'
+                        onClick={cancelRepositoryReview}
+                      >
+                        Choose a private repository from GitHub
+                      </Button>
+                    )}
+                  </PageNotice>
                 ) : undefined}
-                <span aria-hidden className='max-md:hidden' />
-                <div className='flex flex-wrap items-center gap-2'>
-                  <Button
-                    disabled={isCheckingOrFetching || isFetchingFiles || !repoMetadata}
-                    onClick={() => {
-                      setActiveMode('github');
-                      gitHubActorRef.send({ type: 'startImport' });
-                    }}
-                  >
-                    Start import
-                  </Button>
-                  <CopyButton
-                    size='icon'
-                    variant='outline'
-                    tooltip='Copy short link'
-                    readyToCopyText=''
-                    copiedText=''
-                    getText={() => {
-                      const parameters = new URLSearchParams();
-                      if (selectedBranch && selectedBranch !== 'main') {
-                        parameters.set('ref', selectedBranch);
-                      }
-                      if (selectedFolder) {
-                        parameters.set('path', selectedFolder);
-                      }
-                      const queryString = parameters.size > 0 ? `?${parameters.toString()}` : '';
-                      return `${shareOrigin()}/i/${repoUrl}${queryString}`;
-                    }}
-                  />
-                  <Button variant='ghost' onClick={cancelRepositoryReview}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </section>
-          ) : linkedSelection === undefined ? (
-            <>
-              <div className='grid gap-8 border-t pt-6 md:grid-cols-2'>
-                <section className='min-w-0 space-y-5'>
-                  <div className='space-y-1'>
-                    <Heading level={2} variant='item'>
-                      GitHub repository
-                    </Heading>
-                    <p className='text-sm text-muted-foreground'>
-                      {githubConnectionAvailable === false
-                        ? 'Import a copy of a public repository.'
-                        : 'Link a repository or import a public copy.'}
-                    </p>
+                <div className='grid gap-x-8 gap-y-5 md:grid-cols-[12rem_minmax(0,1fr)]'>
+                  <span className='text-sm font-medium'>Repository</span>
+                  <div className='min-w-0 space-y-4'>
+                    <RepositoryCard
+                      metadata={repoMetadata}
+                      owner={repoOwner}
+                      repo={repoName}
+                      isLoading={isCheckingOrFetching}
+                    />
+                    {!isCheckingOrFetching && repoMetadata?.isPrivate ? (
+                      <p className='text-sm text-muted-foreground'>
+                        This is a private repository. Make sure you have access permissions to import it.
+                      </p>
+                    ) : undefined}
                   </div>
-                  <GithubRepositoryPicker
-                    actionLabel='Review import'
-                    shouldConnect={connectGithub}
-                    onConnectRequestHandled={handleConnectRequest}
-                    onSelect={reviewLinkedRepository}
-                  />
-                  <form
-                    className='space-y-2 pt-1'
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      reviewPublicRepository();
-                    }}
-                  >
-                    <Label htmlFor='repo-url' className='block'>
-                      Public repository URL
-                    </Label>
-                    <div className='relative'>
-                      <Input
-                        ref={repoUrlInput}
-                        id='repo-url'
-                        type='text'
-                        inputMode='url'
-                        autoComplete='off'
-                        spellCheck={false}
-                        placeholder='https://github.com/owner/repo'
-                        value={publicRepoUrl}
-                        aria-describedby={repoUrlHintId}
-                        aria-invalid={isRepoUrlRejected}
-                        className='pr-8 font-mono text-sm'
-                        onChange={(event) => {
-                          setRepoUrlDraft(event.target.value);
-                        }}
-                      />
-                      {publicRepoUrl.length > 0 ? (
-                        <Button
-                          variant='ghost'
-                          size='icon-xs'
-                          className='absolute top-1/2 right-1 -translate-y-1/2'
-                          type='button'
-                          aria-label='Clear URL'
-                          onClick={() => {
-                            setRepoUrlDraft('');
-                            gitHubActorRef.send({ type: 'updateRepoUrl', url: '' });
-                            repoUrlInput.current?.focus();
-                          }}
-                        >
-                          <X className='size-3.5' />
-                        </Button>
-                      ) : undefined}
-                    </div>
-                    <p id={repoUrlHintId} className='text-xs text-muted-foreground'>
-                      {isRepoUrlRejected
-                        ? 'Enter a github.com repository address, like https://github.com/owner/repo.'
-                        : 'Copies the files only. No Git history, and no backup to this repository.'}
-                    </p>
-                    <Button type='submit' variant='outline' disabled={!canReviewRepository}>
-                      Review repository
-                      <ArrowRight />
-                    </Button>
-                  </form>
-                </section>
-                <UploadCard
-                  onDataTransfer={handleDataTransfer}
-                  onDirectoryHandleSelected={handleDirectoryHandleSelected}
-                  {...(isDesktopHost
-                    ? {
-                        onPickHostFolder: () => {
-                          void handleHostFolderPick();
-                        },
-                      }
-                    : {})}
-                  onFilesSelected={handleFilesSelected}
-                  onFolderSelected={handleFolderSelected}
-                  onZipSelected={handleZipSelected}
-                />
-              </div>
-              <SuggestedClones
-                onSelect={(repository) => {
-                  setActiveMode('github');
-                  const repoUrlValue = `github.com/${repository.owner}/${repository.repo}`;
-                  const parameters = new URLSearchParams();
-                  if (repository.ref !== 'main') {
-                    parameters.set('ref', repository.ref);
-                  }
-                  if (repository.mainFile) {
-                    parameters.set('main', repository.mainFile);
-                  }
-                  const queryString = parameters.size > 0 ? `?${parameters.toString()}` : '';
-                  void navigate(`/import/${repoUrlValue}${queryString}`);
-                }}
-              />
-            </>
-          ) : (
-            <section aria-labelledby='linked-import-review' className='space-y-6 border-t pt-6'>
-              <div className='space-y-1'>
-                <Heading level={2} variant='item' id='linked-import-review'>
-                  Review linked import
-                </Heading>
-                <p className='text-sm break-all text-muted-foreground'>
-                  {linkedSelection.repository.fullName} at {linkedSelection.branch.name} ·{' '}
-                  {linkedSelection.repository.access === 'write' ? 'GitHub permits read and write access' : 'read-only'}
-                </p>
-              </div>
-              {linkedError === undefined ? undefined : (
-                <PageNotice
-                  title={
-                    linkedReviewBlocked ? 'Repository needs attention' : (linkedRefusal?.title ?? 'Import interrupted')
-                  }
-                  message={
-                    linkedReviewBlocked
-                      ? linkedManifest?.success === false
-                        ? 'Fix or remove the invalid tau.json, then choose the repository again.'
-                        : 'Track large files with Git LFS, then choose the repository again.'
-                      : (linkedRefusal?.message ??
-                        'Import and link did not finish. Review the details, then try Import and link again.')
-                  }
-                  detail={linkedError}
-                >
-                  {linkedReviewBlocked || linkedRefusal?.action === undefined ? undefined : (
+                  {repoMetadata && !isCheckingOrFetching ? (
+                    <>
+                      <span id={branchLabelId} className='text-sm font-medium'>
+                        Branch
+                      </span>
+                      <div className='max-w-sm'>
+                        {branches.length > 0 ? (
+                          <BranchSelector
+                            labelId={branchLabelId}
+                            branches={branches}
+                            selectedBranch={selectedBranch}
+                            isLoadingMore={isLoadingMoreBranches}
+                            onSelect={(branch) => {
+                              gitHubActorRef.send({ type: 'selectBranch', branch });
+                            }}
+                            onLoadMore={
+                              hasMoreBranches
+                                ? () => {
+                                    gitHubActorRef.send({ type: 'loadMoreBranches' });
+                                  }
+                                : undefined
+                            }
+                          />
+                        ) : failureOf(fetchErrors.branches) === 'serverNotConfigured' ? (
+                          <p role='status' className='text-sm'>
+                            This server isn’t set up to list branches, so import will use the{' '}
+                            <span className='font-mono'>{selectedBranch}</span> branch. Its administrator can enable
+                            branch listing with <span className='font-mono'>GITHUB_API_TOKEN</span>.
+                          </p>
+                        ) : fetchErrors.branches ? (
+                          <p role='status' className='text-sm'>
+                            Couldn’t list branches. Import will use the{' '}
+                            <span className='font-mono'>{selectedBranch}</span> branch.
+                          </p>
+                        ) : (
+                          <p className='font-mono text-sm'>{selectedBranch}</p>
+                        )}
+                      </div>
+                      <span id={folderLabelId} className='text-sm font-medium'>
+                        Folder
+                      </span>
+                      <div className='max-w-sm'>
+                        {hasRepoFolders ? (
+                          <FileSelector
+                            shouldShowDirectoriesOnly
+                            id={folderTriggerId}
+                            aria-labelledby={`${folderLabelId} ${folderTriggerId}`}
+                            dataSource={repoFoldersDataSource}
+                            selectedFile={selectedFolder}
+                            rootLabel='Whole repository'
+                            isDisabled={isLoadingFiles}
+                            placeholder='Whole repository'
+                            title='Select folder'
+                            description='Import the whole repository or one of its folders'
+                            searchPlaceholder='Search folders…'
+                            emptyMessage='No folders found'
+                            onSelect={(folder) => {
+                              gitHubActorRef.send({ type: 'selectFolder', path: folder });
+                            }}
+                          />
+                        ) : (
+                          <p className='font-mono text-sm'>{selectedFolder || 'Whole repository'}</p>
+                        )}
+                      </div>
+                      <span id={mainFileLabelId} className='text-sm font-medium'>
+                        Main file
+                      </span>
+                      <div role='group' aria-labelledby={mainFileLabelId} className='max-w-sm space-y-2'>
+                        {folderFiles.length > 0 || isLoadingFiles ? (
+                          <FileSelector
+                            dataSource={repoFilesDataSource}
+                            selectedFile={gitHubSelectedMainFile}
+                            isLoading={isLoadingFiles}
+                            placeholder='Select main file…'
+                            title='Select main file'
+                            description='Choose the main entry path for your project'
+                            emptyMessage='No files found'
+                            onSelect={(file) => {
+                              gitHubActorRef.send({ type: 'selectMainFile', file });
+                            }}
+                          />
+                        ) : (
+                          <p className='text-sm text-muted-foreground'>
+                            {fetchErrors.files
+                              ? 'Could not list files. You can choose a main file after download.'
+                              : 'You can choose a main file after download.'}
+                          </p>
+                        )}
+                        {gitHubSelectedMainFile ? (
+                          <p className='font-mono text-xs break-all text-muted-foreground'>{gitHubSelectedMainFile}</p>
+                        ) : undefined}
+                      </div>
+                    </>
+                  ) : undefined}
+                  <span aria-hidden className='max-md:hidden' />
+                  <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
                     <Button
-                      variant='outline'
-                      size='sm'
+                      disabled={isCheckingOrFetching || isFetchingFiles || !repoMetadata}
                       onClick={() => {
-                        setConnectGithub(linkedRefusal.action?.recovery === 'connectGithub');
-                        leaveLinkedReview();
+                        setActiveMode('github');
+                        gitHubActorRef.send({ type: 'startImport' });
                       }}
                     >
-                      {linkedRefusal.action.label}
+                      Start import
                     </Button>
-                  )}
-                </PageNotice>
-              )}
-              <div className='grid gap-x-8 gap-y-5 md:grid-cols-[12rem_minmax(0,1fr)]'>
-                <Label
-                  id={linkedMainFileLabelId}
-                  htmlFor={linkedSelection.files.length === 0 ? 'linked-main-file' : undefined}
-                >
-                  Main file
-                </Label>
-                <div role='group' aria-labelledby={linkedMainFileLabelId} className='max-w-sm space-y-2'>
-                  {linkedSelection.files.length === 0 ? (
+                    <CopyButton
+                      size='icon'
+                      variant='outline'
+                      tooltip='Copy short link'
+                      readyToCopyText=''
+                      copiedText=''
+                      getText={() => {
+                        const parameters = new URLSearchParams();
+                        if (selectedBranch && selectedBranch !== 'main') {
+                          parameters.set('ref', selectedBranch);
+                        }
+                        if (selectedFolder) {
+                          parameters.set('path', selectedFolder);
+                        }
+                        const queryString = parameters.size > 0 ? `?${parameters.toString()}` : '';
+                        return `${shareOrigin()}/i/${repoUrl}${queryString}`;
+                      }}
+                    />
+                    <Button variant='ghost' onClick={cancelRepositoryReview}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              </section>
+            ) : linkedSelection === undefined ? (
+              <>
+                <div className='grid gap-8 border-t pt-6 md:grid-cols-2'>
+                  <section className='min-w-0 space-y-5'>
+                    <div className='space-y-1'>
+                      <Heading level={2} variant='item'>
+                        GitHub repository
+                      </Heading>
+                      <p className='text-sm text-muted-foreground'>
+                        {githubConnectionAvailable === false
+                          ? 'Import a copy of a public repository.'
+                          : 'Link a repository or import a public copy.'}
+                      </p>
+                    </div>
+                    <GithubRepositoryPicker
+                      actionLabel='Review import'
+                      shouldConnect={connectGithub}
+                      onConnectRequestHandled={handleConnectRequest}
+                      onSelect={reviewLinkedRepository}
+                    />
+                    <form
+                      className='space-y-2 pt-1'
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        reviewPublicRepository();
+                      }}
+                    >
+                      <Label htmlFor='repo-url' className='block'>
+                        Public repository URL
+                      </Label>
+                      {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                      <InputHost className='relative touch-reach-y-1.5'>
+                        <Input
+                          ref={repoUrlInput}
+                          id='repo-url'
+                          type='text'
+                          inputMode='url'
+                          autoComplete='off'
+                          spellCheck={false}
+                          placeholder='https://github.com/owner/repo'
+                          value={publicRepoUrl}
+                          aria-describedby={repoUrlHintId}
+                          aria-invalid={isRepoUrlRejected}
+                          /* A form field: the 36px control height at phone width (Rule 2). */
+                          className='pr-8 font-mono text-sm max-md:h-(--control-size)'
+                          onChange={(event) => {
+                            setRepoUrlDraft(event.target.value);
+                          }}
+                        />
+                        {publicRepoUrl.length > 0 ? (
+                          <Button
+                            variant='ghost'
+                            size='icon-xs'
+                            glyph='sm'
+                            /* The field's own inset control keeps its size inside the page's chrome surface. */
+                            surface='none'
+                            className='absolute top-1/2 right-1 -translate-y-1/2'
+                            type='button'
+                            aria-label='Clear URL'
+                            onClick={() => {
+                              setRepoUrlDraft('');
+                              gitHubActorRef.send({ type: 'updateRepoUrl', url: '' });
+                              repoUrlInput.current?.focus();
+                            }}
+                          >
+                            <CloseIcon />
+                          </Button>
+                        ) : undefined}
+                      </InputHost>
+                      <p id={repoUrlHintId} className='text-xs text-muted-foreground'>
+                        {isRepoUrlRejected
+                          ? 'Enter a github.com repository address, like https://github.com/owner/repo.'
+                          : 'Copies the files only. No Git history, and no backup to this repository.'}
+                      </p>
+                      <Button type='submit' variant='outline' disabled={!canReviewRepository}>
+                        Review repository
+                        <ArrowRight />
+                      </Button>
+                    </form>
+                  </section>
+                  <UploadCard
+                    onDataTransfer={handleDataTransfer}
+                    onDirectoryHandleSelected={handleDirectoryHandleSelected}
+                    {...(isDesktopHost
+                      ? {
+                          onPickHostFolder: () => {
+                            void handleHostFolderPick();
+                          },
+                        }
+                      : {})}
+                    onFilesSelected={handleFilesSelected}
+                    onFolderSelected={handleFolderSelected}
+                    onZipSelected={handleZipSelected}
+                  />
+                </div>
+                <SuggestedClones
+                  onSelect={(repository) => {
+                    setActiveMode('github');
+                    const repoUrlValue = `github.com/${repository.owner}/${repository.repo}`;
+                    const parameters = new URLSearchParams();
+                    if (repository.ref !== 'main') {
+                      parameters.set('ref', repository.ref);
+                    }
+                    if (repository.mainFile) {
+                      parameters.set('main', repository.mainFile);
+                    }
+                    const queryString = parameters.size > 0 ? `?${parameters.toString()}` : '';
+                    void navigate(`/import/${repoUrlValue}${queryString}`);
+                  }}
+                />
+              </>
+            ) : (
+              <section aria-labelledby='linked-import-review' className='space-y-6 border-t pt-6'>
+                <div className='space-y-1'>
+                  <Heading level={2} variant='item' id='linked-import-review'>
+                    Review linked import
+                  </Heading>
+                  <p className='text-sm break-all text-muted-foreground'>
+                    {linkedSelection.repository.fullName} at {linkedSelection.branch.name} ·{' '}
+                    {linkedSelection.repository.access === 'write'
+                      ? 'GitHub permits read and write access'
+                      : 'read-only'}
+                  </p>
+                </div>
+                {linkedError === undefined ? undefined : (
+                  <PageNotice
+                    title={
+                      linkedReviewBlocked
+                        ? 'Repository needs attention'
+                        : (linkedRefusal?.title ?? 'Import interrupted')
+                    }
+                    message={
+                      linkedReviewBlocked
+                        ? linkedManifest?.success === false
+                          ? 'Fix or remove the invalid tau.json, then choose the repository again.'
+                          : 'Track large files with Git LFS, then choose the repository again.'
+                        : (linkedRefusal?.message ??
+                          'Import and link did not finish. Review the details, then try Import and link again.')
+                    }
+                    detail={linkedError}
+                  >
+                    {linkedReviewBlocked || linkedRefusal?.action === undefined ? undefined : (
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        onClick={() => {
+                          setConnectGithub(linkedRefusal.action?.recovery === 'connectGithub');
+                          leaveLinkedReview();
+                        }}
+                      >
+                        {linkedRefusal.action.label}
+                      </Button>
+                    )}
+                  </PageNotice>
+                )}
+                <div className='grid gap-x-8 gap-y-5 md:grid-cols-[12rem_minmax(0,1fr)]'>
+                  <Label
+                    id={linkedMainFileLabelId}
+                    htmlFor={linkedSelection.files.length === 0 ? 'linked-main-file' : undefined}
+                  >
+                    Main file
+                  </Label>
+                  <div role='group' aria-labelledby={linkedMainFileLabelId} className='max-w-sm space-y-2'>
+                    {linkedSelection.files.length === 0 ? (
+                      <Input
+                        id='linked-main-file'
+                        value={linkedMainFile}
+                        className='font-mono text-sm'
+                        disabled={linkedBusy}
+                        onChange={(event) => {
+                          setLinkedMainFile(event.target.value);
+                        }}
+                      />
+                    ) : (
+                      <FileSelector
+                        dataSource={linkedFilesDataSource}
+                        isDisabled={linkedBusy}
+                        selectedFile={linkedMainFile}
+                        onSelect={setLinkedMainFile}
+                      />
+                    )}
+                    {linkedMainFileSupported ? undefined : (
+                      <p role='alert' className='text-sm'>
+                        Choose a supported CAD source file as the project’s main file.
+                      </p>
+                    )}
+                  </div>
+                  <Label htmlFor='linked-target-branch'>Branch name</Label>
+                  <div className='max-w-sm space-y-2'>
                     <Input
-                      id='linked-main-file'
-                      value={linkedMainFile}
+                      id='linked-target-branch'
+                      value={linkedTargetBranch}
                       className='font-mono text-sm'
                       disabled={linkedBusy}
                       onChange={(event) => {
-                        setLinkedMainFile(event.target.value);
+                        setLinkedTargetBranch(event.target.value);
+                        /* A refusal of the old name ("GitHub already has a different branch named …") is not about the new one. */
+                        if (!linkedReviewBlocked) {
+                          setLinkedError(undefined);
+                        }
                       }}
                     />
-                  ) : (
-                    <FileSelector
-                      dataSource={linkedFilesDataSource}
-                      isDisabled={linkedBusy}
-                      selectedFile={linkedMainFile}
-                      onSelect={setLinkedMainFile}
-                    />
-                  )}
-                  {linkedMainFileSupported ? undefined : (
-                    <p role='alert' className='text-sm'>
-                      Choose a supported CAD source file as the project’s main file.
+                    <p className='text-xs text-muted-foreground'>
+                      Tau keeps the branch’s commits and files, and stays connected to this repository.
+                      {linkedSelection.repository.access === 'write'
+                        ? ' Importing doesn’t back anything up to GitHub. To back up to it, allow backups to this repository in Settings.'
+                        : ' This repository is read-only, so Tau won’t back up to it. Your history stays on this device.'}
                     </p>
+                  </div>
+                  <span className='text-sm font-medium'>Chats</span>
+                  <div className='flex items-center gap-2'>
+                    <Checkbox
+                      id='linked-sync-chats'
+                      checked={linkedSyncChats}
+                      disabled={linkedBusy}
+                      onCheckedChange={(checked) => {
+                        setLinkedSyncChats(checked === true);
+                      }}
+                    />
+                    <Label htmlFor='linked-sync-chats' className='text-sm leading-none font-normal'>
+                      Include chats
+                    </Label>
+                  </div>
+                  {/* A blocked review writes nothing, so it lists no setup change (R5). */}
+                  {linkedReviewBlocked ? undefined : (
+                    <>
+                      <span className='text-sm font-medium'>Setup change</span>
+                      <dl className='grid max-w-xl gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[auto_minmax(0,1fr)]'>
+                        <dt>Writes</dt>
+                        <dd>
+                          {linkedNeedsSetup ? (
+                            <>
+                              Add or update <span className='font-mono'>tau.json</span>
+                              {linkedSelection.files.length === 0 ? ` and create ${linkedMainFile}` : ''}, with Tau’s{' '}
+                              <span className='font-mono'>.gitignore</span> and{' '}
+                              <span className='font-mono'>.gitattributes</span> entries.
+                            </>
+                          ) : (
+                            <>
+                              Tau’s <span className='font-mono'>.gitignore</span> and{' '}
+                              <span className='font-mono'>.gitattributes</span> entries, only when missing.
+                            </>
+                          )}
+                        </dd>
+                        <dt>Commit author</dt>
+                        <dd>{linkedSelection.connection.login} using GitHub’s no-reply address.</dd>
+                        <dt>Visibility</dt>
+                        <dd>{linkedSelection.repository.visibility}</dd>
+                      </dl>
+                    </>
                   )}
-                </div>
-                <Label htmlFor='linked-target-branch'>Branch name</Label>
-                <div className='max-w-sm space-y-2'>
-                  <Input
-                    id='linked-target-branch'
-                    value={linkedTargetBranch}
-                    className='font-mono text-sm'
-                    disabled={linkedBusy}
-                    onChange={(event) => {
-                      setLinkedTargetBranch(event.target.value);
-                      /* A refusal of the old name ("GitHub already has a different branch named …") is not about the new one. */
-                      if (!linkedReviewBlocked) {
-                        setLinkedError(undefined);
+                  {!linkedBusy && linkedExisting.status === 'resolved' && linkedProjectId !== undefined ? (
+                    <>
+                      <span aria-hidden className='max-md:hidden' />
+                      <div role='alert' className='flex flex-wrap items-center touch-gap-3 touch-gap-y-3 text-sm'>
+                        <span>This repository is already a project on this device.</span>
+                        <Button asChild size='sm' variant='outline'>
+                          <Link to={projectUrl(linkedExisting.value)}>Open project</Link>
+                        </Button>
+                      </div>
+                    </>
+                  ) : undefined}
+                  <span aria-hidden className='max-md:hidden' />
+                  <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
+                    <Button
+                      disabled={
+                        linkedBusy ||
+                        linkedReviewBlocked ||
+                        linkedExistingBlocks ||
+                        !linkedMainFileSupported ||
+                        linkedMainFile === '' ||
+                        linkedTargetBranch.trim() === ''
                       }
-                    }}
-                  />
-                  <p className='text-xs text-muted-foreground'>
-                    Tau keeps the branch’s commits and files, and stays connected to this repository.
-                    {linkedSelection.repository.access === 'write'
-                      ? ' Importing doesn’t back anything up to GitHub. To back up to it, allow backups to this repository in Settings.'
-                      : ' This repository is read-only, so Tau won’t back up to it. Your history stays on this device.'}
-                  </p>
+                      onClick={importLinkedRepository}
+                    >
+                      {linkedBusy ? 'Importing and linking…' : 'Import and link'}
+                    </Button>
+                    <Button variant='ghost' disabled={linkedBusy} onClick={leaveLinkedReview}>
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
-                <span className='text-sm font-medium'>Chats</span>
-                <div className='flex items-center gap-2'>
-                  <Checkbox
-                    id='linked-sync-chats'
-                    checked={linkedSyncChats}
-                    disabled={linkedBusy}
-                    onCheckedChange={(checked) => {
-                      setLinkedSyncChats(checked === true);
-                    }}
-                  />
-                  <Label htmlFor='linked-sync-chats' className='text-sm leading-none font-normal'>
-                    Include chats
-                  </Label>
-                </div>
-                {/* A blocked review writes nothing, so it lists no setup change (R5). */}
-                {linkedReviewBlocked ? undefined : (
-                  <>
-                    <span className='text-sm font-medium'>Setup change</span>
-                    <dl className='grid max-w-xl gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[auto_minmax(0,1fr)]'>
-                      <dt>Writes</dt>
-                      <dd>
-                        {linkedNeedsSetup ? (
-                          <>
-                            Add or update <span className='font-mono'>tau.json</span>
-                            {linkedSelection.files.length === 0 ? ` and create ${linkedMainFile}` : ''}, with Tau’s{' '}
-                            <span className='font-mono'>.gitignore</span> and{' '}
-                            <span className='font-mono'>.gitattributes</span> entries.
-                          </>
-                        ) : (
-                          <>
-                            Tau’s <span className='font-mono'>.gitignore</span> and{' '}
-                            <span className='font-mono'>.gitattributes</span> entries, only when missing.
-                          </>
-                        )}
-                      </dd>
-                      <dt>Commit author</dt>
-                      <dd>{linkedSelection.connection.login} using GitHub’s no-reply address.</dd>
-                      <dt>Visibility</dt>
-                      <dd>{linkedSelection.repository.visibility}</dd>
-                    </dl>
-                  </>
-                )}
-                {!linkedBusy && linkedExisting.status === 'resolved' && linkedProjectId !== undefined ? (
-                  <>
-                    <span aria-hidden className='max-md:hidden' />
-                    <div role='alert' className='flex flex-wrap items-center gap-3 text-sm'>
-                      <span>This repository is already a project on this device.</span>
-                      <Button asChild size='sm' variant='outline'>
-                        <Link to={projectUrl(linkedExisting.value)}>Open project</Link>
-                      </Button>
-                    </div>
-                  </>
-                ) : undefined}
-                <span aria-hidden className='max-md:hidden' />
-                <div className='flex flex-wrap items-center gap-2'>
-                  <Button
-                    disabled={
-                      linkedBusy ||
-                      linkedReviewBlocked ||
-                      linkedExistingBlocks ||
-                      !linkedMainFileSupported ||
-                      linkedMainFile === '' ||
-                      linkedTargetBranch.trim() === ''
-                    }
-                    onClick={importLinkedRepository}
-                  >
-                    {linkedBusy ? 'Importing and linking…' : 'Import and link'}
-                  </Button>
-                  <Button variant='ghost' disabled={linkedBusy} onClick={leaveLinkedReview}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </section>
-          )}
-        </PageContent>
+              </section>
+            )}
+          </PageContent>
+        </ControlSurface>
       );
     }
 

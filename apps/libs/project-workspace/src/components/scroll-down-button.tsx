@@ -22,14 +22,17 @@ export const ScrollDownButton = memo(function ({
   }
 
   return (
+    /* Scroll to latest floats over the transcript: a 36px circle at phone width (OP1, T48); from `md` up unchanged. */
     <Button
       size='icon'
       variant='overlay'
-      className='absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 justify-center rounded-full'
+      surface='floating'
+      shape='round'
+      className='absolute bottom-full left-1/2 z-10 mb-2 flex -translate-x-1/2 justify-center'
       aria-label='Scroll to bottom'
       onClick={handleScrollToBottom}
     >
-      <ArrowDown className='size-4' />
+      <ArrowDown />
     </Button>
   );
 });

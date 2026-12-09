@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { queueTarget, shadowTarget } from '#ci-shadow-rows.js';
@@ -43,7 +43,11 @@ type Target = {
   readonly executor?: string;
   readonly dependsOn?: readonly unknown[];
   readonly metadata?: { readonly browsers?: readonly string[]; readonly shards?: number };
-  readonly options?: { readonly commands?: readonly Command[]; readonly env?: Record<string, string> };
+  readonly options?: {
+    readonly command?: string;
+    readonly commands?: readonly Command[];
+    readonly env?: Record<string, string>;
+  };
 };
 
 const ci = load(read('.github/workflows/ci.yml')) as Workflow;
@@ -122,19 +126,22 @@ describe('ci.yml shadow lane (operator ruling Q1)', () => {
     expect(upload?.uses).toBe(queued?.uses);
     expect(upload?.with).toEqual({
       ...queued?.with,
-      name: `test-outcomes-shadow-${expression('matrix.suite.slug')}`,
+      name: `shadow-test-outcomes-${expression('matrix.suite.slug')}`,
     });
-    // The flake ledger reads every `test-outcomes-*` artifact, the shadow rows' included.
-    expect(read('scripts/src/ci-flake-ledger-ingest-cli.ts')).toContain(
-      "export const artifactPrefix = 'test-outcomes-';",
-    );
+    // The flake ledger reads the shadow rows' prefix beside `test-outcomes-*`.
+    const ingest = read('scripts/src/ci-flake-ledger-ingest-cli.ts');
+    expect(ingest).toContain("export const artifactPrefix = 'test-outcomes-';");
+    expect(ingest).toContain('export const shadowArtifactPrefix = `shadow-');
     // The gate's retried-pass budget (§ 16.2, RT-4) counts gating lanes only.
     const gate = ci.jobs['affected'];
+    // The gate's pattern never matches a shadow row's artifact: the gate does not wait for shadow rows, and an artifact
+    // still being written when the gate listed the run's artifacts failed its download (WP1).
     const download = step(gate, 'Download test outcomes');
     expect(download?.with?.['pattern']).toBe('test-outcomes-*');
+    expect(upload?.with?.['name']).not.toMatch(/^test-outcomes-/u);
+    expect(gate?.needs).not.toContain('e2e-shadow');
     const check = step(gate, "Check the run's retried passes")?.run ?? '';
-    expect(check).toContain('rm -rf "$dir"/test-outcomes-shadow-*');
-    expect(check.indexOf('rm -rf "$dir"/test-outcomes-shadow-*')).toBeLessThan(check.indexOf('find "$dir"'));
+    expect(check).not.toContain('shadow');
   });
 });
 
@@ -249,6 +256,43 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
         ...(specs.some((spec) => firefox.includes(spec)) ? ['firefox'] : []),
         ...(specs.some((spec) => webkit.includes(spec)) ? ['webkit'] : []),
       ]);
+    }
+  });
+});
+
+describe('viewer shadow rows (DC-26)', () => {
+  const { targets } = JSON.parse(read('packages/viewer/project.json')) as { readonly targets: Record<string, Target> };
+  const suites = (targets['test:e2e']?.dependsOn ?? []) as readonly string[];
+  const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
+  const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+
+  it('should register every task of test:e2e as a row, each a shadow row or a gating one', () => {
+    expect(suites.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(shadow).size).toBe(shadow.length);
+    for (const suite of suites) {
+      expect(Number(shadow.includes(suite)) + Number(queued.includes(suite)), suite).toBe(1);
+    }
+    // The shadow list holds test:e2e's tasks and no other, in its order: a promotion removes rows and moves none.
+    expect(shadow).toEqual(suites.filter((suite) => !queued.includes(suite)));
+    expect(targets[shadowTarget]?.executor).toBe('nx:noop');
+    // The real-GPU rows run on a GPU host (e2e-gpu-smoke.yml), never in a software row.
+    expect(shadow).not.toContain('test:e2e:webgpu');
+  });
+
+  it('should run each row unsharded on the Chromium its Vitest config launches, and no other browser', () => {
+    for (const suite of suites) {
+      const target = targets[suite];
+      expect(target?.metadata?.shards, suite).toBeUndefined();
+      expect(target?.metadata?.browsers, suite).toEqual(['chromium']);
+      const config = /--config (\S+)/u.exec(target?.options?.command ?? '')?.[1] ?? '';
+      expect(config, suite).toMatch(/\.vitest\.browser\.config\.ts$/u);
+      const source = read(`packages/viewer/${config}`);
+      // A config that extends another (post-processing-antialias, the viewer-resize harness) launches its instances.
+      const instances = /instances: (\[[^\]]*\])/u.exec(source)?.[1];
+      const base = /^import \w+ from '\.\/([\w.-]+)\.js';$/mu.exec(source)?.[1];
+      const launched =
+        instances ?? /instances: (\[[^\]]*\])/u.exec(read(`packages/viewer/${dirname(config)}/${base}.ts`))?.[1];
+      expect(launched, suite).toMatch(/^\[\{ browser: 'chromium'(?:, [^}]*)? \}\]$/u);
     }
   });
 });

@@ -1,4 +1,3 @@
-import { XIcon } from 'lucide-react';
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import type { ComponentProps, MouseEventHandler, ReactNode } from 'react';
 import { Badge } from '@taucad/ui/components/badge';
@@ -6,6 +5,7 @@ import type { CommandGroup } from '@taucad/ui/components/command';
 import { Command, CommandEmpty, CommandItem, CommandList } from '@taucad/ui/components/command';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { cn } from '@taucad/ui/utils/cn';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 type TagsContextType = {
   value: string;
@@ -223,7 +223,7 @@ export function TagsValue({
           onClick={handleRemove}
           onPointerDown={handlePointerDown}
         >
-          <XIcon className='size-4' />
+          <CloseIcon className='size-4' />
         </button>
       ) : null}
     </Badge>

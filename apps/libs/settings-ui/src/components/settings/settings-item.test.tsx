@@ -69,6 +69,32 @@ describe('SettingsRow htmlFor', () => {
   });
 });
 
+describe('SettingsRow switch target', () => {
+  it("should host its switch's row-wide target and lift the row's other controls above it, under a coarse pointer", () => {
+    render(
+      <SettingsRow
+        title='Share usage'
+        description={<a href='https://example.com/privacy'>Learn more</a>}
+        info={<p>What is shared.</p>}
+        control={<Switch aria-label='Share usage' />}
+      />,
+    );
+
+    const line = screen.getByRole('switch', { name: 'Share usage' }).closest('[data-switch-row]');
+    expect(line).not.toBeNull();
+    expect(line).toHaveClass(
+      'pointer-coarse:has-[[data-slot=switch]]:relative',
+      'pointer-coarse:has-[[data-slot=switch]]:[&_a]:z-10',
+      'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
+      // The row's own padding above and below joins the target, with nothing moved.
+      'pointer-coarse:has-[[data-slot=switch]]:-my-3.5',
+      'pointer-coarse:has-[[data-slot=switch]]:py-3.5',
+    );
+    expect(line).toContainElement(screen.getByRole('link', { name: 'Learn more' }));
+    expect(line).toContainElement(screen.getByRole('button', { name: 'About share usage' }));
+  });
+});
+
 describe('SettingsInfo', () => {
   it('should be a named, focusable button beside the group heading', () => {
     render(

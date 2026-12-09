@@ -170,6 +170,8 @@ export function WorkbenchToggle({ isOpen, onOpenChange, api, getIcon }: Workbenc
       <WorkbenchToggleButton
         ref={triggerRef}
         isOpen={isOpen}
+        /* Alone in the top row's corner: 8 px of free room all round under touch (Rule 1). */
+        className='touch-reach-2'
         aria-keyshortcuts='Control+W'
         tooltip={
           <span className='flex items-center gap-2'>

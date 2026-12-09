@@ -4,7 +4,9 @@ import { IDBDatabase as FakeIDBDatabase, IDBFactory, IDBObjectStore as FakeIDBOb
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { projectIdSchema, workspaceMarkerPath, workspaceMarkerSchemaUrl } from '@taucad/types';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import type * as HandleStore from '#filesystem/handle-store.js';
+import type { WorkingCopyRow } from '#filesystem/working-copy-row.js';
 
 /** The build target the store resolves at module scope; a case sets it before {@link loadStore}. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -12,6 +14,18 @@ vi.mock('@taucad/ui-core/lib/build-target', () => ({
   get isDesktopTarget() {
     return buildTarget.desktop;
   },
+}));
+
+/** The node host's real paths, as admission reads them; by default it answers none, so folders compare as spelled. */
+const hostRealPaths = vi.hoisted(() => ({ links: new Map<string, string>() }));
+vi.mock('#filesystem/node-host-real-path.js', () => ({
+  resolveHostRealPaths: async (_connect: unknown, paths: readonly string[]) =>
+    new Map(
+      paths.flatMap((path) => {
+        const link = [...hostRealPaths.links].find(([from]) => path === from || path.startsWith(`${from}/`));
+        return link === undefined ? [] : [[path, `${link[1]}${path.slice(link[0].length)}`] as const];
+      }),
+    ),
 }));
 
 // ===========================================================================
@@ -72,6 +86,21 @@ class MemoryDirectoryHandle {
 
   public async isSameEntry(other: unknown): Promise<boolean> {
     return other === this;
+  }
+
+  /** The browser's `resolve()`: the names from this directory down to `other`, or null when it is not inside. */
+  public async resolve(other: unknown): ReturnType<FileSystemDirectoryHandle['resolve']> {
+    if (other === this) {
+      return [];
+    }
+    for (const [name, child] of this.directories) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- A depth-first walk of an in-memory tree.
+      const below = await child.resolve(other);
+      if (below !== null) {
+        return [name, ...below];
+      }
+    }
+    return null;
   }
 
   public async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<MemoryDirectoryHandle> {
@@ -245,10 +274,18 @@ const stubLocks = (): void => {
   });
 };
 
+/** Route rows as the store held them before the working-copies store: the row's keys and origin left out. */
+/** A listed row without its working-copy fields; a listing is typed as locations, so rows are read as maybe rows. */
+const plainRows = (rows: ReadonlyArray<Readonly<Record<string, unknown>>>): unknown[] =>
+  rows.map((row) => {
+    const { workingCopyId: _key, origin: _origin, ...location } = row as Partial<WorkingCopyRow>;
+    return location;
+  });
+
 /** Direct database access, standing in for rows written by another tab or an older build. */
 const withRawDb = async <T>(operation: (db: IDBDatabase) => Promise<T>): Promise<T> => {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 4);
+    const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 5);
     request.addEventListener('success', () => {
       resolve(request.result);
     });
@@ -795,7 +832,7 @@ describe('Home storage backend', () => {
 
     // The store now holds the database open. A newer build in another tab must still be able to upgrade.
     const upgraded = await new Promise<IDBDatabase | 'blocked'>((resolve, reject) => {
-      const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 5);
+      const request = indexedDB.open(`${appMetaConfig.databasePrefix}fs-handles`, 6);
       request.addEventListener('blocked', () => {
         resolve('blocked');
       });
@@ -854,10 +891,10 @@ describe('getProjectRootConfigs', () => {
     expect(configuration.projects.map((config) => config.providerBasePath)).toEqual(['flat-project']);
   });
 
-  /* Project identity blueprint W2 with B3: each row is routed by its route id, its project id's migrated key. A row
-   * whose id is not a project id is sent as it is stored, so the authority skips it and reports it, and the rows beside
-   * it still route. */
-  it('should route each row by its route id and send a row whose id does not parse as it is stored', async () => {
+  /* Project identity blueprint, Route resolution: each row is routed by its key, a migrated row by its project id. A
+   * v4 route whose id is not a project id is not carried into `workingCopies` (OQ13), so it routes nothing and the rows
+   * beside it still route. */
+  it('should route each row by its key and carry no row whose id does not parse into the working copies', async () => {
     const projectId = 'proj_000000000000000000001';
     const { getProjectRootConfigs } = await loadStore([
       { projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
@@ -866,10 +903,7 @@ describe('getProjectRootConfigs', () => {
 
     const { projects } = await getProjectRootConfigs();
 
-    expect(projects).toEqual([
-      { routeId: 'not-a-project-id', projectId: 'not-a-project-id', backend: 'indexeddb', providerBasePath: 'broken' },
-      { routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' },
-    ]);
+    expect(projects).toEqual([{ routeId: projectId, projectId, backend: 'indexeddb', providerBasePath: 'kept' }]);
   });
 
   it('re-admits the config once discovery re-points it at the flat directory', async () => {
@@ -1212,7 +1246,7 @@ describe('workspace disconnect and undo', () => {
 
     expect(reconnected).toMatchObject({ workspaceId: connected.workspaceId, minted: false });
     expect(await listWorkspaces()).toHaveLength(1);
-    expect(await listProjectsForWorkspace(connected.workspaceId)).toEqual(configs);
+    expect(plainRows(await listProjectsForWorkspace(connected.workspaceId))).toEqual(configs);
     expect(topology.projects.filter(({ backend }) => backend === 'webaccess')).toEqual(
       configs.map((config) => ({ ...config, routeId: config.projectId })),
     );
@@ -1352,6 +1386,7 @@ describe('workspace binding repair', () => {
     const result = await repairWorkspaceBindings({
       canonicalWorkspaceId: canonical.workspaceId,
       repairs: configs.map(({ projectId, workspaceId: sourceWorkspaceId, providerBasePath }) => ({
+        workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(projectId)),
         projectId,
         sourceWorkspaceId,
         providerBasePath,
@@ -1363,7 +1398,7 @@ describe('workspace binding repair', () => {
       removedWorkspaceIds: [source.workspaceId],
       skipped: [],
     });
-    expect(await listProjectsForWorkspace(canonical.workspaceId)).toEqual(
+    expect(plainRows(await listProjectsForWorkspace(canonical.workspaceId))).toEqual(
       configs.map((config) => ({ ...config, workspaceId: canonical.workspaceId })),
     );
     expect(await listWorkspaces()).toEqual([expect.objectContaining({ workspaceId: canonical.workspaceId })]);
@@ -1373,6 +1408,120 @@ describe('workspace binding repair', () => {
     });
     expect(readMarker(canonicalHandle)).toEqual(canonicalMarker);
     expect(readMarker(sourceHandle)).toEqual(sourceMarker);
+  });
+
+  /* An unread row never proves its workspace empty (filesystem authority policy: an incomplete read proves no absence). */
+  it('keeps the source workspace while a row this build cannot read still names it', async () => {
+    const { applyProjectFileSystemConfigChanges, createWorkspace, disconnectWorkspace, repairWorkspaceBindings } =
+      await loadStore();
+    const canonical = await createWorkspace(makeHandle('Canonical'));
+    const source = await createWorkspace(makeHandle('Previous'));
+    await disconnectWorkspace(source.workspaceId);
+    const readable = {
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      backend: 'webaccess',
+      workspaceId: source.workspaceId,
+      providerBasePath: 'alpha',
+    } as const satisfies HandleStore.ProjectFileSystemConfig;
+    await applyProjectFileSystemConfigChanges({ upserts: [readable], deletes: [] });
+    /* A newer build's row: an origin this build does not know. */
+    await withRawDb(async (db) => {
+      const transaction = db.transaction('workingCopies', 'readwrite');
+      transaction.objectStore('workingCopies').put({
+        workingCopyId: 'wc_nnnnnnnnnnnnnnnnnnnnn',
+        projectId: 'proj_nnnnnnnnnnnnnnnnnnnnn',
+        origin: 'imported',
+        backend: 'webaccess',
+        workspaceId: source.workspaceId,
+        providerBasePath: 'newer',
+        locator: `webaccess\u0000${source.workspaceId}\u0000newer`,
+      });
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('write failed'));
+        });
+      });
+    });
+
+    const result = await repairWorkspaceBindings({
+      canonicalWorkspaceId: canonical.workspaceId,
+      repairs: [
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(readable.projectId)),
+          projectId: readable.projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: readable.providerBasePath,
+        },
+      ],
+    });
+
+    expect(result).toEqual({ repairedProjectCount: 1, removedWorkspaceIds: [], skipped: [] });
+    expect(await rawReadWorkspace(source.workspaceId)).toBeDefined();
+  });
+
+  /* A newer build's optional field on a row survives an older build's re-point, as it does a move (FW7 review R1). */
+  it('keeps a stored field this build does not know on a re-pointed row', async () => {
+    const { applyProjectFileSystemConfigChanges, createWorkspace, disconnectWorkspace, repairWorkspaceBindings } =
+      await loadStore();
+    const canonical = await createWorkspace(makeHandle('Canonical'));
+    const source = await createWorkspace(makeHandle('Previous'));
+    await disconnectWorkspace(source.workspaceId);
+    const config = {
+      projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+      backend: 'webaccess',
+      workspaceId: source.workspaceId,
+      providerBasePath: 'alpha',
+    } as const satisfies HandleStore.ProjectFileSystemConfig;
+    await applyProjectFileSystemConfigChanges({ upserts: [config], deletes: [] });
+    const workingCopyId = migratedWorkingCopyId(projectIdSchema.parse(config.projectId));
+    const rawRow = async (): Promise<Record<string, unknown> | undefined> =>
+      withRawDb(
+        async (db) =>
+          new Promise((resolve, reject) => {
+            const request = db.transaction('workingCopies', 'readonly').objectStore('workingCopies').get(workingCopyId);
+            request.addEventListener('success', () => {
+              resolve(request.result as Record<string, unknown> | undefined);
+            });
+            request.addEventListener('error', () => {
+              reject(request.error ?? new Error('read failed'));
+            });
+          }),
+      );
+    const stored = await rawRow();
+    await withRawDb(async (db) => {
+      const transaction = db.transaction('workingCopies', 'readwrite');
+      transaction.objectStore('workingCopies').put({ ...stored, identityHead: 'h1' });
+      await new Promise<void>((resolve, reject) => {
+        transaction.addEventListener('complete', () => {
+          resolve();
+        });
+        transaction.addEventListener('error', () => {
+          reject(transaction.error ?? new Error('write failed'));
+        });
+      });
+    });
+
+    await repairWorkspaceBindings({
+      canonicalWorkspaceId: canonical.workspaceId,
+      repairs: [
+        {
+          workingCopyId,
+          projectId: config.projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: config.providerBasePath,
+        },
+      ],
+    });
+
+    expect(await rawRow()).toMatchObject({
+      workspaceId: canonical.workspaceId,
+      providerBasePath: 'alpha',
+      locator: `webaccess\u0000${canonical.workspaceId}\u0000alpha`,
+      identityHead: 'h1',
+    });
   });
 
   it('leaves every store unchanged when any candidate changed before commit', async () => {
@@ -1406,14 +1555,24 @@ describe('workspace binding repair', () => {
     const result = await repairWorkspaceBindings({
       canonicalWorkspaceId: canonical.workspaceId,
       repairs: [
-        { projectId: configs[0].projectId, sourceWorkspaceId: source.workspaceId, providerBasePath: 'alpha' },
-        { projectId: configs[1].projectId, sourceWorkspaceId: source.workspaceId, providerBasePath: 'changed' },
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[0].projectId)),
+          projectId: configs[0].projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: 'alpha',
+        },
+        {
+          workingCopyId: migratedWorkingCopyId(projectIdSchema.parse(configs[1].projectId)),
+          projectId: configs[1].projectId,
+          sourceWorkspaceId: source.workspaceId,
+          providerBasePath: 'changed',
+        },
       ],
     });
 
     expect(result.repairedProjectCount).toBe(0);
     expect(result.skipped).toEqual([{ projectId: configs[1].projectId, reason: 'config-changed' }]);
-    expect(await getAllProjectFileSystemConfigs()).toEqual(configs);
+    expect(plainRows(await getAllProjectFileSystemConfigs())).toEqual(configs);
     const workspaces = await listWorkspaces();
     expect(workspaces.map(({ workspaceId }) => workspaceId)).toEqual(
       expect.arrayContaining([canonical.workspaceId, source.workspaceId]),
@@ -1732,11 +1891,15 @@ describe('removeWorkspace', () => {
     expect(writes).toHaveLength(1);
     const scope = writes[0]![0];
     const stores = typeof scope === 'string' ? [scope] : [...scope];
-    expect(stores.toSorted((left, right) => left.localeCompare(right))).toEqual(['configs', 'handles', 'workspaces']);
+    expect(stores.toSorted((left, right) => left.localeCompare(right))).toEqual([
+      'handles',
+      'workingCopies',
+      'workspaces',
+    ]);
     transaction.mockRestore();
     expect(await rawReadWorkspace(removed.workspaceId)).toBeUndefined();
     expect(await rawReadHandle(removed.workspaceId)).toBeUndefined();
-    expect(await getAllProjectFileSystemConfigs()).toEqual([keptBinding]);
+    expect(plainRows(await getAllProjectFileSystemConfigs())).toEqual([keptBinding]);
     expect(await rawReadWorkspace(kept.workspaceId)).toEqual(keptRow);
     expect(await rawReadHandle(kept.workspaceId)).toBeDefined();
     expect(removeEntry).not.toHaveBeenCalled();
@@ -1775,7 +1938,10 @@ describe('removeWorkspace', () => {
 
     expect(await rawReadWorkspace(removed.workspaceId)).toBeUndefined();
     const remaining = await getAllProjectFileSystemConfigs();
-    expect(remaining.toSorted((left, right) => left.projectId.localeCompare(right.projectId))).toEqual([kept, home]);
+    expect(plainRows(remaining.toSorted((left, right) => left.projectId.localeCompare(right.projectId)))).toEqual([
+      kept,
+      home,
+    ]);
   });
 
   it('should report an unknown workspace without writing', async () => {
@@ -1856,6 +2022,232 @@ describe('node workspace overlap', () => {
   });
 });
 
+/* Project identity OQ10, review M2 (b): desktop admission compares folders by the host's real path. */
+describe('node workspace admission by real path', () => {
+  const homeRoot = '/Users/tester/Library/Application Support/Tau/home';
+
+  beforeEach(() => {
+    buildTarget.desktop = true;
+    vi.stubGlobal('tau', {
+      nodeFs: { homeRoot, connect: async () => new MessageChannel().port1 },
+      directories: { list: async () => [], onChange: () => () => undefined },
+    });
+  });
+
+  afterEach(() => {
+    hostRealPaths.links.clear();
+  });
+
+  it('should re-adopt a folder picked by another spelling of its real path, keeping its row and path', async () => {
+    const store = await loadStore();
+    const first = await store.createNodeWorkspace('/private/tmp/Workshop');
+    hostRealPaths.links.set('/tmp', '/private/tmp');
+    hostRealPaths.links.set('/private/tmp', '/private/tmp');
+
+    await expect(store.createNodeWorkspace('/tmp/Workshop')).resolves.toMatchObject({
+      workspaceId: first.workspaceId,
+      path: '/private/tmp/Workshop',
+      minted: false,
+    });
+    expect(await store.listWorkspaces()).toHaveLength(1);
+  });
+
+  it('should refuse a folder inside another workspace reached through a link', async () => {
+    const store = await loadStore();
+    await store.createNodeWorkspace('/Users/tester/Workshop');
+    const before = await store.listWorkspaces();
+    hostRealPaths.links.set('/Users/tester/Shortcut', '/Users/tester/Workshop');
+    hostRealPaths.links.set('/Users/tester/Workshop', '/Users/tester/Workshop');
+
+    await expect(store.createNodeWorkspace('/Users/tester/Shortcut/Parts')).rejects.toMatchObject({
+      name: 'WorkspaceOverlapError',
+      overlaps: 'workspace',
+    });
+    expect(await store.listWorkspaces()).toEqual(before);
+  });
+});
+
+describe('web workspace overlap (project identity OQ10)', () => {
+  /** A folder picked inside another: the same tree, reached one level down. */
+  const nested = async (
+    parent: MemoryDirectoryHandle & FileSystemDirectoryHandle,
+    name: string,
+  ): Promise<MemoryDirectoryHandle & FileSystemDirectoryHandle> =>
+    (await parent.getDirectoryHandle(name, { create: true })) as unknown as MemoryDirectoryHandle &
+      FileSystemDirectoryHandle;
+
+  it.each(['inside', 'around'] as const)(
+    'should refuse a folder %s an admitted workspace and change no row',
+    async (placement) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      const [admitted, picked] = placement === 'inside' ? [outer, inner] : [inner, outer];
+      const workspace = await store.createWorkspace(admitted);
+      const before = await store.listWorkspaces();
+
+      await expect(store.createWorkspace(picked)).rejects.toMatchObject({
+        name: 'WorkspaceOverlapError',
+        overlaps: 'workspace',
+        workspaceId: workspace.workspaceId,
+      });
+      expect(await store.listWorkspaces()).toEqual(before);
+      expect(readMarker(picked)).toBeUndefined();
+    },
+  );
+
+  it('should still re-adopt the same folder and admit a sibling', async () => {
+    const store = await loadStore();
+    const parent = makeHandle('Designs');
+    const first = await store.createWorkspace(await nested(parent, 'Parts'));
+    const again = await store.createWorkspace(
+      (await parent.getDirectoryHandle('Parts')) as unknown as FileSystemDirectoryHandle,
+    );
+    const sibling = await store.createWorkspace(await nested(parent, 'Fixtures'));
+
+    expect(again).toMatchObject({ workspaceId: first.workspaceId, minted: false });
+    expect(sibling.minted).toBe(true);
+  });
+
+  it('should admit a folder when a stored handle cannot answer, as isSameEntry does (DF8)', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    const inner = await nested(outer, 'Parts');
+    await store.createWorkspace(outer);
+    vi.spyOn(outer, 'resolve').mockRejectedValue(new DOMException('gone', 'NotFoundError'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(store.createWorkspace(inner)).resolves.toMatchObject({ minted: true });
+  });
+
+  /* Review M1: a nested pair admitted before the refusal existed keeps its folders. The check guards a new workspace, or
+   * a workspace given a folder other than the one it holds, never the same folder re-granted. Review round 2, M1-abuse:
+   * a row that holds no folder has no nesting to keep, so its marker alone never admits a nested folder. */
+  describe('a nested pair admitted before the refusal (review M1)', () => {
+    const nestedPair = async (store: typeof HandleStore) => {
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      const designs = await store.createWorkspace(outer);
+      /* Admitted as an earlier build admitted it: no folder was compared for nesting. */
+      const unanswered = vi.spyOn(outer, 'resolve').mockResolvedValue(null);
+      const innerUnanswered = vi.spyOn(inner, 'resolve').mockResolvedValue(null);
+      const parts = await store.createWorkspace(inner);
+      unanswered.mockRestore();
+      innerUnanswered.mockRestore();
+      return { outer, inner, parts, designs };
+    };
+
+    it('should re-grant the inner folder the workspace already holds', async () => {
+      const store = await loadStore();
+      const { inner, parts } = await nestedPair(store);
+
+      await expect(store.updateWorkspaceHandle(parts.workspaceId, inner)).resolves.toBeUndefined();
+      await expect(store.createWorkspace(inner)).resolves.toMatchObject({
+        workspaceId: parts.workspaceId,
+        minted: false,
+      });
+      expect(await store.getWorkspace(parts.workspaceId)).toMatchObject({ handle: inner });
+    });
+
+    it.each(['updateWorkspaceHandle', 'createWorkspace'] as const)(
+      'should refuse the inner folder by its marker alone once its handle is lost, through %s',
+      async (call) => {
+        const store = await loadStore();
+        const { inner, parts, designs } = await nestedPair(store);
+        await store.disconnectWorkspace(parts.workspaceId);
+
+        await expect(
+          call === 'updateWorkspaceHandle'
+            ? store.updateWorkspaceHandle(parts.workspaceId, inner)
+            : store.createWorkspace(inner),
+        ).rejects.toMatchObject({ name: 'WorkspaceOverlapError', workspaceId: designs.workspaceId });
+        expect(await store.getWorkspace(parts.workspaceId)).toBeUndefined();
+      },
+    );
+  });
+
+  /* Review round 2, M1-abuse: a workspace's folder moved, marker and all, into another connected workspace's folder is
+   * never admitted there by its marker. */
+  it.each(['updateWorkspaceHandle', 'createWorkspace'] as const)(
+    'should refuse a workspace folder moved inside another workspace, through %s',
+    async (call) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const owner = await store.createWorkspace(outer);
+      const moved = makeHandle('Moved');
+      const workspace = await store.createWorkspace(moved);
+      await store.disconnectWorkspace(workspace.workspaceId);
+      outer.directories.set('Moved', moved);
+
+      await expect(
+        call === 'updateWorkspaceHandle'
+          ? store.updateWorkspaceHandle(workspace.workspaceId, moved)
+          : store.createWorkspace(moved),
+      ).rejects.toMatchObject({ name: 'WorkspaceOverlapError', workspaceId: owner.workspaceId });
+      expect(await store.getWorkspace(workspace.workspaceId)).toBeUndefined();
+    },
+  );
+
+  /* Review round 3: Undo of a disconnect is a reconnect too. A folder connected meanwhile around (or inside) the
+   * disconnected one leaves the undo refused, never a nested pair. */
+  it.each(['around', 'inside'] as const)(
+    'should refuse undoing a disconnect once a folder %s it is connected',
+    async (placement) => {
+      const store = await loadStore();
+      const outer = makeHandle('Designs');
+      const inner = await nested(outer, 'Parts');
+      const [restoredFolder, connectedFolder] = placement === 'around' ? [inner, outer] : [outer, inner];
+      const workspace = await store.createWorkspace(restoredFolder);
+      const disconnected = await store.disconnectWorkspace(workspace.workspaceId);
+      if (!disconnected) {
+        throw new Error('Expected workspace to disconnect');
+      }
+      const other = await store.createWorkspace(connectedFolder);
+
+      await expect(store.restoreWorkspaceHandle(workspace.workspaceId, disconnected.handle)).resolves.toBe(false);
+      expect(await store.getWorkspace(workspace.workspaceId)).toBeUndefined();
+      expect(await store.getWorkspace(other.workspaceId)).toMatchObject({ handle: connectedFolder });
+    },
+  );
+
+  it('should refuse reconnecting a workspace to a folder inside another', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    const owner = await store.createWorkspace(outer);
+    const target = await store.createWorkspace(makeHandle('Target'));
+    await store.disconnectWorkspace(target.workspaceId);
+    const picked = await nested(outer, 'Parts');
+
+    await expect(store.updateWorkspaceHandle(target.workspaceId, picked)).rejects.toMatchObject({
+      name: 'WorkspaceOverlapError',
+      workspaceId: owner.workspaceId,
+    });
+    expect(await store.getWorkspace(target.workspaceId)).toBeUndefined();
+    expect(readMarker(picked)).toBeUndefined();
+  });
+
+  it('should refuse Locate onto a folder around another workspace', async () => {
+    const store = await loadStore();
+    const outer = makeHandle('Designs');
+    await store.createWorkspace(await nested(outer, 'Parts'));
+    const moved = await store.createWorkspace(makeHandle('Moved'));
+    const readEvidence = vi.fn<HandleStore.RelinkPorts['readEvidence']>(async () => ({
+      marker: undefined,
+      projects: [],
+      subfolders: [],
+    }));
+
+    const result = await store.relinkWorkspace(
+      moved.workspaceId,
+      { backend: 'webaccess', handle: outer },
+      { readEvidence },
+    );
+
+    expect(result).toEqual({ status: 'refused', reason: 'workspace-overlap' });
+    expect(readEvidence).not.toHaveBeenCalled();
+  });
+});
+
 describe('relinkWorkspace (Locate)', () => {
   const homeRoot = '/Users/tester/Library/Application Support/Tau/home';
   const oldPath = '/Users/tester/Workshop';
@@ -1896,8 +2288,8 @@ describe('relinkWorkspace (Locate)', () => {
   };
 
   const nodeConfigs = async (store: Store): Promise<Array<Record<string, unknown>>> =>
-    ((await store.getAllProjectFileSystemConfigs()) as Array<Record<string, unknown>>).toSorted((left, right) =>
-      String(left['projectId']).localeCompare(String(right['projectId'])),
+    (plainRows(await store.getAllProjectFileSystemConfigs()) as Array<Record<string, unknown>>).toSorted(
+      (left, right) => String(left['projectId']).localeCompare(String(right['projectId'])),
     );
 
   beforeEach(() => {
@@ -1910,6 +2302,70 @@ describe('relinkWorkspace (Locate)', () => {
 
   afterEach(() => {
     buildTarget.desktop = false;
+  });
+
+  /* CodeRabbit on taucad/tau#3397: Locate moves every matched row in one write, on the row as it is now. */
+  describe('the relink write', () => {
+    it('should commit when two projects exchanged directory names', async () => {
+      const store = await loadStore();
+      const workspace = await seed(store, [
+        { id: projectId(1), directory: 'alpha' },
+        { id: projectId(2), directory: 'beta' },
+      ]);
+      const found = evidence({
+        projects: [
+          { projectId: projectId(1), directory: 'beta' },
+          { projectId: projectId(2), directory: 'alpha' },
+        ],
+      });
+
+      const result = await store.relinkWorkspace(
+        workspace.workspaceId,
+        { backend: 'node', path: oldPath, wasGranted: true },
+        ports(found),
+      );
+
+      expect(result).toMatchObject({ status: 'relinked', matched: 2 });
+      expect(await nodeConfigs(store)).toEqual([
+        { projectId: projectId(1), backend: 'node', path: oldPath, providerBasePath: 'beta' },
+        { projectId: projectId(2), backend: 'node', path: oldPath, providerBasePath: 'alpha' },
+      ]);
+    });
+
+    it('should keep a hold another tab wrote after Locate read the rows', async () => {
+      const store = await loadStore();
+      const workspace = await seed(store, [{ id: projectId(1), directory: 'gearbox' }]);
+      const found = evidence({ projects: [{ projectId: projectId(1), directory: 'gearbox' }] });
+      const { transaction } = FakeIDBDatabase.prototype;
+      /* Just before the relink's write opens, another tab's pass holds the copy: its transaction commits first. */
+      const spy = vi.spyOn(FakeIDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        ...parameters: Parameters<IDBDatabase['transaction']>
+      ) {
+        const [scope, mode] = parameters;
+        if (mode === 'readwrite' && Array.isArray(scope) && scope.includes('workspaces')) {
+          spy.mockRestore();
+          const other = transaction.call(this, 'workingCopies', 'readwrite');
+          const read = other.objectStore('workingCopies').get(projectId(1));
+          read.addEventListener('success', () => {
+            other.objectStore('workingCopies').put({ ...read.result, cloudHeld: { devices: ['d9'] } });
+          });
+        }
+        return transaction.apply(this, parameters);
+      });
+
+      const result = await store.relinkWorkspace(
+        workspace.workspaceId,
+        { backend: 'node', path: newPath, wasGranted: false },
+        ports(found),
+      );
+
+      expect(result).toMatchObject({ status: 'relinked', matched: 1 });
+      expect(await store.getProjectFileSystemConfig(projectId(1))).toMatchObject({
+        path: newPath,
+        cloudHeld: { devices: ['d9'] },
+      });
+    });
   });
 
   describe('evidence rules (T-R4.1)', () => {
@@ -2185,7 +2641,7 @@ describe('relinkWorkspace (Locate)', () => {
         ...args: Parameters<IDBObjectStore['put']>
       ) {
         puts += 1;
-        if (this.name === 'configs' && puts === 3) {
+        if (this.name === 'workingCopies' && puts === 3) {
           throw new DOMException('The disk is full', 'QuotaExceededError');
         }
         return put.apply(this, args);

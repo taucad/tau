@@ -27,17 +27,17 @@ export type ViewerHeaderActionsProps = Readonly<{
   shareRef?: React.Ref<HTMLButtonElement>;
 }>;
 
-/** Share and Export fold to their icons below the viewer's `@xl` container width, on every host. */
+/** Share and Export fold to their icons below the viewer's `xl` width tier, on every host. */
 const foldClasses = {
-  className: '@max-xl/viewer:w-7 @max-xl/viewer:px-0',
-  labelClassName: 'hidden @xl/viewer:inline',
+  className: 'viewer-max-xl:w-7 viewer-max-xl:px-0',
+  labelClassName: 'hidden viewer-xl:inline',
 } as const;
 
 /**
  * The viewer header's action cluster, which ends the row the viewer's tabs share: the host's leading actions, Share and
  * Export (opening their panes, with the pane registry's icons), then a hairline and the trailing control. The workbench
  * toggle ends the rightmost header: the viewer's while the workbench is closed, the workbench's while it is open. Draw
- * it inside an `@container/viewer` element and a `TooltipProvider`.
+ * it inside an element that publishes `data-viewer-width` (`shell/viewer-width`) and a `TooltipProvider`.
  *
  * @param props - What the actions open, whether they are available, and the host's leading and trailing content.
  * @returns The labelled group of actions.
@@ -92,7 +92,9 @@ export function ViewerHeaderActions({
       {trailing === undefined || trailing === null ? null : (
         <>
           {/* The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height. */}
-          <Separator orientation='vertical' className='data-[orientation=vertical]:h-4' />
+          {/* In a viewer under 20rem the cluster is the header's own upper row (`dockview-theme.ts`): the trailing
+              control keeps the row's end and the actions its start. */}
+          <Separator orientation='vertical' className='data-[orientation=vertical]:h-4 md:viewer-max-sm:ml-auto' />
           {trailing}
         </>
       )}

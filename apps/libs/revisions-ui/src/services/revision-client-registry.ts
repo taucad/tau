@@ -8,7 +8,8 @@ type ClientState = {
 };
 
 /**
- * One client per project, for the life of the document.
+ * One client per working copy, for the life of the document. The key is the route key a project route opens its
+ * revisions under (project identity W5, audit row 22): two copies of one project hold two clients.
  *
  * A module singleton for the same reason the file-manager's own worker handle
  * is one: two connections for one project would mean two ports the worker keeps
@@ -60,7 +61,7 @@ export const subscribeRevisionClients = (listener: () => void): (() => void) => 
  * a project with no client has nothing to say about branches or sync, and A29
  * says such a row shows nothing at all.
  *
- * @param projectId - The project the row is about.
+ * @param projectId - The route key of the copy the row is about.
  * @returns Its client, when its route subtree already opened one.
  * @public
  */

@@ -1,0 +1,47 @@
+{
+  "src/components/actions.tsx": {
+    "glyphs": 1
+  },
+  "src/components/calendar.tsx": {
+    "overrides": 17
+  },
+  "src/components/carousel.tsx": {
+    "glyphs": 4
+  },
+  "src/components/combobox-responsive.tsx": {
+    "glyphs": 1
+  },
+  "src/components/combobox-search.tsx": {
+    "overrides": 1,
+    "glyphs": 2,
+    "reason": "Cancel beside the search field keeps 8 px sides, so the field keeps its width."
+  },
+  "src/components/copy-button.tsx": {
+    "glyphs": 3
+  },
+  "src/components/drawer.tsx": {
+    "overrides": 4,
+    "glyphs": 2
+  },
+  "src/components/dropdown-menu.tsx": {
+    "glyphs": 1
+  },
+  "src/components/input-group.tsx": {
+    "overrides": 1
+  },
+  "src/components/modified-indicator.tsx": {
+    "overrides": 3
+  },
+  "src/components/search-input.tsx": {
+    "overrides": 2
+  },
+  "src/components/sidebar.tsx": {
+    "overrides": 10
+  },
+  "src/components/sonner.tsx": {
+    "overrides": 4
+  },
+  "src/components/string-color-picker.tsx": {
+    "overrides": 4
+  }
+}

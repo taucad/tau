@@ -1,4 +1,3 @@
-import { useViewerControlSize } from '#cad/viewer-control-size.js';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
@@ -19,7 +18,6 @@ const readServerFullscreen = (): undefined => undefined;
  * @public
  */
 export function FullscreenViewControl(): React.JSX.Element {
-  const controlSize = useViewerControlSize();
   const [viewer, setViewer] = useState<HTMLElement>();
   const setButton = useCallback<React.RefCallback<HTMLButtonElement>>((button) => {
     setViewer(button?.closest<HTMLElement>('[data-viewer-frame]') ?? undefined);
@@ -57,14 +55,18 @@ export function FullscreenViewControl(): React.JSX.Element {
           <Button
             ref={setButton}
             variant='ghost'
-            size={controlSize}
+            size='icon-dense'
+            surface='toolbar'
+            shape='round'
             aria-label={label}
+            /* The wrapper holds the error note, so it is the line's child: the button takes the reach the line gives it. */
+            className='[--touch-reach-block:inherit] [--touch-reach-inline:inherit]'
             aria-pressed={isFullscreen}
             aria-busy={isPending}
             aria-disabled={isPending}
             onClick={toggleFullscreen}
           >
-            {isFullscreen ? <Minimize2 className='size-4' /> : <Maximize2 className='size-4' />}
+            {isFullscreen ? <Minimize2 /> : <Maximize2 />}
           </Button>
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>

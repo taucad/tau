@@ -37,6 +37,29 @@ export const waitForStageReady = async (): Promise<void> => {
 export const viewerControls = (): Locator => selectors.getByRole('group', { name: 'Viewer controls' }).first();
 
 /**
+ * Open a phone's viewer bar, which starts closed behind its show and hide toggle in the stage's corner; a desktop bar
+ * has no toggle and is always open, and an open bar is left as it is. Waits for the toggle or the open bar, so call it
+ * once the stage mounts.
+ */
+export const openViewerTools = async (): Promise<void> => {
+  const toggle = selectors.getByCss('[data-slot="viewer-controls-toggle"] button').first();
+  await target.waitFor(
+    (name) =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `[data-slot="viewer-controls-toggle"] button, [role="group"][aria-label="${name}"]`,
+        ),
+      ].some((element) => element.offsetWidth > 0),
+    'Viewer controls',
+    { timeout: 60_000 },
+  );
+  if ((await target.isVisible(toggle)) && (await target.getAttribute(toggle, 'aria-expanded')) === 'false') {
+    await target.click(toggle, { touch: true });
+  }
+  await target.expectVisible(viewerControls(), 60_000);
+};
+
+/**
  * Wait for a rendered stage with geometry rather than an empty first frame: the stage is ready and the model has
  * geometry, so Section view is enabled.
  *
@@ -58,6 +81,8 @@ export const waitForModelReady = async (options: Readonly<{ diagnostics?: string
     }
     throw error;
   }
+  // A phone's bar starts closed behind its toggle; Section view is read from the open bar.
+  await openViewerTools();
   await expect
     .poll(
       async () =>

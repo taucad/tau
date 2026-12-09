@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2, XIcon } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -110,6 +111,7 @@ import { useAuthLinks } from '#hooks/use-auth-links.js';
 import { useCommercialFeatures } from '#cloud/commercial-features.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
 import { toast } from '@taucad/ui/components/sonner';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 /** Sync settings live in tau.json, which Tau refuses to write while it needs repair (R4). */
 const reportSyncSettingError = (error: unknown): void => {
@@ -164,7 +166,7 @@ export function ChatRevisions({
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close History'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} History</div>
               )}
@@ -227,7 +229,8 @@ const useAgentWorkHere = (status: RevisionStatusProjection | undefined): string 
       store
         .observedChatIdsOf(projectId)
         .filter((chatId) => {
-          const projection = store.getProjection(chatId);
+          /* This working copy's chat (project identity W8). */
+          const projection = store.getProjection({ routeKey: projectId, chatId });
           return projection !== undefined && workingPhases.has(selectRunPhase(projection));
         })
         .join('|'),
@@ -428,8 +431,9 @@ function BranchChip({
               variant='outline'
               size='xs'
               data-slot='branch-chip'
+              shape='round'
               aria-label={`Branch: ${branch}. Switch branch`}
-              className='max-w-full min-w-0 rounded-full pr-1.5 pl-2 text-sm'
+              className='max-w-full min-w-0 pr-1.5 pl-2 text-sm'
             >
               <GitBranch aria-hidden className='size-3.5 text-muted-foreground' />
               <span className='truncate'>{branch}</span>
@@ -1456,6 +1460,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 onClick={() => {
@@ -1464,7 +1469,7 @@ function HistoryList(): React.JSX.Element {
                   setIsAllShown(true);
                 }}
               >
-                <ChevronDown aria-hidden className='size-3' />
+                <ChevronDown aria-hidden />
                 Show older
               </Button>
             </OlderRow>
@@ -1474,6 +1479,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 disabled={isLoadingOlder}
@@ -1482,11 +1488,7 @@ function HistoryList(): React.JSX.Element {
                   void showOlder();
                 }}
               >
-                {isLoadingOlder ? (
-                  <Spinner aria-hidden className='size-3' />
-                ) : (
-                  <ChevronDown aria-hidden className='size-3' />
-                )}
+                {isLoadingOlder ? <Spinner aria-hidden className='size-3' /> : <ChevronDown aria-hidden />}
                 Show older
               </Button>
             </OlderRow>
@@ -1632,96 +1634,98 @@ export function RevisionsPanelBody(): React.JSX.Element {
   const isHistoryWaiting = isHistoryLoading && revisions.length === 0;
 
   return (
-    <div data-slot='revisions-panel-body' className='@container flex size-full min-h-0 flex-col bg-sidebar'>
-      <WhereYouAre />
-      {/* A stable, thin scrollbar gutter, so a row that opens never shifts the pane sideways; the cards sit 8 px
+    <PaneSurface>
+      <div data-slot='revisions-panel-body' className='@container flex size-full min-h-0 flex-col bg-sidebar'>
+        <WhereYouAre />
+        {/* A stable, thin scrollbar gutter, so a row that opens never shifts the pane sideways; the cards sit 8 px
           from both sides (round 11). No `min-h-0` on the regions: this column owns the scroll (C36). */}
-      <div
-        role='group'
-        aria-label='History and branches'
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable column must be keyboard reachable (WCAG 2.1.1), even when it holds no control, as while History loads on a half-height phone sheet
-        tabIndex={0}
-        className='flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-gutter:stable] flex-col gap-2 overflow-y-auto py-2 pl-2 outline-none *:w-[min(100%,calc(100cqw-1rem))] focus-visible:focus-outline'
-      >
-        <RevisionAlerts />
-
-        {/* A sync divergence records its conflict on the same line, so a
-            one-branch project still has somewhere to decide (C35). */}
-        {conflicts.length === 0 ? null : (
-          <RevisionRegion id='revision-conflicts-heading' title='Choose a version'>
-            <div className='flex flex-col gap-3 px-1'>
-              {conflicts.map((conflict) => (
-                <ConflictDecision
-                  key={conflict.revisionId}
-                  conflict={conflict}
-                  conflictTexts={conflictTexts}
-                  onKeepSide={commands.resolveFile}
-                  onOpenConflict={commands.openConflictInEditor}
-                  onAskChat={commands.askChatToResolve}
-                  onFinishResolution={commands.finishResolution}
-                  onResolveInEditor={commands.resolveFileInEditor}
-                />
-              ))}
-            </div>
-          </RevisionRegion>
-        )}
-
-        {/* The pane's host (the Workbench tab, the phone surface) is already the History landmark, so this card is a
-            group of that name (#1878 renamed the pane to History). */}
-        <RevisionRegion
-          id='revision-history-heading'
-          title='History'
-          isLandmark={false}
-          /* Loading is not empty (DESIGN, I6, S20): skeleton rows under the strip's one *Loading history…* sentence,
-             never *No history yet*. */
-          isBusy={isHistoryWaiting}
+        <div
+          role='group'
+          aria-label='History and branches'
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable column must be keyboard reachable (WCAG 2.1.1), even when it holds no control, as while History loads on a half-height phone sheet
+          tabIndex={0}
+          className='flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-gutter:stable] flex-col gap-2 overflow-y-auto py-2 pl-2 outline-none *:w-[min(100%,calc(100cqw-1rem))] focus-visible:focus-outline'
         >
-          {isHistoryWaiting ? (
-            <HistoryLoading />
-          ) : revisions.length === 0 ? (
-            <PanelEmptyState
-              icon={History}
-              title='No history yet'
-              description='Tau saves each change you or the agent make.'
-              className='[container-type:inline-size] m-0 h-auto min-h-40 w-full'
-            />
-          ) : (
-            <HistoryList />
-          )}
-        </RevisionRegion>
-      </div>
+          <RevisionAlerts />
 
-      {/* The pane's last line: where the backup is, and for a project on this device only, Back up (C2, C4). */}
-      {status === undefined ? null : (
-        <RevisionSyncRegion
-          remote={status.remote}
-          sync={status.sync}
-          onConnect={commands.connectRemote}
-          onDisconnect={commands.disconnectRemote}
-          onCancel={commands.cancelRemote}
-          onSync={commands.syncNow}
-          onPushGithub={commands.pushGithub}
-          syncChats={project?.syncChats !== false}
-          onSyncChatsChange={(enabled) => {
-            // oxlint-disable-next-line promise/prefer-await-to-then, tau-lint/no-async-iife -- a refused manifest write is named, not left loose
-            void updateProject(projectId, { syncChats: enabled }).catch(reportSyncSettingError);
-          }}
-          {...(plan.isResolved
-            ? {
-                canSyncFiles: plan.canSyncFiles,
-                ...(plan.canUpgradePlan ? { onUpgrade: plan.requestUpgrade } : {}),
-                ...(plan.storageLimitBytes === undefined ? {} : { storageLimitBytes: plan.storageLimitBytes }),
-              }
-            : { planWait: { wait: plan.wait, retry: plan.retry } })}
-          signInHref={signIn}
-          role={projectRole}
-          isSignedOut={isSignedOut}
-          projectId={projectId}
-          isLineKnown={line.kind !== 'unknown'}
-          /* Sync pushes every branch; an unborn one is not on GitHub yet (D92). */
-          branch={line.kind === 'branch' ? line.name : undefined}
-        />
-      )}
-    </div>
+          {/* A sync divergence records its conflict on the same line, so a
+            one-branch project still has somewhere to decide (C35). */}
+          {conflicts.length === 0 ? null : (
+            <RevisionRegion id='revision-conflicts-heading' title='Choose a version'>
+              <div className='flex flex-col gap-3 px-1'>
+                {conflicts.map((conflict) => (
+                  <ConflictDecision
+                    key={conflict.revisionId}
+                    conflict={conflict}
+                    conflictTexts={conflictTexts}
+                    onKeepSide={commands.resolveFile}
+                    onOpenConflict={commands.openConflictInEditor}
+                    onAskChat={commands.askChatToResolve}
+                    onFinishResolution={commands.finishResolution}
+                    onResolveInEditor={commands.resolveFileInEditor}
+                  />
+                ))}
+              </div>
+            </RevisionRegion>
+          )}
+
+          {/* The pane's host (the Workbench tab, the phone surface) is already the History landmark, so this card is a
+            group of that name (#1878 renamed the pane to History). */}
+          <RevisionRegion
+            id='revision-history-heading'
+            title='History'
+            isLandmark={false}
+            /* Loading is not empty (DESIGN, I6, S20): skeleton rows under the strip's one *Loading history…* sentence,
+             never *No history yet*. */
+            isBusy={isHistoryWaiting}
+          >
+            {isHistoryWaiting ? (
+              <HistoryLoading />
+            ) : revisions.length === 0 ? (
+              <PanelEmptyState
+                icon={History}
+                title='No history yet'
+                description='Tau saves each change you or the agent make.'
+                className='[container-type:inline-size] m-0 h-auto min-h-40 w-full'
+              />
+            ) : (
+              <HistoryList />
+            )}
+          </RevisionRegion>
+        </div>
+
+        {/* The pane's last line: where the backup is, and for a project on this device only, Back up (C2, C4). */}
+        {status === undefined ? null : (
+          <RevisionSyncRegion
+            remote={status.remote}
+            sync={status.sync}
+            onConnect={commands.connectRemote}
+            onDisconnect={commands.disconnectRemote}
+            onCancel={commands.cancelRemote}
+            onSync={commands.syncNow}
+            onPushGithub={commands.pushGithub}
+            syncChats={project?.syncChats !== false}
+            onSyncChatsChange={(enabled) => {
+              // oxlint-disable-next-line promise/prefer-await-to-then, tau-lint/no-async-iife -- a refused manifest write is named, not left loose
+              void updateProject(projectId, { syncChats: enabled }).catch(reportSyncSettingError);
+            }}
+            {...(plan.isResolved
+              ? {
+                  canSyncFiles: plan.canSyncFiles,
+                  ...(plan.canUpgradePlan ? { onUpgrade: plan.requestUpgrade } : {}),
+                  ...(plan.storageLimitBytes === undefined ? {} : { storageLimitBytes: plan.storageLimitBytes }),
+                }
+              : { planWait: { wait: plan.wait, retry: plan.retry } })}
+            signInHref={signIn}
+            role={projectRole}
+            isSignedOut={isSignedOut}
+            projectId={projectId}
+            isLineKnown={line.kind !== 'unknown'}
+            /* Sync pushes every branch; an unborn one is not on GitHub yet (D92). */
+            branch={line.kind === 'branch' ? line.name : undefined}
+          />
+        )}
+      </div>
+    </PaneSurface>
   );
 }

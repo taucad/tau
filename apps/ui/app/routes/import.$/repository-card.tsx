@@ -107,7 +107,7 @@ export function RepositoryCard(properties: RepositoryCardProperties): React.JSX.
             </span>
           )}
           {metadata?.isPrivate === undefined ? undefined : (
-            <Badge variant='outline'>{metadata.isPrivate ? 'Private' : 'Public'}</Badge>
+            <Badge variant='muted'>{metadata.isPrivate ? 'Private' : 'Public'}</Badge>
           )}
           {metadata?.license ? <span>{metadata.license}</span> : undefined}
           {metadata?.lastUpdated ? <span>Updated {formatRelativeTime(metadata.lastUpdated)}</span> : undefined}

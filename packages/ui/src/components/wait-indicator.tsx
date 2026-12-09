@@ -188,7 +188,15 @@ export function WaitIndicator({
               >
                 <span className='first-letter:uppercase'>{slowLabel ?? label}…</span>
                 {onRetry === undefined ? null : (
-                  <Button type='button' variant='ghost' size='xs' className='min-w-6' onClick={onRetry}>
+                  // An inline action (Mobile UI Policy, Rule 4): a 24px chip with the stand-in fill under a coarse pointer.
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='xs'
+                    surface='content'
+                    className='min-w-6'
+                    onClick={onRetry}
+                  >
                     {retryLabel}
                   </Button>
                 )}

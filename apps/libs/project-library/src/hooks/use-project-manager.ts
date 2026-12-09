@@ -64,8 +64,12 @@ export type ProjectManagerContextType = {
   updateProject: (projectId: string, update: PartialDeep<ProjectManifest>) => Promise<Project | undefined>;
   /** Rewrite a degraded `tau.json` as its normalized strict manifest; refuses a JSON syntax error. */
   repairProject: (projectId: string) => Promise<Project | undefined>;
-  touchProject: (projectId: string, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
-  setGeoSpecCandidateConsent: (projectId: string, enabled: boolean) => Promise<ProjectLibraryState | undefined>;
+  /** Mark a working copy active: its own library row (project identity blueprint, audit row 14). */
+  touchProject: (workingCopyId: WorkingCopyId, activityAt?: number) => Promise<ProjectLibraryState | undefined>;
+  setGeoSpecCandidateConsent: (
+    workingCopyId: WorkingCopyId,
+    enabled: boolean,
+  ) => Promise<ProjectLibraryState | undefined>;
   duplicateProject: (projectId: string) => Promise<CreatedProject>;
   getProjects: (options?: { includeDeleted?: boolean }) => Promise<ProjectLibraryEntry[]>;
   getProjectListing: (options?: { includeDeleted?: boolean }) => Promise<ProjectListing>;
@@ -73,7 +77,7 @@ export type ProjectManagerContextType = {
   projectListingQuery: ProjectLibrary['listingQuery'];
   getProject: (projectId: string) => Promise<Project | undefined>;
   getProjectRouteAccess: (projectId: string) => Promise<ProjectRouteAccess>;
-  getProjectLibraryState: (projectId: string) => Promise<ProjectLibraryState | undefined>;
+  getProjectLibraryState: (workingCopyId: WorkingCopyId) => Promise<ProjectLibraryState | undefined>;
   restoreProject: (projectId: string) => Promise<boolean>;
   /** @returns whether a library row was actually trashed — a vanished row is not a success (DF3). */
   deleteProject: (projectId: string) => Promise<boolean>;
@@ -105,8 +109,6 @@ export type ProjectManagerContextType = {
    * route last bound when no other directory claims it, otherwise a fresh one.
    */
   adoptProject: (locator: ProjectLocator) => Promise<Project>;
-  /** Bind a project id's route to one of the directories that claim it; writes no project file. */
-  chooseProjectDirectory: (locator: ProjectLocator, projectId: string) => Promise<void>;
   /** Pending operations this session is still settling, or has given up on (DF11). */
   recoveries: readonly PendingProjectRecovery[];
   /** Drop a pending operation the user has given up on (DF11). */
@@ -119,7 +121,11 @@ export type ProjectManagerContextType = {
   /** Read what a folder picked for Locate holds; reads only (blueprint D2). */
   readFolderEvidence: (target: RelinkTarget) => Promise<FolderEvidence>;
   getAppUiPreferences: () => Promise<AppUiPreferences>;
-  setProjectDisclosure: (projectId: string, expanded: boolean | undefined) => Promise<AppUiPreferences | undefined>;
+  /** Keyed by working copy (audit row 15). */
+  setProjectDisclosure: (
+    workingCopyId: WorkingCopyId,
+    expanded: boolean | undefined,
+  ) => Promise<AppUiPreferences | undefined>;
   // Chat methods: each names the working copy that holds the chat (project identity blueprint, audit row 24).
   /** Create a chat in a working copy; its record names `projectId`, the project that copy holds. */
   createChat: (

@@ -1,13 +1,15 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const invalidateQueries = vi.fn();
 const getAppUiPreferences = vi.fn();
 const setProjectDisclosure = vi.fn();
 const useQuery = vi.fn();
-const activeProjectId = 'proj_active';
-const inactiveProjectId = 'proj_inactive';
-const projectOneId = 'proj_one';
+/* Disclosure is keyed by working copy (project identity W5, audit row 15). */
+const activeProjectId = workingCopyIdSchema.parse('wc_active000000000000000');
+const inactiveProjectId = workingCopyIdSchema.parse('wc_inactive0000000000000');
+const projectOneId = workingCopyIdSchema.parse('wc_one000000000000000000');
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery,

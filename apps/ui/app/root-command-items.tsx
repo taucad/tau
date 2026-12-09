@@ -1,4 +1,4 @@
-import { Code2, Cog, List, LogIn, LogOut, MessageCircle, Sparkles } from 'lucide-react';
+import { Code2, Cog, List, LogIn, LogOut, MessageCircle, Ruler, Sparkles } from 'lucide-react';
 import { useSession } from '@better-auth-ui/react';
 import { authClient } from '#lib/auth-client.js';
 import type { UIMatch } from 'react-router';
@@ -9,6 +9,7 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { setupEntryCopy } from '#components/onboarding/setup-copy.js';
 import { setupHref } from '#components/onboarding/setup-entry.js';
+import { isObservabilityHarnessEnabled } from '#lib/observability-harness-context.js';
 
 export function RootCommandPaletteItems({ match }: { readonly match: UIMatch }): undefined {
   const { data: authData } = useSession(authClient);
@@ -74,6 +75,15 @@ export function RootCommandPaletteItems({ match }: { readonly match: UIMatch }):
         icon: <LogOut />,
         link: signOut,
         visible: Boolean(authData),
+      },
+      {
+        /* The installed app has no address bar: the staging viewport probe is reached from here. */
+        id: 'viewport-probe',
+        label: 'Viewport probe',
+        group: 'Settings',
+        icon: <Ruler />,
+        link: '/__debug/viewport',
+        visible: isObservabilityHarnessEnabled(),
       },
     ],
     [authData, isOnboardingEnabled, signIn, signOut],

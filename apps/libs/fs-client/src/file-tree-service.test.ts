@@ -982,6 +982,54 @@ describe('FileTreeService mergeChildren / isDirectoryResolved', () => {
     vi.useRealTimers();
   });
 
+  /* A native directory move reaches the tree as a summary of the moved directory's parent (filesystem's
+   * `_emitExternalMove`): the parent is re-listed, and the arrival is an unlisted directory whose children load on
+   * the next read, never a resolved empty one. */
+  it('should list a moved directory afresh after a summary of its parent', async () => {
+    vi.useFakeTimers();
+    let moved = false;
+    const readDirectory = vi.fn(async (path: string): Promise<FileTreeNode[]> => {
+      if (path === '/projects/abc') {
+        return [directoryNode('src')];
+      }
+      if (path === '/projects/abc/src') {
+        return [directoryNode(moved ? 'renamed' : 'lib')];
+      }
+      if (path === (moved ? '/projects/abc/src/renamed' : '/projects/abc/src/lib')) {
+        return [textNode('a.ts')];
+      }
+      if (path === '/projects/abc/src/lib') {
+        throw Object.assign(new Error('ENOENT: src/lib was moved'), { code: 'ENOENT' });
+      }
+      return [];
+    });
+    const { tree, emitFileChanged, disposeChannel } = createTreeHarness({
+      proxy: mock<ComposedViewClient>({
+        readDirectory,
+        readdir: vi.fn().mockResolvedValue([]),
+        stat: vi.fn().mockResolvedValue(textStat()),
+        getDirectoryStat: vi.fn().mockResolvedValue([]),
+      }),
+    });
+    await tree.listDirectory('');
+    await tree.listDirectory('src');
+    await tree.listDirectory('src/lib');
+    moved = true;
+
+    emitFileChanged({ type: 'directoryChanged', path: 'src', backend: 'indexeddb' });
+    await vi.waitFor(() => {
+      expect(tree.getTreeSnapshot().has('src/renamed')).toBe(true);
+    });
+
+    expect(tree.getTreeSnapshot().has('src/lib')).toBe(false);
+    expect(tree.getTreeSnapshot().has('src/renamed/a.ts')).toBe(false);
+    await tree.listDirectory('src/renamed');
+    expect(tree.getTreeSnapshot().has('src/renamed/a.ts')).toBe(true);
+    tree.dispose();
+    disposeChannel();
+    vi.useRealTimers();
+  });
+
   /* A rooted watch spells topology loss as `{ type: 'reset' }`; the same loss
    * reaches the tree's file-change channel as `backendChanged`. */
   it('should re-list every loaded directory after a rooted topology reset', async () => {

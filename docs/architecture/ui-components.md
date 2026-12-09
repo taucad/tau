@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 76 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 86 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -14,7 +14,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/label`: Associate visible text with a form control.
   - Exports: `Label`
 - `@taucad/ui/components/input`: Render a native input with Tau focus, invalid, and disabled states.
-  - Exports: `Input`, `inputVariants`
+  - Exports: `Input`, `InputHost`, `inputVariants`, `fieldHostAttributes`, `fieldHostClass`, `focusHostField`
   - Variants (`inputVariants`): variant `default`, `inline` (default `default`)
 - `@taucad/ui/components/input-group`: Groups an input with inline or block addons and actions.
   - Exports: `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`
@@ -38,9 +38,12 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui-kit/components/combobox`: _No doc comment._
   - Exports: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
   - No doc comment: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
-- `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile.
-  - Exports: `ComboBoxResponsive`
-  - Types: `ComboBoxSubView`
+- `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
+  - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`
+  - Types: `ComboBoxSubView`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
+- `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
+  - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`
+  - Types: `ComboBoxSearchSetting`, `ComboBoxSearchLevel`, `ComboBoxSearchHeaderProperties`
 - `@taucad/ui/components/checkbox`: Render an accessible checkbox with Tau sizing and state styles.
   - Exports: `Checkbox`
   - Types: `CheckboxProps`
@@ -80,7 +83,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 - `@taucad/ui/components/button`: Render a native button or slot.
   - Exports: `Button`, `buttonVariants`
-  - Variants (`buttonVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested` (default `default`); size `default`, `xs`, `sm`, `lg`, `icon`, `icon-2xs`, `icon-xs`, `icon-sm`, `icon-lg`, `icon-touch`, `touch`, `inline` (default `default`)
+  - Variants (`buttonClassVariants`): variant `default`, `destructive`, `outline`, `overlay`, `secondary`, `neutral`, `ghost`, `link`, `nested`, `muted`, `inverse` (default `default`); tone `inherit`, `foreground`, `muted`, `brighten`, `primary`; shape `round`; surface `none`, `chrome`, `floating`, `card`, `toolbar`, `content`; phoneSize `chrome`, `control`, `chip`
+- `@taucad/ui/components/control-surface`: Names the surface, and optionally the control size and growth, once for every `Button`, field and segmented group inside a container: a card, a pane body, a form or a header slot.
+  - Exports: `ControlSurface`, `useControlGrow`, `useControlSize`, `useControlSurface`
+  - Types: `ControlGrow`, `ControlSize`, `Surface`
 - `@taucad/ui/components/button-base`: An unstyled native button that owns behaviour only: `type='button'` by default, the shared focus outline, the disabled state and `asChild`.
   - Exports: `buttonBaseClass`, `ButtonBase`
   - Types: `ButtonBaseProperties`
@@ -89,9 +95,11 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `MenuItemButtonProperties`
 - `@taucad/ui/components/more-icon`: The one "more actions" glyph every overflow menu trigger draws.
   - Exports: `MoreIcon`
+- `@taucad/ui/components/close-icon`: The one × every Close, chip remove and search clear draws (Mobile UI Policy, OP30).
+  - Exports: `CloseIcon`
 - `@taucad/ui/components/button-group`: Group related controls under native `group` semantics.
   - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
-  - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`)
+  - Variants (`buttonGroupVariants`): orientation `horizontal`, `vertical` (default `horizontal`); appearance `joined`, `capsule` (default `joined`)
 - `@taucad/ui/components/copy-button`: Copy text to the clipboard from a button that confirms the copy with a tick, and reports a failed copy in its tooltip.
   - Exports: `CopyButton`
   - Types: `CopyButtonProperties`
@@ -100,11 +108,17 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`toggleVariants`): variant `default`, `outline` (default `default`); size `default`, `xs`, `sm`, `lg` (default `default`)
 - `@taucad/ui/components/toggle-group`: Render the APG toolbar-style group of single- or multiple-selection toggle buttons.
   - Exports: `ToggleGroup`, `ToggleGroupItem`
+- `@taucad/ui/components/segmented.variants`: Classes for a segmented group's track at phone width: 36px high whatever the container's control size, and a 7px block reach for its segments, so a 30px segment in a bordered track reaches 44 (a 32px one is capped there).
+  - Exports: `segmentedTrackClass`, `segmentedItemClass`, `segmentedSelectedClass`, `segmentedPressedClass`
 - `@taucad/ui/components/actions`: A revision surface's one actions button: extra small, outline unless it is the place's primary, and its verb led by a 14 px glyph.
   - Exports: `disclosureMotion`, `ActionButton`, `DetailsToggle`, `ActionsRow`
   - Types: `ActionButtonProps`
 - `@taucad/ui/components/nested-action.variants`: Shared interaction styling for actions nested inside a hovered or selected surface.
-  - Exports: `nestedActionVariants`
+  - Exports: `nestedActionClass`
+- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover and keyboard focus (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
+  - Exports: `textLinkVariants`, `textLinkToneVariants`
+  - Types: `TextLinkVariantProps`
+  - Variants (`textLinkVariants`): underline `hover`, `always` (default `hover`)
 
 ## Menus and commands
 
@@ -116,7 +130,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`
 - `@taucad/ui/components/menu.variants`: Shared item styling for all menu-like components (dropdown-menu, context-menu, command, select).
   - Exports: `menuItemVariants`, `menuContentVariants`, `menuSubTriggerOpenClass`, `menuShortcutClass`, `menuLabelVariants`, `menuSeparatorVariants`, `menuSideAlignOffset`, `subMenuSideAlignOffset`, `menuItemLayoutClass`, `menuItemIconClass`, `menuGroupHeadingClass`, `menuGroupHeadingSelectorClass`, `menuSearchWrapperClass`, `menuSwitchRowVariants`, `menuSwitchRowDescriptionClass`, `menuViewBackClass`, `comboboxViewTriggerClass`, `menuViewHeaderClass`, `menuViewFooterClass`, `menuViewTriggerChevronClass`, `menuViewEnterVariants`
-  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `selected` (default `focus`)
+  - Variants (`menuItemVariants`): variant `default`, `destructive` (default `default`); inset `true`, `false` (default `false`); highlight `focus`, `focusVisible`, `selected` (default `focus`)
   - Variants (`menuContentVariants`): animated `true`, `false` (default `false`)
   - Variants (`menuLabelVariants`): inset `true`, `false` (default `false`)
   - Variants (`menuSwitchRowVariants`): described `true`, `false` (default `false`)
@@ -134,6 +148,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 ## Overlays
 
+Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered once after the application) and writes nothing at document level: no `<style>`, no `<body>` style or child, no scroll lock. `DropdownMenu` and `ContextMenu` are non-modal by default, and they and `Select` draw a transparent backdrop that only dismisses and returns focus. Keyboard, focus and screen-reader behaviour stays that of the Radix primitive (editor layout performance R1, I4 and I6).
+
+- `@taucad/ui/components/overlay-root`: The application's one overlay root: a persistent, empty element after the application, rendered once by the document.
+  - Exports: `OverlayRoot`
 - `@taucad/ui/components/dialog`: Owns the modal dialog state and focus lifecycle.
   - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - `@taucad/ui/components/alert-dialog`: Owns state and focus for a modal confirmation dialog.
@@ -141,7 +159,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/sheet`: Owns the open state and focus lifecycle for a side sheet.
   - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - `@taucad/ui/components/drawer`: Owns the open state and gesture lifecycle for a drawer.
-  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `drawerGroupCardClass`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Types: `DrawerFit`, `DrawerPlacement`, `DrawerPushPageProperties`, `DrawerReach`
 - `@taucad/ui/components/popover`: Coordinate an anchored non-modal surface.
   - Exports: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - `@taucad/ui/components/popover.variants`: Build shared chrome for transient anchored and pointer-positioned surfaces.
@@ -160,9 +179,17 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 ## Layout and panes
 
+A box a divider resizes is never a query container (`@container`, `container-type`): in WebKit each divider step would restyle its whole subtree. Its layout owner publishes a width tier as an attribute instead, writing it only when a breakpoint is crossed, and CSS reads it through the custom variants in `@taucad/ui/styles/tokens.css`: `data-viewer-width` (`viewer-max-sm:`, `viewer-max-md:`, `viewer-lg:`, `viewer-max-xl:`, `viewer-xl:`; `@taucad/workbench-panes/shell/viewer-width`) and `data-composer-width` (`composer-compact:`; `chatComposerWidthTier` in `@taucad/chat-ui/components/chat-input-styles`). A box no divider resizes publishes from its own ResizeObserver entry (`observeViewerWidth`). A query container is fine on a small leaf no divider resizes (editor layout performance R2, I3).
+
 - `@taucad/ui/components/card`: Render a visual content surface.
   - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`
   - Types: `CardTitleProps`
+- `@taucad/ui/components/header-bar`: A phone header laid out as start, centre and end (Mobile UI Policy, Rule 6).
+  - Exports: `HeaderBar`
+  - Types: `HeaderBarProperties`
+- `@taucad/ui/components/density-context`: Sets the density for the rows, labels, fields, search fields and badges inside a container.
+  - Exports: `DensityProvider`, `useDensity`
+  - Types: `Density`
 - `@taucad/ui/components/accordion`: Render the APG accordion pattern.
   - Exports: `Accordion`, `AccordionItem`, `AccordionTrigger`, `AccordionContent`
 - `@taucad/ui/components/collapsible`: Render the APG disclosure pattern.
@@ -170,13 +197,15 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/tabs`: Provide the ARIA tabs pattern.
   - Exports: `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `TabsContents`
   - Types: `TabsProps`, `TabsListProps`, `TabsTriggerProps`, `TabsContentProps`, `TabsContentsProps`
+- `@taucad/ui/components/tab-bar.variants`: Classes for the bar: a grid of equal columns, 8px apart (`touch-gap-2`, so each item reaches 4px along the bar), that gives each item 4px of block reach and puts the home-indicator inset below the row.
+  - Exports: `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
 - `@taucad/ui-kit/components/responsive-tabs`: Responsive tabs component that switches between:
   - Exports: `ResponsiveTabs`
   - Types: `ResponsiveTabItem`
   - No doc comment: `ResponsiveTabItem`
-- `@taucad/ui/components/sidebar`: Renders a responsive desktop sidebar or mobile sheet.
+- `@taucad/ui/components/sidebar`: Renders a responsive desktop sidebar, or at phone width a fixed layer the page slides away from (a push-reveal).
   - Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`
-  - Variants (`sidebarMenuButtonVariants`): variant `default`, `outline` (default `default`); size `default`, `sm`, `lg` (default `default`)
+  - Variants (`sidebarMenuButtonVariants`): variant `default`, `outline` (default `default`); size `default`, `sm`, `lg`, `disclosure` (default `default`)
 - `@taucad/ui/components/resizable`: Lay out resizable panels along one axis.
   - Exports: `ResizablePanelGroup`, `ResizablePanel`, `ResizableHandle`
   - Variants (`resizableHandleVariants`): variant `default`, `floating`; defaultVariants `variant`
@@ -188,8 +217,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Exports: `Carousel`, `CarouselContent`, `CarouselItem`, `CarouselPrevious`, `CarouselNext`
   - Types: `CarouselApi`
 - `@taucad/ui/components/view-stack`: A view stack's state and its two moves.
-  - Exports: `useViewStack`, `stepBackOnEmptySearch`, `viewStackBackRowClass`, `ViewStackBackContent`, `ViewStackBack`, `viewStackEnterClass`
-  - Types: `ViewStack`
+  - Exports: `useViewStack`, `stepBackOnEmptySearch`, `viewStackBackRowClass`, `ViewStackBackContent`, `ViewStackBack`, `viewStackEnterClass`, `usePushPageHost`, `PushPageHostProvider`, `usePushPageHostState`, `pushPageHostClass`
+  - Types: `ViewStack`, `PushPageHost`
 - `@taucad/ui/components/pane-spacing.variants`: Workbench spacing values.
   - Exports: `paneSpacingClassName`, `paneCollectionItemSpacing`, `paneFieldGroupSpacingClassName`
 - `@taucad/ui/components/pane-search`: Collapses a pane's filter row behind a header toggle.
@@ -247,7 +276,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`headingVariants`): variant `display`, `page`, `section`, `title`, `item`, `label`, `overline`
 - `@taucad/ui/components/badge`: Render a compact status label.
   - Exports: `Badge`, `badgeVariants`
-  - Variants (`badgeVariants`): variant `default`, `secondary`, `destructive`, `outline` (default `default`)
+  - Variants (`badgeVariants`): variant `default`, `secondary`, `destructive`, `outline`, `muted`, `emphasis`, `warning` (default `default`); density `sheet`, `pane`
 - `@taucad/ui/components/format-badge`: A CAD or mesh file format's badge: its extension in white on a rounded square of the extension's colour, as the Tau app badges model files.
   - Exports: `FormatBadge`, `FormatFileIcon`
 - `@taucad/ui/components/avatar`: Render an image with a delayed fallback.
@@ -258,7 +287,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Variants (`tableHeadVariants`): density `default`, `compact` (default `default`)
   - Variants (`tableCellVariants`): density `default`, `compact` (default `default`)
 - `@taucad/ui-kit/components/data-table`: _No doc comment._
-  - Exports: `DataTable`, `DataTableVirtualized`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`
+  - Exports: `DataTable`, `DataTableVirtualized`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`, `DataTableFilter`
+  - Types: `DataTableFilterOption`, `DataTableFilterGroup`, `DataTableFilterPickerProperties`
   - No doc comment: `DataTable`, `DataTableSearch`, `DataTablePagination`, `DataTableColumnHeader`, `DataTableSortingDropdown`, `DataTableColumnVisibilityDropdown`
 - `@taucad/ui/components/chart`: Provides chart configuration and responsive sizing to a Recharts chart.
   - Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`
@@ -273,7 +303,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/key-shortcut`: Renders a key combination with proper styling
   - Exports: `KeyShortcut`
   - Types: `KeyShortcutProperties`
-  - Variants (`keyboardShortcutVariants`): variant `tooltip`, `ghost`, `default` (default `default`); tracking `normal`, `tight` (default `normal`)
+  - Variants (`keyboardShortcutVariants`): variant `tooltip`, `ghost`, `default` (default `default`); tracking `normal`, `tight` (default `normal`); reveal `always`, `row` (default `always`)
 - `@taucad/ui-kit/components/image-preview`: _No doc comment._
   - Exports: `ImagePreview`, `ImagePreviewTrigger`, `ImagePreviewImage`
   - No doc comment: `ImagePreview`, `ImagePreviewTrigger`, `ImagePreviewImage`
@@ -321,3 +351,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - No doc comment: `tauLogoPathData`, `Tau`
 - `@taucad/ui-kit/icons/thought-bubble`: Lucide-style thought bubble proposed for reasoning activity.
   - Exports: `ThoughtBubble`
+
+## Unclassified (add to a group in scripts/src/generate-ui-components.ts)
+
+- `@taucad/ui/components/search-surface`: The geometry of a fixed, full-screen surface whose search field sits at its top (the phone search sheet, the phone Settings page): it fills the visual viewport, not the layout viewport, so iOS Safari's keyboard pan never carries the field off screen.
+  - Exports: `searchSurfaceFrame`, `focusSearchField`, `useSearchFieldAutoFocus`
+  - Types: `SearchSurfaceInset`

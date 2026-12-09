@@ -187,6 +187,20 @@ describe('PluginsRoute', () => {
     mockUseSkillsCatalog.mockReturnValue([]);
   });
 
+  it('gives the filters and a row install control their touch reach at phone and touch-tablet sizes', () => {
+    renderRoute();
+
+    // The 32px filters of a touch tablet reach into the desktop's 8px row gap (Rules 1 and 10).
+    const plugins = screen.getByRole('button', { name: 'Plugins' });
+    expect(plugins.parentElement).toHaveClass('touch-reach-y-1');
+    expect(plugins.parentElement).not.toHaveClass('md:pointer-coarse:touch-reach-y-1.5');
+    const filters = screen.getByRole('button', { name: 'All' }).parentElement;
+    expect(filters).toHaveClass('touch-gap-y-2');
+    expect(filters).not.toHaveClass('md:pointer-coarse:touch-gap-y-3');
+    // A row's install control reaches 10px: the 24px tablet control's 44, capped at 4px for the 36px phone one.
+    expect(screen.getByRole('button', { name: 'Install Woodworking' })).toHaveClass('touch-reach-2.5');
+  });
+
   it('should expose unavailable catalog recovery without marking skill installs authoritative', async () => {
     catalogHealth.status = 'closed';
     renderRoute();

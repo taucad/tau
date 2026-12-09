@@ -49,11 +49,14 @@ declare module 'vitest' {
     filesystemScenarioOutput: string;
     /** `TAU_FS_TRUST`: whether the authorities run with trust from rows (STO-25 E1b). */
     filesystemScenarioTrust: 'on' | 'off';
+    /** `TAU_FS_SCENARIO_WALL_CLOCK=assert`: whether wall-clock gates fail the run (the nightly). */
+    filesystemScenarioAssertWallClock: boolean;
   }
 }
 
 const profileName = inject('filesystemScenarioProfile');
 const trust = inject('filesystemScenarioTrust');
+const assertWallClock = inject('filesystemScenarioAssertWallClock');
 /* The trust row's files carry a suffix; its count gates that rows drive are asserted on it alone (`trustGates`). */
 const trustSuffix = trust === 'on' ? '-trust' : '';
 const runs = inject('filesystemScenarioRuns');
@@ -939,13 +942,21 @@ describe(`filesystem scenarios (${profileName} profile)`, { concurrent: false },
       for (const gate of row.gates) {
         const red = knownRed.has(gate.id);
         const modelBound = gate.qualifier?.kind === 'model-bound';
-        const suffix = modelBound ? ' [model-bound: reported only]' : red ? ' [known red at HEAD]' : '';
+        /* A wall-clock gate is asserted only where the run asks for it: the nightly, never the merge queue. */
+        const wallClockReported = gate.qualifier?.kind === 'wall-clock' && !assertWallClock;
+        const suffix = modelBound
+          ? ' [model-bound: reported only]'
+          : wallClockReported
+            ? ' [wall-clock: reported only]'
+            : red
+              ? ' [known red at HEAD]'
+              : '';
         test(`${gate.id}: ${gate.description}${suffix}`, () => {
           const measured = rows.get(row.id);
           expect(measured, `${row.id} produced no row`).toBeDefined();
           const result = measured?.gates.find((candidate) => candidate.id === gate.id);
           expect(result?.value, `${gate.id} has no ${gate.metric}`).toBeDefined();
-          if (result === undefined || modelBound) {
+          if (result === undefined || modelBound || wallClockReported) {
             return;
           }
           expect(

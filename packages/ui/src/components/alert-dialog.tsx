@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import { buttonVariants } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
 
 /** Bounds the content to the dynamic viewport less its margin and scrolls its body on both axes (D4.7, D4.9). */
@@ -42,7 +44,7 @@ function AlertDialogTrigger({
 }
 
 /**
- * Portals alert-dialog content into the document body.
+ * Portals alert-dialog content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the alert-dialog portal.</caption>
@@ -54,7 +56,8 @@ function AlertDialogTrigger({
  * ```
  */
 function AlertDialogPortal({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>): React.JSX.Element {
-  return <AlertDialogPrimitive.Portal data-slot='alert-dialog-portal' {...props} />;
+  const container = useOverlayContainer();
+  return <AlertDialogPrimitive.Portal data-slot='alert-dialog-portal' container={container} {...props} />;
 }
 
 /**
@@ -161,13 +164,18 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
  * createElement(AlertDialogFooter, null, 'Actions');
  * ```
  */
-function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
+function AlertDialogFooter({ className, children, ...props }: React.ComponentProps<'div'>): React.JSX.Element {
   return (
     <div
       data-slot='alert-dialog-footer'
       className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
       {...props}
-    />
+    >
+      {/* At phone width the actions are chrome capsules (OP1, OP27): stacked 36px, 8px apart, the commit on top. */}
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        {children}
+      </ControlSurface>
+    </div>
   );
 }
 
@@ -259,7 +267,13 @@ function AlertDialogAction({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action>): React.JSX.Element {
-  return <AlertDialogPrimitive.Action className={cn(buttonVariants(), className)} {...props} />;
+  return (
+    <AlertDialogPrimitive.Action
+      data-slot='alert-dialog-action'
+      className={cn(buttonVariants({ surface: 'chrome', controlSize: 'chrome' }), className)}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -278,7 +292,13 @@ function AlertDialogCancel({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>): React.JSX.Element {
-  return <AlertDialogPrimitive.Cancel className={cn(buttonVariants({ variant: 'outline' }), className)} {...props} />;
+  return (
+    <AlertDialogPrimitive.Cancel
+      data-slot='alert-dialog-cancel'
+      className={cn(buttonVariants({ variant: 'outline', surface: 'chrome', controlSize: 'chrome' }), className)}
+      {...props}
+    />
+  );
 }
 
 export {

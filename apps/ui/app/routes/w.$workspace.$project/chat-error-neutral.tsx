@@ -25,11 +25,12 @@ export const ChatErrorNeutral = memo(function ({ className }: { readonly classNa
         <Button
           variant='outline'
           size='xs'
+          glyph='sm'
           onClick={() => {
             regenerate();
           }}
         >
-          <RefreshCcw className='size-3.5' />
+          <RefreshCcw />
           Try again
         </Button>
       }

@@ -214,7 +214,7 @@ describe('useExportToDisk', () => {
       await result.current.exportToDisk(actor, 'glb');
     });
 
-    expect(mockToastError).toHaveBeenCalledWith('Export failed');
+    expect(mockToastError).toHaveBeenCalledWith('Couldn’t export as GLB. Try again.');
     expect(mockDownloadBlob).not.toHaveBeenCalled();
   });
 });

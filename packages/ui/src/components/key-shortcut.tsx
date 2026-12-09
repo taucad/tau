@@ -19,21 +19,29 @@ const keyboardShortcutVariants = cva(
         normal: 'tracking-[0.1em]',
         tight: 'tracking-[0.05em]',
       },
+      /* Rule 9: a navigation row's hint is hidden at rest and shown while the row (`group/key-hint`) is hovered or holds
+         keyboard focus. Opacity, never `display`, hides it, so the label's box never changes. */
+      reveal: {
+        always: '',
+        row: 'opacity-0 group-hover/key-hint:opacity-100 group-has-[:focus-visible]/key-hint:opacity-100',
+      },
     },
     defaultVariants: {
       variant: 'default',
       tracking: 'normal',
+      reveal: 'always',
     },
   },
 );
 
 /**
- * Properties of {@link KeyShortcut}: the key combination and its visual variant.
+ * Properties of {@link KeyShortcut}: the key combination, its visual variant and when it shows. Other attributes, such
+ * as `aria-hidden` on a row hint whose row carries `aria-keyshortcuts`, reach the chip.
  *
  * @public
  */
 export type KeyShortcutProperties = React.HTMLAttributes<HTMLSpanElement> &
-  VariantProps<typeof keyboardShortcutVariants> & {
+  Omit<VariantProps<typeof keyboardShortcutVariants>, 'tracking'> & {
     /**
      * The combination to label, in place of `children`. The chip then carries both platforms' labels and shows the
      * one `<html data-platform>` names before hydration (`other` for Windows and Linux, absent for macOS), so a
@@ -58,14 +66,32 @@ export function KeyShortcut({
   children,
   className = '',
   variant = 'default',
+  reveal = 'always',
   combination,
+  ...properties
 }: KeyShortcutProperties): React.JSX.Element {
   if (combination !== undefined) {
-    return <PlatformKeyShortcut combination={combination} className={className} variant={variant} />;
+    return (
+      <PlatformKeyShortcut
+        combination={combination}
+        className={className}
+        variant={variant}
+        reveal={reveal}
+        {...properties}
+      />
+    );
   }
   const tracking = isAlphanumericString(children) ? 'tight' : 'normal';
 
-  return <span className={cn(keyboardShortcutVariants({ variant, tracking, className }))}>{children}</span>;
+  return (
+    <span
+      data-slot='key-shortcut'
+      className={cn(keyboardShortcutVariants({ variant, tracking, reveal, className }))}
+      {...properties}
+    >
+      {children}
+    </span>
+  );
 }
 
 /* Before hydration `usePlatform` reports the server's platform (macOS), so the head script's attribute decides. */
@@ -76,17 +102,26 @@ function PlatformKeyShortcut({
   combination,
   className,
   variant,
-}: Readonly<{
-  combination: KeyCombination;
-  className: string;
-  variant: KeyShortcutProperties['variant'];
-}>): React.JSX.Element {
+  reveal,
+  ...properties
+}: Readonly<
+  React.HTMLAttributes<HTMLSpanElement> & {
+    combination: KeyCombination;
+    className: string;
+    variant: KeyShortcutProperties['variant'];
+    reveal: KeyShortcutProperties['reveal'];
+  }
+>): React.JSX.Element {
   const platform = usePlatform();
   const mac = formatKeyCombination(combination, 'mac');
   const other = formatKeyCombination(combination, 'other');
   const tracking = isAlphanumericString(platform === 'mac' ? mac : other) ? 'tight' : 'normal';
   return (
-    <span className={cn(keyboardShortcutVariants({ variant, tracking, className }))}>
+    <span
+      data-slot='key-shortcut'
+      className={cn(keyboardShortcutVariants({ variant, tracking, reveal, className }))}
+      {...properties}
+    >
       <span className={platform === 'mac' ? macLabelClass : 'hidden'}>{mac}</span>
       <span className={platform === 'mac' ? otherLabelClass : undefined}>{other}</span>
     </span>

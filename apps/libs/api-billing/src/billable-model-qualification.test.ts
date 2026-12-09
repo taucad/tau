@@ -21,7 +21,7 @@ const adapter = mock<BillableModelProviderAdapter>();
 const resolver = new CodeOwnedBillableModelQualificationResolver({
   adapters: new Map([
     ['openai-gpt-6-luna', adapter],
-    ['openai-gpt-6-sol', adapter],
+    ['openai-gpt-6.2-sol', adapter],
     ['anthropic-claude-opus-5', adapter],
     ['together-glm-5.3', adapter],
     ['morph-deepseek-v4.1-flash', adapter],
@@ -328,7 +328,7 @@ describe('CodeOwnedBillableModelQualificationResolver', () => {
       output_config: { effort: 'high' },
     };
     const responses = {
-      model: 'openai-gpt-6-sol',
+      model: 'openai-gpt-6.2-sol',
       input: [{ role: 'user', content: 'hello' }],
       max_output_tokens: 16,
       stream: true,
@@ -400,26 +400,26 @@ describe('CodeOwnedBillableModelQualificationResolver', () => {
 
   it('should pin the base tariff and no expiry while the bound cannot reach the premium threshold', () => {
     const result = resolver.resolve(
-      intent({ model: 'openai-gpt-6-sol', input: 'hello', max_output_tokens: 100, stream: true }),
+      intent({ model: 'openai-gpt-6.2-sol', input: 'hello', max_output_tokens: 100, stream: true }),
     );
     expect(result.invocation.supplierRatesValidUntil).toBeNull();
     /* The bound proves the premium threshold unreachable, so the base tariff is the
      * pinned maximum and the valuation may carry no schedule above it. */
-    expect(result.sku).toBe('model:openai-gpt-6-sol');
+    expect(result.sku).toBe('model:openai-gpt-6.2-sol');
     expect(result.invocation.supplierRates).toEqual([
       { dimension: 'uncached_input', tier: null, numeratorPicoUsd: '2000000000000', denominatorUnits: '1000000' },
-      { dimension: 'cache_read', tier: null, numeratorPicoUsd: '200000000000', denominatorUnits: '1000000' },
+      { dimension: 'cache_read', tier: null, numeratorPicoUsd: '100000000000', denominatorUnits: '1000000' },
       { dimension: 'cache_write', tier: '30m', numeratorPicoUsd: '2500000000000', denominatorUnits: '1000000' },
       { dimension: 'output', tier: null, numeratorPicoUsd: '10000000000000', denominatorUnits: '1000000' },
     ]);
     expect(result.invocation.supplierValuation).toMatchObject({
       version: 'supplier-valuation-v1',
-      sourceRevision: 'official-pricing:2026-09-06:openai-gpt-6-sol',
+      sourceRevision: 'official-pricing:2026-12-04:openai-gpt-6.2-sol',
       longContextMinimumInputTokens: null,
       longContextRates: null,
       baseRates: [
         { dimension: 'uncached_input', numeratorPicoUsd: '2000000000000' },
-        { dimension: 'cache_read', numeratorPicoUsd: '200000000000' },
+        { dimension: 'cache_read', numeratorPicoUsd: '100000000000' },
         { dimension: 'cache_write', tier: '30m', numeratorPicoUsd: '2500000000000' },
         { dimension: 'output', numeratorPicoUsd: '10000000000000' },
       ],
@@ -429,15 +429,15 @@ describe('CodeOwnedBillableModelQualificationResolver', () => {
   it('should pin the premium tariff and both valuation tables once the bound reaches the threshold', () => {
     const result = resolver.resolve(
       intent({
-        model: 'openai-gpt-6-sol',
+        model: 'openai-gpt-6.2-sol',
         input: 'x'.repeat(280_000),
         max_output_tokens: 100,
         stream: true,
       }),
     );
 
-    expect(result.sku).toBe('model:openai-gpt-6-sol:long-context');
-    expect(result.meterContractId).toBe('model-meter-v1:openai-gpt-6-sol:long-context');
+    expect(result.sku).toBe('model:openai-gpt-6.2-sol:long-context');
+    expect(result.meterContractId).toBe('model-meter-v1:openai-gpt-6.2-sol:long-context');
     expect(result.invocation.supplierRates[0]).toEqual({
       dimension: 'uncached_input',
       tier: null,
@@ -448,13 +448,13 @@ describe('CodeOwnedBillableModelQualificationResolver', () => {
       longContextMinimumInputTokens: '272001',
       baseRates: [
         { dimension: 'uncached_input', numeratorPicoUsd: '2000000000000' },
-        { dimension: 'cache_read', numeratorPicoUsd: '200000000000' },
+        { dimension: 'cache_read', numeratorPicoUsd: '100000000000' },
         { dimension: 'cache_write', tier: '30m', numeratorPicoUsd: '2500000000000' },
         { dimension: 'output', numeratorPicoUsd: '10000000000000' },
       ],
       longContextRates: [
         { dimension: 'uncached_input', numeratorPicoUsd: '4000000000000' },
-        { dimension: 'cache_read', numeratorPicoUsd: '400000000000' },
+        { dimension: 'cache_read', numeratorPicoUsd: '200000000000' },
         { dimension: 'cache_write', tier: '30m', numeratorPicoUsd: '5000000000000' },
         { dimension: 'output', numeratorPicoUsd: '15000000000000' },
       ],
@@ -853,7 +853,7 @@ describe('CodeOwnedBillableModelQualificationResolver prefix hold', () => {
   const conversation = (turns: number) =>
     Array.from({ length: turns }, (_, index) => ({ role: 'user', content: `${'x'.repeat(40_000)} ${index}` }));
   const body = (turns: number) => ({
-    model: 'openai-gpt-6-sol',
+    model: 'openai-gpt-6.2-sol',
     instructions: 'Be brief.',
     input: conversation(turns),
     max_output_tokens: 100,
@@ -889,8 +889,8 @@ describe('CodeOwnedBillableModelQualificationResolver prefix hold', () => {
     const bytes = resolver.resolve(intent(body(8)));
     const prefixed = resolver.resolve(intent(body(8)), previousOf(7, 30_000n));
 
-    expect(bytes.sku).toBe('model:openai-gpt-6-sol:long-context');
-    expect(prefixed.sku).toBe('model:openai-gpt-6-sol');
+    expect(bytes.sku).toBe('model:openai-gpt-6.2-sol:long-context');
+    expect(prefixed.sku).toBe('model:openai-gpt-6.2-sol');
     expect(prefixed.invocation.supplierValuation?.longContextRates).toBeNull();
   });
 
@@ -910,7 +910,7 @@ describe('CodeOwnedBillableModelQualificationResolver prefix hold', () => {
     const counted = bytes.withInputMaximum(50_000n);
 
     expect(input(counted)).toBe(50_000n);
-    expect(counted.sku).toBe('model:openai-gpt-6-sol');
+    expect(counted.sku).toBe('model:openai-gpt-6.2-sol');
     expect(counted.invocation.jointInputMaximum).toEqual({ version: 'joint-input-v1', quantity: '50000' });
     expect(() => counted.withInputMaximum(50_001n)).toThrow(RangeError);
   });

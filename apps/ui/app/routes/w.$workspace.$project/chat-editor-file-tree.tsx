@@ -1971,7 +1971,7 @@ export const ChatEditorFileTree = memo(function ({
             <SearchInput
               {...tree.getSearchInputElementProps()}
               placeholder='Filter files…'
-              className='h-7 min-w-0 flex-1 bg-background pointer-coarse:h-10'
+              className='h-7 min-w-0 flex-1 bg-background md:pointer-coarse:h-8'
               onBlur={undefined}
               onClear={() => {
                 tree.setSearch('');
@@ -2238,7 +2238,7 @@ function FileTreeEmptyState({ onUpload }: { readonly onUpload: (() => void) | un
   return (
     <PanelEmptyState icon={FolderOpen} title='No files available' className='rounded-xl border bg-card'>
       {onUpload ? (
-        <Button variant='outline' className='pointer-coarse:h-10' onClick={onUpload}>
+        <Button variant='outline' onClick={onUpload}>
           <Upload aria-hidden />
           Upload files
         </Button>

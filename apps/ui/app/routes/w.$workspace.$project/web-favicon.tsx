@@ -29,7 +29,13 @@ export function WebFavicon({
     <img
       src={faviconHref}
       alt={alt ?? ''}
-      className={cn(className, state === 'pending' && 'opacity-0', state === 'ok' && 'opacity-100 transition-opacity')}
+      /* A plate behind the icon in dark mode: many sites draw a dark glyph on a transparent ground. */
+      className={cn(
+        className,
+        'dark:bg-white/85 dark:p-px',
+        state === 'pending' && 'opacity-0',
+        state === 'ok' && 'opacity-100 transition-opacity',
+      )}
       onError={() => {
         setState('fallback');
       }}

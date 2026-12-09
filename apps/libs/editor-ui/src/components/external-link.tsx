@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { cn } from '@taucad/ui/utils/cn';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import type { TextLinkVariantProps } from '@taucad/ui/components/text-link.variants';
 
-type ExternalLinkProps = {
+type ExternalLinkProps = TextLinkVariantProps & {
   readonly href: string;
   readonly children: ReactNode;
   readonly className?: string;
@@ -31,7 +33,9 @@ const arrowSizeClasses = {
 } as const;
 
 /**
- * External link that opens in a new tab and can show an optional arrow indicator.
+ * External link that opens in a new tab and can show an optional arrow indicator. It takes the shared text link look
+ * (`textLinkVariants`): always underlined by default, as it usually sits in a sentence; pass `underline='hover'` for a
+ * link that stands on its own.
  */
 export function ExternalLink({
   href,
@@ -40,16 +44,15 @@ export function ExternalLink({
   withArrow = true,
   isArrowOnHoverOnly = true,
   arrowSize = 'sm',
+  tone,
+  underline = 'always',
 }: ExternalLinkProps): React.JSX.Element {
   return (
     <a
       href={href}
       target='_blank'
       rel='noopener noreferrer'
-      className={cn(
-        'group/external-link underline decoration-muted-foreground/50 underline-offset-2 transition-colors hover:decoration-foreground',
-        className,
-      )}
+      className={cn('group/external-link', textLinkVariants({ tone, underline }), className)}
     >
       {children}
       {withArrow ? (

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { useSelector } from '@xstate/react';
-import { DropdownMenuLabel, DropdownMenuSeparator } from '@taucad/ui/components/dropdown-menu';
 import { useChatSelector } from '#hooks/use-chat.js';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { useCookie } from '#hooks/use-cookie.js';
@@ -17,7 +16,9 @@ const none = '—';
 /**
  * The chat's activity, model and credits as a read-only block at the end of
  * the chat menu. This used to be the pane's status row; in the menu it costs
- * the name nothing and only subscribes while the menu is open.
+ * the name nothing and only subscribes while the menu is open. The menu draws
+ * the separator and label around it as its own parts, so a phone's drawer sees
+ * them and sets the block apart below its cards.
  */
 export function ChatOptionsMeta(): React.JSX.Element {
   const [showCredits] = useCookie(cookieName.chatModelCost, true);
@@ -65,30 +66,25 @@ export function ChatOptionsMeta(): React.JSX.Element {
   );
 
   return (
-    <>
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel className='font-normal'>
-        <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground'>
-          <dt>Activity</dt>
-          <dd className='truncate text-foreground'>{recencyAt ? formatRelativeTime(recencyAt) : none}</dd>
-          <dt>Runs on</dt>
-          <dd className='flex min-w-0 items-center gap-1 text-foreground'>
-            {model ? (
-              <>
-                <SvgIcon id={model.family} className='size-3 shrink-0 grayscale' />
-                <span className='truncate'>{model.name}</span>
-              </>
-            ) : (
-              none
-            )}
-          </dd>
-          <dt>Credits</dt>
-          <dd className='text-foreground'>
-            {/* The total from the receipts where credits exist; a build or mode without them shows none (W5). */}
-            {hasCredits ? <ReceiptCreditsSummary operationIds={operationIds} fallback={none} /> : none}
-          </dd>
-        </dl>
-      </DropdownMenuLabel>
-    </>
+    <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground'>
+      <dt>Activity</dt>
+      <dd className='truncate text-foreground'>{recencyAt ? formatRelativeTime(recencyAt) : none}</dd>
+      <dt>Runs on</dt>
+      <dd className='flex min-w-0 items-center gap-1 text-foreground'>
+        {model ? (
+          <>
+            <SvgIcon id={model.family} className='size-3 shrink-0 grayscale' />
+            <span className='truncate'>{model.name}</span>
+          </>
+        ) : (
+          none
+        )}
+      </dd>
+      <dt>Credits</dt>
+      <dd className='text-foreground'>
+        {/* The total from the receipts where credits exist; a build or mode without them shows none (W5). */}
+        {hasCredits ? <ReceiptCreditsSummary operationIds={operationIds} fallback={none} /> : none}
+      </dd>
+    </dl>
   );
 }

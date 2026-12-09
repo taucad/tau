@@ -97,11 +97,12 @@ vi.mock('#hooks/use-chat.js', () => ({
     return selector({
       messages,
       messageOrder: messages.map((m) => m.id),
+      // Each message's boundary (ring 2) is keyed by its object.
+      messagesById: new Map(messages.map((m) => [m.id, m])),
       turnGroups: buildTurnGroups(messages),
       agentInvocations: '',
       transcript,
       // No tray is remembered: these rows are about the transcript; the browser rows cover the trays (U10).
-      rememberedComposerTrays: [],
     });
   },
   useChatContext: () => ({ activeChatId: presentedChatId }),
@@ -444,11 +445,44 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
     render(<ChatHistory />);
 
     expect(capturedTextarea.className).toBeUndefined();
-    expect(screen.getByTestId('chat-textarea').parentElement).toHaveClass('max-w-xl');
+    /* Capped from md up; below md the composer is docked full width with OP73's spacing and hairline. */
+    expect(screen.getByTestId('chat-textarea').parentElement).toHaveClass(
+      'md:max-w-xl',
+      'max-md:border-t',
+      'max-md:px-4',
+    );
     expect(screen.getByRole('button', { name: 'Scroll to bottom' }).parentElement).toBe(
       screen.getByTestId('chat-textarea').parentElement,
     );
   });
+
+  /* R2, I3: the lane's divider resizes the composer, so nothing around it is a query container. The region caps the
+   * composer at `max-w-xl` (576 px) from md, and below md the screen is under 768 px, so it publishes the compact tier
+   * once, with no observer and no write per divider step. Only a phone, where no divider exists, keeps the transcript
+   * pane a size container (`max-md:`), so the composer and the questions still cap their height at a share of the
+   * sheet's (`cqh`). */
+  it.each([true, false])(
+    'publishes the compact composer width tier with no query container (isMobile %s)',
+    (isMobile) => {
+      render(
+        <ResponsiveSurfaceProvider isMobile={isMobile} container={undefined}>
+          <ChatHistory />
+        </ResponsiveSurfaceProvider>,
+      );
+
+      const region = screen.getByRole('region', { name: 'Chat composer' });
+      expect(region).toHaveAttribute('data-composer-width', 'compact');
+      for (let element = region.parentElement ?? undefined; element; element = element.parentElement ?? undefined) {
+        expect(element.className).not.toMatch(/(^|\s)(@container\S*|\[container-type:[^\]]+])/);
+      }
+      expect(region.className).not.toMatch(/@container|container-type/);
+      expect(region.closest('[data-slot=floating-panel-content]')).toHaveClass('max-md:[container-type:size]');
+      // The empty chat's box is as wide as the lane allows, so it too is a size container on a phone alone.
+      const empty = document.querySelector('[data-slot="panel-empty-state"]')?.parentElement;
+      expect(empty).toHaveClass('max-md:[container-type:size]');
+      expect(empty?.className).not.toMatch(/(^|\s)(@container\S*|\[container-type:[^\]]+])/);
+    },
+  );
 
   it.each([
     ['a phone', true],
@@ -648,12 +682,16 @@ describe('ChatHistory — turn group rendering', () => {
     expect(scrollToIndexMock).not.toHaveBeenCalled();
   });
 
-  it('keeps exactly one activity row in the composer region outside the transcript', () => {
-    setMockMessages([message('u1', 'user'), message('a1', 'assistant')]);
+  it('ends the latest turn, inside the transcript, on exactly one live line and leaves none above the composer', () => {
+    setMockMessages([message('u1', 'user'), message('a1', 'assistant'), message('u2', 'user')]);
     render(<ChatHistory />);
     const activity = screen.getByRole('status', { name: 'Current activity' });
-    expect(screen.getByRole('region', { name: 'Chat composer' })).toContainElement(activity);
-    expect(screen.getByTestId('virtuoso')).not.toContainElement(activity);
+    expect(screen.getAllByRole('status', { name: 'Current activity' })).toHaveLength(1);
+    expect(screen.getByTestId('virtuoso')).toContainElement(activity);
+    expect(screen.getByRole('region', { name: 'Chat composer' })).not.toContainElement(activity);
+    /* It follows the latest turn's messages, never an older turn's. */
+    const messages = screen.getAllByTestId('chat-message');
+    expect(messages.at(-1)!.compareDocumentPosition(activity)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 

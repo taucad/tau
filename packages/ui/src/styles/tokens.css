@@ -10,6 +10,8 @@
   --radius-md: calc(var(--radius-sm) + 0.125rem);
   --radius-sm: calc(var(--radius-xs) + 0.125rem);
   --radius-xs: 0.4375rem;
+  /* A 16 px control's corner (`Button size='icon-2xs'`): one step under the 24 px control's `xs`. */
+  --radius-2xs: calc(var(--radius-xs) - 0.125rem);
   --cursor-action: default;
 
   --hue-primary: 180deg;
@@ -32,7 +34,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.47;
   --l-high: 0.25;
-  --l-sidebar-foreground: 0.43;
   --l-intense: 0.16;
   --l-deepest: 0.16;
   --l-primary: 0.53;
@@ -111,7 +112,9 @@
   --card: oklch(var(--l-base) 0 none);
   --card-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-background: oklch(0.99 0 none);
-  --sidebar-foreground: oklch(var(--l-sidebar-foreground) 0 none);
+  /* The sidebar's text is the foreground, as an active row's is (Claude's sidebar): quieter text there takes
+     `muted-foreground` by name (project names, "Show more"). */
+  --sidebar-foreground: oklch(var(--l-deepest) 0 none);
   --sidebar-primary: oklch(var(--l-deepest) 0 none);
   --sidebar-primary-foreground: oklch(0.985 0 none);
   --sidebar-accent: oklch(0.935 0 none);
@@ -132,6 +135,46 @@
   --branch-2: var(--chart-4);
   --branch-3: var(--chart-5);
   --branch-4: var(--chart-3);
+
+  /* MOBILE UI POLICY — touch targets, the two phone control sizes and the type tiers (Rules 1, 2, 13).
+     One number each: `--touch-target` is the hit area `touch-target` grows a control toward under a
+     coarse pointer; `--chrome-size` (a top-level header or capsule control) and `--control-size`
+     (everything inside a surface) are the two drawn heights `controlSize` reads under `max-md:`. */
+  --touch-target: 2.75rem;
+  --chrome-size: 2.75rem;
+  --control-size: 2.25rem;
+  /* Two type tiers, chosen by the `density` context (Rule 13): `sheet` (navigation, pickers, menus,
+     settings, the sidebar) reads the row text, `pane` (workbench panes) the chat body's 14/20. From `md`
+     up the row text resolves to today's 14/20, so no desktop size moves (redefined under `md` below). */
+  --text-row: 0.875rem;
+  --text-row--line-height: 1.25rem;
+  --text-pane: 0.875rem;
+  --text-pane--line-height: 1.25rem;
+  /* One size for every inline label badge, in both tiers; only the capsule's height follows the tier. */
+  --text-badge: 0.6875rem;
+  --text-badge--line-height: 1rem;
+  --text-badge--font-weight: 500;
+  /* The border that carries a control's or a card's edge where its fill cannot (`edge-needed`): solved
+     per theme to at least 3.3:1 against `--background`, `--muted`, `--accent` and `--card`. */
+  --control-edge: oklch(0.58 0 none);
+  /* The open-trigger ring (`trigger-open:inset-ring-*`): the foreground at an opacity solved per theme
+     to 3:1 against `--accent`, `--muted`, `--background`, `--sidebar-background` and `--sidebar-accent`. */
+  --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.5);
+  /* Grouped drawers (Rule 5): the drawer's ground and the group cards on it. */
+  --drawer-ground: var(--muted);
+  --drawer-card: var(--background);
+  /* A pressed drawer row (Rule 5): a neutral grey one step off its card, as an iOS grouped cell's press. It follows the
+     card per theme: darker on a light card, lighter on a dark one. */
+  --drawer-row-press: color-mix(in oklch, var(--neutral) 30%, var(--drawer-card));
+  /* The soft shadow under a drawer header's chrome circles (measured on the reference sheet's Close). */
+  --sheet-control-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+}
+
+@media (width < 48rem) {
+  :root {
+    --text-row: 1.0625rem;
+    --text-row--line-height: 1.5rem;
+  }
 }
 
 :root[data-pointer-cursors='true'] {
@@ -153,7 +196,6 @@
   --l-medium: 0.55;
   --l-emphasized: 0.67;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --l-highlighter: 0.8;
@@ -190,6 +232,9 @@
   --chart-3: oklch(0.7 0.14 180deg);
   --chart-4: oklch(0.7 0.16 150deg);
   --chart-5: oklch(0.7 0.18 30deg);
+  --control-edge: oklch(0.6 0 none);
+  --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
+  --drawer-ground: color-mix(in oklab, var(--background) 72%, black);
 }
 
 .black,
@@ -206,7 +251,6 @@
   --l-medium: 0.5;
   --l-emphasized: 0.65;
   --l-high: 0.82;
-  --l-sidebar-foreground: 0.82;
   --l-intense: 0.95;
   --l-deepest: 0.95;
   --background: oklch(0 0 none);
@@ -219,6 +263,10 @@
   --sidebar-background: oklch(0.035 0 none);
   --sidebar-border: oklch(0.257 0 none);
   --sidebar-accent: oklch(0.232 0 none);
+  /* No darker step exists under black, so the card steps up and keeps an edge (`edge-needed`). */
+  --control-edge: oklch(0.58 0 none);
+  --drawer-ground: var(--background);
+  --drawer-card: var(--muted);
 }
 
 .high-contrast,
@@ -230,7 +278,6 @@
   --l-medium: 0.72;
   --l-emphasized: 0.82;
   --l-high: 0.95;
-  --l-sidebar-foreground: 0.95;
   --l-intense: 1;
   --l-deepest: 1;
   --l-primary: 0.4;
@@ -258,6 +305,10 @@
   --chart-3: oklch(0.8 0.12 180deg);
   --chart-4: oklch(0.8 0.14 150deg);
   --chart-5: oklch(0.8 0.16 30deg);
+  --control-edge: oklch(0.6 0 none);
+  --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
+  --drawer-ground: var(--background);
+  --drawer-card: var(--muted);
 }
 
 @media (prefers-contrast: more) {
@@ -269,7 +320,6 @@
     --l-medium: 0.42;
     --l-emphasized: 0.4;
     --l-high: 0.14;
-    --l-sidebar-foreground: 0.14;
     --l-intense: 0.08;
     --l-deepest: 0.08;
     --l-primary: 0.4;
@@ -293,6 +343,7 @@
     --chart-3: oklch(0.42 0.14 180deg);
     --chart-4: oklch(0.42 0.16 150deg);
     --chart-5: oklch(0.42 0.18 30deg);
+    --control-edge: oklch(0.49 0 none);
   }
 
   .dark,
@@ -304,7 +355,6 @@
     --l-medium: 0.72;
     --l-emphasized: 0.82;
     --l-high: 0.95;
-    --l-sidebar-foreground: 0.95;
     --l-intense: 1;
     --l-deepest: 1;
     --l-primary: 0.4;
@@ -330,6 +380,8 @@
     --chart-3: oklch(0.8 0.12 180deg);
     --chart-4: oklch(0.8 0.14 150deg);
     --chart-5: oklch(0.8 0.16 30deg);
+    --control-edge: oklch(0.6 0 none);
+    --trigger-open-ring: oklch(var(--l-deepest) 0 none / 0.45);
   }
 
   .black,
@@ -345,6 +397,7 @@
 
 @supports (corner-shape: superellipse(1.5)) {
   :root {
+    --radius-2xs: 0.4375rem;
     --radius-xs: 0.59375rem;
     --radius-sm: 0.75rem;
     --radius-md: 0.9375rem;
@@ -431,6 +484,243 @@
   cursor: var(--cursor-action);
 }
 
+@media (forced-colors: active) {
+  :root {
+    --control-edge: CanvasText;
+  }
+}
+
+/* TOUCH TARGET (Mobile UI Policy, Rule 1) — one hit area, grown in one place.
+   Under a coarse pointer a host (`touch-target`, which every Button composes) draws an invisible `::after`
+   centred on itself that grows toward `--touch-target` on each axis, by at most its reach. The reach is
+   zero unless set: a bar's `touch-gap-*` gives its direct children half its gap along the bar, and
+   `touch-reach-*` declares free room by hand (across a bar, or around a control that stands alone). The
+   reach is measured from the host's border box: `::after` is sized from the padding box (an absolute box's
+   containing block) plus the reach, and takes the host's own border widths as a transparent border, so a
+   bordered control reaches as far past its border as a borderless one past its edge. Its `clip-path` caps
+   it at `--touch-target`, so a host never grows past 44 on an axis, and one already 44 or more grows not at all.
+   The reach is registered non-inheriting, so a control inside a plain wrapper or a joined group never takes
+   the outer bar's reach; a pseudo-element cannot read its host's non-inheriting property, so the host
+   copies it into an inheriting `--touch-host-reach-*` that `::after` reads. Everything is `:where()`, so
+   a call site's `absolute`, `fixed`, `sticky` or `after:` utility wins; a host that needs its `::after` for
+   something else releases it with `touch-target-none`. Under a fine pointer nothing is emitted: the target
+   is the drawn shape. */
+@property --touch-reach-inline {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --touch-reach-block {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility touch-target {
+  @media (pointer: coarse) {
+    :where(&) {
+      position: relative;
+      --touch-host-reach-inline: var(--touch-reach-inline);
+      --touch-host-reach-block: var(--touch-reach-block);
+    }
+
+    :where(&)::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      box-sizing: content-box;
+      width: calc(100% + 2 * var(--touch-host-reach-inline, 0px));
+      height: calc(100% + 2 * var(--touch-host-reach-block, 0px));
+      border-width: inherit;
+      border-style: solid;
+      border-color: transparent;
+      translate: -50% -50%;
+      /* Each axis gives back what passes 44, never more than its reach: a long control keeps its whole length. */
+      --touch-host-clip-block: min(var(--touch-host-reach-block, 0px), max(0px, (100% - var(--touch-target)) / 2));
+      --touch-host-clip-inline: min(var(--touch-host-reach-inline, 0px), max(0px, (100% - var(--touch-target)) / 2));
+      clip-path: inset(var(--touch-host-clip-block) var(--touch-host-clip-inline));
+    }
+  }
+}
+
+/* Releases a host's `::after` for a control that needs it for something else. */
+@utility touch-target-none {
+  @media (pointer: coarse) {
+    &::after {
+      content: none;
+    }
+  }
+}
+
+/* A bar's gap and its children's reach, from one number: use it in place of `gap-*` (`cn` treats it as one). */
+@utility touch-gap-* {
+  gap: calc(var(--spacing) * --value(number));
+
+  & > :where(*) {
+    --touch-reach-inline: calc(var(--spacing) * --value(number) / 2);
+  }
+}
+
+/* The same for a column: the row gap, and half of it as the block reach of each child. */
+@utility touch-gap-y-* {
+  row-gap: calc(var(--spacing) * --value(number));
+
+  & > :where(*) {
+    --touch-reach-block: calc(var(--spacing) * --value(number) / 2);
+  }
+}
+
+/* Free room around a control that stands alone, on both axes. */
+@utility touch-reach-* {
+  --touch-reach-inline: calc(var(--spacing) * --value(number));
+  --touch-reach-block: calc(var(--spacing) * --value(number));
+}
+
+/* Free room beside a control that stands alone. Never along a bar: its `touch-gap-*` owns that reach. */
+@utility touch-reach-x-* {
+  --touch-reach-inline: calc(var(--spacing) * --value(number));
+}
+
+/* Free room above and below: on a control, or on a bar or row for each of its direct children. */
+@utility touch-reach-y-* {
+  --touch-reach-block: calc(var(--spacing) * --value(number));
+
+  & > :where(*) {
+    --touch-reach-block: calc(var(--spacing) * --value(number));
+  }
+}
+
+/* ROUND SHAPE (Rule 3) — the one owner of a circle or capsule: a full radius and `corner-shape: round`
+   together. Never a width-prefixed `rounded-full`: the squircle rule below matches that substring at every
+   width. */
+@utility shape-round {
+  border-radius: calc(infinity* 1px);
+  corner-shape: round;
+}
+
+/* OPEN TRIGGER (Rule 8) — a trigger whose menu, popover, picker, dialog or drawer is open. Radix and vaul set
+   both ARIA attributes on the trigger; a context-menu trigger carries `data-context-menu-open`. Never an
+   input: cmdk's field is a combobox that is always expanded. The ring is Tailwind's inset ring, so it paints
+   on a control with no shadow utility:
+   `trigger-open:bg-accent trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)`.
+   Its specificity is (0,4,1), above any single-variant class, so a site's `hover:bg-transparent` does not
+   suppress the open fill. `has-trigger-open:` lights a row that contains an open trigger. */
+@custom-variant trigger-open (&:is([aria-haspopup]:not([aria-haspopup='false'])[aria-expanded='true'], [role='combobox'][aria-expanded='true'], [data-context-menu-open]):not(input));
+@custom-variant has-trigger-open (&:has(:is([aria-haspopup]:not([aria-haspopup='false'])[aria-expanded='true'], [role='combobox'][aria-expanded='true'], [data-context-menu-open]):not(input)));
+
+/* Forced colours drop the open fill and the ring, so a control that uses the variant shows a `Highlight`
+   outline while open. */
+@media (forced-colors: active) {
+  :where([class*='trigger-open:']):is(
+      [aria-haspopup]:not([aria-haspopup='false'])[aria-expanded='true'],
+      [role='combobox'][aria-expanded='true'],
+      [data-context-menu-open]
+    ):not(input) {
+    outline: 1.5px solid Highlight;
+    outline-offset: -1.5px;
+  }
+}
+
+/* VIEWER WIDTH — the viewer's width tiers, read from the `data-viewer-width` attribute its layout owner publishes
+   (`@taucad/workbench-panes/shell/viewer-width`): xs below 320 px, sm from 320, md from 420, lg from 520, xl from
+   576 (36rem). A divider resizes the viewer at pointer rate, so it is not a query container (editor layout
+   performance, I3). The nearest publisher decides, as the nearest container did, for up to two nesting levels (a
+   lane and the stage inside it): the second clause drops an element whose nearer publisher, inside a matching one, is
+   in another tier. A third level inside a second in another tier matches neither.
+   `viewer-max-sm:` was `@max-[20rem]/viewer:`, `viewer-max-md:` `@max-[420px]/viewer:`, `viewer-lg:`
+   `@min-[520px]/viewer:`, `viewer-max-xl:` `@max-xl/viewer:` and `viewer-xl:` `@xl/viewer:`. */
+@custom-variant viewer-max-sm (&:where([data-viewer-width='xs'] *):not(:where([data-viewer-width='xs'] [data-viewer-width]:not([data-viewer-width='xs']) *)));
+@custom-variant viewer-max-md (&:where(:is([data-viewer-width='xs'], [data-viewer-width='sm']) *):not(:where(:is([data-viewer-width='xs'], [data-viewer-width='sm']) [data-viewer-width]:not([data-viewer-width='xs'], [data-viewer-width='sm']) *)));
+@custom-variant viewer-lg (&:where(:is([data-viewer-width='lg'], [data-viewer-width='xl']) *):not(:where(:is([data-viewer-width='lg'], [data-viewer-width='xl']) [data-viewer-width]:not([data-viewer-width='lg'], [data-viewer-width='xl']) *)));
+@custom-variant viewer-max-xl (&:where([data-viewer-width]:not([data-viewer-width='xl']) *):not(:where([data-viewer-width]:not([data-viewer-width='xl']) [data-viewer-width='xl'] *)));
+@custom-variant viewer-xl (&:where([data-viewer-width='xl'] *):not(:where([data-viewer-width='xl'] [data-viewer-width]:not([data-viewer-width='xl']) *)));
+
+/* COMPOSER WIDTH — the chat composer's width class, read from the `data-composer-width` attribute the layout that
+   places it publishes (`@taucad/chat-ui/components/chat-input-styles`, `chatComposerWidthTier`): compact below 768 px,
+   wide from 768. A divider resizes the chat lane and its composer, so the composer is not a query container (editor
+   layout performance, I3). The nearest publisher decides. `composer-compact:` was `@max-[768px]/composer:`. */
+@custom-variant composer-compact (&:where([data-composer-width='compact'] *):not(:where([data-composer-width='compact'] [data-composer-width='wide'] *)));
+
+/* EDGE NEEDED (Rule 4) — where a fill one step off its surface cannot mark a control's or a card's edge: the
+   Black and High contrast themes, `prefers-contrast: more` and forced colours. A control or card that relies
+   on a fill adds `edge-needed:border edge-needed:border-(--control-edge)`. */
+@custom-variant edge-needed {
+  &:where(.black, .black *, .high-contrast, .high-contrast *) {
+    @slot;
+  }
+
+  @media (prefers-contrast: more) {
+    @slot;
+  }
+
+  @media (forced-colors: active) {
+    @slot;
+  }
+}
+
+/* The dividers between the rows of a `DrawerGroup` card: each row after a row draws a hairline along its top
+   edge, from where its text starts (past a leading icon) to the card's trailing content edge, never full width.
+   A row is any direct child marked `data-drawer-row`. */
+@utility drawer-group-dividers {
+  & > [data-drawer-row] {
+    position: relative;
+    --drawer-group-divider-start: var(--drawer-group-inset);
+  }
+
+  & > [data-drawer-row]:is(:has(> svg:first-child), :has(> :first-child > svg:first-child)) {
+    --drawer-group-divider-start: calc(var(--drawer-group-inset) + var(--drawer-group-icon) + var(--drawer-group-gap));
+  }
+
+  & > [data-drawer-row] + [data-drawer-row]::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: var(--drawer-group-inset);
+    left: var(--drawer-group-divider-start);
+    border-top: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  /* A row that is itself a control lights as an iOS grouped cell does while pressed or keyboard-focused: a band across
+     the card's full width, square, the card's own corners clipping it on a first or last row. The hairlines above and
+     below it drop out, so the band is seamless. */
+  & > [data-drawer-row] {
+    isolation: isolate;
+  }
+
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--drawer-row-press);
+    pointer-events: none;
+  }
+
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )::before,
+  &
+    > [data-drawer-row]:is(button, a[href], [role='button'], [role='option'], [role='menuitem']):is(
+      :active,
+      :focus-visible,
+      [data-highlighted]
+    )
+    + [data-drawer-row]::before {
+    content: none;
+  }
+}
+
 @utility focus-outline {
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
   outline-offset: var(--focus-outline-offset);
@@ -448,12 +738,34 @@
   }
 }
 
-/* The label. Fills the width it is given and dissolves at the inline end instead of clipping. */
+/* The label. Fills the width it is given and dissolves at the inline end instead of clipping, and only when its
+   text is longer than its box: a scroll timeline on a box with nothing to scroll is inactive, so a name that fits is
+   drawn whole (a label that hugs its text, such as a project name before its chevron, never loses its last letter).
+   An engine without scroll-driven animations dissolves the last `--fade-label-size` always. A control laid over the
+   label's tail carries `fade-action`, whose scrim dissolves whatever the label still draws beneath it. */
 @utility fade-label {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+
+  /* Where scroll-driven animations are missing, a label its owner has measured as fitting is drawn whole. */
+  &[data-overflow='false'] {
+    mask-image: none;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    mask-image: none;
+    animation: fade-label-overflow linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-label-overflow {
+  from,
+  to {
+    mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+  }
 }
 
 /* The trailing control. Its scrim finishes the dissolve so the tail never reads as a glyph's
@@ -472,8 +784,8 @@
 
 /* Hairlines between the rows of a phone drawer's list (`DrawerList`): a responsive combobox's options and a
    responsive menu's items. Each row after a row draws one along its top edge, from where its text starts (past a
-   leading icon) to its inline padding; the highlighted row and the row after it drop theirs so the highlight never
-   sits on a line. A row family sets its geometry with `--drawer-row-inset`, `--drawer-row-icon` and
+   leading icon) to its inline padding; a lit row and the row after it drop theirs so the band never sits on a
+   line. A row family sets its geometry with `--drawer-row-inset`, `--drawer-row-icon` and
    `--drawer-row-gap`, or pins the start with `--drawer-row-text-start` when its text sits past an indicator. */
 @utility drawer-row-dividers {
   & :is([data-slot='command-item'], [data-drawer-row]) {
@@ -492,6 +804,30 @@
     );
   }
 
+  /* Every part of a menu drawer's card is one of its rows, by design: a part that does not mark itself a row (a
+     custom row a menu passes through) still lines up its divider with the card's rows and draws one above it. */
+  & [data-slot='dropdown-menu-drawer-card'] {
+    --drawer-row-inset: 1rem;
+    --drawer-row-icon: 1.25rem;
+    --drawer-row-gap: 0.75rem;
+  }
+
+  & [data-slot='dropdown-menu-drawer-card'] > :not([data-drawer-row]) {
+    position: relative;
+    --drawer-row-divider-start: var(--drawer-row-inset);
+  }
+
+  &
+    [data-slot='dropdown-menu-drawer-card']
+    > :not([data-drawer-row]):is(
+      :has(> svg:first-child),
+      :has(> :first-child > svg:first-child),
+      :has(> :first-child > :first-child > svg:first-child)
+    ) {
+    --drawer-row-divider-start: calc(var(--drawer-row-inset) + var(--drawer-row-icon) + var(--drawer-row-gap));
+  }
+
+  & [data-slot='dropdown-menu-drawer-card'] > * + *::before,
   & :is([data-slot='command-item'], [data-drawer-row]) + :is([data-slot='command-item'], [data-drawer-row])::before,
   & [data-item-index]:has(> [data-slot='command-item']) + [data-item-index] > [data-slot='command-item']::before {
     content: '';
@@ -503,15 +839,13 @@
     pointer-events: none;
   }
 
-  /* A highlighted row is not a full-width band: its fill is a rounded surface, like a sidebar item's, inset 6px from
-     the row, a quarter nearer the drawer edge than halfway to the header divider so the fill does not look squashed.
-     The row keeps its own padding, so its text and its hairline do not move. */
+  /* A lit row is an iOS grouped cell's press (Rule 5): a neutral band one step off the card, across the row's full
+     width and square, so in a card it spans the card edge to edge and the card's own rounded corners clip it on a first
+     or last row. A row lights while pressed, while it holds keyboard focus (`:focus-visible`, never the focus a drawer
+     moves to its first row as it opens), under a fine pointer's hover, and as cmdk's or Radix's highlight. Its own
+     fill from the menu row's variants stays off, so the band is the one surface. */
   & :is([data-slot='command-item'], [data-drawer-row]) {
     isolation: isolate;
-  }
-
-  & :is([data-slot='command-item'], [data-drawer-row]):is([data-selected='true'], [data-highlighted], :focus, :hover) {
-    background-color: transparent;
   }
 
   &
@@ -519,32 +853,80 @@
       [data-selected='true'],
       [data-highlighted],
       :focus,
-      :hover
+      :hover,
+      :active
+    ) {
+    background-color: transparent;
+  }
+
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
     )::after {
     content: '';
     position: absolute;
-    inset: 0 0.375rem;
+    inset: 0;
     z-index: -1;
-    border-radius: var(--radius-md);
-    background-color: var(--drawer-row-highlight, var(--menu-highlight));
+    background-color: var(--drawer-row-highlight, var(--drawer-row-press));
     pointer-events: none;
   }
 
-  & :is([data-slot='command-item'], [data-drawer-row])[data-variant='destructive'] {
-    --drawer-row-highlight: var(--menu-highlight-destructive);
+  /* The hairline above a lit row (its own) and the one below it (the next row's) drop out while it is lit, as iOS
+     hides the separators next to a highlighted cell, so the band is seamless. */
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
+    )::before,
+  &
+    :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is(
+      [data-selected='true'],
+      [data-highlighted],
+      :focus-visible,
+      :active
+    )
+    + :is([data-slot='command-item'], [data-drawer-row])::before,
+  &
+    [data-item-index]:has(
+      > [data-slot='command-item']:is([data-selected='true'], [data-highlighted], :focus-visible, :active)
+    )
+    + [data-item-index]
+    > [data-slot='command-item']::before {
+    content: none;
   }
 
-  & :is([data-slot='command-item'], [data-drawer-row])[data-selected='true']::before,
-  &
-    :is([data-slot='command-item'], [data-drawer-row])[data-selected='true']
-    + :is([data-slot='command-item'], [data-drawer-row])::before {
-    content: none;
+  /* A touch leaves `:hover` on the row it tapped, so only a pointer that hovers lights a row by hovering. */
+  @media (hover: hover) {
+    & :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-color: var(--drawer-row-highlight, var(--drawer-row-press));
+      pointer-events: none;
+    }
+
+    & :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover::before,
+    &
+      :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover
+      + :is([data-slot='command-item'], [data-drawer-row])::before,
+    &
+      [data-item-index]:has(> [data-slot='command-item']:hover)
+      + [data-item-index]
+      > [data-slot='command-item']::before {
+      content: none;
+    }
   }
 }
 
 /* A command list in a phone drawer (a responsive combobox's options, the agent sheet's lists) is shared with a desktop
    popover, whose search field, headings and rows sit 4-12px in. In a drawer they move to its 16px edge, where a menu
-   row's icon and the header's title sit; a highlighted row keeps its 6px inset surface from `drawer-row-dividers`. */
+   row's icon and the header's title sit; a lit row draws its full-width band from `drawer-row-dividers`. */
 @utility drawer-command-rows {
   & [data-slot='command-input-wrapper'] {
     padding-inline: 1rem;
@@ -574,6 +956,71 @@
   }
 }
 
+/* A command list in a phone drawer laid out as Rule 5's grouped cards (OP2, OP59): each group's rows sit in one
+   card (`--drawer-card`, 16px from the drawer's sides and from the next card) on the drawer's ground, its heading a
+   muted label above it, and the rows keep `drawer-row-dividers`' hairlines from their text to the card's trailing
+   content edge. Selection draws the check, not a fill. Where the card's fill cannot carry its edge it keeps a
+   `--control-edge` border, as `DrawerGroup` does. */
+@utility drawer-command-cards {
+  & [data-slot='command-list'] {
+    gap: 0;
+    padding-block: 0.5rem 1rem;
+  }
+
+  /* Every group is a card, the sub-view triggers' too, and cards part by spacing alone: a group's popover hairline
+     (`border-t`, `border-b`, which `drawer-inset-hairlines` would redraw) and a separator never draw between them. */
+  & [data-slot='command-group'] {
+    border-block-width: 0;
+    padding-block: 0;
+  }
+
+  & [data-slot='command-group']:is(.border-t, .border-b) {
+    background-image: none;
+  }
+
+  & [data-slot='command-separator'] {
+    display: none;
+  }
+
+  & [data-slot='command-group'] + [data-slot='command-group'],
+  & [data-slot='command-group'] + [data-slot='command-separator'] + [data-slot='command-group'] {
+    margin-top: 1rem;
+  }
+
+  & [data-slot='command-group'] [cmdk-group-heading] {
+    padding-inline: 2rem;
+    padding-block: 0 0.5rem;
+  }
+
+  /* A group's footnote sits muted below its card, at the card's text edge (OP20); the next card keeps its 16px. */
+  & [data-slot='combobox-group-footnote'] {
+    padding-inline: 2rem;
+    padding-block: 0.5rem 0;
+  }
+
+  & [data-slot='combobox-group-footnote'] + [data-slot='command-group'] {
+    margin-top: 1rem;
+  }
+
+  & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
+    margin-inline: 1rem;
+    border-radius: var(--radius-xl);
+    background-color: var(--drawer-card);
+    overflow: hidden;
+  }
+
+  &:where(.black, .black *, .high-contrast, .high-contrast *)
+    :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
+    border: 1px solid var(--control-edge);
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
+      border: 1px solid var(--control-edge);
+    }
+  }
+}
+
 /* Content shared with a desktop popover draws its section hairlines as full-width `border-t` and `border-b`. Inside a
    drawer, where a divider never spans the full width, this redraws each one inset 1rem from both edges, as
    `DrawerDivider` does, without moving the section's own content. */
@@ -595,6 +1042,23 @@
   }
 }
 
+/* A view that enters under reduced motion (OP19, Mobile UI Policy): a short cross-fade, never a slide. It outranks the
+   reduced-motion rule's 0.01ms on purpose, since opacity alone is no vestibular motion and the fade says the view
+   changed. */
+@utility view-fade {
+  animation: view-fade 150ms linear both !important;
+}
+
+@keyframes view-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @utility focus-outline-outside {
   outline: var(--focus-outline-width) solid var(--focus-outline-color);
   outline-offset: var(--focus-outline-offset-outside);
@@ -602,9 +1066,11 @@
 
 /* Shared by primary actions and selected button-like controls in every theme. The inset focus
    outline paints on this fill, where `--ring` falls to 2:1, so the fill recolours it with its own
-   foreground; `focus-outline` still owns the geometry. */
+   foreground; `focus-outline` still owns the geometry. A trigger whose surface is open keeps the
+   hover finish (Rule 8); the open ring takes the foreground, as the focus outline does. */
 @utility primary-action {
   --focus-outline-color: var(--primary-action-foreground);
+  --trigger-open-ring: var(--primary-action-foreground);
   color: var(--primary-action-foreground);
   background-color: var(--primary-action);
   background-image: var(--primary-action-sheen);
@@ -613,10 +1079,18 @@
     background-image: var(--primary-action-glint), var(--primary-action-sheen);
   }
 
+  @variant trigger-open {
+    background-image: var(--primary-action-glint), var(--primary-action-sheen);
+  }
+
   @media (prefers-contrast: more), (forced-colors: active) {
     background-image: none;
 
     &:hover:not(:disabled):not([aria-disabled='true']) {
+      background-image: none;
+    }
+
+    @variant trigger-open {
       background-image: none;
     }
   }
@@ -712,12 +1186,18 @@
   }
 }
 
-/* AlertDialogAction composes primary classes with a consumer's destructive button variant. */
+/* AlertDialogAction composes primary classes with a consumer's destructive button variant. Open, it
+   keeps its hover finish, which has no sheen (Rule 8). */
 @utility destructive-action {
   --focus-outline-color: var(--destructive-foreground);
+  --trigger-open-ring: var(--destructive-foreground);
   background-image: none;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
+    background-image: none;
+  }
+
+  @variant trigger-open {
     background-image: none;
   }
 }
@@ -732,6 +1212,12 @@
       corner-shape: round;
     }
   }
+}
+
+/* Registers `rounded-2xs` (Tailwind's ladder starts at `xs`); the `:root` ladder above and the superellipse block
+   set its value, as they do every other step's. */
+@theme {
+  --radius-2xs: calc(var(--radius-xs) - 0.125rem);
 }
 
 @theme inline {
@@ -761,9 +1247,9 @@
   --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   /* The touch row: one height for every menu and picker row under a coarse pointer, a drawer list's
-     filter field and a nested drawer's Back control. Fixed at 40px whatever the spacing scale, so
+     filter field and a nested drawer's Back control. The touch target (44px) whatever the spacing scale, so
      `min-h-touch-row`, `h-touch-row` and `size-touch-row` change together from here. */
-  --spacing-touch-row: 2.5rem;
+  --spacing-touch-row: var(--touch-target);
   --color-*: initial;
   --color-black: black;
   --color-white: white;

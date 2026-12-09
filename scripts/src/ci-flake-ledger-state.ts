@@ -42,6 +42,7 @@
  * The outcome rows write an absent value as JSON `null`; this reader turns it into a missing field, and the state
  * leaves an absent field out.
  */
+import { brokenRule, firstAttemptFailures } from '#ci-flake-demotion.js';
 import { lineageOf, touchesFailingTest } from '#ci-flake-ledger.js';
 import type { Alias, ComparedFile, flakeEventKinds, Retraction } from '#ci-flake-ledger.js';
 import type { WorkflowRun } from '#ci-queue-health.js';
@@ -101,7 +102,7 @@ export type OutcomeRow = {
   readonly attempt?: number | undefined;
   readonly job?: string | undefined;
   /**
-   * The row came from a non-gating shadow row (a `test-outcomes-shadow-*` artifact, DC-25). Set by the reader from the
+   * The row came from a non-gating shadow row (a `shadow-test-outcomes-*` artifact, `test-outcomes-shadow-*` before WP1; DC-25). Set by the reader from the
    * artifact's name, never by the row; its events are recorded but do not count toward the entry rule (FQ-6).
    */
   readonly shadow?: boolean | undefined;
@@ -256,6 +257,11 @@ export type FlakeEvent = {
   readonly error?: string | undefined;
   /** Seen only in a non-gating shadow row: recorded, but not counted toward the entry rule. */
   readonly shadow?: true | undefined;
+  /**
+   * The failing run's lineage (`pr-<n>` or `push:<branch>`): a `pr-<n>` failure ejected that pull request from the
+   * merge queue (`ci-flake-demotion.ts`). Absent on a `retry` event and on one recorded before it was added.
+   */
+  readonly failedLineage?: string | undefined;
 };
 
 /** A failed execution still waiting for a pass on its hash or in its lineage. */
@@ -318,6 +324,13 @@ export type IdentityState = {
    * is failing now, whatever its history (FQ-6 refuses to quarantine it). Absent in a state written before it was added.
    */
   lastOutcome?: 'passed' | 'failed';
+  /**
+   * Consecutive executions up to the newest whose first attempt failed (a failure or a retried pass): 20 make the test
+   * broken, not flaky (`ci-flake-demotion.ts`). Absent in a state written before it was added.
+   */
+  firstAttemptFailures?: number;
+  /** When the count above first reached the broken bar; cleared by a clean first-attempt pass. */
+  brokenSince?: string;
   variants: Record<string, VariantState>;
   events: FlakeEvent[];
   openFailures: OpenFailure[];
@@ -558,6 +571,12 @@ const mergeVariants = (
   return variants;
 };
 
+/** The broken guard's fields of an identity, for a merge. */
+const firstAttemptsOf = (identity: IdentityState): Pick<IdentityState, 'firstAttemptFailures' | 'brokenSince'> => ({
+  ...(identity.firstAttemptFailures === undefined ? {} : { firstAttemptFailures: identity.firstAttemptFailures }),
+  ...(identity.brokenSince === undefined ? {} : { brokenSince: identity.brokenSince }),
+});
+
 /** Fold `older` into `newer`: one history, the older one's executions first and the newer one's re-numbered after. */
 const mergeIdentities = (older: IdentityState, newer: IdentityState, renamed: string): IdentityState => {
   const offset = older.executions;
@@ -588,6 +607,7 @@ const mergeIdentities = (older: IdentityState, newer: IdentityState, renamed: st
     ...((newer.executions > 0 ? newer.lastOutcome : older.lastOutcome) === undefined
       ? {}
       : { lastOutcome: newer.executions > 0 ? newer.lastOutcome : older.lastOutcome }),
+    ...firstAttemptsOf(newer.executions > 0 ? newer : older),
     variants: mergeVariants(older.variants, newer.variants),
     events: [],
     openFailures: [...older.openFailures, ...newer.openFailures.map(shift)],
@@ -835,6 +855,29 @@ const recordEvent = (counting: Counting, event: FlakeEvent): void => {
 
 const passKey = (variant: string, hash: string): string => `${variant} ${hash}`;
 
+const withLineage = (lineage: string | undefined): { failedLineage?: string } =>
+  lineage === undefined ? {} : { failedLineage: lineage };
+
+/**
+ * Count the execution's first attempt toward the broken guard (`ci-flake-demotion.ts`): a failure or a retried pass
+ * extends the run of failed first attempts, a clean pass ends it. A state written before the count starts it from
+ * what the identity's events and open failures still show.
+ */
+const countFirstAttempt = (identity: IdentityState, row: OutcomeRow, at: string): void => {
+  if (row.state === 'passed' && !row.flaky) {
+    identity.firstAttemptFailures = 0;
+    delete identity.brokenSince;
+    return;
+  }
+  /* The execution is counted already and its failure not yet recorded: derive from the ones before it. */
+  const before =
+    identity.firstAttemptFailures ?? firstAttemptFailures({ ...identity, executions: identity.executions - 1 });
+  identity.firstAttemptFailures = before + 1;
+  if (identity.firstAttemptFailures >= brokenRule.firstAttempts && identity.brokenSince === undefined) {
+    identity.brokenSince = at;
+  }
+};
+
 /** A failed execution: an event with an earlier pass on its hash, else an open failure. */
 const countFailure = (counting: Counting): void => {
   const { identity, row, variant, at, run, attempt } = counting;
@@ -864,6 +907,7 @@ const countFailure = (counting: Counting): void => {
       variantExecution: variantState?.executions,
       error: firstError(row),
       ...(row.shadow ? { shadow: true } : {}),
+      ...withLineage(lineageOf(run)?.key),
     });
     return;
   }
@@ -931,6 +975,7 @@ const countPass = (counting: Counting): LineageCandidate | undefined => {
       variantExecution: failure.variantExecution,
       error: failure.error,
       ...(failure.shadow ? { shadow: true } : {}),
+      ...withLineage(failure.lineage),
     });
   }
   identity.openFailures = identity.openFailures.filter((failure) => !sameHash.includes(failure));
@@ -1088,6 +1133,7 @@ export const ingestRun = (
     variantState.executions += 1;
     variantState.lastSeen = later(variantState.lastSeen, at);
     const counting: Counting = { id, identity, row, variant, at, run, attempt: row.attempt ?? 1, events };
+    countFirstAttempt(identity, row, at);
     identity.lastOutcome = row.state;
     if (row.state === 'failed') {
       countFailure(counting);
@@ -1182,6 +1228,7 @@ export const confirmLineage = (state: LedgerState, candidate: LineageCandidate):
     variantExecution: candidate.failure.variantExecution,
     error: candidate.failure.error,
     ...(candidate.failure.shadow ? { shadow: true } : {}),
+    ...withLineage(candidate.failure.lineage),
   };
   const all = [...identity.events, event];
   keepEvents(identity, all, all.slice(-maximumEvents));

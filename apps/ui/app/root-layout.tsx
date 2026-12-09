@@ -61,6 +61,8 @@ import {
 } from '#runtime/app-runtime.js';
 import { useAppRuntime, useOptionalAppRuntime } from '#runtime/app-runtime-provider.js';
 import { publishRoute } from '#lib/sentry-context.lib.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { useVisualViewportVariables } from '@taucad/ui/hooks/use-visual-viewport';
 
 /**
  * The root loader's data. It carries nothing about the visitor: per-visitor view facts reach the page through the
@@ -184,7 +186,14 @@ function LayoutDocument({
     >
       <head>
         <meta charSet='utf-8' />
-        <meta name='viewport' content='width=device-width, initial-scale=1' />
+        {/* `viewport-fit=cover`: the page draws under the notch and the home indicator, and `env(safe-area-inset-*)` takes
+            real values; the application shell pads the top and sides once, and bottom bars and drawers the bottom.
+            `interactive-widget=resizes-visual`: the keyboard shrinks only the visual viewport, which is how Tau detects it
+            and fits a drawer above it (Mobile UI Policy OP11); `resizes-content` would switch that off. */}
+        <meta
+          name='viewport'
+          content='width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual'
+        />
         <Meta />
         <ClientFactsHead />
         {/* A15b: the frame hint's variables and `--wait-offset` on <html> before first paint; before <Links />, so it never waits on a stylesheet. */}
@@ -280,6 +289,9 @@ export function ProductApp(): React.JSX.Element {
 
 function ProductShell(): React.JSX.Element {
   const navigate = useNavigate();
+  /* One publisher of `--visual-viewport-height` and `--visual-viewport-top` for every search surface (Mobile UI Policy,
+     Rule 5): iOS Safari pans the visual viewport for the keyboard and never resizes the layout viewport. */
+  useVisualViewportVariables();
   useEffect(
     () =>
       onDesktopMachineNavigation((route) => {
@@ -347,7 +359,7 @@ export function RootErrorBoundary(): React.JSX.Element {
       {offersSafeMode ? (
         <p className='px-4 pb-8 text-center text-sm text-muted-foreground'>
           Still not working?{' '}
-          <a href={safeModeHref} className='text-foreground underline underline-offset-2'>
+          <a href={safeModeHref} className={textLinkVariants({ tone: 'foreground', underline: 'always' })}>
             Open in safe mode
           </a>
         </p>

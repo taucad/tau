@@ -1,3 +1,4 @@
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import polyfills IndexedDB for the library-row tests
 import 'fake-indexeddb/auto';
@@ -21,6 +22,8 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { generatePrefixedId } from '@taucad/utils/id';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
+import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
+import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
 
 /**
  * The chat store's behaviour, re-pointed from `indexeddb-storage.test.ts`.
@@ -397,6 +400,24 @@ describe('chat file store — chats scoped by working copy', () => {
     expect(record.resourceId).toBe(projectId);
   });
 
+  it('should keep an archived chat’s ratings through a restore and forget them only on a purge, whatever key its copy has (W8)', async () => {
+    const files = createStoreWithFiles();
+    const copy = mintedCopy(projectId);
+    const store = files.reopen(async () => [copy]);
+    const chat = await store.createChat(copy.workingCopyId, projectId, { name: 'Rated', messages: [] });
+    const ratings = createChatRatingStore(files.client, chatRatingPath(composerRecordPaths.project(projectId)));
+    await ratings.rate({ chatId: chat.id, runId: 'run-1' }, 'positive', 1);
+    const rated = await ratings.read();
+
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.patchChat(copy.workingCopyId, chat.id, 'deletedAt', undefined);
+    await expect(ratings.read()).resolves.toEqual(rated);
+
+    await store.softDeleteChat(copy.workingCopyId, chat.id);
+    await store.purgeChat(copy.workingCopyId, chat.id);
+    await expect(ratings.read()).resolves.toEqual({ version: 1, chats: {} });
+  });
+
   it('should refuse to write a log-only chat of a copy this profile does not list, rather than name no project', async () => {
     const files = createStoreWithFiles();
     const copy = mintedCopy(projectId);
@@ -524,7 +545,7 @@ async function freshChat(store: ChatStorage): Promise<Chat> {
 }
 
 async function freshProject(provider: IndexedDbStorageProvider): Promise<ProjectLibraryState> {
-  return provider.createProjectLibraryState({ projectId: nextProjectId(), lastActivityAt: 1 });
+  return provider.createProjectLibraryState(migratedLibraryState(nextProjectId(), { lastActivityAt: 1 }));
 }
 
 const sleep = async (ms: number): Promise<void> => {
@@ -899,7 +920,7 @@ describe('chat file store', () => {
     await store.patchChat(copyOf(chat.resourceId), chat.id, 'error', sampleError('Refused'));
     await store.softDeleteChat(copyOf(chat.resourceId), chat.id);
 
-    expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
+    expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
   });
 
   it('preserves activity when applying a generated navigation chat name', async () => {
@@ -912,7 +933,7 @@ describe('chat file store', () => {
 
     expect(result?.name).toBe('Generated Bracket');
     expect(result?.updatedAt).toBe(chat.updatedAt);
-    expect(await provider.getProjectLibraryState(state.projectId)).toEqual(state);
+    expect(await provider.getProjectLibraryState(state.workingCopyId)).toEqual(state);
   });
 
   describe('patchChat field-scoped writer', () => {
@@ -1261,7 +1282,7 @@ describe('chat file store — composer record deletion (D11)', () => {
   });
 
   /* Chat reconnect W8 (D21 round 1): this device's ratings of a deleted chat go with it, a sibling's stay. */
-  it('should remove a deleted chat’s ratings and keep a sibling’s', async () => {
+  it('should remove a purged chat’s ratings and keep a sibling’s', async () => {
     const files = createStoreWithFiles();
     const chat = await files.store.createChat(copyOf(projectId), projectOf(projectId), {
       name: 'Deleted',
@@ -1278,7 +1299,8 @@ describe('chat file store — composer record deletion (D11)', () => {
       JSON.stringify({ version: 1, chats: { [chat.id]: { run: entry }, [sibling.id]: { run: entry } } }),
     );
 
-    await files.store.deleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.softDeleteChat(copyOf(chat.resourceId), chat.id);
+    await files.store.purgeChat(copyOf(chat.resourceId), chat.id);
 
     expect(JSON.parse(await files.read(ratingsPath))).toEqual({ version: 1, chats: { [sibling.id]: { run: entry } } });
   });

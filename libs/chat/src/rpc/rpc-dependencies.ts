@@ -10,7 +10,7 @@
 import type { RevisionChangeOutput, RevisionRowOutput } from '#schemas/tools/revisions.tool.schema.js';
 import type { SourceRevisionOutput } from '#schemas/tools/source-revision.schema.js';
 import type { ExportValidation } from '#schemas/tools/export-model.tool.schema.js';
-import type { DeterministicEditFileInput } from '#schemas/tools/edit-file.tool.schema.js';
+import type { EditFileInput } from '#schemas/tools/edit-file.tool.schema.js';
 import type {
   CaptureImagesRpcResult,
   CaptureImagesRpcInput,
@@ -170,7 +170,7 @@ export type RpcFileSystem = {
   readdir(path: string, options?: RpcReaddirOptions): Promise<RpcDirectoryEntry[]>;
   exists(path: string): Promise<boolean>;
   appendFile(path: string, content: string): Promise<void>;
-  editFile(input: DeterministicEditFileInput): Promise<{
+  editFile(input: EditFileInput): Promise<{
     occurrences: number;
     staleRecovered?: true;
     diffStats: DiffStatsWithContent;

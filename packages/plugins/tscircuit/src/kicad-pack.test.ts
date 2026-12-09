@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import { readFile } from 'node:fs/promises';
 import { fp } from '@tscircuit/footprinter';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +11,7 @@ import {
   loadPackFootprint,
   loadPackModel,
   loadPackPadCentre,
+  packFootprintElements,
   packModelUrl,
 } from '#kicad-pack.js';
 
@@ -21,6 +23,16 @@ const noFetch: typeof globalThis.fetch = async () => {
 };
 
 describe('KiCad pack', () => {
+  it('names every asset so a bundler can emit it under a tar header name', () => {
+    // Vite emits an asset as `<name>-<8-character hash>.<ext>` once it outgrows the inline limit, and the UI's
+    // serve layer packs those files into a ustar archive, whose names hold at most 100 bytes.
+    const tooLong = kicadPack
+      .flatMap((entry) => [entry.footprint, entry.model])
+      .map((url) => url.pathname.split('/').at(-1) ?? '')
+      .filter((name) => Buffer.byteLength(name) + '-12345678'.length > 100);
+    expect(tooLong).toEqual([]);
+  });
+
   it('names each footprint and footprinter mapping once', () => {
     const names = kicadPack.map((entry) => entry.name);
     expect(new Set(names).size).toBe(names.length);
@@ -158,5 +170,47 @@ describe('KiCad pack', () => {
     const soic = await loadPackPadCentre(pack.entry('Package_SO/SOIC-8_3.9x4.9mm_P1.27mm')!, noFetch);
     expect(soic.x).toBeCloseTo(0, 6);
     expect(soic.y).toBeCloseTo(0, 6);
+  });
+});
+
+describe('packFootprintElements', () => {
+  it('draws an outlined silkscreen circle as a closed path on its circle and drops fabrication notes and value text', () => {
+    const circle = {
+      type: 'pcb_silkscreen_circle',
+      pcb_silkscreen_circle_id: 'pcb_silkscreen_circle_0',
+      pcb_component_id: 'pcb_component_0',
+      center: { x: 1.27, y: 0 },
+      radius: 2.5,
+      layer: 'top',
+      stroke_width: 0.12,
+      is_filled: false,
+    };
+    const [path, ...rest] = packFootprintElements([
+      circle,
+      { type: 'pcb_fabrication_note_text', text: 'R1' },
+      { type: 'pcb_silkscreen_text', text: 'R_0603' },
+      { type: 'pcb_silkscreen_text', text: 'REF**' },
+    ]) as Array<Record<string, unknown>>;
+    expect(path).toMatchObject({
+      type: 'pcb_silkscreen_path',
+      pcb_silkscreen_path_id: 'pcb_silkscreen_path_0',
+      pcb_component_id: 'pcb_component_0',
+      layer: 'top',
+      stroke_width: 0.12,
+    });
+    const route = path?.['route'] as Array<{ x: number; y: number }>;
+    expect(route.at(0)?.x).toBeCloseTo(route.at(-1)?.x ?? Number.NaN);
+    expect(route.at(0)?.y).toBeCloseTo(route.at(-1)?.y ?? Number.NaN);
+    for (const point of route) {
+      expect(Math.hypot(point.x - 1.27, point.y)).toBeCloseTo(2.5);
+    }
+    expect(rest).toEqual([{ type: 'pcb_silkscreen_text', text: 'REF**' }]);
+  });
+
+  it('leaves no silkscreen circle in the pack, which core would drop', async () => {
+    const footprints = await Promise.all(kicadPack.map(async (entry) => loadPackFootprint(entry, noFetch)));
+    expect(
+      footprints.flat().filter((element) => (element as { type?: string }).type === 'pcb_silkscreen_circle'),
+    ).toEqual([]);
   });
 });

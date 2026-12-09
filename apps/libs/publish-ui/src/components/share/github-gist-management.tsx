@@ -216,7 +216,7 @@ export function GithubGistManagement({
 
   if (status === 'signed-out') {
     return (
-      <Button asChild type='button' size='sm' variant='ghost' className='h-8 px-2.5 text-xs'>
+      <Button asChild type='button' size='sm' variant='ghost' className='px-2.5'>
         <Link to={signIn}>Sign in to manage</Link>
       </Button>
     );
@@ -229,7 +229,7 @@ export function GithubGistManagement({
           <Loader className='size-3.5' />
           Finish in your browser
         </span>
-        <Button type='button' size='sm' variant='ghost' className='h-8 px-2.5 text-xs' onClick={cancelBrowserConsent}>
+        <Button type='button' size='sm' variant='ghost' className='px-2.5' onClick={cancelBrowserConsent}>
           Cancel
         </Button>
       </div>
@@ -256,7 +256,7 @@ export function GithubGistManagement({
         type='button'
         size='sm'
         variant='ghost'
-        className='h-8 px-2.5 text-xs'
+        className='px-2.5'
         disabled={busy}
         autoFocus={refocusConnect}
         onClick={() => {
@@ -279,12 +279,14 @@ export function GithubGistManagement({
           <Button
             type='button'
             size='sm'
+            glyph='sm'
             variant='ghost'
             aria-label='Manage GitHub Gist'
-            className='h-8 px-2.5 text-xs max-md:size-8 max-md:px-0'
+            /* Icon-only at phone width: as wide as the surface's height makes it, so a circle (Rules 2 and 3). */
+            className='max-md:aspect-square max-md:px-0'
             disabled={status === undefined || busy}
           >
-            {busy ? <Loader className='size-3.5' /> : <MoreIcon className='size-3.5' aria-hidden />}
+            {busy ? <Loader /> : <MoreIcon aria-hidden />}
             <span className='hidden md:inline'>Manage</span>
           </Button>
         </DropdownMenuTrigger>

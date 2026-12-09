@@ -11,6 +11,8 @@ import { useCadAgentConfig } from '#hooks/use-cad-agent-config.js';
 import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
 import { useActiveChatSession } from '#hooks/active-chat-provider.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
+import { useCookie } from '#hooks/use-cookie.js';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { attachmentSendBlockReason, buildUserMessage } from '#utils/chat.utils.js';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import type { RefusedGesture } from '#utils/run-auto-resume-plan.js';
@@ -35,6 +37,11 @@ export type CadChatSubmitInput = {
   readonly annotations?: MessageAnnotations;
   /** Aborts the send until the chat has taken it: nothing is queued once it has aborted. */
   readonly signal?: AbortSignal;
+  /**
+   * Sent with the send-now chord: during a turn it stops the turn and is sent now even while Queue follow-ups is on.
+   * With Queue follow-ups off every send made during a turn does this.
+   */
+  readonly sendNow?: boolean;
 };
 
 /**
@@ -127,6 +134,7 @@ export const useCadChatClient = (): CadChatClient => {
   // branching needed.
   const { activeChatId } = useActiveChatSession();
   const store = useChatSessionStore();
+  const [isQueueingFollowUps] = useCookie(cookieName.chatQueueFollowUps, false);
   const { resolveModel } = useModels();
   /* This hook is a *view*: it composes gestures and reads the live chat. The
    * chat's agent-host binding and its admission belong to `ChatTurnHost`, which
@@ -220,7 +228,9 @@ export const useCadChatClient = (): CadChatClient => {
 
   const submit = useCallback(
     async (input: CadChatSubmitInput): Promise<void> => {
-      const queueIntent = store.captureMessageQueueIntent(activeChatId);
+      const queueIntent = store.captureMessageQueueIntent(activeChatId, {
+        interrupt: input.sendNow === true || !isQueueingFollowUps,
+      });
       // A message without annotations takes no step, and no tick, before it is sent.
       const send = input.annotations === undefined ? plainSend(input) : await prepareSend(input);
       if (send === undefined || input.signal?.aborted === true) {
@@ -243,7 +253,7 @@ export const useCadChatClient = (): CadChatClient => {
         }),
       );
     },
-    [actions, activeChatId, agent.execution, prepareSend, store, withAttachments],
+    [actions, activeChatId, agent.execution, isQueueingFollowUps, prepareSend, store, withAttachments],
   );
 
   const edit = useCallback(

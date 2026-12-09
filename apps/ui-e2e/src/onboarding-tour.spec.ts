@@ -347,13 +347,15 @@ describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('the 
       const overflow = await measureHorizontalOverflow();
       expect(overflow.document).toBe(0);
 
-      // Every control in the tip is at least 32px tall under a coarse pointer.
+      // Mobile UI Policy Rule 2: every control in the tip is drawn 36px at phone width; a touch tablet keeps the
+      // desktop sizes (at least 24px) and reaches 44px through the bar's gaps (Rules 1 and 10).
       const heights = await target.evaluate(() =>
         [...document.querySelectorAll('[data-testid="tour-tip"] button')].map(
           (button) => button.getBoundingClientRect().height,
         ),
       );
-      expect(heights.every((height) => height >= 32)).toBe(true);
+      const least = viewport.width < 768 ? 36 : 24;
+      expect(heights.every((height) => height >= least - 0.5)).toBe(true);
     });
   }
 });

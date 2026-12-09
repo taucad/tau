@@ -3,7 +3,8 @@ import type { RevisionStatusProjection } from '@taucad/revisions';
 import { useProject } from '#hooks/use-project.js';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 
-const storageKey = (projectId: string): string => `tau:revisions-pin:${projectId}`;
+/* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
+const storageKey = (workingCopyId: string): string => `tau:revisions-pin:${workingCopyId}`;
 
 /* Storage can be absent or refuse (a private window, cleared site data): the pin is then only lost on reload. */
 const readPin = (projectId: string): string | undefined => {

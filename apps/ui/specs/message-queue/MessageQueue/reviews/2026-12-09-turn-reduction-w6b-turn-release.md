@@ -5,3 +5,9 @@ Against `MessageQueue.tla`: the store's release function is the model's release,
 ```sha256
 
 ```
+
+```sha256
+c7b85b717b4731740862d54f6972741866c94c73680b385d768158936b7eb179  apps/ui/app/chat-clients/chat-turn-host.tsx
+e3b56dba072bd2b1273726be33861e1aca7acadcc77676c3fab35bcbbfa319a4  apps/ui/app/machines/chat-session.machine.ts
+e6b311109c60491f26e9f0f506cbe92660d28d406c777b4500ac78f57b880424  apps/ui/app/services/chat-session-store.ts
+```

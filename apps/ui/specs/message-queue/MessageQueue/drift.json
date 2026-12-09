@@ -1,28 +1,34 @@
 {
-  "actions": {},
+  "actions": {
+    "chatRunAdmitting.turnAdmitted": "Deliver",
+    "chatRunAdmitting.withdrawTurn": "Withdraw",
+    "chatRunDispatched.turnReleased": "ReleaseTurn",
+    "chatRunDispatched.withdrawTurn": "Withdraw",
+    "chatRunHoldingTurn.turnReleased": "ReleaseTurn",
+    "chatRunHoldingTurn.withdrawTurn": "Withdraw"
+  },
   "alphabet": [
-    "adoptRun",
     "autoResumeOffered",
     "autoResumeWithdrawn",
-    "close",
     "dirtyChanged",
-    "interruptRecorded",
     "loaded",
+    "logLive",
+    "logQuiet",
+    "logRefused",
     "refresh",
     "requestTurn",
     "retry",
     "runElsewhereAwaitsPull",
     "runElsewherePullSettled",
-    "runLifecycle",
     "syncState",
-    "toolParts",
     "turnAdmitted",
     "turnFinalized",
+    "turnReleased",
     "watchFailed",
     "withdrawTurn"
   ],
   "specs": {
-    "MessageQueue.tla": "4aa0d591ea1a5511688c7d5452fc745ccf643e3a7c003a2294782f86da2990e4",
+    "MessageQueue.tla": "de0a6dfe05501f0082e92ebeb01c321ec482ce2ba1437016fe092df96db62332",
     "QueuePlacement.tla": "3d0a18205f13f7ed448ecfac274b418ad2e8a67ab9ca0a3e4bf83840914e48c5"
   },
   "tables": {
@@ -55,10 +61,10 @@
     "QueuePlacement.cross-host-replay.cfg": "507e578d96b08b85d0ee49b168dc7a8675482dba6106c6cda5453feb4ad0c2c0",
     "QueuePlacement.target.cfg": "b4aa19007cf832d8029dbcd5423c22fb7e571d3958c03d3a426781489ddf8877",
     "QueuePlacement.unscoped-rebase.cfg": "487bb85bad45f03a17631de6afcad8b44ac933198f40824630da3048dc5f22a8",
-    "expected.json": "ac192dbc8ea98e1a2dead75b5c52c06b595bd77cac6e2373a14ad0285a795d8b"
+    "expected.json": "9fcd53b804641419bfb858a705b01f8a26448b50948de6bda4630617524f4cb9"
   },
   "versions": {
     "chat-message-queue": "1",
-    "chat-session": "6"
+    "chat-session": "7"
   }
 }

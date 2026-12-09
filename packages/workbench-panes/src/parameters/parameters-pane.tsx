@@ -9,8 +9,8 @@ import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters'
 import { fileParameterEntrySchema, getActiveGroupValues } from '@taucad/types';
 import type { FileParameterEntry } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
-import { ButtonGroup } from '@taucad/ui/components/button-group';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -35,6 +35,7 @@ import { Parameters } from '@taucad/viewer/parameters/parameters';
 import type { ParameterCommit, ParameterEdit } from '@taucad/viewer/parameters/rjsf-context';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchUnit } from '#host/workbench-host.jsx';
+import { PaneButton } from '#components/pane-button.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
 import { PaneHeaderFill, PaneHeaderTitle, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
@@ -610,11 +611,11 @@ const paneviewHeaderComponents = { parametersHeader: ParametersPanelHeader };
 // ---------------------------------------------------------------------------
 
 /**
- * The entry's actions in the host header's end slot: Reset, always drawn and disabled while the active group holds no
- * values (OP17), and ⋯ with the rest (expand or collapse all, the group, the entry menu), as one grouped pill.
+ * The entry's actions in the host header's end slot: one ⋯ holding Reset, always listed and disabled while the active
+ * group holds no values (OP17), then the rest (expand or collapse all, the group, the entry menu).
  *
  * @param props - The entry, whether its groups are expanded and how to toggle that.
- * @returns The grouped pill and the group selector it opens.
+ * @returns The ⋯ menu and the group selector it opens.
  */
 function HostedEntryActions({
   entryPath,
@@ -640,45 +641,43 @@ function HostedEntryActions({
   const moreRef = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <ButtonGroup appearance='capsule' aria-label='Parameter actions' data-slot='parameters-header-actions'>
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon'
-          aria-label='Reset parameters'
-          disabled={!hasModifiedParameters}
-          onClick={handleReset}
-        >
-          <RotateCcw aria-hidden />
-        </Button>
-        <DropdownMenu modal={false}>
+      {/* One ⋯ in the header's end, as every pane's (Rule 6a): the drawer bar keeps ⋯ and the filter toggle, so the
+          title stays on its centre line. Reset leads the menu. */}
+      <DropdownMenu modal={false}>
+        {/* Portalled into the header, it keeps the pane's context: the header's chrome size is named here. */}
+        <ControlSurface surface='chrome' controlSize='chrome'>
           <DropdownMenuTrigger asChild>
-            <Button ref={moreRef} type='button' variant='ghost' size='icon' aria-label='More parameter actions'>
+            <PaneButton ref={moreRef} aria-label='More parameter actions' data-slot='parameters-header-actions'>
               <MoreIcon aria-hidden />
-            </Button>
+            </PaneButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' side='bottom'>
-            {showCollapseToggle ? (
-              <DropdownMenuItem onSelect={onToggleAllExpanded}>
-                {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
-                <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
-              </DropdownMenuItem>
-            ) : null}
-            {groups === undefined ? null : (
-              <DropdownMenuItem
-                onSelect={() => {
-                  setIsGroupSelectorOpen(true);
-                }}
-              >
-                <Layers />
-                <span className='min-w-0 truncate'>Group: {displayEntry.activeGroup}</span>
-              </DropdownMenuItem>
-            )}
-            {hasMenu && (showCollapseToggle || groups !== undefined) ? <DropdownMenuSeparator /> : null}
-            {entryDropdownMenuItems(items)}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
+        </ControlSurface>
+        <DropdownMenuContent align='end' side='bottom' drawerTitle='Parameters'>
+          {/* Always listed, and disabled while the active group holds no values (OP17). */}
+          <DropdownMenuItem disabled={!hasModifiedParameters} onSelect={handleReset}>
+            <RotateCcw />
+            <span>Reset parameters</span>
+          </DropdownMenuItem>
+          {showCollapseToggle ? (
+            <DropdownMenuItem onSelect={onToggleAllExpanded}>
+              {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
+              <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
+            </DropdownMenuItem>
+          ) : null}
+          {groups === undefined ? null : (
+            <DropdownMenuItem
+              onSelect={() => {
+                setIsGroupSelectorOpen(true);
+              }}
+            >
+              <Layers />
+              <span className='min-w-0 truncate'>Group: {displayEntry.activeGroup}</span>
+            </DropdownMenuItem>
+          )}
+          {hasMenu ? <DropdownMenuSeparator /> : null}
+          {entryDropdownMenuItems(items)}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {groups === undefined ? null : (
         <ParameterGroupSelector
           filePath={entryPath}
@@ -875,7 +874,7 @@ function ParametersContent({ filterTerm }: { readonly filterTerm: string }): Rea
  * The Parameters pane body, drawn from the host's units and its {@link ParametersSource}: a filter over every entry and
  * one section per entry with its file name, modified mark, group selector, expand/collapse all and entry menu. Under a
  * host header (`PaneHeaderSlots` with its `PaneHeaderSlot`s rendered, as a phone drawer does) it shows one entry and
- * hands its header over: Reset and ⋯ to the `end` slot, and with several units a unit picker to the `title` slot.
+ * hands its header over: ⋯ (Reset first) to the `end` slot, and with several units a unit picker to the `title` slot.
  *
  * @returns The pane, or nothing when the host offers no parameters source.
  * @public

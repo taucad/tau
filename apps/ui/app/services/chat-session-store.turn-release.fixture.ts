@@ -507,8 +507,13 @@ export const reloadOverWaitingSend = async (
   answer: Respond,
 ): Promise<Readonly<{ tab: Tab; log: Log }>> => {
   const device = createDevice();
-  const first = await openTab(device, chatId, { answer: writerLocked });
-  createLog(first.store, chatId).read([]);
+  /* The first load is another page, so it gets its own module realm. A browser ends that page at the reload; here its
+   * store lives on, and when the new page takes the send back it disposes its session, which would otherwise clear
+   * the new page's admission from the shared registry. */
+  vi.resetModules();
+  const previousPage = await import('#services/chat-session-store.turn-release.fixture.js');
+  const first = await previousPage.openTab(device, chatId, { answer: writerLocked });
+  previousPage.createLog(first.store, chatId).read([]);
   await first.store.requestTurn(chatId, send('s'));
   await vi.waitFor(() => {
     expect(sent(first)).toEqual(['req_s']);

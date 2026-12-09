@@ -7,6 +7,7 @@ import { dashboardMarker, metricRows, renderDashboard } from '#ci-flake-metrics.
 import { readInboxInputs, readLandings, readOwnerIssues, readUsage, writeDashboard } from '#ci-flake-metrics-cli.js';
 import { escalationMarker, escalationReasonMarker } from '#ci-flake-metrics-inbox.js';
 import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
+import { trackerRouting } from '#ci-flake-tracker.js';
 
 /** A read-only client that answers each path from `routes` (the first prefix that matches) and records the calls. */
 const fakeClient = (routes: ReadonlyArray<[string, unknown]>): Client & { calls: string[] } => {
@@ -212,6 +213,38 @@ describe('flake quarantine metrics readers (FQ-11)', () => {
     expect(inbox.issues[1]?.comments).toEqual([
       { body: 'hello', author: 'rifont', at: '2026-11-20T01:00:00Z', url: undefined },
     ]);
+  });
+});
+
+describe('the metrics readers on the flake tracker (ruling O4)', () => {
+  it('should read the inbox and its comments on the tracker, and nothing on the repository', async () => {
+    const home = fakeClient([]);
+    const tracker = {
+      ...fakeClient([
+        [
+          '/repos/taucad/tau-brain/issues?state=open&labels=flake',
+          [{ number: 12, state: 'open', created_at: '2026-11-20T00:00:00Z', labels: ['flake'] }],
+        ],
+        ['/repos/taucad/tau-brain/issues?state=all&labels=flake&since=', []],
+        ['/repos/taucad/tau-brain/issues/12/comments', []],
+      ]),
+      repository: 'taucad/tau-brain',
+    };
+    const { client: routed } = trackerRouting(home, tracker);
+    const inbox = await readInboxInputs(routed, window);
+    expect(inbox.issues.map((issue) => issue.number)).toEqual([12]);
+    expect(home.calls).toEqual([]);
+    expect(tracker.calls.every((path) => path.startsWith('/repos/taucad/tau-brain/'))).toBe(true);
+  });
+
+  it('should read the inbox on the repository itself without a tracker', async () => {
+    const home = fakeClient([
+      ['/repos/taucad/tau/issues?state=open&labels=flake', []],
+      ['/repos/taucad/tau/issues?state=all&labels=flake&since=', []],
+    ]);
+    const { client: routed } = trackerRouting(home, undefined);
+    await readInboxInputs(routed, window);
+    expect(home.calls).toHaveLength(2);
   });
 });
 

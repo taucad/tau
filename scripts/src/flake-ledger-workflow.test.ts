@@ -282,8 +282,12 @@ describe('flake ledger workflow', () => {
     expect(inbox?.run).toBe('node scripts/src/ci-flake-inbox-cli.ts');
     for (const step of [metrics, inbox]) {
       expect(step?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
-      expect(Object.keys(step?.env ?? {})).toEqual(['GITHUB_TOKEN']);
       expect(step?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);
     }
+    // The metrics read the owner issues where they live: on the tracker with its token (ruling O4). The inbox names
+    // them by number only, from the state and the files.
+    expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN', 'FLAKE_TRACKER_TOKEN']);
+    expect(metrics?.env?.['FLAKE_TRACKER_TOKEN']).toBe(`\${{ steps.flake-tracker.outputs.token }}`);
+    expect(Object.keys(inbox?.env ?? {})).toEqual(['GITHUB_TOKEN']);
   });
 });

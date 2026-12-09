@@ -23,6 +23,7 @@ import {
   scheduledWorkflows,
   judgeInbox,
   judgeQuarantinePulls,
+  parseInboxVerdicts,
 } from '#nightly-watchdog.js';
 import type {
   CandidateRun,
@@ -497,6 +498,15 @@ describe('nightly watchdog', () => {
       });
     });
 
+    it('should name and link an owner issue on the flake tracker (ruling O4)', () => {
+      const [verdict] = judgeQuarantine(
+        [file([{ ...entry('2026-12-04'), tracker: 'taucad/tau-brain' }])],
+        '2026-12-04',
+      );
+      expect(verdict?.detail).toContain('(owner issue taucad/tau-brain#12)');
+      expect(verdict?.url).toBe('https://github.com/taucad/tau-brain/issues/12');
+    });
+
     it('should read nothing from a malformed quarantine.json', () => {
       expect(judgeQuarantine([{ path: 'a/quarantine.json', text: 'not json' }], '2026-12-04')).toEqual([]);
     });
@@ -735,6 +745,70 @@ describe('nightly watchdog', () => {
         { state: 'ok', detail: 'no ledger state yet' },
       ]);
     });
+  });
+});
+
+describe('the inbox job hand-off (ruling O4)', () => {
+  const workflow = load(
+    readFileSync(resolve(import.meta.dirname, '../../.github/workflows/nightly-watchdog.yml'), 'utf8'),
+  ) as {
+    readonly jobs: Record<
+      string,
+      {
+        readonly if?: string;
+        readonly needs?: string;
+        readonly environment?: unknown;
+        readonly permissions?: Record<string, string>;
+        readonly outputs?: Record<string, string>;
+        readonly steps: ReadonlyArray<{
+          readonly id?: string;
+          readonly run?: string;
+          readonly with?: Record<string, string>;
+          readonly env?: Record<string, string>;
+        }>;
+      }
+    >;
+  };
+
+  it('should pass the rows it reads back unchanged', () => {
+    const rows: Verdict[] = [
+      { workflow: { file: 'flake inbox', name: 'Flake issue unclaimed', crons: [] }, state: 'ok', detail: 'none' },
+      {
+        workflow: { file: 'flake-ledger', name: 'Never-quarantine flake', crons: [] },
+        state: 'failed',
+        detail: 'escalated',
+        url: 'https://github.com/taucad/tau-brain/issues/3',
+      },
+    ];
+    expect(parseInboxVerdicts(JSON.stringify(rows))).toEqual(rows);
+  });
+
+  it('should page for every inbox row when the job did not report', () => {
+    for (const text of ['', 'not json', '[]', '[{"state":"ok"}]']) {
+      const rows = parseInboxVerdicts(text);
+      expect(rows.map((row) => [row.workflow.name, row.state])).toEqual([
+        ['Never-quarantine flake', 'failed'],
+        ['Flake issue unclaimed', 'failed'],
+        ['Flake claim expired', 'failed'],
+      ]);
+    }
+  });
+
+  it('should read the issues in the flake-bot environment and alert from ci-alerts', () => {
+    const { inbox, watch } = workflow.jobs;
+    expect(inbox?.environment).toEqual({ name: 'flake-bot', deployment: false });
+    expect(inbox?.permissions).toEqual({ contents: 'read', issues: 'read' });
+    expect(inbox?.if).toContain("github.event.schedule != '47 0,6,12 * * *'");
+    const mint = inbox?.steps.find((step) => step.id === 'flake-tracker');
+    expect(mint?.with).toMatchObject({ repositories: 'tau-brain', 'permission-issues': 'read' });
+    expect(inbox?.steps.find((step) => step.id === 'inbox')?.run).toContain('--inbox-verdicts "$GITHUB_OUTPUT"');
+    expect(inbox?.outputs?.['verdicts']).toBe(`\${{ steps.inbox.outputs.verdicts }}`);
+    expect(watch?.needs).toBe('inbox');
+    expect(watch?.if).toBe(`\${{ !cancelled() }}`);
+    expect(watch?.environment).toBe('ci-alerts');
+    expect(watch?.permissions?.['issues']).toBeUndefined();
+    const env = watch?.steps.find((step) => step.env?.['INBOX_VERDICTS'])?.env;
+    expect(env?.['INBOX_VERDICTS']).toBe(`\${{ needs.inbox.outputs.verdicts }}`);
   });
 });
 

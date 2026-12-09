@@ -226,7 +226,9 @@ const inputCallOf = (event: { readonly type: string }): string | undefined =>
  *
  * The live stream is resumable (D5): a new subscriber is sent the chat's tail in the step that registers it, ahead of
  * its conflation buffer, so the tail's events are a few entries whatever their size and never merge with a live delta.
- * A call whose input was streaming when it joined is sent none of that call's input deltas, only its end.
+ * While its tail is sent (within `liveTailSubscriberBytes`, 49,152 bytes), a call whose input was streaming when it
+ * joined is sent none of that call's input deltas, only its end; a subscriber sent no tail is sent the input deltas as
+ * before the tail existed.
  */
 const createFanOut = <Event extends { readonly chatId: string; readonly type: string }>(
   own: (chatId: string) => () => void,

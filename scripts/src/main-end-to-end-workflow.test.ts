@@ -391,3 +391,74 @@ describe('the merge queue after WP7 (CI flake strategy reset)', () => {
     });
   });
 });
+
+describe('main-e2e.yml suite issues (ring 1)', () => {
+  type TrackStep = Step & {
+    readonly uses?: string;
+    readonly if?: string;
+    readonly with?: Record<string, unknown>;
+    readonly 'continue-on-error'?: boolean;
+  };
+  type TrackJob = Job & {
+    readonly 'continue-on-error'?: boolean;
+    readonly environment?: { readonly name?: string; readonly deployment?: boolean };
+    readonly permissions?: Record<string, string>;
+    readonly env?: Record<string, string>;
+    readonly steps?: readonly TrackStep[];
+  };
+  const track = workflow.jobs['track'] as TrackJob | undefined;
+  const step = (name: string): TrackStep | undefined => track?.steps?.find((entry) => entry.name === name);
+
+  it('should file the issues after every lane, on main only, without ever turning the run red', () => {
+    expect(track?.name).toBe('Track red suites');
+    expect(track?.needs).toEqual(['plan', 'e2e-shadow', 'e2e-main', 'shell', 'windows-unit']);
+    expect(track?.if).toBe(
+      expression("!cancelled() && needs.plan.result == 'success' && github.ref == 'refs/heads/main'"),
+    );
+    expect(track?.['continue-on-error']).toBe(true);
+    // Only the tracker token's environment, and no more than reading the run and writing issues here as the fallback.
+    expect(track?.environment).toEqual({ name: 'flake-bot', deployment: false });
+    expect(track?.permissions).toEqual({ actions: 'read', contents: 'read', issues: 'write' });
+  });
+
+  it('should mint the tracker token for tau-brain alone and carry on without it, as the other flake writers do', () => {
+    const mint = step('Mint the flake tracker token');
+    expect(mint?.uses).toMatch(/^actions\/create-github-app-token@[0-9a-f]{40}$/u);
+    expect(mint?.['continue-on-error']).toBe(true);
+    expect(mint?.if).toBe(expression("env.FLAKE_BOT_CONFIGURED == 'true'"));
+    expect(mint?.with).toMatchObject({ repositories: 'tau-brain', 'permission-issues': 'write' });
+    for (const file of ['flake-ledger.yml', 'flake-regression.yml']) {
+      expect(read(`.github/workflows/${file}`), file).toContain(`app-id: ${expression('secrets.FLAKE_BOT_APP_ID')}`);
+      expect(mint?.with?.['app-id']).toBe(expression('secrets.FLAKE_BOT_APP_ID'));
+    }
+    expect(track?.env?.['FLAKE_TRACKER_REPOSITORY']).toBe(`${expression('github.repository_owner')}/tau-brain`);
+    const file = step('File or refresh the suite issues');
+    const token = 'GITHUB_TOKEN';
+    const trackerToken = 'FLAKE_TRACKER_TOKEN';
+    const base = 'BASE';
+    expect(file?.env).toMatchObject({
+      [token]: expression('github.token'),
+      [trackerToken]: expression('steps.flake-tracker.outputs.token'),
+      [base]: expression('needs.plan.outputs.base'),
+    });
+    expect(file?.run).toContain('node scripts/src/main-end-to-end-issues-cli.ts --run "$RUN_ID"');
+  });
+
+  it('should check out every module the command imports', () => {
+    const listed = step('Checkout the scripts')?.with?.['sparse-checkout'];
+    const sparse = (typeof listed === 'string' ? listed : '').split('\n').filter((line) => line !== '');
+    const imported = new Set<string>(['scripts/package.json', 'scripts/src/main-end-to-end-issues-cli.ts']);
+    const queue = ['scripts/src/main-end-to-end-issues-cli.ts'];
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      for (const match of read(file).matchAll(/^import .* from '#([\w-]+)\.js';$/gmu)) {
+        const module = `scripts/src/${match[1] ?? ''}.ts`;
+        if (!imported.has(module)) {
+          imported.add(module);
+          queue.push(module);
+        }
+      }
+      expect(read(file), file).not.toMatch(/^import .* from '(?!node:|#)/mu);
+    }
+    expect(sparse.sort()).toEqual([...imported].sort());
+  });
+});

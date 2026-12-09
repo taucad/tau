@@ -11,6 +11,8 @@
  * - A cache-first document asks the network first instead on a reload, while a newer worker is installing or
  *   waiting, so neither a reload nor the update rule ever lands on a replaced deploy (ruling OD3), and while this
  *   worker's build is below the last build floor the server reported (FP2, {@link isShellInBounds}).
+ * - A loader-less app page's offline document answers only a navigation that failed with a network error, never on
+ *   a timer, so online every app page is the function's document (offline-first course review Q4 A).
  * - A class whose closure the worker does not wholly hold is never answered from the cache: its navigation is the
  *   network's (FP1 of Brain `research/pl7-service-worker-staging-defects-blueprint.md`).
  * - Every network answer to a navigation is the browser's own request (navigation preload), never one the worker
@@ -80,11 +82,11 @@ export const navigationCandidate = (
 
 /**
  * How one navigation is answered. `network` is the browser's own navigation (the worker's navigation preload
- * response); the other two name the precached document and the order to try it in.
+ * response); the others name the precached document and when to use it ({@link WorkerRouteClass.delivery}).
  */
 export type NavigationAnswer =
   | Readonly<{ kind: 'network' }>
-  | Readonly<{ kind: 'cache-first' | 'network-first'; document: string }>;
+  | Readonly<{ kind: 'cache-first' | 'network-first' | 'offline-only'; document: string }>;
 
 /**
  * Whether the worker may serve its cached shells online without asking the network first (FP2 of Brain
@@ -148,8 +150,8 @@ export const answerNavigation = (
   if (workerClass.routeClass.id === 'home' && !homeAppEntry(url.searchParams, input.tauEntry)) {
     return { kind: 'network' };
   }
-  if (workerClass.delivery === 'network-first') {
-    return { kind: 'network-first', document: workerClass.document };
+  if (workerClass.delivery !== 'cache-first') {
+    return { kind: workerClass.delivery, document: workerClass.document };
   }
   if (input.updatePending || !input.shellInBounds || freshCacheModes.has(input.request.cache)) {
     return { kind: 'network-first', document: workerClass.document };

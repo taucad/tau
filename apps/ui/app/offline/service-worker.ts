@@ -16,8 +16,9 @@
  *
  * | Request | Answer |
  * | --- | --- |
- * | A navigation a class answers (`service-worker-routing.ts`), the class wholly stored | Its precached document, cache-first (shells) or network-first within 3 s (`/usage`) |
+ * | A navigation a class answers (`service-worker-routing.ts`), the class wholly stored | Its precached document, cache-first (shells) |
  * | The same, on a reload, while a newer worker installs or waits, or while this worker's build is below the last `minBuildId` a page handed it (FP2) | Network-first within 3 s, the precached document as the fallback |
+ * | A loader-less app page's navigation (`/usage`, `/projects`, …), its document wholly stored | The browser's own navigation; the precached document only when it fails with a network error (`offline-only`) |
  * | Any other GET navigation, or a class not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5) |
  * | A file the worker holds (precache, or cached on first use) | The cache |
@@ -387,6 +388,22 @@ const networkFirst = async (event: FetchEventLike, document: string): Promise<Re
 };
 
 /**
+ * The browser's own navigation, and the precached document only when that navigation fails with a network error;
+ * never on a timer, so a link that hangs is waited for (offline-first course review Q4 A).
+ */
+const offlineOnly = async (event: FetchEventLike, document: string): Promise<Response> => {
+  try {
+    return await readNavigation(event);
+  } catch (error) {
+    const cached = await readPrecachedDocument(document);
+    if (cached === undefined) {
+      throw error;
+    }
+    return cached;
+  }
+};
+
+/**
  * Ask the shell's own URL again in the background after the precache answered it: the CDN's response to it expires the
  * skew protection cookie (`static-shell.ts`, `marketing.ts`), which a worker's response cannot, so the page's later
  * `.data` and file requests are not pinned to a deploy older than this shell. Offline or refused it fails quietly: it
@@ -429,6 +446,9 @@ const answerNavigationEvent = async (event: FetchEventLike): Promise<Response> =
   }
   if (answer.kind === 'network-first') {
     return networkFirst(event, answer.document);
+  }
+  if (answer.kind === 'offline-only') {
+    return offlineOnly(event, answer.document);
   }
   const cached = await readPrecachedDocument(answer.document);
   if (cached === undefined) {

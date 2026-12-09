@@ -130,6 +130,7 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/surface-reuse.ts',
       'packages/viewer/src/graphics/three/camera-preparation.ts',
       'packages/viewer/src/graphics/three/transmission-retirement.ts',
+      'packages/viewer/src/graphics/three/page-background-output.ts',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.ts',
       'packages/viewer/src/graphics/three/webgpu-stencil-state.ts',
       'packages/viewer/src/graphics/three/webgl-clear-state.ts',
@@ -289,7 +290,10 @@ export const shaderEvidence = {
       'fades radially before the camera-sized proxy boundary',
       'packages/viewer/src/graphics/three/materials/infinite-grid-material.node.test.ts::matches stable stripped material JSON snapshot',
     ),
-    pixels: [`${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`],
+    pixels: [
+      `${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`,
+      'packages/viewer/src/graphics/svg/svg-grid-parity.browser.test.tsx::should draw the SVG grid as the %s 3D grid draws it in %s mode',
+    ],
     'depth-clipping': [
       `${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`,
       `${graphicsBackendEndToEnd}::keeps nearby rear GLTF edges occluded behind the front slab`,
@@ -493,6 +497,7 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/fxaa.browser.test.ts::should retain surface boundary quality with bounded FXAA on %s',
+      'packages/viewer/src/graphics/three/page-background.browser.test.ts::should tint the page colour through a coloured lens once the scene draws it on %s',
       'packages/viewer/src/graphics/three/post-processing-antialias.browser.test.tsx::should retain planetary surface boundaries and motion with six-step filtering at 5K on %s',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.browser.test.ts::should preserve sampled depth and attachment stencil through resize/recreation',
       'packages/viewer/src/graphics/three/webgpu-depth-sampling.browser.test.ts::should restore repeated stencil references across passes and framebuffer copies',

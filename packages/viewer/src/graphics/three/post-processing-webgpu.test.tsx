@@ -326,6 +326,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// The page-background step reads scene state through a render-update uniform; its pixels are covered by the viewer
+// parity captures and page-background.browser.test.ts.
+vi.mock('#graphics/three/page-background-output.js', () => ({
+  createPageBackground: () => (_uv: unknown, toneMapped: unknown) => toneMapped,
+}));
+
 vi.mock('@react-three/fiber', () => ({
   useFrame: (callback: Parameters<typeof mocks.setFrame>[0], priority: number) => {
     switch (priority) {

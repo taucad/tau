@@ -90,6 +90,7 @@ export function InfiniteGrid(properties: InfiniteGridProperties): React.JSX.Elem
       planeOffset: materialProperties.planeOffset,
       smallPhase: materialProperties.smallPhase,
       largePhase: materialProperties.largePhase,
+      pageColor: materialProperties.pageColor,
     });
     invalidate();
   }, [
@@ -102,6 +103,7 @@ export function InfiniteGrid(properties: InfiniteGridProperties): React.JSX.Elem
     materialProperties.planeOffset,
     materialProperties.smallPhase,
     materialProperties.largePhase,
+    materialProperties.pageColor,
   ]);
 
   // The centre changes on every pan frame and the proxy distance on every zoom step, so both follow each presented

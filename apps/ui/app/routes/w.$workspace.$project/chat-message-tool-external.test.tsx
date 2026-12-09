@@ -609,7 +609,7 @@ describe('the external tool-call renderer', () => {
       /^Attempted reading geospec-authoring\/api-types\.md, checking for dotnet · GeoSpecMeshIntegrityExpectation: \{ Exit code 1$/u,
     );
     await user.click(header);
-    expect(screen.getByText(/^GeoSpecMeshIntegrityExpectation: \{\s+Exit code 1$/u).tagName).toBe('PRE');
+    expect(screen.getByText(/^GeoSpecMeshIntegrityExpectation: \{\s+Exit code 1$/u).tagName).toBe('P');
     expect(document.body.textContent).not.toContain('formatted_output');
   });
 
@@ -758,5 +758,200 @@ describe('the external tool-call renderer', () => {
       },
     ]);
     expect(classifyActivityPart(thinkPart)).toBe('research');
+  });
+});
+
+describe('foreign MCP tool calls', () => {
+  const mcpPart = (
+    name: string,
+    options: {
+      readonly state?: DynamicToolUIPart['state'];
+      readonly input?: unknown;
+      readonly output?: unknown;
+      readonly errorText?: string;
+      readonly kind?: string;
+      readonly locations?: ReadonlyArray<{ readonly path: string }>;
+    } = {},
+  ): DynamicToolUIPart => {
+    const part: Record<string, unknown> = {
+      type: 'dynamic-tool',
+      toolName: name,
+      toolCallId: `call-${name}`,
+      state: options.state ?? 'output-available',
+      input: options.input ?? {},
+      ...(options.state === 'output-error'
+        ? { errorText: options.errorText ?? '' }
+        : options.state === 'input-available' || options.state === 'input-streaming'
+          ? {}
+          : { output: options.output }),
+      toolMetadata: {
+        tau: {
+          kind: options.kind ?? 'other',
+          title: name,
+          nativeName: name,
+          ...(options.locations === undefined ? {} : { locations: options.locations }),
+        },
+      },
+    };
+    return part as unknown as DynamicToolUIPart;
+  };
+
+  it("names Claude's and Codex's MCP ids as the tool and its server, never the raw id", () => {
+    renderExternal(mcpPart('mcp__linear__list_issues', { output: [{ type: 'text', text: 'CAD-101' }] }));
+    renderExternal(mcpPart('mcp.github.search_issues', { kind: 'execute', output: { result: { content: [] } } }));
+
+    expect(screen.getByRole('button', { name: 'Called list issues on linear' })).toBeVisible();
+    expect(screen.getByText(/search issues on github · no results/u)).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/mcp__|mcp\.|_issues/u);
+  });
+
+  it('adds the argument the call acted on to its header', () => {
+    renderExternal(
+      mcpPart('mcp__filesystem__read_text_file', {
+        kind: 'read',
+        input: { path: 'src/bracket.ts' },
+        output: [{ type: 'text', text: 'export const width = 40;' }],
+      }),
+    );
+    renderExternal(
+      mcpPart('mcp.linear.search_issues', {
+        input: { server: 'linear', tool: 'search_issues', arguments: { query: 'bracket' } },
+        output: { result: { content: [{ type: 'text', text: 'CAD-101' }] } },
+      }),
+    );
+
+    expect(screen.getByRole('button', { name: 'Called read text file src/bracket.ts on filesystem' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Called search issues “bracket” on linear' })).toBeVisible();
+  });
+
+  it('keeps the lines of a text result, wrapped rather than clipped', async () => {
+    const user = userEvent.setup();
+    renderExternal(
+      mcpPart('mcp__linear__list_issues', {
+        output: [{ type: 'text', text: 'CAD-101 Bracket redesign — In Progress\nCAD-102 Lid hinge — Todo' }],
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
+    const block = screen.getByText(/CAD-101 Bracket redesign/u);
+    expect(block.tagName).toBe('PRE');
+    expect(block.textContent).toBe('CAD-101 Bracket redesign — In Progress\nCAD-102 Lid hinge — Todo');
+    expect(block).toHaveClass('whitespace-pre-wrap');
+  });
+
+  it('summarizes structured content as a count and each row’s key fields, with the rest counted', async () => {
+    const user = userEvent.setup();
+    const issues = Array.from({ length: 8 }, (_, index) => ({
+      identifier: `CAD-${String(101 + index)}`,
+      title: `Issue ${String(index + 1)}`,
+      state: { name: 'Todo' },
+      description: 'long text that is not shown',
+    }));
+    renderExternal(
+      mcpPart('mcp.linear.list_issues', {
+        kind: 'execute',
+        output: {
+          result: { content: [{ type: 'text', text: JSON.stringify({ issues }) }], structuredContent: { issues } },
+        },
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
+    expect(screen.getByText('8 issues')).toBeVisible();
+    expect(screen.getByText('CAD-101 · Issue 1 · Todo')).toBeVisible();
+    expect(screen.getByText('2 more')).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/[{}"]|identifier/u);
+  });
+
+  it('strips override characters from a structured field name and bounds it', async () => {
+    const user = userEvent.setup();
+    const structuredContent = { '\u202Estatus': 'open', [`note_${'x'.repeat(80)}`]: 'long' };
+    renderExternal(
+      mcpPart('mcp.linear.get_issue', { kind: 'execute', output: { result: { content: [], structuredContent } } }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called get issue on linear' }));
+    expect(screen.getByText('status: open')).toBeVisible();
+    expect(document.body.textContent).not.toContain('\u202E');
+    expect(screen.getByText(/^note x+…: long$/u).textContent).toHaveLength('note '.length + 35 + '…: long'.length);
+  });
+
+  it('keeps a JSON text block that is not the structured result beside its summary', async () => {
+    const user = userEvent.setup();
+    const issues = [{ identifier: 'CAD-101', title: 'Bracket', state: 'Todo' }];
+    renderExternal(
+      mcpPart('mcp.linear.list_issues', {
+        kind: 'execute',
+        output: {
+          result: {
+            content: [{ type: 'text', text: JSON.stringify({ warning: 'Results are incomplete' }) }],
+            structuredContent: { issues },
+          },
+        },
+      }),
+    );
+    renderExternal(
+      mcpPart('mcp.linear.list_projects', {
+        kind: 'execute',
+        output: {
+          result: {
+            content: [{ type: 'text', text: JSON.stringify({ projects: [{ title: 'Lid', id: 'P-1' }] }) }],
+            structuredContent: { projects: [{ id: 'P-1', title: 'Lid' }] },
+          },
+        },
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Called list issues on linear' }));
+    await user.click(screen.getByRole('button', { name: 'Called list projects on linear' }));
+    expect(screen.getByText('CAD-101 · Bracket · Todo')).toBeVisible();
+    expect(screen.getByText(/Results are incomplete/u)).toBeVisible();
+    expect(screen.getByText('P-1 · Lid')).toBeVisible();
+    expect(screen.queryByText(/"projects"/u)).not.toBeInTheDocument();
+  });
+
+  it('links the files the call names', async () => {
+    const user = userEvent.setup();
+    renderExternal(
+      mcpPart('mcp__filesystem__read_text_file', {
+        kind: 'read',
+        locations: [{ path: 'src/bracket.ts' }],
+        output: [],
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Called read text file/u }));
+    expect(screen.getByText('src/bracket.ts')).toBeVisible();
+  });
+
+  it('shows a plain-text MCP failure as a failed call, in its own words', async () => {
+    const user = userEvent.setup();
+    renderExternal(
+      mcpPart('mcp__linear__create_issue', {
+        state: 'output-error',
+        errorText: 'MCP error -32603: Linear API rate limit exceeded.\nRetry after 60 s.',
+      }),
+    );
+    renderExternal(
+      mcpPart('mcp.github.create_issue', {
+        kind: 'execute',
+        output: { result: { isError: true, content: [{ type: 'text', text: 'Bad credentials (401)' }] } },
+      }),
+    );
+
+    const linear = screen.getByRole('button', { name: /^Couldn’t call create issue on linear · MCP error/u });
+    expect(
+      screen.getByRole('button', { name: /^Couldn’t call create issue on github · Bad credentials/u }),
+    ).toBeVisible();
+    await user.click(linear);
+    const prose = screen.getAllByText(/Retry after 60 s\./u).find((element) => element.tagName === 'P');
+    expect(prose?.textContent).toContain('exceeded.\nRetry');
+  });
+
+  it('reads as calling while it runs', () => {
+    renderExternal(mcpPart('mcp__linear__list_issues', { state: 'input-available' }));
+
+    expect(screen.getByText(/list issues on linear…/u)).toBeVisible();
+    expect(screen.getByText('Calling')).toBeVisible();
   });
 });

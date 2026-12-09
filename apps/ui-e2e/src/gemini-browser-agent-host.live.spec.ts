@@ -32,8 +32,12 @@ const readProjectFiles = async (): Promise<{
   return { source, spec };
 };
 
+/* A run's header names its outcome: `Passed all 3 requirements`, `1 of 3 requirements failed`, `3 requirements`
+ * while undecided, or `No tests ran`; the last count before `requirement` is the run's total in each. */
 const testedButtons = (): ReturnType<typeof selectors.getByRole> =>
-  selectors.getByRole('button', { name: /Tested \d+ requirements?/u });
+  selectors.getByRole('button', {
+    name: /^(?:Passed (?:all )?\d+ requirements?|\d+ of \d+ requirements? failed|\d+ requirements?|No tests ran)\b/u,
+  });
 
 const testedCounts = async (): Promise<readonly number[]> => {
   const buttonState = await target.read(testedButtons());
@@ -41,7 +45,7 @@ const testedCounts = async (): Promise<readonly number[]> => {
   const counts: number[] = [];
   for (let index = 0; index < total; index += 1) {
     const state = await target.read(testedButtons().nth(index));
-    counts.push(Number(/Tested (?<count>\d+) requirements?/u.exec(state.text ?? '')?.groups?.['count'] ?? 0));
+    counts.push(Number(/(?<count>\d+) requirements?/u.exec(state.text ?? '')?.groups?.['count'] ?? 0));
   }
   return counts;
 };

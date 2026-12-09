@@ -1,120 +1,29 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ChatMessageToolFileEdit } from '#routes/w.$workspace.$project/chat-message-tool-edit-file.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
-vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
-  ChatToolCard({
-    children,
-    status,
-    isCollapsible,
-    variant,
-  }: {
-    readonly children: React.ReactNode;
-    readonly status?: string;
-    readonly isCollapsible?: boolean;
-    readonly variant?: string;
-  }): React.JSX.Element {
-    return (
-      <div
-        data-testid='chat-tool-card'
-        data-status={status ?? ''}
-        data-variant={variant ?? ''}
-        data-collapsible={isCollapsible === false ? 'false' : 'true'}
-      >
-        {children}
-      </div>
-    );
-  },
-  ChatToolCardHeader({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div data-testid='chat-tool-card-header'>{children}</div>;
-  },
-  ChatToolCardIcon({ tone }: { readonly tone?: string }): React.JSX.Element {
-    return <span data-testid='chat-tool-card-icon' data-tone={tone ?? ''} />;
-  },
-  ChatToolCardTitle({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div data-testid='chat-tool-card-title'>{children}</div>;
-  },
+vi.mock('#hooks/use-cookie.js', () => ({
+  useCookie: () => [false, vi.fn(), vi.fn()],
 }));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
-  ChatToolDescription({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <span data-testid='chat-tool-description'>{children}</span>;
-  },
-}));
-
-vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
-  ChatToolLabel({
-    verb,
-    children,
-  }: {
-    readonly verb: React.ReactNode;
-    readonly children?: React.ReactNode;
-  }): React.JSX.Element {
-    return (
-      <span data-testid='chat-tool-label'>
-        <span data-testid='chat-tool-verb'>{verb}</span>
-        {children ? <> {children}</> : undefined}
-      </span>
-    );
-  },
-}));
-
-vi.mock('@taucad/files-ui/components/files/file-link', () => ({
-  FileLink({ children, path }: { readonly children: React.ReactNode; readonly path: string }): React.JSX.Element {
-    return (
-      <a data-testid='file-link' data-path={path} href={`#${path}`}>
-        {children}
-      </a>
-    );
-  },
-}));
-
-vi.mock('#components/chat/chat-tool-file-operation.js', () => ({
-  CollapsibleFileOperation({
-    targetFile,
-    diffStats,
-    content,
-  }: {
-    readonly targetFile: string;
-    readonly diffStats?: { linesAdded: number; linesRemoved: number };
-    readonly content?: string;
-  }): React.JSX.Element {
-    return (
-      <div
-        role='region'
-        aria-label='File operation preview'
-        data-testid='collapsible-file-operation'
-        data-target-file={targetFile}
-        data-lines-added={diffStats?.linesAdded ?? ''}
-        data-lines-removed={diffStats?.linesRemoved ?? ''}
-      >
-        {content}
-      </div>
-    );
-  },
-}));
-
-vi.mock('@taucad/ui/components/copy-button', () => ({
-  CopyButton(): React.JSX.Element {
-    return <button data-testid='copy-button' type='button' />;
-  },
-}));
-
-vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText }: { readonly errorText: string }): React.JSX.Element {
-    return <div data-testid='chat-tool-error'>{errorText}</div>;
-  },
+vi.mock('@taucad/ui-kit/icons/file-extension-icon', () => ({ FileExtensionIcon: () => undefined }));
+vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
+  DiffViewer: ({ modifiedContent }: { readonly modifiedContent: string }) => (
+    <pre data-testid='diff-viewer'>{modifiedContent}</pre>
+  ),
+  getFirstChangedLine: () => 2,
 }));
 
 type EditFileInvocation = ToolInvocation<typeof toolName.editFile>;
 type EditFileOutputAvailable = Extract<EditFileInvocation, { state: 'output-available' }>;
 
-const buildOutputPart = (overrides: {
-  readonly targetFile: string;
+const edited = (overrides: {
+  readonly targetFile?: string;
   readonly linesAdded: number;
   readonly linesRemoved: number;
   readonly originalContent?: string;
@@ -122,7 +31,7 @@ const buildOutputPart = (overrides: {
 }): EditFileOutputAvailable => ({
   toolCallId: 'tc_1',
   state: 'output-available',
-  input: { targetFile: overrides.targetFile, oldString: 'noop', newString: 'noop' },
+  input: { targetFile: overrides.targetFile ?? 'enclosure/main.scad', oldString: 'a', newString: 'b' },
   output: {
     diffStats: {
       linesAdded: overrides.linesAdded,
@@ -133,66 +42,98 @@ const buildOutputPart = (overrides: {
   },
 });
 
+const renderEdit = (part: EditFileInvocation) =>
+  render(
+    <TooltipProvider>
+      <ChatMessageToolFileEdit part={admittedForTest(part)} />
+    </TooltipProvider>,
+  );
+
 afterEach(() => {
   cleanup();
 });
 
-describe('ChatMessageToolFileEdit — no-op edit rendering', () => {
-  it('should render an inline minimal ChatToolCard with "Edit attempted, no changes" when diffStats is 0/0', () => {
-    const part = buildOutputPart({ targetFile: 'main.scad', linesAdded: 0, linesRemoved: 0 });
+describe('ChatMessageToolFileEdit', () => {
+  it('should read a no-op edit as no change to the file, on one line', () => {
+    renderEdit(edited({ linesAdded: 0, linesRemoved: 0 }));
 
-    render(<ChatMessageToolFileEdit part={admittedForTest(admittedForTest(part))} />);
-
-    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Edit attempted, no changes');
-
-    const card = screen.getByTestId('chat-tool-card');
-    expect(card.dataset['variant']).toBe('minimal');
-    expect(card.dataset['status']).toBe('ready');
-    expect(card.dataset['collapsible']).toBe('false');
-
-    // Filename surfaces via FileLink so the user can still jump to the file
-    const fileLink = screen.getByTestId('file-link');
-    expect(fileLink.dataset['path']).toBe('main.scad');
-    expect(fileLink.textContent).toBe('main.scad');
-
-    // No CollapsibleFileOperation in the no-op path
-    expect(screen.queryByTestId('collapsible-file-operation')).toBeNull();
-
-    // Success state — leading icon stays untoned (no destructive/warning ramp)
-    expect(screen.getByTestId('chat-tool-card-icon').dataset['tone']).toBe('');
+    expect(screen.getByText('No change to')).toBeVisible();
+    expect(screen.getByTitle('enclosure/main.scad').textContent).toBe('main.scad');
+    expect(screen.queryByRole('button', { name: /No change to/u })).not.toBeInTheDocument();
   });
 
-  it('should render the existing CollapsibleFileOperation when the diff has actual changes', () => {
-    const part = buildOutputPart({
-      targetFile: 'main.scad',
-      linesAdded: 3,
-      linesRemoved: 1,
-      originalContent: 'a\nb\nc',
-      modifiedContent: 'a\nx\ny\nz\nc',
+  it('should keep the file and its counts in the header when the row is opened', async () => {
+    const user = userEvent.setup();
+    renderEdit(edited({ linesAdded: 1, linesRemoved: 1, originalContent: 'a\nb\nc', modifiedContent: 'a\nx\nc' }));
+
+    const trigger = screen.getByRole('button', { name: 'Edited main.scad +1 -1' });
+    await user.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAccessibleName('Edited main.scad +1 -1');
+    const card = screen.getByRole('region', { name: 'Edited enclosure/main.scad' });
+    expect(within(card).getByTestId('diff-viewer')).toHaveTextContent('a x c');
+  });
+
+  it('should show only the verb while the edit has no file yet, with no empty preview', () => {
+    renderEdit({ toolCallId: 'streaming-edit', state: 'input-streaming', input: { targetFile: 'enc' } });
+
+    expect(screen.getByText('Editing a file…')).toBeVisible();
+    expect(screen.queryByText('enc')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('should name the file and preview the replacement text while it streams', async () => {
+    const user = userEvent.setup();
+    renderEdit({
+      toolCallId: 'streaming-edit',
+      state: 'input-streaming',
+      input: { targetFile: 'main.scad', oldString: 'old', newString: 'replacement in progress' },
     });
 
-    render(<ChatMessageToolFileEdit part={admittedForTest(admittedForTest(part))} />);
-
-    const collapsible = screen.getByTestId('collapsible-file-operation');
-    expect(collapsible.dataset['targetFile']).toBe('main.scad');
-    expect(collapsible.dataset['linesAdded']).toBe('3');
-    expect(collapsible.dataset['linesRemoved']).toBe('1');
-
-    // The no-op inline card must NOT render in the changed-diff path
-    expect(screen.queryByTestId('chat-tool-card')).toBeNull();
-    expect(screen.queryByText('Edit attempted, no changes')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Editing main\.scad ?…$/u }));
+    expect(screen.getByRole('region', { name: 'Editing main.scad' })).toHaveTextContent('replacement in progress');
   });
-});
 
-it('should preview deterministic replacement text while input streams', () => {
-  render(
-    <ChatMessageToolFileEdit
-      part={admittedForTest({
-        toolCallId: 'streaming-edit',
-        state: 'input-streaming',
-        input: { targetFile: 'main.scad', oldString: 'old', newString: 'replacement in progress' },
-      })}
-    />,
-  );
-  expect(screen.getByRole('region', { name: 'File operation preview' })).toHaveTextContent('replacement in progress');
+  it('should keep a preview the reader opened while streaming open once the edit lands', async () => {
+    const user = userEvent.setup();
+    const view = renderEdit({
+      toolCallId: 'tc_1',
+      state: 'input-available',
+      input: { targetFile: 'enclosure/main.scad', oldString: 'b', newString: 'x' },
+    });
+    await user.click(screen.getByRole('button', { name: /^Editing main\.scad ?…$/u }));
+
+    view.rerender(
+      <TooltipProvider>
+        <ChatMessageToolFileEdit
+          part={admittedForTest(
+            edited({ linesAdded: 1, linesRemoved: 1, originalContent: 'a\nb\nc', modifiedContent: 'a\nx\nc' }),
+          )}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Edited main.scad +1 -1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Edited enclosure/main.scad' })).toBeVisible();
+  });
+
+  it('should say which file it could not edit and why, never the host code or JSON', () => {
+    renderEdit({
+      toolCallId: 'failed-edit',
+      state: 'output-error',
+      input: { targetFile: 'enclosure/main.scad', oldString: 'x', newString: 'y' },
+      errorText: JSON.stringify({
+        success: false,
+        errorCode: 'CONTEXT_NOT_FOUND',
+        message: 'oldString was not found in `enclosure/main.scad`.',
+      }),
+    });
+
+    const trigger = screen.getByRole('button', {
+      name: /^Couldn.t edit main\.scad · the text to replace wasn.t found$/u,
+    });
+    expect(trigger).not.toHaveTextContent('CONTEXT_NOT_FOUND');
+    expect(trigger).not.toHaveTextContent('{');
+  });
 });

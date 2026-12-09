@@ -10,6 +10,8 @@
   --radius-md: calc(var(--radius-sm) + 0.125rem);
   --radius-sm: calc(var(--radius-xs) + 0.125rem);
   --radius-xs: 0.4375rem;
+  /* A 16 px control's corner (`Button size='icon-2xs'`): one step under the 24 px control's `xs`. */
+  --radius-2xs: calc(var(--radius-xs) - 0.125rem);
   --cursor-action: default;
 
   --hue-primary: 180deg;
@@ -395,6 +397,7 @@
 
 @supports (corner-shape: superellipse(1.5)) {
   :root {
+    --radius-2xs: 0.4375rem;
     --radius-xs: 0.59375rem;
     --radius-sm: 0.75rem;
     --radius-md: 0.9375rem;
@@ -725,6 +728,11 @@
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black, black calc(100% - var(--fade-label-size)), transparent);
+
+  /* Where scroll-driven animations are missing, a label its owner has measured as fitting is drawn whole. */
+  &[data-overflow='false'] {
+    mask-image: none;
+  }
 
   @supports (animation-timeline: scroll()) {
     mask-image: none;
@@ -1186,6 +1194,12 @@
       corner-shape: round;
     }
   }
+}
+
+/* Registers `rounded-2xs` (Tailwind's ladder starts at `xs`); the `:root` ladder above and the superellipse block
+   set its value, as they do every other step's. */
+@theme {
+  --radius-2xs: calc(var(--radius-xs) - 0.125rem);
 }
 
 @theme inline {

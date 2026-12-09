@@ -158,7 +158,7 @@ function DialogContent({
                 pointer the 28px control reaches 8px into the free corner, a 44px tap (Rule 1). */}
             <Button
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               surface='chrome'
               controlSize='chrome'
               className='absolute top-2.5 right-2.5 text-muted-foreground touch-reach-2'

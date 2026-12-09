@@ -79,8 +79,8 @@ export function PreviewPhoneTopBar({
             <Tooltip {...workbenchTooltip}>
               <DrawerTrigger asChild>
                 <TooltipTrigger asChild>
-                  <Button type='button' variant='ghost' size='icon' aria-label='Workbench'>
-                    <PanelBottom aria-hidden className='size-5' />
+                  <Button type='button' variant='ghost' size='icon' glyph='lg' aria-label='Workbench'>
+                    <PanelBottom aria-hidden />
                   </Button>
                 </TooltipTrigger>
               </DrawerTrigger>
@@ -128,8 +128,15 @@ function PreviewMoreMenu({
       <Tooltip {...tooltip}>
         <DropdownMenuTrigger asChild>
           <TooltipTrigger asChild>
-            <Button ref={moreRef} type='button' variant='ghost' size='icon' aria-label={previewMoreActionsLabel}>
-              <MoreIcon aria-hidden className='size-5' />
+            <Button
+              ref={moreRef}
+              type='button'
+              variant='ghost'
+              size='icon'
+              glyph='lg'
+              aria-label={previewMoreActionsLabel}
+            >
+              <MoreIcon aria-hidden />
             </Button>
           </TooltipTrigger>
         </DropdownMenuTrigger>

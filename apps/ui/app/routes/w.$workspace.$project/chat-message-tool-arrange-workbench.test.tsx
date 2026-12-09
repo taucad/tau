@@ -364,7 +364,8 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     const header = screen.getByRole('button');
     expect(header).toHaveTextContent(`workbench arrangement · ${code} exact refusal`);
     await userEvent.click(header);
-    expect(screen.getByText(new RegExp(`"message":"${code} exact refusal"`, 'u'))).toBeVisible();
+    expect(screen.getByText(`${code} exact refusal`, { selector: 'p' })).toBeVisible();
+    expect(screen.queryByText(/"errorCode"/u)).not.toBeInTheDocument();
   });
 
   it.each(['false', 'reject'] as const)('reports a %s Restore outcome and enables retry', async (outcome) => {

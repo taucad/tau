@@ -114,6 +114,7 @@ export function ForkAction({ publication, files }: ForkActionProps): React.JSX.E
     <Button
       type='button'
       size='sm'
+      glyph='sm'
       variant='secondary'
       aria-label='Remix'
       aria-busy={isBusy}
@@ -124,7 +125,7 @@ export function ForkAction({ publication, files }: ForkActionProps): React.JSX.E
         void remix();
       }}
     >
-      <GitFork className='size-3.5 md:mr-1.5' aria-hidden />
+      <GitFork className='md:mr-1.5' aria-hidden />
       <span className='hidden md:inline'>Remix</span>
     </Button>
   );

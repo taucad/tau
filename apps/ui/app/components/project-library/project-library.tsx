@@ -1425,9 +1425,9 @@ function UnifiedProjectList({
           controlSize='chrome'
           isDisabled={isEmpty}
         />
-        {/* A touch tablet keeps the 32 px outlined Filter and widens its reach to 8 px (7 past its border), so it takes a
-            44 px tap beside the search field's 8 px gap (Rule 1, Rule 10). */}
-        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2'>
+        {/* A touch tablet keeps the 32 px outlined Filter and the desktop's 8 px gap: 4 px of reach each way, a 40 px
+            tap (Rule 1, Rule 10). */}
+        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
           {viewMode === 'table' && selectedCount > 0 ? (
             <BulkActions table={table} deleteProject={actions.handleDelete} />
           ) : null}
@@ -1707,7 +1707,7 @@ function BulkActions({ table, deleteProject }: BulkActionsProps) {
       <div className='flex items-center gap-2'>
         <AlertDialogTrigger asChild>
           <Button variant='destructive' size='sm' disabled={isDeleting}>
-            <Trash className='h-4 w-4' />
+            <Trash />
             Move to Trash
             <span className='ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs'>{selectedCount}</span>
           </Button>

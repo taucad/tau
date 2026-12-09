@@ -369,7 +369,7 @@ export function PublicationAccessPanel({
                       <TooltipTrigger asChild>
                         <Button
                           type='button'
-                          size='icon-sm'
+                          size='icon-dense'
                           variant='ghost'
                           /* A row's 4px padding above and below is its free room (Mobile UI Policy, Rule 1). */
                           className='shrink-0 touch-reach-y-1'
@@ -379,7 +379,7 @@ export function PublicationAccessPanel({
                             void handleRevoke(grant);
                           }}
                         >
-                          <Trash2 className='size-4' aria-hidden />
+                          <Trash2 aria-hidden />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent side='left'>Remove access</TooltipContent>

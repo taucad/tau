@@ -95,10 +95,10 @@ export function BranchSelector(properties: BranchSelectorProperties): React.JSX.
         disabled={isDisabled}
       >
         <div className='flex items-center gap-2'>
-          <GitBranch className='size-4' />
+          <GitBranch />
           <span>{selectedBranch || 'Select branch…'}</span>
         </div>
-        <ChevronDown className='size-4 shrink-0' />
+        <ChevronDown className='shrink-0' />
       </Button>
     </ComboBoxResponsive>
   );

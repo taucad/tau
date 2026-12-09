@@ -445,8 +445,7 @@ export function PluginStoreView({
           count={total}
           className='gap-x-4 gap-y-3'
           action={
-            /* On a touch tablet the rows sit 12px apart, so a 32px control's block reach is 6px: 44 (Rule 1). */
-            <div className='ml-auto flex w-full flex-wrap items-center touch-gap-2 touch-gap-y-2 sm:w-auto md:pointer-coarse:touch-gap-y-3'>
+            <div className='ml-auto flex w-full flex-wrap items-center touch-gap-2 touch-gap-y-2 sm:w-auto'>
               <p
                 role='status'
                 className={cn('text-sm text-muted-foreground tabular-nums', isFiltered ? undefined : 'sr-only')}
@@ -454,8 +453,8 @@ export function PluginStoreView({
                 {isFiltered ? `${matchCount} of ${total} match` : `${total} plugins and skills`}
               </p>
               {/* A bar inside the row's bar: the outer row gap's block reach stops at this wrapper, so it declares the
-                  same 4px for its two buttons, 6px on a touch tablet (Rule 1). */}
-              <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-reach-y-1.5'>
+                  same 4px for its two buttons (Rule 1). */}
+              <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2'>
                 <Button
                   size='sm'
                   variant={kind === 'plugins' ? 'secondary' : 'ghost'}
@@ -562,11 +561,12 @@ export function PluginStoreView({
               </Badge>
               <Button
                 size='dense'
+                glyph='sm'
                 onClick={() => {
                   void navigate('/', { state: { focusChatComposer: true } });
                 }}
               >
-                <Puzzle className='size-3.5' />
+                <Puzzle />
                 Try in chat
               </Button>
             </div>

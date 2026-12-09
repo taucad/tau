@@ -509,6 +509,7 @@ function DriverGroup({
                 <Button
                   variant='ghost'
                   size='xs'
+                  glyph='xs'
                   className='mx-1 mt-0.5 text-muted-foreground'
                   onClick={() => {
                     onDisclosureChange((current) => ({
@@ -517,7 +518,7 @@ function DriverGroup({
                     }));
                   }}
                 >
-                  <ChevronDown aria-hidden className='size-3' />
+                  <ChevronDown aria-hidden />
                   Show {matching.length - followerPageSize} more
                 </Button>
               ) : null}
@@ -1341,7 +1342,7 @@ export function KinematicsPane(): React.JSX.Element {
             aria-label='Filter joints and parts'
             placeholder='Filter joints and parts…'
             value={filterTerm}
-            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
             onChange={(event) => {
               setFilterTerm(event.target.value);
             }}

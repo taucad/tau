@@ -668,26 +668,43 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     closeMetrics.background,
   );
 
-  /* Sidebar hierarchy blueprint (Q10, R3): the actions take a slot reserved at the row's end, ⋯ then New chat
-   * 4 px apart, so revealing them never moves the name or its chevron. */
+  /* The chevron leads the project row in the nav icons' column and the name starts on the nav labels' edge; ⋯ then
+   * New chat, 2 px apart, show over the dissolved tail of the name, as a chat row's ⋯ does, so nothing is reserved
+   * for them at rest and revealing them moves neither the name nor the chevron. */
   const readProjectRow = async () =>
     target.evaluateLocator(projectTrigger, (element) => {
-      const slot = element.querySelector<HTMLElement>('[data-slot="row-end"]');
-      const actions = element.querySelector<HTMLElement>('[data-slot="row-end"] > :last-child');
+      const slot = element.querySelector<HTMLElement>('[data-slot="row-actions"]');
+      const actions = slot?.lastElementChild;
       const label = element.querySelector<HTMLElement>('a .fade-label');
-      const chevron = element.querySelector<HTMLElement>('[data-slot="name-region"] > button');
-      if (!slot || !actions || !label || !chevron) {
+      const chevron = element.firstElementChild;
+      const navIcon = document.querySelector('[data-sidebar-nav="main"] [data-sidebar="menu-button"] svg');
+      const navLabel = document.querySelector('[data-sidebar-nav="main"] [data-sidebar="menu-button"] span.flex-1');
+      if (!slot || !actions || !label || !(chevron instanceof HTMLButtonElement) || !navIcon || !navLabel) {
         throw new Error('Project row was not ready.');
       }
+      const textLeft = (node: Element): number => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect().left;
+      };
+      const centre = (node: Element): number => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left + bounds.width / 2;
+      };
       const buttons = [...actions.querySelectorAll<HTMLButtonElement>('button')];
       return {
         actionLabels: buttons.map((button) => button.ariaLabel),
-        actionsDisplay: getComputedStyle(actions).display,
         actionGap: getComputedStyle(actions).columnGap,
+        chevronCentreToNavIcon: centre(chevron) - centre(navIcon),
+        chevronLabel: chevron.ariaLabel,
         chevronLeft: chevron.getBoundingClientRect().left,
         height: element.getBoundingClientRect().height,
+        labelRight: label.getBoundingClientRect().right,
+        labelToNavLabel: textLeft(label) - textLeft(navLabel),
         labelWidth: label.getBoundingClientRect().width,
-        slotWidth: slot.getBoundingClientRect().width,
+        rowRight: element.getBoundingClientRect().right,
+        slotDisplay: getComputedStyle(slot).display,
+        slotPosition: getComputedStyle(slot).position,
         truncated: element.querySelector('.truncate') !== null,
       };
     });
@@ -696,15 +713,20 @@ test('project and chat rows reveal their actions over a dissolving name', async 
     `More actions for ${projectNames.a}`,
     `New chat in ${projectNames.a}`,
   ]);
-  expect(projectBeforeHover.actionsDisplay).toBe('none');
-  expect(projectBeforeHover.slotWidth).toBe(52);
+  expect(projectBeforeHover.chevronLabel).toMatch(/^(Expand|Collapse) /u);
+  expect(projectBeforeHover.slotDisplay).toBe('none');
+  expect(Math.abs(projectBeforeHover.chevronCentreToNavIcon)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(projectBeforeHover.labelToNavLabel)).toBeLessThanOrEqual(0.5);
+  /* Nothing is reserved at rest: the name runs to the row's 2 px end padding. */
+  expect(projectBeforeHover.rowRight - projectBeforeHover.labelRight).toBeLessThanOrEqual(2.5);
   expect(projectBeforeHover.height).toBe(28);
   expect(projectBeforeHover.truncated).toBe(false);
 
   await target.hover(projectTrigger);
   const projectOnHover = await readProjectRow();
-  expect(projectOnHover.actionsDisplay).toBe('flex');
-  expect(projectOnHover.actionGap).toBe('4px');
+  expect(projectOnHover.slotDisplay).toBe('flex');
+  expect(projectOnHover.slotPosition).toBe('absolute');
+  expect(projectOnHover.actionGap).toBe('2px');
   expect(projectOnHover.labelWidth).toBe(projectBeforeHover.labelWidth);
   expect(projectOnHover.chevronLeft).toBe(projectBeforeHover.chevronLeft);
 
@@ -738,11 +760,11 @@ test('project and chat rows reveal their actions over a dissolving name', async 
   expect(rowMetrics.chatHasLeadingIcon).toBe(false);
   expect(rowMetrics.chatTooltipState).toBeNull();
   expect(rowMetrics.chatHeight).toBe(28);
-  /* Q3: a chat name starts on its project name's edge, with no indent and no rail; D8: its mark trails it. */
+  /* A chat name starts on its project name's edge, the nav labels' edge, with no rail; D8: its mark trails it. */
   expect(Math.abs(rowMetrics.chatLabelLeft - rowMetrics.projectLabelLeft)).toBeLessThanOrEqual(0.5);
   expect(rowMetrics.railWidth).toBe(0);
-  /* Q13 (amending D10): an expanded project's group has 12 px below it, 14 px between row boxes. */
-  expect(rowMetrics.gapToNextProject).toBeGreaterThanOrEqual(12);
+  /* An expanded project adds no space around its group: the next project sits one row gap below its last chat. */
+  expect(rowMetrics.gapToNextProject).toBe(2);
   expect(rowMetrics.overflow).toBe(0);
 
   await target.hover(chatTrigger);

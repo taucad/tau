@@ -221,9 +221,9 @@ catalog:
   geist: ^1.7.2
   # GeoSpec authoring package from taucad/geospec, in the engine's fixed release group: pin the same exact
   # version as geospec-engine.
-  geospec: 0.6.0
+  geospec: 0.7.1
   # GeoSpec engine from taucad/geospec, exact stable pin; bump through a version PR.
-  geospec-engine: 0.6.0
+  geospec-engine: 0.7.1
   gray-matter: ^4.0.3
   hast-util-sanitize: ^5.0.2
   husky: ^9.1.7
@@ -524,6 +524,7 @@ patchedDependencies:
   react-router@8.5.1: tools/pnpm/patches/react-router@8.5.1.patch
   '@react-router/fs-routes@8.5.1': tools/pnpm/patches/@react-router__fs-routes@8.5.1.patch
   '@react-router/dev@8.5.1': tools/pnpm/patches/@react-router__dev@8.5.1.patch
+  circuit-json-to-gltf@0.0.123: tools/pnpm/patches/circuit-json-to-gltf@0.0.123.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

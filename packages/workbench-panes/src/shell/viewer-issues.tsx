@@ -381,7 +381,7 @@ function IssueRow({
                 className='shrink-0 text-muted-foreground hover:text-foreground'
                 onClick={onAct}
               >
-                <Sparkles className='size-3' />
+                <Sparkles />
               </Button>
             </TooltipTrigger>
             <TooltipContent side='top' className='flex flex-col gap-1'>

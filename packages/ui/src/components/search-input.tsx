@@ -140,6 +140,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
       <Button
         variant='secondary'
         size='icon-xs'
+        glyph='sm'
         /* The field's own inset control keeps its size inside a chrome or sheet surface. */
         surface='none'
         /* Below `md` the field is `Input`'s capsule (Rule 3), so the clear is a circle concentric with its end: as far
@@ -158,7 +159,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         }}
         onPointerDown={handlePointerDown}
       >
-        <CloseIcon className='size-3.5' />
+        <CloseIcon />
       </Button>
     </InputHost>
   );

@@ -77,7 +77,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
         >
           <ControlSurface surface='chrome' controlSize='chrome'>
             <Button variant='default' className='shadow-lg' onClick={handleEdit}>
-              <FileCode aria-hidden className='size-4' />
+              <FileCode aria-hidden />
               Edit
             </Button>
           </ControlSurface>

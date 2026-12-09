@@ -638,7 +638,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
           GitHub connection isn’t set up on this deployment, so private and writable repositories can’t be linked here.
         </p>
         <Button disabled className='self-start'>
-          <SvgIcon id='github' aria-hidden className='size-4' /> Connect GitHub
+          <SvgIcon id='github' aria-hidden /> Connect GitHub
         </Button>
       </div>
     );
@@ -651,7 +651,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
           Connect a GitHub App installation to browse personal and organization repositories.
         </p>
         <Button ref={connectTrigger} className='self-start' onClick={connect}>
-          <SvgIcon id='github' aria-hidden className='size-4' /> Connect GitHub
+          <SvgIcon id='github' aria-hidden /> Connect GitHub
         </Button>
         {error === undefined ? undefined : (
           <p role='alert' className='text-sm text-feature'>
@@ -691,7 +691,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
                 aria-label='GitHub account options'
                 disabled={busy}
               >
-                <MoreIcon aria-hidden className='size-4' />
+                <MoreIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
@@ -804,7 +804,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
             {actionLabel}
           </Button>
           <Button variant='outline' disabled={busy} onClick={refreshCatalog}>
-            <RefreshCw aria-hidden className='size-4' /> Refresh
+            <RefreshCw aria-hidden /> Refresh
           </Button>
           {oauthPending ? (
             <Button variant='ghost' onClick={cancelOauth}>

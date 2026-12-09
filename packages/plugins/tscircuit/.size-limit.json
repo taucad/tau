@@ -1,8 +1,8 @@
 [
   {
-    "name": "Tau toolkit (ESM JS) — measured 14.02 kB brotli on 2026-11-07, after the board frees its cross-sections on a failed build, with the KiCad pack catalogue loading lazily from the engine",
+    "name": "Tau toolkit (ESM JS) — measured 14.02 kB brotli on 2026-11-07, with the KiCad pack catalogue loading lazily from the engine; part finishes, resistor colour bands and smooth-seam welding (lazy, 3D export only) add about 6 kB, measured 20.08 kB brotli in CI on 2026-12-09 (limit raised from 15 kB to 21 kB with the owner's approval)",
     "path": ["dist/**/*.mjs", "!dist/engine/**"],
-    "limit": "15 kB"
+    "limit": "21 kB"
   },
   {
     "name": "Offline circuit engine (ESM JS) — measured 1.16 MB brotli on 2026-11-05, with no texture rasterizer",

@@ -25,11 +25,12 @@ export function AddCreditsAction({
       <Button
         variant={variant}
         size='xs'
+        glyph='sm'
         onClick={() => {
           setIsTopupOpen(true);
         }}
       >
-        <Plus className='size-3.5' />
+        <Plus />
         Add credits
       </Button>
       <TopupModal

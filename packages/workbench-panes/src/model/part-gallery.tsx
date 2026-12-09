@@ -319,7 +319,7 @@ function SheetIconButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button size='icon-sm' variant='ghost' aria-label={label} {...properties}>
+        <Button size='icon-dense' variant='ghost' aria-label={label} {...properties}>
           {children}
         </Button>
       </TooltipTrigger>

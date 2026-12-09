@@ -181,7 +181,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       onRemove(entry.index);
                     }}
                   >
-                    <CloseIcon className='size-3' />
+                    <CloseIcon />
                   </Button>
                 </div>
               );
@@ -209,6 +209,10 @@ export const ChatTextareaAttachmentRail = memo(function ({
                   onClick={(event) => {
                     event.stopPropagation();
                     setPreviewInitialIndex(imageIndex);
+                    // A picture with comments opens in mark up, so its comments can be edited beside the picture.
+                    if (renderMarkUp && markup !== undefined) {
+                      setMarkingUp(entry.index);
+                    }
                     setPreviewOpen(true);
                   }}
                 >
@@ -237,7 +241,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                     onRemove(entry.index);
                   }}
                 >
-                  <CloseIcon className='size-3' />
+                  <CloseIcon />
                 </Button>
                 <TilePinNumbers numbers={markup?.comments.map(({ number }) => number)} />
               </div>

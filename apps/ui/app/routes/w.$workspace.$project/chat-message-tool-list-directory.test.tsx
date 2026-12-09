@@ -69,6 +69,9 @@ vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
   ChatToolDescription({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
     return <span data-testid='chat-tool-description'>{children}</span>;
   },
+  ChatToolAction({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+    return <span data-testid='chat-tool-action'>{children}</span>;
+  },
 }));
 
 vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
@@ -89,8 +92,12 @@ vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
 }));
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText }: { readonly errorText: string }): React.JSX.Element {
-    return <div data-testid='chat-tool-error'>{errorText}</div>;
+  ChatToolError({ errorText, action }: { readonly errorText: string; readonly action?: string }): React.JSX.Element {
+    return (
+      <div data-testid='chat-tool-error' data-action={action}>
+        {errorText}
+      </div>
+    );
   },
 }));
 
@@ -252,7 +259,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
     });
   });
 
-  it('renders the header path as a DirectoryLink for non-root listings', () => {
+  it('names the count and the listed folder, a nested folder as a link', () => {
     const part = buildOutputPart({
       path: 'src/utils',
       entries: [textEntry('a.ts', 1, 1)],
@@ -261,22 +268,74 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
     render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const description = screen.getByTestId('chat-tool-description');
+    expect(description.textContent).toBe('1 item in src/utils');
     const headerLink = within(description).getByTestId('directory-link');
     expect(headerLink.dataset['path']).toBe('src/utils');
-    expect(headerLink.textContent).toBe('src/utils (1 items)');
   });
 
-  it('renders the header path as plain text for root (empty path) listings', () => {
+  it('names a root listing the project root, in plain text', () => {
     const part = buildOutputPart({
       path: '',
-      entries: [textEntry('a.ts', 1, 1)],
+      entries: [textEntry('a.ts', 1, 1), textEntry('b.ts', 1, 1)],
     });
 
     render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const description = screen.getByTestId('chat-tool-description');
     expect(within(description).queryByTestId('directory-link')).toBeNull();
-    expect(description.textContent).toBe('/ (1 items)');
+    expect(description.textContent).toBe('2 items in the project root');
+  });
+
+  it('reads an empty folder as one line that says so', () => {
+    const part = buildOutputPart({ path: 'enclosure', entries: [] });
+
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByTestId('chat-tool-card').dataset['collapsible']).toBe('false');
+    expect(screen.getByTestId('chat-tool-description').textContent).toBe('enclosure is empty');
+    expect(screen.queryByTestId('chat-tool-card-list')).toBeNull();
+  });
+
+  it('draws the first 50 entries and counts the rest outside the scroll area', () => {
+    const entries = Array.from({ length: 80 }, (_, index) =>
+      textEntry(`part-${String(index).padStart(3, '0')}.scad`, 10, 1),
+    );
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest(admittedForTest(buildOutputPart({ path: 'lib/parts', entries })))}
+      />,
+    );
+
+    const list = screen.getByTestId('chat-tool-card-list');
+    expect(within(list).getAllByTestId('chat-tool-card-list-item')).toHaveLength(50);
+    const more = screen.getByText('30 more items');
+    expect(list).not.toContainElement(more);
+  });
+
+  it('names the folder it could not list', () => {
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest({
+          toolCallId: 'list-1',
+          state: 'output-error',
+          input: { path: 'exports/' },
+          errorText: JSON.stringify({ success: false, errorCode: 'DIRECTORY_NOT_FOUND', message: 'Not found' }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('chat-tool-error').dataset['action']).toBe('list exports');
+  });
+
+  it('shows only the verb until the call is complete', () => {
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest({ toolCallId: 'list-1', state: 'input-streaming', input: { path: 'li' } })}
+      />,
+    );
+
+    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Listing a folder…');
+    expect(screen.queryByText(/li…/u)).toBeNull();
   });
 
   it('joins root paths as basenames and nested paths with slash', () => {

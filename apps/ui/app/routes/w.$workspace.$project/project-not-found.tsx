@@ -50,7 +50,7 @@ export function ProjectNotFound({ className }: ProjectNotFoundProperties): React
               {/* Action Buttons */}
               <div className='flex flex-col gap-3 sm:flex-row'>
                 <Button variant='outline' className='flex-1' onClick={goBack}>
-                  <ArrowLeft className='mr-2 size-4' />
+                  <ArrowLeft className='mr-2' />
                   Go Back
                 </Button>
 

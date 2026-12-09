@@ -1,6 +1,7 @@
 import { CircleCheck, MessageCircleQuestionMark, XCircle } from 'lucide-react';
 import type { AdmittedDynamicToolPart, AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
+import type { AskQuestionsOutput } from '@taucad/chat';
 import { isRecord } from '@taucad/utils/schema';
 import { cn } from '@taucad/ui/utils/cn';
 import {
@@ -19,14 +20,75 @@ import { ChatQuestionCard } from '#components/chat/chat-question-queue.js';
 import { findAskForCall, useOptionalChatQuestions } from '#components/chat/chat-questions-context.js';
 import { ChatMessageToolExternal } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 
-function AskingCard(): React.JSX.Element {
+/** A question's topic as the call names it, while its input may still be arriving. */
+type QuestionTopic = { readonly id?: unknown; readonly header?: unknown; readonly question?: unknown };
+
+/** Longest answer the header quotes before it is cut; the opened card holds it whole. */
+const headerAnswerLimit = 40;
+
+/** Each question's topic, from input that may still be arriving (`{"questions":[null]}`) or failed its schema. */
+const topicsOf = (questions: unknown): string[] =>
+  Array.isArray(questions)
+    ? questions.flatMap((question: unknown) =>
+        isRecord(question) && typeof question['header'] === 'string' && question['header'].trim() !== ''
+          ? [question['header'].trim()]
+          : [],
+      )
+    : [];
+
+const boundedAnswer = (answer: string): string => {
+  const folded = answer.replaceAll(/\s+/gu, ' ').trim();
+  return folded.length > headerAnswerLimit ? `${folded.slice(0, headerAnswerLimit - 1)}…` : folded;
+};
+
+type Answer = AskQuestionsOutput['answers'][number];
+
+/** `Material: PETG, Mounting: Keyhole slots`: each answer under its question's topic. */
+const choicesOf = (answers: readonly Answer[], questions: readonly QuestionTopic[]): string =>
+  answers
+    .map((answer) => {
+      const header = questions.find((question) => question.id === answer.id)?.header;
+      const value = boundedAnswer(answer.answer);
+      return typeof header === 'string' && header.trim() !== '' ? `${header.trim()}: ${value}` : value;
+    })
+    .join(', ');
+
+/**
+ * What a settled ask reads as on its closed line: who chose what, under each question's topic.
+ *
+ * @param output - The call's answers.
+ * @param questions - The questions it asked.
+ * @returns The verb and its detail.
+ */
+export const askOutcomeOf = (
+  output: AskQuestionsOutput,
+  questions: readonly QuestionTopic[],
+): { readonly verb: string; readonly detail: string } => {
+  if (output.answers.length === 0) {
+    /* Skipped, or no reply in time to a question without a recommendation: nothing was applied. */
+    return { verb: 'No answer', detail: 'recorded' };
+  }
+  const byPerson = output.answers.filter((answer) => answer.source === 'person');
+  if (byPerson.length === 0) {
+    return {
+      verb: 'No answer',
+      detail: `— went with the recommended ${choicesOf(output.answers, questions)}`,
+    };
+  }
+  if (byPerson.length < questions.length) {
+    return { verb: 'You answered', detail: `${String(byPerson.length)} of ${String(questions.length)}` };
+  }
+  return { verb: 'You chose', detail: choicesOf(byPerson, questions) };
+};
+
+function AskingCard({ topics }: { readonly topics: readonly string[] }): React.JSX.Element {
   return (
     <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={MessageCircleQuestionMark} />
         <ChatToolCardTitle>
           <ChatToolLabel verb='Asking'>
-            <ChatToolDescription>you…</ChatToolDescription>
+            <ChatToolDescription>{topics.length === 0 ? 'you…' : `about ${topics.join(', ')}…`}</ChatToolDescription>
           </ChatToolLabel>
         </ChatToolCardTitle>
       </ChatToolCardHeader>
@@ -60,7 +122,11 @@ export function ChatMessageToolAskQuestions({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      return ask === undefined ? <AskingCard /> : <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />;
+      return ask === undefined ? (
+        <AskingCard topics={topicsOf(part.input?.questions)} />
+      ) : (
+        <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />
+      );
     }
 
     case 'output-available': {
@@ -68,13 +134,14 @@ export function ChatMessageToolAskQuestions({
         return <ChatQuestionCard shouldReportOnScreen ask={ask} className='my-1' />;
       }
       const { output, input } = part;
+      const outcome = askOutcomeOf(output, input.questions);
       return (
         <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false}>
           <ChatToolCardHeader>
             <ChatToolCardIcon icon={MessageCircleQuestionMark} />
             <ChatToolCardTitle>
-              <ChatToolLabel verb={output.status === 'defaulted' ? 'Went with' : 'Answered'}>
-                <ChatToolDescription>{output.answers.map((answer) => answer.answer).join(', ')}</ChatToolDescription>
+              <ChatToolLabel verb={outcome.verb}>
+                <ChatToolDescription>{outcome.detail}</ChatToolDescription>
               </ChatToolLabel>
             </ChatToolCardTitle>
           </ChatToolCardHeader>
@@ -98,7 +165,15 @@ export function ChatMessageToolAskQuestions({
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={XCircle} noun='question' />;
+      const topics = topicsOf(part.input?.questions);
+      return (
+        <ChatToolError
+          errorText={part.errorText}
+          icon={XCircle}
+          noun='question'
+          action={topics.length === 0 ? 'ask you' : `ask about ${topics.join(', ')}`}
+        />
+      );
     }
 
     case 'approval-requested':

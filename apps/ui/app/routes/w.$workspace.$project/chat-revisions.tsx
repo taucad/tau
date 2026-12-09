@@ -433,7 +433,6 @@ function BranchChip({
               data-slot='branch-chip'
               shape='round'
               aria-label={`Branch: ${branch}. Switch branch`}
-              // eslint-disable-next-line tau-lint/no-button-size-override -- the branch chip reads at the revision list's 14 px text.
               className='max-w-full min-w-0 pr-1.5 pl-2 text-sm'
             >
               <GitBranch aria-hidden className='size-3.5 text-muted-foreground' />
@@ -1461,6 +1460,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 onClick={() => {
@@ -1469,7 +1469,7 @@ function HistoryList(): React.JSX.Element {
                   setIsAllShown(true);
                 }}
               >
-                <ChevronDown aria-hidden className='size-3' />
+                <ChevronDown aria-hidden />
                 Show older
               </Button>
             </OlderRow>
@@ -1479,6 +1479,7 @@ function HistoryList(): React.JSX.Element {
               <Button
                 variant='ghost'
                 size='xs'
+                glyph='xs'
                 data-revision-row='more'
                 className='-ml-1 text-muted-foreground'
                 disabled={isLoadingOlder}
@@ -1487,11 +1488,7 @@ function HistoryList(): React.JSX.Element {
                   void showOlder();
                 }}
               >
-                {isLoadingOlder ? (
-                  <Spinner aria-hidden className='size-3' />
-                ) : (
-                  <ChevronDown aria-hidden className='size-3' />
-                )}
+                {isLoadingOlder ? <Spinner aria-hidden className='size-3' /> : <ChevronDown aria-hidden />}
                 Show older
               </Button>
             </OlderRow>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Popover, PopoverAnchor, PopoverContent } from '@taucad/ui/components/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import type { CommentSurfacePick, useCommentPins } from '@taucad/viewer/cad/comment-pins';
 import { CommentCard, ReadOnlyCommentCard } from '#components/comments/comment-card.js';
@@ -17,7 +17,7 @@ const pinId = String;
 
 /** A draft's head is solid ink, cased in white. A sent pin's is the chat's number badge inside the ink's ring. */
 const headClass =
-  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white tabular-nums shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-markup-badge data-[sent=true]:text-markup-badge-foreground data-[outdated=true]:border-dashed data-[moving=true]:animate-pulse';
+  'pointer-events-auto absolute top-0 left-0 flex size-6 items-center justify-center rounded-full border-2 border-white bg-markup-ink text-xs font-semibold text-white tabular-nums shadow-sm pointer-coarse:before:absolute pointer-coarse:before:-inset-2.5 data-[occluded=true]:opacity-40 data-[sent=true]:border-markup-ink data-[sent=true]:bg-markup-badge data-[sent=true]:text-markup-badge-foreground data-[outdated=true]:border-dashed data-[draggable=true]:cursor-grab data-[draggable=true]:active:cursor-grabbing';
 
 /** How far a press on a head travels, in CSS pixels, before it is a drag and not a click (charter D23). */
 const dragSlop = 4;
@@ -34,15 +34,16 @@ type HeadDrag = { pointerId: number; x: number; y: number; isDragging: boolean }
 function usePinHeadDrag(
   heads: PinHeads,
   onMove: ((number: number, pick: CommentSurfacePick) => void) | undefined,
-): (number: number) => React.HTMLAttributes<HTMLElement> {
+): { propsOf: (number: number) => React.HTMLAttributes<HTMLElement>; draggingNumber: number | undefined } {
   // A ref, not state: pointer events can arrive faster than React renders.
   const drag = useRef<HeadDrag & { number: number }>(undefined);
-  const [isDragging, setIsDragging] = useState(false);
+  const [draggingNumber, setDraggingNumber] = useState<number>();
+  const isDragging = draggingNumber !== undefined;
   const end = useCallback((): void => {
     heads.surface.current?.hover(undefined);
     heads.hold(undefined);
     drag.current = undefined;
-    setIsDragging(false);
+    setDraggingNumber(undefined);
   }, [heads]);
   useEffect(() => {
     if (!isDragging) {
@@ -60,7 +61,7 @@ function usePinHeadDrag(
     };
   }, [end, isDragging]);
 
-  return (number) =>
+  const propsOf = (number: number): React.HTMLAttributes<HTMLElement> =>
     onMove === undefined
       ? {}
       : {
@@ -88,7 +89,7 @@ function usePinHeadDrag(
               }
               held.isDragging = true;
               heads.hold(pinId(number));
-              setIsDragging(true);
+              setDraggingNumber(number);
             }
             const element = event.currentTarget;
             const frame = (element.offsetParent ?? element.parentElement)?.getBoundingClientRect();
@@ -120,6 +121,7 @@ function usePinHeadDrag(
             }
           },
         };
+  return { propsOf, draggingNumber };
 }
 
 /**
@@ -135,24 +137,11 @@ export function CommentHeads({
   readonly value: ViewerCommentsValue;
   readonly heads: PinHeads;
 }): React.JSX.Element {
-  const {
-    comments,
-    openNumber,
-    open,
-    close,
-    setText,
-    remove,
-    move,
-    movingNumber,
-    startMove,
-    isReadOnly,
-    hideShown,
-    outdated,
-    offCap,
-    showSection,
-  } = value;
-  const dragProps = usePinHeadDrag(heads, isReadOnly ? undefined : move);
+  const { comments, openNumber, open, close, setText, remove, move, isReadOnly, outdated, offCap, showSection } = value;
+  const { propsOf: dragProps, draggingNumber } = usePinHeadDrag(heads, isReadOnly ? undefined : move);
   const isPhone = useIsMobile();
+  // The head whose Drag to move hint is up.
+  const [hintedNumber, setHintedNumber] = useState<number>();
   const sectionActionOf = (number: number): (() => void) | undefined =>
     offCap.has(number)
       ? () => {
@@ -178,33 +167,11 @@ export function CommentHeads({
           remove(comment.number);
         }}
         onDone={close}
-        onMove={() => {
-          startMove(comment.number);
-        }}
       />
     );
   const openComment = isPhone ? comments.find((comment) => comment.number === openNumber) : undefined;
   return (
     <div className='pointer-events-none absolute inset-0 z-10' data-comment-ui=''>
-      {movingNumber === undefined ? null : (
-        <div
-          role='status'
-          className='absolute top-2 left-1/2 -translate-x-1/2 rounded-full border border-border bg-background px-3 py-1 text-xs shadow-sm'
-        >
-          Click the model where comment {movingNumber} goes. Escape to cancel.
-        </div>
-      )}
-      {hideShown ? (
-        <div
-          role='status'
-          className='pointer-events-auto absolute top-2 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-background py-1 pr-1 pl-3 text-xs shadow-sm'
-        >
-          Showing comments from an earlier message
-          <Button variant='ghost' size='sm' onClick={hideShown}>
-            Hide
-          </Button>
-        </div>
-      ) : null}
       {comments.map((comment) => {
         const id = pinId(comment.number);
         const isOpen = comment.number === openNumber;
@@ -218,7 +185,7 @@ export function CommentHeads({
             aria-expanded={isOpen}
             data-sent={isReadOnly}
             data-outdated={outdated.has(comment.number) || offCap.has(comment.number)}
-            data-moving={movingNumber === comment.number}
+            data-draggable={!isReadOnly}
             className={headClass}
             style={{ visibility: 'hidden' }}
             {...dragProps(comment.number)}
@@ -248,7 +215,22 @@ export function CommentHeads({
               }
             }}
           >
-            <PopoverAnchor asChild>{head}</PopoverAnchor>
+            {isReadOnly ? (
+              <PopoverAnchor asChild>{head}</PopoverAnchor>
+            ) : (
+              // A draft pin moves by its head: the tooltip says so, until its card is open or it is being dragged.
+              <Tooltip
+                open={hintedNumber === comment.number && !isOpen && draggingNumber !== comment.number}
+                onOpenChange={(next) => {
+                  setHintedNumber(next ? comment.number : undefined);
+                }}
+              >
+                <TooltipTrigger asChild>
+                  <PopoverAnchor asChild>{head}</PopoverAnchor>
+                </TooltipTrigger>
+                <TooltipContent side='top'>Drag to move</TooltipContent>
+              </Tooltip>
+            )}
             {isPhone ? null : (
               <PopoverContent side='right' align='start' className='w-72 p-3' updatePositionStrategy='always'>
                 {cardOf(comment)}

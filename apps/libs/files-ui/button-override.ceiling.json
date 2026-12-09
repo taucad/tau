@@ -1,0 +1,11 @@
+{
+  "src/components/files/export-selector.tsx": {
+    "glyphs": 2
+  },
+  "src/components/files/open-render-button.tsx": {
+    "glyphs": 1
+  },
+  "src/components/magicui/file-tree.tsx": {
+    "overrides": 1
+  }
+}

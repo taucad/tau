@@ -1017,7 +1017,7 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
                         void bridge.requestFullscreen();
                       }}
                     >
-                      <Maximize2 className='size-4' />
+                      <Maximize2 />
                       Open full view
                     </Button>
                   ) : null}

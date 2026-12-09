@@ -349,15 +349,15 @@ describe('Page header contract', () => {
     expect(container.querySelector('[data-slot=web-titlebar-controls]')).toBeInTheDocument();
   });
 
-  it('grows the web top row to 44 px above its hairline under a coarse pointer from md, and no other', () => {
+  it('grows the web top row to 40 px under a coarse pointer from md, and no other', () => {
     state.hasBreadcrumb = true;
     const { container } = render(<Page />);
 
     expect(container.querySelector('main')).toHaveClass(
       'md:[--header-height:calc(var(--spacing)*9)]',
-      'md:pointer-coarse:[--header-height:calc(var(--spacing)*11.25)]',
+      'md:pointer-coarse:[--header-height:calc(var(--spacing)*10)]',
     );
-    expect(container.querySelector('[data-slot=web-titlebar-controls]')).toHaveClass('h-9', 'md:pointer-coarse:h-11');
+    expect(container.querySelector('[data-slot=web-titlebar-controls]')).toHaveClass('h-9', 'md:pointer-coarse:h-10');
   });
 
   it('keeps a continuous desktop header surface when a route supplies chrome', () => {

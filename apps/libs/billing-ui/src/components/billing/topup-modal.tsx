@@ -642,7 +642,7 @@ export function TopupModal({
                     }}
                   >
                     {visibleBusy ? (
-                      <LoaderCircle aria-hidden='true' className='size-4 animate-spin motion-reduce:animate-none' />
+                      <LoaderCircle aria-hidden='true' className='animate-spin motion-reduce:animate-none' />
                     ) : undefined}
                     Continue
                   </Button>
@@ -722,6 +722,7 @@ export function TopupModal({
                 Back
               </Button>
               <Button
+                glyph='xs'
                 className='flex-1'
                 disabled={stepDisabled}
                 aria-describedby={offlineDescription}
@@ -734,7 +735,7 @@ export function TopupModal({
                 ) : (
                   <>
                     Continue to payment
-                    <ExternalLink aria-hidden='true' className='size-3' />
+                    <ExternalLink aria-hidden='true' />
                   </>
                 )}
               </Button>
@@ -751,18 +752,20 @@ export function TopupModal({
                 Cancel purchase
               </Button>
               <Button
+                glyph='xs'
                 className='flex-1'
                 disabled={stepDisabled}
                 aria-describedby={offlineDescription}
                 onClick={() => followPaymentRedirect(visibleAction)}
               >
                 Continue to payment
-                <ExternalLink aria-hidden='true' className='size-3' />
+                <ExternalLink aria-hidden='true' />
               </Button>
             </div>
           ) : undefined}
           {canContinueHosted ? (
             <Button
+              glyph='xs'
               disabled={stepDisabled}
               aria-describedby={offlineDescription}
               onClick={async () => {
@@ -770,7 +773,7 @@ export function TopupModal({
               }}
             >
               Continue to payment
-              <ExternalLink aria-hidden='true' className='size-3' />
+              <ExternalLink aria-hidden='true' />
             </Button>
           ) : undefined}
           {/* Waiting states have nothing to press, so they get an explicit way out instead of only the corner X. */}

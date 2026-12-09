@@ -86,10 +86,10 @@ export function ShareMethodPicker({
           aria-describedby={descriptionId}
         >
           <span className='flex min-w-0 items-center gap-2'>
-            <SelectedIcon className='size-4 shrink-0' aria-hidden />
+            <SelectedIcon className='shrink-0' aria-hidden />
             <span className='truncate'>{value.label}</span>
           </span>
-          <ChevronDown className='size-4 shrink-0 text-muted-foreground' aria-hidden />
+          <ChevronDown className='shrink-0 text-muted-foreground' aria-hidden />
         </Button>
       </ComboBoxResponsive>
       <p id={descriptionId} className='text-sm text-muted-foreground'>

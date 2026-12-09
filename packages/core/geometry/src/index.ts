@@ -81,7 +81,7 @@ export {
 export { formatShapeName, isLegacyGeneratedShapeName, resolveShapeName, uniqueShapeName } from '#utils/shape-names.js';
 
 // Color
-export { srgbHexToLinearTuple, srgbToLinear, srgbTupleToLinear } from '#utils/color-space.js';
+export { linearToSrgb, srgbHexToLinearTuple, srgbToLinear, srgbTupleToLinear } from '#utils/color-space.js';
 
 // Coordinate/unit transforms
 export {

@@ -88,7 +88,7 @@ const size = (element: Element): { width: number; height: number } => {
 };
 
 const Icon = ({ label, className }: { readonly label: string; readonly className?: string }) => (
-  <Button variant='ghost' size='icon-sm' aria-label={label} className={className}>
+  <Button variant='ghost' size='icon-dense' aria-label={label} className={className}>
     <FileIcon aria-hidden />
   </Button>
 );

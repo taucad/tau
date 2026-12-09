@@ -1283,6 +1283,18 @@ describe('ChatMessage ACP session state', () => {
     ).toEqual(['done', 'in_progress', 'pending']);
     expect(card).toHaveTextContent('Inspect the model');
     expect(screen.queryByRole('region', { name: 'Agent plan' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('copy-button')).toBeInTheDocument();
+    cleanup();
+
+    // A phone keeps the list in the Tasks sheet its chat title opens, so the transcript draws no card, and a message
+    // with nothing else shown has no action row under it.
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ChatMessage messageId='msg-acp-plan' />
+      </ResponsiveSurfaceProvider>,
+    );
+    expect(screen.queryByTestId('chat-task-card')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('copy-button')).not.toBeInTheDocument();
   });
 
   it("draws one card across agents, from the newest list, and no row for an agent's own todo tool", () => {

@@ -148,9 +148,9 @@ const SidebarTrigger = ({
       data-open={isOpen}
       type='button'
       variant='ghost'
-      size='icon-sm'
+      size='icon-dense'
       className={cn(
-        'shrink-0 rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground',
+        'shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground',
         className,
       )}
       aria-controls={isMobile ? undefined : 'app-sidebar'}

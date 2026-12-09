@@ -639,9 +639,10 @@ describe('MobileProjectTopBar', () => {
     render(<MobileProjectTopBar />, { wrapper });
 
     const sidebarIcon = within(topBar()).getByRole('button', { name: 'Open sidebar' }).querySelector('svg');
-    const shareIcon = within(topBar()).getByRole('button', { name: 'Share' }).querySelector('svg');
+    const share = within(topBar()).getByRole('button', { name: 'Share' });
     expect(sidebarIcon).toHaveClass('size-5');
-    expect(shareIcon).toHaveClass('size-5');
+    // Share's glyph is its Button's `glyph='lg'`, 20px.
+    expect(share).toHaveClass("[&_svg:not([class*='size-'])]:size-5");
   });
 
   it('hands focus to the surface a destination opened, not back to the title', async () => {

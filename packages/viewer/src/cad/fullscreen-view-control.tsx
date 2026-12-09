@@ -55,7 +55,7 @@ export function FullscreenViewControl(): React.JSX.Element {
           <Button
             ref={setButton}
             variant='ghost'
-            size='icon-sm'
+            size='icon-dense'
             surface='toolbar'
             shape='round'
             aria-label={label}
@@ -66,7 +66,7 @@ export function FullscreenViewControl(): React.JSX.Element {
             aria-disabled={isPending}
             onClick={toggleFullscreen}
           >
-            {isFullscreen ? <Minimize2 className='size-4' /> : <Maximize2 className='size-4' />}
+            {isFullscreen ? <Minimize2 /> : <Maximize2 />}
           </Button>
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>

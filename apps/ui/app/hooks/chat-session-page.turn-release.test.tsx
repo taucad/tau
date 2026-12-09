@@ -98,7 +98,8 @@ const { ChatMessageQueue } = await import('#components/chat/chat-message-queue.j
  * (`#utils/session-agent-activity.js`), over the store's facts those hooks subscribe to.
  */
 function ComposerButton({ store, session }: { readonly store: ChatSessionStore; readonly session: ChatSession }) {
-  const status = useSyncExternalStore(
+  /* The snapshot is the button itself, so a change of activity under an unchanged status renders too. */
+  const label = useSyncExternalStore(
     (listener) => {
       const chat = store.subscribeChat(session.chatId, listener);
       const projection = store.subscribeProjection(session.chatId, listener);
@@ -109,17 +110,19 @@ function ComposerButton({ store, session }: { readonly store: ChatSessionStore; 
         machine.unsubscribe();
       };
     },
-    () => store.getChatStatus(session.key),
+    () =>
+      composerOffersStop(
+        store.getChatStatus(session.key),
+        sessionAgentActivityOf({
+          run: sessionRunActivityOf(store.getChatPageFacts(session.key)),
+          stopping: store.isStopping(session.key),
+          sending: store.departingSendOf(session.key) !== undefined,
+        }),
+      )
+        ? 'Stop'
+        : 'Send',
   );
-  const canStop = composerOffersStop(
-    status,
-    sessionAgentActivityOf({
-      run: sessionRunActivityOf(store.getChatPageFacts(session.key)),
-      stopping: store.isStopping(session.key),
-      sending: store.departingSendOf(session.key) !== undefined,
-    }),
-  );
-  return <button type='button'>{canStop ? 'Stop' : 'Send'}</button>;
+  return <button type='button'>{label}</button>;
 }
 
 it('Q4 A: after R1’s reads the queued message leaves the strip as its turn starts, and the composer offers Send once the log is quiet', async () => {

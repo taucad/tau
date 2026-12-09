@@ -59,13 +59,17 @@ vi.mock('#hooks/use-sessions.js', () => ({
 registry.actor = {
   getSnapshot: () => ({
     context: {
-      refs: {
-        [projectId]: {
-          getSnapshot: () => ({ context: { failures: {} } }),
-          subscribe: () => ({ unsubscribe: () => undefined }),
-          send: () => undefined,
-        },
-      },
+      /* The project, and two working copies of one project (project identity W8), each live. */
+      refs: Object.fromEntries(
+        [projectId, 'wc_a', 'wc_b'].map((id) => [
+          id,
+          {
+            getSnapshot: () => ({ context: { failures: {} } }),
+            subscribe: () => ({ unsubscribe: () => undefined }),
+            send: () => undefined,
+          },
+        ]),
+      ),
       status: {},
       closed: {},
       refusals: {},
@@ -2111,6 +2115,50 @@ describe('review round 1: the edge cases', () => {
       }, bound);
     } finally {
       tab.close();
+    }
+  });
+});
+
+// ===========================================================================
+// Review round 2: one chat id in two working copies
+// ===========================================================================
+
+describe('review round 2: two working copies hold one chat id', () => {
+  it('each copy’s row reads its own copy’s chat, not the copy opened last', async () => {
+    const chatId = 'chat_two_copies';
+    const store = createStore(createDevice());
+    const first = store.acquire(chatId, 'wc_a');
+    const second = store.acquire(chatId, 'wc_b');
+    await vi.waitFor(() => {
+      expect(first.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+    });
+    act(() => {
+      publishLogRows(store, { routeKey: 'wc_a', chatId }, [admitted(0, 'run_a'), lifecycleRow(1, 'running', 'run_a')]);
+      publishLogRows(store, { routeKey: 'wc_b', chatId }, []);
+    });
+    const read = (copy: string): string => {
+      let status: ChatSidebarStatus | undefined;
+      function Probe(): undefined {
+        status = useChatSidebarStatus(copy, chatId);
+        return undefined;
+      }
+      const probe = render(
+        <tabs.context.Provider value={store}>
+          <Probe />
+        </tabs.context.Provider>,
+      );
+      probe.unmount();
+      return said(status);
+    };
+    try {
+      await waitFor(() => {
+        expect(read('wc_a')).toBe('Working… [running]');
+      }, bound);
+      expect(read('wc_b')).toBe('plain [none]');
+    } finally {
+      store.release({ routeKey: 'wc_a', chatId });
+      store.release({ routeKey: 'wc_b', chatId });
     }
   });
 });

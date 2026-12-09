@@ -248,3 +248,76 @@ test.each([
     await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
   },
 );
+
+/* C2 (G6): the installed iOS app has a 59px status bar over the viewport's top. The workbench drawer owns its top inset:
+ * at full its box, grabber and header start below the status bar, and at half its top is the 50% line plus the inset,
+ * while its bottom stays docked on the screen bottom (C4). */
+test('keeps the chat drawer below a 59px top inset at every detent at 390×844', async () => {
+  const viewport = { width: 390, height: 844 };
+  const insets = { top: 59, bottom: 34 };
+  await target.commands.uiOpenTarget({ deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  await prepareComposerPage();
+  await target.setViewport(viewport);
+  await target.emulateSafeAreaInsets(insets);
+  try {
+    await target.navigate('/__e2e/chat-attachments');
+    await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?/u, 60_000);
+    await waitForStageReady();
+    await target.click(navButton('Chat'), { touch: true });
+    await target.expectVisible(selectors.getByCss(composerSelector).first(), 60_000);
+    const surface = selectors.getByRole('region', { name: 'Chat', exact: true });
+
+    const read = async (): Promise<{ top: number; bottom: number; indicator: number; header: number }> =>
+      target.evaluateLocator(grabber(), (handle) => {
+        const content = handle.closest<HTMLElement>('[data-slot=drawer-content]');
+        const header = content?.querySelector('[data-slot=floating-panel-content-header]');
+        const indicator = content?.querySelector('[data-slot=drawer-handle-indicator]');
+        if (!content || !header || !indicator) {
+          throw new Error('The sheet, its grabber bar or its pane header is missing.');
+        }
+        const box = content.getBoundingClientRect();
+        return {
+          top: box.top,
+          bottom: Math.min(box.bottom, innerHeight),
+          indicator: indicator.getBoundingClientRect().top,
+          header: header.getBoundingClientRect().top,
+        };
+      });
+
+    await target.press(grabber(), 'Home');
+    await expect.poll(async () => target.getAttribute(grabber(), 'aria-valuetext')).toBe('Half');
+    await sheetSettled();
+    await target.screenshot(undefined, 'mobile-shell-top-inset-half.png');
+    const half = await read();
+    expect(Math.abs(half.top - (viewport.height / 2 + insets.top))).toBeLessThanOrEqual(1);
+    expect(Math.abs(half.bottom - viewport.height)).toBeLessThanOrEqual(0.5);
+
+    await target.press(grabber(), 'Enter');
+    await expect.poll(async () => target.getAttribute(grabber(), 'aria-valuetext')).toBe('Full');
+    await sheetSettled();
+    await target.screenshot(undefined, 'mobile-shell-top-inset-full.png');
+    const full = await read();
+    expect(full.top).toBeGreaterThanOrEqual(insets.top - 0.5);
+    expect(full.top).toBeLessThanOrEqual(insets.top + 1);
+    expect(full.indicator).toBeGreaterThanOrEqual(insets.top);
+    expect(full.header).toBeGreaterThanOrEqual(insets.top);
+    expect(Math.abs(full.bottom - viewport.height)).toBeLessThanOrEqual(0.5);
+    // The header's controls are below the status bar, and the composer still ends on screen.
+    const controls = await target.evaluateLocator(
+      surface.getByCss('[data-slot=floating-panel-content-header]').first(),
+      (strip) =>
+        [...strip.querySelectorAll<HTMLElement>('button, a[href], [role=button]')]
+          .map((control) => control.getBoundingClientRect())
+          .filter((box) => box.width > 0 && box.height > 0)
+          .map((box) => box.top),
+    );
+    expect(controls.length).toBeGreaterThan(0);
+    for (const top of controls) {
+      expect(top).toBeGreaterThanOrEqual(insets.top);
+    }
+    const composer = await boxOf(selectors.getByCss(composerSelector).first(), 'The composer');
+    expect(composer.y + composer.height).toBeLessThanOrEqual(viewport.height + 0.5);
+  } finally {
+    await target.emulateSafeAreaInsets(null);
+  }
+});

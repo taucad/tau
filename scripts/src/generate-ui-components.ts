@@ -97,6 +97,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'command',
       'menu.variants',
       'menu-disclosure-item',
+      'row-label',
       'menu-slider-item',
       'navigation-menu',
       'breadcrumb',

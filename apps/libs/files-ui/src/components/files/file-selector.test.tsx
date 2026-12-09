@@ -441,6 +441,39 @@ describe('FileSelector mobile drawer naming', () => {
     expect(picker).toHaveAccessibleDescription('Choose a file to open in a new view');
     expect(document.querySelector('#drawer-title')).toHaveTextContent('Chat Interface');
   });
+
+  it('should push its list as a page of the drawer it opens from, never a second drawer', async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    render(
+      <Drawer open modal={false}>
+        <DrawerContent placement='docked' aria-labelledby='drawer-title' aria-describedby='drawer-description'>
+          <DrawerTitle id='drawer-title'>Files</DrawerTitle>
+          <DrawerDescription id='drawer-description'>The project files</DrawerDescription>
+          <FileSelector
+            dataSource={createStaticDataSource([{ path: 'main.ts' }])}
+            selectedFile={undefined}
+            onSelect={vi.fn()}
+            title='Open File'
+            description='Choose a file to open in a new view'
+          />
+        </DrawerContent>
+      </Drawer>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Select file…' });
+    /* A click, not a pointer sequence: vaul reads drag geometry jsdom does not lay out. */
+    fireEvent.click(trigger);
+    const page = await screen.findByRole('region', { name: 'Open File' });
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Open File' })).not.toBeInTheDocument();
+    });
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+  });
 });
 
 describe('FileSelector search recovery', () => {

@@ -73,7 +73,7 @@ function Sheet({
 
 const drawerContents = (): Element[] => [...document.querySelectorAll('[data-slot=drawer-content]')];
 
-describe('a responsive menu inside a floating drawer on a phone (OP19)', () => {
+describe('a responsive menu inside a drawer on a phone (OP19)', () => {
   it('should push its items as a page of the drawer, with its submenu a view inside that page', async () => {
     render(<Sheet />);
     const trigger = screen.getByRole('button', { name: 'Export' });
@@ -105,11 +105,28 @@ describe('a responsive menu inside a floating drawer on a phone (OP19)', () => {
     expect(drawerContents()).toHaveLength(1);
   });
 
-  it('should stack its own drawer on a docked pane instead (R3-2)', async () => {
+  it('should push its items as a page of a docked pane too, and step back on Back and on Escape', async () => {
     render(<Sheet placement='docked' />);
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    await screen.findByRole('dialog', { name: 'Export' });
-    expect(drawerContents()).toHaveLength(2);
+    const trigger = screen.getByRole('button', { name: 'Export' });
+    fireEvent.click(trigger);
+    const page = await screen.findByRole('region', { name: 'Export' });
+    expect(drawerContents()).toHaveLength(1);
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+    expect(screen.queryByRole('dialog', { name: 'Export' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Export' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()[0]).not.toHaveAttribute('data-pushed');
+
+    fireEvent.click(trigger);
+    await screen.findByRole('region', { name: 'Export' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Export' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()).toHaveLength(1);
   });
 });
 

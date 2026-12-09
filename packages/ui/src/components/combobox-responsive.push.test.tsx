@@ -59,7 +59,7 @@ function UnitPicker({ onSelect }: { readonly onSelect?: (value: string) => void 
   );
 }
 
-/** A floating drawer (a sheet) holding a picker, as a viewer settings sheet does. */
+/** A drawer holding a picker: floating as a viewer settings sheet is, or docked as a workbench pane is. */
 function Sheet({
   placement = 'floating',
   onSelect,
@@ -81,7 +81,7 @@ function Sheet({
 
 const drawerContents = (): Element[] => [...document.querySelectorAll('[data-slot=drawer-content]')];
 
-describe('ComboBoxResponsive inside a floating drawer on a phone (OP19)', () => {
+describe('ComboBoxResponsive inside a drawer on a phone (OP19)', () => {
   it('should push its list as a page of the same drawer, never a second drawer', async () => {
     render(<Sheet />);
     fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
@@ -132,13 +132,51 @@ describe('ComboBoxResponsive inside a floating drawer on a phone (OP19)', () => 
     expect(drawerContents()).toHaveLength(1);
   });
 
-  it('should open its own drawer from a docked pane instead (R3-2)', async () => {
+  it('should push its list as a page of a docked pane too, never a second drawer', async () => {
     render(<Sheet placement='docked' />);
     fireEvent.click(screen.getByRole('button', { name: 'Unit: mm' }));
-    await waitFor(() => {
-      expect(drawerContents()).toHaveLength(2);
+    const page = await screen.findByRole('region', { name: 'Unit' });
+    expect(drawerContents()).toHaveLength(1);
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+    expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-placement', 'docked');
+    // The pane's content stays mounted under the page.
+    expect(screen.getByText('Viewer settings')).toBeInTheDocument();
+  });
+
+  it('should step back to a docked pane on a choice, on Back and on Escape, with the trigger focused', async () => {
+    const onSelect = vi.fn<(value: string) => void>();
+    render(<Sheet placement='docked' onSelect={onSelect} />);
+    const trigger = screen.getByRole('button', { name: 'Unit: mm' });
+    act(() => {
+      trigger.focus();
     });
-    expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.click(screen.getByRole('option', { name: /Inches/u }));
+    expect(onSelect).toHaveBeenCalledWith('in');
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()[0]).not.toHaveAttribute('data-pushed');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Unit: in' })).toHaveFocus();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: in' }));
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unit: in' }));
+    await screen.findByRole('region', { name: 'Unit' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+    });
+    expect(drawerContents()).toHaveLength(1);
+    expect(drawerContents()[0]).not.toHaveAttribute('data-pushed');
   });
 });
 

@@ -272,8 +272,8 @@ function ComboBoxList<T>({
   const isCoarsePointer = useIsCoarsePointer();
   const isInsideDrawer = useIsInsideDrawer();
   const isNested = isNestedProperty ?? isInsideDrawer;
-  /* Inside a floating drawer or the Settings page a phone list pushes a page there, never a second drawer (OP19,
-     OP93); `isNested={false}` keeps its own drawer. */
+  /* Inside a drawer (a floating sheet or a docked pane) or the Settings page a phone list pushes a page there, never
+     a second drawer (OP19, OP93); `isNested={false}` keeps its own drawer. */
   const pushHost = usePushPageHost();
   const isPage = isMobile && pushHost !== undefined && isNestedProperty !== false;
   const openPath = subViewPath(subViews ?? [], stack.views);
@@ -486,6 +486,8 @@ function ComboBoxList<T>({
 
   if (isPage) {
     const backLabel = openSubView ? `Back to ${backTitle}` : 'Back';
+    /* What a caller marks its popover or drawer with (a composer's focus scope) marks the page too. */
+    const pageMarks = Object.fromEntries(Object.entries(properties).filter(([key]) => key.startsWith('data-')));
     return (
       <>
         <SlotPrimitive.Slot
@@ -500,7 +502,10 @@ function ComboBoxList<T>({
         </SlotPrimitive.Slot>
         {open ? (
           <DrawerPushPage
+            {...pageMarks}
             data-slot='combobox-page'
+            /* The list's cards sit on the page's ground, as they do on a drawer's. */
+            className='[&_[data-slot=command]]:bg-transparent'
             title={levelTitle}
             backLabel={backLabel}
             onBack={stepBack}
@@ -894,8 +899,8 @@ function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsPr
 
 /**
  * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
- * inside a floating drawer or the Settings page on mobile, it pushes a page there instead (OP19, OP93); from inside
- * any other drawer, its drawer stacks on it with a Back control.
+ * inside a bottom drawer (a floating sheet or a docked workbench pane) or the Settings page on mobile, it pushes a
+ * page there instead (OP19, OP93); from inside a side or top drawer, its drawer stacks on it with a Back control.
  *
  * Two forms: items with `groupedItems`, `getValue` and `renderLabel`; or A9's rich rows, `groups` of data rows (title,
  * description, badge, leading icon, a trailing check, value, ⋯ or chevron) with `value` naming the selected row's value.

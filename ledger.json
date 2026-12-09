@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T06:39:13.694Z",
+  "updatedAt": "2026-12-09T06:40:39.098Z",
   "ingested": [
-    {
-      "run": 45560313022,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "425b9beee8e71b0ff57756f5f143665dde132e0b",
-      "at": "2026-11-25T06:40:19Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45563672457,
       "attempt": 1,
@@ -22444,6 +22431,19 @@
       "artifacts": 9,
       "counted": 10954,
       "replayed": 1124,
+      "rejected": 0
+    },
+    {
+      "run": 48244609643,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3501",
+      "sha": "3faa96ddfff4cf379ffa0ff9c5e1a401b5548d37",
+      "at": "2026-12-09T06:40:06Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
       "rejected": 0
     }
   ],

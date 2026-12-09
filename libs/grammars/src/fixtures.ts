@@ -349,7 +349,7 @@ export const grammarFixtures: Readonly<Record<HighlightLanguage, GrammarFixture>
       '  }',
       '  *value = ((uint16_t)bytes[0] << 8) | bytes[1];',
       "  char unit = 'A';",
-      '  printf("%u mA\\n", *value);',
+      String.raw`  printf("%u mA\n", *value);`,
       '  return true;',
       '}',
     ].join('\n'),

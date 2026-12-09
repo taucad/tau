@@ -1790,6 +1790,11 @@ const keepHeaderEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void =>
 type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> & {
   /** The page's heading, centred in its header, and its accessible name. */
   readonly title: string;
+  /**
+   * What the header draws in the title's place, such as the title with its status (a progress glyph and a count);
+   * `title` stays the page's accessible name. Only the page's own header shows it.
+   */
+  readonly heading?: React.ReactNode;
   /** Step back: close the page, or first step back a view inside it. */
   readonly onBack: () => void;
   /** The Back control's accessible name. */
@@ -1839,6 +1844,7 @@ type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> &
  */
 function DrawerPushPage({
   title,
+  heading,
   onBack,
   backLabel = 'Back',
   end,
@@ -1956,7 +1962,7 @@ function DrawerPushPage({
     <section
       ref={pageReference}
       data-slot='push-page'
-      aria-labelledby={titleId}
+      {...(heading === undefined ? { 'aria-labelledby': titleId } : { 'aria-label': title })}
       tabIndex={-1}
       hidden={!isTop}
       className={cn(
@@ -1980,7 +1986,7 @@ function DrawerPushPage({
               end={endControl}
             >
               <h2 id={titleId} className={cn(drawerBarTitleClass, 'text-center')}>
-                {title}
+                {heading ?? title}
               </h2>
             </DrawerBar>
             <DrawerDivider />

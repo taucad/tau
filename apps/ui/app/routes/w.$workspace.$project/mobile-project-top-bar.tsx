@@ -193,14 +193,27 @@ function useProjectStatus(): Readonly<{
 /**
  * One line under the project name: a glyph and the words, truncating on its own.
  *
- * @param props - The line to draw.
+ * @param props - The line to draw and where it sits.
  * @returns The status line.
  * @public
  */
-export function ProjectStatusLineView({ line }: { readonly line: ProjectStatusLine }): React.JSX.Element {
+export function ProjectStatusLineView({
+  line,
+  align = 'start',
+}: {
+  readonly line: ProjectStatusLine;
+  /** Where the line sits in its row: at the start, or centred under a centred title (the project sheet's header). */
+  readonly align?: 'start' | 'center';
+}): React.JSX.Element {
   const description = Object.hasOwn(toneDescriptions, line.tone) ? toneDescriptions[line.tone] : undefined;
   return (
-    <span data-slot='status-line' className='flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground'>
+    <span
+      data-slot='status-line'
+      className={cn(
+        'flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground',
+        align === 'center' && 'justify-center',
+      )}
+    >
       <line.icon
         {...(description === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': description })}
         data-slot='status-line-icon'
@@ -381,23 +394,29 @@ function ProjectSheet({
           }
         }}
       >
-        <DrawerBar>
-          <div className='flex min-w-0 flex-1 flex-col'>
-            <DrawerTitle className={drawerBarTitleClass}>{projectName}</DrawerTitle>
+        {/* Rule 6a: Close at the start, the name and its status line centred, the end slot held empty so the name is
+            truly centred, as every drawer header and pane header is. */}
+        <DrawerBar
+          start={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DrawerAction ref={closeRef} aria-label='Close project sheet' onClick={close}>
+                  <CloseIcon aria-hidden className='size-4' />
+                </DrawerAction>
+              </TooltipTrigger>
+              <TooltipContent>Close project sheet</TooltipContent>
+            </Tooltip>
+          }
+          end={<span aria-hidden />}
+        >
+          <span className='flex min-w-0 flex-col items-center'>
+            <DrawerTitle className={cn(drawerBarTitleClass, 'w-full text-center')}>{projectName}</DrawerTitle>
             <DrawerDescription asChild>
-              <div>
-                <ProjectStatusLineView line={status.line} />
-              </div>
+              <span className='flex w-full min-w-0 justify-center'>
+                <ProjectStatusLineView line={status.line} align='center' />
+              </span>
             </DrawerDescription>
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DrawerAction ref={closeRef} aria-label='Close project sheet' onClick={close}>
-                <CloseIcon aria-hidden className='size-4' />
-              </DrawerAction>
-            </TooltipTrigger>
-            <TooltipContent>Close project sheet</TooltipContent>
-          </Tooltip>
+          </span>
         </DrawerBar>
         <DrawerDivider />
         <div className='min-h-0 overflow-y-auto pb-3'>

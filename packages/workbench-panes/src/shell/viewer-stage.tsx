@@ -3,7 +3,7 @@
  * part menu's gesture and keys, the hover label, the status and failure overlays and the bottom controls. A host keeps
  * its model source, its canvas element (through `renderCanvas`), its layout container and its app-only slot content.
  */
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import { AlertTriangle } from 'lucide-react';
 import { cn } from '@taucad/ui/utils/cn';
@@ -17,6 +17,7 @@ import {
 import type { ViewerPartMenu, ViewerPartMenuDecorator } from '#component-menu/use-viewer-part-menu.jsx';
 import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { ViewerStatusPill } from '#shell/viewer-status.jsx';
+import { observeViewerWidth, publishViewerWidth } from '#shell/viewer-width.js';
 
 /**
  * What the stage shows over the canvas besides the model: nothing, running work, or a failure.
@@ -211,9 +212,48 @@ function StageFailure({
 }
 
 /**
+ * Publishes the stage's own width tier while the stage is the fullscreen element. Fullscreen takes the stage out of the
+ * lane whose layout owner publishes its tier, so the lane's narrow tier would hold the bar's labels back on a full
+ * screen. While fullscreen the stage fills the screen and no divider resizes it, so it observes its own width; on exit
+ * it drops the attribute and the lane decides again.
+ *
+ * @param stageRef - The stage's root, the element fullscreen takes (`[data-viewer-frame]`).
+ */
+function useFullscreenViewerWidth(
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
+  stageRef: React.RefObject<HTMLDivElement | null>,
+): void {
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (stage === null) {
+      return undefined;
+    }
+    let stopObserving: (() => void) | undefined;
+    const sync = (): void => {
+      const isFullscreen = document.fullscreenElement === stage;
+      if (isFullscreen && stopObserving === undefined) {
+        publishViewerWidth(stage, stage.clientWidth);
+        stopObserving = observeViewerWidth(stage);
+      } else if (!isFullscreen && stopObserving !== undefined) {
+        stopObserving();
+        stopObserving = undefined;
+        delete stage.dataset['viewerWidth'];
+      }
+    };
+    document.addEventListener('fullscreenchange', sync);
+    sync();
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      stopObserving?.();
+    };
+  }, [stageRef]);
+}
+
+/**
  * The canvas stage. Render it inside the host's `GraphicsProvider`, `KeyboardProvider` and `TooltipProvider`, under an
  * element that publishes the stage's width tier (`publishViewerWidth` or `observeViewerWidth` from
- * `@taucad/workbench-panes/shell/viewer-width`): the bar and the issues list lay out by it. Pointer
+ * `@taucad/workbench-panes/shell/viewer-width`): the bar and the issues list lay out by it. While the stage is the
+ * fullscreen element it publishes its own tier from its own width. Pointer
  * moves place the hover label outside React, writing to the label alone and nothing while no label is drawn; only pointer
  * entry and exit are state, and a move with a button held (an orbit, a touch) is a drag that enters nothing.
  *
@@ -265,6 +305,7 @@ export function ViewerStage({
   ...layoutProps
 }: ViewerStageProps): React.JSX.Element {
   const layoutRef = useRef<HTMLDivElement>(null);
+  useFullscreenViewerWidth(layoutRef);
   const controlsRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   const ownRegionRef = useRef<HTMLElement | null>(null);

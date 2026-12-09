@@ -626,8 +626,9 @@
 /* VIEWER WIDTH — the viewer's width tiers, read from the `data-viewer-width` attribute its layout owner publishes
    (`@taucad/workbench-panes/shell/viewer-width`): xs below 320 px, sm from 320, md from 420, lg from 520, xl from
    576 (36rem). A divider resizes the viewer at pointer rate, so it is not a query container (editor layout
-   performance, I3). The nearest publisher decides, as the nearest container did: the second clause drops an element
-   whose nearer publisher, inside a matching one, is in another tier.
+   performance, I3). The nearest publisher decides, as the nearest container did, for up to two nesting levels (a
+   lane and the stage inside it): the second clause drops an element whose nearer publisher, inside a matching one, is
+   in another tier. A third level inside a second in another tier matches neither.
    `viewer-max-sm:` was `@max-[20rem]/viewer:`, `viewer-max-md:` `@max-[420px]/viewer:`, `viewer-lg:`
    `@min-[520px]/viewer:`, `viewer-max-xl:` `@max-xl/viewer:` and `viewer-xl:` `@xl/viewer:`. */
 @custom-variant viewer-max-sm (&:where([data-viewer-width='xs'] *):not(:where([data-viewer-width='xs'] [data-viewer-width]:not([data-viewer-width='xs']) *)));

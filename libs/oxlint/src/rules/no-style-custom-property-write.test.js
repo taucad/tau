@@ -13,10 +13,10 @@ const sourceFile = 'apps/ui/app/components/layout/page.tsx';
 const unitTest = 'apps/ui/app/components/panes/dockview.test.ts';
 const browserTest = 'packages/ui/src/components/wait-indicator.browser.test.tsx';
 const endToEnd = 'apps/ui-e2e/src/editor-squircle-theme.spec.ts';
-const allowlisted = 'packages/ui/src/components/collapsible.tsx';
+const formerlyAllowlisted = 'packages/ui/src/components/collapsible.tsx';
 
 describe('no-style-custom-property-write', () => {
-  it('reports custom-property writes through setProperty and accepts ordinary properties, tests and the allowlist', () => {
+  it('reports custom-property writes through setProperty and accepts ordinary properties, tests and the allowlist option', () => {
     ruleTester.run('no-style-custom-property-write', noStyleCustomPropertyWriteRule, {
       valid: [
         {
@@ -75,11 +75,6 @@ describe('no-style-custom-property-write', () => {
           filename: endToEnd,
         },
         {
-          name: 'an allowlisted caller writes on the element that reads the property',
-          code: "node.style.setProperty('--radix-collapsible-content-height', height);",
-          filename: allowlisted,
-        },
-        {
           name: 'the rule option extends the allowlist',
           code: "shell.style.setProperty('--sidebar-panel-width', widthValue);",
           filename: sourceFile,
@@ -134,6 +129,12 @@ describe('no-style-custom-property-write', () => {
           code: "element.style.setProperty('--x', '1');",
           filename: 'apps/ui/app/lib/test-fixtures.ts',
           errors: [{ messageId: 'customProperty', data: { name: '--x' } }],
+        },
+        {
+          name: 'no file is allowlisted by default: each write carries its own justified disable comment',
+          code: "node.style.setProperty('--radix-collapsible-content-height', height);",
+          filename: formerlyAllowlisted,
+          errors: [{ messageId: 'customProperty', data: { name: '--radix-collapsible-content-height' } }],
         },
       ],
     });

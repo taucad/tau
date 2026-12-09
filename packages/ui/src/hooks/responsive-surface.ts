@@ -10,11 +10,14 @@ export const responsiveSurfaceContext = createContext<
 export const overlayRootSelector = '[data-slot="overlay-root"]';
 
 let overlayRoot: HTMLElement | undefined;
+/** Whether the last lookup found no overlay root; cleared when one is published, so a miss is searched for once. */
+let isOverlayRootMissing = false;
 const overlayRootListeners = new Set<() => void>();
 
 /**
  * Find the application's overlay root: the persistent element every portal mounts in, so opening an overlay adds
- * nothing to `<body>` (I4). Looked up once and again only when the one found has left the document.
+ * nothing to `<body>` (I4). Looked up once and again only when the one found has left the document; a miss is kept
+ * until an `OverlayRoot` mounts and publishes itself, so a document without one is not searched on every render.
  *
  * @internal
  * @returns The overlay root, or undefined on the server or in a document that renders none.
@@ -23,8 +26,9 @@ export function getOverlayRoot(): HTMLElement | undefined {
   if (typeof document === 'undefined') {
     return undefined;
   }
-  if (overlayRoot?.isConnected !== true) {
+  if (overlayRoot?.isConnected !== true && !isOverlayRootMissing) {
     overlayRoot = document.querySelector<HTMLElement>(overlayRootSelector) ?? undefined;
+    isOverlayRootMissing = overlayRoot === undefined;
   }
   return overlayRoot;
 }
@@ -38,6 +42,7 @@ export function getOverlayRoot(): HTMLElement | undefined {
  */
 export function publishOverlayRoot(element: HTMLElement | undefined): void {
   overlayRoot = element;
+  isOverlayRootMissing = false;
   for (const listener of overlayRootListeners) {
     listener();
   }

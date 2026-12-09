@@ -4,25 +4,17 @@
 
 import path from 'node:path';
 
-/**
- * Callers permitted to write a custom property through `setProperty`. Each writes on the element that reads the
- * property, or on a discrete event rather than at pointer rate. Patterns are posix path suffixes (exact file) or
- * `<dir>/**` globs, so they hold regardless of the lint cwd.
+/*
+ * Callers that may write a custom property do so on the element that reads it, or on a discrete event rather than at
+ * pointer rate. Each says so at the write itself with a line-level
+ * `oxlint-disable-next-line tau-lint/no-style-custom-property-write -- <reason>` comment, so a later write in the same
+ * file is still checked. The `allowlist` option (posix path suffixes for an exact file, or `<dir>/**` globs, which
+ * hold regardless of the lint cwd) is for generated or vendored files that cannot carry a comment.
+ *
+ * Not covered: a React `style={{ '--x': value }}` prop, which React writes through `setProperty` itself, and a
+ * `style.cssText` or `setAttribute('style', …)` write. Review those by hand against the same rule (editor layout
+ * performance, R3).
  */
-const DEFAULT_ALLOWLIST = [
-  // The drawer's own element, whose descendants read its float and clip; written once per changed frame value.
-  'packages/ui/src/components/drawer.tsx',
-  // The collapsible content node, the Radix variable's only reader.
-  'packages/ui/src/components/collapsible.tsx',
-  // The document root on a visual-viewport change (the on-screen keyboard), not a pointer gesture.
-  'packages/ui/src/hooks/use-visual-viewport.ts',
-  // The document root on a hue preference change.
-  'apps/ui/app/hooks/use-color.tsx',
-  // The document root when the MCP host sends a new theme context.
-  'packages/agent-plugin/app/host-bridge.ts',
-  // A reference capture script copies every computed property onto a detached image, once per capture.
-  'scripts/src/reference-html.ts',
-];
 
 /** Test files set fixture state, which no gesture repeats. */
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
@@ -123,13 +115,13 @@ export const noStyleCustomPropertyWriteRule = {
     type: 'problem',
     docs: {
       description:
-        "Disallow style.setProperty('--…') outside an allowlist: an inherited custom property written on an ancestor restyles its whole subtree.",
+        "Disallow style.setProperty('--…') without a justified disable comment at the write: an inherited custom property written on an ancestor restyles its whole subtree. React `style={{ '--x': … }}` props are not covered.",
     },
     messages: {
       customProperty:
         'Writing `{{name}}` through `setProperty` restyles every descendant of the element, which on an ancestor at pointer rate costs a document-wide recalculation (editor layout performance, R3). Size the consumer directly (`width`, `translate`), publish a data attribute when a threshold is crossed, or write once at the gesture end with a justified disable comment.',
       unresolvedName:
-        'This `style.setProperty` name cannot be read statically, so it may be an inherited custom property (editor layout performance, R3). Use a literal ordinary property, or add the caller to the allowlist with the reason it is not on a gesture path.',
+        'This `style.setProperty` name cannot be read statically, so it may be an inherited custom property (editor layout performance, R3). Use a literal ordinary property, or add a justified disable comment at the write with the reason it is not on a gesture path.',
     },
     schema: [
       {
@@ -150,10 +142,7 @@ export const noStyleCustomPropertyWriteRule = {
     const [options = {}] = context.options;
     const extra = Array.isArray(options.allowlist) ? options.allowlist : [];
     const pathPosix = context.filename.split(path.sep).join('/');
-    if (
-      TEST_FILE.test(pathPosix) ||
-      [...DEFAULT_ALLOWLIST, ...extra].some((pattern) => matchesAllowlistPattern(pathPosix, pattern))
-    ) {
+    if (TEST_FILE.test(pathPosix) || extra.some((pattern) => matchesAllowlistPattern(pathPosix, pattern))) {
       return {};
     }
 

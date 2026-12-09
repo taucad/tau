@@ -13,8 +13,9 @@
  * | `viewer-max-xl:` | `@max-xl/viewer:`         | below `xl`     |
  * | `viewer-xl:`     | `@xl/viewer:`             | `xl`           |
  *
- * The nearest publishing ancestor decides, as the nearest container did: a stage that publishes its own width inside a
- * lane that publishes the lane's width uses the stage's.
+ * The nearest publishing ancestor decides, as the nearest container did, for up to two nesting levels: a stage that
+ * publishes its own width inside a lane that publishes the lane's width uses the stage's, as `ViewerStage` does while
+ * it is the fullscreen element.
  */
 /**
  * The widths, in CSS pixels, at which each tier above `xs` starts.

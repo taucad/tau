@@ -154,7 +154,9 @@ const ChatScroller = forwardRef<HTMLDivElement, ScrollerProps & { className?: st
 
 const ChatHistoryHeader = (): undefined => undefined;
 /* The phone sheet at half on a short phone leaves the transcript too little height for the whole empty state:
- * there it keeps its icon and title, so nothing runs under the composer (a size container, queried by height). */
+ * there it keeps its icon and title, so nothing runs under the composer (a size container, queried by height). From md
+ * up the lane's divider resizes this box, so it is no query container there (R2, I3) and the trim is phone-only; a
+ * desktop lane spans the window's height, so only a window too short for the editor itself would have trimmed. */
 /* Only a chat whose load settled with no turns is empty: while it loads the feed draws nothing (U7, I21). */
 const ChatHistoryEmptyPlaceholder = ({
   context,
@@ -162,8 +164,8 @@ const ChatHistoryEmptyPlaceholder = ({
   readonly context?: ChatTranscriptState;
 }): React.JSX.Element | undefined =>
   context === 'empty' ? (
-    <div className='[container-type:size] mx-auto flex h-full w-[calc(100%_-_1rem)] max-w-xl px-3 py-6'>
-      <ChatHistoryEmpty className='[@container_(max-height:15rem)]:py-0 [@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
+    <div className='mx-auto flex h-full w-[calc(100%_-_1rem)] max-w-xl px-3 py-6 max-md:[container-type:size]'>
+      <ChatHistoryEmpty className='max-md:[@container_(max-height:15rem)]:py-0 max-md:[@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
     </div>
   ) : undefined;
 /** The composer region's widest box: `md:max-w-xl`, 36rem. */

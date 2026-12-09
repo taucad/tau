@@ -459,15 +459,6 @@ const WebTitlebarControls = ({
 );
 
 /**
- * The shell's first-paint geometry. Allotment sizes its panes from a measurement after
- * hydration, so the server markup's panes had no position or width and the first paint
- * could lay the content out at the window's left edge (Finding 5). These classes place
- * both panes where Allotment will put them, from the same `--sidebar-panel-width` and
- * open state; once Allotment lays out, its inline `left` and `width` take over with the
- * same values, so nothing moves. Below `md` the sidebar is a sheet and the content is
- * full width.
- */
-/**
  * The shell's children that take their width from `--titlebar-controls-width`, which follows `--sidebar-panel-width`
  * while the sidebar is open. A divider drag sizes them directly (R3).
  */
@@ -544,6 +535,15 @@ const useSidebarPanelWidth = (
   return { onChange, onDragStart, onDragEnd };
 };
 
+/**
+ * The shell's first-paint geometry. Allotment sizes its panes from a measurement after
+ * hydration, so the server markup's panes had no position or width and the first paint
+ * could lay the content out at the window's left edge (Finding 5). These classes place
+ * both panes where Allotment will put them, from the same `--sidebar-panel-width` and
+ * open state; once Allotment lays out, its inline `left` and `width` take over with the
+ * same values, so nothing moves. Below `md` the sidebar is a sheet and the content is
+ * full width.
+ */
 const shellPaneClasses = {
   sidebar: 'left-0 w-(--sidebar-panel-width) max-md:hidden sidebar-closed:hidden',
   content: cn(

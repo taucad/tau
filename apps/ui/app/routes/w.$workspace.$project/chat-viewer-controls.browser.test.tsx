@@ -514,3 +514,51 @@ describe('Viewer width tiers in Chromium', () => {
     },
   );
 });
+
+describe('Viewer width tier in fullscreen in Chromium', () => {
+  it('lays out a fullscreen stage at the screen width, not its narrow lane, and returns to the lane on exit', async () => {
+    await page.viewport(1280, 800);
+    const actor = startGraphics();
+    render(
+      <KeyboardProvider>
+        <TooltipProvider>
+          <GraphicsProvider graphicsRef={actor}>
+            {/* A narrow lane, as a dock panel publishes it: its tier holds the tool labels back. */}
+            <div
+              ref={(element) => {
+                if (element) {
+                  publishViewerWidth(element, 300);
+                }
+              }}
+              data-testid='lane'
+              style={{ width: 300, height: 480 }}
+            >
+              <ViewerStage
+                graphicsRef={actor}
+                regionId='browser-viewer-canvas'
+                renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                controls={<ChatViewerControls />}
+              />
+            </div>
+          </GraphicsProvider>
+        </TooltipProvider>
+      </KeyboardProvider>,
+    );
+    const stage = screen.getByTestId('lane').querySelector<HTMLElement>('[data-viewer-frame]')!;
+    const sectionLabel = (): HTMLElement =>
+      controlsGroup().querySelector<HTMLElement>('[data-tool="section"]')!.querySelector<HTMLElement>('span')!;
+    expect(getComputedStyle(sectionLabel()).display).toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enter fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBe(stage);
+    // The stage fills the 1280 px screen, so it publishes the widest tier over the lane's and the labels show.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBe('xl');
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).not.toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Exit fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+    // Out of fullscreen the stage publishes nothing, so the lane decides again.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBeUndefined();
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).toBe('none');
+  });
+});

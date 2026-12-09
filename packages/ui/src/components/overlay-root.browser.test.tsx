@@ -2,7 +2,7 @@ import '#components/select.browser.css';
 import * as React from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { OverlayRoot } from '#components/overlay-root.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '#components/dropdown-menu.js';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '#components/context-menu.js';
@@ -25,9 +25,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The application's shape: the app first, the overlay root after it, both children of `<body>`. */
+/**
+ * The application's shape: the app first, the overlay root after it, both children of `<body>`. The host keeps
+ * `pointer-events: auto`, as the app's `global.css` rule gives every child of `<body>` but the overlay root, so a modal
+ * surface's `pointer-events: none` on `<body>` does not reach the page and only a backdrop or overlay stops an outside
+ * press.
+ */
 const renderApp = (app: React.ReactNode): HTMLElement => {
   const host = document.createElement('div');
+  host.style.pointerEvents = 'auto';
   document.body.append(host);
   render(
     <>
@@ -152,6 +158,39 @@ describe('dropdown menu in the overlay root', () => {
     });
     expect(document.activeElement).toBe(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  /*
+   * The accessibility tree of an open non-modal menu. The rest of the page stays reachable on purpose: the WAI-ARIA
+   * menu button pattern makes a menu a popup of its button, not a modal surface. `aria-modal` belongs to `dialog` and
+   * `alertdialog` and is not a property of `menu`, so the menu takes none; it owns focus while open (it takes focus,
+   * Tab stays in it, Escape returns to the button), and a screen reader's virtual cursor may still leave it, as it
+   * may leave any native menu. Radix's modal menu hid every sibling with `aria-hidden`, a document-level write (I4).
+   */
+  it('should expose the open menu to assistive technology as a menu of its button, leaving the page reachable', async () => {
+    renderApp(<AccountMenu />);
+    const button = page.getByRole('button', { name: 'Account' });
+    await expect.element(button).toHaveAttribute('aria-haspopup', 'menu');
+    await expect.element(button).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(button);
+    const menu = page.getByRole('menu', { name: 'Account' });
+    await expect.element(menu).toBeVisible();
+    await expect.element(button).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(button).toHaveAttribute('aria-controls', menu.element().id);
+    expect(menu.element()).not.toHaveAttribute('aria-modal');
+    expect(
+      page
+        .getByRole('menuitem')
+        .elements()
+        .map((item) => item.textContent),
+    ).toEqual(['Settings', 'Sign out']);
+    // A pointer open focuses the menu itself (a keyboard open its first item, above), so a screen reader announces it.
+    await expect.element(menu).toHaveFocus();
+    // The page is not hidden from the accessibility tree: no sibling takes `aria-hidden`.
+    await expect.element(page.getByRole('button', { name: 'Outside' })).toBeInTheDocument();
+    // The backdrop is presentational and outside the tree.
+    expect(document.querySelector('[data-slot="overlay-backdrop"]')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('should leave a menu whose caller passes modal={false} without a backdrop, so an outside press goes through', async () => {
@@ -283,6 +322,24 @@ describe('other overlays in the overlay root', () => {
     },
   );
 
+  it('should keep the scroll lock and the focus guards on <body> in a document without an overlay root', async () => {
+    // A scrolling page that renders no overlay root, such as the docs site: the patched dependencies keep their own
+    // behaviour there, so its document still stops scrolling under a dialog.
+    render(
+      <Dialog defaultOpen>
+        <DialogContent>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>Preferences</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    await screen.findByRole('dialog');
+    expect(document.querySelector('[data-slot="overlay-root"]')).toBeNull();
+    expect(document.body).toHaveAttribute('data-scroll-locked');
+    expect(document.body.firstElementChild).toHaveAttribute('data-radix-focus-guard');
+    expect(document.body.lastElementChild).toHaveAttribute('data-radix-focus-guard');
+  });
+
   it('should mount a select in the overlay root behind a backdrop, so an outside press only closes it', async () => {
     const onOutside = vi.fn();
     const root = renderApp(
@@ -308,10 +365,37 @@ describe('other overlays in the overlay root', () => {
     expect(document.head.querySelectorAll('style')).toHaveLength(styles);
     expect(root.querySelector('[data-slot="overlay-backdrop"]')).not.toBeNull();
 
+    // The host keeps `pointer-events: auto`, so Radix's write on <body> does not stop the press: the backdrop does.
+    expect(getComputedStyle(screen.getByText('Outside')).pointerEvents).toBe('auto');
     // The open select hides the rest of the page from assistive technology, so the button is found by its text.
     await userEvent.click(screen.getByText('Outside'), { force: true });
     await waitFor(() => {
       expect(screen.queryByRole('listbox')).toBeNull();
+    });
+    expect(onOutside).not.toHaveBeenCalled();
+  });
+
+  it('should keep an outside press on an open dialog from reaching the page, through its overlay alone', async () => {
+    const onOutside = vi.fn();
+    renderApp(
+      <>
+        <button type='button' onClick={onOutside}>
+          Outside
+        </button>
+        <Dialog defaultOpen>
+          <DialogContent>
+            <DialogTitle>Settings</DialogTitle>
+            <DialogDescription>Preferences</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    await screen.findByRole('dialog');
+    // The host keeps `pointer-events: auto`, so Radix's write on <body> does not stop the press: the overlay does.
+    expect(getComputedStyle(screen.getByText('Outside')).pointerEvents).toBe('auto');
+    await userEvent.click(screen.getByText('Outside'), { force: true });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(onOutside).not.toHaveBeenCalled();
   });

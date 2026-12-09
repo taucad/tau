@@ -477,6 +477,10 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
       }
       expect(region.className).not.toMatch(/@container|container-type/);
       expect(region.closest('[data-slot=floating-panel-content]')).toHaveClass('max-md:[container-type:size]');
+      // The empty chat's box is as wide as the lane allows, so it too is a size container on a phone alone.
+      const empty = document.querySelector('[data-slot="panel-empty-state"]')?.parentElement;
+      expect(empty).toHaveClass('max-md:[container-type:size]');
+      expect(empty?.className).not.toMatch(/(^|\s)(@container\S*|\[container-type:[^\]]+])/);
     },
   );
 

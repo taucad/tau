@@ -177,7 +177,11 @@ function useIsInsideDrawer(): boolean {
 
 /**
  * Owns the open state and gesture lifecycle for a drawer. `repositionInputs` defaults to `false`:
- * {@link DrawerContent} keeps a focused field above the keyboard instead.
+ * {@link DrawerContent} keeps a focused field above the keyboard instead. `noBodyStyles` defaults to `true`: in Safari
+ * vaul otherwise pins `<body>` with `position: fixed` and offsets while a drawer is open, to hold a scrolled document
+ * in place, and each write restyles the whole application (I4). No Tau document scrolls under a drawer (the app's
+ * `<html>` and `<body>` do not scroll, the agent viewer fills its frame), so there is nothing to hold; a host whose
+ * document scrolls passes `noBodyStyles={false}`.
  *
  * @public
  * @example <caption>Open a drawer by default.</caption>
@@ -190,6 +194,7 @@ function useIsInsideDrawer(): boolean {
  */
 function Drawer({
   repositionInputs = false,
+  noBodyStyles = true,
   detentNames,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Root> & DrawerDetentNames): React.JSX.Element {
@@ -210,6 +215,7 @@ function Drawer({
             data-slot='drawer'
             container={container}
             repositionInputs={repositionInputs}
+            noBodyStyles={noBodyStyles}
             {...properties}
             {...(snaps.points.length > 0 ? { snapPoints: snaps.points } : {})}
             onOpenChange={onOpenChange}
@@ -686,9 +692,11 @@ function startDrawerMotion(
       const float = half > 0 ? String(clip / half) : '1';
       const clipValue = `${clip}px`;
       if (float !== written.float) {
+        // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the drawer's own element, whose descendants read it; once per changed frame value.
         element.style.setProperty('--drawer-float', float);
       }
       if (clipValue !== written.clip) {
+        // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the drawer's own element, whose descendants read it; once per changed frame value.
         element.style.setProperty('--drawer-clip', clipValue);
       }
       written = { ...written, float, clip: clipValue };

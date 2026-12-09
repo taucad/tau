@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { OverlayRoot } from '#components/overlay-root.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
@@ -11,6 +11,7 @@ import {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 const mountOverlayRoot = (): HTMLElement => {
@@ -42,6 +43,23 @@ describe('useResponsiveSurfaceContainer', () => {
   it('should return undefined, the document body, when the document renders no overlay root', () => {
     const { result } = renderHook(() => useResponsiveSurfaceContainer());
     expect(result.current).toBeUndefined();
+  });
+
+  it('should not search the document again on each render of a document that renders no overlay root', () => {
+    const search = vi.spyOn(document, 'querySelector');
+    const { rerender, result } = renderHook(() => useResponsiveSurfaceContainer());
+    const searches = search.mock.calls.length;
+    rerender();
+    rerender();
+    expect(result.current).toBeUndefined();
+    expect(search.mock.calls.length).toBe(searches);
+  });
+
+  it('should find an overlay root that mounts after a lookup missed', () => {
+    const { result } = renderHook(() => useResponsiveSurfaceContainer());
+    expect(result.current).toBeUndefined();
+    const root = mountOverlayRoot();
+    expect(result.current).toBe(root);
   });
 
   it('should find the overlay root again after the one it found left the document', () => {

@@ -24,8 +24,11 @@
 # tested at its newest commit and a run is never cancelled mid-flight, the defect that kept `timing-budgets.yml` dark.
 #
 # On red: the run is red (no row continues on error), and the `Report` job writes the red rows, the commit range since
-# the last green run and the bisect hint to the job summary, with one error annotation per red row. Nothing here gates
-# the merge queue. The flake ledger (`flake-ledger.yml`) ingests every completed run of this workflow on `main`.
+# the last green run and the bisect hint to the job summary, with one error annotation per red row. The `Track red
+# suites` job files or refreshes one issue per red suite on the private flake tracker (`taucad/tau-brain`), and notes a
+# tracked suite that is green again. Nothing here gates the merge queue; the release gate (`release-gate.yml`) reports
+# the latest completed run at or before its commit. The flake ledger (`flake-ledger.yml`) ingests every completed run of
+# this workflow on `main`.
 name: Main end-to-end
 
 on:
@@ -386,3 +389,75 @@ jobs:
             echo "::error title=Ring 1 red::$lane is red on $GITHUB_SHA (run $SERVER/$REPOSITORY/actions/runs/$RUN_ID; range $range)"
           done
           exit 1
+
+  # One issue per red suite (blueprint, "Recommended architecture": "Red: ... one private issue per suite"), through the
+  # flake tracker routing client (`scripts/src/ci-flake-tracker.ts`): a suite is a job of this run without its shard, its
+  # issue is found by its marker (`<!-- main-e2e-suite: <suite> -->`) or opened as `main-e2e: <suite> is red`, and each
+  # red run comments the run, the commit range since the last green run and the failing tests its log names. A tracked
+  # suite that is green again gets one comment; its owner closes the issue. `scripts/src/main-end-to-end-issues.ts`.
+  #
+  # The tracker token is a `tau-flake-bot` App token with `issues: write` on `taucad/tau-brain` alone, minted in the
+  # main-only `flake-bot` environment, as `flake-ledger.yml`, `nightly-watchdog.yml` and `flake-regression.yml` mint it.
+  # Until the App is installed there the mint fails without failing the job and the issues go to this repository with
+  # the workflow token, with a warning. The job continues on error, so a tracker hiccup never turns ring 1 red.
+  track:
+    name: Track red suites
+    needs: [plan, e2e-shadow, e2e-main, shell, windows-unit]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    # Main only (tau-cloud `stacks/repo/tau`): the `tau-flake-bot` key, for the tracker token. No deployment record.
+    environment:
+      name: flake-bot
+      deployment: false
+    permissions:
+      actions: read # the run's jobs and their logs
+      contents: read # the sparse checkout of the scripts
+      issues: write # the suite issues on this repository, without the tracker
+    env:
+      FLAKE_BOT_CONFIGURED: ${{ secrets.FLAKE_BOT_APP_ID != '' && secrets.FLAKE_BOT_APP_PRIVATE_KEY != '' }}
+      # The markers count only from `github-actions[bot]` (this token) and the flake bot's account.
+      FLAKE_BOT_LOGIN: ${{ vars.FLAKE_BOT_LOGIN || 'tau-flake-bot[bot]' }}
+      FLAKE_TRACKER_REPOSITORY: ${{ github.repository_owner }}/tau-brain
+    steps:
+      - name: Checkout the scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/package.json
+            scripts/src/ci-flake-tracker.ts
+            scripts/src/ci-github-client.ts
+            scripts/src/ci-queue-health.ts
+            scripts/src/main-end-to-end-issues.ts
+            scripts/src/main-end-to-end-issues-cli.ts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '26.13.1'
+
+      - name: Mint the flake tracker token
+        id: flake-tracker
+        if: ${{ env.FLAKE_BOT_CONFIGURED == 'true' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254 # v2.0.0
+        with:
+          app-id: ${{ secrets.FLAKE_BOT_APP_ID }}
+          private-key: ${{ secrets.FLAKE_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: tau-brain
+          permission-issues: write
+
+      - name: File or refresh the suite issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          BASE: ${{ needs.plan.outputs.base }}
+        run: >-
+          node scripts/src/main-end-to-end-issues-cli.ts --run "$RUN_ID" --attempt "$RUN_ATTEMPT" --sha "$GITHUB_SHA"
+          --base "$BASE" --summary "$GITHUB_STEP_SUMMARY"

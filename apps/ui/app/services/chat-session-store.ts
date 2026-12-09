@@ -8054,8 +8054,11 @@ export class ChatSessionStore {
 
   /**
    * A gesture the machine holds in `holding.log`, with no turn yet, while the seed's start awaits its dispatch: the seed's
-   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it, as at W6b, where the seed's
-   * start held it until L4 dispatched it or L3 refused it (TD5). With no seed awaiting, a held gesture holds nothing.
+   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it (TD5). At W6b the seed's
+   * start held it until L4 dispatched it or L3 refused it, unless a `#scheduleRunReleaseIfTerminal` call with no
+   * watched run and no command out dropped it first (a replay outcome's release, a waiting send's take-back); keeping
+   * it until L4 or L3 is the accepted seed residual, a difference from the build and from W6b alike. With no seed
+   * awaiting, a held gesture holds nothing.
    */
   #holdsSeedGesture(session: InternalSession): boolean {
     return session.seedAwaitsDispatch && session.stateActorRef.getSnapshot().matches({ run: { holding: 'log' } });

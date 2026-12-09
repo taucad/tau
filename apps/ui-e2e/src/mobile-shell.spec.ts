@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
@@ -320,4 +320,170 @@ test('keeps the chat drawer below a 59px top inset at every detent at 390×844',
   } finally {
     await target.emulateSafeAreaInsets(null);
   }
+});
+
+/* C1 and WP4 at 390×844 with the installed iOS app's 59px status bar and 34px home indicator. The page section is
+ * sized by the shell it sits in, not by the viewport, so a page scrolled to its end shows its last row; the workbench
+ * tab bar touches the screen bottom with its items above the home indicator. */
+describe('the installed root height and the page section at 390×844 with 59px and 34px insets', () => {
+  const viewport = { width: 390, height: 844 };
+  const insets = { top: 59, bottom: 34 };
+  const section = 'main[data-slot=sidebar-inset] > section';
+
+  const openInsetPhone = async (): Promise<void> => {
+    await target.commands.uiOpenTarget({ deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    await target.setViewport(viewport);
+    await target.emulateSafeAreaInsets(insets);
+  };
+
+  /** Scrolls the page section to its end and reads its box and the last box matching `last` inside it. */
+  const scrollSectionToEnd = async (
+    last: string,
+  ): Promise<{ sectionBottom: number; scrolled: number; lastBottom: number; innerHeight: number }> =>
+    target.evaluate(
+      async ({ sectionSelector, lastSelector }) => {
+        const element = document.querySelector<HTMLElement>(sectionSelector);
+        const rows = element ? [...element.querySelectorAll<HTMLElement>(lastSelector)] : [];
+        const row = rows.at(-1);
+        if (!element || !row) {
+          throw new Error(`The page section or its last ${lastSelector} is missing.`);
+        }
+        element.scrollTo({ top: element.scrollHeight, behavior: 'instant' });
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        });
+        return {
+          sectionBottom: element.getBoundingClientRect().bottom,
+          scrolled: element.scrollTop,
+          lastBottom: row.getBoundingClientRect().bottom,
+          innerHeight,
+        };
+      },
+      { sectionSelector: section, lastSelector: last },
+    );
+
+  afterEach(async () => {
+    await target.emulateSafeAreaInsets(null);
+  });
+
+  test('holds the root at the viewport height under the rule, unscoped, so nothing scrolls', async () => {
+    await openInsetPhone();
+    await target.navigate('/');
+    await target.expectVisible(selectors.getByRole('textbox', { name: 'Ask Tau to build anything...' }), 60_000);
+    // The shipped declaration, read from the installed-mode rule and applied without its media query: in a browser whose
+    // viewport is already right the cap makes it a no-op, so the root stays the viewport's height and cannot scroll.
+    const root = await target.evaluate(async () => {
+      const rules = [...document.styleSheets].flatMap((sheet) => {
+        try {
+          return [...sheet.cssRules];
+        } catch {
+          return [];
+        }
+      });
+      const installed = rules.find(
+        (rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText.includes('display-mode'),
+      );
+      const html = [...(installed?.cssRules ?? [])].find(
+        (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === 'html',
+      );
+      const minHeight = html?.style.minHeight ?? '';
+      const style = document.createElement('style');
+      style.textContent = `html { min-height: ${minHeight}; }`;
+      document.head.append(style);
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+      scrollTo(0, 200);
+      const reading = {
+        condition: installed?.conditionText,
+        minHeight,
+        html: document.documentElement.getBoundingClientRect().height,
+        scrollHeight: document.documentElement.scrollHeight,
+        scrollY,
+        innerHeight,
+      };
+      style.remove();
+      return reading;
+    });
+    expect(root.condition).toBe('(display-mode: standalone), (display-mode: fullscreen)');
+    expect(root.minHeight).toContain('100lvh');
+    expect(root.minHeight).toContain('safe-area-inset-top');
+    expect(root.html).toBe(root.innerHeight);
+    expect(root.innerHeight).toBe(viewport.height);
+    expect(root.scrollHeight).toBe(viewport.height);
+    expect(root.scrollY).toBe(0);
+  });
+
+  test('ends the page section on the viewport bottom and scrolls Home and Projects to their last row', async () => {
+    await openInsetPhone();
+    await target.navigate('/');
+    await target.expectVisible(selectors.getByRole('heading', { level: 2, name: 'Built with Tau' }), 60_000);
+    // Home with no project of its own lists the community examples, longer than the screen: once scrolled to the end its
+    // last row reaches the viewport, under no clip.
+    const home = await scrollSectionToEnd('a[href]');
+    expect(home.scrolled).toBeGreaterThan(0);
+    expect(Math.abs(home.sectionBottom - viewport.height)).toBeLessThanOrEqual(1);
+    expect(home.lastBottom).toBeLessThanOrEqual(home.sectionBottom + 0.5);
+    // The section's own height is its shell's, not the viewport's: unshrunk, it still ends on the viewport bottom. A
+    // viewport-sized section ends a top inset below it and is held on screen only by flex shrinking.
+    const declaredBottom = await target.evaluate((sectionSelector) => {
+      const element = document.querySelector<HTMLElement>(sectionSelector);
+      if (!element) {
+        throw new Error('The page section is missing.');
+      }
+      element.style.flexShrink = '0';
+      const { bottom } = element.getBoundingClientRect();
+      element.style.flexShrink = '';
+      return bottom;
+    }, section);
+    expect(Math.abs(declaredBottom - viewport.height)).toBeLessThanOrEqual(1);
+    await target.screenshot(undefined, 'mobile-shell-inset-home-end.png');
+
+    await target.navigate('/__e2e/project-navigation?activity=1');
+    await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 60_000);
+    await target.navigate('/projects');
+    const lastCard = selectors.getByRole('link', { name: 'Open Project Navigation B', exact: true });
+    await target.expectVisible(lastCard, 60_000);
+    const projects = await scrollSectionToEnd('a[href^="/w/"]');
+    expect(Math.abs(projects.sectionBottom - viewport.height)).toBeLessThanOrEqual(1);
+    expect(projects.lastBottom).toBeLessThanOrEqual(projects.sectionBottom + 0.5);
+    // The last row clears the bottom capsule, which stands on the home indicator.
+    const capsule = await boxOf(selectors.getByCss('[data-slot=page-action-bar] > *').first(), 'The bottom capsule');
+    expect(projects.lastBottom).toBeLessThanOrEqual(capsule.y + 0.5);
+    await target.screenshot(undefined, 'mobile-shell-inset-projects-end.png');
+  });
+
+  test('puts the workbench tab bar on the viewport bottom with its items 34px above it', async () => {
+    await openInsetPhone();
+    await prepareComposerPage();
+    await target.navigate('/__e2e/chat-attachments');
+    await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?/u, 60_000);
+    await waitForStageReady();
+    await target.expectVisible(navigation(), 60_000);
+    const nav = await boxOf(navigation(), 'The workbench nav');
+    expect(Math.abs(nav.y + nav.height - viewport.height)).toBeLessThanOrEqual(0.5);
+    // The bar's item band ends 34px above its bottom, and every item sits inside that band.
+    const band = await target.evaluateLocator(navigation(), (element) => {
+      const style = getComputedStyle(element);
+      return {
+        paddingBottom: Number.parseFloat(style.paddingBottom),
+        bandBottom: element.getBoundingClientRect().bottom - Number.parseFloat(style.paddingBottom),
+      };
+    });
+    expect(band.paddingBottom).toBe(insets.bottom);
+    expect(Math.abs(band.bandBottom - (viewport.height - insets.bottom))).toBeLessThanOrEqual(0.5);
+    for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
+      // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
+      const button = await boxOf(navButton(name), `The ${name} destination`);
+      expect(button.y + button.height).toBeLessThanOrEqual(band.bandBottom + 0.5);
+      expect(button.y).toBeGreaterThanOrEqual(nav.y);
+    }
+    await target.screenshot(undefined, 'mobile-shell-inset-model.png');
+  });
 });

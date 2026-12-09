@@ -1,7 +1,8 @@
 /**
  * The host's live tail (chat reconnect charter D5; `apps/ui/specs/live-overlay/LiveResume.tla`, invariant I7): the
  * live blocks of the runs this process writes that the page's fold has not closed yet, so a subscriber that joins
- * mid-block is sent the block so far before anything newer.
+ * mid-block is sent the block so far before anything newer, while the whole tail fits `liveTailSubscriberBytes`; past
+ * it the subscriber is sent no tail and reads its blocks as before the tail existed.
  *
  * The tail is fed only on the writer's path and keyed by the writer's source generation. An entry is created only by
  * its block's start in a live generation; a delta for a block with no entry is not kept. A closed or fenced
@@ -82,7 +83,8 @@ type ChatTail = {
 /** What a subscriber that joins is sent first, and the calls whose input deltas it is not sent. @internal */
 export type LiveTailSnapshot = Readonly<{
   events: readonly SourceLiveEvent[];
-  /** Calls whose input was streaming when the subscriber joined: none of their input deltas is sent to it. */
+  /** Calls whose input was streaming when the subscriber joined: none of their input deltas is sent to it. Empty when
+   * no tail is sent. */
   withheldInputs: ReadonlySet<string>;
 }>;
 
@@ -329,7 +331,8 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
         break;
       }
       case 'tool-input-delta': {
-        /* Never kept: a late subscriber gets the call's start, then its end with the whole input. */
+        /* Never kept: a late subscriber sent the tail gets the call's start, then its end with the whole input; one
+         * sent no tail (over the budget) gets the later input deltas as before the tail existed. */
         break;
       }
     }
@@ -338,7 +341,8 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
   const observe = (event: SourceLiveEvent): void => {
     const writer = chats.get(event.chatId);
     /* Whether a call's input is streaming is kept on the writer's path whatever the generation, so a subscriber that
-     * joins mid-input is never sent a partial input (D5, D16). */
+     * joins mid-input and is sent the tail is never sent a partial input (D5, D16). One sent no tail, over the budget,
+     * gets the later input deltas, as before the tail existed. */
     if (writer !== undefined && event.type === 'tool-input-start') {
       writer.inputs.set(event.toolCallId, event.runId);
     } else if (writer !== undefined && event.type === 'tool-input-end') {

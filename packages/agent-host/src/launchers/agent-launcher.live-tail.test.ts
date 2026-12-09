@@ -2,9 +2,10 @@
  * The host's live tail on the launcher (chat reconnect charter D5, W2; invariant I7). A subscriber that joins while a
  * run is written is sent, in the step that registers it, every block the page's fold has not closed: a start, one
  * delta from offset 0 with the block's latest metadata, the end where the block ended, a tool call's start and end,
- * and a tool's latest progress. These rows drive the real launcher, its log wrapper and its fan-out with an external
- * runner that publishes and appends exactly what each row needs; the native harness's late subscriber is in
- * `live-resume.assumptions.test.ts`.
+ * and a tool's latest progress, while that tail fits `liveTailSubscriberBytes` (49,152 bytes); past it, no tail (the
+ * process-cap row) and no withheld input (`live-tail.test.ts`). These rows drive the real launcher, its log wrapper
+ * and its fan-out with an external runner that publishes and appends exactly what each row needs; the native
+ * harness's late subscriber is in `live-resume.assumptions.test.ts`.
  *
  * Each row that states what a subscriber is not sent also shows, where the launcher can, a block that the same tail
  * does send, so the row cannot pass against a launcher that keeps no tail at all.

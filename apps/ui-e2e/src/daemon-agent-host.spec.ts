@@ -257,7 +257,8 @@ describe('the served folder as the project (served-folder TS-3 to TS-5)', () => 
 
   /**
    * Chat reconnect W2 (run G2): the daemon's gateway parks the closing turn inside its text block. A page that reloads
-   * meanwhile is sent the block so far by the host's live tail, before the gateway is released.
+   * meanwhile is sent the block so far by the host's live tail (a few dozen bytes, inside its 49,152-byte budget),
+   * before the gateway is released.
    */
   test('shows an open block’s text after a reload while the daemon holds the step inside it', async () => {
     const openText = 'Tau Host completed';

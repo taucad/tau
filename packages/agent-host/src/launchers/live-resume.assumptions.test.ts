@@ -1,6 +1,7 @@
 /*
  * The host's half of `apps/ui/specs/live-overlay/LiveResume.tla` (chat reconnect charter D5, I6, I7): the model
- * assumes that a subscription made mid-block is sent the block so far before anything newer, as a start and one delta
+ * assumes that a subscription made mid-block is sent the block so far before anything newer (while its tail fits the
+ * subscriber budget, as every tail in these rows does), as a start and one delta
  * that states offset 0, and then the block's later deltas and its end. The page cannot import the fan-out, so the
  * assumption is checked here, on the launcher this package's own tests build (`node-launcher.fixture.ts`).
  *

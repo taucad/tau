@@ -224,8 +224,9 @@ const inputCallOf = (event: { readonly type: string }): string | undefined =>
  * subscriber has its own conflation buffer (WP-08): a delta is merged into the one before it while that subscriber's
  * window is open or it has not read its last event, so a slow reader costs merged text, not queued events.
  *
- * The live stream is resumable (D5): a new subscriber is sent the chat's tail in the step that registers it, ahead of
- * its conflation buffer, so the tail's events are a few entries whatever their size and never merge with a live delta.
+ * The live stream is resumable (D5): a new subscriber is sent the chat's tail, while it fits the budget, in the step
+ * that registers it, ahead of its conflation buffer, so the tail's events are a few entries whatever their size and
+ * never merge with a live delta.
  * While its tail is sent (within `liveTailSubscriberBytes`, 49,152 bytes), a call whose input was streaming when it
  * joined is sent none of that call's input deltas, only its end; a subscriber sent no tail is sent the input deltas as
  * before the tail existed.

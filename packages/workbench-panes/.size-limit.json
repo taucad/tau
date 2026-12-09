@@ -1,7 +1,7 @@
 [
   {
-    "name": "@taucad/workbench-panes runtime — measured 82.13 kB brotli on 2026-12-06 (the Model tree's touch targets: row actions on the pane surface, the coarse-pointer footer and its body floor)",
+    "name": "@taucad/workbench-panes runtime \u2014 measured 83.22 kB brotli on 2026-12-09 (viewer width tiers replace query containers: shell/viewer-width and the stage's fullscreen tier, editor layout performance R2)",
     "path": "dist/**/*.mjs",
-    "limit": "83 kB"
+    "limit": "85 kB"
   }
 ]

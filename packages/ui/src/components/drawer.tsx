@@ -1,4 +1,4 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useEmbeddedSurfaceContainer, useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft } from 'lucide-react';
@@ -177,7 +177,11 @@ function useIsInsideDrawer(): boolean {
 
 /**
  * Owns the open state and gesture lifecycle for a drawer. `repositionInputs` defaults to `false`:
- * {@link DrawerContent} keeps a focused field above the keyboard instead.
+ * {@link DrawerContent} keeps a focused field above the keyboard instead. `noBodyStyles` defaults to `true`: in Safari
+ * vaul otherwise pins `<body>` with `position: fixed` and offsets while a drawer is open, to hold a scrolled document
+ * in place, and each write restyles the whole application (I4). No Tau document scrolls under a drawer (the app's
+ * `<html>` and `<body>` do not scroll, the agent viewer fills its frame), so there is nothing to hold; a host whose
+ * document scrolls passes `noBodyStyles={false}`.
  *
  * @public
  * @example <caption>Open a drawer by default.</caption>
@@ -190,10 +194,12 @@ function useIsInsideDrawer(): boolean {
  */
 function Drawer({
   repositionInputs = false,
+  noBodyStyles = true,
   detentNames,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Root> & DrawerDetentNames): React.JSX.Element {
-  const container = useResponsiveSurfaceContainer();
+  /* Vaul sizes snap points from this container: the embedded surface, never the zero-size overlay root. */
+  const container = useEmbeddedSurfaceContainer();
   const snaps = useDrawerSnapState(properties, detentNames, false);
   const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
   const reach = inheritableReach(snaps);
@@ -209,6 +215,7 @@ function Drawer({
             data-slot='drawer'
             container={container}
             repositionInputs={repositionInputs}
+            noBodyStyles={noBodyStyles}
             {...properties}
             {...(snaps.points.length > 0 ? { snapPoints: snaps.points } : {})}
             onOpenChange={onOpenChange}
@@ -238,7 +245,8 @@ function DrawerNestedRoot({
   detentNames,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.NestedRoot> & DrawerDetentNames): React.JSX.Element {
-  const container = useResponsiveSurfaceContainer();
+  /* Vaul sizes snap points from this container: the embedded surface, never the zero-size overlay root. */
+  const container = useEmbeddedSurfaceContainer();
   const snaps = useDrawerSnapState(properties, detentNames, true);
   const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
   const reach = inheritableReach(snaps);
@@ -277,7 +285,7 @@ function DrawerTrigger({ ...properties }: React.ComponentProps<typeof DrawerPrim
 }
 
 /**
- * Portals drawer content into the document body.
+ * Portals drawer content into the embedded surface, or else the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the drawer portal.</caption>
@@ -289,7 +297,8 @@ function DrawerTrigger({ ...properties }: React.ComponentProps<typeof DrawerPrim
  * ```
  */
 function DrawerPortal({ ...properties }: React.ComponentProps<typeof DrawerPrimitive.Portal>): React.JSX.Element {
-  return <DrawerPrimitive.Portal data-slot='drawer-portal' {...properties} />;
+  const container = useResponsiveSurfaceContainer();
+  return <DrawerPrimitive.Portal data-slot='drawer-portal' container={container} {...properties} />;
 }
 
 /**
@@ -683,9 +692,11 @@ function startDrawerMotion(
       const float = half > 0 ? String(clip / half) : '1';
       const clipValue = `${clip}px`;
       if (float !== written.float) {
+        // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the drawer's own element, whose descendants read it; once per changed frame value.
         element.style.setProperty('--drawer-float', float);
       }
       if (clipValue !== written.clip) {
+        // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the drawer's own element, whose descendants read it; once per changed frame value.
         element.style.setProperty('--drawer-clip', clipValue);
       }
       written = { ...written, float, clip: clipValue };
@@ -1018,7 +1029,7 @@ function DrawerContent({
     motionOptions.current = { isFloating: isFloating && reach === 'full', pinned: pinnedReference.current };
   });
   const motion = React.useRef<ReturnType<typeof startDrawerMotion> | undefined>(undefined);
-  const surfaceContainer = useResponsiveSurfaceContainer();
+  const surfaceContainer = useEmbeddedSurfaceContainer();
   const previousReach = React.useRef(reach);
   /* A drawer whose reach turns full while it is open (a pushed view that overflows 50%, OP48, OP62) keeps its place.
      Its box moves up by the 50% it gains, and vaul only then snaps its translate to the 50% offset on its own curve, so

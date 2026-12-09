@@ -7,6 +7,7 @@ import type { ResolvedAuth } from '#hooks/use-resolved-auth.js';
 import type { PageChromeContext } from '#types/matches.types.js';
 import type * as TitlebarControlsModule from '#components/layout/desktop-titlebar-controls.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { sidebarPreferredWidth } from '@taucad/ui-core/constants/sidebar.constants';
 const render = (ui: ReactNode) => renderWithProviders(ui, { wrapper: TooltipProvider });
 
 const state = vi.hoisted(() => ({
@@ -19,6 +20,8 @@ const state = vi.hoisted(() => ({
   sidebarOpen: true,
   allotmentResize: vi.fn(),
   onPaneChange: undefined as ((sizes: number[]) => void) | undefined,
+  onPaneDragStart: undefined as ((sizes: number[]) => void) | undefined,
+  onPaneDragEnd: undefined as ((sizes: number[]) => void) | undefined,
   providers: [] as Array<{ handle: { providers: () => React.JSXElementConstructor<React.PropsWithChildren> } }>,
   commandPalette: [] as Array<{ id: string; handle: { commandPalette: () => ReactNode } }>,
   sidebarMounts: 0,
@@ -56,9 +59,15 @@ vi.mock('allotment', () => {
   const Allotment = Object.assign(
     forwardRef<
       { readonly resize: (sizes: number[]) => void },
-      React.PropsWithChildren<{ readonly onChange?: (sizes: number[]) => void }>
-    >(({ children, onChange }, reference) => {
+      React.PropsWithChildren<{
+        readonly onChange?: (sizes: number[]) => void;
+        readonly onDragStart?: (sizes: number[]) => void;
+        readonly onDragEnd?: (sizes: number[]) => void;
+      }>
+    >(({ children, onChange, onDragStart, onDragEnd }, reference) => {
       state.onPaneChange = onChange;
+      state.onPaneDragStart = onDragStart;
+      state.onPaneDragEnd = onDragEnd;
       useImperativeHandle(reference, () => ({ resize: state.allotmentResize }));
       return <div data-slot='application-allotment'>{children}</div>;
     }),
@@ -101,7 +110,11 @@ vi.mock('#components/layout/app-sidebar.js', () => ({
 }));
 vi.mock('#components/layout/desktop-titlebar-controls.js', async (importOriginal) => ({
   ...(await importOriginal<typeof TitlebarControlsModule>()),
-  DesktopTitlebarControls: () => <div data-slot='desktop-titlebar-controls' />,
+  DesktopTitlebarControls: () => (
+    <div data-slot='desktop-titlebar' className='w-(--titlebar-controls-width)'>
+      <div data-slot='desktop-titlebar-controls' />
+    </div>
+  ),
 }));
 vi.mock('#components/ui/sidebar.js', () => ({
   SidebarProvider: ({ children }: { readonly children: ReactNode }) => <div>{children}</div>,
@@ -308,6 +321,71 @@ describe('Page application shell', () => {
     state.onPaneChange?.([320, 704]);
     expect(shell?.style.getPropertyValue('--sidebar-panel-width')).toBe('320px');
     expect(state.allotmentResize).toHaveBeenCalledTimes(20);
+  });
+});
+
+describe('Page sidebar divider drag', () => {
+  /** Every inline style write in the shell's subtree between two points, as `<slot>: <style>` per mutated element. */
+  const observeStyleWrites = (shell: HTMLElement): { readonly take: () => string[] } => {
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(shell, { attributes: true, attributeFilter: ['style'], subtree: true });
+    return {
+      take: () =>
+        observer.takeRecords().map((record) => {
+          const element = record.target as HTMLElement;
+          return `${element.dataset['slot'] ?? element.tagName}: ${element.style.cssText}`;
+        }),
+    };
+  };
+
+  it('should write no custom property on the shell during a sidebar divider step, and publish the width on release', () => {
+    const { container } = render(<Page />);
+    const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]')!;
+    const controls = container.querySelector<HTMLElement>('[data-slot=web-titlebar-controls]')!;
+    const shellStyle = shell.style.cssText;
+    const writes = observeStyleWrites(shell);
+
+    state.onPaneDragStart?.([sidebarPreferredWidth, 800]);
+    state.onPaneChange?.([300, 724]);
+    expect(writes.take()).toEqual(['web-titlebar-controls: width: 299px;']);
+    state.onPaneChange?.([312, 712]);
+    expect(writes.take()).toEqual(['web-titlebar-controls: width: 311px;']);
+
+    // A step sizes the titlebar controls, the property's one live consumer, directly; the shell is untouched.
+    expect(shell.style.cssText).toBe(shellStyle);
+
+    state.onPaneDragEnd?.([312, 712]);
+
+    // Release publishes the width once, for first paint and the reopened sidebar, and hands the width back to CSS.
+    expect(shell.style.getPropertyValue('--sidebar-panel-width')).toBe('312px');
+    expect(controls.style.cssText).toBe('');
+  });
+
+  it('should size the desktop titlebar and its drag band directly during a sidebar divider step', () => {
+    vi.stubEnv('TAU_TARGET', 'desktop');
+    const { container } = render(<Page />);
+    const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]')!;
+    const shellStyle = shell.style.cssText;
+    const writes = observeStyleWrites(shell);
+
+    state.onPaneDragStart?.([sidebarPreferredWidth, 800]);
+    state.onPaneChange?.([300, 724]);
+
+    expect(shell.style.cssText).toBe(shellStyle);
+    expect(writes.take().toSorted()).toEqual(['desktop-drag-band: width: 299px;', 'desktop-titlebar: width: 299px;']);
+  });
+
+  it('should publish a width that changes outside a drag at once', () => {
+    const { container } = render(<Page />);
+    const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]')!;
+    const writes = observeStyleWrites(shell);
+
+    // Allotment reports its first layout and every window resize with the width unchanged: nothing is written.
+    state.onPaneChange?.([sidebarPreferredWidth, 800]);
+    expect(writes.take()).toEqual([]);
+
+    state.onPaneChange?.([272, 752]);
+    expect(shell.style.getPropertyValue('--sidebar-panel-width')).toBe('272px');
   });
 });
 

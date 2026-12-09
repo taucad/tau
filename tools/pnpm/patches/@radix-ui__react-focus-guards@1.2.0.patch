@@ -1,0 +1,46 @@
+diff --git a/dist/index.js b/dist/index.js
+index cffd2b558e59419e9eb863494f92579fe1f9c764..1fc9642f92ebc3ead53e358d4357da59b5775d85 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -53,11 +53,14 @@ function useFocusGuards() {
+       guards = { start: createFocusGuard(), end: createFocusGuard() };
+     }
+     const { start, end } = guards;
+-    if (document.body.firstElementChild !== start) {
+-      document.body.insertAdjacentElement("afterbegin", start);
++    /* Tau (R1, I4): the guards bracket the overlay root, where every overlay mounts, instead of <body>. A new child of
++       <body> restyles the whole document in WebKit; one in the overlay root restyles nothing outside it. */
++    const host = document.querySelector('[data-slot="overlay-root"]') ?? document.body;
++    if (host.firstElementChild !== start) {
++      host.insertAdjacentElement("afterbegin", start);
+     }
+-    if (document.body.lastElementChild !== end) {
+-      document.body.insertAdjacentElement("beforeend", end);
++    if (host.lastElementChild !== end) {
++      host.insertAdjacentElement("beforeend", end);
+     }
+     count++;
+     return () => {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index a0ee52d04e9b9d2c28bc6d9b16edddc2224b49c2..05194f01bdf631b0e309f892648f1cbd5b30d0a8 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -17,11 +17,14 @@ function useFocusGuards() {
+       guards = { start: createFocusGuard(), end: createFocusGuard() };
+     }
+     const { start, end } = guards;
+-    if (document.body.firstElementChild !== start) {
+-      document.body.insertAdjacentElement("afterbegin", start);
++    /* Tau (R1, I4): the guards bracket the overlay root, where every overlay mounts, instead of <body>. A new child of
++       <body> restyles the whole document in WebKit; one in the overlay root restyles nothing outside it. */
++    const host = document.querySelector('[data-slot="overlay-root"]') ?? document.body;
++    if (host.firstElementChild !== start) {
++      host.insertAdjacentElement("afterbegin", start);
+     }
+-    if (document.body.lastElementChild !== end) {
+-      document.body.insertAdjacentElement("beforeend", end);
++    if (host.lastElementChild !== end) {
++      host.insertAdjacentElement("beforeend", end);
+     }
+     count++;
+     return () => {

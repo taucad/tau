@@ -14,7 +14,9 @@ export default flatRoutes({
   ignoredRouteFiles: [
     '**/*.test.{ts,tsx}',
     '**/*.spec.{ts,tsx}',
-    ...(isObservabilityHarnessBuild(process.env) ? [] : ['**/[[]__debug].observability/**']),
+    ...(isObservabilityHarnessBuild(process.env)
+      ? []
+      : ['**/[[]__debug].observability/**', '**/[[]__debug].viewport/**']),
     // Developer pages (`/loader`, `/loader/glass`): the dev server and `TAU_DEBUG_ROUTES=1` builds only.
     ...debugRouteIgnores(process.env, 'routes'),
   ],

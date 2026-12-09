@@ -151,6 +151,10 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 
 ## Overlays
 
+Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered once after the application) and writes nothing at document level: no `<style>`, no `<body>` style or child, no scroll lock. `DropdownMenu` and `ContextMenu` are non-modal by default, and they and `Select` draw a transparent backdrop that only dismisses and returns focus. Keyboard, focus and screen-reader behaviour stays that of the Radix primitive (editor layout performance R1, I4 and I6).
+
+- `@taucad/ui/components/overlay-root`: The application's one overlay root: a persistent, empty element after the application, rendered once by the document.
+  - Exports: `OverlayRoot`
 - `@taucad/ui/components/dialog`: Owns the modal dialog state and focus lifecycle.
   - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - `@taucad/ui/components/alert-dialog`: Owns state and focus for a modal confirmation dialog.
@@ -177,6 +181,8 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `CoachMarkAnchor`, `CoachMarkProps`
 
 ## Layout and panes
+
+A box a divider resizes is never a query container (`@container`, `container-type`): in WebKit each divider step would restyle its whole subtree. Its layout owner publishes a width tier as an attribute instead, writing it only when a breakpoint is crossed, and CSS reads it through the custom variants in `@taucad/ui/styles/tokens.css`: `data-viewer-width` (`viewer-max-sm:`, `viewer-max-md:`, `viewer-lg:`, `viewer-max-xl:`, `viewer-xl:`; `@taucad/workbench-panes/shell/viewer-width`) and `data-composer-width` (`composer-compact:`; `chatComposerWidthTier` in `@taucad/chat-ui/components/chat-input-styles`). A box no divider resizes publishes from its own ResizeObserver entry (`observeViewerWidth`). A query container is fine on a small leaf no divider resizes (editor layout performance R2, I3).
 
 - `@taucad/ui/components/card`: Render a visual content surface.
   - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`

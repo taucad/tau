@@ -374,6 +374,14 @@
     overflow: hidden;
     overscroll-behavior: none;
   }
+
+  /* R1 (I4): a modal Radix dialog or select writes `pointer-events: none` on <body>. An inherited change there
+     restyles every element in WebKit (about 50 ms); the application and the sprite state their own value, so the
+     change stops at <body>'s children and reaches only the overlay root, whose layers set their own. Outside presses
+     are blocked by each surface's overlay or backdrop instead. */
+  body > div:not([data-slot='overlay-root']) {
+    pointer-events: auto;
+  }
 }
 
 /* FONTS */

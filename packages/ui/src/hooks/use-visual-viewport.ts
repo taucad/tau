@@ -133,7 +133,9 @@ let releaseVariables: (() => void) | undefined;
 function writeVariables(root: HTMLElement): void {
   const visible = readVisualViewport();
   if (visible) {
+    // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- a visual-viewport change (the on-screen keyboard), not a pointer gesture.
     root.style.setProperty(visualViewportHeightVariable, `${visible.height}px`);
+    // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- a visual-viewport change (the on-screen keyboard), not a pointer gesture.
     root.style.setProperty(visualViewportTopVariable, `${visible.top}px`);
   } else {
     root.style.removeProperty(visualViewportHeightVariable);

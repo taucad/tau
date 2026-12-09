@@ -26,7 +26,7 @@ export function ProjectExportAction({
           }}
         >
           <DownloadIcon aria-hidden />
-          <span className={labelClassName ?? 'hidden @xl/viewer:inline'}>Export</span>
+          <span className={labelClassName ?? 'hidden viewer-xl:inline'}>Export</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent>Open Export</TooltipContent>

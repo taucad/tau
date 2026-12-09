@@ -57,6 +57,7 @@ const baseConfig: UserConfig = {
     'src/components/more-icon.tsx',
     'src/components/navigation-menu.tsx',
     'src/components/nested-action.variants.ts',
+    'src/components/overlay-root.tsx',
     'src/components/pane-spacing.variants.ts',
     'src/components/pane-search.tsx',
     'src/components/pane-virtual-list.tsx',

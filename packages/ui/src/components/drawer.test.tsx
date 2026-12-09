@@ -13,6 +13,7 @@ import {
   DrawerFooter,
   DrawerList,
   DrawerTitle,
+  DrawerTrigger,
   drawerGrabStrip,
   drawerListItemClass,
   drawerRowClass,
@@ -428,5 +429,36 @@ describe('drawer sheet details', () => {
       'max-md:shape-round',
       'max-md:h-(--chrome-size)',
     );
+  });
+});
+
+describe('drawer document writes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    document.body.removeAttribute('style');
+  });
+
+  it('should leave <body> unpositioned when it opens in Safari (I4): no Tau document scrolls under a drawer', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    );
+    // Jsdom has no matchMedia; vaul asks it whether the page runs standalone.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+    render(
+      <Drawer>
+        <DrawerTrigger>Pick a part</DrawerTrigger>
+        <DrawerContent>
+          <DrawerTitle>Pick</DrawerTitle>
+          <DrawerDescription>Pick one.</DrawerDescription>
+        </DrawerContent>
+      </Drawer>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a part' }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // Radix's one `pointer-events` write on <body> stays (the app's rule contains it); vaul's scroll pinning does not.
+    const { position, top, left, right, height } = document.body.style;
+    expect({ position, top, left, right, height }).toEqual({ position: '', top: '', left: '', right: '', height: '' });
   });
 });

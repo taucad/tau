@@ -1732,7 +1732,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(restingControls()).toEqual(['Add context', 'Dictate', 'Send']);
       const agent = document.querySelector('[data-slot=agent-trigger]')!;
       expect(agent.closest('[data-slot=composer-collapsible]')).toHaveClass(
-        '@max-[768px]/composer:group-data-[collapsed]/chat-textarea:invisible',
+        'composer-compact:group-data-[collapsed]/chat-textarea:invisible',
       );
     });
 

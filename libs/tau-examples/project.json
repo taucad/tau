@@ -103,6 +103,20 @@
         "cwd": "{projectRoot}"
       }
     },
+    "generate-tau-logo": {
+      "command": "tsx src/kernels/replicad/logo/generate-logo.ts",
+      "inputs": ["default", "^default"],
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "check-tau-logo": {
+      "command": "tsx src/kernels/replicad/logo/generate-logo.ts --check",
+      "inputs": ["default", "^default"],
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
     "test-geospec": {
       "command": "tsx scripts/test-geospec.mts",
       "dependsOn": [{ "projects": ["scripts"], "target": "prepare-geospec-test-consumer" }],

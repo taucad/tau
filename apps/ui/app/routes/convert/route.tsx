@@ -5,6 +5,7 @@ import type { Handle } from '#types/matches.types.js';
 import { formatConfigurations } from '@taucad/types/constants';
 import { asKnownArtifact } from '@taucad/runtime';
 import { Cpu, Download, Upload, RotateCcw } from 'lucide-react';
+import { observeViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { projectToManifest } from '@taucad/types';
 import type { ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
@@ -133,7 +134,11 @@ export const ConverterViewer = memo(function ({
       </section>
 
       {/* Keep the viewer bar clear of the export panel, with safe centring on narrow screens. */}
-      <div className='in-fullscreen:right-2 @container/viewer pointer-events-none absolute right-2 bottom-2 left-2 z-10 flex flex-col items-center-safe md:right-84'>
+      <div
+        /* No divider resizes this viewer, so its bar's box publishes its own width tier from a ResizeObserver (R2). */
+        ref={observeViewerWidth}
+        className='in-fullscreen:right-2 pointer-events-none absolute right-2 bottom-2 left-2 z-10 flex flex-col items-center-safe md:right-84'
+      >
         <ChatViewerControls shouldEnableCapture={false} />
       </div>
     </div>

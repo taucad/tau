@@ -55,7 +55,13 @@ const thumbnailSize: Record<ChatTextareaAttachmentRailSize, string> = {
 /* The tile's corner actions: an outline icon button, round, muted until hovered. */
 const tileActionClassName = 'absolute right-1 z-10 rounded-full text-muted-foreground hover:text-foreground';
 
-/** The numbers of the comments pinned on an image, at a fixed readable size, so a glance says which are where. */
+const pinClassName =
+  'flex h-4 items-center justify-center rounded-full border border-white bg-markup-ink text-[10px] leading-none font-semibold text-white';
+
+/**
+ * The numbers of the comments pinned on an image, at a fixed readable size, so a glance says which are where. One row
+ * that never wraps: up to three pins, or the first two and a `+N` pin, so the row fits the 64 px phone tile.
+ */
 function TilePinNumbers({
   numbers,
 }: {
@@ -64,19 +70,17 @@ function TilePinNumbers({
   if (numbers === undefined || numbers.length === 0) {
     return undefined;
   }
+  const shown = numbers.length <= 3 ? numbers : numbers.slice(0, 2);
   return (
-    <span
-      aria-label={`Comments ${numbers.join(', ')}`}
-      className='absolute bottom-1 left-1 z-10 flex max-w-[calc(100%-2rem)] flex-wrap gap-0.5'
-    >
-      {numbers.map((number) => (
-        <span
-          key={number}
-          className='flex size-4 items-center justify-center rounded-full border border-white bg-markup-ink text-[10px] leading-none font-semibold text-white'
-        >
+    <span aria-label={`Comments ${numbers.join(', ')}`} className='absolute bottom-1 left-1 z-10 flex gap-0.5'>
+      {shown.map((number) => (
+        <span key={number} className={cn(pinClassName, 'w-4')}>
           {number}
         </span>
       ))}
+      {numbers.length > shown.length ? (
+        <span className={cn(pinClassName, 'min-w-4 px-0.5')}>{`+${numbers.length - 2}`}</span>
+      ) : null}
     </span>
   );
 }
@@ -167,7 +171,10 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       mediaType: entry.attachment.mediaType,
                       filename: entry.attachment.filename,
                     }}
-                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30 max-md:h-16 max-md:p-2' : 'h-21 p-2')}
+                    className={cn(
+                      'max-w-56',
+                      size === 'desktop' ? 'h-30 pr-8 max-md:h-16 max-md:p-2 max-md:pr-8' : 'h-21 p-2 pr-8',
+                    )}
                   />
                   <Button
                     variant='outline'

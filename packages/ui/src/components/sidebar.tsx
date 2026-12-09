@@ -163,12 +163,12 @@ function SidebarProvider({
           data-slot='sidebar-wrapper'
           /* The phone push-reveal's state, which slides the page (`SidebarInset`). */
           data-sidebar-reveal={isMobile ? (openMobile ? 'open' : 'closed') : undefined}
+          /* Constants only: a value that changed with the open state would restyle every element of the application
+             under the wrapper. The open state reaches the sidebar through its own `data-state`. */
           style={
             {
               '--sidebar-width': sidebarWidth,
               '--sidebar-width-icon': sidebarWidthIcon,
-              '--sidebar-width-current': isMobile ? revealDistance : open ? sidebarWidth : sidebarWidthIcon,
-              '--sidebar-padding-offset': open ? sidebarWidth : '0px',
               '--sidebar-reveal-distance': revealDistance,
               ...style,
             } as CssVariableProperties

@@ -506,9 +506,13 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     });
 
     const afterEnd = subscribe(host, 'chat-run-end');
-    const next = await startRun(host, 'chat-run-end', 'run-after');
+    /* The terminal row is durable before the run's slot is released: until the attempt settles, a start is answered
+     * `CHAT_RUN_LIVE` (retry class `wait`), which the page sends again, so this row does the same. */
+    await vi.waitFor(async () => {
+      const next = await startRun(host, 'chat-run-end', 'run-after');
+      expect(next).toMatchObject({ status: 'applied' });
+    });
 
-    expect(next.status).toBe('applied');
     expect(beforeEnd.map((event) => shape(event))).toEqual(openBlock('msg-unfinished', 'Never ended'));
     // The second run's own events are the first the subscriber receives: nothing of the ended run was kept.
     const [first] = await readUntil(afterEnd, () => true);

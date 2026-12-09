@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T07:12:40.054Z",
+  "updatedAt": "2026-12-09T07:14:09.716Z",
   "ingested": [
-    {
-      "run": 45564423092,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "50afbaf06a3012c5cd2c6451cbe044d9c0e32549",
-      "at": "2026-11-25T07:13:23Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45567694736,
       "attempt": 1,
@@ -22613,6 +22600,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48249182457,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3491",
+      "sha": "a5f53b3d140c84d5ced2582fb8e480bc49bba799",
+      "at": "2026-12-09T07:13:28Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 1873,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24186,14 +24186,14 @@
       }
     },
     "scripts:test": {
-      "executions": 747,
-      "tests": 1196083,
+      "executions": 748,
+      "tests": 1197840,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:44:20Z",
+      "lastSeen": "2026-12-09T07:13:28Z",
       "targets": {
-        "test linux-x64": 701
+        "test linux-x64": 702
       }
     },
     "scripts:test:e2e": {
@@ -24385,14 +24385,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 769,
-      "tests": 79479,
+      "executions": 770,
+      "tests": 79595,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-09T06:46:38Z",
+      "lastSeen": "2026-12-09T07:13:28Z",
       "targets": {
-        "test linux-x64": 769
+        "test linux-x64": 770
       }
     },
     "ui-e2e:test:e2e:adaptive": {
@@ -65401,18 +65401,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-09T06:44:20Z",
+      "lastSeen": "2026-12-09T07:13:28Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 707,
+      "executions": 708,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 702,
+      "passStreak": 703,
       "variants": {
         "linux-x64": {
-          "executions": 707,
+          "executions": 708,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-09T06:44:20Z"
+          "lastSeen": "2026-12-09T07:13:28Z"
         }
       },
       "events": [],
@@ -65455,14 +65455,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 283619865564903373",
         "linux-x64 10514089522413830327",
         "linux-x64 10256242533408303764",
         "linux-x64 13433866218557058324",
         "linux-x64 18110246128596891680",
         "linux-x64 11186556356321159043",
         "linux-x64 2233708746238900371",
-        "linux-x64 11484108785550137035"
+        "linux-x64 11484108785550137035",
+        "linux-x64 12529406639041928434"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -248472,6 +248472,15 @@
           "passes": 1
         }
       ]
+    },
+    "apps/ui-e2e/quarantine.json [\"src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)\",null,null,null] #3459 2026-12-09": {
+      "path": "apps/ui-e2e/quarantine.json",
+      "id": "ui-e2e › src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)",
+      "since": "2026-12-09T07:14:09.716Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #3467 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",

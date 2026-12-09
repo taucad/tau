@@ -26,8 +26,9 @@
 
 import { parseProjectManifestBytes } from '@taucad/project-core';
 import { mapConcurrent, ResourceQueue, timestampGranularityMilliseconds, workerTimings } from '@taucad/filesystem';
-import type { FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
+import type { FileMode, FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
+import { assertRootedPath } from '@taucad/utils/path';
 import {
   captureRevisionTree,
   createCaptureMemo,
@@ -121,6 +122,7 @@ import {
   cleanLargeObjects,
   largeObjectBasisOf,
   mayBeLfsPointerSize,
+  prepareLargeObjectHashes,
   readLfsPointer,
   withOwedAttributes,
 } from '#lfs.js';
@@ -229,6 +231,7 @@ import type {
   RevisionRecord,
   RevisionRef,
   RevisionTag,
+  RevisionTreeListing,
   UpdateRevisionRefInput,
   UpdateRevisionRefResult,
   WriteRevisionInput,
@@ -267,8 +270,28 @@ import {
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
 
+/**
+ * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
+ * A tree answers it, and so does the head's listing, which reads no blob (X2 O1).
+ */
+type HeadModes = Readonly<{
+  mode: (path: string) => FileMode | undefined;
+  has: (path: string) => boolean;
+  entries: () => ReadonlyArray<Readonly<{ path: string }>>;
+}>;
+
+/* A head's modes from its listing, answering each path as its tree would. */
+const headModesOf = (listing: readonly RevisionTreeListing[]): HeadModes => {
+  const modes = new Map(listing.map(({ path, mode }) => [path, mode] as const));
+  return Object.freeze({
+    mode: (path: string) => modes.get(assertRootedPath(path)),
+    has: (path: string) => modes.has(assertRootedPath(path)),
+    entries: () => listing,
+  });
+};
+
 /** The head a listing was read under: the paths it tracks are never ignored. */
-type TrackedHead = Readonly<{ revisionId: string; tree: ImmutableRevisionTree }>;
+type TrackedHead = Readonly<{ revisionId: string; tree: HeadModes }>;
 
 /** One checkout's own Git ignore rules, as its port answers them. */
 type CaptureIgnores = Readonly<{
@@ -1156,7 +1179,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     readonly treeIds: TreeIdMemo;
     last: ImmutableRevisionTree | undefined;
     lastCapture: number;
-    basis: Readonly<{ revisionId: string; tree: ImmutableRevisionTree }> | undefined;
+    basis: Readonly<{ revisionId: string; tree: HeadModes }> | undefined;
     /**
      * The comparison still running, the write generation it covers, and how to
      * stop its walk. The walk is the checkout's, not its actor's: only a newer
@@ -1822,27 +1845,53 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       ignoreCase: descriptor.ignoreCase === true,
     }).tree;
   };
-  /* ponytail: a handful of heads are live at once; one entry per head keeps the clean step's per-basis cache warm. */
-  const largeObjectBases = new Map<string, Promise<LargeObjectBasis | undefined>>();
-  const largeObjectBasisFor = async (head: string): Promise<LargeObjectBasis | undefined> => {
-    let held = largeObjectBases.get(head);
-    if (held === undefined) {
-      held = (async () => {
+  /*
+   * One answer per head while it is among the last few, shared by every caller asking at once. A failure is
+   * forgotten, and so is a head the store did not hold: a fetch may bring it.
+   */
+  const heldForHead = async <Value>(
+    held: Map<string, Promise<Value | undefined>>,
+    head: string,
+    make: () => Promise<Value | undefined>,
+  ): Promise<Value | undefined> => {
+    let answer = held.get(head);
+    if (answer === undefined) {
+      answer = (async () => {
         try {
-          const listing = await port.listTree?.(revisionId(head));
-          return listing === undefined ? undefined : largeObjectBasisOf(await formatOf(), listing);
+          const value = await make();
+          if (value === undefined) {
+            held.delete(head);
+          }
+          return value;
         } catch (error) {
-          largeObjectBases.delete(head);
+          held.delete(head);
           throw error;
         }
       })();
-      largeObjectBases.set(head, held);
-      if (largeObjectBases.size > 8) {
-        largeObjectBases.delete(largeObjectBases.keys().next().value!);
+      held.set(head, answer);
+      if (held.size > 8) {
+        held.delete(held.keys().next().value!);
       }
     }
-    return held;
+    return answer;
   };
+  /*
+   * X2 O2: one listing of a head serves its modes (`headBasis`) and its large-object basis. Both read only
+   * each entry's path, mode and blob id, which the head's commit fixes.
+   */
+  const headListings = new Map<string, Promise<readonly RevisionTreeListing[] | undefined>>();
+  const headListing = async (head: string): Promise<readonly RevisionTreeListing[] | undefined> =>
+    heldForHead(headListings, head, async () => port.listTree?.(revisionId(head)));
+  /*
+   * ponytail: a handful of heads are live at once; one entry per head keeps the clean step's per-basis cache warm.
+   * A head the store did not list has no basis yet, and is asked again: a fetch may bring it.
+   */
+  const largeObjectBases = new Map<string, Promise<LargeObjectBasis | undefined>>();
+  const largeObjectBasisFor = async (head: string): Promise<LargeObjectBasis | undefined> =>
+    heldForHead(largeObjectBases, head, async () => {
+      const listing = await headListing(head);
+      return listing === undefined ? undefined : largeObjectBasisOf(await formatOf(), listing);
+    });
 
   /* The project directory as a checkout, at the head it names: the one place a port without checkouts has. */
   const liveCheckout = (head: RevisionHead | undefined): Checkout =>
@@ -2087,7 +2136,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   const captureFileSystem = async (
     rooted: RevisionFileSystem,
-    basisOf: () => Promise<ImmutableRevisionTree | undefined>,
+    basisOf: () => Promise<HeadModes | undefined>,
     captureOptions: Readonly<{
       memos: CheckoutMemos;
       bypassMemo: boolean;
@@ -2421,8 +2470,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
 
-  /* The head's tree for its modes, read once per head rather than once per capture. */
-  const headBasis = async (place: Checkout, memos: CheckoutMemos): Promise<ImmutableRevisionTree | undefined> => {
+  /* The head's modes, read once per head rather than once per capture. */
+  const headBasis = async (place: Checkout, memos: CheckoutMemos): Promise<HeadModes | undefined> => {
     const head = await headOf(place);
     if (head === undefined) {
       return undefined;
@@ -2430,12 +2479,32 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     if (memos.basis?.revisionId === head) {
       return memos.basis.tree;
     }
-    /* Modes only, so nothing is fetched: a placeholder's mode is its file's (load-path audit, open first). */
-    const tree = await port.readTree(revisionId(head), { largeObjects: 'local' });
-    const held = tree === undefined ? undefined : heldTree(tree);
+    const modes = await headModesFor(head);
+    /* A listing is small; a tree read whole is held only within the memo's bound. */
+    const held = modes instanceof ImmutableRevisionTree ? heldTree(modes) : modes;
     memos.basis = held === undefined ? undefined : { revisionId: head, tree: held };
-    return tree;
+    return modes;
   };
+  /*
+   * Modes only (X2 O1): the head's listing names every file's mode from its tree objects, so no blob and no
+   * large object is read. It lists regular files alone; a head whose diff names a path the listing leaves
+   * out (a link, a submodule) is read whole, as before, so its modes stay the tree's.
+   */
+  const headModesFor = async (head: string): Promise<HeadModes | undefined> => {
+    const listing = await headListing(head);
+    if (listing !== undefined && (await listsWhole(head, listing.length)) === true) {
+      return headModesOf(listing);
+    }
+    /* Nothing is fetched: a placeholder's mode is its file's (load-path audit, open first). */
+    return port.readTree(revisionId(head), { largeObjects: 'local' });
+  };
+
+  const wholeListings = new Map<string, Promise<boolean | undefined>>();
+  const listsWhole = async (head: string, listed: number): Promise<boolean | undefined> =>
+    heldForHead(wholeListings, head, async () => {
+      const paths = await port.diff({ from: undefined, to: revisionId(head) });
+      return paths.length === listed;
+    });
 
   /* Checkouts whose placeholders this session has declared at least once (D9). */
   const declaredCheckouts = new Set<string>();
@@ -2525,8 +2594,19 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
   /* The tree id of one checkout's capture, through that checkout's warm memo (E3). */
-  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<string> =>
-    memosOf(checkoutId).treeIds.treeId(await recordedTree(tree, await recordingParentOf(checkoutId)), await formatOf());
+  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<string> => {
+    const descriptor = await describePort();
+    /* X2 O7: the large files' digests through WebCrypto first, where the realm has it; the clean and the id find them. */
+    await prepareLargeObjectHashes(tree, {
+      format: descriptor.objectFormat,
+      largeObjects: descriptor.largeObjects,
+      ignoreCase: descriptor.ignoreCase === true,
+    });
+    return memosOf(checkoutId).treeIds.treeId(
+      await recordedTree(tree, await recordingParentOf(checkoutId)),
+      descriptor.objectFormat,
+    );
+  };
   /* The head a cut of this checkout would follow — asked only of a store that pointerises. */
   const recordingParentOf = async (checkoutId: string): Promise<string | undefined> => {
     const descriptor = await describePort();

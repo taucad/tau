@@ -328,7 +328,8 @@ function ProjectChatItem({
   readonly onDelete: () => Promise<void>;
 }): React.JSX.Element {
   const { closeChat } = useSidebarCommands();
-  const status = useChatSidebarStatus(project.id, chat.id);
+  /* An unopened chat reads its refusal from the listed record, which every tab's write refetches (TD4 rule 3). */
+  const status = useChatSidebarStatus(project.id, chat.id, chat.error);
   const facts: SidebarFacts = status === undefined ? { mark: 'none', sentence: undefined } : selectChatFacts(status);
   const hasStatus = isPending || facts.mark !== 'none';
   const statusMark = <StatusMark data-slot='chat-status' facts={facts} isPending={isPending} />;

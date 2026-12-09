@@ -870,9 +870,8 @@ type InternalSession = ChatSession & {
   /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD2). */
   seedAwaitsDispatch: boolean;
   /**
-   * The turn's run was let go: it paused, it ended at an attempt not above the turn's, or another run became current
-   * while it was open, with nothing awaited. Until the next dispatch the turn holds nothing and names no run to the
-   * store's readers, as built (TD5).
+   * The turn's run was let go, with nothing awaited: a pause, an end not above the turn's attempt, or another run
+   * current. Until the next dispatch the turn holds nothing and names no run to the store's readers, as built (TD5).
    */
   turnRunLetGo: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
@@ -6942,8 +6941,9 @@ export class ChatSessionStore {
       (held.runId !== run.runId || !opensRun(phase)) &&
       !this.#awaitsRun(session)
     ) {
-      /* The turn's run ended, paused (ACP can continue the same attempt after approval) or another run is current: it
-       * is let go until the next dispatch. */
+      /* The turn's run paused (ACP can continue the same attempt after approval), ended at an attempt not above the
+       * turn's (L1 has already run, so an end above it released the turn), or another run is current: it is let go
+       * until the next dispatch. */
       session.turnRunLetGo = true;
     }
     this.#scheduleDisposalIfUnheld(session);
@@ -8061,8 +8061,8 @@ export class ChatSessionStore {
 
   /**
    * The machine's turn as the store's readers take it (TD5): none once its run was let go (a pause, an end not above the
-   * turn's attempt, or another run current while it was open) until the next dispatch, as the deleted copy of the command
-   * was cleared then.
+   * turn's attempt, or another run current) until the next dispatch, as the deleted copy of the command was cleared
+   * then.
    */
   #heldTurn(session: InternalSession): ChatTurn | undefined {
     return session.turnRunLetGo ? undefined : selectChatTurn(session.stateActorRef.getSnapshot());

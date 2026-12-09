@@ -398,6 +398,11 @@ const pointers = new WeakMap<Uint8Array<ArrayBuffer>, Readonly<{ oid: string; by
 
 /* A file at most this large is left to the JS hasher, as `createBlobHashing` leaves it. */
 const inPlaceBytes = 64 * 1024;
+/*
+ * A file over this is left to the JS hasher too: WebCrypto digests a copy of its bytes (a blob id frames one
+ * more), held beside the capture's own, where the JS hasher holds none. 64 MiB keeps the copies transient.
+ */
+const webCryptoMaximumBytes = 64 * 1024 * 1024;
 
 /**
  * The digests a clean and a tree id will ask of a tree's large files, taken
@@ -405,7 +410,8 @@ const inPlaceBytes = 64 * 1024;
  * attributes track, and the blob id of every other. They land in the memos
  * {@link cleanLargeObjects} and the tree id read, so those find them; where
  * WebCrypto is absent or refuses one, that digest is left to them, in JS.
- * The digests are the same either way.
+ * The digests are the same either way. A file over 64 MiB is left to them
+ * as well, so a digest's copy of its bytes stays bounded.
  *
  * @internal
  * @param tree - The captured tree.
@@ -419,8 +425,11 @@ export const prepareLargeObjectHashes = async (
     largeObjects: boolean;
     ignoreCase?: boolean | undefined;
     subtle?: Pick<SubtleCrypto, 'digest'> | false | undefined;
+    /** The largest file WebCrypto digests; 64 MiB unless a test asks for less. */
+    maximumBytes?: number | undefined;
   }>,
 ): Promise<void> => {
+  const maximumBytes = options.maximumBytes ?? webCryptoMaximumBytes;
   const subtle = options.subtle ?? (globalThis as { crypto?: Crypto }).crypto?.subtle ?? false;
   if (subtle === false) {
     return;
@@ -438,7 +447,7 @@ export const prepareLargeObjectHashes = async (
     : () => false;
   const hashing = createBlobHashing(subtle);
   for (const [path, { content }] of files) {
-    if (content.byteLength <= inPlaceBytes || isAttributesPath(path)) {
+    if (content.byteLength <= inPlaceBytes || content.byteLength > maximumBytes || isAttributesPath(path)) {
       continue;
     }
     if (!tracks(path)) {

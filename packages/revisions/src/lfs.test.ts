@@ -397,6 +397,25 @@ describe('prepareLargeObjectHashes (X2 O7)', () => {
     expect(readLfsPointer(recorded.get('part.bin')!)?.size).toBe(part.byteLength);
   });
 
+  it('should leave a file over the cap to the JS hasher, whose bytes WebCrypto would copy', async () => {
+    const { part, tree } = fresh(6);
+    const digested: number[] = [];
+    const subtle: Pick<SubtleCrypto, 'digest'> = {
+      digest: async (algorithm, data) => {
+        digested.push((data as ArrayBufferView).byteLength);
+        return crypto.subtle.digest(algorithm, data);
+      },
+    };
+
+    await prepareLargeObjectHashes(tree, { format: 'sha1', largeObjects: true, subtle, maximumBytes: 1024 * 1024 });
+    sha256Inputs.length = 0;
+    cleanLargeObjects(tree);
+
+    expect(digested.every((length) => length <= 1024 * 1024 + 64)).toBe(true);
+    expect(digested).toHaveLength(1);
+    expect(sha256Inputs).toEqual([part.byteLength]);
+  });
+
   it('should keep the pointer a clean took while its digest was running', async () => {
     const { tree } = fresh(5);
     const digested = Promise.withResolvers<void>();

@@ -218,8 +218,10 @@ describe('chatSessionMachine run ownership', () => {
   };
 
   const startOwning = (actors: ReturnType<typeof turnActors>['actors']) => {
+    const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
     const actor = createActor(chatSessionMachine.provide({ actors }), {
       input: { chatId: 'chat-1', projectId: 'proj_1' },
+      inspect: guard.inspect,
     });
     actor.start();
     return actor;

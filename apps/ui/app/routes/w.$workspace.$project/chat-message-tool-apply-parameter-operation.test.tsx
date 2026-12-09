@@ -8,12 +8,21 @@ import { ChatMessageToolApplyParameterOperation } from '#routes/w.$workspace.$pr
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
     </div>
   ),
 }));
+
+vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
+  ViewerLink({ children, path }: { readonly children: React.ReactNode; readonly path: string }): React.JSX.Element {
+    return <a href={`#${path}`}>{children}</a>;
+  },
+}));
+
+let isDebug = false;
+vi.mock('#flags/use-feature.js', () => ({ useFeature: () => isDebug }));
 
 type Invocation = ToolInvocation<typeof toolName.applyParameterOperation>;
 type Operation = NonNullable<Extract<ApplyParameterOperationInput, { action: 'propose' }>['operation']>;
@@ -176,8 +185,36 @@ describe('ChatMessageToolApplyParameterOperation', () => {
       },
     });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Couldn’t set Height to 900' }));
-    expect(screen.getByText('Height must be at most 300. (OUT_OF_RANGE)')).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Couldn’t set Height to 900 · Height must be at most 300' }),
+    );
+    /* The message alone: the code is for Tau's debug setting, and the body names the file. */
+    expect(screen.getByText('Height must be at most 300.')).toBeVisible();
+    expect(screen.queryByText(/OUT_OF_RANGE/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'main.scad' })).toBeInTheDocument();
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
+  });
+
+  it('should show the code only with the debug setting on', async () => {
+    isDebug = true;
+    renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }), {
+      outcome: { status: 'rejected', requestId: 'req-1', code: 'OUT_OF_RANGE', message: 'Height must be at most 300.' },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: /^Couldn’t set Height to 900/u }));
+    expect(screen.getByText('Details')).toBeInTheDocument();
+    expect(screen.getByText('OUT_OF_RANGE', { selector: 'code' })).toBeInTheDocument();
+    isDebug = false;
+  });
+
+  it('should say a change was not applied when the host gives only its code', async () => {
+    renderSettled(propose({ kind: 'native-value', group: 'Default', pointer: '/height', value: 900 }), {
+      outcome: { status: 'rejected', requestId: 'req-1', code: 'OUT_OF_RANGE', message: 'OUT_OF_RANGE' },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Couldn’t set Height to 900 · not applied' }));
+    expect(screen.getByText('The change wasn’t applied.')).toBeVisible();
+    expect(screen.queryByText(/OUT_OF_RANGE/u)).not.toBeInTheDocument();
   });
 
   it('should keep an unconfirmed outcome open', () => {
@@ -186,7 +223,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
     });
 
     expect(phraseOf('Not confirmed')).toBe('Not confirmed · set 3 parameters');
-    expect(screen.getByText('WRITE_TIMEOUT')).toBeVisible();
+    expect(screen.queryByText('WRITE_TIMEOUT')).not.toBeInTheDocument();
     expect(screen.getByText('Wall Thickness')).toBeVisible();
   });
 
@@ -259,7 +296,7 @@ describe('ChatMessageToolApplyParameterOperation', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('parameter change: boom');
+    expect(screen.getByRole('alert')).toHaveTextContent('set 3 parameters: boom');
   });
 
   it('should say an approval is awaited', () => {

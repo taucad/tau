@@ -743,18 +743,26 @@ const mcpOutcomeOf = (subject: string | undefined, isLoading: boolean, isEmpty: 
  * lands, as the shell card does ("Failed (exit 2) npm test"), and names the command it ran.
  *
  * @param heading - The call's heading in both tenses.
- * @param input - The call's input, for a failed command's text.
- * @param output - The call's result, for a failed command's ending.
- * @param state - Whether it is still running, and whether it is a failed command.
- * @param state.isLoading - The call is still running.
- * @param state.isFailedCommand - The call is a command that failed.
+ * @param call - The call's input and result, and whether it is running or a failed command.
+ * @param call.input - The call's input, for a failed command's text.
+ * @param call.output - The call's result, for a failed command's ending.
+ * @param call.isLoading - The call is still running.
+ * @param call.isFailedCommand - The call is a command that failed.
  * @returns The verb, the target and whether the target is code.
  */
 const externalLineOf = (
   heading: ExternalHeading,
-  input: unknown,
-  output: unknown,
-  { isLoading, isFailedCommand }: { readonly isLoading: boolean; readonly isFailedCommand: boolean },
+  {
+    input,
+    output,
+    isLoading,
+    isFailedCommand,
+  }: {
+    readonly input: unknown;
+    readonly output: unknown;
+    readonly isLoading: boolean;
+    readonly isFailedCommand: boolean;
+  },
 ): { readonly verb: string; readonly detail: string; readonly isCode: boolean } => {
   const failedCommand = isFailedCommand ? externalCommandOf(input) : undefined;
   if (isFailedCommand) {
@@ -892,7 +900,13 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
     return <ChatToolError errorText={reportedFailureText(output)} action={action} />;
   }
 
-  const { verb: displayVerb, detail, isCode } = externalLineOf(heading, part.input, output, {
+  const {
+    verb: displayVerb,
+    detail,
+    isCode,
+  } = externalLineOf(heading, {
+    input: part.input,
+    output,
     isLoading,
     isFailedCommand,
   });

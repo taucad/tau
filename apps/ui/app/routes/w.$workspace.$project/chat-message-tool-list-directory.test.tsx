@@ -329,7 +329,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
     await user.click(more);
     expect(within(body).getAllByTestId('chat-tool-card-list-item')).toHaveLength(80);
     expect(more).toHaveAccessibleName('Show less');
-    expect(body).not.toHaveTextContent(/more items/u);
+    expect(body.textContent).not.toContain('more items');
   });
 
   it('counts the entries past the draw cap as not shown, never as a control', () => {
@@ -361,7 +361,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
 
     const error = screen.getByTestId('chat-tool-error');
     expect(error.dataset['action']).toBe('list exports');
-    expect(JSON.parse(error.dataset['reasons'] ?? '{}')).toEqual({ FILE_NOT_FOUND: 'folder not found' });
+    expect(error.dataset['reasons']).toBe(JSON.stringify({ ['FILE_NOT_FOUND']: 'folder not found' }));
   });
 
   it('shows only the verb until the call is complete', () => {

@@ -229,12 +229,12 @@ describe('ChatMessageToolGetMachine', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Read Workshop X1C · Idle' }));
-    expect(screen.getByText('Nozzle').parentElement).toHaveTextContent(/^Nozzle · 220 °C$/u);
+    expect(screen.getByText('Nozzle').parentElement?.textContent).toBe('Nozzle · 220 °C');
     expect(screen.getByText('Bed').parentElement).toHaveTextContent('Bed · 40 °C, heating to 60 °C');
     expect(screen.getByText('Chamber').parentElement).toHaveTextContent('Chamber · 50 °C, cooling to 30 °C');
     const materials = screen.getByText('AMS').parentElement;
     expect(materials).toHaveTextContent('AMS · PLA · 80% left, Empty');
-    expect(materials).not.toHaveTextContent(/ams-a|#FFFFFFFF/u);
+    expect(materials?.textContent).not.toMatch(/ams-a|#FFFFFFFF/u);
     expect(materials?.querySelector('[data-slot="material-swatch"]')).toHaveAttribute('title', '#FFFFFFFF');
     /* Every row keeps the icon's place, so rows without a glyph share one left edge with those that have one. */
     const rows = [...document.querySelectorAll('[data-slot="tool-card-body"] .size-3')];
@@ -383,7 +383,7 @@ describe('ChatMessageToolMachineAction', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('turn on Chamber light: No machine is bound.');
+    expect(screen.getByRole('alert')).toHaveTextContent('run switch set on Chamber light: No machine is bound.');
   });
 
   it('should say an action the machine refused could not be done, in the error tone', () => {
@@ -446,9 +446,10 @@ describe('ChatMessageToolStopMachine', () => {
     );
 
     /* A refused stop never reads as if it might have worked. */
-    expect(
-      screen.getByRole('button', { name: 'Couldn’t stop Workshop X1C · machine refused' }),
-    ).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Couldn’t stop Workshop X1C · machine refused' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
     expect(screen.getByText(/Tell the person to stop it at the machine now/u)).toBeVisible();
   });

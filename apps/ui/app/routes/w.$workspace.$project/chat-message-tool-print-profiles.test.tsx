@@ -5,9 +5,9 @@ import { ChatMessageToolGetPrintProfiles } from '#routes/w.$workspace.$project/c
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({ errorText, action }: { readonly errorText: string; readonly action: string }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
     </div>
   ),
 }));
@@ -94,6 +94,6 @@ describe('ChatMessageToolGetPrintProfiles', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('print profile read: Garage LongMill has no fff process.');
+    expect(screen.getByRole('alert')).toHaveTextContent('read print profiles: Garage LongMill has no fff process.');
   });
 });

@@ -394,6 +394,8 @@ const send = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
 
 const regenerate: ChatTurnGesture = { kind: 'regenerate' };
 
+const edit: ChatTurnGesture = { kind: 'edit', messageId: 'msg_edited', text: 'Edited.' };
+
 /** The log, read in pages, each one read answer from where the last ended. Every tab reads the same log. */
 const createLog = (chatId: string, ...stores: Store[]) => {
   const rows: Array<Record<string, unknown>> = [];
@@ -1199,6 +1201,67 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     },
   );
 
+  it.each([
+    ['this page’s own regenerate', 'own'],
+    ['another tab’s run', 'observed'],
+  ] as const)(
+    'a regenerate made after the sidebar Stop over %s asks that run to stop, and the row reads Stopped, then the run again, then Queued, then the new run',
+    async (_case, whose) => {
+      const chatId = `chat_stop_then_gesture_${whose}`;
+      const tab = await openTab(createDevice(), chatId);
+      const log = createLog(chatId, tab.store);
+      log.read([]);
+      const turns = (): string[] =>
+        tab.hostCommand.mock.calls.flatMap(([command]) => (command.type === 'cancel' ? [] : [command.commandId]));
+      let runId = 'run_b';
+      if (whose === 'own') {
+        await act(async () => {
+          await tab.store.requestTurn(chatId, regenerate);
+        });
+        await vi.waitFor(() => {
+          expect(turns()).toHaveLength(1);
+        });
+        runId = turns()[0]!;
+      }
+      log.read([admitted(0, runId), lifecycleRow(1, 'running', runId)]);
+      const row = renderRow(tab, chatId);
+      try {
+        await waitFor(() => {
+          expect(row.text()).toBe('Working… [running]');
+        });
+        const mark = row.history.length;
+        row.pressStop();
+        await vi.waitFor(() => {
+          expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
+        });
+        await waitFor(() => {
+          expect(row.text()).toBe('Stopped [none]');
+        });
+        const stops = vi.fn();
+        tab.store.get(chatId)!.stateActorRef.on('stopTurnRequest', stops);
+        const before = turns().length;
+        await act(async () => {
+          await tab.store.requestTurn(chatId, regenerate);
+        });
+        expect(stops).toHaveBeenCalledTimes(1);
+        log.read([lifecycleRow(2, 'cancelled', runId)]);
+        await vi.waitFor(() => {
+          expect(turns()).toHaveLength(before + 1);
+        }, bound);
+        const next = turns().at(-1)!;
+        log.read([admitted(3, next), lifecycleRow(4, 'running', next)]);
+        await waitFor(() => {
+          expect(row.text()).toBe('Working… [running]');
+        });
+        const drawn = row.since(mark).filter((value, index, all) => index === 0 || value !== all[index - 1]);
+        /* The request ends the Stop's words (TD4 rule 1): the row reads the run again until it ends. */
+        expect(drawn).toEqual(['Stopped [none]', 'Working… [running]', 'Queued [running]', 'Working… [running]']);
+      } finally {
+        tab.close();
+      }
+    },
+  );
+
   /**
    * After a reload whose last run Z completed, a send S waits for its host and the sidebar Stop is pressed. From W6b the
    * Stop takes S back to the composer, as the composer's Stop does, and is let go at the take-back's end, so no owed Stop
@@ -1360,6 +1423,64 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     },
     20_000,
   );
+
+  it('a turn request over a Stop aimed at a handed-over send, before the first read: Stopped, then Queued, then Failed, never Stopped after the request', async () => {
+    const chatId = 'chat_stop_handed_request';
+    const device = createDevice();
+    const first = await openTab(device, chatId, { answer: writerLocked });
+    const reads = createLog(chatId, first.store);
+    reads.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+    await act(async () => {
+      await first.store.requestTurn(chatId, send('s'));
+    });
+    await vi.waitFor(() => {
+      expect(sent(first)).toEqual(['req_s']);
+    }, bound);
+    first.close();
+    /* The reload: the replay of S goes out before this page reads the log, and is applied, so S is handed over. */
+    const tab = await openTab(device, chatId, { answer: applied, observes: true });
+    await vi.waitFor(
+      () => {
+        expect(sent(tab)).toContain('req_s');
+      },
+      { timeout: 5000 },
+    );
+    await settle();
+    const row = renderRow(tab, chatId);
+    try {
+      /* The Stop is aimed at the handed-over send, whose run the log does not show: it stays pending. */
+      row.pressStop();
+      await waitFor(() => {
+        expect(row.text()).toBe('Stopped [none]');
+      });
+      await settle();
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      const mark = row.history.length;
+      /* A turn request ends the Stop's words (TD4 rule 1); the edit is held until the first read. */
+      await act(async () => {
+        await tab.store.requestTurn(chatId, edit);
+      });
+      expect(tab.store.get(chatId)?.stateActorRef.getSnapshot().value).toMatchObject({
+        run: { holding: { log: 'unread' } },
+      });
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      /* The first read is quiet, so L4 admits the edit, and with no admission published it is refused. */
+      tab.unadmit();
+      reads.join(tab.store);
+      await waitFor(() => {
+        expect(row.text()).toBe('Failed · This chat is not ready to run a turn yet. [failed]');
+      }, bound);
+      const drawn = row.since(mark);
+      expect(drawn).not.toContain('Stopped [none]');
+      expect(drawn).toContain('Queued [running]');
+      expect(drawn.indexOf('Queued [running]')).toBeLessThan(
+        drawn.indexOf('Failed · This chat is not ready to run a turn yet. [failed]'),
+      );
+      expect(sent(tab)).toEqual(['req_s']);
+    } finally {
+      tab.close();
+    }
+  });
 
   it.each([
     ['live', 'live', [admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]],

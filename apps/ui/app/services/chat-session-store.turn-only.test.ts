@@ -565,8 +565,11 @@ describe('difference 6: the sidebar Stop', () => {
       await vi.waitFor(() => {
         expect(cancels(tab)).toEqual(['req_x']);
       });
+      const stops = vi.fn();
+      tab.session.stateActorRef.on('stopTurnRequest', stops);
       await tab.store.requestTurn(tab.chatId, regenerate('g'));
       await settle();
+      expect(stops).toHaveBeenCalledTimes(1);
       expect(turnsSent(tab)).toEqual(['req_x']);
       expect(runState(tab)).toBe('holding.turn');
       log.read([lifecycleRow(2, 'cancelled', 'req_x')]);
@@ -583,8 +586,11 @@ describe('difference 6: the sidebar Stop', () => {
       await vi.waitFor(() => {
         expect(cancels(tab)).toEqual(['run_b']);
       });
+      const stops = vi.fn();
+      tab.session.stateActorRef.on('stopTurnRequest', stops);
       await tab.store.requestTurn(tab.chatId, regenerate('g'));
       await settle();
+      expect(stops).toHaveBeenCalledTimes(1);
       expect(turnsSent(tab)).toEqual([]);
       expect(runState(tab)).toBe('holding.log.asked');
       log.read([lifecycleRow(2, 'cancelled', 'run_b')]);

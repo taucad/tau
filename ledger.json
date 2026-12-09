@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T06:29:01.860Z",
+  "updatedAt": "2026-12-09T06:31:02.621Z",
   "ingested": [
     {
       "run": 45560313022,
@@ -22317,6 +22317,19 @@
       "rejected": 0
     },
     {
+      "run": 48243459662,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3500",
+      "sha": "ce17837f6c6633643634c2278fc0836f7c323af6",
+      "at": "2026-12-09T06:29:24Z",
+      "conclusion": "cancelled",
+      "artifacts": 7,
+      "counted": 12015,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 48243462611,
       "attempt": 1,
       "event": "merge_group",
@@ -22332,14 +22345,14 @@
   ],
   "tasks": {
     "agent-host-ui:test": {
-      "executions": 420,
-      "tests": 13898,
+      "executions": 421,
+      "tests": 13932,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 406
+        "test linux-x64": 407
       }
     },
     "agent-host:test": {
@@ -22387,14 +22400,14 @@
       }
     },
     "agent-plugin:test": {
-      "executions": 462,
-      "tests": 87520,
+      "executions": 463,
+      "tests": 87710,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 277,
+        "test linux-x64": 278,
         "test win32-x64": 170
       }
     },
@@ -22718,25 +22731,25 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 640,
-      "tests": 32640,
+      "executions": 641,
+      "tests": 32691,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 611
+        "test linux-x64": 612
       }
     },
     "billing-ui:test": {
-      "executions": 313,
-      "tests": 71498,
+      "executions": 314,
+      "tests": 71753,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 298
+        "test linux-x64": 299
       }
     },
     "billing:test": {
@@ -22841,25 +22854,25 @@
       }
     },
     "chat-surfaces:test": {
-      "executions": 466,
-      "tests": 29509,
+      "executions": 467,
+      "tests": 29573,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 446
+        "test linux-x64": 447
       }
     },
     "chat-ui:test": {
-      "executions": 385,
-      "tests": 312489,
+      "executions": 386,
+      "tests": 313387,
       "failures": 10,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 367
+        "test linux-x64": 368
       }
     },
     "chat:test": {
@@ -22930,14 +22943,14 @@
       }
     },
     "csharp-language:test": {
-      "executions": 260,
-      "tests": 5460,
+      "executions": 261,
+      "tests": 5481,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 247
+        "test linux-x64": 248
       }
     },
     "desktop-e2e:test:e2e:chat": {
@@ -23131,14 +23144,14 @@
       }
     },
     "docs:test": {
-      "executions": 207,
-      "tests": 241051,
+      "executions": 208,
+      "tests": 242217,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 199
+        "test linux-x64": 200
       }
     },
     "dotnet-kernel-core:test": {
@@ -23153,14 +23166,14 @@
       }
     },
     "editor-ui:test": {
-      "executions": 418,
-      "tests": 303552,
+      "executions": 419,
+      "tests": 304301,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 403
+        "test linux-x64": 404
       }
     },
     "esbuild:test": {
@@ -23197,14 +23210,14 @@
       }
     },
     "files-ui:test": {
-      "executions": 335,
-      "tests": 145032,
+      "executions": 336,
+      "tests": 145537,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 321
+        "test linux-x64": 322
       }
     },
     "files:test": {
@@ -23454,25 +23467,25 @@
       }
     },
     "lsp:test": {
-      "executions": 257,
-      "tests": 5397,
+      "executions": 258,
+      "tests": 5418,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 244
+        "test linux-x64": 245
       }
     },
     "lsp:verify-browser": {
-      "executions": 355,
-      "tests": 355,
+      "executions": 356,
+      "tests": 356,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "verify-browser linux-x64 browser=chromium": 337
+        "verify-browser linux-x64 browser=chromium": 338
       }
     },
     "manifold:test": {
@@ -23576,14 +23589,14 @@
       }
     },
     "openscad-language:test": {
-      "executions": 258,
-      "tests": 7224,
+      "executions": 259,
+      "tests": 7252,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 246
+        "test linux-x64": 247
       }
     },
     "oxlint:test": {
@@ -23686,36 +23699,36 @@
       }
     },
     "project-library:test": {
-      "executions": 406,
-      "tests": 116516,
+      "executions": 407,
+      "tests": 116886,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 384
+        "test linux-x64": 385
       }
     },
     "project-workspace:test": {
-      "executions": 240,
-      "tests": 19341,
+      "executions": 241,
+      "tests": 19426,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 230
+        "test linux-x64": 231
       }
     },
     "publish-ui:test": {
-      "executions": 264,
-      "tests": 64416,
+      "executions": 265,
+      "tests": 64660,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 251
+        "test linux-x64": 252
       }
     },
     "python-kernel-core:test": {
@@ -23795,14 +23808,14 @@
       }
     },
     "revisions-ui:test": {
-      "executions": 422,
-      "tests": 46420,
+      "executions": 423,
+      "tests": 46530,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 407
+        "test linux-x64": 408
       }
     },
     "revisions:test": {
@@ -23901,14 +23914,14 @@
       }
     },
     "scripts:test": {
-      "executions": 740,
-      "tests": 1183930,
+      "executions": 741,
+      "tests": 1185666,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 694
+        "test linux-x64": 695
       }
     },
     "scripts:test:e2e": {
@@ -23923,14 +23936,14 @@
       }
     },
     "settings-ui:test": {
-      "executions": 265,
-      "tests": 15389,
+      "executions": 266,
+      "tests": 15456,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 252
+        "test linux-x64": 253
       }
     },
     "share:test": {
@@ -24023,25 +24036,25 @@
       }
     },
     "tau-examples:test": {
-      "executions": 455,
-      "tests": 45650,
+      "executions": 456,
+      "tests": 45755,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 435
+        "test linux-x64": 436
       }
     },
     "taucad-ui:test": {
-      "executions": 98,
-      "tests": 87408,
+      "executions": 99,
+      "tests": 88460,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 93
+        "test linux-x64": 94
       }
     },
     "telemetry:test": {
@@ -24089,25 +24102,25 @@
       }
     },
     "ui-core:test": {
-      "executions": 266,
-      "tests": 181146,
+      "executions": 267,
+      "tests": 181836,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 253
+        "test linux-x64": 254
       }
     },
     "ui-e2e:test": {
-      "executions": 760,
-      "tests": 78435,
+      "executions": 761,
+      "tests": 78551,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 760
+        "test linux-x64": 761
       }
     },
     "ui-e2e:test:e2e:adaptive": {
@@ -24519,14 +24532,14 @@
       }
     },
     "ui-kit:test": {
-      "executions": 96,
-      "tests": 6815,
+      "executions": 97,
+      "tests": 6887,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 91
+        "test linux-x64": 92
       }
     },
     "ui:test": {
@@ -24702,14 +24715,14 @@
       }
     },
     "viewer:test": {
-      "executions": 252,
-      "tests": 695220,
+      "executions": 253,
+      "tests": 698023,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 237
+        "test linux-x64": 238
       }
     },
     "viewer:test:e2e:gltf-batches": {
@@ -24790,14 +24803,14 @@
       }
     },
     "workbench-panes:test": {
-      "executions": 258,
-      "tests": 96453,
+      "executions": 259,
+      "tests": 96867,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64": 245
+        "test linux-x64": 246
       }
     },
     "workbench:test": {
@@ -24823,25 +24836,25 @@
       }
     },
     "www:test": {
-      "executions": 183,
-      "tests": 23185,
+      "executions": 184,
+      "tests": 23322,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test linux-x64 project=www": 174
+        "test linux-x64 project=www": 175
       }
     },
     "www:test-download-browser": {
-      "executions": 184,
-      "tests": 4944,
+      "executions": 185,
+      "tests": 4975,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "targets": {
-        "test-download-browser linux-x64 project=www-download-browser": 175
+        "test-download-browser linux-x64 project=www-download-browser": 176
       }
     },
     "xstate-testing:test": {
@@ -25308,18 +25321,18 @@
       "targetKey": "test",
       "file": "src/exports.test.ts",
       "firstSeen": "2026-11-30T20:24:03Z",
-      "lastSeen": "2026-12-09T06:28:40Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "lastFailure": "2026-11-30T21:33:50Z",
-      "executions": 210,
+      "executions": 211,
       "failures": 10,
       "retriedPasses": 0,
-      "passStreak": 197,
+      "passStreak": 198,
       "variants": {
         "linux-x64": {
-          "executions": 210,
+          "executions": 211,
           "failures": 10,
           "events": 0,
-          "lastSeen": "2026-12-09T06:28:40Z",
+          "lastSeen": "2026-12-09T06:29:24Z",
           "stableBefore": 157
         }
       },
@@ -25353,14 +25366,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 16235762157901165768",
         "linux-x64 5968358643905100435",
         "linux-x64 10542877177057854880",
         "linux-x64 11438777132936156943",
         "linux-x64 2728546229462665783",
         "linux-x64 4449010526396437436",
         "linux-x64 18050023690652354455",
-        "linux-x64 1101073050722958138"
+        "linux-x64 1101073050722958138",
+        "linux-x64 14362338918687108769"
       ],
       "failureShas": [
         "c6f1263d396153dc1d8539a5162dc04c203597e1",
@@ -65116,18 +65129,18 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-09T06:24:04Z",
+      "lastSeen": "2026-12-09T06:29:24Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 700,
+      "executions": 701,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 695,
+      "passStreak": 696,
       "variants": {
         "linux-x64": {
-          "executions": 700,
+          "executions": 701,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-09T06:24:04Z"
+          "lastSeen": "2026-12-09T06:29:24Z"
         }
       },
       "events": [],
@@ -65170,14 +65183,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 16286221353428804965",
         "linux-x64 5966968613265866599",
         "linux-x64 10416638215660932690",
         "linux-x64 4276803636886980448",
         "linux-x64 9123048921786891023",
         "linux-x64 6581225785111299147",
         "linux-x64 8886235352272666787",
-        "linux-x64 283619865564903373"
+        "linux-x64 283619865564903373",
+        "linux-x64 10514089522413830327"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",

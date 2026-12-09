@@ -7,23 +7,27 @@
  *
  * - A document is answered only for a class of the route-class registry that names a {@link WorkerDelivery}, and only
  *   with that class's precached document of this worker's deploy, replayed whole (headers included, so
- *   cross-origin isolation holds). Home (`/`) only for a visit the deployed site gives the app (`homeAppEntry`).
+ *   cross-origin isolation holds). Home's shell (`/`) only for a visit the deployed site gives the app
+ *   (`homeAppEntry`); marketing at `/` is the network's, and Tau's offline notice only when its navigation fails.
  * - A cache-first document asks the network first instead on a reload, while a newer worker is installing or
  *   waiting, so neither a reload nor the update rule ever lands on a replaced deploy (ruling OD3), and while this
  *   worker's build is below the last build floor the server reported (FP2, {@link isShellInBounds}).
  * - A loader-less app page's offline document answers only a navigation that failed with a network error, never on
  *   a timer, so online every app page is the function's document (offline-first course review Q4 A).
- * - A class whose closure the worker does not wholly hold is never answered from the cache: its navigation is the
- *   network's (FP1 of Brain `research/pl7-service-worker-staging-defects-blueprint.md`).
+ * - A class whose closure the worker does not wholly hold is never answered from the cache: its navigation falls to the
+ *   next class that claims it, the offline notice last, and is the network's when none is wholly held (FP1 of Brain
+ *   `research/pl7-service-worker-staging-defects-blueprint.md`).
  * - Every network answer to a navigation is the browser's own request (navigation preload), never one the worker
  *   re-issues.
  * - Hashed and digest-addressed static files are cached on first use ({@link isCachedOnFirstUse}), copied from the
- *   HTTP cache after the page loaded them; everything else, API, auth, payment, `.data`, `/__manifest`, marketing pages,
- *   writes and every cross-origin request, is never answered by the worker and reaches the browser untouched.
+ *   HTTP cache after the page loaded them. API, auth, payment, `.data`, `/__manifest`, marketing pages and writes are
+ *   never answered from the cache while the network answers, and no cross-origin request is touched: a same-origin GET
+ *   navigation among them gets Tau's offline notice only when it fails, once the worker wholly holds the notice;
+ *   every other such request reaches the browser untouched.
  *
  * Imports only the registry, which imports nothing, so the worker bundle stays small.
  */
-import { homeAppEntry, workerRouteClasses } from '#lib/route-classes.js';
+import { homeAppEntry, offlineNoticeFile, workerRouteClasses } from '#lib/route-classes.js';
 import type { WorkerRouteClass } from '#lib/route-classes.js';
 import {
   activateIfBuildMessageType,
@@ -36,6 +40,19 @@ import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-mess
 
 /** Milliseconds a network-first document waits for the network before the precached one answers (B5's bound). */
 export const navigationNetworkTimeout = 3000;
+
+/** Tau's offline notice, as the worker precaches it (offline-first course review Q4 A). */
+export const noticeDocument = `/${offlineNoticeFile}`;
+
+/**
+ * The notice to offer marketing at `/` ({@link answerNavigation}'s `notice`): only while the worker wholly holds it, so
+ * before its install completes, or after a failed or over-quota one, the navigation stays the network's.
+ *
+ * @param isHeld - Whether the worker wholly holds a document (`completeDocuments`).
+ * @returns The notice's document ({@link noticeDocument}), or `undefined` while it is not wholly held.
+ */
+export const heldNotice = (isHeld: (document: string) => boolean): string | undefined =>
+  isHeld(noticeDocument) ? noticeDocument : undefined;
 
 /** The classes the worker answers, from the registry. */
 export const workerClasses: readonly WorkerRouteClass[] = workerRouteClasses();
@@ -54,7 +71,7 @@ export type NavigationCandidate = Readonly<{ workerClass: WorkerRouteClass }>;
 
 /**
  * The class whose document may answer a navigation: a same-origin GET navigation to a URL a worker class matches,
- * whose document, and everything its class needs to boot, this worker holds.
+ * whose document, and everything its class needs to boot, this worker holds; the first such class in registry order.
  *
  * @param request - The intercepted request.
  * @param origin - The worker's origin.
@@ -73,8 +90,12 @@ export const navigationCandidate = (
   if (url.origin !== origin) {
     return undefined;
   }
-  const workerClass = workerClasses.find((candidate) => candidate.matches(url.pathname));
-  if (workerClass === undefined || !isPrecached(workerClass.document)) {
+  // The first class that claims the URL and whose closure is whole: one that is not falls to the next, the offline
+  // notice last (offline-first Q4 A), which answers only when the navigation fails.
+  const workerClass = workerClasses.find(
+    (candidate) => candidate.matches(url.pathname) && isPrecached(candidate.document),
+  );
+  if (workerClass === undefined) {
     return undefined;
   }
   return { workerClass };
@@ -143,12 +164,15 @@ export const answerNavigation = (
     updatePending: boolean;
     /** Below the server's build floor, a cache-first class asks the network first within the 3 s bound (FP2). */
     shellInBounds: boolean;
+    /** {@link noticeDocument} while this worker wholly holds it; marketing at `/` falls back to it offline (Q4 A). */
+    notice?: string;
   }>,
 ): NavigationAnswer => {
   const { workerClass } = input.candidate;
   const url = new URL(input.request.url);
   if (workerClass.routeClass.id === 'home' && !homeAppEntry(url.searchParams, input.tauEntry)) {
-    return { kind: 'network' };
+    // Marketing: always the network's; offline, Tau's notice rather than the browser's error page.
+    return input.notice === undefined ? { kind: 'network' } : { kind: 'offline-only', document: input.notice };
   }
   if (workerClass.delivery !== 'cache-first') {
     return { kind: workerClass.delivery, document: workerClass.document };

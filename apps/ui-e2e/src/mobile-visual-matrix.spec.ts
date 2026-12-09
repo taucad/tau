@@ -842,7 +842,8 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
 
   await target.click(navButton('All'), { touch: true });
   const openFile = () => allSheet().getByRole('button', { name: 'Open file', exact: true });
-  const picker = () => selectors.getByRole('dialog', { name: 'Open File', exact: true });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = () => selectors.getByRole('region', { name: 'Open File', exact: true });
   await target.click(openFile(), { touch: true });
   await target.expectVisible(picker());
   await dismiss(picker());

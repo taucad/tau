@@ -48,6 +48,7 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
+  DrawerPushPage,
   DrawerTitle,
   DrawerTrigger,
   useIsInsideDrawer,
@@ -55,7 +56,12 @@ import {
 import { menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '@taucad/ui/components/combobox-search';
-import { stepBackOnEmptySearch, ViewStackBack, viewStackEnterClass } from '@taucad/ui/components/view-stack';
+import {
+  stepBackOnEmptySearch,
+  usePushPageHost,
+  ViewStackBack,
+  viewStackEnterClass,
+} from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { SwitchRow } from '@taucad/ui/components/switch';
 import { Tabs, TabsList, TabsTrigger } from '@taucad/ui/components/tabs';
@@ -1214,6 +1220,7 @@ function Sheet({
   placements,
   agentConfig,
   backRef,
+  onRootChange,
 }: {
   readonly agents: readonly SheetAgent[];
   readonly current: SheetAgent;
@@ -1222,6 +1229,8 @@ function Sheet({
   readonly agentConfig: AgentConfig;
   /** Set while a sub-view is open, so Escape steps back instead of closing the sheet. */
   readonly backRef: React.RefObject<(() => void) | undefined>;
+  /** Called with whether the sheet shows its first view, for a host whose header belongs to that view alone. */
+  readonly onRootChange?: (isRoot: boolean) => void;
 }): React.JSX.Element {
   const {
     model: { setActiveModel },
@@ -1296,6 +1305,10 @@ function Sheet({
             }
           };
   });
+  const isRootView = view === 'settings';
+  useEffect(() => {
+    onRootChange?.(isRootView);
+  }, [isRootView, onRootChange]);
   const isInsideDrawer = useIsInsideDrawer();
   const isModelView = view === 'models' || view === 'more-models';
 
@@ -1540,6 +1553,11 @@ export function ChatAgentSheet({
   const name = triggerName(current, sheetModel);
   const closedOutside = useRef(false);
   const backRef = useRef<(() => void) | undefined>(undefined);
+  /* Opened from a drawer (the phone's docked chat pane), the sheet is a page pushed in that drawer, never a second
+     drawer over it (Mobile UI Policy, Rule 5, OP19). */
+  const pushHost = usePushPageHost();
+  const isPage = isMobile && pushHost !== undefined;
+  const [isRootView, setIsRootView] = useState(true);
 
   const changeOpen = useCallback(
     (next: boolean) => {
@@ -1562,6 +1580,16 @@ export function ChatAgentSheet({
       data-chat-textarea-focustrap
       aria-label={`Agent and model: ${name}`}
       aria-keyshortcuts={ariaKeyShortcuts(openModelSelectorKeyCombination, platform)}
+      {...(isPage
+        ? {
+            'aria-haspopup': 'dialog',
+            'aria-expanded': isOpen,
+            'data-state': isOpen ? 'open' : 'closed',
+            onClick() {
+              changeOpen(!isOpen);
+            },
+          }
+        : undefined)}
     >
       {sheetModel.glyph}
       {sheetModel.isNamePending ? (
@@ -1591,6 +1619,7 @@ export function ChatAgentSheet({
       placements={placements}
       agentConfig={agentConfig}
       backRef={backRef}
+      onRootChange={setIsRootView}
     />
   );
   const onEscapeKeyDown = (event: KeyboardEvent): void => {
@@ -1607,6 +1636,42 @@ export function ChatAgentSheet({
       focusEditor();
     }
   };
+
+  if (isPage) {
+    const stepBack = (): void => {
+      if (backRef.current) {
+        backRef.current();
+      } else {
+        changeOpen(false);
+      }
+    };
+    return (
+      <>
+        {trigger}
+        {isOpen ? (
+          <DrawerPushPage
+            data-slot='agent-sheet-page'
+            data-chat-textarea-focustrap
+            title='Agent and model'
+            /* The first view takes the page's Back and title; a view under it brings its own Back. */
+            header={isRootView ? undefined : false}
+            onBack={stepBack}
+            onEscape={() => {
+              stepBack();
+              return true;
+            }}
+            onClosed={() => {
+              focusEditor();
+              return true;
+            }}
+          >
+            <span className='sr-only'>Choose who runs the next turn, on which model, and how hard it thinks.</span>
+            <div className='drawer-row-dividers drawer-command-rows min-h-0 drawer-inset-hairlines'>{sheet}</div>
+          </DrawerPushPage>
+        ) : null}
+      </>
+    );
+  }
 
   if (isMobile) {
     return (

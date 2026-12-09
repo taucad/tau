@@ -13,6 +13,8 @@ import {
 } from '#hooks/use-cloud-projects.js';
 import { canOpenCloudProject, getCloudDeletionState, tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -185,6 +187,23 @@ describe('cloud project deletion', () => {
     });
     expect(fetchMock.mock.calls.filter((call) => isListing(call))).toHaveLength(asked);
     expect(listing.result.current.cloud).toBe('failed');
+  });
+
+  /* W7: an open continued on a route asks under the copy's minted key, which no listing row carries. */
+  it("should find an active project under a minted working-copy key's project", async () => {
+    const mintedKey = 'wc_activecheckcopy000000';
+    rememberWorkingCopies([
+      {
+        workingCopyId: workingCopyIdSchema.parse(mintedKey),
+        projectId: projectIdSchema.parse('proj_activecheckproject000'),
+        origin: 'created',
+        backend: 'opfs',
+        providerBasePath: 'p',
+      },
+    ]);
+    fetchMock.mockResolvedValue(Response.json([{ ...project, id: 'proj_activecheckproject000' }]));
+
+    await expect(assertCloudProjectActive(mintedKey)).resolves.toBeUndefined();
   });
 
   it('should discard stale active listings after authoritative deletion', async () => {

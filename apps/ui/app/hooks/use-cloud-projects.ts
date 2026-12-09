@@ -284,8 +284,14 @@ export class CloudProjectUnavailableError extends Error {
   public override readonly name = 'CloudProjectUnavailableError';
 }
 
-/** Revalidate immediately before and after materialization, including collaborators. */
-export const assertCloudProjectActive = async (projectId: string): Promise<void> => {
+/**
+ * Revalidate immediately before and after materialization, including collaborators.
+ *
+ * @param routeKey - The project's id, or the route key of a working copy of it (W7), which is read as its project.
+ */
+export const assertCloudProjectActive = async (routeKey: string): Promise<void> => {
+  /* W7: an open continued on a route is asked under the copy's minted key, and the listing names projects. */
+  const projectId = intentProjectOf(routeKey);
   const account = getRevisionSessionUser()?.id;
   if (getCloudDeletionState(projectId) !== undefined) {
     throw new CloudProjectUnavailableError(

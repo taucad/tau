@@ -860,6 +860,39 @@ describe('seeded first turn', () => {
  * from the durable log, records its failure, and never silently spends another
  * provider ask. A later Resume is a separate person-owned gesture.
  */
+describe('a second page of a running chat', () => {
+  /*
+   * Chat reconnect charter G1 and W3 (D7): the second page's worker does not hold the chat, so it relays the holder's
+   * frames and asks the holder for its tail. Before W3 a page opened while the step was parked mid-block showed none of
+   * the block until the step's rows were durable.
+   */
+  test("shows the parked step's text on a page opened while the step is parked inside it", async () => {
+    await prepareBrowserHost('home');
+    await submitAndWaitForPartial();
+    const url = new URL(await target.currentUrl());
+    await target.openSecondary(`${url.pathname}${url.search}`);
+    try {
+      try {
+        await target.expectVisible(selectors.getByCss(composer), 60_000, 'secondary');
+      } catch {
+        await target.click(selectors.getByCss('[aria-label="Toggle Chat lane"]'), undefined, 'secondary');
+        await target.expectVisible(selectors.getByCss(composer), 60_000, 'secondary');
+      }
+      /* The durable user message shows the second page reads this chat. */
+      await target.expectVisible(selectors.getByText(seedPrompt, { exact: true }).first(), 60_000, 'secondary');
+      await target.expectVisible(selectors.getByText(partialText, { exact: true }).first(), 30_000, 'secondary');
+      /* Still parked: the step's final text is not shown yet. */
+      expect(await target.isVisible(selectors.getByText(finalText, { exact: true }))).toBe(false);
+
+      await target.releaseAgentHostGatewayFixture();
+      await target.expectVisible(selectors.getByText(finalText, { exact: true }), 120_000);
+      await target.expectVisible(selectors.getByText(finalText, { exact: true }).first(), 60_000, 'secondary');
+    } finally {
+      await target.closeSecondary();
+    }
+  });
+});
+
 describe('durable log reattach after a reload', () => {
   const assertNoApiRunCalls = async (): Promise<void> => {
     const apiRequests = await target.readAgentHostApiRequests();

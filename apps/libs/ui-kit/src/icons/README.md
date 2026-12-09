@@ -61,9 +61,11 @@ pnpm nx run ui-kit:generate-svg-sprite
   `fbd2d56e3f734e889f1373e71c8368cc4e60e0d7`, licensed under MIT (Copyright 2023 LobeHub).
 - `build123d.svg` is sourced from build123d's `docs/assets/build123d_logo/logo.svg` at
   commit `0f0e021b602e14347cb07d8aad051db0a345650b`, licensed under Apache-2.0 (Copyright Roger Maitland).
-- `csharp.svg` is sourced from [Simple Icons](https://simpleicons.org/)' `csharp.svg`
-  (vendored at `repos/nx/astro-docs/public/images/icons/csharp.svg`), licensed under
-  CC0-1.0, recoloured to the C# brand purple `#68217A`.
+- `csharp.svg` uses the official C# hexagon mark as published in
+  [Devicon](https://devicon.dev/) 2.18.0 (npm `devicon`, `icons/csharp/csharp-plain.svg`,
+  MIT), path data unchanged and set in white on a C# brand purple `#68217A` rounded square,
+  matching the `cpp.svg` treatment. The C# mark is a Microsoft trademark, used here to
+  denote the language.
 - `c.svg`, `cpp.svg` and `arduino.svg` use the `c.svg`, `cplusplus.svg` and `arduino.svg`
   glyphs of [Simple Icons](https://simpleicons.org/) 16.40.0 (npm `simple-icons`), licensed
   under CC0-1.0, path data unchanged and set in white on the `csharp.svg` rounded square so

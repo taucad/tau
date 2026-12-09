@@ -16,9 +16,8 @@ import { CadViewer } from '@taucad/viewer/cad/cad-viewer';
 import {
   FloatingPanel,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { Dropzone, DropzoneEmptyState } from '@taucad/ui-kit/components/dropzone';
 import { FormatsList } from '#routes/convert/formats-list.js';
@@ -205,9 +204,7 @@ export function ConverterExportPanel({ children }: Readonly<{ children: React.Re
       >
         <FloatingPanel isOpen side='right' className='rounded-md border'>
           <FloatingPanelContent className='w-80 max-md:w-full'>
-            <FloatingPanelContentHeader className='px-3 text-foreground'>
-              <FloatingPanelContentTitle>Export options</FloatingPanelContentTitle>
-            </FloatingPanelContentHeader>
+            <PaneHeader title='Export options' hasClose={false} className='px-3 text-foreground' />
             {children}
           </FloatingPanelContent>
         </FloatingPanel>

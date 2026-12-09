@@ -52,11 +52,9 @@ import { toast } from '@taucad/ui/components/sonner';
 import {
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import {
   AlertDialog,
@@ -404,7 +402,8 @@ function addDeletedDescendantPaths(options: {
 
 type ChatEditorFileTreeProps = {
   readonly actionsContainer?: Element | DocumentFragment;
-  readonly closeButton?: React.ReactNode;
+  /** The formatted key combination that toggles the pane, for the header's Close. */
+  readonly closeShortcut?: string;
   readonly showTitle?: boolean;
   readonly borderless?: boolean;
   readonly onRequestOpen?: () => void;
@@ -415,7 +414,7 @@ type ChatEditorFileTreeProps = {
 
 export const ChatEditorFileTree = memo(function ({
   actionsContainer,
-  closeButton,
+  closeShortcut,
   showTitle = true,
   borderless = false,
   onRequestOpen,
@@ -1952,14 +1951,13 @@ export const ChatEditorFileTree = memo(function ({
       />
 
       <FloatingPanelContent className={cn(borderless && 'bg-background')}>
-        {showTitle || closeButton ? (
-          <FloatingPanelContentHeader className={cn(borderless && 'border-0 bg-transparent px-2')}>
-            {showTitle ? <FloatingPanelContentTitle>Files</FloatingPanelContentTitle> : <span />}
-            <FloatingPanelContentHeaderActions className={cn(borderless && 'ml-auto pl-0')}>
-              {actionsContainer ? null : fileActions}
-              {closeButton}
-            </FloatingPanelContentHeaderActions>
-          </FloatingPanelContentHeader>
+        {showTitle ? (
+          <PaneHeader
+            title='Files'
+            closeShortcut={closeShortcut}
+            actions={actionsContainer ? undefined : fileActions}
+            className={cn(borderless && 'border-0 bg-transparent px-2')}
+          />
         ) : null}
         <FloatingPanelContentBody className='group/filetree flex min-h-0 flex-col'>
           <PaneSearchRegion

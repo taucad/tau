@@ -208,8 +208,11 @@ vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-title-bar.js', () => ({
-  ChatTitleBar: ({ closeButton }: { readonly closeButton?: React.ReactNode }) => (
-    <span data-testid='chat-title-bar'>{closeButton}</span>
+  ChatTitleBar: ({ className }: { readonly className?: string }) => (
+    <div data-slot='floating-panel-content-header' className={className}>
+      <span data-testid='chat-title-bar' />
+      <button type='button' aria-label='Close Chat' />
+    </div>
   ),
 }));
 
@@ -219,7 +222,6 @@ vi.mock('@taucad/project-workspace/components/chat-history-empty', () => ({
 
 vi.mock('#components/ui/floating-panel.js', () => ({
   FloatingPanel: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => <button type='button' aria-label={label} />,
   FloatingPanelContent: ({
     children,
     className,
@@ -231,18 +233,33 @@ vi.mock('#components/ui/floating-panel.js', () => ({
       {children}
     </div>
   ),
-  FloatingPanelContentHeader: ({
-    children,
+  FloatingPanelErrorContent: () => null,
+  PaneHeader: ({
+    title,
+    titleControl,
+    actions,
+    hasClose = true,
+    lead,
     className,
   }: {
-    readonly children: React.ReactNode;
+    readonly title: string;
+    readonly titleControl?: React.ReactNode;
+    readonly actions?: React.ReactNode;
+    readonly hasClose?: boolean;
+    readonly lead?: React.ReactNode;
     readonly className?: string;
   }) => (
-    <div data-slot='floating-panel-content-header' className={className}>
-      {children}
+    <div data-slot='floating-panel-content-header' data-testid='panel-header' className={className}>
+      {lead}
+      {titleControl ?? <span>{title}</span>}
+      {actions}
+      {hasClose ? (
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      ) : null}
     </div>
   ),
-  FloatingPanelErrorContent: () => null,
 }));
 
 vi.mock('@taucad/ui/components/key-shortcut', () => ({

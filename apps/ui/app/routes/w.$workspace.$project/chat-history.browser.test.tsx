@@ -88,7 +88,7 @@ vi.doMock('#hooks/use-skills-catalog.js', () => ({
 }));
 vi.doMock('#routes/w.$workspace.$project/archived-chats.js', () => ({ ArchivedChats: () => null }));
 vi.doMock('#routes/w.$workspace.$project/chat-title-bar.js', () => ({
-  ChatTitleBar: ({ closeButton }: { readonly closeButton?: React.ReactNode }) => <span>{closeButton}</span>,
+  ChatTitleBar: () => <span />,
 }));
 vi.doMock('#routes/w.$workspace.$project/chat-message.js', () => ({
   ChatMessage: ({ messageId }: { readonly messageId: string }) => <p className='px-3 py-2 text-sm'>{messageId}</p>,
@@ -128,7 +128,6 @@ vi.doMock('#components/ui/floating-panel.js', () => ({
   FloatingPanel: ({ children }: { readonly children: React.ReactNode }) => (
     <div className='flex h-[640px] w-[400px] flex-col'>{children}</div>
   ),
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => <button type='button' aria-label={label} />,
   FloatingPanelContent: ({
     children,
     className,
@@ -136,7 +135,6 @@ vi.doMock('#components/ui/floating-panel.js', () => ({
     readonly children: React.ReactNode;
     readonly className?: string;
   }) => <div className={`flex flex-1 flex-col ${className ?? ''}`}>{children}</div>,
-  FloatingPanelContentHeader: ({ children }: { readonly children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelErrorContent: () => null,
 }));
 const { ChatMessageToolExternal } = await import('#routes/w.$workspace.$project/chat-message-tool-external.js');

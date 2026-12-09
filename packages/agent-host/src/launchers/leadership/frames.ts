@@ -43,6 +43,8 @@ const bodies = {
   live: z.looseObject({ event: sourceLiveEventSchema }),
   /* A relaying worker's ask for the holder's tail (chat reconnect D7), answered by `lt` to its sender. */
   ls: z.looseObject({ corr }),
+  /* Only `to` is read before the frame is known to be this worker's: another worker's tail is not parsed. */
+  ltTo: z.looseObject({ to: z.string().min(1) }),
   lt: z.looseObject({
     to: z.string().min(1),
     corr,
@@ -157,8 +159,9 @@ export const parseLeadershipFrame = (
       return body === undefined ? undefined : { kind: 'ls', sender, epoch, corr: body.corr };
     }
     case 'lt': {
-      const body = foreign ? undefined : bodies.lt.safeParse(envelope.body).data;
-      return body === undefined || body.to !== self.sender
+      const addressed = foreign ? undefined : bodies.ltTo.safeParse(envelope.body).data;
+      const body = addressed?.to === self.sender ? bodies.lt.safeParse(envelope.body).data : undefined;
+      return body === undefined
         ? undefined
         : {
             kind: 'lt',

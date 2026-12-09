@@ -215,6 +215,7 @@ type FanOutTail<Event> = (chatId: string) => Readonly<{
 type FanOutRelay<Event> = (
   chatId: string,
   sink: Readonly<{ replay: (events: readonly Event[], withheldInputs: ReadonlySet<string>) => void }>,
+  sent: readonly Event[],
 ) => Readonly<{ admit: (event: Event) => boolean; close: () => void }> | undefined;
 
 /**
@@ -350,16 +351,21 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
             };
             const withheldInputs = new Set(replayed?.withheldInputs);
             /* The holder's answer follows what this subscriber was relayed before it, through the same buffer. */
-            const gate = relay?.(chatId, {
-              replay: (events, withheld) => {
-                for (const call of withheld) {
-                  withheldInputs.add(call);
-                }
-                for (const event of events) {
-                  conflater.push(event);
-                }
+            /* This worker's own tail, sent above, counts as relayed: a later answer that lacks it leaves a gap. */
+            const gate = relay?.(
+              chatId,
+              {
+                replay: (events, withheld) => {
+                  for (const call of withheld) {
+                    withheldInputs.add(call);
+                  }
+                  for (const event of events) {
+                    conflater.push(event);
+                  }
+                },
               },
-            });
+              replayed?.events ?? [],
+            );
             subscribers.set(controller, { chatId, conflater, withheldInputs, gate, close });
             signal.addEventListener('abort', abort, { once: true });
           },
@@ -504,7 +510,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     {
       now: options.monotonicNow,
       tail: (chatId) => liveTail.snapshot(chatId),
-      relay: (chatId, sink) => leading.port?.relayLive?.(chatId, sink),
+      relay: (chatId, sink, sent) => leading.port?.relayLive?.(chatId, sink, sent),
     },
   );
   /** Chats whose writer this process holds open: their reads are the host's long poll. */

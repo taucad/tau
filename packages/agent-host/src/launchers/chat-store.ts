@@ -109,9 +109,9 @@ export type LeadershipPort = Readonly<{
   /**
    * A live subscriber of the chat joined (D7): the binding listens on the chat's channel without claiming it, asks the
    * holder it hears for its tail and gates what the subscriber is sent until the answer. A binding with no other tab to
-   * relay (Node) leaves it out.
+   * relay (Node) leaves it out. `sent` is what the subscriber was sent before the gate, this worker's own tail.
    */
-  relayLive?: ((chatId: string, sink: LiveRelaySink) => LiveRelayGate) | undefined;
+  relayLive?: ((chatId: string, sink: LiveRelaySink, sent: readonly SourceLiveEvent[]) => LiveRelayGate) | undefined;
   /** Take the chat to reconcile it; `wait` queues behind another holder instead of skipping it (RH-R16). */
   reconcile: (chatId: string, request: Readonly<{ wait: boolean }>) => void;
   close: () => Promise<void>;

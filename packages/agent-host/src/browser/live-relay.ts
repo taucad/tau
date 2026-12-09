@@ -13,11 +13,14 @@
  *   starts to hold the chat (its own run is then published here from its start), when the holder releases and no other
  *   is heard, or when the holder heard is of another build, whose frames this worker does not read (I32). No timer
  *   stands in for an answer: a holder that goes silent is waited for until another is heard or this worker holds.
+ * - An `lt` is taken only from the holder asked (its sender and epoch) under the id of the subscriber's latest ask.
  * - On its `lt` a subscriber un-anchors every text or reasoning block whose start it was sent and which the `lt`'s tail
  *   does not hold (programme control's ruling of 2026-12-02, C15): frames were discarded while it waited, so its next
  *   delta that states no offset would land past a gap. None of that block's offset-less deltas is relayed to it until
  *   the block's end, a delta stating offset 0, or a start. What the page shows of the block stays: it is an in-order
- *   prefix, and no wire change can tell the page otherwise (D16).
+ *   prefix, and no wire change can tell the page otherwise (D16). A tool call whose input start it was sent, and whose
+ *   input has not ended, has its input deltas withheld from then on, as the calls the `lt` lists do: its end carries
+ *   the whole input. What the subscriber was sent from this worker's own tail, before the gate, counts as sent.
  *
  * Pure per chat: the binding hears the holder, posts the asks and routes the answers.
  */
@@ -42,24 +45,35 @@ export type LiveRelayOptions = Readonly<{
   correlation: () => string;
 }>;
 
+/** An `lt` addressed to this worker. @internal */
+export type LiveRelayAnswer = Readonly<{
+  corr: string;
+  sender: string;
+  epoch: number;
+  events: readonly SourceLiveEvent[];
+  withheldInputs: ReadonlySet<string>;
+}>;
+
 /** One chat's relay. @internal */
 export type LiveRelay = Readonly<{
-  /** A live subscriber of the chat joined: asked for, or registered at once. */
-  attach: (sink: LiveRelaySink) => LiveRelayGate;
+  /** A live subscriber of the chat joined, sent `sent` already: asked for, or registered at once. */
+  attach: (sink: LiveRelaySink, sent?: readonly SourceLiveEvent[]) => LiveRelayGate;
   /** The holder this worker's leadership has now, after every change of its state. */
   heard: (holder: RelayHolder) => void;
-  /** An `lt` addressed to this worker. */
-  answered: (corr: string, events: readonly SourceLiveEvent[], withheldInputs: ReadonlySet<string>) => void;
+  /** An `lt` addressed to this worker: its id, its sender and epoch, its tail and the calls it withholds. */
+  answered: (answer: LiveRelayAnswer) => void;
   /** Subscribers attached. */
   readonly size: number;
 }>;
 
 type Subscriber = {
   readonly sink: LiveRelaySink;
-  /** The correlation id of the `lt` this subscriber waits for. */
-  awaiting: string | undefined;
+  /** The ask whose `lt` this subscriber waits for: its id and the holder asked. */
+  awaiting: Readonly<{ corr: string; sender: string; epoch: number }> | undefined;
   /** Blocks whose start this subscriber was sent. */
   readonly relayed: Set<string>;
+  /** Calls whose input start this subscriber was sent and whose input has not ended. */
+  readonly openCalls: Set<string>;
   /** Blocks an `lt` un-anchored: their offset-less deltas are not sent. */
   readonly muted: Set<string>;
 };
@@ -87,6 +101,31 @@ const isStart = (event: BlockEvent): boolean => event.type === 'text-start' || e
 const isDelta = (event: BlockEvent): event is Extract<BlockEvent, { type: 'text-delta' | 'thinking-delta' }> =>
   event.type === 'text-delta' || event.type === 'thinking-delta';
 
+/* A tool call's input event: its call. */
+const inputCallOf = (event: SourceLiveEvent): string | undefined =>
+  event.type === 'tool-input-start' || event.type === 'tool-input-delta' || event.type === 'tool-input-end'
+    ? event.toolCallId
+    : undefined;
+
+/* What the subscriber was sent, for what a later `lt` may leave a gap in. */
+const track = (subscriber: Subscriber, event: SourceLiveEvent): void => {
+  if (isBlockEvent(event)) {
+    if (isStart(event)) {
+      subscriber.relayed.add(blockOf(event));
+    }
+    return;
+  }
+  const call = inputCallOf(event);
+  if (call === undefined) {
+    return;
+  }
+  if (event.type === 'tool-input-start') {
+    subscriber.openCalls.add(call);
+  } else if (event.type === 'tool-input-end') {
+    subscriber.openCalls.delete(call);
+  }
+};
+
 const sameHolder = (left: RelayHolder, right: RelayHolder): boolean =>
   left.kind === 'other' && right.kind === 'other'
     ? left.sender === right.sender && left.epoch === right.epoch && left.foreign === right.foreign
@@ -107,7 +146,7 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
 
   const ask = (subscriber: Subscriber, to: AskedHolder): void => {
     const corr = options.correlation();
-    subscriber.awaiting = corr;
+    subscriber.awaiting = { corr, sender: to.sender, epoch: to.epoch };
     options.ask(to, corr);
   };
 
@@ -116,27 +155,33 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
     if (subscriber.awaiting !== undefined) {
       return false;
     }
-    if (!isBlockEvent(event)) {
-      return true;
-    }
-    const block = blockOf(event);
-    if (subscriber.muted.has(block)) {
-      if (isDelta(event) && event.offset === undefined) {
-        return false;
+    if (isBlockEvent(event)) {
+      const block = blockOf(event);
+      if (subscriber.muted.has(block)) {
+        if (isDelta(event) && event.offset === undefined) {
+          return false;
+        }
+        if (!isDelta(event) || event.offset === 0) {
+          subscriber.muted.delete(block);
+        }
       }
-      if (!isDelta(event) || event.offset === 0) {
-        subscriber.muted.delete(block);
-      }
     }
-    if (isStart(event)) {
-      subscriber.relayed.add(block);
-    }
+    track(subscriber, event);
     return true;
   };
 
   return {
-    attach: (sink) => {
-      const subscriber: Subscriber = { sink, awaiting: undefined, relayed: new Set(), muted: new Set() };
+    attach: (sink, sent = []) => {
+      const subscriber: Subscriber = {
+        sink,
+        awaiting: undefined,
+        relayed: new Set(),
+        openCalls: new Set(),
+        muted: new Set(),
+      };
+      for (const event of sent) {
+        track(subscriber, event);
+      }
       subscribers.add(subscriber);
       const to = askable();
       if (to !== undefined) {
@@ -164,10 +209,13 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
         }
       }
     },
-    answered: (corr, events, withheldInputs) => {
-      const subscriber = [...subscribers].find((candidate) => candidate.awaiting === corr);
+    answered: ({ corr, sender, epoch, events, withheldInputs }) => {
+      const subscriber = [...subscribers].find(
+        ({ awaiting }) =>
+          awaiting !== undefined && awaiting.corr === corr && awaiting.sender === sender && awaiting.epoch === epoch,
+      );
       if (subscriber === undefined) {
-        /* An answer to an ask a later one replaced, or to another subscriber that left. */
+        /* An answer to an ask a later one replaced, to a subscriber that left, or from a worker not asked. */
         return;
       }
       subscriber.awaiting = undefined;
@@ -184,9 +232,12 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
       }
       for (const block of held) {
         subscriber.muted.delete(block);
-        subscriber.relayed.add(block);
       }
-      subscriber.sink.replay(events, withheldInputs);
+      for (const event of events) {
+        track(subscriber, event);
+      }
+      /* A call still open after the tail had input deltas discarded while the subscriber waited, or may have. */
+      subscriber.sink.replay(events, new Set([...withheldInputs, ...subscriber.openCalls]));
     },
     get size() {
       return subscribers.size;

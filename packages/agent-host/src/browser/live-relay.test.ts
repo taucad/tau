@@ -23,8 +23,11 @@ import {
   subscribe,
 } from '#browser/live-relay.fixture.js';
 import type { Subscription } from '#browser/live-relay.fixture.js';
+import { createLiveRelay } from '#browser/live-relay.js';
+import { parseLeadershipFrame } from '#launchers/leadership/frames.js';
 import { chatLeadershipNames } from '#launchers/leadership/names.js';
 import type { AgentLiveEventPayload, SourceLiveEvent } from '#waist/ports.js';
+import { agentWireVersion } from '#wire/frames.schema.js';
 
 afterEach(closeRelayFixture);
 
@@ -52,6 +55,18 @@ const end = (messageId: string, content: string): AgentLiveEventPayload => ({
   messageId,
   contentIndex: 0,
   content,
+});
+
+const call = { messageId: 'msg-1', contentIndex: 0, toolCallId: 'call-1', toolName: 'edit' } as const;
+
+const inputStart = (): AgentLiveEventPayload => ({ type: 'tool-input-start', ...call });
+
+const inputDelta = (text: string): AgentLiveEventPayload => ({ type: 'tool-input-delta', ...call, delta: text });
+
+const inputEnd = (input: Readonly<Record<string, number>>): AgentLiveEventPayload => ({
+  type: 'tool-input-end',
+  ...call,
+  input,
 });
 
 const isEndOf =
@@ -191,6 +206,9 @@ describe('the relay across holders (D7)', () => {
     await until(() => next.asks.length === 1);
     next.answer(next.asks[0]!, [start('msg-2'), atZero('msg-2', 'Resumed')]);
     const after = await readUntil(subscription, isTailOf('msg-2'));
+    /* The stream is still open: the new holder's next frame reaches it. */
+    next.live(delta('msg-2', ' on'));
+    const later = await readUntil(subscription, (event) => event.type === 'text-delta' && event.offset === undefined);
 
     expect(before.map((event) => shapeOf(event))).toEqual([
       { type: 'text-start', messageId: 'msg-1' },
@@ -200,8 +218,32 @@ describe('the relay across holders (D7)', () => {
       { type: 'text-start', messageId: 'msg-2' },
       { type: 'text-delta', messageId: 'msg-2', delta: 'Resumed', offset: 0 },
     ]);
+    expect(later.map((event) => shapeOf(event))).toEqual([{ type: 'text-delta', messageId: 'msg-2', delta: ' on' }]);
     expect(first.asks.map(({ epoch }) => epoch)).toEqual([1, 2]);
     expect(subscription.ended).toBe(false);
+  });
+
+  it('should discard an answer to the current ask from a worker other than the holder asked', async () => {
+    const fileSystem = memoryFileSystem();
+    const relaying = relayTab(fileSystem, 'tab-b');
+    const old = playHolder('relay-other-answer', { sender: 'tab-a', epoch: 1 });
+    const subscription = subscribe(relaying.launcher, 'relay-other-answer');
+    old.heartbeat();
+    await until(() => old.asks.length === 1);
+    const next = playHolder('relay-other-answer', { sender: 'tab-c', epoch: 2 });
+    next.heartbeat();
+    await until(() => next.asks.length === 1 && old.asks.length === 2);
+
+    /* A stale leader inside the steal window hears the ask meant for the new holder and answers it first. */
+    old.answer(old.asks[1]!, [start('msg-old'), atZero('msg-old', 'Stale')]);
+    next.answer(next.asks[0]!, [start('msg-new'), atZero('msg-new', 'Current')]);
+    const shown = await readUntil(subscription, isTailOf('msg-new'));
+
+    expect(old.asks[1]!.corr).toBe(next.asks[0]!.corr);
+    expect(shown.map((event) => shapeOf(event))).toEqual([
+      { type: 'text-start', messageId: 'msg-new' },
+      { type: 'text-delta', messageId: 'msg-new', delta: 'Current', offset: 0 },
+    ]);
   });
 
   it("should discard the old holder's answer that arrives after the new holder was asked", async () => {
@@ -305,6 +347,53 @@ describe('the relay un-anchors on lt what the tail does not hold (D7, C15)', () 
   });
 });
 
+describe('the relay withholds what an lt leaves a gap in (D7, C15)', () => {
+  it("should keep a relayed call's input deltas an in-order prefix after an lt that does not list the call", async () => {
+    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const holder = playHolder('relay-input-gap', { sender: 'tab-a', epoch: 1 });
+    const subscription = subscribe(relaying.launcher, 'relay-input-gap');
+    holder.live(inputStart());
+    holder.live(inputDelta('{"a":'));
+    await readUntil(subscription, (event) => event.type === 'tool-input-delta');
+    holder.heartbeat();
+    /* Discarded while the subscriber waits for the answer. */
+    holder.live(inputDelta('1,'));
+    await until(() => holder.asks.length === 1);
+    /* Past the subscriber budget the tail is empty and lists no call. */
+    holder.answer(holder.asks[0]!, []);
+    holder.live(inputDelta('"b":2}'));
+    holder.live(inputEnd({ a: 1, b: 2 }));
+    await readUntil(subscription, (event) => event.type === 'tool-input-end');
+
+    expect(subscription.read.map((event) => shapeOf(event))).toEqual([
+      { type: 'tool-input-start', messageId: 'msg-1', toolCallId: 'call-1' },
+      { type: 'tool-input-delta', messageId: 'msg-1', toolCallId: 'call-1', delta: '{"a":' },
+      { type: 'tool-input-end', messageId: 'msg-1', toolCallId: 'call-1', input: { a: 1, b: 2 } },
+    ]);
+  });
+
+  it("should withhold a block this worker's own tail sent, once an lt from a new holder does not hold it", () => {
+    const asks: string[] = [];
+    const relay = createLiveRelay({
+      ask: (_holder, corr) => {
+        asks.push(corr);
+      },
+      correlation: () => `corr-${String(asks.length + 1)}`,
+    });
+    relay.heard({ kind: 'self' });
+    const own = (event: AgentLiveEventPayload): SourceLiveEvent =>
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a spread of the payload union cannot narrow to one event shape.
+      ({ ...event, chatId: 'relay-self-tail', runId: 'run-1', sourceGeneration: 'generation-b' }) as SourceLiveEvent;
+    /* The subscriber joined while this worker wrote: its own tail sent the block's start and its delta at 0. */
+    const gate = relay.attach({ replay: () => undefined }, [own(start('msg-1')), own(atZero('msg-1', 'Mine'))]);
+    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
+    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
+
+    expect(gate.admit(own(delta('msg-1', ' past a gap')))).toBe(false);
+    expect(gate.admit(own(end('msg-1', 'Mine, all of it')))).toBe(true);
+  });
+});
+
 describe('what the relay keeps and claims', () => {
   it('should yield no live event and ask nothing of a holder of another build; its rows are read when durable', async () => {
     const fileSystem = memoryFileSystem();
@@ -326,6 +415,31 @@ describe('what the relay keeps and claims', () => {
       'turn.history-projection-committed',
       'run.lifecycle',
     ]);
+  });
+
+  it('should read no further than the address of an lt sent to another worker', () => {
+    const self = { chatId: 'relay-addressed', sender: 'tab-b', wire: agentWireVersion, build: 'build-1' };
+    const read: PropertyKey[] = [];
+    const events = new Proxy([], {
+      get: (target, key, receiver) => {
+        read.push(key);
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const frame = (to: string): unknown => ({
+      wire: agentWireVersion,
+      build: 'build-1',
+      kind: 'lt',
+      chatId: 'relay-addressed',
+      sender: 'tab-a',
+      epoch: 1,
+      body: { to, corr: 'corr-1', events, withheldInputs: [] },
+    });
+
+    expect(parseLeadershipFrame(frame('tab-c'), self)).toBeUndefined();
+    expect(read).toEqual([]);
+    expect(parseLeadershipFrame(frame('tab-b'), self)).toMatchObject({ kind: 'lt', corr: 'corr-1', events: [] });
+    expect(read).not.toEqual([]);
   });
 
   it('should keep no tail on the relaying worker and claim nothing by listening', async () => {

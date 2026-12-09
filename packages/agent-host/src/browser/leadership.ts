@@ -457,8 +457,9 @@ export const createBrowserLeadership =
         }
         if (parsed.kind === 'ls') {
           /* D7: the frames buffered for other tabs go first, then the tail, through the same ordered post. */
+          /* Only the holder asked answers: a stale leader inside a steal window holds an older epoch. */
           const snapshot = actor.getSnapshot();
-          if (snapshot.hasTag('leading')) {
+          if (snapshot.hasTag('leading') && parsed.epoch === epochOf(snapshot)) {
             const { events, withheldInputs } = host.liveTail(chatId);
             post('lt', epochOf(snapshot), {
               to: parsed.sender,
@@ -470,7 +471,13 @@ export const createBrowserLeadership =
           return;
         }
         if (parsed.kind === 'lt') {
-          relays.get(chatId)?.answered(parsed.corr, parsed.events, new Set(parsed.withheldInputs));
+          relays.get(chatId)?.answered({
+            corr: parsed.corr,
+            sender: parsed.sender,
+            epoch: parsed.epoch,
+            events: parsed.events,
+            withheldInputs: new Set(parsed.withheldInputs),
+          });
           return;
         }
         deliver({ type: 'frame', message: parsed });
@@ -573,7 +580,7 @@ export const createBrowserLeadership =
         }
       },
       /* D7: a live subscription opens the chat's channel as a listener, as a read does, and claims nothing. */
-      relayLive: (chatId, sink) => {
+      relayLive: (chatId, sink, sent) => {
         if (closed) {
           return { admit: () => true, close: () => undefined };
         }
@@ -590,7 +597,7 @@ export const createBrowserLeadership =
           relay.heard(relayHolderOf(chat.actor.getSnapshot()));
         }
         const attached = relay;
-        const gate = attached.attach(sink);
+        const gate = attached.attach(sink, sent);
         return {
           admit: gate.admit,
           close: () => {

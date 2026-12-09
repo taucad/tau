@@ -40,8 +40,8 @@
  *   unclaimed two hours after it became claimable (autonomous flake blueprint W9), or has no owner issue two hours
  *   after the event.
  * - **The flake inbox** (W10), one row per stuck owner issue: claimable and unclaimed for more than 6 hours (the fixer
- *   runs hourly); `flake:awaiting-review` for more than 6 hours (so does the reviewer); `flake:in-progress` under a
- *   claim that expired more than 12 hours ago (a dead session nobody took over).
+ *   runs hourly); `flake:in-progress` under a claim that expired more than 12 hours ago (a dead session nobody took
+ *   over).
  *
  * With `--cadence-only` it judges only the desktop staging cadence row and alerts under its own daily id: the 6-hourly
  * crons run it so a stopped staging pipeline pages within hours (staging CD R2).
@@ -395,19 +395,17 @@ export const judgeNeverQuarantine = (
 };
 
 /** The limits of the inbox rows (W10), in hours. */
-export const inboxLimits = { unclaimed: 6, awaitingReview: 6, expiredClaim: 12 } as const;
+export const inboxLimits = { unclaimed: 6, expiredClaim: 12 } as const;
 
 /** The names the inbox rows are reported under. */
 export const inboxWorkflows = {
   unclaimed: { file: 'flake inbox', name: 'Flake issue unclaimed', crons: [] },
-  awaitingReview: { file: 'flake inbox', name: 'Flake fix awaiting review', crons: [] },
   expiredClaim: { file: 'flake inbox', name: 'Flake claim expired', crons: [] },
 } as const satisfies Record<string, ScheduledWorkflow>;
 
 /**
  * The inbox rows (W10): one problem row per open owner issue that is claimable and unclaimed for more than 6 hours,
- * labelled `flake:awaiting-review` for more than 6 hours (since the label was added, else since it opened), or
- * `flake:in-progress` under a claim that expired more than 12 hours ago; one healthy row per kind with none. Without
+ * or `flake:in-progress` under a claim that expired more than 12 hours ago; one healthy row per kind with none. Without
  * an inbox (it could not be read) each kind is one problem row.
  */
 export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date): Verdict[] => {
@@ -429,19 +427,6 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
             workflow: inboxWorkflows.unclaimed,
             state: 'failed',
             detail: `#${issue.number} has waited ${hours.toFixed(1)} h for a claim: the fixer task is not running or not claiming`,
-            ...link(issue),
-          },
-        ]
-      : [];
-  });
-  const awaiting = open.flatMap((issue): Verdict[] => {
-    const hours = hoursSince(issue.stateSince ?? issue.createdAt, now);
-    return inboxState(issue) === 'awaitingReview' && hours > inboxLimits.awaitingReview
-      ? [
-          {
-            workflow: inboxWorkflows.awaitingReview,
-            state: 'failed',
-            detail: `#${issue.number} has waited ${hours.toFixed(1)} h for the reviewer: the reviewer task is not running or not reviewing`,
             ...link(issue),
           },
         ]
@@ -469,9 +454,6 @@ export const judgeInbox = (issues: readonly InboxIssue[] | undefined, now: Date)
     ...(unclaimed.length > 0
       ? unclaimed
       : healthy(inboxWorkflows.unclaimed, `no issue unclaimed for more than ${inboxLimits.unclaimed} h`)),
-    ...(awaiting.length > 0
-      ? awaiting
-      : healthy(inboxWorkflows.awaitingReview, `no fix awaiting review for more than ${inboxLimits.awaitingReview} h`)),
     ...(expired.length > 0
       ? expired
       : healthy(inboxWorkflows.expiredClaim, `no claim expired for more than ${inboxLimits.expiredClaim} h`)),

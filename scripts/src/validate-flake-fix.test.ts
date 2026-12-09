@@ -281,8 +281,7 @@ describe('validateFlakeFix', () => {
     expect(verdict.classification).toBe(classification);
     expect([...new Set(verdict.findings.map((finding) => finding.rule))].sort()).toEqual([...rules].sort());
     expect(verdict.label).toBe(
-      { 'test-only': 'flake:test-only', forbidden: 'flake:needs-operator' }[classification as string] ??
-        'flake:awaiting-review',
+      { 'test-only': 'flake:test-only', forbidden: 'flake:needs-operator' }[classification as string],
     );
   });
 
@@ -303,15 +302,15 @@ describe('validateFlakeFix', () => {
     expect(validateFlakeFix([change('apps/api/src/auth/session.ts')], '').label).toBe('flake:needs-operator');
     // A formal model is never quarantined, but its product code is not human-only (E1 A).
     expect(validateFlakeFix([change('packages/runtime/src/oracle.ts')], '')).toMatchObject({
-      label: 'flake:awaiting-review',
+      label: undefined,
       humanOnly: [],
     });
     expect(validateFlakeFix([change('packages/runtime/src/build.ts')], '')).toMatchObject({
       classification: 'product',
-      label: 'flake:awaiting-review',
+      label: undefined,
       humanOnly: [],
     });
-    // A test in such an area is not product code: the reviewer judges it.
+    // A test in such an area is not product code.
     expect(validateFlakeFix([change('apps/api/src/billing/fixtures/plans.ts')], '').label).toBe('flake:test-only');
   });
 
@@ -724,7 +723,7 @@ describe('readChanges and the CLI', () => {
     expect(withoutBody.status).toBe(1);
     expect(withoutBody.output).toBe('classification=forbidden\nlabel=flake:needs-operator\n');
     expect(withBody.status).toBe(0);
-    expect(withBody.output).toBe('classification=tolerance\nlabel=flake:awaiting-review\n');
+    expect(withBody.output).toBe('classification=tolerance\nlabel=\n');
     expect(withBody.stdout).toContain(
       '::warning file=apps/ui/src/boot.test.ts,title=validate-flake-fix raised-timeout::',
     );

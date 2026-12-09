@@ -13,9 +13,8 @@ import {
 import type { ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
 import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
-import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { MachineCheckRow } from '#routes/w.$workspace.$project/chat-message-tool-check-job.js';
+import { MachineCheckRow, PendingJobCard } from '#routes/w.$workspace.$project/chat-message-tool-check-job.js';
 import { reasonLine } from '#routes/w.$workspace.$project/chat-message-tool-get-parameters.js';
 
 type RequestJobInvocation = ToolInvocation<typeof toolName.requestJob>;
@@ -88,6 +87,12 @@ export const jobReason = ({ state, failure }: Pick<JobRecord, 'state' | 'failure
   return failureWords[failure.code] ?? failureWords[described] ?? 'The machine gave no reason.';
 };
 
+/** A failed job's reason, cut to fit the header after its " · ". */
+const failedReason = (job: JobRecord): Readonly<{ reason?: string }> => {
+  const reason = jobReason(job);
+  return reason === undefined ? {} : { reason: reasonLine(reason) ?? reason };
+};
+
 /**
  * How each job state reads: what happened to which kind of job, said before the program it names, so a narrow pane
  * cuts the program's name and never the word "simulated".
@@ -134,15 +139,7 @@ export const jobPresentation = (job: JobRecord, isSimulated: boolean): Presentat
       };
     }
     case 'failed': {
-      const reason = jobReason(job);
-      return {
-        verb: 'Couldn’t',
-        tone: 'error',
-        failure: {
-          action: `start the ${noun} of`,
-          ...(reason === undefined ? {} : { reason: reasonLine(reason) ?? reason }),
-        },
-      };
+      return { verb: 'Couldn’t', tone: 'error', failure: { action: `start the ${noun} of`, ...failedReason(job) } };
     }
     case 'unknown': {
       return { verb: `${capitalized(noun)} start not confirmed`, tone: 'warning', isSeparated: true };
@@ -241,29 +238,7 @@ export function ChatMessageToolRequestJob({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const targetFile = part.input?.targetFile;
-      const hasFile = targetFile !== undefined && targetFile !== '';
-      const name = hasFile ? targetFile : part.input?.artifact;
-      return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={Printer} />
-            <ChatToolCardTitle>
-              <ChatToolHeadline
-                verb='Requesting'
-                target={
-                  name === undefined || name === '' ? (
-                    'a job…'
-                  ) : (
-                    <>a job for {hasFile ? <ViewerLink path={targetFile}>{targetFile}</ViewerLink> : name}…</>
-                  )
-                }
-                targetText={name === undefined || name === '' ? 'a job…' : `a job for ${name}…`}
-              />
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
-      );
+      return <PendingJobCard verb='Requesting' input={part.input} />;
     }
 
     case 'output-available': {

@@ -56,7 +56,7 @@ const openCard = async (): Promise<void> => {
 /** The words that describe the Restore button, as assistive technology reads them. */
 const restoreReason = (): string | undefined => {
   const id = restoreButton().getAttribute('aria-describedby');
-  return id === null ? undefined : (document.getElementById(id)?.textContent ?? undefined);
+  return id === null ? undefined : (document.querySelector(`[id="${id}"]`)?.textContent ?? undefined);
 };
 
 afterEach(() => {

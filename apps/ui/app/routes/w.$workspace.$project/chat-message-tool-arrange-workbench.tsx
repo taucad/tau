@@ -185,6 +185,61 @@ const isAdopted = (
   );
 };
 
+/** A call still running or waiting on its approval: the miniatures sent so far, and the approval note. */
+function PendingArrangement({
+  part,
+  views,
+  isOpen,
+  onOpenChange,
+}: {
+  readonly part: Exclude<
+    AdmittedToolPart<typeof toolName.arrangeWorkbench>,
+    { state: 'output-available' | 'output-error' }
+  >;
+  readonly views: ReadonlyMap<string, ViewLabelSource>;
+  readonly isOpen: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}): React.JSX.Element {
+  const denied = part.state === 'output-denied';
+  const approval = part.state === 'approval-requested';
+  const responded = part.state === 'approval-responded';
+  const lanes = lanesOf(part.input, part.input?.open);
+  const note = denied
+    ? 'The arrangement was not approved.'
+    : approval
+      ? 'Use the existing approval request to respond.'
+      : undefined;
+  /* A chevron promises content: a row with no miniature and no note has none. */
+  const isCollapsible = hasLanes(lanes) || note !== undefined;
+  return (
+    <ChatToolCard
+      variant='minimal'
+      status={denied || approval ? 'warning' : 'loading'}
+      isCollapsible={isCollapsible}
+      isOpen={isCollapsible && isOpen}
+      onOpenChange={onOpenChange}
+    >
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={LayoutPanelTop} />
+        <ChatToolCardTitle>
+          <ChatToolHeadline
+            verb={denied ? 'Denied' : approval ? 'Awaiting approval' : responded ? 'Awaiting result' : 'Arranging'}
+            target='workbench'
+          />
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+      {isCollapsible ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody variant={hasLanes(lanes) ? 'plain' : 'ruled'}>
+            {note === undefined ? undefined : <p>{note}</p>}
+            <ArrangementGrids lanes={lanes} views={views} />
+          </ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
+    </ChatToolCard>
+  );
+}
+
 /** The transcript states the requested arrangement and whether this page adopted it. */
 export function ChatMessageToolArrangeWorkbench({
   part,
@@ -222,44 +277,7 @@ export function ChatMessageToolArrangeWorkbench({
   }
 
   if (part.state !== 'output-available') {
-    const denied = part.state === 'output-denied';
-    const approval = part.state === 'approval-requested';
-    const responded = part.state === 'approval-responded';
-    const lanes = lanesOf(part.input, part.input?.open);
-    const note = denied
-      ? 'The arrangement was not approved.'
-      : approval
-        ? 'Use the existing approval request to respond.'
-        : undefined;
-    /* A chevron promises content: a row with no miniature and no note has none. */
-    const isCollapsible = hasLanes(lanes) || note !== undefined;
-    return (
-      <ChatToolCard
-        variant='minimal'
-        status={denied || approval ? 'warning' : 'loading'}
-        isCollapsible={isCollapsible}
-        isOpen={isCollapsible && isOpen}
-        onOpenChange={setIsOpen}
-      >
-        <ChatToolCardHeader>
-          <ChatToolCardIcon icon={LayoutPanelTop} />
-          <ChatToolCardTitle>
-            <ChatToolHeadline
-              verb={denied ? 'Denied' : approval ? 'Awaiting approval' : responded ? 'Awaiting result' : 'Arranging'}
-              target='workbench'
-            />
-          </ChatToolCardTitle>
-        </ChatToolCardHeader>
-        {isCollapsible ? (
-          <ChatToolCardContent>
-            <ChatToolCardBody variant={hasLanes(lanes) ? 'plain' : 'ruled'}>
-              {note === undefined ? undefined : <p>{note}</p>}
-              <ArrangementGrids lanes={lanes} views={views} />
-            </ChatToolCardBody>
-          </ChatToolCardContent>
-        ) : undefined}
-      </ChatToolCard>
-    );
+    return <PendingArrangement part={part} views={views} isOpen={isOpen} onOpenChange={setIsOpen} />;
   }
 
   const allRevisionsApplied = isAdopted(part, current, project);

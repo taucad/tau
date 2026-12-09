@@ -377,7 +377,7 @@ export function ChatMessageToolApplyParameterOperation({
     case 'output-available': {
       const presentation = presentationOf(part.output.outcome, phrase);
       const showsRows = part.output.outcome.status !== 'cancelled-before-apply';
-      const targetFile = part.input.targetFile;
+      const { targetFile } = part.input;
       return (
         <OperationCard
           presentation={presentation}

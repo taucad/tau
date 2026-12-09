@@ -224,6 +224,46 @@ function CheckBody({ body }: { readonly body: BodyParts }): React.JSX.Element {
 }
 
 /**
+ * A job call still running: "Checking a job for main.scad…", the file linked; a finished program by its path.
+ *
+ * @param props - The verb and the call's input, whole or partial.
+ * @param props.verb - "Checking" or "Requesting".
+ * @param props.input - What the call names, as far as it has arrived.
+ * @returns The pending row.
+ */
+export function PendingJobCard({
+  verb,
+  input,
+}: {
+  readonly verb: string;
+  readonly input: Readonly<{ targetFile?: string; artifact?: string }> | undefined;
+}): React.JSX.Element {
+  const targetFile = input?.targetFile;
+  const hasFile = targetFile !== undefined && targetFile !== '';
+  const name = hasFile ? targetFile : (input?.artifact ?? '');
+  return (
+    <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={Printer} />
+        <ChatToolCardTitle>
+          <ChatToolHeadline
+            verb={verb}
+            target={
+              name === '' ? (
+                'a job…'
+              ) : (
+                <>a job for {hasFile ? <ViewerLink path={targetFile}>{targetFile}</ViewerLink> : name}…</>
+              )
+            }
+            targetText={name === '' ? 'a job…' : `a job for ${name}…`}
+          />
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+    </ChatToolCard>
+  );
+}
+
+/**
  * The transcript's record of one `check_job` call: whether the machine would start the program, said in the job
  * card's vocabulary, with what blocks it open.
  *
@@ -239,29 +279,7 @@ export function ChatMessageToolCheckJob({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const targetFile = part.input?.targetFile;
-      const hasFile = targetFile !== undefined && targetFile !== '';
-      const name = hasFile ? targetFile : part.input?.artifact;
-      return (
-        <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={Printer} />
-            <ChatToolCardTitle>
-              <ChatToolHeadline
-                verb='Checking'
-                target={
-                  name === undefined || name === '' ? (
-                    'a job…'
-                  ) : (
-                    <>a job for {hasFile ? <ViewerLink path={targetFile}>{targetFile}</ViewerLink> : name}…</>
-                  )
-                }
-                targetText={name === undefined || name === '' ? 'a job…' : `a job for ${name}…`}
-              />
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-        </ChatToolCard>
-      );
+      return <PendingJobCard verb='Checking' input={part.input} />;
     }
 
     case 'output-available': {

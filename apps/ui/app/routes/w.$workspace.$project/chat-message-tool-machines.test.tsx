@@ -235,6 +235,7 @@ describe('ChatMessageToolGetMachine', () => {
     const materials = screen.getByText('AMS').parentElement;
     expect(materials).toHaveTextContent('AMS · PLA · 80% left, Empty');
     expect(materials?.textContent).not.toMatch(/ams-a|#FFFFFFFF/u);
+    // oxlint-disable-next-line tau-lint/no-hardcoded-color -- the machine's reported filament colour, not a UI colour
     expect(materials?.querySelector('[data-slot="material-swatch"]')).toHaveAttribute('title', '#FFFFFFFF');
     /* Every row keeps the icon's place, so rows without a glyph share one left edge with those that have one. */
     const rows = [...document.querySelectorAll('[data-slot="tool-card-body"] .size-3')];

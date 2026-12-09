@@ -307,3 +307,21 @@ describe('e2e-nightly.yml (ring 2, WP5)', () => {
     );
   });
 });
+
+describe('chat log validation of a nightly row', () => {
+  const steps = nightly.jobs['e2e']?.steps ?? [];
+  const named = (name: string): (Step & { readonly id?: string; readonly if?: string }) | undefined =>
+    steps.find((step) => step.name === name);
+
+  it('should validate a row only when it captured a chat log, as its shadow row was, and a whole suite always', () => {
+    const find = named('Find the captured chat logs');
+    expect(find?.id).toBe('chat-logs');
+    expect(find?.env?.['ROW']).toBe(['$', '{{ matrix.suite.row }}'].join(''));
+    expect(find?.run).toContain('if [ "$ROW" = true ] && ! find "out/test-results/chat-logs/$PROJECT"');
+    for (const name of ['Setup formal toolchains', 'Validate captured chat logs']) {
+      expect(named(name)?.if, name).toBe("always() && steps.chat-logs.outputs.validate == 'true'");
+    }
+    const plan = nightly.jobs['plan']?.steps?.find((step) => step.name === 'List the end-to-end suites')?.run ?? '';
+    expect(plan).toContain('"$([ "$target" = test:e2e:nightly ] && echo true || echo false)"');
+  });
+});

@@ -20,6 +20,9 @@ import {
   createAnswers,
   createDevice,
   createLog,
+  defaultAdmit,
+  keptOnWait,
+  nothingApplied,
   onQuietLog,
   openTab,
   regenerate,
@@ -27,8 +30,12 @@ import {
   settle,
   turnOf,
   turnsSent,
+  answering,
+  writerLocked,
+  unanswered,
+  replayed,
 } from '#services/chat-session-store.turn-release.fixture.js';
-import type { Device } from '#services/chat-session-store.turn-release.fixture.js';
+import type { Admit, Device } from '#services/chat-session-store.turn-release.fixture.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -316,6 +323,121 @@ describe('a Stop’s target while a command is out', () => {
       await vi.waitFor(() => {
         expect(cancels(tab)).toEqual(['req_r']);
       }, bound);
+    });
+  });
+});
+
+describe('the status subscribers hear at a release', () => {
+  /** The status the store last told its subscribers, as the liveness snapshot keeps it, against the status read now. */
+  const told = (tab: Parameters<Parameters<typeof onQuietLog>[2]>[0]): unknown =>
+    tab.store.getLivenessSnapshot().chats[tab.chatId]?.status;
+
+  it('a Stop that takes back a send kept on a wait: the told status is the status', async () => {
+    await onQuietLog(
+      'chat_w6c_told_take_back',
+      { answer: answering('req_x', writerLocked, unanswered) },
+      async (tab) => {
+        await keptOnWait(tab, 'x');
+        tab.store.stopRun(tab.chatId, 'stop-button');
+        await settle();
+        expect(told(tab)).toBe(tab.store.getChatStatus(tab.chatId));
+      },
+    );
+  });
+
+  it('a replay of a send kept on a wait answered with nothing applied: the told status is the status', async () => {
+    await onQuietLog(
+      'chat_w6c_told_nothing',
+      { answer: answering('req_x', writerLocked, nothingApplied) },
+      async (tab) => {
+        await keptOnWait(tab, 'x');
+        await replayed(tab, 'req_x');
+        await settle();
+        expect(told(tab)).toBe(tab.store.getChatStatus(tab.chatId));
+      },
+    );
+  });
+});
+
+describe('a turn whose run was let go stays let go until the next dispatch', () => {
+  /** A regenerate this page dispatched, accepted and running, its chat still viewed. */
+  const running = async (
+    tab: Parameters<Parameters<typeof onQuietLog>[2]>[0],
+    log: Parameters<Parameters<typeof onQuietLog>[2]>[1],
+  ): Promise<void> => {
+    await tab.store.requestTurn(tab.chatId, regenerate('r'));
+    await vi.waitFor(() => {
+      expect(turnsSent(tab)).toEqual(['req_r']);
+    });
+    log.read([admitted(0, 'req_r', 'r'), lifecycleRow(1, 'running', 'req_r')]);
+    await settle();
+  };
+
+  it('a run that paused and then runs again does not hold the session when its last view closes', async () => {
+    await onQuietLog('chat_w6c_let_go_pause', {}, async (tab, log) => {
+      await running(tab, log);
+      log.read([lifecycleRow(2, 'paused', 'req_r')]);
+      await settle();
+      log.read([lifecycleRow(3, 'running', 'req_r')]);
+      await settle();
+      tab.store.release(tab.chatId);
+      await settle();
+      expect(tab.store.get(tab.chatId)).toBeUndefined();
+    });
+  });
+
+  it('a run another run replaced as current while it was open does not hold the session when its last view closes', async () => {
+    await onQuietLog('chat_w6c_let_go_other', {}, async (tab, log) => {
+      await running(tab, log);
+      log.read([admitted(2, 'run_b', 'b')]);
+      await settle();
+      tab.store.release(tab.chatId);
+      await settle();
+      expect(tab.store.get(tab.chatId)).toBeUndefined();
+    });
+  });
+
+  it('after a pause, a Stop with no target cancels the log’s current run, not the paused one', async () => {
+    await onQuietLog('chat_w6c_let_go_stop', {}, async (tab, log) => {
+      await running(tab, log);
+      log.read([lifecycleRow(2, 'paused', 'req_r')]);
+      await settle();
+      log.read([admitted(3, 'run_b', 'b'), lifecycleRow(4, 'running', 'run_b')]);
+      await settle();
+      tab.store.stopRun(tab.chatId, 'stop-button');
+      await vi.waitFor(() => {
+        expect(cancels(tab)).toEqual(['run_b']);
+      }, bound);
+    });
+  });
+});
+
+describe('listed difference: a continue awaits its run at the attempt its admission read', () => {
+  /*
+   * A listed difference of turn reduction W6c, accepted by the blueprint's owner: the attempt a continue awaits is the
+   * turn's (taken at admission, charter D8), no longer the ledger's at dispatch. Here the admission read the run before
+   * its attempt 1 ended, and the ledger shows attempt 1 ended at dispatch: the accepted continue does not read
+   * submitted, and L1 releases its turn. As built it read submitted until that run reopened.
+   */
+  it('a ledger attempt that moved between admission and dispatch is not awaited', async () => {
+    const admit: Admit = async (gesture, chatId) => {
+      const turn = await defaultAdmit(gesture, chatId);
+      return gesture.kind === 'continue' ? { ...turn, attempt: 0 } : turn;
+    };
+    await onQuietLog('chat_w6c_continue_attempt', { admit }, async (tab, log) => {
+      log.read([
+        admitted(0, 'run_continued', 'c'),
+        lifecycleRow(1, 'running', 'run_continued'),
+        lifecycleRow(2, 'failed', 'run_continued'),
+      ]);
+      await tab.store.requestTurn(tab.chatId, { kind: 'continue' });
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toEqual(['req_continue']);
+      });
+      await settle();
+      /* The ledger's attempt 1 ended above the turn's attempt 0, so L1 lets the turn go too. */
+      expect(turnOf(tab)).toBeUndefined();
+      expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
     });
   });
 });

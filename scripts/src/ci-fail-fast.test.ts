@@ -336,8 +336,10 @@ describe('ci.yml merge-queue fail-fast (MQ-7)', () => {
     });
 
     it('should pass the queue when only the Windows unit rows failed, and fail a pull request', () => {
-      expect(runGate({ WINDOWS_UNIT_RESULT: 'failure' })).toBe(0);
-      expect(runGate({ WINDOWS_UNIT_RESULT: 'failure', EVENT: 'pull_request' })).not.toBe(0);
+      const windows = 'WINDOWS_UNIT_RESULT';
+      const event = 'EVENT';
+      expect(runGate({ [windows]: 'failure' })).toBe(0);
+      expect(runGate({ [windows]: 'failure', [event]: 'pull_request' })).not.toBe(0);
     });
 
     it.each(Object.keys(step?.env ?? {}).filter((key) => key.endsWith('_RESULT') && key !== 'WINDOWS_UNIT_RESULT'))(

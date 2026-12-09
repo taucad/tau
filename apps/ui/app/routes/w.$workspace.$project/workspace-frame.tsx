@@ -544,7 +544,7 @@ export function ChatLaneFrame({
       data-slot='floating-panel'
       data-testid='chat-lane-frame'
     >
-      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 md:pointer-coarse:h-10 [[data-slot=drawer-content]_&]:h-(--drawer-bar-height) [[data-slot=drawer-content]_&]:px-4'>
+      <div className='flex h-9 shrink-0 items-center justify-end border-b bg-sidebar px-2 md:pointer-coarse:h-10 [[data-slot=drawer-content]_&]:h-(--drawer-ruled-bar-height) [[data-slot=drawer-content]_&]:px-4'>
         {headerStatus}
       </div>
       <div className='relative min-h-0 flex-1'>

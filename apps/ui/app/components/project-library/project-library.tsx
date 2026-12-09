@@ -1522,7 +1522,15 @@ function UnifiedProjectList({
         </ul>
       )}
 
-      {isPaged ? <DataTablePagination table={table} pageSizeOptions={pageSizeOptions} itemName='project' /> : null}
+      {isPaged ? (
+        // Only the table view selects projects, so only it counts the selection; the grid counts what it shows.
+        <DataTablePagination
+          table={table}
+          pageSizeOptions={pageSizeOptions}
+          itemName='project'
+          withSelectedCount={viewMode === 'table'}
+        />
+      ) : null}
     </div>
   );
 }

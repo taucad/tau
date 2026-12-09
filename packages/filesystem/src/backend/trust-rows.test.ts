@@ -512,6 +512,13 @@ describe('E1b-1 review', () => {
     expect(own).toHaveLength(1);
     /* Stamped at the root version the record raised. */
     expect(await table.row('r', 'd')).toMatchObject({ size: -1, version: 1 });
+    /* And kept in `roots`: a new mark opens at it. */
+    const [next] = await table.mark({
+      realm: 'b',
+      requests: [{ root: 'r', paths: ['e.ts'], prefixes: [] }],
+      origin: 'edit',
+    });
+    expect(next).toMatchObject({ version: 1 });
   });
 
   it('F4 (b): a prefix removal’s tombstone on an ancestor still settles an older mark under it', async () => {

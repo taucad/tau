@@ -81,8 +81,8 @@ export type WriteScope = Readonly<{
    */
   digestOf?: string;
   /**
-   * The entry ids came with a changeset (a tree write's), whose writer verifies the bytes only after the write: they
-   * go into each row as its `heldIds`, which no reader takes until the writer confirms them (E1b-VI, ruling 22).
+   * The entry ids came with a changeset (a tree write's), whose bytes no one has verified: they go into each row as
+   * its `heldIds`, unverified metadata that no reader uses (E1b-VI, ruling 22).
    */
   idsHeld?: true;
 }> &

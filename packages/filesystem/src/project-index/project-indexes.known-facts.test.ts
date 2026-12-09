@@ -204,9 +204,12 @@ describe('ProjectIndexes on a root bound to the trust table', () => {
       made.dispose();
     }
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('should read racy facts again and report the path racy, whatever ids its row carries', async () => {
+    /* Date stands still, so every measure falls inside the racy window of the write however slow the runner. */
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
     await write('proj/a.ts', 'abc', await idsOf(new TextEncoder().encode('abc')));
     const projectIndexes = indexesOn();
     /* The first request measures, within the racy window of the write. */

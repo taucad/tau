@@ -132,7 +132,18 @@ describe('E1a rows and records under the E1b contract', () => {
     const stored = {
       root: 'root-a',
       version: 4,
-      answered: { live: { checkoutId: 'live', treeId: 'a'.repeat(40), epoch: 0, version: 1, entries: 'digest' } },
+      answered: {
+        live: {
+          checkoutId: 'live',
+          treeId: 'a'.repeat(40),
+          epoch: 0,
+          version: 1,
+          head: undefined,
+          rules: 'rules-fingerprint',
+          ignores: 'ignore-context',
+          entries: 'entries-digest',
+        },
+      },
     };
     await putRaw(name, 'roots', [stored]);
 

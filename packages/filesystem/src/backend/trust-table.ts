@@ -121,8 +121,8 @@ export type TrustRow = Readonly<{
   /** The file's raw ids, when its writer or a measure knew them; missing means "measure" (E1b). */
   ids?: RowIds;
   /**
-   * The ids a changeset carried for the bytes it wrote, held back until its writer has read those bytes back
-   * (E1b-VI, ruling 22): no reader takes them.
+   * The ids a changeset carried for the bytes it wrote (E1b-VI, ruling 22): unverified metadata that no reader uses.
+   * Nothing promotes them to {@link TrustRow.ids}, so the row's facts are measured.
    */
   heldIds?: RowIds;
 }>;

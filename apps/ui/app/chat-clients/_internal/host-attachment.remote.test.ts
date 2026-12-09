@@ -7,8 +7,10 @@ import { createActor } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import type { CatchUpFrame, ReadAnswer } from '@taucad/agent-host/wire';
+import type { SourceLiveEvent } from '@taucad/agent-host';
 import type { AgentHostClient } from '#services/agent-host-client.js';
-import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
+import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
+import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 import {
   hostAttachment,
   remoteCloseRefusal,
@@ -323,6 +325,66 @@ describe('hostAttachment remote read loop', () => {
     try {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(connect).toHaveBeenCalledOnce();
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+});
+
+describe('hostAttachment remote live before the placement is known', () => {
+  it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
+    const block = 'x'.repeat(70_000);
+    const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };
+    const tail: SourceLiveEvent[] = [
+      { type: 'text-start', ...live },
+      { type: 'text-delta', ...live, delta: block, offset: 0 },
+    ];
+    const connect = vi.fn(async () => ({
+      read: vi.fn(async () => emptyBatch),
+      catchUp: writerOwnedCatchUp,
+      subscribe: vi.fn(() => vi.fn()),
+      /* A host with a tail sends it in the step that registers the subscription. */
+      subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+        for (const event of tail) {
+          next(chatId, event);
+        }
+        return vi.fn();
+      },
+      close: async () => undefined,
+    }));
+    /* An attachment restart keeps the projection, which already read this writer's running run. */
+    const projection = createActor(chatProjectionLogic).start();
+    projection.send({
+      type: 'batch',
+      answer: {
+        status: 'batch',
+        sourceHealth: healthy,
+        sourceGeneration: 'host-a',
+        cursor: 0,
+        nextCursor: 2,
+        endCursor: 2,
+        events: [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+      },
+    });
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: { chatId, connect, projection, local: async () => placement.promise },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      placement.resolve(false);
+
+      await vi.waitFor(() => {
+        expect(
+          chunksOf(projection.getSnapshot().context.live?.chunks)
+            .map((chunk) => ('delta' in chunk ? chunk.delta : ''))
+            .join(''),
+        ).toHaveLength(block.length);
+      });
     } finally {
       actor.stop();
       projection.stop();

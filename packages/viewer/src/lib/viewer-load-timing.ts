@@ -41,7 +41,7 @@ export type ViewerCanvas2dSource =
   | 'gizmo.axis-label'
   | 'gizmo.style'
   | 'section.label'
-  | 'transmission.backdrop';
+  | 'page.background';
 
 /**
  * How a span ended.

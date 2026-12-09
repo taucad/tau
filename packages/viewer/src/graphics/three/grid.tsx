@@ -2,6 +2,7 @@ import React from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { InfiniteGrid } from '#graphics/three/react/infinite-grid.jsx';
+import { usePageBackground } from '#graphics/three/react/page-background.jsx';
 import { resolveInfiniteGridFrame } from '#graphics/three/utils/infinite-grid-frame.js';
 import { resolveInfiniteGridTint } from '#graphics/three/overlay-colors.constants.js';
 import { useGraphicsSelector, useRenderFrame } from '#hooks/use-graphics.jsx';
@@ -40,6 +41,7 @@ export const Grid = React.memo(() => {
 
   // Memoize materialProperties to prevent InfiniteGrid from recreating its
   // ShaderMaterial on every Grid re-render (the inline object would be a new reference each time).
+  const pageColor = usePageBackground();
   const materialProperties = React.useMemo(() => {
     const gridFrame = resolveInfiniteGridFrame({
       axes,
@@ -52,8 +54,9 @@ export const Grid = React.memo(() => {
       ...gridFrame,
       color: gridColor,
       lineOpacity: tint.opacity,
+      pageColor,
     };
-  }, [axes, largeSize, smallSize, gridColor, tint, renderFrame]);
+  }, [axes, largeSize, smallSize, gridColor, tint, renderFrame, pageColor]);
 
   return <InfiniteGrid axes={axes} materialProperties={materialProperties} />;
 });

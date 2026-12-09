@@ -22,7 +22,7 @@ import { OverlayDepthProvider, SceneOverlay } from '#graphics/three/scene-overla
 import { ModelEmphasisOverlay } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { Scene } from '#graphics/three/scene.jsx';
 import { AxesHelper } from '#graphics/three/react/axes-helper.jsx';
-import { TransmissionBackdrop } from '#graphics/three/react/transmission-backdrop.jsx';
+import { PageBackgroundProvider } from '#graphics/three/react/page-background.jsx';
 import { ThreeGraphicsBackendProvider } from '#graphics/three/three-graphics-backend-context.jsx';
 import type { ThreeContextProperties } from '#graphics/three/three-viewer-properties.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
@@ -392,37 +392,38 @@ export function ThreeCanvasInstance({
       onCreated={onCanvasCreated}
     >
       <CanvasRendererLifetime factory={glProperty} />
-      <TransmissionBackdrop />
       {/* Both execution backends consume node materials. Effective API is reported above after init. */}
-      <ThreeGraphicsBackendProvider value='webgpu'>
-        <OverlayDepthProvider>
-          <Scene
-            enableGizmo={enableGizmo}
-            enableDamping={enableDamping}
-            enableZoom={enableZoom}
-            enablePan={enablePan}
-            secondaryMouseButtonMode={secondaryMouseButtonMode}
-            stageOptions={stageOptions}
-            zoomSpeed={zoomSpeed}
-            gizmoContainer={gizmoContainer}
-            gizmoStyle={gizmoStyle}
-            orbitStyle={cameraInput?.orbitStyle}
-          >
-            {children}
-          </Scene>
-          <PostProcessing settings={postProcessingSettings} />
-          {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
-          <ModelEmphasisOverlay />
-          <SceneOverlay overlayActive={enableAxes || enableGrid}>
-            {enableAxes ? <AxesHelper /> : null}
-            {enableGrid ? <Grid /> : null}
-          </SceneOverlay>
-          {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
-        </OverlayDepthProvider>
-        {showRenderFps && isTauDebugEnabled ? (
-          <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
-        ) : null}
-      </ThreeGraphicsBackendProvider>
+      <PageBackgroundProvider>
+        <ThreeGraphicsBackendProvider value='webgpu'>
+          <OverlayDepthProvider>
+            <Scene
+              enableGizmo={enableGizmo}
+              enableDamping={enableDamping}
+              enableZoom={enableZoom}
+              enablePan={enablePan}
+              secondaryMouseButtonMode={secondaryMouseButtonMode}
+              stageOptions={stageOptions}
+              zoomSpeed={zoomSpeed}
+              gizmoContainer={gizmoContainer}
+              gizmoStyle={gizmoStyle}
+              orbitStyle={cameraInput?.orbitStyle}
+            >
+              {children}
+            </Scene>
+            <PostProcessing settings={postProcessingSettings} />
+            {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
+            <ModelEmphasisOverlay />
+            <SceneOverlay overlayActive={enableAxes || enableGrid}>
+              {enableAxes ? <AxesHelper /> : null}
+              {enableGrid ? <Grid /> : null}
+            </SceneOverlay>
+            {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
+          </OverlayDepthProvider>
+          {showRenderFps && isTauDebugEnabled ? (
+            <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
+          ) : null}
+        </ThreeGraphicsBackendProvider>
+      </PageBackgroundProvider>
     </Canvas>
   );
 

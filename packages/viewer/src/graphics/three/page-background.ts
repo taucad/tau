@@ -1,17 +1,6 @@
-import { Color, SRGBColorSpace, Vector4 } from 'three';
+import { Color, SRGBColorSpace } from 'three';
 import type { Scene } from 'three';
 import { timeViewerCanvas2d } from '#lib/viewer-load-timing.js';
-
-/**
- * The `scene.userData` key Tau's three patch reads in `getTransmissionSample` (`tools/pnpm/patches/three@0.184.0.patch`).
- *
- * The viewport canvas is transparent, so where a transmissive surface (an LED lens, glass) refracts nothing opaque,
- * its viewport copy is transparent black. Three then writes black with alpha `1 - transmittance`, which can only dim
- * the page behind the canvas and never tint it: a red lens over the page reads grey. The patch composites the copy
- * over this opaque linear colour, the colour the page paints behind the canvas, so a lens tints the page as it tints
- * the board.
- */
-export const transmissionBackdropKey = 'transmissionBackdrop';
 
 /**
  * What a browser shows under a canvas no ancestor paints: the canvas element's initial containing block is white.
@@ -29,7 +18,7 @@ const unpaintedPage = '#ffffff';
  * @internal
  */
 export const resolvePageBackdrop = (element: Element): Color =>
-  timeViewerCanvas2d('transmission.backdrop', () => {
+  timeViewerCanvas2d('page.background', () => {
     const fills: string[] = [];
     for (let node: Element | undefined = element; node; node = node.parentElement ?? undefined) {
       fills.push(getComputedStyle(node).backgroundColor);
@@ -54,27 +43,30 @@ export const resolvePageBackdrop = (element: Element): Color =>
   });
 
 /**
- * Tell a scene's transmissive materials what is behind the canvas.
+ * Give the scene an opaque background in the page's colour.
  *
- * @param scene - The scene whose transmission samples are composited.
- * @param backdrop - The opaque backdrop in the linear working colour space, or `undefined` to restore three's own
- *   transparent behaviour.
- * @returns Whether the stored backdrop changed, so the caller knows to draw a frame.
+ * Transmission (an LED lens, glass) refracts the scene's opaque copy, so it needs an opaque source of light behind it:
+ * over a transparent canvas the copy is empty and a coloured lens can only dim the page, never tint it (three.js
+ * #22009, #25016: "define an opaque background instead"). Drawing the page colour into the scene gives the lens the
+ * light the page would give it.
+ *
+ * @param scene - The scene to paint.
+ * @param backdrop - The page colour in the linear working colour space, or `undefined` to clear the background.
+ * @returns Whether the background changed, so the caller knows to draw a frame.
  * @internal
  */
-export const setTransmissionBackdrop = (scene: Scene, backdrop: Color | undefined): boolean => {
-  const userData = scene.userData as Record<string, unknown>;
-  const current = userData[transmissionBackdropKey];
+export const setPageBackground = (scene: Scene, backdrop: Color | undefined): boolean => {
+  const current = scene.background;
   if (backdrop === undefined) {
-    if (current === undefined) {
+    if (current === null) {
       return false;
     }
-    Reflect.deleteProperty(userData, transmissionBackdropKey);
+    scene.background = null;
     return true;
   }
-  if (current instanceof Vector4 && current.equals(new Vector4(backdrop.r, backdrop.g, backdrop.b, 1))) {
+  if (current instanceof Color && current.equals(backdrop)) {
     return false;
   }
-  userData[transmissionBackdropKey] = new Vector4(backdrop.r, backdrop.g, backdrop.b, 1);
+  scene.background = backdrop.clone();
   return true;
 };

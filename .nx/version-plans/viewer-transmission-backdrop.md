@@ -2,4 +2,4 @@
 viewer: patch
 ---
 
-Tint the page behind the canvas through transmissive materials: an LED lens or glass with nothing opaque behind it now shows its colour over the page instead of a grey veil. The viewer resolves the colour its page paints behind the canvas and Tau's three patch composites the transmission sample over it.
+Draw the page's colour behind the scene so transmissive materials have light to pass: an LED lens or glass with nothing opaque behind it now shows its colour over the page instead of a grey veil. The background bypasses tone mapping, so it stays the page's exact colour, and the grid keeps its sRGB-space blend over it.

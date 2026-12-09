@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T08:14:33.101Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T08:18:03.389Z. Do not edit: the next run rewrites it.
 
-## Quarantined (13 of 20)
+## Quarantined (14 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3440](https://github.com/taucad/tau/issues/3440) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the ope…` | `packages/plugins/middleware/quarantine.json` | [taucad/tau#3505](https://github.com/taucad/tau/issues/3505) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3467](https://github.com/taucad/tau/issues/3467) | unreproduced | rifont | 2026-12-23 (14 d) |
+| `src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts` | `packages/host/quarantine.json` | [taucad/tau#3519](https://github.com/taucad/tau/issues/3519) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real…` | `packages/host/quarantine.json` | [taucad/tau#3473](https://github.com/taucad/tau/issues/3473) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3497](https://github.com/taucad/tau/issues/3497) | unreproduced | rifont | 2026-12-23 (14 d) |
 

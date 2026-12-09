@@ -14,6 +14,8 @@ import { startCommand } from '#machines/chat-projection.fixture.js';
 import {
   chatSessionIgnoredEvents,
   chatSessionMachine,
+  selectAutoResumePlan,
+  selectChatBranch,
   selectChatGesture,
   selectChatTurn,
 } from './chat-session.machine.js';
@@ -123,7 +125,7 @@ describe('chatSessionMachine', () => {
     actor.send({ type: 'syncState', state: 'pending' });
 
     expect(revisionState(actor, 'line')).toBe('onBranch');
-    expect(actor.getSnapshot().context.branch).toBe('agent/idea-2');
+    expect(selectChatBranch(actor.getSnapshot())).toBe('agent/idea-2');
     expect(revisionState(actor, 'tree')).toBe('dirty');
     expect(revisionState(actor, 'sync')).toBe('pending');
 
@@ -590,7 +592,8 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
           JSON.stringify([
             snapshot.value,
             'gesture' in snapshot.context,
-            snapshot.context.autoResume?.key,
+            /* The plan in hand: a waiting state's context, absent in `idle` (W6e). */
+            snapshot.matches({ autoResume: 'idle' }) ? undefined : snapshot.context.autoResume?.key,
             snapshot.context.autoResumeSpent,
           ]),
       }),
@@ -671,14 +674,14 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
     expect(due).toEqual([countdownPlan(1)]);
     // The plan stays in hand while the store resumes it, so its card stays up and it is never waited out again.
     expect(autoResumeState(actor)).toBe('resuming');
-    expect(actor.getSnapshot().context.autoResume).toEqual(countdownPlan(1));
+    expect(selectAutoResumePlan(actor.getSnapshot())).toEqual(countdownPlan(1));
     actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
     clock.advance(10_000);
     expect(due).toHaveLength(1);
     // The failure it answered leaves.
     actor.send({ type: 'autoResumeWithdrawn' });
     expect(autoResumeState(actor)).toBe('idle');
-    expect(actor.getSnapshot().context.autoResume).toBeUndefined();
+    expect(selectAutoResumePlan(actor.getSnapshot())).toBeUndefined();
     actor.stop();
   });
 

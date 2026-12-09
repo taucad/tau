@@ -26,7 +26,12 @@ import { parseAdmissionFailureForPersistence } from '@taucad/chat-ui/utils/error
 import type * as AiSdk from 'ai';
 import type { WatchEvent } from '@taucad/filesystem';
 import type { CatchUpFrame, CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
-import { chatSessionMachine, selectChatGesture, selectChatTurn } from '#machines/chat-session.machine.js';
+import {
+  chatSessionMachine,
+  selectAutoResumePlan,
+  selectChatGesture,
+  selectChatTurn,
+} from '#machines/chat-session.machine.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
 import {
@@ -10898,7 +10903,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
     publishLogRows(store, session.chatId, rateLimitedRows('run_r5_rate'));
 
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
       kind: 'rateLimit',
       runId: 'run_r5_rate',
       attempt: 1,
@@ -10934,7 +10939,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       expect(continues()).toEqual([{ kind: 'continue' }]);
       expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     });
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toBeUndefined();
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
 
     clock.advance(60_000);
     await Promise.resolve();
@@ -10961,7 +10966,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     clock.advance(600_000);
     await Promise.resolve();
     expect(continues()).toHaveLength(1);
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toBeUndefined();
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
     store.release(session.chatId);
   });
 
@@ -11096,7 +11101,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     );
 
     await vi.waitFor(() => {
-      expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({
+      expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
         key: 'rateLimit:run_r5_again:2',
         delayMilliseconds: 4000,
       });
@@ -11120,7 +11125,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
         status: 503,
       }),
     );
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'providerUnavailable' });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'providerUnavailable' });
     clock.advance(2000);
 
     await vi.waitFor(() => {
@@ -11165,7 +11170,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
     const session = store.acquire('chat_r5_read', 'project_r5_read');
 
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit' });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit' });
     store.release(session.chatId);
     releaseObservation();
   });
@@ -11184,7 +11189,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     // Its route publishes the admission again: the same failed attempt is still the page's to resume.
     admitNothing(session.key);
     store.refreshMessageQueue(session.chatId);
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit', attempt: 1 });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });
     clock.advance(3000);
     await vi.waitFor(() => {
       expect(continues()).toEqual([{ kind: 'continue' }]);
@@ -11210,7 +11215,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     const reopened = store.acquire(session.chatId, 'project_chat_r5_closed');
     /* The projection was kept: the reopened view's read answers from where it ends, an answer the log is read by. */
     publishLogRows(store, session.chatId, [], rateLimitedRows('run_r5_closed').length);
-    expect(reopened.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit', attempt: 1 });
+    expect(selectAutoResumePlan(reopened.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });
     clock.advance(3000);
     await vi.waitFor(() => {
       expect(continues()).toEqual([{ kind: 'continue' }]);

@@ -1492,6 +1492,7 @@ const compiledHooks = await (async () => {
     '@taucad/chat-ui/utils/question-tool': questionTool,
     '@taucad/chat-ui/utils/error.utils': await import('@taucad/chat-ui/utils/error.utils'),
     '#machines/sessions.machine.js': await import('#machines/sessions.machine.js'),
+    '#machines/chat-session.machine.js': await import('#machines/chat-session.machine.js'),
     '#services/sessions-store.js': await import('#services/sessions-store.js'),
     '@taucad/revisions-ui/services/revision-client-registry':
       await import('@taucad/revisions-ui/services/revision-client-registry'),

@@ -142,8 +142,10 @@ export type ChatSessionMachineInput = Readonly<{
 }>;
 
 /**
- * Serializable state owned by chatSessionMachine, at its root. The run region's facts are its states' own context
- * (MC-R26): the gesture in `admitting` and `holding`, the turn in `dispatched` and `holding.turn`.
+ * Serializable state owned by chatSessionMachine, at its root: only what every state has. Every other fact is its
+ * states' own context (MC-R26): the gesture in `admitting` and `holding`, the turn in `dispatched` and `holding.turn`,
+ * the automatic resume's plan while `autoResume` waits, the heartbeat in `remotePull.awaiting`, and the branch in
+ * `revision.line.onBranch`.
  *
  * @public
  */
@@ -152,17 +154,8 @@ export type ChatSessionMachineContext = Readonly<{
   projectId: string;
   /** An effect or child failure no transition modelled; the actor keeps answering (MC-R12). */
   fault: string | undefined;
-  /** The branch the chat's last settled turn landed on. */
-  branch: string | undefined;
-  /**
-   * The automatic resume in hand while `autoResume` is not `idle`; read only after `snapshot.matches` says so.
-   * Kept as a root key: the `autoResume` region's per-state context is W6e's (MC-R26 debt, turn reduction W6e).
-   */
-  autoResume: AutoResumePlan | undefined;
   /** The last automatic resume a gesture superseded or the run's bound expired; it is never offered again. */
   autoResumeSpent: string | undefined;
-  /** The heartbeat between two asks for a pull, while `remotePull.awaiting`. Milliseconds. */
-  pullHeartbeatMilliseconds: number;
 }>;
 
 /** The gesture `admitting` admits, or `holding` holds. @public */
@@ -171,6 +164,12 @@ export type ChatGestureContext = Readonly<{ gesture: ChatTurnGesture }>;
 export type ChatTurnContext = Readonly<{ turn: ChatTurn }>;
 /** The turn and the gesture held behind it, in `holding.turn`. @public */
 export type ChatHeldTurnContext = Readonly<{ turn: ChatTurn; gesture: ChatTurnGesture }>;
+/** The automatic resume in hand, in `autoResume.counting`, `awaitingAttempt` and `resuming`. @public */
+export type ChatAutoResumeContext = Readonly<{ autoResume: AutoResumePlan }>;
+/** The heartbeat between two asks for a pull, in `remotePull.awaiting`. Milliseconds. @public */
+export type ChatRemotePullContext = Readonly<{ pullHeartbeatMilliseconds: number }>;
+/** The branch the chat's last settled turn landed on, in `revision.line.onBranch`. @public */
+export type ChatBranchContext = Readonly<{ branch: string }>;
 
 /** A countdown's plan. @public */
 export type AutoResumeCountdown = Extract<AutoResumePlan, { kind: 'rateLimit' | 'providerUnavailable' }>;
@@ -344,17 +343,22 @@ const autoResumeStates = {
   resuming: '#autoResumeResuming',
 } as const;
 
-/* The wait in hand, read only inside the states that hold one (MC-R26). */
-const planInHand = (context: ChatSessionMachineContext): AutoResumePlan | undefined => context.autoResume;
+/* A per-state key, read by a delay, which `setup` types with the root context only. A delay runs only on entry to the
+ * state that holds its key, so the key is that state's (MC-R26). */
+const stateContextOf = <StateContext>(context: unknown): Partial<StateContext> =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- per-state keys, read only inside their states.
+  context as Partial<StateContext>;
 
 /* The store re-offers the visible failure on every change it hears, so the same key is idempotent re-delivery, and a
  * spent key (superseded by a gesture, or past the run's bound) is never waited out again. A new key replaces the wait.
- * A wait that fired is not spent here: the page-wide ledger records the resume, so the store offers it no more. */
+ * A wait that fired is not spent here: the page-wide ledger records the resume, so the store offers it no more.
+ * `inHand` is the wait the state holds, absent in `idle`. */
 const offerAutoResume = (
   { context, event }: ChatSessionArgs<EventOf<'autoResumeOffered'>>,
   enq: ChatSessionEnqueue,
+  inHand?: AutoResumePlan,
 ) => {
-  if (event.plan.key === context.autoResumeSpent || event.plan.key === planInHand(context)?.key) {
+  if (event.plan.key === context.autoResumeSpent || event.plan.key === inHand?.key) {
     /* Idempotent re-delivery of the wait in hand, or of one already spent. */
     return {};
   }
@@ -363,6 +367,12 @@ const offerAutoResume = (
     ? { target: autoResumeStates.awaitingAttempt, reenter: true, context: { autoResume: event.plan } }
     : { target: autoResumeStates.counting, reenter: true, context: { autoResume: event.plan } };
 };
+
+/* An offer while a wait is in hand: the same key is re-delivery, another replaces the wait. */
+const reofferAutoResume = (
+  args: Readonly<{ context: ChatSessionMachineContext & ChatAutoResumeContext; event: EventOf<'autoResumeOffered'> }>,
+  enq: ChatSessionEnqueue,
+) => offerAutoResume(args, enq, args.context.autoResume);
 
 /* The wait ended: the store resumes the run, and the chat keeps presenting the wait until the failure is gone. */
 const autoResumeDue = (context: ChatSessionMachineContext, plan: AutoResumePlan, enq: ChatSessionEnqueue) => {
@@ -373,25 +383,17 @@ const autoResumeDue = (context: ChatSessionMachineContext, plan: AutoResumePlan,
 
 const withdrawAutoResume = ({ context }: ChatSessionArgs<EventOf<'autoResumeWithdrawn'>>, enq: ChatSessionEnqueue) => {
   announce(context, enq);
-  return { target: autoResumeStates.idle, context: { autoResume: undefined } };
+  return { target: autoResumeStates.idle };
 };
 
-/* A gesture (the card's Resume, a new message) supersedes the wait, so the wait never resumes a second time. */
-const supersedeAutoResume = ({ context }: ChatSessionArgs<EventOf<'requestTurn'>>, enq: ChatSessionEnqueue) => {
+/* A gesture (the card's Resume, a new message) supersedes the wait, so the wait never resumes a second time; and the
+ * run's bound passing before the gateway settled the attempt spends it too: the card waits for the person (D4). */
+const spendAutoResume = (
+  { context }: Readonly<{ context: ChatSessionMachineContext & ChatAutoResumeContext }>,
+  enq: ChatSessionEnqueue,
+) => {
   announce(context, enq);
-  return {
-    target: autoResumeStates.idle,
-    context: { autoResume: undefined, autoResumeSpent: planInHand(context)?.key },
-  };
-};
-
-/* The run's bound passed before the gateway settled the attempt: the card waits for the person (D4). */
-const expireAutoResume = ({ context }: Readonly<{ context: ChatSessionMachineContext }>, enq: ChatSessionEnqueue) => {
-  announce(context, enq);
-  return {
-    target: autoResumeStates.idle,
-    context: { autoResume: undefined, autoResumeSpent: planInHand(context)?.key },
-  };
+  return { target: autoResumeStates.idle, context: { autoResumeSpent: context.autoResume.key } };
 };
 
 const runStates = {
@@ -467,7 +469,7 @@ export const chatSessionMachine = setup({
     tags: types<ChatSessionTag>(),
     transitionMeta: types<{ tla: ChatSessionAction }>(),
   },
-  /* MC-R26: the gesture and the turn are their states' context only while they exist. */
+  /* MC-R26: every fact but the root's is its states' context, only while it exists. */
   states: {
     run: {
       states: {
@@ -492,9 +494,34 @@ export const chatSessionMachine = setup({
     autoResume: {
       states: {
         idle: { id: 'autoResumeIdle' },
-        counting: { id: 'autoResumeCounting' },
-        awaitingAttempt: { id: 'autoResumeAwaitingAttempt', states: { lookingUp: {}, pausing: {} } },
-        resuming: { id: 'autoResumeResuming' },
+        counting: { id: 'autoResumeCounting', schemas: { context: types<ChatAutoResumeContext>() } },
+        awaitingAttempt: {
+          id: 'autoResumeAwaitingAttempt',
+          schemas: { context: types<ChatAutoResumeContext>() },
+          states: {
+            lookingUp: { schemas: { context: types<ChatAutoResumeContext>() } },
+            pausing: { schemas: { context: types<ChatAutoResumeContext>() } },
+          },
+        },
+        resuming: { id: 'autoResumeResuming', schemas: { context: types<ChatAutoResumeContext>() } },
+      },
+    },
+    remotePull: {
+      states: {
+        idle: {},
+        awaiting: { schemas: { context: types<ChatRemotePullContext>() } },
+      },
+    },
+    revision: {
+      states: {
+        line: {
+          states: {
+            onMain: {},
+            onBranch: { schemas: { context: types<ChatBranchContext>() } },
+          },
+        },
+        tree: { states: { clean: {}, dirty: {} } },
+        sync: { states: { synced: {}, pending: {}, conflicted: {} } },
       },
     },
   },
@@ -502,18 +529,18 @@ export const chatSessionMachine = setup({
   /* The wait's delays were chosen by the store when it was offered, jitter included (N9). */
   delays: {
     autoResumeDelay: ({ context }) => {
-      const plan = planInHand(context);
+      const plan = stateContextOf<ChatAutoResumeContext>(context).autoResume;
       return plan === undefined || plan.kind === 'modelPending' ? 0 : plan.delayMilliseconds;
     },
     attemptBound: ({ context }) => {
-      const plan = planInHand(context);
+      const plan = stateContextOf<ChatAutoResumeContext>(context).autoResume;
       return plan?.kind === 'modelPending' ? plan.boundMilliseconds : 0;
     },
     attemptPoll: ({ context }) => {
-      const plan = planInHand(context);
+      const plan = stateContextOf<ChatAutoResumeContext>(context).autoResume;
       return plan?.kind === 'modelPending' ? plan.pollMilliseconds : 0;
     },
-    pullHeartbeat: ({ context }) => context.pullHeartbeatMilliseconds,
+    pullHeartbeat: ({ context }) => stateContextOf<ChatRemotePullContext>(context).pullHeartbeatMilliseconds ?? 0,
   },
 }).createMachine({
   id: 'chat-session',
@@ -525,10 +552,7 @@ export const chatSessionMachine = setup({
     chatId: input.chatId,
     projectId: input.projectId,
     fault: undefined,
-    branch: undefined,
-    autoResume: undefined,
     autoResumeSpent: undefined,
-    pullHeartbeatMilliseconds: 0,
   }),
   type: 'parallel',
   states: {
@@ -680,17 +704,21 @@ export const chatSessionMachine = setup({
     autoResume: {
       initial: 'idle',
       states: {
-        idle: { id: 'autoResumeIdle' },
+        idle: {
+          id: 'autoResumeIdle',
+          on: { autoResumeOffered: (args, enq) => offerAutoResume(args, enq) },
+        },
         /* A rate limit's or a provider outage's countdown. */
         counting: {
           id: 'autoResumeCounting',
           after: {
-            autoResumeDelay: ({ context }, enq) =>
-              context.autoResume === undefined
-                ? /* Unreachable: `counting` is entered only with a plan. */ { target: autoResumeStates.idle }
-                : autoResumeDue(context, context.autoResume, enq),
+            autoResumeDelay: ({ context }, enq) => autoResumeDue(context, context.autoResume, enq),
           },
-          on: { requestTurn: supersedeAutoResume, autoResumeWithdrawn: withdrawAutoResume },
+          on: {
+            requestTurn: spendAutoResume,
+            autoResumeWithdrawn: withdrawAutoResume,
+            autoResumeOffered: reofferAutoResume,
+          },
         },
         /* A run abandoned around a pending model attempt: ask the attempt route until the gateway settles it, within
          * the run's bound (RA-R1, D4). */
@@ -698,21 +726,23 @@ export const chatSessionMachine = setup({
           id: 'autoResumeAwaitingAttempt',
           initial: 'lookingUp',
           after: {
-            attemptBound: expireAutoResume,
+            attemptBound: spendAutoResume,
           },
-          on: { requestTurn: supersedeAutoResume, autoResumeWithdrawn: withdrawAutoResume },
+          on: {
+            requestTurn: spendAutoResume,
+            autoResumeWithdrawn: withdrawAutoResume,
+            autoResumeOffered: reofferAutoResume,
+          },
           states: {
             lookingUp: {
               invoke: {
                 id: 'lookUpModelAttempt',
                 src: 'lookUpModelAttempt',
                 input: ({ context }) => ({
-                  attemptId: context.autoResume?.kind === 'modelPending' ? context.autoResume.attemptId : '',
+                  attemptId: context.autoResume.kind === 'modelPending' ? context.autoResume.attemptId : '',
                 }),
                 onDone: ({ context, event }, enq) =>
-                  event.output === 'settled' && context.autoResume !== undefined
-                    ? autoResumeDue(context, context.autoResume, enq)
-                    : { target: 'pausing' },
+                  event.output === 'settled' ? autoResumeDue(context, context.autoResume, enq) : { target: 'pausing' },
                 /* The lookup answers every failure `waiting` and never throws, so a throw is a defect: record it and
                  * stop waiting, and the card waits for the person (MC-R12, MC-R29). */
                 onError: ({ context, event }, enq) => {
@@ -721,8 +751,7 @@ export const chatSessionMachine = setup({
                     target: autoResumeStates.idle,
                     context: {
                       fault: failureMessage(event.error, 'lookUpModelAttempt failed'),
-                      autoResume: undefined,
-                      autoResumeSpent: context.autoResume?.key,
+                      autoResumeSpent: context.autoResume.key,
                     },
                   };
                 },
@@ -737,10 +766,9 @@ export const chatSessionMachine = setup({
          * the chat (the store withdraws it) or another failure replaces it. */
         resuming: {
           id: 'autoResumeResuming',
-          on: { autoResumeWithdrawn: withdrawAutoResume },
+          on: { autoResumeWithdrawn: withdrawAutoResume, autoResumeOffered: reofferAutoResume },
         },
       },
-      on: { autoResumeOffered: offerAutoResume },
     },
     /* Pulls of the project's remote while another device's run on this chat awaits them (XD3, rounds 18 and 19):
      * asked once it starts awaiting them, then once a heartbeat while it still does. */
@@ -778,7 +806,9 @@ export const chatSessionMachine = setup({
           on: {
             turnFinalized: ({ context, event }, enq) => {
               announce(context, enq);
-              return { target: event.branch === 'main' ? '.onMain' : '.onBranch', context: { branch: event.branch } };
+              return event.branch === 'main'
+                ? { target: '.onMain' }
+                : { target: '.onBranch', context: { branch: event.branch } };
             },
           },
         },
@@ -809,10 +839,9 @@ export const chatSessionMachine = setup({
 
 type ChatSessionSnapshot = ReturnType<ChatSessionActorRef['getSnapshot']>;
 
-/** The run region's own context, read only after `matches` names the state that holds it (MC-R26). */
+/** A state's own context, read only after `matches` names the state that holds it (MC-R26). */
 const runContextOf = (snapshot: ChatSessionSnapshot): Partial<ChatHeldTurnContext> =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- per-state keys, read only inside their states.
-  snapshot.context as Partial<ChatHeldTurnContext>;
+  stateContextOf<ChatHeldTurnContext>(snapshot.context);
 
 /**
  * The turn this chat holds: in `dispatched` and `holding.turn`.
@@ -836,4 +865,28 @@ export const selectChatTurn = (snapshot: ChatSessionSnapshot): ChatTurn | undefi
 export const selectChatGesture = (snapshot: ChatSessionSnapshot): ChatTurnGesture | undefined =>
   snapshot.matches({ run: 'admitting' }) || snapshot.matches({ run: 'holding' })
     ? runContextOf(snapshot).gesture
+    : undefined;
+
+/**
+ * The automatic resume in hand: in `autoResume.counting`, `awaitingAttempt` and `resuming`.
+ *
+ * @param snapshot - The chat machine's snapshot.
+ * @returns The plan, or `undefined` while `autoResume` is `idle`.
+ * @public
+ */
+export const selectAutoResumePlan = (snapshot: ChatSessionSnapshot): AutoResumePlan | undefined =>
+  snapshot.matches({ autoResume: 'idle' })
+    ? undefined
+    : stateContextOf<ChatAutoResumeContext>(snapshot.context).autoResume;
+
+/**
+ * The branch the chat's last settled turn landed on, in `revision.line.onBranch`; `main` is no branch here (A29).
+ *
+ * @param snapshot - The chat machine's snapshot.
+ * @returns The branch, or `undefined` on `main`.
+ * @public
+ */
+export const selectChatBranch = (snapshot: ChatSessionSnapshot): string | undefined =>
+  snapshot.matches({ revision: { line: 'onBranch' } })
+    ? stateContextOf<ChatBranchContext>(snapshot.context).branch
     : undefined;

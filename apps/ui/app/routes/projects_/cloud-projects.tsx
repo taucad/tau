@@ -213,7 +213,8 @@ export function OpenCloudProjectButton({
         }
       }}
     >
-      {entry.cloudState === 'deleting' ? 'Deleting cloud copy…' : isOpening ? 'Opening…' : 'Open'}
+      {/* While it opens the label stays Open and only the arrow turns into the spinner, so nothing shifts. */}
+      {entry.cloudState === 'deleting' ? 'Deleting cloud copy…' : 'Open'}
       <span className='sr-only'> {entry.name}</span>
       {isOpening ? <Loader /> : <ArrowRight aria-hidden />}
     </Button>
@@ -312,7 +313,7 @@ export function CloudProjectCard({
       <CardFooter className='mt-auto flex items-center justify-between'>
         <Button asChild variant='outline'>
           <span aria-hidden='true' className='pointer-events-none'>
-            {entry.cloudState === 'deleting' ? 'Deleting…' : isOpening ? 'Opening…' : 'Open'}
+            {entry.cloudState === 'deleting' ? 'Deleting…' : 'Open'}
             {isOpening ? <Loader /> : <ArrowRight />}
           </span>
         </Button>

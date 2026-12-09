@@ -1142,17 +1142,17 @@ function ProjectCardSkeleton(): React.JSX.Element {
     <Card
       aria-hidden
       data-testid='project-card-skeleton'
-      className={cn('relative flex h-full flex-col overflow-hidden pt-0', projectCardShapeClassName)}
+      className={cn('relative flex h-full flex-col overflow-hidden pt-0 max-md:gap-2', projectCardShapeClassName)}
     >
       <div className='relative aspect-4/3 h-fit w-full overflow-hidden bg-muted'>
         <Skeleton className='size-full rounded-none' />
       </div>
-      <CardHeader>
-        <div className='-mx-2 flex flex-col py-1'>
+      <CardHeader className='max-md:gap-0'>
+        <div className='-mx-2 flex flex-col py-1 max-md:py-0'>
           <div className='flex h-7 items-center px-2 max-md:h-(--control-size)'>
             <Skeleton className='h-5 w-3/4' />
           </div>
-          <div className='flex min-h-4 items-center px-2'>
+          <div className='flex min-h-4 items-center px-2 max-md:hidden'>
             <Skeleton className='h-3 w-1/2' />
           </div>
         </div>
@@ -1582,7 +1582,8 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
         ? { onOpen: () => undefined, isOpening: true }
         : { to: projectUrl, isOpening })}
       linkLabel={`${isOpening ? 'Opening…' : 'Open'} ${project.name}`}
-      className='flex flex-col'
+      // At phone width the card is compact: an 8px rhythm between cover, name and footer, and no location row.
+      className='flex flex-col max-md:gap-2'
     >
       {/* OP57: a grid card has no selection control; selection and bulk actions are the table view's. */}
       {thumbnail.status === 'error' || thumbnail.status === 'closed' ? (
@@ -1603,13 +1604,13 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
         thumbnailSource={thumbnail.url}
         isThumbnailPending={thumbnail.status === 'registering' || thumbnail.status === 'pending'}
       />
-      <CardHeader>
+      <CardHeader className='max-md:gap-0'>
         {/* Under a coarse pointer from md up the clip box grows 4px above and below without moving anything, so the
             28px title's 8px of reach fits inside it. */}
-        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1 md:pointer-coarse:-my-1 md:pointer-coarse:py-2'>
+        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1 max-md:py-0 md:pointer-coarse:-my-1 md:pointer-coarse:py-2'>
           {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. At phone width
               it draws the 36px control height (Rule 2), so its corner stays under a full radius (Rule 3), and its 4px
-              of block reach (the header's padding above, the location line below) takes a 44px tap (Rule 1); on a touch
+              of block reach (into the card's gaps above and below) takes a 44px tap (Rule 1); on a touch
               tablet the 28px title reaches 8px for the same 44. */}
           <ControlSurface surface='none'>
             <InlineTextEditor
@@ -1622,13 +1623,17 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
           </ControlSurface>
           <Tooltip>
             <TooltipTrigger asChild>
+              {/* A phone card drops the location row: only a cloud copy being deleted still says so there. */}
               <div
-                className='flex min-h-4 w-fit max-w-full items-center gap-1.5 px-2 text-xs text-muted-foreground'
+                className={cn(
+                  'flex min-h-4 w-fit max-w-full items-center gap-1.5 px-2 text-xs text-muted-foreground',
+                  project.cloud?.cloudState !== 'deleting' && 'max-md:hidden',
+                )}
                 role='group'
                 aria-label={`Location: ${locationLabel}`}
               >
-                <LocationIcon className='size-3 shrink-0' />
-                <span className='truncate'>{slugPath}</span>
+                <LocationIcon className='size-3 shrink-0 max-md:hidden' />
+                <span className='truncate max-md:hidden'>{slugPath}</span>
                 {project.cloud?.cloudState === 'deleting' ? (
                   <span role='status'>Deleting cloud copy…</span>
                 ) : project.onCloud === true ? (
@@ -1646,7 +1651,8 @@ export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps
       <CardFooter className='@container mt-auto flex items-center justify-between gap-2'>
         <Button asChild variant='outline'>
           <span aria-hidden='true' className='pointer-events-none min-w-0 shrink'>
-            <span className='truncate'>{isOpening ? 'Opening…' : 'Open'}</span>
+            {/* The label stays put while the project opens: only the arrow turns into the spinner, so nothing shifts. */}
+            <span className='truncate'>Open</span>
             {isOpening ? <Loader /> : <ArrowRight className='@max-[8rem]:hidden' />}
           </span>
         </Button>

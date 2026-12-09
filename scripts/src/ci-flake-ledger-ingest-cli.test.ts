@@ -10,7 +10,9 @@ import {
   confirmCandidate,
   gateCutMinutes,
   isGateCut,
+  isNightlyRun,
   isShadowArtifact,
+  nightlyWorkflow,
   queueChain,
   shadowArtifactPrefix,
 } from '#ci-flake-ledger-ingest-cli.js';
@@ -342,5 +344,23 @@ describe('shadow artifacts (CI flake strategy reset blueprint WP1)', () => {
   it('should keep the shadow prefix outside the gating prefix the required gate downloads', () => {
     expect(isShadowArtifact('shadow-test-outcomes-journey-mobile-2')).toBe(true);
     expect(`${shadowArtifactPrefix}x`.startsWith(artifactPrefix)).toBe(false);
+  });
+});
+
+describe('the nightly as a source (ring 2, WP5)', () => {
+  it('should know a nightly run by its workflow file, and no other', () => {
+    expect(nightlyWorkflow).toBe('e2e-nightly.yml');
+    expect(isNightlyRun({ path: '.github/workflows/e2e-nightly.yml' })).toBe(true);
+    expect(isNightlyRun({ path: '.github/workflows/ci.yml' })).toBe(false);
+    expect(isNightlyRun({})).toBe(false);
+  });
+
+  it('should mark every row of a nightly run non-gating, whatever its artifact is called', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }] as unknown as OutcomeRow[];
+    expect(artifactRows('test-outcomes-nightly-ui-e2e-test-e2e-journey-chat-1', rows, true)).toEqual([
+      { id: 'a', shadow: true },
+      { id: 'b', shadow: true },
+    ]);
+    expect(artifactRows('test-outcomes-e2e-ui-e2e', rows)).toEqual(rows);
   });
 });

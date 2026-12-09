@@ -115,8 +115,8 @@ jobs:
             "$RUNNER_TEMP/graph.json")
           echo "Ratcheted into the merge queue: $ratcheted"
           add_suite() {
-            suites=$(jq -c --arg project "$1" --arg target "$2" --argjson shards "$3" --argjson samples "$4" \
-              '. + [range(1; $shards + 1) as $i | {project: $project, target: $target, samples: $samples}
+            suites=$(jq -c --arg project "$1" --arg target "$2" --argjson shards "$3" --argjson samples "$4" --argjson row "$5" \
+              '. + [range(1; $shards + 1) as $i | {project: $project, target: $target, samples: $samples, row: $row}
                 + if $shards > 1
                   then {shard: "\($i)/\($shards)", label: "\($project) \($target) \($i)/\($shards)", slug: ("\($project)-\($target)--shard-\($i)-of-\($shards)" | gsub(":"; "-"))}
                   else {shard: "", label: "\($project) \($target)", slug: ("\($project)-\($target)" | gsub(":"; "-"))}
@@ -145,7 +145,7 @@ jobs:
                 if jq -e --arg project "$project" --arg target "$job_target" 'any(.[]; .project == $project and .target == $target)' <<< "$suites" > /dev/null; then
                   continue
                 fi
-                add_suite "$project" "$job_target" "$job_shards" "$job_samples"
+                add_suite "$project" "$job_target" "$job_shards" "$job_samples" "$([ "$target" = test:e2e:nightly ] && echo true || echo false)"
               done
             done
           done
@@ -289,14 +289,32 @@ jobs:
       # A shard holds only part of its suite's logs, so `e2e-chat-logs` validates those
       # once all its shards finish: alone, a shard that opens no chat would fail the
       # empty-capture rule and a known defect another shard exercises would read as fixed.
-      - name: Setup formal toolchains
+      # A `test:e2e:nightly` row (`row`, ring 2) is validated when it captured a chat log, as its shadow row was in
+      # ci.yml's `e2e-shadow`: rows such as `journey-shell-2` open no chat and are not in `SUITES_WITHOUT_CHAT`, which
+      # names only suites that gate. A whole suite keeps the empty-capture rule.
+      - name: Find the captured chat logs
+        id: chat-logs
         if: always() && matrix.suite.shard == '' && !contains(fromJSON(env.SUITES_WITHOUT_CHAT), matrix.suite.target)
+        env:
+          PROJECT: ${{ matrix.suite.project }}
+          TARGET: ${{ matrix.suite.target }}
+          ROW: ${{ matrix.suite.row }}
+        run: |
+          if [ "$ROW" = true ] && ! find "out/test-results/chat-logs/$PROJECT" -name '*.jsonl' -print -quit 2> /dev/null | grep -q .; then
+            echo "validate=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No chat log::$PROJECT $TARGET captured no chat log, so it has none to validate."
+          else
+            echo "validate=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup formal toolchains
+        if: always() && steps.chat-logs.outputs.validate == 'true'
         uses: ./.github/actions/setup-formal
         with:
           tools: tlc
 
       - name: Validate captured chat logs
-        if: always() && matrix.suite.shard == '' && !contains(fromJSON(env.SUITES_WITHOUT_CHAT), matrix.suite.target)
+        if: always() && steps.chat-logs.outputs.validate == 'true'
         env:
           PROJECT: ${{ matrix.suite.project }}
         run: pnpm nx run-many -t formal:logs --projects "$PROJECT"

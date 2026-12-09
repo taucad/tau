@@ -76,22 +76,29 @@ const treeOf = async (
   return tree;
 };
 
-type Hooks = Readonly<{
+/*
+ * A checkout's tree: on disk, or in memory for a case whose subject is how many changesets a write takes and what its
+ * rollback undoes, not the disk (a write of more files than a changeset holds, then its rollback's capture and removal
+ * of each, costs seconds of file I/O on a Windows runner).
+ */
+type Tree = NodeFsProvider | MemoryProvider;
+
+type Hooks<T extends Tree = NodeFsProvider> = Readonly<{
   /** A checkout other programs write too (a folder on disk). */
   outsideWriters?: boolean;
   /** Runs after each changeset lands, before the next. */
-  afterChangeset?: (changeset: Changeset, tree: NodeFsProvider) => Promise<void>;
+  afterChangeset?: (changeset: Changeset, tree: T) => Promise<void>;
   /** Applies a changeset in place of the provider, as a provider that misreports would. */
-  applying?: (changeset: Changeset, tree: NodeFsProvider) => Promise<ChangesetReceipt>;
+  applying?: (changeset: Changeset, tree: T) => Promise<ChangesetReceipt>;
 }>;
 
 /**
  * A checkout surface over `tree` that only Tau writes, unless `outsideWriters` says otherwise: every changeset goes
  * through its `apply`, which keeps each one as sent, in this realm.
  */
-const surfaceOver = (
-  tree: NodeFsProvider,
-  hooks: Hooks = {},
+const surfaceOver = <T extends Tree>(
+  tree: T,
+  hooks: Hooks<T> = {},
 ): Readonly<{ checkout: RevisionFileSystem; changesets: Changeset[] }> => {
   const changesets: Changeset[] = [];
   const checkout = new Proxy(tree, {
@@ -684,7 +691,7 @@ describe('a write that fails before or at its read-back', () => {
   });
 
   it('should roll back a deferred write’s first changeset when a later one’s read fails', async () => {
-    const tree = await treeOf({});
+    const tree = new MemoryProvider();
     /* One more deferred file than a changeset holds: two changesets, and the second one's read fails. */
     const files = Array.from({ length: maximumChangesetEntries + 1 }, (_, index) => {
       const content = encode(`solid part ${String(index)}\n`.repeat(40));
@@ -1010,10 +1017,10 @@ describe('the rollback of a write its read-back failed', () => {
       { length: maximumChangesetEntries + 1 },
       (_, index) => `src/${String(index).padStart(4, '0')}.ts`,
     );
-    const tree = await treeOf({});
+    const tree = new MemoryProvider();
     const { checkout, changesets } = surfaceOver(tree, {
       /* The second changeset is refused whole: nothing of it is written. */
-      applying: async (changeset, provider) =>
+      applying: async (changeset, provider): Promise<ChangesetReceipt> =>
         changesets.length === 2
           ? changesetReceipt(
               changeset.entries.map((_, index) => ({ index, outcome: 'failed', error: new Error('refused') })),

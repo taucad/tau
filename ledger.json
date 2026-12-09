@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T06:24:06.136Z",
+  "updatedAt": "2026-12-09T06:27:15.175Z",
   "ingested": [
     {
       "run": 45560313022,
@@ -22275,6 +22275,32 @@
       "artifacts": 7,
       "counted": 18030,
       "replayed": 7069,
+      "rejected": 0
+    },
+    {
+      "run": 48242454418,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3501",
+      "sha": "63697c76e834b8465f912ae7ebed4399edcffc10",
+      "at": "2026-12-09T06:24:54Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48243153215,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3506",
+      "sha": "03f717e441c6fda54192520538b21873546e1708",
+      "at": "2026-12-09T06:25:10Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
       "rejected": 0
     }
   ],

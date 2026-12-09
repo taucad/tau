@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T07:39:44.373Z",
+  "updatedAt": "2026-12-09T07:55:36.529Z",
   "ingested": [
     {
       "run": 45573837038,
@@ -22743,6 +22743,19 @@
       "counted": 201,
       "replayed": 32822,
       "rejected": 0
+    },
+    {
+      "run": 48255289376,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "9ab36955b4129adade1dbb852c6fa5d1291bbeff",
+      "at": "2026-12-09T07:55:22Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -23089,14 +23102,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 466,
-      "tests": 466,
+      "executions": 467,
+      "tests": 467,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-09T07:20:03Z",
+      "lastSeen": "2026-12-09T07:55:22Z",
       "targets": {
-        "vitest linux-x64 project=suites": 433
+        "vitest linux-x64 project=suites": 434
       }
     },
     "archive-core:test": {
@@ -249906,15 +249919,6 @@
           "passes": 1
         }
       ]
-    },
-    "apps/ui-e2e/quarantine.json [\"src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)\",null,null,null] #3459 2026-12-09": {
-      "path": "apps/ui-e2e/quarantine.json",
-      "id": "ui-e2e › src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)",
-      "since": "2026-12-09T07:14:09.716Z",
-      "executions": 0,
-      "failures": 0,
-      "streak": 0,
-      "streakRuns": []
     },
     "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #3467 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",

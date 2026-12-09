@@ -103,42 +103,42 @@ function SessionsQuitHold({
   return (
     <OverlayPortal>
       <div
-      className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm'
-      role='status'
-      aria-live='polite'
-      data-shortcut-scope='session-quit-hold'
-    >
-      <div className='max-w-sm space-y-3 text-center'>
-        <p className='text-sm'>
-          {flushError ??
-            (pending === 0
-              ? 'Closing your projects…'
-              : `Backing up ${pending} ${pending === 1 ? 'change' : 'changes'}, then closing…`)}
-        </p>
-        {flushError ? (
+        className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm'
+        role='status'
+        aria-live='polite'
+        data-shortcut-scope='session-quit-hold'
+      >
+        <div className='max-w-sm space-y-3 text-center'>
+          <p className='text-sm'>
+            {flushError ??
+              (pending === 0
+                ? 'Closing your projects…'
+                : `Backing up ${pending} ${pending === 1 ? 'change' : 'changes'}, then closing…`)}
+          </p>
+          {flushError ? (
+            <Button
+              type='button'
+              onClick={() => {
+                runtime.send({ type: 'quitRetried' });
+              }}
+            >
+              Try again
+            </Button>
+          ) : null}
           <Button
             type='button'
+            variant='ghost'
             onClick={() => {
-              runtime.send({ type: 'quitRetried' });
+              if (flushError) {
+                actor.send({ type: 'quit' });
+              }
+              actor.send({ type: 'quitAnyway' });
             }}
           >
-            Try again
+            Quit anyway
           </Button>
-        ) : null}
-        <Button
-          type='button'
-          variant='ghost'
-          onClick={() => {
-            if (flushError) {
-              actor.send({ type: 'quit' });
-            }
-            actor.send({ type: 'quitAnyway' });
-          }}
-        >
-          Quit anyway
-        </Button>
+        </div>
       </div>
-    </div>
     </OverlayPortal>
   );
 }

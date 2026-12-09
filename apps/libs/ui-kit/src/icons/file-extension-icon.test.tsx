@@ -38,6 +38,23 @@ describe('getIconIdForFilename', () => {
     expect(getIconIdForFilename('model.step')).toBe('step');
   });
 
+  it('resolves C sources and shared headers to the C icon', () => {
+    expect(getIconIdForFilename('firmware/main.c')).toBe('c');
+    expect(getIconIdForFilename('firmware/board.h')).toBe('c');
+    expect(getIconIdForFilename('MAIN.C')).toBe('c');
+  });
+
+  it.each(['cpp', 'cc', 'cxx', 'c++', 'cppm', 'ixx', 'hpp', 'hh', 'hxx', 'h++', 'inl', 'ipp', 'tpp'])(
+    'resolves .%s to the C++ icon',
+    (extension) => {
+      expect(getIconIdForFilename(`firmware/ring_buffer.${extension}`)).toBe('cpp');
+    },
+  );
+
+  it('resolves an Arduino sketch to the Arduino icon', () => {
+    expect(getIconIdForFilename('firmware/sketch.ino')).toBe('arduino');
+  });
+
   it('resolves a sliced print container as G-code, not as its last extension', () => {
     expect(getIconIdForFilename('exports/pyramid.gcode.3mf')).toBe('gcode');
     expect(getIconIdForFilename('PYRAMID.GCODE.3MF')).toBe('gcode');

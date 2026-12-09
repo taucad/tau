@@ -64,6 +64,13 @@ pnpm nx run ui-kit:generate-svg-sprite
 - `csharp.svg` is sourced from [Simple Icons](https://simpleicons.org/)' `csharp.svg`
   (vendored at `repos/nx/astro-docs/public/images/icons/csharp.svg`), licensed under
   CC0-1.0, recoloured to the C# brand purple `#68217A`.
+- `c.svg`, `cpp.svg` and `arduino.svg` use the `c.svg`, `cplusplus.svg` and `arduino.svg`
+  glyphs of [Simple Icons](https://simpleicons.org/) 16.40.0 (npm `simple-icons`), licensed
+  under CC0-1.0, path data unchanged and set in white on the `csharp.svg` rounded square so
+  the language icons read as one family: C on `#3949AB` (the C logo's indigo; Simple Icons'
+  `#A8B9CC` is too light for a white glyph), C++ on its brand blue `#00599C`, and Arduino on
+  its brand teal `#00878F`. The C++ and Arduino marks are trademarks of the Standard C++
+  Foundation and Arduino SA, used here to denote the language.
 - `picovoxel.svg` is the canonical project-owned PicoVoxel mark, `assets/logo.svg` in
   [taucad/picovoxel](https://github.com/taucad/picovoxel) at commit
   `802d86da6e6120a472b045fddb306ce0dfa5d5f8` (Apache-2.0), admitted under the project-owned logo

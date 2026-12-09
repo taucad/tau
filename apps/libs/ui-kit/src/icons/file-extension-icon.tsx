@@ -53,6 +53,72 @@ const iconConfigMap: Partial<Record<string, IconConfig>> = {
     type: 'lib',
     id: 'csharp',
   },
+  // C and C++. `.h` is shared by both languages; C is the common case.
+  c: {
+    type: 'lib',
+    id: 'c',
+  },
+  h: {
+    type: 'lib',
+    id: 'c',
+  },
+  cpp: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  cc: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  cxx: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  'c++': {
+    type: 'lib',
+    id: 'cpp',
+  },
+  cppm: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  ixx: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  hpp: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  hh: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  hxx: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  'h++': {
+    type: 'lib',
+    id: 'cpp',
+  },
+  inl: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  ipp: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  tpp: {
+    type: 'lib',
+    id: 'cpp',
+  },
+  // Arduino sketches are C++ built against the Arduino core.
+  ino: {
+    type: 'lib',
+    id: 'arduino',
+  },
   wasm: {
     type: 'lib',
     id: 'webassembly',

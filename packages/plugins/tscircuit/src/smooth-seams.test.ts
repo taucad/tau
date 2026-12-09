@@ -116,5 +116,6 @@ describe('KiCad pack seams', async () => {
     // The pack has thousands before the pass (straight leads meeting their bends, bodies meeting their fillets).
     expect(before).toBeGreaterThan(1000);
     expect(remaining).toEqual([]);
-  });
+    // Welds and audits every primitive of all 105 models (about 270k triangles), about 3.5 s on CI.
+  }, 30_000);
 });

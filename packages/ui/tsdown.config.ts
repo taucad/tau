@@ -67,6 +67,7 @@ const baseConfig: UserConfig = {
     'src/components/progress.tsx',
     'src/components/radio-group.tsx',
     'src/components/resizable.tsx',
+    'src/components/row-label.tsx',
     'src/components/scroll-area.tsx',
     'src/components/search-input.tsx',
     'src/components/search-surface.tsx',

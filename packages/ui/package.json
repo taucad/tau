@@ -101,6 +101,7 @@
     "./components/progress": "./src/components/progress.tsx",
     "./components/radio-group": "./src/components/radio-group.tsx",
     "./components/resizable": "./src/components/resizable.tsx",
+    "./components/row-label": "./src/components/row-label.tsx",
     "./components/scroll-area": "./src/components/scroll-area.tsx",
     "./components/search-input": "./src/components/search-input.tsx",
     "./components/search-surface": "./src/components/search-surface.tsx",
@@ -461,6 +462,11 @@
         "types": "./dist/components/resizable.d.mts",
         "import": "./dist/components/resizable.mjs",
         "default": "./dist/components/resizable.mjs"
+      },
+      "./components/row-label": {
+        "types": "./dist/components/row-label.d.mts",
+        "import": "./dist/components/row-label.mjs",
+        "default": "./dist/components/row-label.mjs"
       },
       "./components/scroll-area": {
         "types": "./dist/components/scroll-area.d.mts",

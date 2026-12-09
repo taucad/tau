@@ -41,7 +41,7 @@ import {
   menuSwitchRowVariants,
   menuViewBackClass,
 } from '#components/menu.variants.js';
-import { SwitchRowLabel } from '#components/switch-row-label.js';
+import { RowLabel } from '#components/row-label.js';
 import {
   usePushPageHost,
   useViewStack,
@@ -597,7 +597,7 @@ function DropdownMenuDrawerItems({
  * row's text, and the divider under it, starts on one line.
  */
 const drawerMenuCardRowsClass =
-  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-[var(--drawer-row-gap,0.75rem)] [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
+  'flex flex-col [&_[data-drawer-row]]:[--drawer-row-icon:1.25rem] [&_[data-drawer-row]>svg:first-child]:size-5 [&_[data-drawer-row]>span:first-child]:gap-x-[var(--drawer-row-gap,0.75rem)] [&_[data-drawer-row]>span:first-child>svg:first-child]:size-5';
 
 /** One card of a menu's drawer: its optional label above it and its rows. */
 type DrawerMenuSection = { label?: React.ReactNode; rows: React.ReactNode[]; group?: React.ReactNode };
@@ -1121,14 +1121,9 @@ function DropdownMenuSwitchItem({
           }
         }}
       >
-        <SwitchRowLabel
-          icon={icon}
-          description={description}
-          titleId={`${id}-title`}
-          descriptionId={`${id}-description`}
-        >
+        <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
           {children}
-        </SwitchRowLabel>
+        </RowLabel>
         <SwitchIndicator isChecked={isChecked} />
       </button>
     );
@@ -1143,9 +1138,9 @@ function DropdownMenuSwitchItem({
       }}
       {...properties}
     >
-      <SwitchRowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
+      <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
         {children}
-      </SwitchRowLabel>
+      </RowLabel>
       <Switch
         checked={isChecked}
         aria-labelledby={`${id}-title`}

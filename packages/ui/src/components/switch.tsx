@@ -3,7 +3,7 @@ import { Switch as SwitchPrimitive } from 'radix-ui';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { menuItemVariants, menuSwitchRowVariants } from '#components/menu.variants.js';
-import { SwitchRowLabel } from '#components/switch-row-label.js';
+import { RowLabel } from '#components/row-label.js';
 import { cn } from '#utils/cn.js';
 
 /*
@@ -134,9 +134,9 @@ function SwitchRow({
       )}
       {...properties}
     >
-      <SwitchRowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
+      <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
         {children}
-      </SwitchRowLabel>
+      </RowLabel>
       <Switch
         checked={isChecked}
         disabled={isDisabled}

@@ -4,7 +4,7 @@
  * `agent-launcher.live-tail.test.ts`.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createLiveTail, liveTailSubscriberBytes } from '#launchers/live-tail.js';
 import type { LiveTail } from '#launchers/live-tail.js';
@@ -253,5 +253,16 @@ describe('createLiveTail', () => {
     /* UTF-8, not the cap's UTF-16 count: 25,000 two-byte characters are 50,000 bytes on the wire. */
     expect(holding('é'.repeat(25_000)).snapshot(chatId).events).toEqual([]);
     expect(holding('e'.repeat(25_000)).snapshot(chatId).events).toHaveLength(3);
+  });
+
+  it('should not encode a tail whose text alone is past the budget', () => {
+    const tail = holding('x'.repeat(liveTailSubscriberBytes + 1));
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      expect(tail.snapshot(chatId)).toEqual({ events: [], withheldInputs: new Set() });
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
   });
 });

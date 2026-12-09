@@ -499,4 +499,32 @@ describe('hostAttachment remote live before the placement is known', () => {
       attach.stop();
     }
   });
+
+  /*
+   * The residual of the host's tail budget (W2, #3540): its 49,152 bytes leave 16 KiB of the early staging's 65,536 for
+   * live events staged before the read admits the run, where `main`, which sends no tail, leaves all of it. W4's
+   * discard-and-resubscribe on the fold lifts it.
+   */
+  // Expected-failure: @rifont until 2027-01-06
+  it.fails('should stage 30 KB of live deltas after a 40,000-character tail on a fresh remote attach with no loss (fixed by W4)', async () => {
+    const block = 'x'.repeat(40_000);
+    const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
+    const attach = freshAttach(
+      [
+        { type: 'text-start', ...live },
+        { type: 'text-delta', ...live, delta: block, offset: 0 },
+        ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
+      ],
+      [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
+      'in the subscribing step',
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(attach.live()).toHaveLength(block.length + 30_000);
+      });
+      expect(attach.losses()).toEqual([]);
+    } finally {
+      attach.stop();
+    }
+  });
 });

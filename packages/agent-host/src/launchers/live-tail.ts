@@ -156,6 +156,45 @@ const largestOf = (held: Iterable<Held>): Held | undefined => {
 };
 
 /**
+ * What one entry replays: a block as its start, one delta from offset 0 and its end; a call as its start and end.
+ *
+ * @param entry - The tail's entry.
+ * @returns Its events, in the order a subscriber is sent them.
+ */
+const eventsOf = (entry: Entry): SourceLiveEvent[] => {
+  if (entry.kind === 'progress') {
+    return [entry.latest];
+  }
+  if (entry.kind === 'call') {
+    return [entry.start, ...(entry.end === undefined ? [] : [entry.end])];
+  }
+  const events: SourceLiveEvent[] = [entry.start];
+  if (entry.content !== '') {
+    const { chatId: chat, runId, messageId, contentIndex, sourceGeneration } = entry.start;
+    const base = { chatId: chat, runId, messageId, contentIndex, sourceGeneration, offset: 0 };
+    events.push(
+      entry.start.type === 'text-start'
+        ? {
+            ...base,
+            type: 'text-delta',
+            delta: entry.content,
+            ...(entry.meta === undefined ? {} : { phase: entry.meta }),
+          }
+        : {
+            ...base,
+            type: 'thinking-delta',
+            delta: entry.content,
+            ...(entry.meta === undefined ? {} : { reasoningSummary: entry.meta }),
+          },
+    );
+  }
+  if (entry.end !== undefined) {
+    events.push(entry.end);
+  }
+  return events;
+};
+
+/**
  * Create one process's live tails.
  *
  * @internal
@@ -408,44 +447,21 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
       if (tail === undefined) {
         return { events: [], withheldInputs: new Set() };
       }
-      const events: SourceLiveEvent[] = [];
-      for (const entry of tail.entries.values()) {
-        if (entry.kind === 'progress') {
-          events.push(entry.latest);
-        } else if (entry.kind === 'call') {
-          events.push(entry.start, ...(entry.end === undefined ? [] : [entry.end]));
-        } else {
-          events.push(entry.start);
-          if (entry.content !== '') {
-            const { chatId: chat, runId, messageId, contentIndex, sourceGeneration } = entry.start;
-            const base = { chatId: chat, runId, messageId, contentIndex, sourceGeneration, offset: 0 };
-            events.push(
-              entry.start.type === 'text-start'
-                ? {
-                    ...base,
-                    type: 'text-delta',
-                    delta: entry.content,
-                    ...(entry.meta === undefined ? {} : { phase: entry.meta }),
-                  }
-                : {
-                    ...base,
-                    type: 'thinking-delta',
-                    delta: entry.content,
-                    ...(entry.meta === undefined ? {} : { reasoningSummary: entry.meta }),
-                  },
-            );
-          }
-          if (entry.end !== undefined) {
-            events.push(entry.end);
-          }
-        }
-      }
+      const none = { events: [], withheldInputs: new Set<string>() };
       const encoder = new TextEncoder();
+      const events: SourceLiveEvent[] = [];
       let wireBytes = 0;
-      for (const event of events) {
-        wireBytes += encoder.encode(JSON.stringify(event)).byteLength;
-        if (wireBytes > liveTailSubscriberBytes) {
-          return { events: [], withheldInputs: new Set() };
+      for (const entry of tail.entries.values()) {
+        /* Each of the entry's UTF-16 units is at least one UTF-8 byte on the wire: past the budget, skip the encoding. */
+        if (wireBytes + entry.bytes / unitBytes > liveTailSubscriberBytes) {
+          return none;
+        }
+        for (const event of eventsOf(entry)) {
+          wireBytes += encoder.encode(JSON.stringify(event)).byteLength;
+          if (wireBytes > liveTailSubscriberBytes) {
+            return none;
+          }
+          events.push(event);
         }
       }
       return { events, withheldInputs: new Set(tail.inputs.keys()) };

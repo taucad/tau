@@ -13,14 +13,14 @@
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
-CONSTANTS NBlocks, MaxLen, MaxSubs, MaxGens, TailCap,
+CONSTANTS NBlocks, MaxLen, MaxSubs, MaxGens, TailCap, SubBudget,
           KeepTail, Anchored, Sync, FlushFirst, BlockRetire, DropOnHandover, StartOnly, OneAsk, FoldSparesAnchored,
           DropAtCap, Relay, AllowHandover, FoldCheckpoint, Labelled
 
 VARIABLES
   started, produced, ended, orphan, durable, durableLen, runOver, gen, gens, tail, msgDropped, disturbed,
   holder, heard, await, cid, askq, bcast, chan, asks, hseen,
-  sub, subs, wire, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, misplaced, over,
+  sub, subs, wire, shown, anchored, gap, waitEnd, resubs, folded, cpFolded, withheld, misplaced, over,
   act
 
 ASSUME Labelled

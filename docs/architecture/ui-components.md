@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 85 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 86 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -138,6 +138,9 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 - `@taucad/ui/components/menu-disclosure-item`: For menus rendered in a plain popover (the viewer's), where rows are buttons with the menuitem role.
   - Exports: `DropdownMenuDisclosureItem`, `ContextMenuDisclosureItem`, `MenuDisclosureItem`
   - Types: `MenuDisclosureItemProperties`
+- `@taucad/ui/components/row-label`: The label of a row (a menu item, a picker option, a drawer row, a switch row): an optional leading icon, the title and, when there is one, a description under it.
+  - Exports: `RowLabel`
+  - Types: `RowLabelProperties`
 - `@taucad/ui/components/menu-slider-item`: A menu row holding a labelled {@link SliderInput}; pointer and key events stay in the slider instead of driving the menu.
   - Exports: `preventMenuSliderEscapeDismissal`, `MenuSliderItem`, `DropdownMenuSliderItem`, `ContextMenuSliderItem`, `DropdownMenuSelectItem`
   - Types: `MenuSliderItemProperties`

@@ -305,6 +305,46 @@ const fromTheBeginning = [
   { type: 'text-end', content: `${firstHalf}${secondHalf}` },
 ];
 
+/**
+ * A model whose first step writes one whole text block and a read call, and whose second step streams the first half
+ * of a sentence and holds until `release`. The first step's final row is appended before the second step starts.
+ */
+const twoStepModel = (): { modelTransport: ModelTransport; secondStarted: Promise<void>; release: () => void } => {
+  const { held, release } = hold();
+  const started = Promise.withResolvers<void>();
+  let calls = 0;
+  const modelTransport: ModelTransport = {
+    funding: { type: 'unfunded' },
+    async *stream() {
+      calls += 1;
+      if (calls === 1) {
+        yield { type: 'text-delta', contentIndex: 0, text: 'The first step.' } as const;
+        yield { type: 'text-end', contentIndex: 0, content: 'The first step.' } as const;
+        yield {
+          type: 'tool-input',
+          contentIndex: 1,
+          toolCallId: 'call-first-step',
+          toolName: 'read_file',
+          input: { targetFile: 'main.ts' },
+        } as const;
+        yield { type: 'completed', stopReason: 'toolUse' } as const;
+        return;
+      }
+      if (calls > 2) {
+        yield { type: 'completed', stopReason: 'stop' } as const;
+        return;
+      }
+      yield { type: 'text-delta', contentIndex: 0, text: firstHalf } as const;
+      started.resolve();
+      await held;
+      yield { type: 'text-delta', contentIndex: 0, text: secondHalf } as const;
+      yield { type: 'text-end', contentIndex: 0, content: `${firstHalf}${secondHalf}` } as const;
+      yield { type: 'completed', stopReason: 'stop' } as const;
+    },
+  };
+  return { modelTransport, secondStarted: started.promise, release };
+};
+
 afterEach(async () => {
   for (const release of releases.splice(0)) {
     release();
@@ -339,6 +379,31 @@ describe('LiveResume host assumption: a late subscriber', () => {
     expect(checkpoints).toHaveLength(1);
     expect(JSON.stringify(checkpoints[0]?.content)).toContain(firstHalf);
     expect(textShapes(beforeJoin)).toEqual([{ type: 'text-start' }, { type: 'text-delta', delta: firstHalf }]);
+  }, 30_000);
+
+  it("should be sent nothing of an earlier step's block or call, whose final and result rows were appended", async () => {
+    const stub = twoStepModel();
+    const invoke = vi.fn<ToolRegistry['invoke']>(async () => ({ content: 'source', isError: false }));
+    const host = await makeLauncher({ modelTransport: stub.modelTransport, toolRegistry: readTools(invoke) });
+    const answer = await start(host);
+    await stub.secondStarted;
+    await vi.waitFor(async () => {
+      const written = await host.readEvents({ chatId, cursor: 0, limit: 256 });
+      expect(written.events).toContainEqual(
+        expect.objectContaining({
+          type: 'message.appended',
+          message: expect.objectContaining({ role: 'tool-output' }),
+        }),
+      );
+    });
+
+    const received = await readUntil(subscribe(host, chatId), (event) => event.type === 'text-delta');
+
+    expect(answer.status).toBe('applied');
+    expect(received.map((event) => shape(event))).toEqual([
+      { type: 'text-start' },
+      { type: 'text-delta', delta: firstHalf, offset: 0 },
+    ]);
   }, 30_000);
 
   it("should be sent the open block from offset 0 after its checkpoint row, which retires nothing, and the call's progress only", async () => {

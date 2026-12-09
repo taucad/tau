@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Box, CopyMinus, CopyPlus, FileCode, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
@@ -365,9 +365,17 @@ const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'close'>
   ...(items.onClose === undefined ? [] : (['close'] as const)),
 ];
 
-function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): ReactNode {
+/**
+ * The entry menu's rows and separators as the menu's own parts, called as a function: a phone's drawer then sees each
+ * separator and parts its cards there, where a component's would sit inside one card.
+ *
+ * @param items - The actions the source offers.
+ * @returns The menu's parts.
+ */
+function entryDropdownMenuItems(items: EntryMenuItems): ReactNode {
   return entryMenuGroups(items).map((group, index) => (
-    <EntryMenuGroup key={group} separator={index > 0 ? <DropdownMenuSeparator /> : null}>
+    <Fragment key={group}>
+      {index > 0 ? <DropdownMenuSeparator /> : null}
       {group === 'open' ? (
         <>
           {items.onOpenInViewer === undefined ? null : (
@@ -390,13 +398,14 @@ function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): 
           <span>Close renderer</span>
         </DropdownMenuItem>
       ) : null}
-    </EntryMenuGroup>
+    </Fragment>
   ));
 }
 
 function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): ReactNode {
   return entryMenuGroups(items).map((group, index) => (
-    <EntryMenuGroup key={group} separator={index > 0 ? <ContextMenuSeparator /> : null}>
+    <Fragment key={group}>
+      {index > 0 ? <ContextMenuSeparator /> : null}
       {group === 'open' ? (
         <>
           {items.onOpenInViewer === undefined ? null : (
@@ -419,23 +428,8 @@ function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): R
           <span>Close renderer</span>
         </ContextMenuItem>
       ) : null}
-    </EntryMenuGroup>
+    </Fragment>
   ));
-}
-
-function EntryMenuGroup({
-  separator,
-  children,
-}: {
-  readonly separator: ReactNode;
-  readonly children: ReactNode;
-}): React.JSX.Element {
-  return (
-    <>
-      {separator}
-      {children}
-    </>
-  );
 }
 
 /**
@@ -583,7 +577,7 @@ function ParametersPanelHeader({
                   </PaneviewHeaderAction>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' side='bottom'>
-                  <EntryDropdownMenuItems items={items} />
+                  {entryDropdownMenuItems(items)}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
@@ -681,7 +675,7 @@ function HostedEntryActions({
               </DropdownMenuItem>
             )}
             {hasMenu && (showCollapseToggle || groups !== undefined) ? <DropdownMenuSeparator /> : null}
-            <EntryDropdownMenuItems items={items} />
+            {entryDropdownMenuItems(items)}
           </DropdownMenuContent>
         </DropdownMenu>
       </ButtonGroup>

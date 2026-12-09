@@ -28,13 +28,17 @@ type CommandInputProps = Omit<React.ComponentPropsWithRef<'input'>, 'onChange' |
   readonly onValueChange?: (search: string) => void;
 };
 type CommandListProps = PrimitiveDivProps & { readonly label?: string };
+/** A part's slot is its own: a drawer styles its rows, cards and separators by it, so a caller cannot rename one. */
+type OwnSlot = { readonly 'data-slot'?: never };
 type CommandGroupProps = PrimitiveDivProps &
+  OwnSlot &
   Partial<Record<'forceMount', boolean>> & {
     readonly heading?: React.ReactNode;
     readonly value?: string;
   };
-type CommandSeparatorProps = PrimitiveDivProps & Partial<Record<'alwaysRender', boolean>>;
+type CommandSeparatorProps = PrimitiveDivProps & OwnSlot & Partial<Record<'alwaysRender', boolean>>;
 type CommandItemProps = Omit<PrimitiveDivProps, 'onSelect'> &
+  OwnSlot &
   Partial<Record<'disabled' | 'forceMount', boolean>> & {
     readonly onSelect?: (value: string) => void;
     readonly value?: string;
@@ -204,13 +208,14 @@ function CommandEmpty({ className, ...properties }: PrimitiveDivProps): React.JS
 function CommandGroup({ className, ...properties }: CommandGroupProps): React.JSX.Element {
   return (
     <CommandPrimitive.Group
-      data-slot='command-group'
       className={cn(
         'overflow-hidden p-1 text-foreground [&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-col [&_[cmdk-group-items]]:gap-0.5',
         menuGroupHeadingSelectorClass,
         className,
       )}
       {...properties}
+      /* Last, so a caller cannot rename it: a drawer lays out its cards by this slot (`drawer-command-cards`). */
+      data-slot='command-group'
     />
   );
 }
@@ -230,9 +235,10 @@ function CommandGroup({ className, ...properties }: CommandGroupProps): React.JS
 function CommandSeparator({ className, ...properties }: CommandSeparatorProps): React.JSX.Element {
   return (
     <CommandPrimitive.Separator
-      data-slot='command-separator'
       className={cn(menuSeparatorVariants(), className)}
       {...properties}
+      /* Last, so a caller cannot rename it: a drawer's cards part by spacing and hide it by this slot. */
+      data-slot='command-separator'
     />
   );
 }
@@ -252,7 +258,6 @@ function CommandSeparator({ className, ...properties }: CommandSeparatorProps): 
 function CommandItem({ className, ...properties }: CommandItemProps): React.JSX.Element {
   return (
     <CommandPrimitive.Item
-      data-slot='command-item'
       className={cn(
         menuItemVariants({ highlight: 'selected' }),
         // Cmdk sets data-disabled="false" on ALL non-disabled items, but Tailwind's data-disabled: matches bare attribute presence.
@@ -261,6 +266,9 @@ function CommandItem({ className, ...properties }: CommandItemProps): React.JSX.
         className,
       )}
       {...properties}
+      /* Last, so a caller cannot rename it: a drawer gives every row its row text, inset and divider by this slot
+         (`DrawerList`, `drawer-row-dividers`, `drawer-command-rows`). */
+      data-slot='command-item'
     />
   );
 }

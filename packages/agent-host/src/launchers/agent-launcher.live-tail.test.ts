@@ -680,11 +680,14 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     const chats = Array.from({ length: 9 }, (_, index) => `chat-process-${String(index)}`);
     const sized = (chatId: string): string => 'p'.repeat(chatId === chats[0] ? 1_950_000 : 1_900_000);
     const opened = new Map(chats.map((chatId) => [chatId, gate()]));
+    const sentinel = new Map(chats.map((chatId) => [chatId, gate()]));
     const done = gate();
     const { host } = await makeLauncher(async (turn) => {
       await openText(turn, 'msg-big', sized(turn.chatId));
       await openText(turn, 'msg-small', 'Small');
       opened.get(turn.chatId)!.open();
+      await sentinel.get(turn.chatId)!.opened;
+      await turn.publishLive!({ type: 'text-start', messageId: 'msg-sentinel', contentIndex: 0 });
       await done.opened;
     });
     for (const [index, chatId] of chats.entries()) {
@@ -695,15 +698,14 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     }
 
     const largest = await readUntil(subscribe(host, chats[0]!), isDeltaOf('msg-small'));
-    const kept = await readUntil(subscribe(host, chats[8]!), isDeltaOf('msg-small'));
+    const keptSubscriber = subscribe(host, chats[8]!);
+    sentinel.get(chats[8]!)!.open();
+    const kept = await readUntil(keptSubscriber, (event) => event.messageId === 'msg-sentinel');
 
+    /* Had its large message not been dropped, this chat's tail would be past the subscriber budget and not sent. */
     expect(largest.map((event) => shape(event))).toEqual(openBlock('msg-small', 'Small'));
-    expect(kept.map((event) => (event.type === 'text-delta' ? event.delta.length : event.type))).toEqual([
-      'text-start',
-      1_900_000,
-      'text-start',
-      5,
-    ]);
+    /* A kept chat's tail is past the page's staging budget (`liveTailSubscriberBytes`), so none of it is sent. */
+    expect(kept.map((event) => shape(event))).toEqual([{ type: 'text-start', messageId: 'msg-sentinel' }]);
   });
 
   it('should send the tail to a subscriber it dropped for falling behind, on its next subscription', async () => {
@@ -713,7 +715,8 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     const second = gate();
     const secondSent = gate();
     const done = gate();
-    const large = 'l'.repeat(1_000_000);
+    /* Large next to an update, inside the page's staging budget (`liveTailSubscriberBytes`). */
+    const large = 'l'.repeat(40_000);
     const progress = { messageId: 'msg-tool', contentIndex: 1, toolCallId: 'call-flood', toolName: 'read_file' };
     const { host } = await makeLauncher(async (turn) => {
       await openText(turn, 'msg-open', large);

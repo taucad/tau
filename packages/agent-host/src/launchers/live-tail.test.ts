@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createLiveTail } from '#launchers/live-tail.js';
+import { createLiveTail, liveTailSubscriberBytes } from '#launchers/live-tail.js';
 import type { LiveTail } from '#launchers/live-tail.js';
 import type { EventLogAppendOutcome } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
@@ -63,6 +63,22 @@ const sent = (tail: LiveTail): string[] =>
   tail
     .snapshot(chatId)
     .events.flatMap((event) => (event.type === 'text-delta' ? [`${event.messageId}:${event.delta}`] : []));
+
+/** What the page's early staging (U17) charges for events: each one's UTF-8 JSON, as it goes on the wire. */
+const wireBytes = (events: readonly SourceLiveEvent[]): number =>
+  events.reduce((sum, event) => sum + new TextEncoder().encode(JSON.stringify(event)).byteLength, 0);
+
+/** A tail at the default caps holding one open block of `text` and a call whose input is streaming. */
+const holding = (text: string): LiveTail => {
+  const tail = createLiveTail();
+  tail.begin(chatId, 'g1');
+  tail.observe(start('msg-a'));
+  tail.observe(delta('msg-a', text));
+  const call = { ...at('g1'), messageId: 'msg-tool', toolName: 'read', toolCallId: 'call-streaming' } as const;
+  tail.observe({ ...call, type: 'tool-input-start' });
+  tail.observe({ ...call, type: 'tool-input-delta', delta: '{"a"' });
+  return tail;
+};
 
 const opened = (generation = 'g1'): LiveTail => {
   const tail = createLiveTail({ chatBytes: 100, processBytes: 1000 });
@@ -214,5 +230,28 @@ describe('createLiveTail', () => {
       ],
       withheldInputs: new Set(['call-streaming']),
     });
+  });
+
+  it("should send the whole tail while it fits the page's early staging, measured as the page does (U17)", () => {
+    const overhead = wireBytes(holding('').snapshot(chatId).events) + wireBytes([delta('msg-a', '', { offset: 0 })]);
+    const tail = holding('x'.repeat(liveTailSubscriberBytes - overhead));
+
+    const snapshot = tail.snapshot(chatId);
+
+    expect(wireBytes(snapshot.events)).toBe(liveTailSubscriberBytes);
+    expect(snapshot.events.map((event) => event.type)).toEqual(['text-start', 'text-delta', 'tool-input-start']);
+    expect(snapshot.withheldInputs).toEqual(new Set(['call-streaming']));
+  });
+
+  it("should send no tail at all, and withhold nothing, once it is past the page's early staging (U17)", () => {
+    const overhead = wireBytes(holding('').snapshot(chatId).events) + wireBytes([delta('msg-a', '', { offset: 0 })]);
+
+    expect(holding('x'.repeat(liveTailSubscriberBytes - overhead + 1)).snapshot(chatId)).toEqual({
+      events: [],
+      withheldInputs: new Set(),
+    });
+    /* UTF-8, not the cap's UTF-16 count: 25,000 two-byte characters are 50,000 bytes on the wire. */
+    expect(holding('é'.repeat(25_000)).snapshot(chatId).events).toEqual([]);
+    expect(holding('e'.repeat(25_000)).snapshot(chatId).events).toHaveLength(3);
   });
 });

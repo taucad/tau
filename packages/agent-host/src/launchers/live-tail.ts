@@ -31,6 +31,17 @@ export const liveTailChatBytes = 4 * 1024 * 1024;
 /** The process's tails past this many bytes drop the largest message of any chat: the launcher's replay limit. @internal */
 export const liveTailProcessBytes = 32 * 1024 * 1024;
 
+/**
+ * A subscriber is sent its chat's tail only while the whole tail fits this many bytes, measured as the page's early
+ * live staging (U17) measures what it holds: each event's UTF-8 JSON as it goes on the wire. That staging reports a loss
+ * past 65,536 bytes; three quarters of it leaves 16 KiB for the live events it stages after the tail before the read
+ * admits the run. A larger tail is not sent at all, as before the tail existed, so the subscriber sees no gap and no
+ * loss (W4's resubscription on the fold, or a marked tail, can lift this).
+ *
+ * @internal
+ */
+export const liveTailSubscriberBytes = 49_152;
+
 /** The caps a tail keeps to, in bytes (UTF-16 code units, two bytes each). @internal */
 export type LiveTailLimits = Readonly<{ chatBytes: number; processBytes: number }>;
 
@@ -80,6 +91,8 @@ type ChatOf = SourceLiveEvent['chatId'];
 
 /** One process's live tails, one per chat. @internal */
 export type LiveTail = {
+  /** Bytes the process's tails hold. */
+  readonly bytes: number;
   /** A writer opened the chat's log under `generation`: the tail starts empty and is fed under it. */
   begin(chatId: ChatOf, generation: string): void;
   /**
@@ -91,10 +104,11 @@ export type LiveTail = {
   observe(event: SourceLiveEvent): void;
   /** Retire what `rows` close, for each row whose outcome says it was appended. */
   retire(chatId: ChatOf, rows: readonly AgentLogEvent[], outcomes: readonly EventLogAppendOutcome[]): void;
-  /** The chat's tail as events, with each block's latest metadata, and the calls whose input is streaming. */
+  /**
+   * The chat's tail as events, with each block's latest metadata, and the calls whose input is streaming; nothing at all
+   * once the events are past {@link liveTailSubscriberBytes}.
+   */
   snapshot(chatId: ChatOf): LiveTailSnapshot;
-  /** Bytes the process's tails hold. */
-  readonly bytes: number;
 };
 
 const unitBytes = 2;
@@ -424,6 +438,14 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
           if (entry.end !== undefined) {
             events.push(entry.end);
           }
+        }
+      }
+      const encoder = new TextEncoder();
+      let wireBytes = 0;
+      for (const event of events) {
+        wireBytes += encoder.encode(JSON.stringify(event)).byteLength;
+        if (wireBytes > liveTailSubscriberBytes) {
+          return { events: [], withheldInputs: new Set() };
         }
       }
       return { events, withheldInputs: new Set(tail.inputs.keys()) };

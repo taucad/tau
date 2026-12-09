@@ -458,6 +458,7 @@ function DropdownMenuContent({
   drawerTitle = 'Options',
   drawerFit = 'snaps',
   drawerHeaderEnd,
+  isPrerendered = false,
   children,
   onEscapeKeyDown,
   onInteractOutside,
@@ -479,9 +480,14 @@ function DropdownMenuContent({
    * centred between them (Rule 6). Wide screens never render it.
    */
   readonly drawerHeaderEnd?: React.ReactNode;
+  /**
+   * Keep the menu mounted after its first open, hidden while closed, with a fresh copy rendered at idle priority after
+   * each close, so opening it again mounts nothing. Nothing renders before the first open, and every open still starts
+   * at the root view. For a costly menu opened often; only a non-modal popover menu takes it (a phone drawer and a
+   * `modal` menu ignore it).
+   */
+  readonly isPrerendered?: boolean;
 }): React.JSX.Element | undefined {
-  const container = useOverlayContainer();
-  const surfaceContainer = useEmbeddedSurfaceContainer();
   const backdrop = React.useContext(MenuBackdropContext);
   const drawer = React.useContext(DropdownMenuDrawerContext);
   const page = React.useContext(DropdownMenuPageContext);
@@ -526,13 +532,109 @@ function DropdownMenuContent({
       </DropdownMenuDrawerContent>
     );
   }
+  const surface = {
+    ...properties,
+    className,
+    sideOffset,
+    side,
+    alignOffset,
+    onClick,
+    onEscapeKeyDown,
+    onInteractOutside,
+    rootTitle: drawerTitle,
+    children,
+  };
+  if (isPrerendered && backdrop) {
+    return <DropdownMenuPrerenderedSurface isOpen={backdrop.isOpen} {...surface} />;
+  }
+  return <DropdownMenuPopoverSurface hasBackdrop={backdrop?.isOpen === true} isPrerendered={false} {...surface} />;
+}
+
+/**
+ * Which prerendered copy of a menu to show, for `DropdownMenuContent`'s `isPrerendered`: none before the first open,
+ * then a copy key that advances on each close. A new key makes React render the next copy fresh while the menu is
+ * hidden, at idle priority, so the next open reveals it without mounting anything.
+ *
+ * @internal
+ * @param open - Whether the menu is open.
+ * @returns The key of the copy to render, or `undefined` before the first open.
+ */
+function usePrerenderedCopy(open: boolean): number | undefined {
+  const [state, setState] = React.useState<{ readonly open: boolean; readonly copy: number | undefined }>({
+    open,
+    copy: open ? 0 : undefined,
+  });
+  if (state.open !== open) {
+    const copy = open ? (state.copy ?? 0) : state.copy === undefined ? undefined : state.copy + 1;
+    setState({ open, copy });
+    return copy;
+  }
+  return state.copy;
+}
+
+type DropdownMenuPopoverSurfaceProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
+  /** What the root view is called, for a sub-view's Back row. */
+  readonly rootTitle: string;
+};
+
+/**
+ * A popover menu kept mounted after its first open (`isPrerendered`). While closed it sits in a hidden Activity,
+ * which disconnects its effects, so its dismissable layer, focus scope and positioning do nothing; the hide runs the
+ * focus scope's cleanup, which returns focus to the trigger as an unmount does. Each close swaps in a fresh copy (a new
+ * key), so every open starts at the root view with a new roving tab stop and new sub-view state.
+ */
+function DropdownMenuPrerenderedSurface({
+  isOpen,
+  ...surface
+}: DropdownMenuPopoverSurfaceProps & { readonly isOpen: boolean }): React.JSX.Element | undefined {
+  const copy = usePrerenderedCopy(isOpen);
+  if (copy === undefined) {
+    return undefined;
+  }
+  return (
+    <React.Activity mode={isOpen ? 'visible' : 'hidden'}>
+      {/* The backdrop and the content are one copy, the backdrop first: both are z-50, so it must sit under it. */}
+      <React.Fragment key={copy}>
+        <DropdownMenuPopoverSurface hasBackdrop isPrerendered {...surface} />
+      </React.Fragment>
+    </React.Activity>
+  );
+}
+
+/** A popover menu's surface: its backdrop, if any, then its positioned content with the view stack. */
+function DropdownMenuPopoverSurface({
+  hasBackdrop,
+  isPrerendered,
+  rootTitle,
+  className,
+  sideOffset,
+  side,
+  alignOffset,
+  onClick,
+  children,
+  onEscapeKeyDown,
+  onInteractOutside,
+  onCloseAutoFocus,
+  ...properties
+}: DropdownMenuPopoverSurfaceProps & {
+  readonly hasBackdrop: boolean;
+  readonly isPrerendered: boolean;
+}): React.JSX.Element {
+  const container = useOverlayContainer();
+  const surfaceContainer = useEmbeddedSurfaceContainer();
+  const backdrop = React.useContext(MenuBackdropContext);
+  const stack = useViewStack<string>('root');
   const resolvedAlignOffset = alignOffset ?? (side === 'left' || side === 'right' ? menuSideAlignOffset : undefined);
+  /* Radix's portal waits an effect to fall back to the body, and a hidden Activity runs none, so a prerendered copy
+     names its container at once: the backdrop's, which mounts in the same commit, before it. */
+  const portalContainer = isPrerendered && typeof document !== 'undefined' ? (container ?? document.body) : container;
 
   return (
     <>
-      {/* Before the content's portal, which mounts a frame later, so the content paints above it. */}
-      {backdrop?.isOpen ? <OverlayBackdrop container={container} /> : undefined}
-      <DropdownMenuPrimitive.Portal container={container}>
+      {/* Before the content's portal, which mounts a frame later (in the same commit, when prerendered), so the
+          content paints above it. */}
+      {hasBackdrop ? <OverlayBackdrop container={container} /> : undefined}
+      <DropdownMenuPrimitive.Portal container={portalContainer} forceMount={isPrerendered || undefined}>
         <DropdownMenuPrimitive.Content
           collisionBoundary={surfaceContainer}
           data-slot='dropdown-menu-content'
@@ -545,11 +647,12 @@ function DropdownMenuContent({
             className,
           )}
           {...properties}
+          forceMount={isPrerendered || undefined}
           onCloseAutoFocus={(event: Event) => {
             /* The stack outlives the content: a sub-view left open by an outside press must not survive the close,
                since the next open's submenus take new ids and none would match it (an empty menu). */
             stack.reset();
-            properties.onCloseAutoFocus?.(event);
+            onCloseAutoFocus?.(event);
           }}
           onEscapeKeyDown={stepBackOnEscape(stack, onEscapeKeyDown)}
           onInteractOutside={closeOnBackdrop(backdrop, onInteractOutside)}
@@ -561,7 +664,7 @@ function DropdownMenuContent({
             onClick?.(event);
           }}
         >
-          <DropdownMenuViews stack={stack} rootTitle={drawerTitle}>
+          <DropdownMenuViews stack={stack} rootTitle={rootTitle}>
             {children}
           </DropdownMenuViews>
         </DropdownMenuPrimitive.Content>

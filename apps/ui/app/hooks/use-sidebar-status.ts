@@ -32,8 +32,7 @@
 
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
-import type { SnapshotFrom } from 'xstate';
-import type { ChatSessionActorRef, chatSessionMachine } from '#machines/chat-session.machine.js';
+import type { ChatSessionActorRef } from '#machines/chat-session.machine.js';
 import type { ChatError } from '@taucad/types';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
@@ -289,7 +288,7 @@ export const selectSessionChatStatus = (
   withError = true,
 ): ChatSidebarStatus | undefined => {
   const facts = chats.getChatPageFacts(key);
-  const machine: SnapshotFrom<typeof chatSessionMachine> | undefined = chats.get(key)?.stateActorRef.getSnapshot();
+  const machine = chats.get(key)?.stateActorRef.getSnapshot();
   if (facts === undefined || machine === undefined) {
     return undefined;
   }
@@ -298,10 +297,12 @@ export const selectSessionChatStatus = (
     queued: facts.queued,
     error: withError ? facts.error : undefined,
   });
+  /* Read before `matches` narrows the snapshot: the narrowed per-state context is untyped (alpha.59). */
+  const { branch } = machine.context;
   return {
     ...status,
     /* A29: the chip exists only off `main`, so `main` is not a branch here. */
-    branch: machine.matches({ revision: { line: 'onBranch' } }) ? machine.context.branch : undefined,
+    branch: machine.matches({ revision: { line: 'onBranch' } }) ? branch : undefined,
     dirty: machine.matches({ revision: { tree: 'dirty' } }),
   };
 };
@@ -925,13 +926,10 @@ export const useSidebarCommands = (): SidebarCommands => {
   const chatSessions = useChatSessionStore();
   return useMemo(
     () => ({
-      /* Two owners, one verb (P63): the store stops the run — the same
-       * `stopRequest` the composer's *Stop* sends — and the chat's machine
-       * records that the person stopped it, so the row reads `Stopped` instead
-       * of vanishing. */
-      closeChat: (projectId, chatId) => {
+      /* One verb (P63): the store's Stop takes back a send not yet handed over, withdraws a gesture still being
+       * admitted, or ends the run, and the row reads `Stopped` while it is pending (turn reduction TD4 rule 1). */
+      closeChat: (_projectId, chatId) => {
         chatSessions.stopRun(chatId, 'close-chat');
-        chatReferencesOf(sessions, chatSessions, projectId).get(chatId)?.send({ type: 'close' });
       },
       closeProject: (projectId) => {
         const session = projectSessionOf(sessions, projectId);

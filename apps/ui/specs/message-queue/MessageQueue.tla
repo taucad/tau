@@ -314,9 +314,14 @@ ResumeRun(t) == LET r == s.observed[t].run
                    /\ r = s.active /\ Stopped(s.phase[r]) /\ s.attempt[r] < MaxAttempt
                    /\ s' = [s EXCEPT !.phase[r] = "running", !.attempt[r] = @ + 1,
                         !.turn[t] = [run |-> r, attempt |-> s.observed[t].attempt], !.fresh[t] = PresentById]
+\* The turn's release (turn reduction TD2, W6b): the store's one release function, which the session machine's
+\* `turnReleased` transitions cite as `meta.tla`. A tab releases its turn when it shows its machine what it has read and
+\* loaded (`Present`: the run's end above the turn's attempt, L1, and the outbox gone, L2) or when its own delivery is
+\* refused for good (`Refuse`, TD3 row 3). Named only so the machine can cite it; the state graph is unchanged.
+ReleaseTurn(t) == Present(t) \/ Refuse(t)
 Next == Persist \/ Begin \/ Complete \/ Pause \/ Resume \/ Stop \/ Fail
-        \/ (\E t \in Tabs : Observe(t) \/ Present(t) \/ ResumeRun(t) \/ Prepare(t) \/ Recover(t) \/ Deliver(t)
-             \/ Acknowledge(t) \/ LoseAck(t) \/ Yield(t) \/ Refuse(t) \/ Crash(t) \/ Reopen(t) \/ Cancel(t)
+        \/ (\E t \in Tabs : Observe(t) \/ ReleaseTurn(t) \/ ResumeRun(t) \/ Prepare(t) \/ Recover(t) \/ Deliver(t)
+             \/ Acknowledge(t) \/ LoseAck(t) \/ Yield(t) \/ Crash(t) \/ Reopen(t) \/ Cancel(t)
              \/ (\E m \in Messages : Submit(t, m) \/ Steer(t, m) \/ Withdraw(t, m) \/ DropApplied(t, m)
                  \/ (\E n \in Messages \cup {None} : Reorder(t, m, n))))
         \/ (\E r \in Runs : FinishCancel(r))

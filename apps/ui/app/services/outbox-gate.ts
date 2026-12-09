@@ -2,8 +2,8 @@
  * The durable outbox's one gate (send/queue/stop lifecycle, chat UX F1): delivery acts on it, the thread shows a send
  * as sent from it, and the queue strip draws what is left. Pure, so each rule is read in one place and tested as a
  * table. Its ordering holds refine the MessageQueue model's `Ready` (FIFO, the observe barrier, the gesture-time
- * terminal permission, held sends); the page's readiness, `machine-live` and `withdrawing` are this page's own and
- * are not modelled.
+ * terminal permission, held sends) and, since chat reconnect W1c, `machine-live`, which is `Holds(t)` there (the page's
+ * session machine holds a turn); the page's readiness and `withdrawing` are this page's own and are not modelled.
  */
 import type { ChatMessageQueueRecord, QueuedChatMessage } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { ChatRunPhase as ProjectedRunPhase } from '#machines/chat-projection.logic.js';

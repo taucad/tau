@@ -6,18 +6,20 @@
  * live host's read answers. No turn is injected.
  *
  * Run R1 and each case of hypothesis H1 is two rows. *Delivery*: the queue's next send is delivered once the log is
- * quiet. *Status*: the chat's status is not `submitted` and the composer offers Send. A row red on `main` is
- * `it.fails` naming W6b, the package whose release makes it pass (formal verification policy rule 1; the model's
- * `QuietLogFreesQueue` in `specs/message-queue/MessageQueue.tla`). A row green on `main` is a plain guard.
+ * quiet. *Status*: the chat's status is not `submitted` and the composer offers Send. All sixteen were red before
+ * turn reduction W6b, whose release (the session machine holds only the turn, released by the store's level rules and
+ * by each answer this page receives) makes them pass (formal verification policy rule 1; the model's
+ * `QuietLogFreesQueue` in `specs/message-queue/MessageQueue.tla`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Chat as ChatEntity } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
-import { chatSessionMachine } from '#machines/chat-session.machine.js';
+import { chatSessionMachine, selectChatTurn } from '#machines/chat-session.machine.js';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
 import { chatTurnAdmission, publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
+import { selectCurrentRun } from '#machines/chat-projection.logic.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
 import { ChatSessionStore } from '#services/chat-session-store.js';
@@ -191,6 +193,7 @@ const openTab = async (
       };
       return {
         runId: gesture.requestId,
+        attempt: 0,
         leaseTurnId: gesture.message.id,
         request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
       };
@@ -241,13 +244,14 @@ const sent = (tab: Tab): string[] => tab.hostCommand.mock.calls.map(([command]) 
 
 /**
  * Whether the composer offers Send: the chat is neither submitted nor streaming and the agent is not working
- * (`chat-textarea-types.ts` `canStop`, over `useSessionAgentActivity` in `active-chat-provider.tsx`).
+ * (`chat-textarea-types.ts` `canStop`, over `useSessionAgentActivity` in `active-chat-provider.tsx`, which reads the
+ * page's facts and the log since turn reduction W6a: working while the page's turn awaits its run or the log's run is
+ * admitted or running).
  */
 const offersSend = (tab: Tab, chatId: string): boolean => {
-  const machine = tab.session.stateActorRef.getSnapshot();
-  const working =
-    machine.matches({ run: 'queued' }) ||
-    (machine.matches({ run: 'running' }) && !machine.matches({ run: { running: 'waiting' } }));
+  const facts = tab.store.getChatPageFacts(tab.session.key);
+  const run = facts?.projection === undefined ? undefined : selectCurrentRun(facts.projection);
+  const working = facts?.awaiting === true || run?.lifecycle === 'admitted' || run?.lifecycle === 'running';
   const status = tab.store.getChatStatus(chatId);
   return (
     status !== 'submitted' &&
@@ -276,7 +280,7 @@ const keptOnWait = async (tab: Tab, chatId: string, id: string): Promise<void> =
     expect(sent(tab)).toContain(`req_${id}`);
   });
   await vi.waitFor(() => {
-    expect(tab.session.stateActorRef.getSnapshot().context.turn?.runId).toBe(`req_${id}`);
+    expect(selectChatTurn(tab.session.stateActorRef.getSnapshot())?.runId).toBe(`req_${id}`);
   });
 };
 
@@ -299,13 +303,12 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     });
     log.read([admitted(0, 'req_x', 'x'), lifecycleRow(1, 'running', 'req_x')]);
     await vi.waitFor(() => {
-      expect(tab.session.stateActorRef.getSnapshot().context.turn?.runId).toBe('req_x');
+      expect(selectChatTurn(tab.session.stateActorRef.getSnapshot())?.runId).toBe('req_x');
     });
     return log;
   };
 
-  // Expected-failure: @rifont until 2027-01-06
-  it.fails('delivery: a send queued over X is delivered once Z ends (fixed by W6b)', async () => {
+  it('delivery: a send queued over X is delivered once Z ends', async () => {
     const chatId = 'r1_delivery';
     const tab = await openTab(createDevice(), chatId);
     try {
@@ -321,8 +324,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     }
   });
 
-  // Expected-failure: @rifont until 2027-01-06
-  it.fails('status: once Z ends the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+  it('status: once Z ends the chat is not submitted and the composer offers Send', async () => {
     const chatId = 'r1_status';
     const tab = await openTab(createDevice(), chatId);
     try {
@@ -367,8 +369,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   };
 
   describe('(a) the replay is refused for good', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: once the person removes X, the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: once the person removes X, the next send is delivered', async () => {
       const chatId = 'h1_a_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
@@ -385,8 +386,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_a_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
       try {
@@ -403,8 +403,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(b) the replay is answered with nothing applied', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: the next send is delivered', async () => {
       const chatId = 'h1_b_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
@@ -423,8 +422,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_b_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
       try {
@@ -441,8 +439,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(c) the replay throws for another reason', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: once the person removes X, the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: once the person removes X, the next send is delivered', async () => {
       const chatId = 'h1_c_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
@@ -459,8 +456,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_c_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
       try {
@@ -477,8 +473,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(d) the entry is removed', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: the next send is delivered', async () => {
       const chatId = 'h1_d_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
@@ -494,8 +489,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_d_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
@@ -512,8 +506,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(e) the entry is sent here under a new id', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: the entry is delivered under its new command (fixed by W6b)', async () => {
+    it('delivery: the entry is delivered under its new command', async () => {
       const chatId = 'h1_e_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
@@ -528,8 +521,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: until it is delivered, the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: until it is delivered, the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_e_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
       try {
@@ -550,8 +542,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(f) a second store over the same outbox ends it', () => {
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: the next send is delivered', async () => {
       const chatId = 'h1_f_delivery';
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
@@ -576,8 +567,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_f_status';
       const device = createDevice();
       const tab = await openTab(device, chatId, { answer: waitThen(unanswered) });
@@ -606,8 +596,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     const nothingThenNothing = (command: HostCommand): Answer =>
       command.commandId === 'req_x' ? nothingApplied(command) : applied(command);
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
+    it('delivery: the next send is delivered', async () => {
       const chatId = 'h1_g_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {
@@ -626,8 +615,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
-    // Expected-failure: @rifont until 2027-01-06
-    it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
+    it('status: the chat is not submitted and the composer offers Send', async () => {
       const chatId = 'h1_g_status';
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
       try {

@@ -680,7 +680,7 @@ describe('displayed transcript replay cases (T2)', () => {
         admitted.kind === 'edit'
           ? { kind: 'edit', messageId: admitted.messageId, content: admitted.text, command }
           : { kind: 'regenerate', command };
-      return { runId, leaseTurnId: undefined, request };
+      return { runId, attempt: 0, leaseTurnId: undefined, request };
     });
     const rows = [
       { type: 'run.lifecycle', state: 'admitted', attempt: 1 },

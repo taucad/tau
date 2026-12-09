@@ -59,6 +59,7 @@ import { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { useDraftImageErrorToast } from '@taucad/chat-ui/hooks/use-draft-image-error-toast';
 import { inspect } from '#machines/inspector.js';
+import { selectChatTurn } from '#machines/chat-session.machine.js';
 import { useChatSession, useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { ChatKey, ChatPageFacts, ChatSession, StopOrigin } from '#services/chat-session-store.js';
@@ -1000,7 +1001,9 @@ function useSessionResume(session: ChatSession | undefined): (() => void) | unde
     [chatKey, store],
   );
   const projection = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const turn = useSelector(session?.stateActorRef, (state) => state?.context.turn);
+  const turn = useSelector(session?.stateActorRef, (state) =>
+    state === undefined ? undefined : selectChatTurn(state),
+  );
   const persistence = useSelector(session?.persistenceActorRef, (state) => state);
   const canResume = (current = projection): boolean => {
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
@@ -1023,7 +1026,7 @@ function useSessionResume(session: ChatSession | undefined): (() => void) | unde
     const run = current !== undefined && selectCaughtUp(current) ? selectCurrentRun(current) : undefined;
     if (
       !isResumableRun(run) ||
-      session.stateActorRef.getSnapshot().context.turn !== undefined ||
+      selectChatTurn(session.stateActorRef.getSnapshot()) !== undefined ||
       !session.persistenceActorRef.getSnapshot().matches({ requestLifecycle: 'idle', chatLoading: 'idle' })
     ) {
       return;

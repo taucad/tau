@@ -86,7 +86,7 @@ const holds = new Map<ChatTurnHold, PromiseWithResolvers<void>>();
  * Park this chat's next admission until it is released.
  *
  * `TAU_DEBUG` only, and armed only through the debug probes, because the two
- * `run.queued.admitting` is too brief to hold open from the outside. This
+ * `run.admitting` is too brief to hold open from the outside. This
  * lets a browser row make a gesture, reload or stop inside that admission.
  *
  * Global rather than per chat: a row drives one chat.

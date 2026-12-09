@@ -90,7 +90,7 @@ function SessionsQuitHold({
 }: {
   readonly runtime: AppRuntime;
   readonly actor: SessionsActor;
-}): React.ReactPortal | undefined {
+}): React.JSX.Element | undefined {
   const { held, error: flushError } = useSelector(runtime, selectQuitHold);
   const pending = useSelector(actor, (state) => sessionsPendingRevisions(state.context));
 

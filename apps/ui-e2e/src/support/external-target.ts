@@ -7,6 +7,7 @@ import type { ProjectionFixtureProof, ProjectionDirectoryReceipt } from '#suppor
 import type { GatewayScriptTurn, GatewayTurnCount } from '#support/agent-host-gateway-script.js';
 import type { LinkedGithubFixtureDescription, LinkedGithubFixtureState } from '#support/linked-github-fixture.js';
 import type { FlagStateName } from '#support/flag-state.js';
+import type { StyleRecalcSummary } from '#support/style-recalc-trace.js';
 import type { SectionViewTestPresentedTier } from '@taucad/app/test-bridges/section-view';
 
 /** The GitHub-linked project's far side, as a spec names it (R15). */
@@ -271,6 +272,7 @@ export type UiBrowserCommands = {
   uiCloseSecondaryTarget(): Promise<void>;
   uiCloseTarget(): Promise<void>;
   uiCookies(): Promise<TargetCookie[]>;
+  uiStyleRecalcTrace(action: 'start' | 'stop', surface?: TargetSurface): Promise<StyleRecalcSummary | undefined>;
   uiCpuProfile(
     action: 'start' | 'stop' | 'snapshot',
     artifactName?: string,
@@ -596,6 +598,18 @@ export const startCpuProfile = async (surface?: TargetSurface): Promise<void> =>
 /** End the page's CPU profile and write it as `artifactName`; resolves to its path. */
 export const stopCpuProfile = async (artifactName: string, surface?: TargetSurface): Promise<string> =>
   (await server.commands.uiCpuProfile('stop', artifactName, surface)) ?? artifactName;
+/** Begin a Chromium timeline trace of the page's style recalculations; see {@link stopStyleRecalcTrace}. */
+export const startStyleRecalcTrace = async (surface?: TargetSurface): Promise<void> => {
+  await server.commands.uiStyleRecalcTrace('start', surface);
+};
+/** End the trace and summarize the style recalculations of the page's main document. */
+export const stopStyleRecalcTrace = async (surface?: TargetSurface): Promise<StyleRecalcSummary> => {
+  const summary = await server.commands.uiStyleRecalcTrace('stop', surface);
+  if (!summary) {
+    throw new Error('The style recalculation trace returned no summary.');
+  }
+  return summary;
+};
 export const addCookies = (values: readonly TargetCookie[]): Promise<void> => server.commands.uiAddCookies(values);
 export const authenticateTauTestUser = (account: TargetTauTestAccount): Promise<void> =>
   server.commands.uiAuthenticateTauTestUser(account);

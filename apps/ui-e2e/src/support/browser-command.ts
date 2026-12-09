@@ -40,6 +40,8 @@ import type {
 import { maskAutomationFromAnalytics } from './analytics-bot-mask.ts';
 import { testBaseURL } from './base-url.ts';
 import { classifyWebGpuAdapter, webGpuLaunchArguments } from './webgpu-profile.ts';
+import { styleRecalcTraceCategories, summarizeStyleRecalc } from './style-recalc-trace.ts';
+import type { StyleRecalcSummary, StyleTraceEvent } from './style-recalc-trace.ts';
 import { listTauServeChats, readTauServeFile, startTauServeFixture } from './tau-serve-fixture.ts';
 import type { TauServeFixture, TauServeFixtureOptions } from './tau-serve-fixture.ts';
 import {
@@ -3563,6 +3565,67 @@ export const uiCpuProfile: BrowserCommand<
   return path;
 };
 
+/** The DevTools session and collected events of each page whose style recalculations `uiStyleRecalcTrace` records. */
+const styleRecalcTraces = new WeakMap<TargetPage, { readonly cdp: CdpSession; readonly events: StyleTraceEvent[] }>();
+
+/**
+ * Record a Chromium `devtools.timeline` trace with invalidation tracking (editor layout performance R6) and summarize
+ * the style recalculations of the page's main document: how many elements each `UpdateLayoutTree` resolved. Chromium
+ * only; another browser has no `Tracing` domain.
+ *
+ * @param commandContext - The Vitest browser command context.
+ * @param action - Whether to begin or end the recording.
+ * @param surface - Which target page to trace.
+ * @returns The summary after `stop`; nothing after `start`.
+ */
+export const uiStyleRecalcTrace: BrowserCommand<
+  [action: 'start' | 'stop', surface?: TargetSurface],
+  StyleRecalcSummary | undefined
+> = async (commandContext, action, surface = 'primary') => {
+  const page = pageFor(sessionFor(commandContext), surface);
+  if (action === 'start') {
+    if (styleRecalcTraces.has(page)) {
+      throw new Error(`A style recalculation trace of the ${surface} page is already recording.`);
+    }
+    const cdp = await sessionFor(commandContext).context.newCDPSession(page);
+    const events: StyleTraceEvent[] = [];
+    cdp.on('Tracing.dataCollected', ({ value }) => {
+      /* The protocol types an event as a string map; its `args` hold numbers and objects. */
+      events.push(...(value as unknown as StyleTraceEvent[]));
+    });
+    try {
+      await cdp.send('Tracing.start', {
+        traceConfig: { includedCategories: [...styleRecalcTraceCategories], recordMode: 'recordAsMuchAsPossible' },
+        transferMode: 'ReportEvents',
+      });
+    } catch (error) {
+      await cdp.detach();
+      throw error;
+    }
+    styleRecalcTraces.set(page, { cdp, events });
+    return undefined;
+  }
+  const recording = styleRecalcTraces.get(page);
+  if (!recording) {
+    throw new Error(`No style recalculation trace of the ${surface} page is recording.`);
+  }
+  styleRecalcTraces.delete(page);
+  const { cdp, events } = recording;
+  try {
+    const complete = new Promise<void>((resolve) => {
+      cdp.once('Tracing.tracingComplete', () => {
+        resolve();
+      });
+    });
+    await cdp.send('Tracing.end');
+    await complete;
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    return summarizeStyleRecalc(events, frameTree.frame.id);
+  } finally {
+    await cdp.detach();
+  }
+};
+
 export const uiOpenSecondaryTarget: BrowserCommand<[path: string]> = async (commandContext, path) => {
   const session = sessionFor(commandContext);
   if (session.secondary) {
@@ -4411,6 +4474,7 @@ export const uiBrowserCommands = {
   uiFailEntryChunk,
   uiOpenWithStalledDocument,
   uiSetViewport,
+  uiStyleRecalcTrace,
   uiStartHostFixture,
   uiStartLinkedGithubFixture,
   uiStartTauServeFixture,

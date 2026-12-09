@@ -1110,8 +1110,14 @@ const requestedOver: StopOver = Object.freeze({ kind: 'request' });
 /** A sidebar Stop pressed before the session's first read: matched until that read stamps it (TD4 rule 1). */
 const deferredOver: StopOver = Object.freeze({ kind: 'deferred' });
 
-/** An answer this page received for a command that started no run (TD3 rows 3 to 5). */
-type CommandOutcome = Readonly<{ cause: 'refused' | 'nothing'; commandId: HostCommand['commandId'] | undefined }>;
+/**
+ * An answer this page received for a command that started no run (TD3 rows 3 to 5), or a queued send that a deleted
+ * chat's stopped queue no longer sends (`gone`, as L2's).
+ */
+type CommandOutcome = Readonly<{
+  cause: 'refused' | 'nothing' | 'gone';
+  commandId: HostCommand['commandId'] | undefined;
+}>;
 
 /** A pending Stop no new request can re-aim (TD2): in a take-back, or aimed at a named run. */
 const fixedStop = (session: Pick<InternalSession, 'stop'>): boolean =>
@@ -6383,6 +6389,12 @@ export class ChatSessionStore {
         /* After the store's own handlers of the transition: `commandInFlight` is set by the dispatch's start, so a turn
          * just taken is never released by L2 before its prepare write (TD2). */
         this.#releaseTurn(session);
+        /* A release sent while the machine was still taking the turn (the dispatch's refusal) commits here, after the
+         * status its sender read: read it again once the machine has let go (TD5). It emits only on a change, and only
+         * for a session still open: the disposal above may have just closed it. */
+        if (this.#sessions.get(session.key) === session) {
+          this.#refreshStatus(session);
+        }
       }),
     ];
   }
@@ -6529,6 +6541,9 @@ export class ChatSessionStore {
     /* A dispatch ends the seed's wait for one, whatever it then does (TD5). */
     session.seedAwaitsDispatch = false;
     if (request.queueId !== undefined && session.messageQueueRef.getSnapshot().status !== 'active') {
+      /* The chat's queue was stopped (it was deleted): the send goes nowhere, as L2's queued send that no page sends any
+       * more, so the turn is released here and holds nothing (TD5). */
+      this.#releaseTurn(session, { cause: 'gone', commandId: request.command?.commandId });
       return;
     }
     const { command } = request;

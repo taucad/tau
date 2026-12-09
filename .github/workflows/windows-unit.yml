@@ -9,8 +9,10 @@
 #
 # Placement:
 # - `ci.yml` calls this workflow (`workflow_call`) with the affected projects' rows as `rows` (its plan lane
-#   `windows-unit`, output `windows-unit-rows`): on a pull request for the projects that own a file of its diff, in the merge queue for
-#   every affected one. The required check fails when a row does.
+#   `windows-unit`, output `windows-unit-rows`) on a pull request, for the projects that own a file of its diff; the
+#   required check fails when a row does. The merge queue never runs them (CI flake strategy reset WP6, ruling O1).
+# - `main-e2e.yml` (ring 1) calls it after every push to `main` with the rows of the projects affected since its last
+#   green run, and with every tagged project's rows on a dispatch. A red row turns that run red, never the queue.
 # - A pull request carrying the `windows-unit` label also runs the affected rows directly, drafts included,
 #   for early signal while a Windows fix is iterated. A dispatch runs every tagged project.
 #
@@ -170,8 +172,8 @@ jobs:
 
       # FQ-1 (CI flake quarantine blueprint) on Windows: the rows `@taucad/vitest-ci` wrote for this row, uploaded
       # whether it passed or failed, so the flake ledger counts its failures and retried passes. A called run's
-      # artifacts are the calling `ci.yml` run's, which the ledger ingests by the `test-outcomes-` prefix; each row
-      # carries `variant.os` `win32` from the runner, so the ledger keeps a Windows history (`win32-x64`) apart from
+      # artifacts are the calling `ci.yml` or `main-e2e.yml` run's, which the ledger ingests by the `test-outcomes-`
+      # prefix; each row carries `variant.os` `win32` from the runner, so the ledger keeps a Windows history (`win32-x64`) apart from
       # the Linux lanes' one (`linux-x64`) for the same test. The name is the row's label, cut to the characters an
       # artifact name admits (`revisions 1/3` is `test-outcomes-windows-revisions-1-3`). `ci.yml`'s run budget for
       # retried passes (RT-4) skips `test-outcomes-windows-*`: the Linux test lanes already count these projects,

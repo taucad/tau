@@ -757,8 +757,14 @@ export const applyRetractions = (
   return results;
 };
 
-/** A run to ingest, as the Actions API lists it, with the attempt it is at. */
-export type IngestRun = WorkflowRun & { readonly run_attempt?: number };
+/**
+ * A run to ingest, as the Actions API lists it, with the attempt it is at and its workflow file (`path`,
+ * `.github/workflows/<file>`), which tells ring 1's runs from `ci.yml`'s.
+ */
+export type IngestRun = WorkflowRun & {
+  readonly run_attempt?: number;
+  readonly path?: string;
+};
 
 /** A pass that would close a failure in its lineage, if the diff checks out. The CLI confirms it. */
 export type LineageCandidate = {

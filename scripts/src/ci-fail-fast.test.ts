@@ -46,12 +46,7 @@ const expression = (body: string): string => ['$', '{{ ', body, ' }}'].join('');
 const gate = ci.jobs['affected'];
 const gateNeeds = (gate?.needs ?? []) as readonly string[];
 /** Every job whose failure fails a required check: the gate's lanes and `Validate workspace`. */
-/**
- * Lanes the gate waits for but does not require in the merge queue, so no fail-fast job cancels the run for them:
- * the Windows unit rows (CI flake strategy reset blueprint WP2).
- */
-const reportedInQueue = new Set(['windows-unit']);
-const requiredLanes = ['workspace', ...gateNeeds.filter((lane) => !reportedInQueue.has(lane))];
+const requiredLanes = ['workspace', ...gateNeeds];
 const failFastJobs = Object.keys(ci.jobs).filter((job) => job.startsWith('fail-fast-'));
 
 /** The state of one run that a job-level `if` reads. */
@@ -335,14 +330,7 @@ describe('ci.yml merge-queue fail-fast (MQ-7)', () => {
       expect(runGate({})).toBe(0);
     });
 
-    it('should pass the queue when only the Windows unit rows failed, and fail a pull request', () => {
-      const windows = 'WINDOWS_UNIT_RESULT';
-      const event = 'EVENT';
-      expect(runGate({ [windows]: 'failure' })).toBe(0);
-      expect(runGate({ [windows]: 'failure', [event]: 'pull_request' })).not.toBe(0);
-    });
-
-    it.each(Object.keys(step?.env ?? {}).filter((key) => key.endsWith('_RESULT') && key !== 'WINDOWS_UNIT_RESULT'))(
+    it.each(Object.keys(step?.env ?? {}).filter((key) => key.endsWith('_RESULT')))(
       'should end failure when %s failed or was cancelled by fail-fast',
       (key) => {
         expect(runGate({ [key]: 'failure' })).not.toBe(0);

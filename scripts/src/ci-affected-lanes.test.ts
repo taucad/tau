@@ -178,9 +178,8 @@ describe('ci.yml affected-only lanes', () => {
       'viewer-parity': { targets: ['test:viewer-parity'], pr: 'paths', queue: 'never' },
       desktop: { tags: ['ci:desktop'] },
       shell: { tags: ['ci:shell'], pr: 'queue', queue: 'any-touched' },
-      'windows-unit': { tags: ['ci:windows-unit'], pr: 'touched' },
+      'windows-unit': { tags: ['ci:windows-unit'], pr: 'touched', queue: 'never' },
       'e2e-queue': { targets: ['test:e2e:queue'], pr: 'touched' },
-      'e2e-shadow': { targets: ['test:e2e:shadow'], pr: 'queue' },
       'compute-qualify': { targets: ['compute-qualify-ci'] },
       'node-floor': { tags: ['type:package'], targets: ['test'], pr: 'touched' },
     });
@@ -561,6 +560,7 @@ describe('ci.yml native-host and viewer-parity lanes', () => {
       ['FORMAL', 'formal', 'formal'],
       ['API', 'api', 'api'],
       ['BILLING', 'billing-e2e', 'billing'],
+      ['WINDOWS_UNIT', 'windows-unit', 'windows-unit'],
       ['COMPUTE_QUALIFY', 'compute-qualify', 'compute-qualify'],
       ['NODE_FLOOR', 'node-floor', 'node-floor'],
     ] as const) {
@@ -568,15 +568,6 @@ describe('ci.yml native-host and viewer-parity lanes', () => {
       expect(gateStep?.env?.[`${key}_RESULT`]).toBe(expression(`needs.${job}.result`));
       expect(check).toContain(`if [ "$${key}_REQUIRED" = true ]; then test "$${key}_RESULT" = success; fi`);
     }
-  });
-
-  it('should require the Windows unit rows on a pull request and report them in the merge queue (flake reset WP2)', () => {
-    const check = gateStep?.run ?? '';
-    expect(gateStep?.env?.['WINDOWS_UNIT_REQUIRED']).toBe(expression('needs.plan.outputs.windows-unit'));
-    expect(gateStep?.env?.['WINDOWS_UNIT_RESULT']).toBe(expression('needs.windows-unit.result'));
-    expect(check).toContain(
-      'if [ "$WINDOWS_UNIT_REQUIRED" = true ] && [ "$EVENT" != merge_group ]; then test "$WINDOWS_UNIT_RESULT" = success; fi',
-    );
   });
 
   it('should run the native host rows and viewer parity on a push only when the queue did not prove it', () => {
@@ -1665,12 +1656,15 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(own.stdout).toContain('Pull request (touched) api: ["api"]');
   });
 
-  it('should run the Windows unit rows of every affected project in the queue and of touched ones on a pull request', () => {
+  it('should run the Windows unit rows of touched projects on a pull request and never in the queue (flake reset WP6)', () => {
     const host = '{"task":"host:test","label":"host"}';
-    const queue = plan('merge_group', { affected: everything, files: ['packages/core/src/index.ts'] });
-    expect(queue.status, queue.stderr).toBe(0);
-    expect(queue.outputs['windows-unit']).toBe('true');
-    expect(queue.outputs['windows-unit-rows']).toBe(`[${host}]`);
+    // Ring 1 (`main-e2e.yml`) runs them after the merge: even an entry that touches the project runs none in the queue.
+    for (const file of ['packages/core/src/index.ts', 'packages/host/src/index.ts']) {
+      const queue = plan('merge_group', { affected: everything, files: [file] });
+      expect(queue.status, queue.stderr).toBe(0);
+      expect(queue.outputs['windows-unit'], file).toBe('false');
+      expect(queue.outputs['windows-unit-rows'], file).toBe('[]');
+    }
     const through = plan('pull_request', { affected: everything, files: ['packages/core/src/index.ts'] });
     expect(through.outputs['windows-unit']).toBe('false');
     expect(through.outputs['windows-unit-rows']).toBe('[]');
@@ -1690,9 +1684,9 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
         targets: ['test', 'test:shard-3', 'test:shard-1', 'test:shard-2', 'test:shard-x', 'test:shard-0'],
       },
     };
-    const { status, stderr, outputs } = plan('merge_group', {
+    const { status, stderr, outputs } = plan('pull_request', {
       affected: [...everything, 'revisions'],
-      files: ['packages/revisions/src/index.ts'],
+      files: ['packages/revisions/src/index.ts', 'packages/host/src/index.ts'],
       graphNodes,
     });
     expect(status, stderr).toBe(0);
@@ -2006,108 +2000,6 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(stderr).toContain(message);
   });
 
-  it('should run one shadow row per shadow suite of an affected project in the merge queue and on a push, never on a pull request (Q1)', () => {
-    const rows = [
-      {
-        project: 'ui-e2e',
-        target: 'test:e2e:journey-a',
-        label: 'ui-e2e test:e2e:journey-a',
-        slug: 'ui-e2e-test-e2e-journey-a',
-        browsers: 'chromium firefox',
-      },
-      {
-        project: 'ui-e2e',
-        target: 'test:e2e:service-worker',
-        label: 'ui-e2e test:e2e:service-worker',
-        slug: 'ui-e2e-test-e2e-service-worker',
-        // A suite that names no browsers installs all three, as an e2e-queue row does.
-        browsers: 'chromium firefox webkit',
-      },
-    ];
-    // Affected through a dependency is enough: the shadow bar counts every run that affects the project.
-    for (const event of ['merge_group', 'push']) {
-      const run = plan(event, { affected: ['ui-e2e', 'ui'], files: ['apps/ui/app/root.tsx'] });
-      expect(run.status, run.stderr).toBe(0);
-      expect(run.outputs['e2e-shadow'], event).toBe('true');
-      expect(JSON.parse(run.outputs['e2e-shadow-suites'] ?? ''), event).toEqual(rows);
-    }
-    // A pull request runs none, even one that touches the project: a shadow row proves nothing there.
-    const pullRequest = plan('pull_request', { affected: ['ui-e2e'], files: ['apps/ui-e2e/src/smoke.test.ts'] });
-    expect(pullRequest.status, pullRequest.stderr).toBe(0);
-    expect(pullRequest.outputs['e2e-shadow']).toBe('false');
-    expect(pullRequest.outputs['e2e-shadow-suites']).toBe('[]');
-    const unrelated = plan('merge_group', { affected: ['api'], files: ['apps/api/app/main.ts'] });
-    expect(unrelated.outputs['e2e-shadow']).toBe('false');
-    expect(unrelated.outputs['e2e-shadow-suites']).toBe('[]');
-  });
-
-  it('should run the desktop shadow rows only when the desktop lane is selected or the entry touches desktop-e2e (DC-27)', () => {
-    const desktopNodes = (lane: string): Record<string, Node> => ({
-      ...nodes,
-      'desktop-e2e': {
-        root: 'apps/desktop-e2e',
-        targets: ['test:e2e', 'test:e2e:chat', 'test:e2e:project', 'test:e2e:shadow'],
-        config: {
-          'test:e2e:chat': { metadata: { browsers: ['chromium'] } },
-          'test:e2e:project': { metadata: { browsers: ['chromium'] } },
-          'test:e2e:shadow': {
-            executor: 'nx:noop',
-            dependsOn: ['test:e2e:chat', 'test:e2e:project'],
-            metadata: { lane },
-          },
-        },
-      },
-    });
-    const graphNodes = desktopNodes('desktop');
-    const rows = ['test:e2e:chat', 'test:e2e:project'].map((target) => ({
-      project: 'desktop-e2e',
-      target,
-      label: `desktop-e2e ${target}`,
-      slug: `desktop-e2e-${target.replaceAll(':', '-')}`,
-      browsers: 'chromium',
-    }));
-    const desktopRows = (run: ReturnType<typeof plan>): unknown[] =>
-      (JSON.parse(run.outputs['e2e-shadow-suites'] ?? '[]') as Array<{ readonly project: string }>).filter(
-        ({ project }) => project === 'desktop-e2e',
-      );
-    for (const event of ['merge_group', 'push']) {
-      // A tag:ci:desktop project (`ui` in this fixture) is affected: the desktop lane is selected.
-      const desktopLane = plan(event, { affected: ['desktop-e2e', 'ui'], files: ['apps/ui/app/root.tsx'], graphNodes });
-      expect(desktopLane.status, desktopLane.stderr).toBe(0);
-      expect(desktopRows(desktopLane), event).toEqual(rows);
-      // The entry changes a file desktop-e2e owns, and no desktop project is affected.
-      const own = plan(event, { affected: ['desktop-e2e'], files: ['apps/desktop-e2e/src/a.spec.ts'], graphNodes });
-      expect(own.status, own.stderr).toBe(0);
-      expect(desktopRows(own), event).toEqual(rows);
-      // Affected through another dependency only (here the API): no desktop row, and the lane is off when no other
-      // project has shadow rows.
-      const through = plan(event, { affected: ['desktop-e2e', 'api'], files: ['apps/api/app/main.ts'], graphNodes });
-      expect(through.status, through.stderr).toBe(0);
-      expect(through.outputs['e2e-shadow'], event).toBe('false');
-      expect(through.outputs['e2e-shadow-suites'], event).toBe('[]');
-      // A project that names no lane keeps its rows whenever it is affected.
-      const both = plan(event, {
-        affected: ['desktop-e2e', 'ui-e2e'],
-        files: ['apps/ui-e2e/src/a.spec.ts'],
-        graphNodes,
-      });
-      expect(both.outputs['e2e-shadow'], event).toBe('true');
-      expect(desktopRows(both), event).toEqual([]);
-      expect(JSON.parse(both.outputs['e2e-shadow-suites'] ?? '[]'), event).toHaveLength(2);
-    }
-    const pullRequest = plan('pull_request', {
-      affected: ['desktop-e2e', 'ui'],
-      files: ['apps/desktop-e2e/src/a.spec.ts'],
-      graphNodes,
-    });
-    expect(pullRequest.outputs['e2e-shadow']).toBe('false');
-    const unknown = plan('merge_group', { affected: ['desktop-e2e'], files: [], graphNodes: desktopNodes('electron') });
-    expect(unknown.status).not.toBe(0);
-    expect(unknown.stderr).toContain(
-      'desktop-e2e:test:e2e:shadow names lane "electron", which is not a lane of this plan',
-    );
-  });
-
   it('should run a promoted desktop row, once it gates, on the same entries as its shadow row (DC-27)', () => {
     // The shape a promotion leaves: one row moved to test:e2e:queue, which carries the shadow target's lane.
     const desktopNodes = (lane: unknown): Record<string, Node> => ({
@@ -2148,7 +2040,6 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     });
     expect(desktopLane.status, desktopLane.stderr).toBe(0);
     expect(desktopRows(desktopLane, 'e2e-queue-suites')).toEqual(gating);
-    expect(desktopRows(desktopLane, 'e2e-shadow-suites')).toHaveLength(1);
     // The entry changes a file desktop-e2e owns.
     const own = plan('merge_group', {
       affected: ['desktop-e2e'],
@@ -2184,7 +2075,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(unknown.stderr).toContain(
       'desktop-e2e:test:e2e:queue names lane "electron", which is not a lane of this plan',
     );
-    // Every desktop row promoted leaves an empty test:e2e:shadow: no shadow row, so no shadow job with an empty matrix.
+    // Every desktop row promoted leaves an empty test:e2e:shadow: both gate.
     const promoted = desktopNodes('desktop');
     const desktop = promoted['desktop-e2e'];
     const allPromoted = plan('merge_group', {
@@ -2208,8 +2099,6 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       },
     });
     expect(allPromoted.status, allPromoted.stderr).toBe(0);
-    expect(allPromoted.outputs['e2e-shadow']).toBe('false');
-    expect(allPromoted.outputs['e2e-shadow-suites']).toBe('[]');
     expect(desktopRows(allPromoted, 'e2e-queue-suites')).toHaveLength(2);
     // A lane that is not a name is refused, not read as no lane.
     const booleanLane = plan('merge_group', {
@@ -2219,26 +2108,6 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     });
     expect(booleanLane.status).not.toBe(0);
     expect(booleanLane.stderr).toContain('desktop-e2e:test:e2e:queue names lane false');
-  });
-
-  it.each([
-    [['test:e2e:missing'], 'ui-e2e:test:e2e:shadow depends on "test:e2e:missing", which is not a target of ui-e2e'],
-    [['test:e2e'], 'ui-e2e:test:e2e declares shards; the e2e-shadow lane runs a suite as one job'],
-    // Ruling 7: a suite gates or is on probation, never both.
-    [['test:e2e:development'], 'ui-e2e:test:e2e:development is in both test:e2e:shadow and test:e2e:queue'],
-  ])('should fail the plan when the shadow rows list %j', (dependsOn, message) => {
-    const endToEnd = nodes['ui-e2e'];
-    const graphNodes = {
-      ...nodes,
-      'ui-e2e': {
-        ...endToEnd,
-        root: endToEnd?.root ?? '',
-        config: { ...endToEnd?.config, 'test:e2e:shadow': { dependsOn } },
-      },
-    };
-    const { status, stderr } = plan('merge_group', { affected: ['ui-e2e'], files: [], graphNodes });
-    expect(status).not.toBe(0);
-    expect(stderr).toContain(message);
   });
 });
 
@@ -2256,7 +2125,7 @@ describe('ci.yml Windows unit lane (Windows desktop production readiness R2)', (
   const lane = ci.jobs['windows-unit'];
 
   it('should plan the lane from tag:ci:windows-unit, for touched projects on a pull request', () => {
-    expect(laneSelectors['windows-unit']).toEqual({ tags: ['ci:windows-unit'], pr: 'touched' });
+    expect(laneSelectors['windows-unit']).toEqual({ tags: ['ci:windows-unit'], pr: 'touched', queue: 'never' });
     expect(planScript).toContain('windows_unit=$(flag windows-unit)');
     expect(planScript).toContain(`--argjson projects "$(jq -c '."windows-unit"' <<< "$lanes")"`);
     expect(planScript).toContain('echo "windows-unit-rows=$windows_unit_rows"');

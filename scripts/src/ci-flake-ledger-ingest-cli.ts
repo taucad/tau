@@ -3,7 +3,7 @@
  * quarantine blueprint (Brain `research/ci-flake-quarantine-blueprint.md`, D2 and D3).
  *
  * Reads the ledger state from the `flake-ledger` branch, lists the completed `ci.yml` runs of the merge queue and of
- * pushes to `--branch` from the last `--lookback-hours` that it has not ingested at their current attempt (or the
+ * pushes to `--branch`, and the `main-e2e.yml` runs on `--branch` (ring 1, {@link ringOneWorkflow}), from the last `--lookback-hours` that it has not ingested at their current attempt (or the
  * runs named by `--runs`), downloads each run's `test-outcomes-*` artifacts, counts their outcome rows into the state,
  * confirms lineage pairs through compares, counts the shadow rows' runs (FQ-13, `ci-shadow-rows.ts`; the rows are read
  * from the `project.json` files under `--root`), counts each quarantined test's gating executions toward its release
@@ -14,7 +14,7 @@
  *
  * It also measures the shadow rows' jobs for ruling 4 of the CI decomposition global review (each row's end offset
  * from its run's start and its job time; `recordShadowTimings` in `ci-shadow-rows.ts`), from the jobs of the green
- * merge-group runs it has ingested and not measured yet, newest first, at most `--max-timed-runs` an invocation. The
+ * merge-group runs and the ring 1 runs it has ingested and not measured yet, newest first, at most `--max-timed-runs` an invocation. The
  * runs of the lookback ingested before the timings existed are measured that way too, so the first invocations after
  * this landed backfill them with the workflow's own `actions: read`; the promotion CLI reads the p90s from the state.
  * A row is timed only in a run its count passed (its job concludes green whatever its suite did), and each invocation
@@ -312,8 +312,20 @@ const readLatestJobs = async (github: Client, runId: number): Promise<WorkflowJo
 };
 
 /**
- * The runs whose jobs this invocation measures for the shadow rows' ruling 4 timings: green merge-group runs the
- * ledger has ingested and not measured, newest first, at most `limit`. Measuring every listed run, not only the batch,
+ * Ring 1 of the CI flake strategy reset (WP6): `main-e2e.yml`, on each push to `main` and on dispatch, runs the shadow
+ * rows and the Windows unit rows after the merge. Its runs on `main` are ingested as `ci.yml`'s are; a push run joins
+ * the `push` lineage, and the shadow rows' artifacts keep their `shadow-test-outcomes-` prefix.
+ */
+export const ringOneWorkflow = 'main-e2e.yml';
+
+/** Whether a run is one of ring 1's (`main-e2e.yml`), by its workflow file. */
+export const isRingOneRun = (run: Pick<IngestRun, 'path'>): boolean =>
+  run.path?.replace(/@.*$/u, '').endsWith(`/${ringOneWorkflow}`) ?? false;
+
+/**
+ * The runs whose jobs this invocation measures for the shadow rows' ruling 4 timings: green merge-group runs and ring 1
+ * runs (green or red: a red run's green rows are samples too) the ledger has ingested and not measured, newest first,
+ * at most `limit`. Measuring every listed run, not only the batch,
  * is the backfill: the lookback's runs ingested before timings existed are measured over the next invocations.
  */
 export const runsToTime = (
@@ -324,8 +336,7 @@ export const runsToTime = (
   return [...new Map(input.listed.map((run) => [run.id, run])).values()]
     .filter(
       (run) =>
-        run.event === 'merge_group' &&
-        run.conclusion === 'success' &&
+        ((run.event === 'merge_group' && run.conclusion === 'success') || isRingOneRun(run)) &&
         !timed.has(run.id) &&
         isIngested(state, run.id, run.run_attempt ?? 1),
     )
@@ -404,9 +415,10 @@ const runsToIngest = async (
     from: new Date(options.now.getTime() - options.lookbackHours * 60 * 60 * 1000).toISOString().slice(0, 19) + 'Z',
     to: options.now.toISOString().slice(0, 19) + 'Z',
   };
-  const [queue, push, gate, nightly] = await Promise.all([
+  const [queue, push, ringOne, gate, nightly] = await Promise.all([
     listRuns(github, { workflow: options.workflow, event: 'merge_group', status: 'completed', ...window }),
     listRuns(github, { workflow: options.workflow, event: 'push', status: 'completed', ...window }),
+    listRuns(github, { workflow: ringOneWorkflow, status: 'completed', ...window }),
     listRuns(github, { workflow: gateWorkflow, status: 'completed', ...window }),
     listRuns(github, {
       workflow: nightlyWorkflow,
@@ -417,6 +429,7 @@ const runsToIngest = async (
   return [
     ...queue,
     ...push.filter((run) => run.head_branch === options.branch),
+    ...(ringOne as IngestRun[]).filter((run) => run.head_branch === options.branch),
     ...(gate as IngestRun[]).filter((run) => isGateCut(run, options.branch)),
     ...nightly.filter((run) => run.head_branch === options.branch),
   ] as IngestRun[];

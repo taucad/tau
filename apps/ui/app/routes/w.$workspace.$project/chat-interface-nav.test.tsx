@@ -398,7 +398,9 @@ it.each([0, 1])('keeps the real file picker available with %i viewer panels', as
   );
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
-  const picker = await screen.findByRole('dialog', { name: 'Open File' });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = await screen.findByRole('region', { name: 'Open File' });
+  expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
   fireEvent.click(await within(picker).findByRole('option', { name: 'main.ts' }));
   expect(openFile).toHaveBeenCalledExactlyOnceWith('main.ts');
   expect(onTabChange).toHaveBeenLastCalledWith('viewer');

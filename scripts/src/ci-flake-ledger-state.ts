@@ -101,7 +101,7 @@ export type OutcomeRow = {
   readonly attempt?: number | undefined;
   readonly job?: string | undefined;
   /**
-   * The row came from a non-gating shadow row (a `test-outcomes-shadow-*` artifact, DC-25). Set by the reader from the
+   * The row came from a non-gating shadow row (a `shadow-test-outcomes-*` artifact, `test-outcomes-shadow-*` before WP1; DC-25). Set by the reader from the
    * artifact's name, never by the row; its events are recorded but do not count toward the entry rule (FQ-6).
    */
   readonly shadow?: boolean | undefined;

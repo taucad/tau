@@ -126,7 +126,9 @@ describe('the ejection rule', () => {
     const plan = planEntries({ state, projects, quarantines: [], pending: [], today: '2026-12-07' });
 
     expect(plan.admitted.map((planned) => planned.id)).toEqual([latency]);
-    expect(plan.admitted[0]?.entry.evidence).toContain('ejected #3318, #3407 from the merge queue in 7 days');
+    expect(plan.admitted[0]?.entry.evidence).toContain(
+      'ejected taucad/tau#3318, taucad/tau#3407 from the merge queue in 7 days',
+    );
   });
 
   it('should not count one pull request twice, a shadow row, or ejections more than seven days apart', () => {

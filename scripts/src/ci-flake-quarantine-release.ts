@@ -677,7 +677,7 @@ export const removalBody = (
     '| --- | --- | --- | --- | --- | --- | --- |',
     ...removals.map(
       (removal) =>
-        `| ${cell(code(removal.entry.test, 200))} | ${removal.project.name} | ${removal.entry.variant ? cell(code(JSON.stringify(removal.entry.variant))) : 'all'} | ${removal.entry.created} | ${removal.entry.expires}${removal.entry.renewal ? ' (renewed)' : ''} | #${removal.entry.issue} | ${verdictLine(removal)} |`,
+        `| ${cell(code(removal.entry.test, 200))} | ${removal.project.name} | ${removal.entry.variant ? cell(code(JSON.stringify(removal.entry.variant))) : 'all'} | ${removal.entry.created} | ${removal.entry.expires}${removal.entry.renewal ? ' (renewed)' : ''} | ${removal.entry.tracker ?? ''}#${removal.entry.issue} | ${verdictLine(removal)} |`,
     ),
     '',
     context.autoMerge

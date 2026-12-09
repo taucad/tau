@@ -288,7 +288,7 @@ export const initialClass = (events: readonly FlakeEvent[]): QuarantineClass =>
 export const evidenceLine = (offender: Offender): string => {
   const ejected =
     offender.ejections && offender.ejections.length > 0
-      ? `; ejected ${offender.ejections.map((ejection) => `#${ejection.pullRequest}`).join(', ')} from the merge queue in 7 days, each passing on the same inputs after`
+      ? `; ejected ${offender.ejections.map((ejection) => `taucad/tau#${ejection.pullRequest}`).join(', ')} from the merge queue in 7 days, each passing on the same inputs after`
       : '';
   const kinds = new Map<string, number>();
   for (const event of offender.events) {
@@ -553,7 +553,7 @@ export const pullRequestBody = (
     '| --- | --- | --- | --- | --- | --- |',
     ...admitted.map(
       (planned) =>
-        `| ${cell(code(planned.entry.test, 200))} | ${planned.project.name} | ${planned.entry.variant ? cell(code(JSON.stringify(planned.entry.variant))) : 'all'} | ${planned.entry.expires} | #${planned.entry.issue} | ${cell(inert(planned.entry.evidence, 200))} |`,
+        `| ${cell(code(planned.entry.test, 200))} | ${planned.project.name} | ${planned.entry.variant ? cell(code(JSON.stringify(planned.entry.variant))) : 'all'} | ${planned.entry.expires} | ${planned.entry.tracker ?? ''}#${planned.entry.issue} | ${cell(inert(planned.entry.evidence, 200))} |`,
     ),
     '',
     context.autoMerge

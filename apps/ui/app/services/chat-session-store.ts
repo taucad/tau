@@ -867,12 +867,12 @@ type InternalSession = ChatSession & {
    * leaves it unset.
    */
   runRefusedWithCommandOut: string | undefined;
-  /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD2). */
+  /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD5). */
   seedAwaitsDispatch: boolean;
   /**
    * The turn's run was let go, with nothing awaited: a pause, an end not above the turn's attempt, any end while the
    * log is faulted (L1 does not run then), or another run current. Until the next dispatch the turn holds nothing and
-   * names no run to the store's readers, as built (TD5).
+   * names no run to the store's readers, as at W6b (TD5).
    */
   turnRunLetGo: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
@@ -6526,7 +6526,7 @@ export class ChatSessionStore {
 
   /** Dispatch one admitted command; its run reaches the transcript through the projection alone (T3). */
   async #dispatchTurn(session: InternalSession, request: ChatRequest): Promise<void> {
-    /* A dispatch ends the seed's wait for one, whatever it then does (TD2). */
+    /* A dispatch ends the seed's wait for one, whatever it then does (TD5). */
     session.seedAwaitsDispatch = false;
     if (request.queueId !== undefined && session.messageQueueRef.getSnapshot().status !== 'active') {
       return;
@@ -8054,8 +8054,8 @@ export class ChatSessionStore {
 
   /**
    * A gesture the machine holds in `holding.log`, with no turn yet, while the seed's start awaits its dispatch: the seed's
-   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it, as the seed's start held it
-   * as built (TD2). With no seed awaiting, a held gesture holds nothing.
+   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it, as at W6b, where the seed's
+   * start held it until L4 dispatched it or L3 refused it (TD5). With no seed awaiting, a held gesture holds nothing.
    */
   #holdsSeedGesture(session: InternalSession): boolean {
     return session.seedAwaitsDispatch && session.stateActorRef.getSnapshot().matches({ run: { holding: 'log' } });

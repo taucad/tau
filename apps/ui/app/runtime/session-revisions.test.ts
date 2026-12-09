@@ -45,7 +45,9 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 const handleStore = vi.hoisted(() => ({
   setCheckoutRootConfigs: vi.fn((_routes: unknown) => false),
   getProjectRootConfigs: vi.fn(async () => ({
-    projects: [{ projectId: 'prj_revisions', backend: 'opfs', providerBasePath: 'prj_revisions' }],
+    projects: [
+      { routeId: 'prj_revisions', projectId: 'prj_revisions', backend: 'opfs', providerBasePath: 'prj_revisions' },
+    ],
     roots: [{ backend: 'opfs' }],
   })),
 }));
@@ -879,11 +881,17 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
   const onBranch = (checkoutId: string): Partial<RevisionStatusProjection> => ({
     checkoutId,
-    checkoutRoot: `/checkouts/${checkoutId}`,
+    checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
     line: { kind: 'branch', name: checkoutId },
     branches: [
       { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: `/projects/${projectId}`, leaseChatIds: [] },
-      { name: checkoutId, head: undefined, checkoutId, checkoutRoot: `/checkouts/${checkoutId}`, leaseChatIds: [] },
+      {
+        name: checkoutId,
+        head: undefined,
+        checkoutId,
+        checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
+        leaseChatIds: [],
+      },
     ],
   });
 
@@ -929,8 +937,39 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     expect(received.length).toBe(before);
 
     client.setStatus({});
-    expect(received.slice(before)).toEqual([
-      { type: 'revisionState', dirty: false, recording: false, pushed: true, pendingCount: 0 },
+    expect(received.length).toBe(before);
+    session.stop();
+  });
+
+  it('should relay revision facts only when the facts themselves change', async () => {
+    const { client, fake, received, session } = await startSession();
+    const states = () => received.filter((event) => event.type === 'revisionState');
+    const statesBefore = states().length;
+    const factsBefore = fake.chatFacts.length;
+
+    /* A projection whose facets moved, but none the facts are read from. */
+    client.setStatus({ headRevisionId: 'revision-2', attention: 1 });
+    client.setStatus({ sync: { ...revisionStatusHarness.status.sync } });
+    expect(states().length).toBe(statesBefore);
+    expect(fake.chatFacts.length).toBe(factsBefore);
+
+    /* The recording is the session's fact alone: the chats are not told it. */
+    fake.setRecording(true);
+    expect(states().slice(statesBefore)).toEqual([
+      { type: 'revisionState', dirty: false, recording: true, pushed: true, pendingCount: 0 },
+    ]);
+    expect(fake.chatFacts.length).toBe(factsBefore);
+
+    client.setStatus({ projectDirty: true });
+    expect(states().at(-1)).toEqual({
+      type: 'revisionState',
+      dirty: true,
+      recording: true,
+      pushed: true,
+      pendingCount: 0,
+    });
+    expect(fake.chatFacts.slice(factsBefore)).toEqual([
+      { projectId, facts: { dirty: true, sync: 'synced', branch: 'main' } },
     ]);
     session.stop();
   });
@@ -1123,7 +1162,13 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
     expect(syncProjectRoots).toHaveBeenCalledTimes(1);
     expect(handleStore.setCheckoutRootConfigs).toHaveBeenCalledWith([
-      { projectId, backend: 'opfs', providerBasePath: `.tau/checkouts/${projectId}/co-2`, checkoutId: 'co-2' },
+      {
+        routeId: projectId,
+        projectId,
+        backend: 'opfs',
+        providerBasePath: `.tau/checkouts/${projectId}/co-2`,
+        checkoutId: 'co-2',
+      },
     ]);
     expect(fileManager.sent).toEqual([]);
 
@@ -1131,7 +1176,28 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
       resolve();
     }
     await settle();
-    expect(fileManager.sent).toEqual([setRoot('/checkouts/co-2')]);
+    expect(fileManager.sent).toEqual([setRoot(`/checkouts/${projectId}/co-2`)]);
+    session.stop();
+  });
+
+  it('OQ6: should mount a linked checkout over the tree its working copy recorded, under the copy’s key', async () => {
+    const { client, fileManager, session } = await startSession({ focused: projectId });
+    fileManager.sent.length = 0;
+    handleStore.setCheckoutRootConfigs.mockReturnValue(true);
+    const tree = `.tau/checkouts/${projectId}/co-4-1a2b3c4d`;
+    const branched = onBranch('co-4');
+
+    client.setStatus({
+      ...branched,
+      branches: (branched.branches ?? []).map((row) =>
+        row.checkoutId === 'co-4' ? { ...row, checkoutTree: tree } : row,
+      ),
+    });
+    await settle();
+
+    expect(handleStore.setCheckoutRootConfigs).toHaveBeenLastCalledWith([
+      { routeId: projectId, projectId, backend: 'opfs', providerBasePath: tree, checkoutId: 'co-4' },
+    ]);
     session.stop();
   });
 
@@ -1182,7 +1248,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
       resolve();
     }
     await settle();
-    expect(fileManager.sent).toEqual([setRoot('/checkouts/co-3')]);
+    expect(fileManager.sent).toEqual([setRoot(`/checkouts/${projectId}/co-3`)]);
     session.stop();
   });
 

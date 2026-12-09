@@ -1,15 +1,5 @@
-import {
-  AtSign,
-  Eye,
-  EyeOff,
-  FileBox,
-  Focus,
-  EllipsisVertical,
-  Maximize2,
-  Rotate3d,
-  RotateCcw,
-  Target,
-} from 'lucide-react';
+import { AtSign, Eye, EyeOff, FileBox, Focus, Maximize2, Rotate3d, RotateCcw, Target } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import type { ComponentType } from 'react';
 import type { GeometryComponentAppearance, GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { ButtonBase } from '@taucad/ui/components/button-base';
@@ -161,7 +151,7 @@ export function ModelComponentActionDropdown({
           className={actionButtonClassName}
           aria-label={`Actions for ${data.node.name}`}
         >
-          {children ?? <EllipsisVertical className='size-3.5' />}
+          {children ?? <MoreIcon className='size-3.5' />}
         </ButtonBase>
       </DropdownMenuTrigger>
       <DropdownMenuContent

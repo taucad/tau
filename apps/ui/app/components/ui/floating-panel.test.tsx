@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,8 +13,18 @@ import {
   FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
+  FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
+import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
+import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
 
@@ -39,7 +50,9 @@ vi.mock('@taucad/ui/components/drawer', () => ({
   ),
 }));
 
-const reportUiError = vi.hoisted(() => vi.fn(async () => undefined));
+const reportUiError = vi.hoisted(() =>
+  vi.fn<(error: unknown, details?: ErrorDetails) => Promise<string | undefined>>(async () => undefined),
+);
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError }));
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -111,13 +124,72 @@ describe('FloatingPanelContentHeader', () => {
   });
 });
 
+/** A host's switcher capsule, standing in for the phone workbench's. */
+function renderSwitcher(title: string): React.ReactNode {
+  return (
+    <button type='button' data-slot='pane-switcher'>
+      {title}
+    </button>
+  );
+}
+
+describe('FloatingPanelContentTitle with a host title control (OP15)', () => {
+  it('should hand the outermost title in a phone drawer to the host control, inside the heading', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Files' });
+    expect(heading.querySelector('[data-slot=pane-switcher]')).toHaveTextContent('Files');
+  });
+
+  it('should keep the plain title on a desktop', () => {
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContentHeader>
+            <FloatingPanelContentTitle>Files</FloatingPanelContentTitle>
+          </FloatingPanelContentHeader>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Files' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+  });
+
+  it('should keep the plain title of a panel nested in another panel', () => {
+    setMobileDrawerContext();
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContent>
+            <FloatingPanelContentHeader>
+              <FloatingPanelContentTitle>Open file</FloatingPanelContentTitle>
+            </FloatingPanelContentHeader>
+          </FloatingPanelContent>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Open file' })).not.toBeInTheDocument();
+  });
+});
+
 describe('FloatingPanelClose', () => {
   beforeEach(() => {
     mockUseIsMobile.mockReset().mockReturnValue(false);
     mockUseIsInsideDrawer.mockReset().mockReturnValue(false);
   });
 
-  it('is a circle with one border on a phone, the shape of every other header button', () => {
+  it('is the chrome circle on a phone, the shape of every other header button, and square from md up (D7)', () => {
     renderInPanel(
       <TooltipProvider>
         <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
@@ -125,8 +197,9 @@ describe('FloatingPanelClose', () => {
     );
 
     const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('max-md:size-8', 'max-md:rounded-full', 'max-md:border');
-    expect(close).not.toHaveClass('max-md:rounded-md');
+    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(close).not.toHaveClass('max-md:rounded-full');
+    expect(close).not.toHaveClass('max-md:bg-background/70');
   });
 
   // `DrawerClose` is Radix `Dialog.Close`; outside a drawer it throws "`DialogClose` must be used within `Dialog`".
@@ -157,7 +230,7 @@ describe('FloatingPanelClose', () => {
   });
 
   // A translucent blur behind the drawer's close drew compositor noise inside the circle on a phone.
-  it('should draw the close as a solid action inside a drawer, without the floating blur', () => {
+  it('should draw the close as the solid chrome circle inside a drawer, without the floating blur', () => {
     setMobileDrawerContext();
 
     renderInPanel(
@@ -167,7 +240,7 @@ describe('FloatingPanelClose', () => {
     );
 
     const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('drawer-action');
+    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'max-md:bg-background');
     expect(close).not.toHaveClass('max-md:bg-background/70');
     expect(close).not.toHaveClass('max-md:backdrop-blur-lg');
   });
@@ -216,6 +289,36 @@ describe('FloatingPanelContentHeaderActions', () => {
         'relative',
         'bg-(--fade-scrim-into)',
       );
+    });
+  });
+
+  describe('open trigger (Rule 8)', () => {
+    it('should stay revealed on a desktop while a trigger inside it is open', async () => {
+      renderInPanel(
+        <FloatingPanelContentHeader>
+          <FloatingPanelContentTitle>Chat</FloatingPanelContentTitle>
+          <FloatingPanelContentHeaderActions>
+            <DropdownMenu modal={false}>
+              <FloatingPanelMenuButton asChild aria-label='Options'>
+                <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+              </FloatingPanelMenuButton>
+              <DropdownMenuContent>
+                <DropdownMenuItem>Rename</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </FloatingPanelContentHeaderActions>
+        </FloatingPanelContentHeader>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Options' });
+      const slot = trigger.closest('[data-slot=floating-panel-content-header-actions]');
+
+      await userEvent.click(trigger);
+      await screen.findByRole('menu');
+
+      // The menu is portaled, so neither hover nor focus-within holds the slot; the open trigger inside it does.
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(slot?.matches(':has([aria-haspopup="menu"][aria-expanded="true"])')).toBe(true);
+      expect(slot).toHaveClass('md:opacity-0', 'md:has-trigger-open:opacity-100');
     });
   });
 
@@ -503,8 +606,177 @@ describe('FloatingPanelContent error boundary', () => {
     expect(reportUiError).toHaveBeenCalledExactlyOnceWith(failure, {
       contexts: { react: { componentStack: expect.stringContaining('Failing') as unknown } },
       tags: { boundary: 'floating-panel' },
+      dedupeKey: expect.stringMatching(/^floating-panel:.+:Error$/u) as unknown,
     });
     consoleError.mockRestore();
+  });
+
+  it('should offer Reload without Try Again once the content fails again after a retry, and report once (T-PANEL)', async () => {
+    reportUiError.mockClear();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let mounts = 0;
+    function FailsEveryMount(): React.JSX.Element {
+      mounts += 1;
+      throw new TypeError(`render ${String(mounts)} failed`);
+    }
+
+    try {
+      renderInPanel(
+        <TooltipProvider>
+          <FloatingPanelContent>
+            <FailsEveryMount />
+          </FloatingPanelContent>
+        </TooltipProvider>,
+      );
+      expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      // The retry rendered the content again (a new error object each time), and it failed again.
+      expect(mounts).toBeGreaterThan(mountsBeforeRetry);
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+      // Each failure is a new error object; every one is handed over under the panel's one key, which
+      // `reportUiError` sends once (its dedupe tests), so the root hook's copies are dropped too.
+      expect(reportUiError.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const keys = new Set(reportUiError.mock.calls.map(([, details]) => details?.dedupeKey));
+      expect(keys.size).toBe(1);
+      expect([...keys][0]).toMatch(/^floating-panel:.+:TypeError$/u);
+      expect(reportUiError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TypeError' }), {
+        contexts: { react: { componentStack: expect.stringContaining('FailsEveryMount') as unknown } },
+        tags: { boundary: 'floating-panel' },
+        dedupeKey: [...keys][0],
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('should mount the content from new on Try Again, so content that recovers shows again', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let isFailing = true;
+    let mounts = 0;
+    function Content(): React.JSX.Element {
+      const [mount] = useState(() => {
+        mounts += 1;
+        return mounts;
+      });
+      if (isFailing) {
+        throw new Error('panel content failed');
+      }
+      return <p>mount {mount}</p>;
+    }
+
+    try {
+      renderInPanel(
+        <FloatingPanelContent
+          errorFallback={({ onRetry }) => (
+            <button type='button' onClick={onRetry}>
+              Retry panel
+            </button>
+          )}
+        >
+          <Content />
+        </FloatingPanelContent>,
+      );
+      isFailing = false;
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry panel' }));
+
+      expect(screen.getByText(`mount ${String(mountsBeforeRetry + 1)}`)).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+});
+
+describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
+  const failedLoad = (): TypeError =>
+    new TypeError('Failed to fetch dynamically imported module: https://tau.new/assets/a-1.js');
+
+  it('should offer only Reload Page online, never an in-place retry', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={vi.fn()} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
+      expect(onReload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('should say the code is not on this device offline with a disabled Try again, then Reload Page online', async () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const onRetry = vi.fn();
+    const onReload = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent error={failedLoad()} onRetry={onRetry} onReload={onReload} />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(/Reload to continue/u)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reload Page' })).not.toBeInTheDocument();
+      // Offline a new realm would load nothing new, so Try again waits for the network.
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(onReload).not.toHaveBeenCalled();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Part of Tau did not finish loading. Reload to continue.')).toBeInTheDocument();
+      // Still a new realm (FP9): the page's own Reload, never rendering the panel again.
+      await userEvent.click(screen.getByRole('button', { name: 'Reload Page' }));
+      expect(onReload).toHaveBeenCalledOnce();
+      expect(onRetry).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("should say the code is not on this device offline in place of the caller's description, and the caller's online", () => {
+    vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: false });
+    const description = 'Something went wrong while loading the chat.';
+    try {
+      render(
+        <TooltipProvider>
+          <FloatingPanelErrorContent
+            error={failedLoad()}
+            description={description}
+            onRetry={vi.fn()}
+            onReload={vi.fn()}
+          />
+        </TooltipProvider>,
+      );
+
+      expect(screen.getByRole('heading', { name: codeNotOnDeviceCopy[0] })).toBeInTheDocument();
+      expect(screen.getByText(codeNotOnDeviceCopy[1])).toBeInTheDocument();
+      expect(screen.queryByText(description)).not.toBeInTheDocument();
+
+      vi.stubGlobal('navigator', { ...globalThis.navigator, onLine: true });
+      act(() => {
+        globalThis.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText(description)).toBeInTheDocument();
+      expect(screen.queryByText(codeNotOnDeviceCopy[1])).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -514,7 +786,7 @@ describe('phone header actions', () => {
     mockUseIsInsideDrawer.mockReset().mockReturnValue(true);
   });
 
-  it('should draw each action as a 32px circle with a single border, and the group as nothing around them', () => {
+  it('should draw each action as the chrome circle with a single border, and the group as nothing around them', () => {
     renderInPanel(
       <FloatingPanelContentHeader>
         <FloatingPanelContentHeaderActions>
@@ -526,8 +798,8 @@ describe('phone header actions', () => {
     );
 
     const options = screen.getByRole('button', { name: 'Chat options' });
-    expect(options).toHaveClass('size-8', 'rounded-full!', 'border');
-    expect(options).not.toHaveClass('rounded-md');
+    expect(options).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(options).not.toHaveClass('rounded-full!');
     // A bordered group around a bordered button drew the ⋯ a double border.
     const group = screen.getByRole('group');
     for (const drawn of ['border', 'max-md:border', 'max-md:rounded-full', 'max-md:bg-background/70']) {

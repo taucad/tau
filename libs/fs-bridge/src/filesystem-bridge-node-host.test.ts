@@ -25,7 +25,7 @@ import type {
   FileSystemBridgeProxy,
   RootedBridgeConsumer,
 } from '@taucad/fs-bridge';
-import type { RootStatus } from '@taucad/filesystem';
+import type { ProjectRootConfig, RootStatus } from '@taucad/filesystem';
 import {
   createTransferredFileSystemBridgeProxy,
   exposeFileSystem,
@@ -33,9 +33,11 @@ import {
   openFileSystemBridge,
   workspaceBridgeService,
 } from '@taucad/fs-bridge';
+import { projectIdSchema } from '@taucad/types';
+import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 
 const encoder = new TextEncoder();
-const projectId = 'proj_aaaaaaaaaaaaaaaaaaaaa';
+const projectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const projectRoot = `/projects/${projectId}`;
 
 type Workspace = {
@@ -63,6 +65,7 @@ const createWorkspace = async (): Promise<Workspace> => {
   await service.configureProjectRoots({
     projects: [
       {
+        routeId: migratedWorkingCopyId(projectId),
         projectId,
         backend: 'memory',
         storageRootKey: `memory:node-host-project-${Math.random().toString(36).slice(2)}`,
@@ -512,12 +515,65 @@ describe('one rooted connection as the change transport (W12a)', () => {
   });
 });
 
+/*
+ * Blueprint B3 with project identity W2's route keys: the bridge parses a route's two keys, and a row whose keys do
+ * not parse crosses as the strings it was sent, so the authority skips and reports that one entry instead of the
+ * whole configuration failing at the wire.
+ */
+describe('route keys that do not parse, through the bridge (B3, project identity W2)', () => {
+  it('should mount the route whose keys parse and skip and report the one whose keys do not', async () => {
+    const workspace = await createWorkspace();
+    const host = hostOnNode(workspace);
+    const connection = host.connect();
+    const storageRootKey = `memory:node-host-b3-${Math.random().toString(36).slice(2)}`;
+    const valid = projectIdSchema.parse('proj_vvvvvvvvvvvvvvvvvvvvv');
+    try {
+      await connection.proxy.ready;
+      const result = await connection.proxy.configureProjectRoots({
+        projects: [
+          {
+            routeId: migratedWorkingCopyId(valid),
+            projectId: valid,
+            backend: 'memory',
+            storageRootKey,
+            providerBasePath: 'valid',
+          },
+          /* What a damaged persisted row sends: an id that is not one. */
+          {
+            routeId: 'not-a-project-id',
+            projectId: 'not-a-project-id',
+            backend: 'memory',
+            storageRootKey,
+            providerBasePath: 'broken',
+          } as unknown as ProjectRootConfig,
+        ],
+        roots: [],
+      });
+
+      expect(result.skipped).toEqual([
+        expect.objectContaining({ kind: 'project', reason: 'invalid-project-id', projectId: 'not-a-project-id' }),
+      ]);
+      await workspace.service.writeFile(`/projects/${valid}/main.ts`, 'export default 1;\n');
+      const rooted = host.connect(`/projects/${valid}`, 'working-copy');
+      try {
+        await rooted.proxy.ready;
+        expect(await rooted.proxy.readdir('')).toEqual(['main.ts']);
+      } finally {
+        rooted.dispose();
+      }
+    } finally {
+      connection.dispose();
+      host.dispose();
+    }
+  });
+});
+
 describe('project root isolation through the bridge (T-B1.3)', () => {
   it('should resolve with notFound for a deleted folder while Home lists its files', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'tau-bridge-home-'));
     const lost = mkdtempSync(path.join(tmpdir(), 'tau-bridge-lost-'));
-    const homeProject = 'proj_hhhhhhhhhhhhhhhhhhhhh';
-    const lostProject = 'proj_lllllllllllllllllllll';
+    const homeProject = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
+    const lostProject = projectIdSchema.parse('proj_lllllllllllllllllllll');
     mkdirSync(path.join(home, 'alpha'));
     writeFileSync(path.join(home, 'alpha', 'main.ts'), 'export default 1;\n');
     rmSync(lost, { recursive: true, force: true });
@@ -539,8 +595,20 @@ describe('project root isolation through the bridge (T-B1.3)', () => {
       await workspace.proxy.ready;
       const result = await workspace.proxy.configureProjectRoots({
         projects: [
-          { backend: 'node', path: home, projectId: homeProject, providerBasePath: 'alpha' },
-          { backend: 'node', path: lost, projectId: lostProject, providerBasePath: 'beta' },
+          {
+            backend: 'node',
+            path: home,
+            routeId: migratedWorkingCopyId(homeProject),
+            projectId: homeProject,
+            providerBasePath: 'alpha',
+          },
+          {
+            backend: 'node',
+            path: lost,
+            routeId: migratedWorkingCopyId(lostProject),
+            projectId: lostProject,
+            providerBasePath: 'beta',
+          },
         ],
         roots: [
           { backend: 'node', path: home },

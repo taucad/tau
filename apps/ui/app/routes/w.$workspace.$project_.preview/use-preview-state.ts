@@ -3,7 +3,8 @@ import { useState } from 'react';
 export const previewTabs = ['model', 'files', 'parameters', 'details'] as const;
 export type PreviewTab = (typeof previewTabs)[number];
 
-export const mobileDrawerSnapPoints: Array<number | string> = [0.5, 0.85];
+/** OP48 (S9): the panels drawer opens at 50% and reaches full; closing it is the model tab. */
+export const mobileDrawerSnapPoints: Array<number | string> = [0.5, 1];
 
 export type PreviewState = {
   activeTab: PreviewTab;

@@ -14,18 +14,29 @@
       },
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
+        "command": "vitest run --config apps/ui-e2e/vitest.node.config.ts --dir apps/ui-e2e apps/ui-e2e/src/global-setup-preflight.spec.ts apps/ui-e2e/src/support/agent-host-gateway-script.test.ts apps/ui-e2e/src/support/chat-admission-log.test.ts apps/ui-e2e/src/support/headless-capture-performance.test.ts apps/ui-e2e/src/support/ui-build-snapshot.test.ts apps/ui-e2e/src/support/usage-receipt.test.ts apps/ui-e2e/src/support/webgpu-profile.test.ts apps/ui-e2e/src/support/github-identity.test.ts apps/ui-e2e/src/support/mobile-probe.test.ts apps/ui-e2e/src/filesystem-scenarios/fixture.test.ts apps/ui-e2e/src/filesystem-scenarios/scenarios.test.ts --environment=node"
       }
     },
     "test:e2e:queue": {
       "executor": "nx:noop",
       "dependsOn": [
         "test:e2e:adaptive",
+        "test:e2e:browser-agent-host-1",
+        "test:e2e:browser-agent-host-2",
+        "test:e2e:browser-host-isolated-workspace",
         "test:e2e:daemon-host",
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
-        "test:e2e:non-isolated"
+        "test:e2e:journey-chat-2",
+        "test:e2e:journey-chat-4",
+        "test:e2e:journey-project-5",
+        "test:e2e:journey-project-6",
+        "test:e2e:journey-viewer-6",
+        "test:e2e:journey-viewer-7",
+        "test:e2e:journey-viewer-8",
+        "test:e2e:non-isolated",
+        "test:e2e:service-worker"
       ],
       "metadata": {
         "description": "The merge-queue e2e ratchet: the suites of this project that passed five consecutive e2e-nightly runs (two before 2026-11-17). ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A suite joins by being added to dependsOn (a target of this project) once green on five consecutive nightlies, and never moves back. Running this target runs them all."
@@ -34,11 +45,8 @@
     "test:e2e:shadow": {
       "executor": "nx:noop",
       "dependsOn": [
-        "test:e2e:service-worker",
         "test:e2e:journey-chat-1",
-        "test:e2e:journey-chat-2",
         "test:e2e:journey-chat-3",
-        "test:e2e:journey-chat-4",
         "test:e2e:journey-chat-5",
         "test:e2e:journey-mobile-1",
         "test:e2e:journey-mobile-2",
@@ -46,21 +54,13 @@
         "test:e2e:journey-project-2",
         "test:e2e:journey-project-3",
         "test:e2e:journey-project-4",
-        "test:e2e:journey-project-5",
-        "test:e2e:journey-project-6",
         "test:e2e:journey-shell-1",
         "test:e2e:journey-shell-2",
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
         "test:e2e:journey-viewer-3",
         "test:e2e:journey-viewer-5",
-        "test:e2e:journey-viewer-6",
-        "test:e2e:journey-viewer-7",
-        "test:e2e:journey-viewer-8",
         "test:e2e:browser-host-chat",
-        "test:e2e:browser-host-isolated-workspace",
-        "test:e2e:browser-agent-host-1",
-        "test:e2e:browser-agent-host-2",
         "test:e2e:browser-agent-host-3"
       ],
       "metadata": {
@@ -627,7 +627,7 @@
     "test:e2e:service-worker": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "The web app's service worker on a built app (progressive loading PL7). service-worker.test.ts serves one ui:build as one deploy and checks the worker's offline opens of Home and a local project, their cross-origin isolation, that API, auth, data and marketing requests pass through, and its precache list (shell invariants 8 and 9). service-worker-deploy.test.ts serves it as two deploys (src/support/two-deploys.ts) and checks that a tab the worker controls keeps working and opens the new deploy once the update rule fires (ruling OD3), and that one deploy of the kill switch (TAU_SERVICE_WORKER_KILL_SWITCH) retires an installed worker. A new suite: e2e-nightly.yml runs it, and it joins test:e2e:queue only after five consecutive green nightlies (the end-to-end ratchet). Drives Playwright's Chromium from Node; set TAU_E2E_CHROMIUM_EXECUTABLE to use another installed Chromium."
+        "description": "The web app's service worker on a built app (progressive loading PL7). service-worker.test.ts serves one ui:build as one deploy and checks the worker's offline opens of Home and a local project, their cross-origin isolation, that API, auth, data and marketing requests pass through, and its precache list (shell invariants 8 and 9). service-worker-deploy.test.ts serves it as two deploys (src/support/two-deploys.ts) and checks that a tab the worker controls keeps working and opens the new deploy once the update rule fires (ruling OD3), and that one deploy of the kill switch (TAU_SERVICE_WORKER_KILL_SWITCH) retires an installed worker. Offline PWA blueprint WP1 adds to service-worker.test.ts the guard R4 (in a persistent profile, a project remixed from the builtin replicad.hollow-box, whose kernel ran online, renders its model offline with no failed kernel request) and the report-only U24 probe (whether a context.route sees a navigation the worker answers through navigation preload; it writes service-worker/u24-navigation-preload-probe.json under the ui-e2e test output and a notice, and its reading never fails the suite). A new suite: e2e-nightly.yml runs it, and it joins test:e2e:queue only after five consecutive green nightlies (the end-to-end ratchet). Drives Playwright's Chromium from Node; set TAU_E2E_CHROMIUM_EXECUTABLE to use another installed Chromium."
       },
       "options": {
         "cwd": "{workspaceRoot}",

@@ -333,7 +333,8 @@
           "target": "check-desktop-payload"
         },
         "prepare-build123d-python-windows",
-        "prepare-git-windows"
+        "prepare-git-windows",
+        "prepare-windows-sandbox"
       ],
       "outputs": ["{projectRoot}/package-out"],
       "options": {
@@ -562,7 +563,7 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": ".",
-        "command": "node --import @oxc-node/core/register apps/desktop/scripts/desktop-route-publication.test.mts"
+        "command": "node --import @oxc-node/core/register apps/desktop/scripts/desktop-route-publication.test.mts && node --import @oxc-node/core/register apps/desktop/scripts/desktop-sandbox-protocol-gate.test.mts"
       }
     },
     "test-windows-git-payload": {

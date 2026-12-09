@@ -16,6 +16,8 @@ import type { ProjectsInputs } from '#hooks/use-projects.js';
 
 /* Discovery yields well-formed project ids, and the listing parses them (W1). */
 const oneId = examplePrefixedId(idPrefix.project, 'one');
+/* Project ids, as the quiescence reads parse them into their copy's key (project identity W3). */
+const closedId = examplePrefixedId(idPrefix.project, 'closed');
 const liveId = examplePrefixedId(idPrefix.project, 'live');
 const trashedId = examplePrefixedId(idPrefix.project, 'trashed');
 
@@ -150,7 +152,7 @@ const projectManagerDouble = await (async () => {
       const stored = await projectManager.getChatsForResource();
       return stored.map(({ id }) => mock<Chat>({ id, name: id }));
     },
-    readChatLog: async (chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
+    readChatLog: async (_workingCopyId, chatId) => new TextEncoder().encode(chats.logs.get(chatId) ?? ''),
   });
   const built = new commandsModule.ProjectCommands<ProjectLibraryWorker, Projection>({
     services: mock<ProjectCommandsServices<Projection>>({ isCaughtUp }),
@@ -276,7 +278,7 @@ describe('useProjects reference stability (U2)', () => {
         {
           projectId: oneId,
           manifest: { name: 'One' },
-          library: { lastActivityAt: 1 },
+          library: { workingCopyId: oneId, projectId: oneId, lastActivityAt: 1 },
           locator: { backend: 'opfs' },
         },
       ],
@@ -312,12 +314,12 @@ describe('useProjects deletion', () => {
     const drop = vi.spyOn(viewExceptions, 'dropProject');
     const cancelled = {
       status: 'cancelled',
-      cancellation: { operationId: 'req_x', projectId: 'proj_closed', unavailable: [] },
+      cancellation: { operationId: 'req_x', projectId: closedId, unavailable: [] },
     } as const;
     projectManager.permanentlyDeleteProject.mockResolvedValueOnce(cancelled);
     const { result } = renderHook(() => useProjects());
 
-    const outcome = await act(async () => result.current.permanentlyDeleteProject('proj_closed'));
+    const outcome = await act(async () => result.current.permanentlyDeleteProject(closedId));
 
     expect(outcome).toEqual(cancelled);
     expect(drop).not.toHaveBeenCalled();
@@ -327,41 +329,41 @@ describe('useProjects deletion', () => {
   it('permanently deletes a closed project whose chat logs hold no unended run, under their lease', async () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'settled-chat' }]);
     const { result } = renderHook(() => useProjects());
-    await act(async () => result.current.permanentlyDeleteProject('proj_closed'));
+    await act(async () => result.current.permanentlyDeleteProject(closedId));
     /* Verified once, then held through the delete. */
     expect(leases.taken).toEqual([
-      { projectId: 'proj_closed', chatIds: ['settled-chat'] },
-      { projectId: 'proj_closed', chatIds: ['settled-chat'] },
+      { projectId: closedId, chatIds: ['settled-chat'] },
+      { projectId: closedId, chatIds: ['settled-chat'] },
     ]);
-    expect(registry.operations).toEqual(['remove-composers:proj_closed', 'delete:proj_closed']);
+    expect(registry.operations).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
     /* Released only once the delete is done. */
-    expect(leases.releasedAfter).toEqual(['remove-composers:proj_closed', 'delete:proj_closed']);
+    expect(leases.releasedAfter).toEqual([`remove-composers:${closedId}`, `delete:${closedId}`]);
   });
 
   it('refuses permanent deletion of a closed project whose chat log holds a run that has not ended', async () => {
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'running-chat' }]);
     chats.logs.set('running-chat', 'running');
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.permanentlyDeleteProject('proj_closed')).rejects.toThrow(
+    await expect(result.current.permanentlyDeleteProject(closedId)).rejects.toThrow(
       /running-chat" has a run that has not ended/u,
     );
     expect(projectManager.permanentlyDeleteProject).not.toHaveBeenCalled();
   });
 
   it('refuses Trash while an observed run is continuing, before closing the session', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     projectManager.getChatsForResource.mockResolvedValue([{ id: 'unseen-chat' }]);
     chats.observed = ['unseen-chat'];
     chats.projection = { ledger: { position: { cursor: 1 } }, endCursor: 1 };
     chats.plan = { liveChatIds: ['unseen-chat'] };
     const { result } = renderHook(() => useProjects());
-    await expect(result.current.deleteProject('proj_live')).rejects.toThrow(/running/u);
+    await expect(result.current.deleteProject(liveId)).rejects.toThrow(/running/u);
     expect(registry.operations).toEqual([]);
     expect(projectManager.deleteProject).not.toHaveBeenCalled();
   });
 
   it('closes a live project before trashing it so the live header drops with the row', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     const { result } = renderHook(() => {
       const { deleteProject } = useProjects();
       const liveCount = useSyncExternalStore(
@@ -375,36 +377,24 @@ describe('useProjects deletion', () => {
     });
     expect(result.current.header).toBe('Live now · 1 project');
 
-    await act(async () => result.current.deleteProject('proj_live'));
+    await act(async () => result.current.deleteProject(liveId));
 
     expect(result.current.header).toBe('Live now · 0 project');
-    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty('proj_live');
-    expect(registry.operations).toEqual(['close:proj_live', 'trash:proj_live']);
-    expect(projectManager.deleteProject).toHaveBeenCalledExactlyOnceWith('proj_live');
+    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
+    expect(registry.operations).toEqual([`close:${liveId}`, `trash:${liveId}`]);
+    expect(projectManager.deleteProject).toHaveBeenCalledExactlyOnceWith(liveId);
   });
 
   it('closes a live project before permanently deleting it', async () => {
-    registry.live('proj_live');
+    registry.live(liveId);
     const { result } = renderHook(() => useProjects());
 
-    await act(async () => result.current.permanentlyDeleteProject('proj_live'));
+    await act(async () => result.current.permanentlyDeleteProject(liveId));
 
-    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty('proj_live');
+    expect(registry.actor.getSnapshot().context.refs).not.toHaveProperty(liveId);
     // Live composer records stop before their directory goes, so none is written back (D11).
-    expect(registry.operations).toEqual(['close:proj_live', 'remove-composers:proj_live', 'delete:proj_live']);
-    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith('proj_live');
-  });
-
-  it('deletes one copy by its folder and keeps what the other copy still holds (W0)', async () => {
-    registry.live('proj_live');
-    const locator = { backend: 'opfs', storageRootKey: 'opfs:origin', relativeDirectory: 'copy' } as const;
-    const { result } = renderHook(() => useProjects());
-
-    await act(async () => result.current.deleteProjectCopy('proj_live', locator));
-
-    // The project lives on in the other copy, so its live composer records are not stopped.
-    expect(registry.operations).toEqual(['close:proj_live', 'delete:proj_live']);
-    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith('proj_live', locator);
+    expect(registry.operations).toEqual([`close:${liveId}`, `remove-composers:${liveId}`, `delete:${liveId}`]);
+    expect(projectManager.permanentlyDeleteProject).toHaveBeenCalledExactlyOnceWith(liveId);
   });
 });
 
@@ -435,7 +425,12 @@ describe('useProjects listing query', () => {
     const entry = (id: string, deletedAt?: number) => ({
       projectId: id,
       manifest: { name: id },
-      library: { lastActivityAt: 1, ...(deletedAt === undefined ? {} : { deletedAt }) },
+      library: {
+        workingCopyId: id,
+        projectId: id,
+        lastActivityAt: 1,
+        ...(deletedAt === undefined ? {} : { deletedAt }),
+      },
       locator: { backend: 'indexeddb' },
     });
     query.data = {

@@ -157,11 +157,7 @@ export default function ConnectGithubGistRoute(): React.JSX.Element {
                   void allow();
                 }}
               >
-                {starting ? (
-                  <Loader className='size-4' />
-                ) : (
-                  <SvgIcon id='github' className='size-4' aria-hidden='true' />
-                )}
+                {starting ? <Loader /> : <SvgIcon id='github' aria-hidden='true' />}
                 Allow Gist access
               </Button>
             )}

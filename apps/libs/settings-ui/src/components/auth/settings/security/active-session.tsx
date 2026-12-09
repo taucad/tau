@@ -3,7 +3,8 @@
 import { useAuth, useRevokeSession, useSession } from '@better-auth-ui/react';
 import type { Session } from 'better-auth';
 import Bowser from 'bowser';
-import { LogOut, Monitor, Smartphone, X } from 'lucide-react';
+import { LogOut, Monitor, Smartphone } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { toast } from 'sonner';
 
 import { SettingsRow } from '#components/settings/settings-item.js';
@@ -93,7 +94,7 @@ export function ActiveSession({ activeSession }: ActiveSessionProps): React.JSX.
           disabled={isRevoking}
           aria-label={isCurrentSession ? localization.auth.signOut : localization.settings.revokeSession}
         >
-          {isRevoking ? <Spinner /> : isCurrentSession ? <LogOut /> : <X />}
+          {isRevoking ? <Spinner /> : isCurrentSession ? <LogOut /> : <CloseIcon />}
 
           {isCurrentSession ? localization.auth.signOut : localization.settings.revoke}
         </Button>

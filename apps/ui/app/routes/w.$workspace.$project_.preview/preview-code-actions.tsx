@@ -1,4 +1,5 @@
-import { Download, EllipsisVertical, FileCode } from 'lucide-react';
+import { Download, FileCode } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import {
   DropdownMenu,
@@ -22,7 +23,7 @@ export function PreviewCodeActions({ onEdit, onDownloadZip }: PreviewCodeActions
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant='ghost' size='icon' aria-label='More code actions' data-testid='preview-code-actions-menu'>
-            <EllipsisVertical className='size-4' />
+            <MoreIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end'>

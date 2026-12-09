@@ -376,6 +376,19 @@ const usePersonField = (executionKind: CadAgentConfigInput['execution']['kind'])
 };
 
 /**
+ * How the agent writes the text the person reads this turn: `human` while the `human-prose` flag is on for the
+ * person, otherwise absent (today's prompt). It applies to Tau's own agent and to an external one alike: the reader
+ * is the same person.
+ *
+ * @returns The field, or `undefined`.
+ */
+const useProseStyleField = (): CadAgentConfigInput['proseStyle'] => {
+  /* Only a known `on` changes the prompt: a turn sent before PostHog answers keeps today's. */
+  const isHumanProse = useFeatureState('humanProse') === 'on';
+  return isHumanProse ? 'human' : undefined;
+};
+
+/**
  * Assemble the per-request CAD agent config from the producer hooks that own
  * each individual field.
  *
@@ -406,7 +419,8 @@ export const useCadAgentConfig = (): CadAgentConfigInput => {
   const mode = useChatSelector((state) => state.draftMode as ChatMode);
   const toolChoice = useChatSelector((state) => state.draftToolChoice as ToolSelection);
   const [testingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
-  const snapshot = useChatSnapshot(preference);
+  const proseStyle = useProseStyleField();
+  const snapshot = useChatSnapshot(preference, proseStyle);
   const contextPayload = useContextPayload();
   const person = usePersonField(execution.kind);
 
@@ -420,5 +434,6 @@ export const useCadAgentConfig = (): CadAgentConfigInput => {
     snapshot,
     contextPayload,
     ...(person === undefined ? {} : { person }),
+    ...(proseStyle === undefined ? {} : { proseStyle }),
   };
 };

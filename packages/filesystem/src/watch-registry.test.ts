@@ -7,6 +7,8 @@ import { ChangeEventBus } from '#change-event-bus.js';
 import type { ChangeEvent, WatchEvent, WatchRequest } from '#types.js';
 import { tagEventAuthorities } from '#event-origin-registry.js';
 import { createWorkspaceFileService } from '#testing/workspace-service-harness.js';
+import { projectIdSchema } from '@taucad/types';
+import { migratedRouteKeys } from '#testing/route-keys.js';
 
 const testBackend = 'memory';
 
@@ -593,10 +595,17 @@ describe('WatchRegistry', () => {
         backend: 'memory',
         storageRootKey: 'memory:preview:topology',
       } as const;
-      const projectId = 'proj_ccccccccccccccccccccc';
+      const projectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
       const project = (providerBasePath: string) =>
         ({
-          projects: [{ projectId, backend: 'memory', storageRootKey: 'memory:topology-project', providerBasePath }],
+          projects: [
+            {
+              ...migratedRouteKeys(projectId),
+              backend: 'memory',
+              storageRootKey: 'memory:topology-project',
+              providerBasePath,
+            },
+          ],
           roots: [],
         }) as const;
       const stops: Array<() => void> = [stopAbove];

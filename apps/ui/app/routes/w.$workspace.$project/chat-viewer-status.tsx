@@ -1,7 +1,9 @@
 import { useSelector } from '@xstate/react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
-import { isCodeLoadFailure } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { useState } from 'react';
 import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { useOpenWaitStart } from '#hooks/use-wait-start.js';
@@ -78,27 +80,34 @@ export function ChatViewerStatus(): React.ReactNode {
  */
 function ViewerBuildOutcome({ failureMessage }: { readonly failureMessage: string | undefined }): React.ReactNode {
   const cadRef = useCad();
+  const isOnline = useNetworkConnectivity();
   /* FP10 (PL7 staging verification 2026-11-21, row 5): the runtime's own code did not load and the unit has replaced
    * its worker as often as the page allows. This page can never load that code again, so the slot offers Reload, in
    * every viewer profile, never a retry in place and never only the closed channel the transport saw. */
   if (failureMessage !== undefined && isCodeLoadFailure(new Error(failureMessage))) {
+    // Offline a reload fetches nothing new: say so, and Try again waits for the network (WP4; decided at render, O4).
+    const isOffline = readCodeLoadFailureOutcome(new Error(failureMessage), isOnline) === 'offline';
     return (
       <section
         aria-label='Model viewer unavailable'
         className='m-auto flex max-w-xl flex-wrap items-center gap-2 rounded-md border bg-background/90 p-2 text-sm shadow-sm backdrop-blur-sm'
       >
         <p className='min-w-48 flex-1 text-muted-foreground'>
-          Part of Tau did not finish loading, so the model cannot render. Reload the page to continue.
+          {isOffline
+            ? codeNotOnDeviceCopy.join('. ')
+            : 'Part of Tau did not finish loading, so the model cannot render. Reload the page to continue.'}
         </p>
         <Button
           size='sm'
+          glyph='sm'
           variant='outline'
+          disabled={isOffline}
           onClick={() => {
             globalThis.location.reload();
           }}
         >
-          <RefreshCw aria-hidden className='size-3.5' />
-          Reload
+          <RefreshCw aria-hidden />
+          {isOffline ? offlineRetryLabel : 'Reload'}
         </Button>
       </section>
     );

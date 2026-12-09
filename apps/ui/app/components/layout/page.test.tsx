@@ -271,7 +271,7 @@ describe('Page application shell', () => {
     expect(
       [...controlRegion.children].map((element) => element.getAttribute('aria-label') ?? element.textContent),
     ).toEqual(['Toggle Sidebar', 'Home']);
-    expect(controlRegion).toHaveClass('pl-2', 'pr-1', 'gap-1');
+    expect(controlRegion).toHaveClass('pl-2', 'pr-1', 'touch-gap-1');
     const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]');
     expect(shell?.style.getPropertyValue('--titlebar-controls-width')).toBe('calc(var(--sidebar-panel-width) - 1px)');
     state.sidebarOpen = false;
@@ -317,7 +317,7 @@ describe('Page header contract', () => {
     // The bar is placed by CSS, so the server paints it on a phone and a wide page leaves it out.
     expect(container.querySelector('header')).toHaveClass('md:hidden');
     expect(container.querySelector('main')).toHaveClass(
-      '[--header-height:calc(var(--spacing)*12)]',
+      '[--header-height:calc(var(--spacing)*13)]',
       'md:[--header-height:0px]',
     );
     expect(container.querySelector('section')).toHaveClass('max-md:mt-(--header-height)');
@@ -347,6 +347,17 @@ describe('Page header contract', () => {
     expect(container.querySelector('main')).toHaveClass('[--header-height:0px]');
     expect(container.querySelector('section')).not.toHaveClass('mt-(--header-height)');
     expect(container.querySelector('[data-slot=web-titlebar-controls]')).toBeInTheDocument();
+  });
+
+  it('grows the web top row to 40 px under a coarse pointer from md, and no other', () => {
+    state.hasBreadcrumb = true;
+    const { container } = render(<Page />);
+
+    expect(container.querySelector('main')).toHaveClass(
+      'md:[--header-height:calc(var(--spacing)*9)]',
+      'md:pointer-coarse:[--header-height:calc(var(--spacing)*10)]',
+    );
+    expect(container.querySelector('[data-slot=web-titlebar-controls]')).toHaveClass('h-9', 'md:pointer-coarse:h-10');
   });
 
   it('keeps a continuous desktop header surface when a route supplies chrome', () => {

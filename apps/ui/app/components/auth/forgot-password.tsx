@@ -6,7 +6,8 @@ import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -14,6 +15,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { getCaptchaComponentFromPlugins } from '@taucad/ui-core/utils/auth-plugin';
 import { Label } from '@taucad/ui/components/label';
 import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type ForgotPasswordProps = {
   className?: string;
@@ -76,7 +78,7 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
   }>({});
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.forgotPassword}
@@ -90,6 +92,7 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
               <Label htmlFor='email'>{localization.auth.email}</Label>
 
               <Input
+                className={authFieldClassName}
                 id='email'
                 name='email'
                 type='email'
@@ -135,12 +138,15 @@ export function ForgotPassword({ className }: ForgotPasswordProps): React.JSX.El
         <div className='mt-4 flex w-full flex-col items-center gap-3'>
           <FieldDescription className='text-center'>
             {localization.auth.rememberYourPassword}{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               {localization.auth.signIn}
             </Link>
           </FieldDescription>
         </div>
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

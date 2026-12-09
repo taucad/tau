@@ -1,29 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  Box,
-  CopyMinus,
-  CopyPlus,
-  Download,
-  EllipsisVertical,
-  FileCode,
-  SlidersHorizontal,
-  X as CloseIcon,
-} from 'lucide-react';
+import { Box, CopyMinus, CopyPlus, FileCode, Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
 import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters';
 import { fileParameterEntrySchema, getActiveGroupValues } from '@taucad/types';
 import type { FileParameterEntry } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonGroup } from '@taucad/ui/components/button-group';
+import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@taucad/ui/components/context-menu';
 import {
@@ -31,9 +23,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
@@ -46,7 +35,9 @@ import { Parameters } from '@taucad/viewer/parameters/parameters';
 import type { ParameterCommit, ParameterEdit } from '@taucad/viewer/parameters/rjsf-context';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchUnit } from '#host/workbench-host.jsx';
+import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
+import { PaneHeaderFill, PaneHeaderTitle, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
 import {
   PaneviewHeader,
   PaneviewHeaderAction,
@@ -325,6 +316,8 @@ function EntryParameters({
       className={cn(
         paneviewAttachedBodyClassName,
         '[&_[data-slot=parameter-catalog]]:m-0 [&_[data-slot=parameter-catalog]]:rounded-none [&_[data-slot=parameter-catalog]]:border-0 [&_[data-slot=parameter-catalog]]:bg-transparent [&_[data-slot=parameter-catalog]]:p-2',
+        /* OP15: at phone width the groups are cards on the pane's ground, so the entry's own card steps aside. */
+        'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:[&_[data-slot=parameter-catalog]]:px-0',
       )}
       enableSearch={false}
       filterTerm={filterTerm}
@@ -357,7 +350,6 @@ function ParametersEntryPanel({ params }: { readonly params: ParametersPanelPara
 type EntryMenuItems = Readonly<{
   onOpenInViewer: (() => void) | undefined;
   onOpenInEditor: (() => void) | undefined;
-  quickExport: ReactNode;
   onClose: (() => void) | undefined;
   isCloseDisabled: boolean;
 }>;
@@ -368,9 +360,8 @@ type EntryMenuItems = Readonly<{
  * @param items - The actions the source offers.
  * @returns The groups to draw; a group the source cannot fill is left out with its separator.
  */
-const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'export' | 'close'> => [
+const entryMenuGroups = (items: EntryMenuItems): ReadonlyArray<'open' | 'close'> => [
   ...(items.onOpenInViewer === undefined && items.onOpenInEditor === undefined ? [] : (['open'] as const)),
-  ...(items.quickExport === null ? [] : (['export'] as const)),
   ...(items.onClose === undefined ? [] : (['close'] as const)),
 ];
 
@@ -392,15 +383,6 @@ function EntryDropdownMenuItems({ items }: { readonly items: EntryMenuItems }): 
             </DropdownMenuItem>
           )}
         </>
-      ) : null}
-      {group === 'export' ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Download />
-            <span>Quick export</span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>{items.quickExport}</DropdownMenuSubContent>
-        </DropdownMenuSub>
       ) : null}
       {group === 'close' ? (
         <DropdownMenuItem variant='destructive' disabled={items.isCloseDisabled} onSelect={items.onClose}>
@@ -431,15 +413,6 @@ function EntryContextMenuItems({ items }: { readonly items: EntryMenuItems }): R
           )}
         </>
       ) : null}
-      {group === 'export' ? (
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <Download />
-            <span>Quick export</span>
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent className='p-0'>{items.quickExport}</ContextMenuSubContent>
-        </ContextMenuSub>
-      ) : null}
       {group === 'close' ? (
         <ContextMenuItem variant='destructive' disabled={items.isCloseDisabled} onSelect={items.onClose}>
           <CloseIcon />
@@ -465,18 +438,18 @@ function EntryMenuGroup({
   );
 }
 
-function ParametersPanelHeader({
-  api,
-  params,
-}: {
-  readonly api: PaneviewPanelApi;
-  readonly params: ParametersPanelParams;
-}): React.JSX.Element {
+/**
+ * What an entry's header offers, wherever it is drawn: its modified state and reset, the expand/collapse toggle, the
+ * group selector's inputs and the entry menu.
+ *
+ * @param entryPath - The entry.
+ * @returns The header's state and actions.
+ */
+const useEntryHeader = (entryPath: string) => {
   const { source, run } = useParametersPane();
   const { units } = useParameterUnits();
-  const { manifest: parameterManifest, entry } = source.useEntry(params.entryPath);
+  const { manifest: parameterManifest, entry } = source.useEntry(entryPath);
   const displayEntry = entry ?? defaultEntry;
-  const { entryPath } = params;
 
   const showCollapseToggle = Boolean(
     parameterManifest?.legacyProjection.status === 'usable' &&
@@ -489,16 +462,12 @@ function ParametersPanelHeader({
 
   const isLastEntry = units.length <= 1;
 
-  const { replaceValues, openInViewer, openInEditor, closeEntry, QuickExport, groups } = source;
+  const { replaceValues, openInViewer, openInEditor, closeEntry, groups } = source;
   const handleReset = useCallback(() => {
     if (parameterManifest !== undefined) {
       run(async () => replaceValues(entryPath, parameterManifest, {}));
     }
   }, [replaceValues, run, entryPath, parameterManifest]);
-
-  const handleToggleAllExpanded = useCallback(() => {
-    api.updateParameters({ isAllExpanded: !params.isAllExpanded });
-  }, [api, params.isAllExpanded]);
 
   const items = useMemo(
     (): EntryMenuItems => ({
@@ -514,7 +483,6 @@ function ParametersPanelHeader({
           : () => {
               openInEditor(entryPath);
             },
-      quickExport: QuickExport === undefined ? null : <QuickExport entryPath={entryPath} />,
       onClose:
         closeEntry === undefined
           ? undefined
@@ -525,65 +493,104 @@ function ParametersPanelHeader({
             },
       isCloseDisabled: isLastEntry,
     }),
-    [QuickExport, closeEntry, entryPath, isLastEntry, openInEditor, openInViewer],
+    [closeEntry, entryPath, isLastEntry, openInEditor, openInViewer],
   );
   const hasMenu = entryMenuGroups(items).length > 0;
 
+  return {
+    parameterManifest,
+    displayEntry,
+    groups,
+    run,
+    showCollapseToggle,
+    hasModifiedParameters,
+    handleReset,
+    items,
+    hasMenu,
+  } as const;
+};
+
+function ParametersPanelHeader({
+  api,
+  params,
+}: {
+  readonly api: PaneviewPanelApi;
+  readonly params: ParametersPanelParams;
+}): React.JSX.Element {
+  const { entryPath } = params;
+  const {
+    parameterManifest,
+    displayEntry,
+    groups,
+    run,
+    showCollapseToggle,
+    hasModifiedParameters,
+    handleReset,
+    items,
+    hasMenu,
+  } = useEntryHeader(entryPath);
+
+  const handleToggleAllExpanded = useCallback(() => {
+    api.updateParameters({ isAllExpanded: !params.isAllExpanded });
+  }, [api, params.isAllExpanded]);
+
   const header = (
-    <PaneviewHeader api={api} title={entryPath}>
-      {hasModifiedParameters ? (
-        /* Status sits beside the file name, as a parameter's mark sits beside its label. */
-        <PaneviewHeaderControls className='ml-0'>
-          <ModifiedIndicator
-            tooltip='Reset parameters'
-            className='size-6 group-hover/paneview-header:**:data-[slot=dot]:opacity-0 group-hover/paneview-header:**:data-[slot=icon]:opacity-100'
-            onReset={handleReset}
-          />
-        </PaneviewHeaderControls>
-      ) : null}
-      <PaneviewHeaderControls data-testid='paneview-header-controls'>
-        <PaneviewHeaderActionGroup
-          data-testid='paneview-header-actions'
-          className='opacity-0 transition-opacity duration-150 group-focus-within/paneview-header:opacity-100 group-hover/paneview-header:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&:has([data-state=open])]:opacity-100 [@media(hover:none)]:opacity-100'
-        >
-          {/* Choosing a group is an action, not status: it is revealed with the others. */}
-          {groups === undefined ? null : (
-            <ParameterGroupSelector
-              filePath={entryPath}
-              manifest={parameterManifest}
-              groups={displayEntry.groups}
-              activeGroup={displayEntry.activeGroup}
-              operations={groups}
-              run={run}
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={entryPath}>
+        {hasModifiedParameters ? (
+          /* Status sits beside the file name, as a parameter's mark sits beside its label. */
+          <PaneviewHeaderControls className='ml-0'>
+            <ModifiedIndicator
+              tooltip='Reset parameters'
+              className='size-6 group-hover/paneview-header:**:data-[slot=dot]:opacity-0 group-hover/paneview-header:**:data-[slot=icon]:opacity-100'
+              onReset={handleReset}
             />
-          )}
-          <PaneviewHeaderContentActions>
-            {showCollapseToggle ? (
-              <PaneviewHeaderAction
-                aria-expanded={params.isAllExpanded}
-                aria-label={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
-                tooltip={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
-                onClick={handleToggleAllExpanded}
-              >
-                {params.isAllExpanded ? <CopyMinus /> : <CopyPlus />}
-              </PaneviewHeaderAction>
-            ) : null}
-          </PaneviewHeaderContentActions>
-          {hasMenu ? (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <PaneviewHeaderAction aria-label='Compilation unit actions' tooltip='More actions'>
-                  <EllipsisVertical />
+          </PaneviewHeaderControls>
+        ) : null}
+        <PaneviewHeaderControls data-testid='paneview-header-controls'>
+          <PaneviewHeaderActionGroup
+            data-testid='paneview-header-actions'
+            className='opacity-0 transition-opacity duration-150 group-focus-within/paneview-header:opacity-100 group-hover/paneview-header:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 [&:has([data-state=open])]:opacity-100 [@media(hover:none)]:opacity-100'
+          >
+            {/* Choosing a group is an action, not status: it is revealed with the others. */}
+            {groups === undefined ? null : (
+              <ParameterGroupSelector
+                filePath={entryPath}
+                manifest={parameterManifest}
+                groups={displayEntry.groups}
+                activeGroup={displayEntry.activeGroup}
+                operations={groups}
+                run={run}
+              />
+            )}
+            <PaneviewHeaderContentActions>
+              {showCollapseToggle ? (
+                <PaneviewHeaderAction
+                  aria-expanded={params.isAllExpanded}
+                  aria-label={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
+                  tooltip={params.isAllExpanded ? 'Collapse all' : 'Expand all'}
+                  onClick={handleToggleAllExpanded}
+                >
+                  {params.isAllExpanded ? <CopyMinus /> : <CopyPlus />}
                 </PaneviewHeaderAction>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end' side='bottom'>
-                <EntryDropdownMenuItems items={items} />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </PaneviewHeaderActionGroup>
-      </PaneviewHeaderControls>
-    </PaneviewHeader>
+              ) : null}
+            </PaneviewHeaderContentActions>
+            {hasMenu ? (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <PaneviewHeaderAction aria-label='Compilation unit actions' tooltip='More actions'>
+                    <MoreIcon />
+                  </PaneviewHeaderAction>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' side='bottom'>
+                  <EntryDropdownMenuItems items={items} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </PaneviewHeaderActionGroup>
+        </PaneviewHeaderControls>
+      </PaneviewHeader>
+    </PaneSurface>
   );
 
   if (!hasMenu) {
@@ -603,6 +610,180 @@ function ParametersPanelHeader({
 
 const paneviewComponents = { parametersPanel: ParametersEntryPanel };
 const paneviewHeaderComponents = { parametersHeader: ParametersPanelHeader };
+
+// ---------------------------------------------------------------------------
+// One entry under a hosted header (a phone drawer's): Rule 6, one header
+// ---------------------------------------------------------------------------
+
+/**
+ * The entry's actions in the host header's end slot: Reset, always drawn and disabled while the active group holds no
+ * values (OP17), and ⋯ with the rest (expand or collapse all, the group, the entry menu), as one grouped pill.
+ *
+ * @param props - The entry, whether its groups are expanded and how to toggle that.
+ * @returns The grouped pill and the group selector it opens.
+ */
+function HostedEntryActions({
+  entryPath,
+  isAllExpanded,
+  onToggleAllExpanded,
+}: {
+  readonly entryPath: string;
+  readonly isAllExpanded: boolean;
+  readonly onToggleAllExpanded: () => void;
+}): React.JSX.Element {
+  const {
+    parameterManifest,
+    displayEntry,
+    groups,
+    run,
+    showCollapseToggle,
+    hasModifiedParameters,
+    handleReset,
+    items,
+    hasMenu,
+  } = useEntryHeader(entryPath);
+  const [isGroupSelectorOpen, setIsGroupSelectorOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <ButtonGroup appearance='capsule' aria-label='Parameter actions' data-slot='parameters-header-actions'>
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon'
+          aria-label='Reset parameters'
+          disabled={!hasModifiedParameters}
+          onClick={handleReset}
+        >
+          <RotateCcw aria-hidden />
+        </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button ref={moreRef} type='button' variant='ghost' size='icon' aria-label='More parameter actions'>
+              <MoreIcon aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align='end' side='bottom'>
+            {showCollapseToggle ? (
+              <DropdownMenuItem onSelect={onToggleAllExpanded}>
+                {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
+                <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
+              </DropdownMenuItem>
+            ) : null}
+            {groups === undefined ? null : (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setIsGroupSelectorOpen(true);
+                }}
+              >
+                <Layers />
+                <span className='min-w-0 truncate'>Group: {displayEntry.activeGroup}</span>
+              </DropdownMenuItem>
+            )}
+            {hasMenu && (showCollapseToggle || groups !== undefined) ? <DropdownMenuSeparator /> : null}
+            <EntryDropdownMenuItems items={items} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+      {groups === undefined ? null : (
+        <ParameterGroupSelector
+          filePath={entryPath}
+          manifest={parameterManifest}
+          groups={displayEntry.groups}
+          activeGroup={displayEntry.activeGroup}
+          operations={groups}
+          run={run}
+          isOpen={isGroupSelectorOpen}
+          onOpenChange={setIsGroupSelectorOpen}
+        >
+          {/* Opened from ⋯, so the list has no trigger of its own to show; focus returns to ⋯. */}
+          <span
+            aria-hidden
+            tabIndex={-1}
+            className='sr-only'
+            onFocus={() => {
+              moreRef.current?.focus();
+            }}
+          />
+        </ParameterGroupSelector>
+      )}
+    </>
+  );
+}
+
+/**
+ * The units a hosted pane can show, by entry, in the host header's title capsule.
+ *
+ * @param props - The units, the shown entry and how to choose another.
+ * @returns The picker.
+ */
+function HostedUnitPicker({
+  units,
+  entryPath,
+  onSelect,
+}: {
+  readonly units: readonly WorkbenchUnit[];
+  readonly entryPath: string;
+  readonly onSelect: (entryPath: string) => void;
+}): React.JSX.Element {
+  const groupedItems = useMemo(() => [{ name: 'Compilation units', items: [...units] }], [units]);
+  const selected = useMemo(() => units.find((unit) => unit.entryPath === entryPath), [entryPath, units]);
+  return (
+    <ComboBoxResponsive
+      groupedItems={groupedItems}
+      renderLabel={(unit) => <span className='min-w-0 truncate'>{unit.entryPath}</span>}
+      getValue={(unit) => unit.entryPath}
+      value={selected}
+      title='Compilation units'
+      description='Choose the unit whose parameters to show.'
+      onSelect={onSelect}
+    >
+      <PaneHeaderTitle title={entryPath} aria-label={`Compilation unit: ${entryPath}`} />
+    </ComboBoxResponsive>
+  );
+}
+
+/**
+ * The pane under a hosted header: one entry's parameters, with its actions in the header's end slot and, when the pane
+ * has several units, a unit picker as the header's title. No paneview header of its own.
+ *
+ * @param props - The units, the main entry and the filter.
+ * @returns The hosted pane body.
+ */
+function HostedParameters({
+  units,
+  mainEntryPath,
+  filterTerm,
+}: {
+  readonly units: readonly WorkbenchUnit[];
+  readonly mainEntryPath: string | undefined;
+  readonly filterTerm: string;
+}): React.JSX.Element {
+  const [chosenEntryPath, setChosenEntryPath] = useState(mainEntryPath);
+  const [isAllExpanded, setIsAllExpanded] = useState(true);
+  const entryPath = units.find((unit) => unit.entryPath === chosenEntryPath)?.entryPath ?? units[0]!.entryPath;
+  return (
+    <>
+      {units.length > 1 ? (
+        <PaneHeaderFill name='title'>
+          <HostedUnitPicker units={units} entryPath={entryPath} onSelect={setChosenEntryPath} />
+        </PaneHeaderFill>
+      ) : null}
+      <PaneHeaderFill name='end'>
+        <HostedEntryActions
+          entryPath={entryPath}
+          isAllExpanded={isAllExpanded}
+          onToggleAllExpanded={() => {
+            setIsAllExpanded((current) => !current);
+          }}
+        />
+      </PaneHeaderFill>
+      <div data-slot='parameters-hosted-entry' className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2'>
+        <EntryParameters key={entryPath} entryPath={entryPath} filterTerm={filterTerm} isAllExpanded={isAllExpanded} />
+      </div>
+    </>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // One Paneview section per entry
@@ -676,6 +857,7 @@ function ParametersPaneview({
 
 function ParametersContent({ filterTerm }: { readonly filterTerm: string }): React.JSX.Element {
   const { units, mainEntryPath } = useParameterUnits();
+  const isHosted = useIsPaneHeaderHosted();
 
   if (units.length === 0) {
     /* Explains why the pane is empty and what to do about it (PN-PAR-4). */
@@ -688,12 +870,18 @@ function ParametersContent({ filterTerm }: { readonly filterTerm: string }): Rea
     );
   }
 
+  if (isHosted) {
+    return <HostedParameters units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;
+  }
+
   return <ParametersPaneview units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;
 }
 
 /**
  * The Parameters pane body, drawn from the host's units and its {@link ParametersSource}: a filter over every entry and
- * one section per entry with its file name, modified mark, group selector, expand/collapse all and entry menu.
+ * one section per entry with its file name, modified mark, group selector, expand/collapse all and entry menu. Under a
+ * host header (`PaneHeaderSlots` with its `PaneHeaderSlot`s rendered, as a phone drawer does) it shows one entry and
+ * hands its header over: Reset and ⋯ to the `end` slot, and with several units a unit picker to the `title` slot.
  *
  * @returns The pane, or nothing when the host offers no parameters source.
  * @public
@@ -731,31 +919,42 @@ export function ParametersPane(): React.JSX.Element | undefined {
   }
 
   return (
-    <ParametersPaneContext.Provider value={context}>
-      <div data-slot='parameters-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-        <PaneSearchRegion data-slot='parameters-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-          <SearchInput
-            aria-label='Filter parameters'
-            placeholder='Filter parameters…'
-            value={filterTerm}
-            className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-            onChange={(event) => {
-              setFilterTerm(event.target.value);
-            }}
-            onClear={() => {
-              setFilterTerm('');
-            }}
-          />
-        </PaneSearchRegion>
-        {operationError === undefined ? null : (
-          <p role='alert' className='shrink-0 px-3 pt-2 text-xs text-destructive'>
-            {operationError}
-          </p>
-        )}
-        <div className='min-h-0 flex-1 overflow-hidden'>
-          <ParametersContent filterTerm={filterTerm} />
+    <PaneSurface>
+      <ParametersPaneContext.Provider value={context}>
+        <div
+          data-slot='parameters-panel-body'
+          /* OP15: at phone width the groups' cards sit on the darker ground, as a drawer's do. */
+          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-ground)'
+        >
+          <PaneSearchRegion
+            data-slot='parameters-filter'
+            className='shrink-0 bg-sidebar px-2 pt-2 max-md:bg-transparent max-md:px-4'
+          >
+            <SearchInput
+              aria-label='Filter parameters'
+              placeholder='Filter parameters…'
+              value={filterTerm}
+              /* A coarse pointer's tap host: 4px above and below the field (32px from `md` up), over the gap under it (Rule 1). */
+              containerClassName='touch-reach-y-1 pointer-coarse:z-1'
+              className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
+              onChange={(event) => {
+                setFilterTerm(event.target.value);
+              }}
+              onClear={() => {
+                setFilterTerm('');
+              }}
+            />
+          </PaneSearchRegion>
+          {operationError === undefined ? null : (
+            <p role='alert' className='shrink-0 px-3 pt-2 text-xs text-destructive'>
+              {operationError}
+            </p>
+          )}
+          <div className='min-h-0 flex-1 overflow-hidden'>
+            <ParametersContent filterTerm={filterTerm} />
+          </div>
         </div>
-      </div>
-    </ParametersPaneContext.Provider>
+      </ParametersPaneContext.Provider>
+    </PaneSurface>
   );
 }

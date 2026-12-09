@@ -66,6 +66,8 @@ import {
 import type { ParameterFilesClient } from '#hooks/use-file-manager.js';
 import type { ProjectKernelSelection } from '#hooks/use-project-kernel-options.js';
 import { localKernelOptions } from '#constants/local-kernel-options.js';
+import { chatWorkingCopyOf, routeIdOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { projectMachine } from '#machines/project.machine.js';
 import type {
   ProjectContext,
@@ -108,8 +110,10 @@ export type ProjectRuntimeProfile = 'editor' | 'shared';
  */
 export type ProjectRuntimeLibrary = Readonly<
   Pick<ChatStorage, 'getChatRecordsForResource' | 'createNavigationRepairChat'> & {
-    touchProject: (projectId: string) => Promise<unknown>;
-    getEditorState: (projectId: string) => Promise<EditorState | undefined>;
+    /** Mark the working copy active: its own library row (project identity blueprint, audit row 14). */
+    touchProject: (workingCopyId: WorkingCopyId) => Promise<unknown>;
+    /** The working copy's layout (audit row 13). */
+    getEditorState: (workingCopyId: WorkingCopyId) => Promise<EditorState | undefined>;
     updateEditorState: (editorState: EditorStateInput) => Promise<unknown>;
     /** The project listing changed: today `invalidateQueries({ queryKey: ['projects'] })`. */
     invalidateProjectListing: () => Promise<unknown>;
@@ -908,7 +912,8 @@ export const createLibraryEventsLogic = (
     const activity = project.on('projectActivity', () => {
       // async-iife: bootstrap -- an emitted-event handler cannot await the touch before the listing refresh.
       void (async () => {
-        await library.touchProject(projectId);
+        /* The route's working copy: its key is the route's own, read with no row (W7). */
+        await library.touchProject(routeIdOf(projectId));
         await library.invalidateProjectListing();
       })();
     });
@@ -1146,21 +1151,23 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
         if (profile === 'shared') {
           return { type: 'editorStateRetrieved', state: undefined };
         }
-        const state = await library.getEditorState(input.projectId);
+        /* The route's working copy: its key is the route's own, read with no row (W7). */
+        const state = await library.getEditorState(routeIdOf(input.projectId));
         return { type: 'editorStateRetrieved', state };
       }),
       saveEditorStateActor: fromSafeAsync(async ({ input }) => {
         if (profile === 'shared') {
           return;
         }
-        await library.updateEditorState(input.editorState);
+        await library.updateEditorState({ ...input.editorState, workingCopyId: routeIdOf(input.projectId) });
       }),
       ensureFocusedChatActor: fromSafeAsync(async ({ input }) => {
         if (profile === 'shared') {
           return { type: 'focusedChatEnsured', focusedChatId: `shared:${input.projectId}` };
         }
         return ensureFocusedChatForProject({
-          projectId: input.projectId,
+          /* The route's key names the working copy whose chats these are (audit row 24). */
+          copy: chatWorkingCopyOf(input.projectId),
           requestedChatId: input.requestedChatId,
           persistedChatId: input.persistedChatId,
           worker: library,
@@ -1171,7 +1178,7 @@ export function createProjectRuntime(options: ProjectRuntimeOptions): ProjectRun
               canOpenCloudProject(input.projectId),
             ),
           onCreatedChat: (chatId) => {
-            chatSessions?.noteCreatedEmpty(chatId);
+            chatSessions?.noteCreatedEmpty(input.projectId, chatId);
             void library.invalidateChatListing(input.projectId);
           },
         });

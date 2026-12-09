@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as React from 'react';
-import { act, render as renderBare, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { mock } from 'vitest-mock-extended';
@@ -159,7 +159,6 @@ const items: ImageCarouselDialogItem[] = Array.from({ length: 5 }, (_, index) =>
   src: `data:image/svg+xml,item-${index + 1}`,
   mediaType: 'image/svg+xml',
   alt: `Item ${index + 1}`,
-  downloadName: `item-${index + 1}.png`,
 }));
 
 describe('ImageCarouselDialog', () => {
@@ -184,14 +183,12 @@ describe('ImageCarouselDialog', () => {
 
     expect(carouselMock.optionsHistory.at(-1)).toMatchObject({ loop: true, startIndex: 2 });
     expect(screen.getByText('3 / 5')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Download item-3.png' })).toHaveAttribute('href', items[2]?.src);
 
     act(() => {
       carouselMock.select(3);
     });
 
     expect(screen.getByText('4 / 5')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Download item-4.png' })).toHaveAttribute('href', items[3]?.src);
     expect(carouselMock.api.scrollTo).not.toHaveBeenCalled();
     expect(carouselMock.optionsHistory.at(-1)).toMatchObject({ loop: true, startIndex: 2 });
   });
@@ -248,7 +245,8 @@ describe('ImageCarouselDialog', () => {
     expect(screen.getByText('2 / 5')).toBeInTheDocument();
   });
 
-  it('should download a stored attachment from its object URL under its stored name', async () => {
+  it('should annotate a stored attachment from its object URL, and offer no download', async () => {
+    const onMarkUp = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:stored-image', revokeObjectURL: vi.fn() }));
     try {
       const stored: ImageCarouselDialogItem = {
@@ -264,19 +262,20 @@ describe('ImageCarouselDialog', () => {
           isOpen
           items={[stored]}
           onOpenChange={vi.fn()}
+          onMarkUp={onMarkUp}
         />,
       );
 
-      const link = await screen.findByRole('link', { name: `Download ${attachmentHash}.png` });
-      expect(link).toHaveAttribute('href', 'blob:stored-image');
-      expect(link).toHaveAttribute('download', `${attachmentHash}.png`);
+      fireEvent.click(await screen.findByRole('button', { name: 'Annotate image' }));
+      expect(onMarkUp).toHaveBeenCalledWith({ src: 'blob:stored-image', mediaType: 'image/png' }, 0);
+      expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
       expect(readFile).toHaveBeenCalledWith(`${attachmentDirectory}/${attachmentHash}.png`);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('should hand the shown image to mark up and close, when mark up is offered', async () => {
+  it('should hand the shown image to mark up and stay open, when mark up is offered', async () => {
     const user = userEvent.setup();
     const onMarkUp = vi.fn();
     const onOpenChange = vi.fn();
@@ -290,9 +289,79 @@ describe('ImageCarouselDialog', () => {
         onMarkUp={onMarkUp}
       />,
     );
-    await user.click(await screen.findByRole('button', { name: 'Mark up this image' }));
-    expect(onMarkUp).toHaveBeenCalledWith({ src: 'data:image/svg+xml,item-2', mediaType: 'image/svg+xml' });
+    await user.click(await screen.findByRole('button', { name: 'Annotate image' }));
+    expect(onMarkUp).toHaveBeenCalledWith({ src: 'data:image/svg+xml,item-2', mediaType: 'image/svg+xml' }, 1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('should become the mark up surface in place while mark up is given', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={items}
+        onOpenChange={onOpenChange}
+        onMarkUp={vi.fn()}
+        markup={<p>Mark up surface</p>}
+      />,
+    );
+    expect(await screen.findByRole('dialog', { name: 'Mark up image' })).toHaveTextContent('Mark up surface');
+    expect(screen.queryByRole('button', { name: 'Annotate image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /next slide/iu })).not.toBeInTheDocument();
+    // Mark up brings its own Save and Close: the viewer's column gives way. Escape still closes.
+    expect(screen.queryByRole('button', { name: 'Close image preview' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('should stack Close above Annotate, with no download', async () => {
+    render(
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={items}
+        onOpenChange={vi.fn()}
+        onMarkUp={vi.fn()}
+      />,
+    );
+    const annotate = await screen.findByRole('button', { name: 'Annotate image' });
+    const close = screen.getByRole('button', { name: 'Close image preview' });
+    const column = close.parentElement;
+    expect(column).toContainElement(annotate);
+    expect(column?.className).toContain('flex-col');
+    expect(close.nextElementSibling).toBe(annotate);
+    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
+  });
+
+  it('should return from mark up to the slide that was marked up', async () => {
+    const view = (markup?: React.ReactNode): React.JSX.Element => (
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={items}
+        onOpenChange={vi.fn()}
+        onMarkUp={vi.fn()}
+        {...(markup === undefined ? {} : { markup })}
+      />
+    );
+    const { rerender } = render(view());
+    await waitFor(() => {
+      expect(carouselMock.api.on).toHaveBeenCalledWith('select', expect.any(Function));
+    });
+    act(() => {
+      carouselMock.select(3);
+    });
+    rerender(view(<p>Mark up surface</p>));
+    rerender(view());
+    await waitFor(() => {
+      expect(carouselMock.optionsHistory.at(-1)).toMatchObject({ startIndex: 3 });
+    });
+    expect(screen.getByText('4 / 5')).toBeInTheDocument();
   });
 
   it('should offer no mark up when the host gives none', () => {
@@ -305,7 +374,7 @@ describe('ImageCarouselDialog', () => {
         onOpenChange={vi.fn()}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Mark up this image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Annotate image' })).not.toBeInTheDocument();
   });
 
   it('stays open when focus moves outside, as when a launching menu returns focus to its trigger', async () => {

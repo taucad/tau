@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -28,16 +29,26 @@ import type {
   WatchRequest,
   ProjectAbsence,
 } from '@taucad/filesystem';
-import { projectToManifest, serializeProjectManifest } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import type {
+  ProjectFileSystemConfig,
+  WorkingCopyRegistered,
+  WorkingCopyRegistration,
+} from '@taucad/files-ui/filesystem/handle-store';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import { routeKeysOf } from '@taucad/project-library/types/project-library.types';
 
+/* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
+const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: fakeProjectId,
   name: 'Test Project',
   description: '',
   tags: [],
@@ -52,7 +63,7 @@ const completeRoots: ProjectDiscoveryResult['roots'] = [{ status: 'complete', ro
 const validProjectDiscovery: ProjectDiscoveryResult = {
   roots: completeRoots,
   entries: [
-    { status: 'valid', projectId: fakeProject.id, manifest: projectToManifest(fakeProject), locator: fakeLocator },
+    { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: fakeLocator },
   ],
 };
 const emptyDiscovery: ProjectDiscoveryResult = { roots: completeRoots, entries: [] };
@@ -64,12 +75,12 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   kind: 'create',
   backend: 'opfs',
   providerBasePath: fakeLocator.relativeDirectory,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   manifest: projectToManifest(fakeProject),
-  library: { projectId: fakeProject.id, lastActivityAt: 10 },
+  library: migratedLibraryState(fakeProjectId, { lastActivityAt: 10 }),
   files: {},
   editorState: {
-    projectId: fakeProject.id,
+    workingCopyId: routeKeysOf(fakeProjectId).routeId,
     openFiles: [],
     activePaneId: undefined,
     focusedChatId: undefined,
@@ -121,7 +132,7 @@ const discoverWorkspaceWhileConnected = (): void => {
       entries: [
         {
           status: 'valid',
-          projectId: fakeProject.id,
+          projectId: fakeProjectId,
           manifest: projectToManifest(fakeProject),
           locator: {
             ...fakeLocator,
@@ -138,7 +149,7 @@ const discoverWorkspaceWhileConnected = (): void => {
 let journal: PendingProjectOperation[] = [];
 const failedRecovery = (reason: string) => ({
   operationId,
-  projectId: fakeProject.id,
+  projectId: fakeProjectId,
   kind: 'create',
   status: 'failed',
   reason,
@@ -225,11 +236,45 @@ const rootFiles = testRootFiles(mockFileManager);
 
 // ── Durable route configuration double ──────────────────────────────────────
 
-/** Route configs by project id: what the handle store holds. */
+/**
+ * Working-copy rows by key: what the handle store holds (W7). A config written with no key is a migrated row, keyed by
+ * its project id; every row read is remembered in this realm, as the store's reads remember it.
+ */
 const routeConfigs = new Map<string, ProjectFileSystemConfig>();
+const rowOf = (config: ProjectFileSystemConfig): WorkingCopyRow => {
+  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
+  const row = fields as WorkingCopyRow;
+  rememberWorkingCopies([row]);
+  return row;
+};
+const keyOfConfig = (config: ProjectFileSystemConfig): string =>
+  (config as Partial<WorkingCopyRow>).workingCopyId ?? config.projectId;
 const mockSetProjectFileSystemConfig = vi.fn(async (config: ProjectFileSystemConfig) => {
-  routeConfigs.set(config.projectId, config);
+  routeConfigs.set(keyOfConfig(config), config);
 });
+const samePlaceAs = (left: ProjectFileSystemConfig, right: ProjectFileSystemConfig): boolean =>
+  left.backend === right.backend &&
+  left.providerBasePath === right.providerBasePath &&
+  (left.backend !== 'webaccess' || (right.backend === 'webaccess' && left.workspaceId === right.workspaceId));
+const mockRegisterWorkingCopies = vi.fn(
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> =>
+    registrations.map(({ location, origin, recoveredKey }): WorkingCopyRegistered => {
+      const there = [...routeConfigs.values()].find((config) => samePlaceAs(config, location));
+      if (there !== undefined) {
+        return there.projectId === location.projectId
+          ? { status: 'existing', row: rowOf(there) }
+          : { status: 'skipped', occupant: rowOf(there) };
+      }
+      const workingCopyId =
+        recoveredKey !== undefined && !routeConfigs.has(recoveredKey) ? recoveredKey : generateWorkingCopyId();
+      const fields = { ...location, workingCopyId, origin };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+      const row = fields as WorkingCopyRow;
+      routeConfigs.set(workingCopyId, row);
+      return { status: 'registered', row: rowOf(row) };
+    }),
+);
 const mockDeleteProjectFileSystemConfig = vi.fn(async (projectId: string) => {
   routeConfigs.delete(projectId);
 });
@@ -251,7 +296,14 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   isNodeWorkspace: (workspace: { path?: string }) => workspace.path !== undefined,
   listWorkspaces: mockListWorkspaces,
   setProjectFileSystemConfig: mockSetProjectFileSystemConfig,
-  getProjectFileSystemConfig: vi.fn(async (projectId: string) => routeConfigs.get(projectId)),
+  getProjectFileSystemConfig: vi.fn(async (key: string) => {
+    const config = routeConfigs.get(key);
+    return config === undefined ? undefined : rowOf(config);
+  }),
+  getWorkingCopiesOfProject: vi.fn(async (projectId: string) =>
+    [...routeConfigs.values()].filter((config) => config.projectId === projectId).map((config) => rowOf(config)),
+  ),
+  registerWorkingCopies: mockRegisterWorkingCopies,
   getHomeStorageBackend: vi.fn(async () => 'opfs'),
   getProjectCreationLocation: vi.fn(async () => ({ location: { kind: 'home' }, repaired: undefined })),
   setProjectCreationLocation: vi.fn(async () => undefined),
@@ -259,7 +311,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   checkHandlePermission: mockCheckHandlePermission,
   requestHandlePermission: vi.fn(async () => true),
   deleteProjectFileSystemConfig: mockDeleteProjectFileSystemConfig,
-  getAllProjectFileSystemConfigs: vi.fn(async () => [...routeConfigs.values()]),
+  getAllProjectFileSystemConfigs: vi.fn(async () => [...routeConfigs.values()].map((config) => rowOf(config))),
   pinHomeStorageBackend: vi.fn(async (backend: 'indexeddb' | 'opfs') => backend),
   subscribeProjectRootConfigurationChanges: (listener: () => void) => {
     projectRootConfigurationListener = listener;
@@ -332,12 +384,16 @@ vi.mock('xstate', async (importOriginal) => {
           completePendingProjectOperation: mockCompletePending,
           beginPermanentDeleteProject: mockBeginPermanentDeleteProject,
           prepareProjectCreation: mockPrepareProjectCreation,
-          getProjectLibraryState: async (projectId: string): Promise<ProjectLibraryState> => ({
-            projectId,
-            lastActivityAt: 10,
-          }),
-          getProjectLibraryStates: async (projectIds: readonly string[]) =>
-            projectIds.map((projectId): ProjectLibraryState => ({ projectId, lastActivityAt: 10 })),
+          getProjectLibraryState: async (projectId: string): Promise<ProjectLibraryState> =>
+            migratedLibraryState(projectId, {
+              lastActivityAt: 10,
+            }),
+          setProjectLibraryLocators: async (updates: readonly unknown[]) => updates.length,
+          /* Every row's state for key recovery (W7, OQ21): none recorded here; otherwise the keys asked for. */
+          getProjectLibraryStates: async (projectIds?: readonly string[]) =>
+            (projectIds ?? []).map(
+              (projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 }),
+            ),
           createProjectLibraryState: async (state: ProjectLibraryState) => state,
           createProjectLibraryStates: async (states: readonly ProjectLibraryState[]) => [...states],
           deleteProjectResources: vi.fn(async () => undefined),
@@ -596,7 +652,7 @@ describe('useProjectManager recovery (I8)', () => {
       useWorkspaceRow();
       discoverWorkspaceWhileConnected();
       const { result } = await bootstrap();
-      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProject.id })]);
+      expect(result.current.recoveries).toEqual([expect.objectContaining({ operationId, projectId: fakeProjectId })]);
 
       /* Five changes announced for other reasons while the folder is still disconnected: more than any attempt
        * budget a counting scheme could spend on them and still replay the row below. */
@@ -741,7 +797,7 @@ describe('useProjectManager recovery (I8)', () => {
         const held = replay;
         await act(async () => held.reached);
         expect(result.current.recoveries).toEqual([
-          expect.objectContaining({ operationId, projectId: fakeProject.id, status: 'recovering' }),
+          expect.objectContaining({ operationId, projectId: fakeProjectId, status: 'recovering' }),
         ]);
 
         // Its outcome is not this row's question: only when it journals is.

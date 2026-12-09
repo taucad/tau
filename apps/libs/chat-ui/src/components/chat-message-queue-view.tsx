@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { CornerDownRight, GripVertical, ListEnd, MoreVertical, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { CornerDownRight, GripVertical, ListEnd, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { Loader } from '@taucad/ui/components/loader';
 import { cn } from '@taucad/ui/utils/cn';
@@ -10,7 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import type { QueuedChatMessage } from '#db/chat-message-queue-store.js';
+
+/** What Send now does: it interrupts the running turn, keeping that turn's work, and sends the message in its place. */
+export const sendNowTooltip = 'Stop the current turn and send this now. Work so far is kept.';
 
 export type ChatMessageQueueProps = {
   readonly items: readonly QueuedChatMessage[];
@@ -132,6 +137,7 @@ export function ChatMessageQueueView({
                 <Button
                   variant='ghost'
                   size='icon-xs'
+                  glyph='sm'
                   className={cn(
                     'group/handle cursor-grab touch-none text-muted-foreground/90 active:cursor-grabbing',
                     drag?.id === item.id && 'cursor-grabbing bg-accent/50 text-accent-foreground',
@@ -228,20 +234,20 @@ export function ChatMessageQueueView({
                   }}
                 >
                   {busy ? (
-                    <Loader className='size-3.5 motion-reduce:animate-none' />
+                    <Loader className='motion-reduce:animate-none' />
                   ) : (
                     <>
                       <ListEnd
                         aria-hidden='true'
                         className={cn(
-                          'size-3.5 group-hover/handle:hidden group-focus-visible/handle:hidden',
+                          'group-hover/handle:hidden group-focus-visible/handle:hidden',
                           drag?.id === item.id && 'hidden',
                         )}
                       />
                       <GripVertical
                         aria-hidden='true'
                         className={cn(
-                          'size-3.5 group-hover/handle:block group-focus-visible/handle:block',
+                          'group-hover/handle:block group-focus-visible/handle:block',
                           drag?.id === item.id ? 'block' : 'hidden',
                         )}
                       />
@@ -261,52 +267,60 @@ export function ChatMessageQueueView({
                   </span>
                 ) : null}
                 <div className='flex shrink-0 items-center gap-0.5 text-muted-foreground/90 @max-[14rem]/message-queue:basis-full @max-[14rem]/message-queue:flex-wrap @max-[14rem]/message-queue:justify-end'>
-                  <Button
-                    variant='ghost'
-                    size='xs'
-                    className={cn(
-                      'gap-1 px-1 font-normal has-[>svg]:px-1',
-                      statusLabel !== undefined && 'disabled:opacity-100',
-                    )}
-                    aria-label='Send now'
-                    disabled={locked}
-                    title='Interrupt the current turn and send this message'
-                    onClick={() => {
-                      setSteered(item.id);
-                      act(item.id, 'Sending…', async () => onSteer(item.id));
-                    }}
-                  >
-                    {statusLabel === undefined ? (
-                      <>
-                        <CornerDownRight aria-hidden='true' className='size-3.5' />
-                        Send now
-                      </>
-                    ) : spoken ? (
-                      <span role='status'>{statusLabel}</span>
-                    ) : (
-                      <span>{statusLabel}</span>
-                    )}
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant='ghost'
+                        size='xs'
+                        glyph='sm'
+                        className={cn(
+                          'gap-1 px-1 font-normal has-[>svg]:px-1',
+                          statusLabel !== undefined && 'disabled:opacity-100',
+                        )}
+                        aria-label='Send now'
+                        disabled={locked}
+                        onClick={() => {
+                          setSteered(item.id);
+                          act(item.id, 'Sending…', async () => onSteer(item.id));
+                        }}
+                      >
+                        {statusLabel === undefined ? (
+                          <>
+                            <CornerDownRight aria-hidden='true' />
+                            Send now
+                          </>
+                        ) : spoken ? (
+                          <span role='status'>{statusLabel}</span>
+                        ) : (
+                          <span>{statusLabel}</span>
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    {/* Says what Send now does before it is pressed: the running turn stops, and nothing it did is lost. */}
+                    <TooltipContent>{sendNowTooltip}</TooltipContent>
+                  </Tooltip>
                   <Button
                     variant='ghost'
                     size='icon-xs'
+                    glyph='sm'
                     aria-label={`Delete queued message ${String(index + 1)}`}
                     disabled={locked}
                     onClick={() => {
                       act(item.id, 'Removing…', async () => onEdit(item.id, undefined));
                     }}
                   >
-                    <Trash2 className='size-3.5' />
+                    <Trash2 />
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant='ghost'
                         size='icon-xs'
+                        glyph='sm'
                         aria-label={`Options for queued message ${String(index + 1)}`}
                         disabled={locked}
                       >
-                        <MoreVertical className='size-3.5' />
+                        <MoreIcon />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end'>

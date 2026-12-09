@@ -7,6 +7,7 @@ const baseConfig: UserConfig = {
     'src/identity.ts',
     'src/project-id.ts',
     'src/revision-id.ts',
+    'src/checkout-id.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',
     'src/share-error.ts',
@@ -19,7 +20,7 @@ const baseConfig: UserConfig = {
   minify: true,
   tsconfig: 'tsconfig.build.json',
   unbundle: true,
-  external: ['zod', 'jose', 'jszip', 'xstate'],
+  external: ['zod', 'jose', 'jszip', 'nanoid', 'xstate'],
 };
 
 const packageConfig: UserConfig = {

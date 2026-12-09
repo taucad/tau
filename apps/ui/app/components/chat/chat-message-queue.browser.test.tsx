@@ -1,9 +1,13 @@
 import '#styles/global.css';
 import { Button } from '@taucad/ui/components/button';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as renderBare, screen } from '@testing-library/react';
+import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
+
+/* Send now explains itself with a shared Tooltip, which needs the app's provider. */
+const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
 
 afterEach(() => {
   cleanup();
@@ -106,7 +110,7 @@ describe('message queue pointer reordering', () => {
       const onMove = vi.fn(async () => undefined);
       render(
         <div style={{ width: 400 }}>
-          <Button variant='ghost' size='icon-sm'>
+          <Button variant='ghost' size='icon-xs'>
             Standard button
           </Button>
           <ChatMessageQueueView

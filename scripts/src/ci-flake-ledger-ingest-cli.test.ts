@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import { GitHubError } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
-import { artifactRows, comparesFor, confirmCandidate, queueChain } from '#ci-flake-ledger-ingest-cli.js';
+import {
+  artifactRows,
+  comparesFor,
+  confirmCandidate,
+  gateCutMinutes,
+  isGateCut,
+  queueChain,
+} from '#ci-flake-ledger-ingest-cli.js';
 import { emptyState, ingestRun, parseOutcomes } from '#ci-flake-ledger-state.js';
 import { narrowVariant } from '#ci-flake-quarantine-entry.js';
 import type { IngestRun, LedgerState, LineageCandidate, OutcomeRow } from '#ci-flake-ledger-state.js';
@@ -288,5 +295,34 @@ describe('Windows unit outcomes', () => {
       throw new Error('the Windows test is not tracked');
     }
     expect(narrowVariant(tracked, tracked.events)).toEqual({ os: 'win32' });
+  });
+});
+
+describe('the staging candidate gate as a source (staging CD R5)', () => {
+  const run = (
+    startedAt: string,
+    updatedAt: string,
+    branch = 'main',
+  ): { head_branch: string; created_at: string; run_started_at: string; updated_at: string } => ({
+    head_branch: branch,
+    created_at: '2026-12-02T00:10:00Z',
+    run_started_at: startedAt,
+    updated_at: updatedAt,
+  });
+
+  it('should list a cut, red, green or ended early by a red gate, and not a selection that cut nothing', () => {
+    expect(gateCutMinutes).toBe(10);
+    // Run 2060: gates for an hour, tagged.
+    expect(isGateCut(run('2026-12-02T02:00:00Z', '2026-12-02T03:14:31Z'), 'main')).toBe(true);
+    // A cut that a red shell row ended after 28 minutes (2008), or that a fail-fast job cancelled.
+    expect(isGateCut(run('2026-12-02T00:20:00Z', '2026-12-02T00:48:00Z'), 'main')).toBe(true);
+    // A selection that found a release build in flight (1997–2007): about a minute.
+    expect(isGateCut(run('2026-12-02T00:20:00Z', '2026-12-02T00:21:10Z'), 'main')).toBe(false);
+    // A pending run its group replaced never started.
+    expect(isGateCut(run('2026-12-02T00:10:00Z', '2026-12-02T00:10:01Z'), 'main')).toBe(false);
+  });
+
+  it('should list only runs on the ledger branch', () => {
+    expect(isGateCut(run('2026-12-02T02:00:00Z', '2026-12-02T03:14:31Z', 'claude/other'), 'main')).toBe(false);
   });
 });

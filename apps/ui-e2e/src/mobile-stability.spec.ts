@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
-import { measureProjectCardForeground } from '#support/project-card-framing.js';
 import {
   allSheet,
   chooseTheme,
@@ -37,11 +36,8 @@ import { waitForModelReady } from '#support/viewer-stage.js';
  *   themes (a rendered keyword token's colour, not only the custom property), and showing the open project's own
  *   source and never the other's; then a switch to the other project through the sidebar, whose model renders.
  *   Projects alternate, so cycle 10 ends on Project Navigation A in the theme cycle 0 ended in.
- * - The preview circuit, at 390×844: on Projects, a card's live model preview mounts and draws the model; it unmounts
- *   by its own toggle before the card opens its project, or, every other cycle, by the sidebar leaving Projects with it
- *   still live; the project's model renders, and the sidebar returns to Projects, where no preview is left.
  *
- * What the budgets do not prove on this route and profile: no object URL is created in either circuit (the totals stay
+ * What the budgets do not prove on this route and profile: no object URL is created in the circuit (the totals stay
  * at zero), so that budget is unexercised; on the software WebGPU profile the one GPU device and WebGPU context are made
  * at startup and lost before the baseline (the stage then draws with WebGL), so no WebGPU context or device is live in
  * a measured cycle; the app constructs no shared worker, so that budget only catches a new one. JS heap is not
@@ -55,7 +51,7 @@ import { waitForModelReady } from '#support/viewer-stage.js';
  *   DOM trace, so a production-route spec cannot see it. The serialized-attribute check here is a different, extra
  *   guard: bytes or an object rendered into the DOM as text.
  * - The canvas HMR identity check needs a development server's hot update, which a production build cannot produce.
- * - Each circuit runs at 390×844 only: the workbench circuit alone takes about ten minutes at one width.
+ * - The circuit runs at 390×844 only: it alone takes about ten minutes at one width.
  */
 
 /* A new project opens no file (#1386), so the seed reopens each project with its entry file open in the Editor, the
@@ -553,65 +549,5 @@ test(
     expect(editorThemes.get('Black')?.themeBackground).toMatch(/^(?:oklch|lab|rgb)\(0,? 0,? 0\)$/u);
     expect(editorThemes.get('High Contrast')?.keyword).not.toBe(editorThemes.get('Dark')?.keyword);
     expect(editorThemes.get('Light')?.keyword).not.toBe(editorThemes.get('Dark')?.keyword);
-  },
-);
-
-test(
-  'mounts and releases a project card model preview ten times, between Projects and its project, at 390×844',
-  {
-    timeout: 600_000,
-  },
-  async () => {
-    const card = `[data-slot="card"]:has(a:has-text("Open ${projects.a}"))`;
-    const toggle = `${card} button[aria-label="Preview model"]`;
-    const activeMedia = `${card} div:has(> button[aria-label="Preview model"][aria-pressed="true"])`;
-    const projectsPage = async (): Promise<void> => {
-      await followSidebarLink('Projects');
-      await target.expectUrl(/\/projects$/u, 60_000);
-      await target.expectVisible(toggle, 60_000);
-    };
-
-    await runCircuit({
-      name: 'preview-390',
-      viewport: phone,
-      cycle: async (index) => {
-        if (index === 0) {
-          await projectsPage();
-        }
-        await target.click(toggle, { touch: true });
-        await target.expectAttribute(toggle, 'aria-pressed', 'true');
-        await target.expectVisible(`${activeMedia} canvas`, 60_000);
-        // A drawn model, not an empty canvas: the model's silhouette covers real pixels.
-        await expect
-          .poll(
-            async () => {
-              const foreground = await measureProjectCardForeground(activeMedia);
-              return foreground?.pixels ?? 0;
-            },
-            { timeout: 60_000 },
-          )
-          .toBeGreaterThan(100);
-        // The live preview holds the model's bytes; none of them reach the DOM as an attribute.
-        expect(await readSerializedAttributes(), 'attributes with the preview live').toEqual([]);
-        // The preview unmounts both ways a person ends it: by its own toggle, then the card opens the project; or,
-        // every other cycle, by leaving Projects with the preview still live.
-        if (index % 2 === 0) {
-          await target.click(toggle, { touch: true });
-          await target.expectAttribute(toggle, 'aria-pressed', 'false');
-          await target.expectCount(`${card} canvas`, 0, 30_000);
-          await target.click(`${card} a:has-text("Open ${projects.a}")`, { touch: true });
-        } else {
-          await followSidebarLink(projects.a);
-        }
-        await target.expectVisible(projectTitle(projects.a), 60_000);
-        await waitForModelReady();
-        await projectsPage();
-      },
-      settle: async () => {
-        await target.expectAttribute(toggle, 'aria-pressed', 'false');
-        await target.expectCount(`${card} canvas`, 0, 30_000);
-        await motionSettled();
-      },
-    });
   },
 );

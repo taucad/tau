@@ -28,4 +28,34 @@ describe('KeyShortcut', () => {
     expect(within(container).getByText('⌘K')).toHaveClass('[:root[data-platform=other]_&]:hidden');
     expect(within(container).getByText('Ctrl+K')).toHaveClass('hidden', '[:root[data-platform=other]_&]:inline');
   });
+
+  it("should hide a row's hint at rest and reveal it while its row is hovered or holds keyboard focus (Rule 9)", () => {
+    render(
+      <KeyShortcut aria-hidden reveal='row' variant='ghost'>
+        ⌘K
+      </KeyShortcut>,
+    );
+
+    const hint = screen.getByText('⌘K');
+    expect(hint).toHaveClass(
+      'opacity-0',
+      'group-hover/key-hint:opacity-100',
+      'group-has-[:focus-visible]/key-hint:opacity-100',
+    );
+    expect(hint).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('should forward aria-hidden to a combination chip, so its row keeps one accessible name', () => {
+    const { container } = render(<KeyShortcut aria-hidden reveal='row' combination={{ key: 'k', modKey: true }} />);
+
+    const chip = container.firstElementChild;
+    expect(chip).toHaveAttribute('aria-hidden', 'true');
+    expect(chip).toHaveClass('opacity-0');
+  });
+
+  it('should keep a chip shown at rest by default', () => {
+    render(<KeyShortcut>⌘K</KeyShortcut>);
+
+    expect(screen.getByText('⌘K')).not.toHaveClass('opacity-0');
+  });
 });

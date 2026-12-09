@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
 import type { ChatSessionStore } from '#services/chat-session-store.js';
 import { ChatResidual, ChatResidualLine } from '#routes/w.$workspace.$project/chat-residual.js';
 import type { ChatResidualFact } from '#routes/w.$workspace.$project/chat-residual.js';
@@ -34,7 +35,7 @@ const fakeStore = {
 } as unknown as ChatSessionStore;
 
 vi.mock('#hooks/use-chat.js', () => ({
-  useChatContext: () => ({ activeChatId: 'chat_1' }),
+  useChatContext: () => ({ activeChatId: 'chat_1', activeChatKey: { routeKey: 'project_1', chatId: 'chat_1' } }),
   useChatSelector: (selector: (state: unknown) => unknown) => selector({}),
 }));
 vi.mock('#utils/run-auto-resume-plan.js', () => ({
@@ -116,6 +117,12 @@ const lines: readonly Line[] = (
       ['Reload'],
     ],
     [
+      'R9 for code that did not load offline (WP4)',
+      { kind: 'R9', cause: 'load', offline: true },
+      codeNotOnDeviceCopy.join(''),
+      [offlineRetryLabel],
+    ],
+    [
       'R9 for a desktop chat placed on the page',
       { kind: 'R9', cause: 'placement', onChooseThisComputer: vi.fn() },
       'In the desktop app, turns run on this computer.Choose This computer to continue.',
@@ -130,6 +137,12 @@ describe('ChatResidualLine', () => {
 
     expect(container).toHaveTextContent(text);
     expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(actions);
+  });
+
+  it('should keep Try again disabled for code that did not load offline: a reload loads nothing new (WP4)', () => {
+    render(<ChatResidualLine residual={{ kind: 'R9', cause: 'load', offline: true }} />);
+
+    expect(screen.getByRole('button', { name: offlineRetryLabel })).toBeDisabled();
   });
 
   /* AR3-9: only a message that was already sent may have reached the other computer. */
@@ -172,9 +185,11 @@ describe('ChatResidual', () => {
       'The latest turns are on Studio Mac. They’ll appear here when it’s back online.Your message may already have reached Studio Mac.',
     );
     await user.click(screen.getByRole('button', { name: 'Send here instead' }));
-    expect(sendHere).toHaveBeenCalledWith('chat_1', 'queued_1', { kind: 'tau', model: 'openai-gpt-6-astra' });
+    /* Each names this working copy's chat (project identity W8). */
+    const chat = { routeKey: 'project_1', chatId: 'chat_1' };
+    expect(sendHere).toHaveBeenCalledWith(chat, 'queued_1', { kind: 'tau', model: 'openai-gpt-6-astra' });
     await user.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(discard).toHaveBeenCalledWith('chat_1', 'queued_1');
+    expect(discard).toHaveBeenCalledWith(chat, 'queued_1');
   });
 
   it('should show R1 alone for a remote computer it cannot read, with nothing queued', () => {

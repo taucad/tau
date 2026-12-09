@@ -23,6 +23,6 @@ describe('AgentSettings without Tau Cloud', () => {
     expect(screen.queryByRole('switch', { name: 'Show credits' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Testing tools' })).toBeInTheDocument();
-    expect(screen.getAllByRole('switch')).toHaveLength(4);
+    expect(screen.getAllByRole('switch')).toHaveLength(5);
   });
 });

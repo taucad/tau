@@ -101,7 +101,7 @@ export function TypedQuestionField({
                 disabled={!isOpen}
                 aria-pressed={field?.type === 'array' ? selected.includes(value) : undefined}
                 aria-busy={isBusy({ kind: 'option', value })}
-                className='h-auto min-h-6 justify-start text-left whitespace-normal'
+                className='h-auto min-h-6 justify-start text-left whitespace-normal max-md:h-auto'
                 onClick={() => {
                   if (field?.type === 'array') {
                     onHold();

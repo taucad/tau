@@ -20,6 +20,15 @@ vi.mock('#lib/agent-host-placement.js', () => ({
   openProjectAgentHostChannel: desktop.open,
 }));
 vi.mock('#services/agent-host-client.js', () => ({ probeBrowserAgentHostCapability: vi.fn() }));
+/* Each route key's row: a migrated key holds itself, a minted one the project its directory holds. */
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getProjectFileSystemConfig: async (routeKey: string) => ({
+    projectId: routeKey.startsWith('wc_') ? 'prj_widget' : routeKey,
+    backend: 'node',
+    providerBasePath: 'widget',
+  }),
+}));
 
 const { registerProjectAgentHost } = await import('#services/project-agent-host-registration.js');
 const { dialAgentHost } = await import('#chat-clients/_internal/turn-body.js');
@@ -43,5 +52,16 @@ describe('desktop GeoSpec engine selection', () => {
     expect(desktop.close).toHaveBeenCalledExactlyOnceWith('project-session-ready');
     await registration.release();
     expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+  });
+
+  /* Project identity W8: main files the launcher's checkouts under the project id, so the hold names the row's project
+   * id, never a minted copy's route key. */
+  it('should retain and release the launcher under the project id a minted copy’s row holds', async () => {
+    const registration = await registerProjectAgentHost('wc_widget', 'window-1');
+
+    expect(desktop.open).toHaveBeenCalledWith('desktop', 'wc_widget');
+    expect(desktop.retain).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
+    await registration.release();
+    expect(desktop.release).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'prj_widget', 'window-1');
   });
 });

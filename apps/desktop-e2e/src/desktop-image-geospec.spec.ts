@@ -170,10 +170,13 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       expect(capture.byteLength).toBeGreaterThan(100);
     }
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
-    /* The fixture says a line before every tool, so each tool is a group of one and its row names itself
-     * (`isSole`, #2816): the test run reads "Tested 2 requirements", not a "Ran tests" group line. */
+    /* The fixture says a line before every tool, so each tool is a group of one. Like every run of tools it has a
+     * summary line, "Ran tests", and opening that shows the run's own row, "Tested 2 requirements". */
+    const testGroup = page.getByRole('button', { name: 'Ran tests', exact: true });
+    await expectVisible(testGroup, 300_000);
+    await testGroup.click();
     const testRun = page.getByRole('button', { name: /^Tested 2 requirements\b/u });
-    await expectVisible(testRun, 300_000);
+    await expectVisible(testRun);
     await testRun.click();
     const results = page.locator('[data-target-file="checks.geospec.ts"]');
     const passingRequirement = results.getByText(/keeps the cylinder watertight$/u);

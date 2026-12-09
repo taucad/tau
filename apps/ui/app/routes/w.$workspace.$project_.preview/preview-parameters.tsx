@@ -5,6 +5,7 @@ import { useSelector } from '@xstate/react';
 import { RefreshCcw, ChevronRight, Search } from 'lucide-react';
 import { hasJsonSchemaObjectProperties } from '@taucad/utils/schema';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Parameters } from '@taucad/viewer/parameters/parameters';
 import { cn } from '@taucad/ui/utils/cn';
@@ -45,57 +46,61 @@ export function PreviewParameters(): React.JSX.Element {
         <Heading level={3} variant='label'>
           Parameters
         </Heading>
-        <div className='flex items-center gap-1'>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant='ghost'
-                size='icon'
-                className={cn('size-6 rounded-sm', isSearchVisible && 'text-primary')}
-                aria-label={isSearchVisible ? 'Hide search' : 'Show search'}
-                onClick={toggleSearch}
-              >
-                <Search className='size-4' />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side='top'>{isSearchVisible ? 'Hide search' : 'Search parameters'}</TooltipContent>
-          </Tooltip>
-          {hasModifiedParameters ? (
+        {/* A pane toolbar (Mobile UI Policy, Rules 1–4): 36px filled controls at phone width, 8px apart. */}
+        <ControlSurface surface='card'>
+          <div className='flex items-center touch-gap-1 max-md:touch-gap-2'>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant='ghost'
-                  size='icon'
-                  className='size-6 rounded-sm'
-                  aria-label='Reset all parameters'
-                  onClick={resetAllParameters}
+                  size='icon-xs'
+                  glyph='md'
+                  className={cn(isSearchVisible && 'text-primary')}
+                  aria-label={isSearchVisible ? 'Hide search' : 'Show search'}
+                  onClick={toggleSearch}
                 >
-                  <RefreshCcw className='size-4' />
+                  <Search />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side='top'>Reset all parameters</TooltipContent>
+              <TooltipContent side='top'>{isSearchVisible ? 'Hide search' : 'Search parameters'}</TooltipContent>
             </Tooltip>
-          ) : null}
-          {jsonSchema && hasJsonSchemaObjectProperties(jsonSchema) ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant='ghost'
-                  size='icon'
-                  className='size-6 rounded-sm'
-                  aria-expanded={isAllExpanded}
-                  aria-label={isAllExpanded ? 'Collapse all' : 'Expand all'}
-                  onClick={toggleAllExpanded}
-                >
-                  <ChevronRight
-                    className={cn('size-4 transition-transform duration-300 ease-in-out', isAllExpanded && 'rotate-90')}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side='top'>{isAllExpanded ? 'Collapse all' : 'Expand all'}</TooltipContent>
-            </Tooltip>
-          ) : null}
-        </div>
+            {hasModifiedParameters ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant='ghost'
+                    size='icon-xs'
+                    glyph='md'
+                    aria-label='Reset all parameters'
+                    onClick={resetAllParameters}
+                  >
+                    <RefreshCcw />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side='top'>Reset all parameters</TooltipContent>
+              </Tooltip>
+            ) : null}
+            {jsonSchema && hasJsonSchemaObjectProperties(jsonSchema) ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant='ghost'
+                    size='icon-xs'
+                    glyph='md'
+                    aria-expanded={isAllExpanded}
+                    aria-label={isAllExpanded ? 'Collapse all' : 'Expand all'}
+                    onClick={toggleAllExpanded}
+                  >
+                    <ChevronRight
+                      className={cn('transition-transform duration-300 ease-in-out', isAllExpanded && 'rotate-90')}
+                    />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side='top'>{isAllExpanded ? 'Collapse all' : 'Expand all'}</TooltipContent>
+              </Tooltip>
+            ) : null}
+          </div>
+        </ControlSurface>
       </div>
       <div className='flex-1 overflow-hidden'>
         {parameterManifest ? (

@@ -76,8 +76,8 @@ export const ChatErrorPausedTurn = memo(function ({
              * card opens it, without claiming its shortcut. */
             <ChatModelSelector popoverProperties={{ align: 'end' }}>
               {() => (
-                <Button variant='outline' size='xs'>
-                  <Repeat className='size-3.5' />
+                <Button variant='outline' size='xs' glyph='sm'>
+                  <Repeat />
                   Switch model
                 </Button>
               )}
@@ -86,6 +86,7 @@ export const ChatErrorPausedTurn = memo(function ({
           <Button
             variant={resumable && canTryAgain ? 'default' : 'outline'}
             size='xs'
+            glyph='sm'
             onClick={() => {
               if (resumable) {
                 continueChat();
@@ -94,18 +95,19 @@ export const ChatErrorPausedTurn = memo(function ({
               }
             }}
           >
-            {resumable ? <Play className='size-3.5' /> : <RefreshCcw className='size-3.5' />}
+            {resumable ? <Play /> : <RefreshCcw />}
             {resumable ? 'Resume' : 'Try again'}
           </Button>
           {resumable && canTryAgain ? (
             <Button
               variant='outline'
               size='xs'
+              glyph='sm'
               onClick={() => {
                 regenerate();
               }}
             >
-              <RefreshCcw className='size-3.5' />
+              <RefreshCcw />
               Try again
             </Button>
           ) : null}

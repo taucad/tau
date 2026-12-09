@@ -439,7 +439,9 @@ describe('compaction safety regressions', () => {
         tools: session.agent.state.tools,
       }),
     );
+    /* The failed reply carries no words of its own: a host error never reads as the agent's answer (rule 14). */
     expect(await failureStream.result()).toMatchObject({
+      content: [],
       stopReason: 'error',
       errorMessage: 'compaction append rejected',
     });

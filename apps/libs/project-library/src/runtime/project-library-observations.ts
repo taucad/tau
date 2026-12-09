@@ -342,6 +342,12 @@ export const createDiscoveryObservation = (host: LibraryObservationHost): Librar
     };
   });
 
+/*
+ * A listed copy as its readers, its route and its watches name it: its row's key, which a minted row's project id does
+ * not spell (project identity W7).
+ */
+const copyKeyOf = ({ library }: ProjectListing['projects'][number]): string => library.workingCopyId;
+
 /**
  * The chat-metadata watch (rows L1, L2): which projects hold which chats, and each project's `.tau/chats` rows. It
  * cancels and refetches the chat queries those rows feed, and admits the record reads that wait on it.
@@ -572,7 +578,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
              */
             const readerLeases = new Map<string, ObservationLease<void>>();
             const holdReaders = (): void => {
-              const listed = new Set(listing?.projects.map(({ projectId }) => projectId));
+              const listed = new Set<string>(listing?.projects.map(copyKeyOf));
               for (const [id, lease] of readerLeases) {
                 if (!readers.has(id) || !listed.has(id)) {
                   readerLeases.delete(id);
@@ -599,8 +605,8 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
                 return;
               }
               /* A new listing of the same projects (a row's activity or Trash state moved) changes no membership. */
-              const before = new Set(previous.projects.map(({ projectId }) => projectId));
-              const after = new Set(next.projects.map(({ projectId }) => projectId));
+              const before = new Set(previous.projects.map(copyKeyOf));
+              const after = new Set(next.projects.map(copyKeyOf));
               const moved = [
                 ...[...before].filter((projectId) => !after.has(projectId)),
                 ...[...after].filter((projectId) => !before.has(projectId)),
@@ -682,7 +688,7 @@ export const createMetadataObservation = (host: LibraryObservationHost): Library
           read: async (read) => {
             const { isCurrent } = read;
             const listing = queryClient.getQueryData<ProjectListing>(['projects']);
-            const ids = new Set(listing ? listing.projects.map(({ projectId }) => projectId) : resources.keys());
+            const ids = new Set<string>(listing ? listing.projects.map(copyKeyOf) : resources.keys());
             for (const id of resources.keys()) {
               if (!ids.has(id)) {
                 resources.delete(id);

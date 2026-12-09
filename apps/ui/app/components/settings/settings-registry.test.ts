@@ -22,6 +22,7 @@ describe('searchSettings', () => {
     expect(result[0]?.section.id).toBe('agents');
     expect(result[0]?.entries.map(({ id }) => id)).toEqual([
       'show-credits',
+      'queue-follow-ups',
       'filesystem-context',
       'active-file',
       'open-tabs',
@@ -37,23 +38,40 @@ describe('searchSettings', () => {
     expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
   });
 
-  it('omits Machines settings and the deployment flag by default', async () => {
+  it('offers Machines in Experimental on desktop, and its section only while the setting is on', async () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- environment module and variable names.
-    vi.doMock('#environment.config.js', () => ({ ENV: {} }));
     vi.resetModules();
     const desktop = await import('#components/settings/settings-registry.js');
-    expect(desktop.settingsSections.some(({ id }) => id === 'machines')).toBe(false);
-    expect(desktop.searchSettings('machines')).toEqual([]);
+    const desktopFlags = await import('#flags/flag.constants.js');
+    expect(desktopFlags.experimentalFeatureFlagNames).toContain('machines');
+    expect(
+      desktop
+        .searchSettings(
+          'machines',
+          desktop.availableSettingsSections(() => false),
+        )
+        .flatMap(({ entries }) => entries.map(({ id }) => id)),
+    ).toContain('flag-machines');
+    const sectionIds = (isOn: (flag: string) => boolean): string[] =>
+      desktop.availableSettingsSections(isOn).map(({ id }) => id);
+    expect(sectionIds(() => false)).not.toContain('machines');
+    expect(desktop.searchSettings('firmware').map(({ section }) => section.id)).not.toContain('machines');
+    expect(sectionIds((flag) => flag === 'machines')).toContain('machines');
+  });
+
+  it('never offers Machines on the web, which has no machine host: no section and no Experimental toggle', () => {
     expect(experimentalFeatureFlagNames).not.toContain('machines');
+    expect(availableSettingsSections((flag) => flag === 'machines').some(({ id }) => id === 'machines')).toBe(false);
+    expect(searchSettings('machines').flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain(
+      'flag-machines',
+    );
   });
 
   it('should find Machines by the parts and print options its machine details show on desktop', async () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- environment module and variable names.
-    vi.doMock('#environment.config.js', () => ({ ENV: { TAU_MACHINES_ENABLED: true } }));
     vi.resetModules();
     const desktop = await import('#components/settings/settings-registry.js');
+    const withMachines = desktop.availableSettingsSections((flag) => flag === 'machines');
 
     for (const query of [
       'firmware',
@@ -78,14 +96,14 @@ describe('searchSettings', () => {
       'carvera',
       'spindle',
     ]) {
-      expect(desktop.searchSettings(query).flatMap(({ entries }) => entries.map(({ id }) => id))).toContain('machines');
+      expect(
+        desktop.searchSettings(query, withMachines).flatMap(({ entries }) => entries.map(({ id }) => id)),
+      ).toContain('machines');
     }
   });
 
   it('should offer no browser storage setting in the desktop app, where Home is a folder on disk', async () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- environment module and variable names.
-    vi.doMock('#environment.config.js', () => ({ ENV: { TAU_MACHINES_ENABLED: true } }));
     vi.resetModules();
     const desktop = await import('#components/settings/settings-registry.js');
 

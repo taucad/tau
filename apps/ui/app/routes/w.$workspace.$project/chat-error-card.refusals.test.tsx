@@ -31,7 +31,10 @@ vi.mock('#cloud/cloud-entries.js', async () => {
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 vi.mock('#hooks/use-chat.js', () => ({
   useChatActions: () => ({ continueChat: vi.fn(), regenerate: vi.fn() }),
-  useChatContext: () => ({ activeChatId: 'chat_gate' }),
+  useChatContext: () => ({
+    activeChatId: 'chat_gate',
+    activeChatKey: { routeKey: 'project_gate', chatId: 'chat_gate' },
+  }),
   useChatSelector: vi.fn(),
 }));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useOptionalChatSessionStore: () => undefined }));
@@ -133,6 +136,8 @@ const notPersonFacing: ReadonlyMap<string, string> = new Map<string, string>([
       'SESSION_FENCED',
       'TOOL_PORT_REVOKED',
       'TURN_RELEASED',
+      'CLOUD_HELD',
+      'PROJECT_CHANGED',
     ] as const
   ).map((code) => [code, 'a revision refusal: the history surface words it (revisions policy)'] as const),
   ...(['EXTERNAL_AGENT_LIMIT_REACHED', 'EXTERNAL_AGENT_FAILED'] as const).map(

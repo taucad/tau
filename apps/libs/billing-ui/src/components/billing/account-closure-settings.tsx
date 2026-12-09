@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Info, TriangleAlert } from 'lucide-react';
+import { Info, Trash2, TriangleAlert } from 'lucide-react';
 import type { WireAccountClosure, WirePaymentAction } from '@taucad/billing';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -13,7 +14,7 @@ import {
 } from '@taucad/ui/components/alert-dialog';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
-import { SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
+import { SettingsItem, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
 import { createPaymentRequestId } from '#lib/billing-payment-client.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
 import {
@@ -24,6 +25,7 @@ import {
 } from '#lib/billing-lifecycle-client.js';
 import { useFinancialSession } from '#providers/financial-session-provider.js';
 import { IconLine, supportEmail } from '#components/billing/billing-primitives.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* oxlint-disable no-void, unicorn/no-negated-condition -- event handlers deliberately fire tracked UI operations */
 
@@ -76,6 +78,13 @@ const manualNotice = new Map<WirePaymentAction['state'], Notice>([
 /** An automatic reload's own states: nothing for the owner to do but wait for its worker. */
 const reloadStates: ReadonlySet<WirePaymentAction['state']> = new Set(['prepared', 'creating', 'processing']);
 
+/**
+ * The notice to show, decided at render: offline "Reload the page" would load nothing new, so a status failure waits
+ * for the reconnect read, which decides it again (O4). A step's notice stays.
+ */
+const noticeToShow = (notice: Notice | undefined, isOffline: boolean): Notice | undefined =>
+  isOffline && notice === statusFailed ? undefined : notice;
+
 /** The notice for the payment a closure was refused for. */
 const refusalNotice = (action: WirePaymentAction | undefined): Notice => {
   if (action === undefined) {
@@ -96,7 +105,7 @@ const refusalNotice = (action: WirePaymentAction | undefined): Notice => {
 
 function SupportLink(): React.JSX.Element {
   return (
-    <a className='underline' href={`mailto:${supportEmail}`}>
+    <a className={textLinkVariants({ underline: 'always' })} href={`mailto:${supportEmail}`}>
       Email {supportEmail}
     </a>
   );
@@ -148,18 +157,36 @@ export type AccountClosureServices = {
   }) => Promise<unknown>;
 };
 
+/**
+ * How closure starts: `setting` is the Data controls row (title, description and a Close account button); `account` is
+ * the Account page's own row, a destructive "Delete account" with a trash glyph (OP97). Both open the same
+ * confirmation, and once a closure is under way both show its state as the setting row does.
+ */
+export type AccountClosurePresentation = 'setting' | 'account';
+
 /** Prepares the durable financial tombstone before invoking Better Auth deletion. */
 export function AccountClosureSettings({
   binding,
   services,
   onReviewPayment,
+  offlineCopy,
+  presentation,
 }: {
   readonly binding: PaymentActionBinding | undefined;
   /** The host's auth calls; see {@link AccountClosureServices}. */
   readonly services: AccountClosureServices;
   /** Opens the Add credits dialog, where an unfinished purchase can be finished or canceled. */
   readonly onReviewPayment: () => void;
+  /**
+   * Set while the page is offline: what to say in place of the actions that would start a server request (prepare,
+   * delete, check again, go to purchase), which are disabled. The closure state already read stays on the row, and a
+   * request already sent still lands, since the flow stays mounted.
+   */
+  readonly offlineCopy?: string;
+  /** Where closure starts from; see {@link AccountClosurePresentation}. */
+  readonly presentation?: AccountClosurePresentation;
 }): React.JSX.Element {
+  const isOffline = offlineCopy !== undefined;
   const financial = useFinancialSession();
   const confirmationId = useId();
   const requestId = useRef(createPaymentRequestId());
@@ -168,9 +195,27 @@ export function AccountClosureSettings({
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  // A step on a known closure, or starting one, sends a request: offline it waits for the network.
+  const stepDisabled = busy || isOffline;
+  const offlineLineId = useId();
+  const confirmOfflineLineId = useId();
+  // Offline the disabled controls name the line beside them that says why.
+  const { row: rowOfflineDescription, confirm: confirmOfflineDescription } = isOffline
+    ? { row: offlineLineId, confirm: confirmOfflineLineId }
+    : { row: undefined, confirm: undefined };
+  /* Counts the closure answers a step applied, and numbers the status reads. A status read applies its answer only if
+   * it is the newest read asked and no step answered after it was asked, so neither a reconnect read nor an earlier
+   * read that answers late can replace a newer result with an older view (stale answer, MC-R18). */
+  const closureAnswerRef = useRef(0);
+  const readSeqRef = useRef(0);
+  const applyClosure = (next: WireAccountClosure): void => {
+    closureAnswerRef.current += 1;
+    setClosure(next);
+  };
 
   useEffect(() => {
-    if (!binding) {
+    // Offline the read cannot reach the server; it runs once the page is online again.
+    if (!binding || isOffline) {
       return;
     }
     const currentBinding = {
@@ -180,23 +225,34 @@ export function AccountClosureSettings({
       subjectId: binding.subjectId,
     };
     const token = financial.capture();
+    const askedAfter = closureAnswerRef.current;
+    readSeqRef.current += 1;
+    const readSeq = readSeqRef.current;
+    /** The read's answer still describes the newest closure this row knows. */
+    const isFresh = (): boolean =>
+      token.isCurrent() && readSeqRef.current === readSeq && closureAnswerRef.current === askedAfter;
+    // A new read is asked: an earlier read's failure is not announced again while it waits (a step's notice stays).
+    // oxlint-disable-next-line react/set-state-in-effect -- the failure belongs to the read this one replaces
+    setNotice((previous) => (previous === statusFailed ? undefined : previous));
     // async-iife: bootstrap
     void (async () => {
       try {
         const value = await getCurrentAccountClosure({ ...currentBinding, financialSession: token });
-        if (token.isCurrent()) {
+        if (isFresh()) {
           setClosure(value);
+          // A read that answered replaces an earlier read's failure, never a step's notice.
+          setNotice((previous) => (previous === statusFailed ? undefined : previous));
           if (value) {
             financial.purge('closure');
           }
         }
       } catch {
-        if (token.isCurrent()) {
+        if (isFresh()) {
           setNotice(statusFailed);
         }
       }
     })();
-  }, [binding?.apiBaseUrl, binding?.environment, binding?.ownerId, binding?.subjectId, financial]);
+  }, [binding?.apiBaseUrl, binding?.environment, binding?.ownerId, binding?.subjectId, financial, isOffline]);
 
   const run = async (operation: () => Promise<void>): Promise<void> => {
     const guard = financial.capture();
@@ -209,13 +265,13 @@ export function AccountClosureSettings({
         setNotice(error_ instanceof AccountClosurePaymentPending ? refusalNotice(error_.action) : closureFailed);
       }
     } finally {
-      if (guard.isCurrent()) {
-        setBusy(false);
-      }
+      // Only one step runs at a time (busy disables the others), so its end frees the row even after the billing
+      // environment changed under it: the aborted step's busy state is not the new environment's.
+      setBusy(false);
     }
   };
   const rememberRevoked = (next: WireAccountClosure): void => {
-    setClosure(next);
+    applyClosure(next);
     setBusy(false);
     financial.purge('closure');
   };
@@ -230,12 +286,18 @@ export function AccountClosureSettings({
       }
     });
 
+  const startClosure = (): void => {
+    setConfirmed(false);
+    setIsConfirming(true);
+  };
+  const shownNotice = noticeToShow(notice, isOffline);
   const rowCopy = closureRowCopy(closure);
   const control = closure ? (
     closure.state === 'ready_for_auth_deletion' ? (
       <Button
         variant='destructive'
-        disabled={busy}
+        disabled={stepDisabled}
+        aria-describedby={rowOfflineDescription}
         onClick={() =>
           void run(async () => {
             const token = financial.capture();
@@ -254,7 +316,8 @@ export function AccountClosureSettings({
     ) : ['closing', 'cancellation_pending', 'attention'].includes(closure.state) ? (
       <Button
         variant='outline'
-        disabled={busy}
+        disabled={stepDisabled}
+        aria-describedby={rowOfflineDescription}
         onClick={() =>
           void run(async () => {
             const token = financial.capture();
@@ -267,7 +330,7 @@ export function AccountClosureSettings({
               closure.closureId,
             );
             if (token.isCurrent()) {
-              setClosure(next);
+              applyClosure(next);
             }
           })
         }
@@ -278,30 +341,47 @@ export function AccountClosureSettings({
   ) : (
     <Button
       variant='destructive'
-      disabled={!binding}
-      onClick={() => {
-        setConfirmed(false);
-        setIsConfirming(true);
-      }}
+      disabled={!binding || isOffline}
+      aria-describedby={rowOfflineDescription}
+      onClick={startClosure}
     >
       Close account
     </Button>
   );
 
+  const notices = (
+    <RowNotices
+      hasControl={control !== undefined}
+      offlineLine={{ id: offlineLineId, copy: offlineCopy }}
+      notice={shownNotice}
+      isConfirming={isConfirming}
+      isOffline={isOffline}
+      offlineDescribedBy={rowOfflineDescription}
+      onReview={() => {
+        setNotice(undefined);
+        onReviewPayment();
+      }}
+    />
+  );
+
   return (
     <>
-      <SettingsRow settingId='close-account' title={rowCopy.title} description={rowCopy.description} control={control}>
-        {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
-        {notice && !isConfirming ? (
-          <ClosureNotice
-            notice={notice}
-            onReview={() => {
-              setNotice(undefined);
-              onReviewPayment();
-            }}
-          />
-        ) : undefined}
-      </SettingsRow>
+      {presentation === 'account' && closure === undefined ? (
+        // The Account page's own row: the row is the verb (OP97). Its search destination stays Data controls' row.
+        <AccountDeleteRow isDisabled={!binding || isOffline} describedBy={rowOfflineDescription} onStart={startClosure}>
+          {notices}
+        </AccountDeleteRow>
+      ) : (
+        <SettingsRow
+          settingId='close-account'
+          title={rowCopy.title}
+          description={rowCopy.description}
+          control={control}
+        >
+          {closure?.attention?.action === 'contact_support' ? <SupportLink /> : undefined}
+          {notices}
+        </SettingsRow>
+      )}
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -330,9 +410,12 @@ export function AccountClosureSettings({
               I understand I’ll lose my remaining credits.
             </Label>
           </div>
-          {notice ? (
+          <OfflineLine id={confirmOfflineLineId} copy={offlineCopy} />
+          {shownNotice ? (
             <ClosureNotice
-              notice={notice}
+              notice={shownNotice}
+              isOffline={isOffline}
+              offlineDescribedBy={confirmOfflineDescription}
               onReview={() => {
                 setNotice(undefined);
                 setIsConfirming(false);
@@ -342,7 +425,12 @@ export function AccountClosureSettings({
           ) : undefined}
           <AlertDialogFooter>
             <AlertDialogCancel>Keep account</AlertDialogCancel>
-            <Button variant='destructive' disabled={!confirmed || busy || !binding} onClick={prepare}>
+            <Button
+              variant='destructive'
+              disabled={!confirmed || stepDisabled || !binding}
+              aria-describedby={confirmOfflineDescription}
+              onClick={prepare}
+            >
               Close account
             </Button>
           </AlertDialogFooter>
@@ -352,12 +440,104 @@ export function AccountClosureSettings({
   );
 }
 
-/** A refusal or failure, with the one step it offers. */
+/** The closure row's offline line (while it has a step) and its notice (while the confirmation is closed). */
+function RowNotices({
+  hasControl,
+  offlineLine,
+  notice,
+  isConfirming,
+  isOffline,
+  offlineDescribedBy,
+  onReview,
+}: {
+  readonly hasControl: boolean;
+  readonly offlineLine: { readonly id: string; readonly copy: string | undefined };
+  readonly notice: Notice | undefined;
+  /** While the confirmation is open the notice shows there instead. */
+  readonly isConfirming: boolean;
+  readonly isOffline: boolean;
+  readonly offlineDescribedBy: string | undefined;
+  readonly onReview: () => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {hasControl ? <OfflineLine id={offlineLine.id} copy={offlineLine.copy} /> : undefined}
+      {notice && !isConfirming ? (
+        <ClosureNotice
+          notice={notice}
+          isOffline={isOffline}
+          // A closed account (no control, no line) has no step to disable; an id naming no element is ignored.
+          offlineDescribedBy={offlineDescribedBy}
+          onReview={onReview}
+        />
+      ) : undefined}
+    </>
+  );
+}
+
+/**
+ * The Account page's Delete account row (OP97): the row is the verb, a trash glyph and destructive text. Its search
+ * destination stays Data controls' row, and it renders only where this deployment offers closure.
+ */
+function AccountDeleteRow({
+  isDisabled,
+  describedBy,
+  onStart,
+  children,
+}: {
+  readonly isDisabled: boolean;
+  readonly describedBy: string | undefined;
+  readonly onStart: () => void;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <SettingsItem settingId='close-account'>
+      <div data-slot='account-delete' className='flex flex-col gap-2 py-1.5'>
+        <ButtonBase
+          type='button'
+          disabled={isDisabled}
+          aria-describedby={describedBy}
+          className='-mx-4 flex min-h-11 items-center gap-3 px-4 text-left text-sm font-medium text-destructive hover:bg-destructive/10'
+          onClick={onStart}
+        >
+          <Trash2 aria-hidden data-slot='account-delete-glyph' className='size-4 shrink-0' />
+          Delete account
+        </ButtonBase>
+        {children}
+      </div>
+    </SettingsItem>
+  );
+}
+
+/**
+ * Why an action that needs the server is disabled, said where the action is and named by the disabled control's
+ * `aria-describedby`; nothing while online.
+ */
+function OfflineLine({
+  id,
+  copy,
+}: {
+  readonly id: string;
+  readonly copy: string | undefined;
+}): React.JSX.Element | undefined {
+  return copy === undefined ? undefined : (
+    <p id={id} className='text-xs text-muted-foreground'>
+      {copy}
+    </p>
+  );
+}
+
+/** A refusal or failure, with the one step it offers; offline the step that starts a payment is disabled. */
 function ClosureNotice({
   notice,
+  isOffline,
+  offlineDescribedBy,
   onReview,
 }: {
   readonly notice: Notice;
+  readonly isOffline: boolean;
+  /** Offline, the `aria-describedby` value naming the line beside this notice that says why its step is disabled. */
+  readonly offlineDescribedBy: string | undefined;
   readonly onReview: () => void;
 }): React.JSX.Element {
   return (
@@ -370,7 +550,7 @@ function ClosureNotice({
       </p>
       {notice.next === 'support' ? <SupportLink /> : undefined}
       {notice.next === 'review' ? (
-        <Button variant='outline' onClick={onReview}>
+        <Button variant='outline' disabled={isOffline} aria-describedby={offlineDescribedBy} onClick={onReview}>
           Go to purchase
         </Button>
       ) : undefined}

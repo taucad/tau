@@ -1,9 +1,9 @@
-import { Suspense, useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Grid, ArrowRight, Table as TableIcon, Trash, AlertCircle, PackageX, FolderOpen, House } from 'lucide-react';
-import { NavLink, useNavigate, useNavigation } from 'react-router';
+import { useNavigate, useNavigation } from 'react-router';
 import {
   getCoreRowModel,
   getFilteredRowModel,
@@ -23,20 +23,8 @@ import { createColumns } from '#components/project-library/columns.js';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { Card, CardHeader, CardFooter } from '@taucad/ui/components/card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
-import {
-  DataTable,
-  DataTableSearch,
-  DataTablePagination,
-  DataTableSortingDropdown,
-  DataTableColumnVisibilityDropdown,
-} from '@taucad/ui-kit/components/data-table';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuCheckboxItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from '@taucad/ui/components/dropdown-menu';
+import { DataTable, DataTableSearch, DataTablePagination, DataTableFilter } from '@taucad/ui-kit/components/data-table';
+import type { DataTableFilterOption } from '@taucad/ui-kit/components/data-table';
 import { cn } from '@taucad/ui/utils/cn';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
 import { useProjects } from '#hooks/use-projects.js';
@@ -59,7 +47,7 @@ import type { DialogCommand } from '#components/project-library/use-dialog-comma
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { isFunction } from '@taucad/ui-core/utils/function.utils';
 import { ProjectActionDropdown } from '#components/project-library/project-action-dropdown.js';
-import { Checkbox } from '@taucad/ui/components/checkbox';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { Loader } from '@taucad/ui/components/loader';
@@ -78,10 +66,11 @@ import type {
   ProjectDiscoveryConflict,
   WorkspaceBindingRepairGroup,
 } from '@taucad/project-library/runtime/project-library-storage';
-import { ProjectCard, ProjectCardMedia } from '#components/project-card.js';
+import { ProjectCard, ProjectCardMedia, projectCardShapeClassName } from '#components/project-card.js';
 import { projectGridClassName } from '#components/project-grid-layout.js';
 import { PageContent } from '#components/layout/page-content.js';
 import { PageHeader, SectionHeader, usePhoneTopBar } from '#components/layout/page-header.js';
+import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import { projectSlugOf, projectUrlOr } from '@taucad/files-ui/utils/project-url.utils';
 import {
   projectLocationDescriptor,
@@ -91,19 +80,18 @@ import { useResolvedAuth } from '#hooks/use-resolved-auth.js';
 import { assertCloudProjectActive, useCloudProjects } from '#hooks/use-cloud-projects.js';
 import type { CloudListingState, CloudProject } from '#hooks/use-cloud-projects.js';
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
+import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
+import { CopiesMark } from '#components/project-library/copies-mark.js';
+import type { OtherCopy } from '#components/project-library/copies-mark.js';
 import { CloudProjectCard, OnTauCloudMark, isCloudOnly, toLibraryRows } from '#routes/projects_/cloud-projects.js';
 import type { LibraryRow } from '#routes/projects_/cloud-projects.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 
-/* A card's live model preview, with its CAD and graphics machines, loads when it is first turned on (PL5). */
-const ProjectCardLivePreview = lazyCode(
-  async () => {
-    const module = await import('#components/project-card-live-preview.js');
-    return { default: module.ProjectCardLivePreview };
-  },
-  // Optional code (FP9): without it the page keeps working, so a failed load renders nothing instead of an error.
-  { fallback: (): undefined => undefined },
-);
+/* The Filter control's picker, its popover and drawer, loads on the first press, out of the list's interactive tier. */
+const FilterPicker = lazyCode(async () => {
+  const module = await import('@taucad/ui/components/combobox-responsive');
+  return { default: module.ComboBoxResponsive<DataTableFilterOption> };
+});
 
 // Note: useCookie is still used for projectViewMode (user preference, not per-build state)
 
@@ -118,9 +106,6 @@ export type ProjectActions = {
 /** Physical directory an unfinished operation is stuck on. */
 const recoveryDirectoryName = (recovery: PendingProjectRecovery): string =>
   recovery.storage.providerBasePath.split('/').findLast(Boolean) ?? recovery.storage.providerBasePath;
-
-/** A copy that shares its project's id with another folder, as the conflict card lists it. */
-type DuplicateCopy = Extract<ProjectDiscoveryConflict, { status: 'duplicate-id' }>;
 
 /** Where a directory lives, as a project card's location row says it: Home, or its workspace folder by name. */
 const locatorPlaceLabel = (locator: ProjectLocator, workspaceName: string | undefined): string =>
@@ -195,18 +180,13 @@ function DialogCommandFooter({
 
 /* What each dialog's target is, so a listing's rebuilt but equal target finds its running command again (FW8). */
 const permanentDeleteKey = (project: ProjectListItem): string => project.id;
-const copyDeleteKey = ({ projectId, locator }: DuplicateCopy): string =>
-  JSON.stringify([projectId, locator.storageRootKey, locator.relativeDirectory]);
 const repairKey = (repair: WorkspaceBindingRepairGroup): string => repair.canonicalWorkspaceId;
 
-/** One folder of a copied project: where it is, its own name, and when its `tau.json` last changed, when known. */
-const copyFolderLabel = (
-  folder: Readonly<{ locator: ProjectLocator; workspaceName?: string; modifiedAt?: number }>,
-): string => {
+/** One folder of a project: where it is and its own name. */
+const copyFolderLabel = (folder: Readonly<{ locator: ProjectLocator; workspaceName?: string }>): string => {
   const { locator } = folder;
   const name = locator.relativeDirectory.split('/').findLast(Boolean) ?? locator.relativeDirectory;
-  const place = `${locatorPlaceLabel(locator, folder.workspaceName)} · ${name}`;
-  return folder.modifiedAt === undefined ? place : `${place} · changed ${formatRelativeTime(folder.modifiedAt)}`;
+  return `${locatorPlaceLabel(locator, folder.workspaceName)} · ${name}`;
 };
 
 /**
@@ -235,9 +215,6 @@ const conflictSummary = (conflict: ProjectDiscoveryConflict): string => {
       return conflict.issue.code === 'manifest-missing'
         ? 'tau.json is missing. Adopt writes a new one so this folder opens as a project again.'
         : 'This folder needs a valid tau.json before it can be opened.';
-    }
-    case 'duplicate-id': {
-      return 'This copied project shares an identity with another directory. Choose which folder Tau opens.';
     }
     case 'route-blocked': {
       return 'This project’s workspace is not connected. Reconnect the folder to open it.';
@@ -300,29 +277,6 @@ function ManifestIssueLines({ issue }: { readonly issue: ProjectDiscoveryIssue }
  *
  * @returns The library.
  */
-/** The library's primary action: in its title row, and in the phone top bar on `/projects` at 40px. */
-export function NewProjectLink({
-  size,
-  isDeferredToPhoneBar = false,
-}: Pick<React.ComponentProps<typeof Button>, 'size'> & {
-  /** Hide below `md` while the phone top bar carries this action, so phones get one copy (I4). */
-  readonly isDeferredToPhoneBar?: boolean;
-}): React.JSX.Element {
-  const isInPhoneBar = usePhoneTopBar().hasAction && isDeferredToPhoneBar;
-  return (
-    <Button asChild size={size} className={cn(isInPhoneBar && 'max-md:hidden')} data-slot='new-project-link'>
-      <NavLink to='/'>
-        {({ isPending }) => (
-          <>
-            New project
-            {isPending ? <Loader /> : null}
-          </>
-        )}
-      </NavLink>
-    </Button>
-  );
-}
-
 export function ProjectLibrary({
   headingLevel = 1,
   emptyContent,
@@ -331,7 +285,7 @@ export function ProjectLibrary({
   /** Replaces the whole section while the library has nothing to show or say. */
   readonly emptyContent?: ReactNode;
 }): React.ReactNode {
-  const [viewMode, setViewMode] = useCookie<'grid' | 'table'>(cookieName.projectViewMode, 'grid');
+  const [viewMode, setViewMode] = useCookie<ViewMode>(cookieName.projectViewMode, 'grid');
   /*
    * D1: the Trash is a place, not a menu tick. `/projects?trash=1` is what the
    * trashed project's notice links to and what a person can bookmark or send,
@@ -349,13 +303,6 @@ export function ProjectLibrary({
     isBusy: isPermanentDeleteBusy,
   } = useDialogCommand(permanentDeleteKey);
   const {
-    session: copyDeleteSession,
-    open: openCopyDelete,
-    close: closeCopyDelete,
-    run: runCopyDelete,
-    isBusy: isCopyDeleteBusy,
-  } = useDialogCommand(copyDeleteKey);
-  const {
     session: repairSession,
     open: openRepair,
     close: closeRepair,
@@ -363,13 +310,11 @@ export function ProjectLibrary({
     isBusy: isRepairBusy,
   } = useDialogCommand(repairKey);
   const shownPermanentDelete = useRetained(permanentDeleteSession);
-  const shownCopyDelete = useRetained(copyDeleteSession);
   const shownRepair = useRetained(repairSession);
-  const shownCopyFolder = shownCopyDelete === undefined ? '' : copyFolderLabel(shownCopyDelete.target);
   /* No second dialog opens over one whose command is running, such as a permanent delete whose check answers late. */
   const isDialogBusy = useCallback(
-    (): boolean => isPermanentDeleteBusy() || isCopyDeleteBusy() || isRepairBusy(),
-    [isCopyDeleteBusy, isPermanentDeleteBusy, isRepairBusy],
+    (): boolean => isPermanentDeleteBusy() || isRepairBusy(),
+    [isPermanentDeleteBusy, isRepairBusy],
   );
   /* Everything this device holds, the Trash included — one listing under the
      same query key — so a trashed project is never offered as Tau Cloud's alone. */
@@ -397,6 +342,7 @@ export function ProjectLibrary({
     conflicts,
     recoveries,
     workspaceBindingRepairs,
+    awayCopies,
     error: listingError,
     retry,
     deleteProject,
@@ -404,10 +350,8 @@ export function ProjectLibrary({
     duplicateProject,
     restoreProject,
     permanentlyDeleteProject: deleteProjectPermanently,
-    deleteProjectCopy,
     adoptProject,
     repairProject,
-    chooseProjectDirectory,
     updateName,
     isLoading,
   } = useProjects({ scope: showDeleted ? 'trash' : 'live' });
@@ -425,7 +369,13 @@ export function ProjectLibrary({
     retry: retryCloud,
   } = useCloudProjects();
   const auth = useResolvedAuth();
-  const rows = toLibraryRows({ projects, held: heldProjects, cloud: cloudProjects, includeCloudOnly: !showDeleted });
+  const rows = toLibraryRows({
+    projects,
+    held: heldProjects,
+    cloud: cloudProjects,
+    includeCloudOnly: !showDeleted,
+    away: awayCopies,
+  });
   /* Until the local listing answers, the grid draws skeleton cards, which say the wait; the header's slot is
      Tau Cloud's alone. */
   const isAwaitingListing = isLoading && projects.length === 0;
@@ -506,7 +456,8 @@ export function ProjectLibrary({
   const handleRetryCloud = useCallback(() => {
     void retryCloudListing();
   }, [retryCloudListing]);
-  const openCloudProject = useOpenCloudProject();
+  const awayCopy = useAwayCopyPrompt();
+  const openCloudProject = useOpenCloudProject(awayCopy.ask);
   const handleOpenCloudProject = useCallback(
     async (entry: CloudProject): Promise<void> => {
       try {
@@ -621,29 +572,13 @@ export function ProjectLibrary({
     [repairProject],
   );
 
-  const handleChooseDirectory = useCallback(
-    async (locator: ProjectLocator, projectId: string, name: string): Promise<void> => {
-      try {
-        await chooseProjectDirectory(locator, projectId);
-        toast.success(`Tau now opens ${name} from this folder`);
-      } catch (error) {
-        toast.error(`Could not open ${name} from this folder`, {
-          description: error instanceof Error ? error.message : undefined,
-        });
-        console.error('Error choosing project directory:', error);
-      }
-    },
-    [chooseProjectDirectory],
-  );
-
   /* FW3, "cancel and say so": a delete that removed nothing because no other copy holds the project says so where the
    * person is looking, with the Trash as the way on. */
-  /* `SoleCopyCancellation` (and the `PendingProjectOperation` it comes from) holds one slot for both the route and the
-   * project: a permanent delete fills it with the row's route id, a copy delete with a project id. Until it carries a
-   * route id beside the project id (W2), the row path passes its row and only a copy delete or a replay looks one up. */
+  /* A cancellation names the route its delete addressed beside the project id (project identity W2), and a row is keyed
+   * by its route: the row path passes its row, and a copy delete or a replay finds the row by the cancellation's route. */
   const moveCancelledToTrash = useCallback(
     async (cancellation: SoleCopyCancellation, row?: ProjectListItem): Promise<void> => {
-      const project = row ?? heldProjects.find((candidate) => candidate.projectId === cancellation.projectId);
+      const project = row ?? heldProjects.find((candidate) => candidate.id === cancellation.routeId);
       projectManager.dismissCancelledDelete(cancellation.operationId);
       if (project !== undefined) {
         await trashProject(project);
@@ -685,24 +620,6 @@ export function ProjectLibrary({
       },
     );
   }, [announceCancelledDelete, deleteProjectPermanently, runPermanentDelete]);
-
-  const confirmCopyDelete = useCallback(async () => {
-    await runCopyDelete(
-      async (copy) => {
-        const outcome = await deleteProjectCopy(copy.projectId, copy.locator);
-        if (outcome.status === 'cancelled') {
-          announceCancelledDelete(copy.manifest.name, outcome.cancellation);
-          return;
-        }
-        toast.success(`Deleted this copy of ${copy.manifest.name}`);
-      },
-      {
-        message: 'Couldn’t delete this copy. Try again.',
-        toast: (copy) => `Couldn’t delete this copy of ${copy.manifest.name}`,
-        log: 'Error deleting project copy:',
-      },
-    );
-  }, [announceCancelledDelete, deleteProjectCopy, runCopyDelete]);
 
   const confirmWorkspaceBindingRepair = useCallback(async (): Promise<void> => {
     await runRepair(
@@ -784,34 +701,6 @@ export function ProjectLibrary({
     [handleDelete, handlePermanentlyDelete, handleDuplicate, handleRename, handleRestore],
   );
 
-  const viewControls = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant='outline' size='icon' aria-label='View mode'>
-          {viewMode === 'grid' ? <Grid /> : <TableIcon />}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align='end'>
-        <DropdownMenuCheckboxItem
-          checked={viewMode === 'grid'}
-          onCheckedChange={() => {
-            setViewMode('grid');
-          }}
-        >
-          Grid
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={viewMode === 'table'}
-          onCheckedChange={() => {
-            setViewMode('table');
-          }}
-        >
-          Table
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
   const isCatalogUnavailable = !showDeleted && auth === 'authed' && (cloudPending || isCloudFailed);
   /* A host with its own empty content (Home) shows it in place of an empty section. The section stays
      whenever it has something to say: the Trash, a failure, a repair, Tau Cloud still listing, or the
@@ -888,6 +777,7 @@ export function ProjectLibrary({
 
   return (
     <PageContent className='flex flex-col gap-4 pb-4'>
+      {awayCopy.dialog}
       {/* Only the page that owns `/projects` titles the page and defers to the phone top bar; an embedded library is a section. */}
       {headingLevel === 1 ? (
         <PageHeader
@@ -958,12 +848,6 @@ export function ProjectLibrary({
                 <div className='min-w-0 flex-1'>
                   <div className='truncate font-medium'>{label}</div>
                   <div className='text-sm text-muted-foreground'>{conflictSummary(conflict)}</div>
-                  {conflict.status === 'duplicate-id' ? (
-                    <CopyFolders
-                      copy={conflict}
-                      bound={heldProjects.find((project) => project.projectId === conflict.projectId)}
-                    />
-                  ) : null}
                   {/* A missing manifest has nothing to add to its summary. */}
                   {(conflict.status === 'invalid' || conflict.status === 'adoption-required') &&
                   conflict.issue.code !== 'manifest-missing' ? (
@@ -977,30 +861,6 @@ export function ProjectLibrary({
                     onClick={async () => handleAdopt(conflict.locator, conflict.manifest.name)}
                   >
                     Adopt
-                  </Button>
-                )}
-                {conflict.status === 'duplicate-id' && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={async () =>
-                      handleChooseDirectory(conflict.locator, conflict.projectId, conflict.manifest.name)
-                    }
-                  >
-                    Use this folder
-                  </Button>
-                )}
-                {conflict.status === 'duplicate-id' && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={() => {
-                      if (!isDialogBusy()) {
-                        openCopyDelete(conflict);
-                      }
-                    }}
-                  >
-                    Delete this copy
                   </Button>
                 )}
               </div>
@@ -1036,8 +896,7 @@ export function ProjectLibrary({
       {projectManager.cancelledDeletes.length > 0 && (
         <div role='group' className='mb-6 space-y-2' aria-label='Deletes not finished'>
           {projectManager.cancelledDeletes.map((cancellation) => {
-            const name =
-              heldProjects.find((project) => project.projectId === cancellation.projectId)?.name ?? 'this project';
+            const name = heldProjects.find((project) => project.id === cancellation.routeId)?.name ?? 'this project';
             const notice = soleCopyNotice(name, cancellation.reason, unavailableFolderOf(cancellation));
             return (
               <div key={cancellation.operationId} className='flex items-center gap-3 rounded-md border p-3'>
@@ -1132,11 +991,11 @@ export function ProjectLibrary({
         <UnifiedProjectList
           rows={rows}
           isCatalogUnavailable={isCatalogUnavailable}
-          controls={viewControls}
           isShowingDeleted={showDeleted}
           onShowDeletedChange={handleToggleDeleted}
           isLoading={isLoading && projects.length === 0}
           viewMode={viewMode}
+          onViewModeChange={setViewMode}
           actions={actions}
           onOpenCloudProject={handleOpenCloudProject}
           emptyTitleLevel={headingLevel === 1 ? 2 : 3}
@@ -1196,71 +1055,27 @@ export function ProjectLibrary({
           />
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog
-        open={copyDeleteSession !== undefined}
-        onOpenChange={(open) => {
-          if (!open) {
-            closeCopyDelete();
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this copy of “{shownCopyDelete?.target.manifest.name}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently deletes the folder {shownCopyFolder}, with every file and chat inside it. The other copy
-              stays, and so does this project’s state on this device. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <DialogCommandFooter
-            isDestructive
-            session={shownCopyDelete}
-            action='Delete this copy'
-            waitLabel='Deleting this copy'
-            slowWaitLabel='Still deleting this copy'
-            onConfirm={() => {
-              void confirmCopyDelete();
-            }}
-          />
-        </AlertDialogContent>
-      </AlertDialog>
     </PageContent>
   );
 }
 
-/**
- * Both folders of a copied project, so a person can tell them apart before choosing one or deleting this copy: this
- * copy, and the copy the project's route opens now, each with when it last changed.
- */
-function CopyFolders({
-  copy,
-  bound,
-}: Readonly<{ copy: DuplicateCopy; bound: ProjectListItem | undefined }>): React.JSX.Element {
-  return (
-    <dl className='mt-1 grid gap-0.5 text-sm text-muted-foreground'>
-      <div className='flex min-w-0 gap-1'>
-        <dt className='shrink-0 font-medium'>This copy</dt>
-        <dd className='truncate'>{copyFolderLabel(copy)}</dd>
-      </div>
-      {bound === undefined ? null : (
-        <div className='flex min-w-0 gap-1'>
-          <dt className='shrink-0 font-medium'>Tau opens</dt>
-          <dd className='truncate'>{copyFolderLabel(bound)}</dd>
-        </div>
-      )}
-    </dl>
-  );
-}
+type ViewMode = 'grid' | 'table';
+
+/** The library's two views, as the Filter control's View group lists them. */
+const viewModes: ReadonlyArray<{ readonly mode: ViewMode; readonly label: string; readonly Icon: LucideIcon }> = [
+  { mode: 'grid', label: 'Grid', Icon: Grid },
+  { mode: 'table', label: 'Table', Icon: TableIcon },
+];
 
 type UnifiedProjectListProps = {
   readonly isCatalogUnavailable: boolean;
-  readonly controls: ReactNode;
-  /** Whether the list is the Trash; its toggle lives in the sort menu (R15). */
+  /** Whether the list is the Trash; its toggle lives in the Filter control (R15, OP7). */
   readonly isShowingDeleted: boolean;
   readonly onShowDeletedChange: (isShowing: boolean) => void;
   readonly isLoading: boolean;
   readonly rows: LibraryRow[];
-  readonly viewMode: 'grid' | 'table';
+  readonly viewMode: ViewMode;
+  readonly onViewModeChange: (viewMode: ViewMode) => void;
   readonly actions: ProjectActions;
   readonly onOpenCloudProject: (entry: CloudProject) => Promise<void>;
   /** The no-match state's heading level: one below the library's own heading. */
@@ -1317,8 +1132,8 @@ function projectListLayout({
 /**
  * One loading card: the card's own frame with skeletons where its media, name, location and Open button sit. Each
  * part has the box the loaded card's part has (H-d): the media box is `ProjectCardMedia`'s with its pending
- * thumbnail, and the name and location rows are the inline editor's `h-7` and the location's `min-h-4`, so a card
- * replacing it moves nothing.
+ * thumbnail, and the name and location rows are the inline editor's `h-7` (36px at phone width) and the location's
+ * `min-h-4`, so a card replacing it moves nothing.
  *
  * @returns The skeleton card, hidden from assistive technology.
  */
@@ -1327,17 +1142,17 @@ function ProjectCardSkeleton(): React.JSX.Element {
     <Card
       aria-hidden
       data-testid='project-card-skeleton'
-      className='relative flex h-full flex-col overflow-hidden pt-0'
+      className={cn('relative flex h-full flex-col overflow-hidden pt-0 max-md:gap-2', projectCardShapeClassName)}
     >
       <div className='relative aspect-4/3 h-fit w-full overflow-hidden bg-muted'>
         <Skeleton className='size-full rounded-none' />
       </div>
-      <CardHeader>
-        <div className='-mx-2 flex flex-col py-1'>
-          <div className='flex h-7 items-center px-2'>
+      <CardHeader className='max-md:gap-0'>
+        <div className='-mx-2 flex flex-col py-1 max-md:py-0'>
+          <div className='flex h-7 items-center px-2 max-md:h-(--control-size)'>
             <Skeleton className='h-5 w-3/4' />
           </div>
-          <div className='flex min-h-4 items-center px-2'>
+          <div className='flex min-h-4 items-center px-2 max-md:hidden'>
             <Skeleton className='h-3 w-1/2' />
           </div>
         </div>
@@ -1523,10 +1338,10 @@ function LibraryStatusSlot({
 function UnifiedProjectList({
   rows,
   viewMode,
+  onViewModeChange,
   actions,
   onOpenCloudProject,
   isCatalogUnavailable,
-  controls,
   isShowingDeleted,
   onShowDeletedChange,
   isLoading,
@@ -1541,6 +1356,15 @@ function UnifiedProjectList({
   }, [sort]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState({});
+  /* OP57: selection is the table view's. Switching to the grid clears it, so no hidden selection drives bulk
+     actions, and switching back starts with none. */
+  const [selectionViewMode, setSelectionViewMode] = useState(viewMode);
+  if (selectionViewMode !== viewMode) {
+    setSelectionViewMode(viewMode);
+    if (viewMode === 'grid') {
+      setRowSelection({});
+    }
+  }
   const [globalFilter, setGlobalFilter] = useSearchParameter(searchParameterName.query, queryParameter);
   const [pageSize, setPageSize] = useCookie<number>(cookieName.projectPageSize, defaultPageSize);
   const [pageIndex, setPageIndex] = useState(0);
@@ -1554,7 +1378,7 @@ function UnifiedProjectList({
     /* Stable across the cloud listing arriving, so a selection follows its project. */
     getRowId: (row) => row.id,
     /* A project this device does not hold has nothing here to trash (D20). */
-    enableRowSelection: (row) => !isCloudOnly(row.original),
+    enableRowSelection: (row) => viewMode === 'table' && !isCloudOnly(row.original),
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onSortingChange: (updater) => {
@@ -1592,23 +1416,53 @@ function UnifiedProjectList({
 
   return (
     <div className='space-y-4'>
+      {/* OP33, OP7: the search field and the one Filter control, both 44px on a phone and 8px apart. */}
       <div role='group' aria-label='Project controls' className='flex flex-wrap items-center justify-between gap-2'>
         <DataTableSearch
           table={table}
           placeholder='Search projects…'
           containerClassName='min-w-40 grow basis-40'
+          controlSize='chrome'
           isDisabled={isEmpty}
         />
-        <div className='flex flex-wrap items-center gap-2'>
-          {selectedCount > 0 && <BulkActions table={table} deleteProject={actions.handleDelete} />}
-          <DataTableSortingDropdown table={table}>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={isShowingDeleted} onCheckedChange={onShowDeletedChange}>
-              Show trashed projects
-            </DropdownMenuCheckboxItem>
-          </DataTableSortingDropdown>
-          {controls}
-          {viewMode === 'table' ? <DataTableColumnVisibilityDropdown table={table} /> : null}
+        {/* A touch tablet keeps the 32 px outlined Filter and the desktop's 8 px gap: 4 px of reach each way, a 40 px
+            tap (Rule 1, Rule 10). */}
+        <div className='flex flex-wrap items-center touch-gap-2 touch-reach-y-1'>
+          {viewMode === 'table' && selectedCount > 0 ? (
+            <BulkActions table={table} deleteProject={actions.handleDelete} />
+          ) : null}
+          <DataTableFilter
+            Picker={FilterPicker}
+            table={table}
+            hasColumns={viewMode === 'table'}
+            groups={[
+              {
+                name: 'View',
+                options: viewModes.map(({ mode, label, Icon }) => ({
+                  value: `view:${mode}`,
+                  label,
+                  icon: <Icon aria-hidden />,
+                  isChecked: viewMode === mode,
+                  onSelect: () => {
+                    onViewModeChange(mode);
+                  },
+                })),
+              },
+              {
+                name: '',
+                options: [
+                  {
+                    value: 'show-trashed',
+                    label: 'Show trashed projects',
+                    isChecked: isShowingDeleted,
+                    onSelect: () => {
+                      onShowDeletedChange(!isShowingDeleted);
+                    },
+                  },
+                ],
+              },
+            ]}
+          />
         </div>
       </div>
 
@@ -1660,15 +1514,7 @@ function UnifiedProjectList({
                 {isCloudOnly(original) ? (
                   <CloudProjectCard entry={original} onOpen={onOpenCloudProject} />
                 ) : (
-                  <ProjectLibraryCard
-                    project={original}
-                    actions={actions}
-                    isSelected={row.getIsSelected()}
-                    isSelecting={selectedCount > 0}
-                    onSelect={() => {
-                      row.toggleSelected();
-                    }}
-                  />
+                  <ProjectLibraryCard project={original} actions={actions} />
                 )}
               </li>
             );
@@ -1676,21 +1522,29 @@ function UnifiedProjectList({
         </ul>
       )}
 
-      {isPaged ? <DataTablePagination table={table} pageSizeOptions={pageSizeOptions} itemName='project' /> : null}
+      {isPaged ? (
+        // Only the table view selects projects, so only it counts the selection; the grid counts what it shows.
+        <DataTablePagination
+          table={table}
+          pageSizeOptions={pageSizeOptions}
+          itemName='project'
+          withSelectedCount={viewMode === 'table'}
+        />
+      ) : null}
     </div>
   );
 }
 
 /** A listed project's card. */
-type ListedCardProject = ProjectListItem & { readonly onCloud?: boolean; readonly cloud?: CloudProject };
+type ListedCardProject = ProjectListItem & {
+  readonly onCloud?: boolean;
+  readonly cloud?: CloudProject;
+  readonly otherCopies?: readonly OtherCopy[];
+};
 
 type ProjectLibraryCardProps = {
   readonly project: ListedCardProject;
   readonly actions: ProjectActions;
-  readonly isSelected?: boolean;
-  /** Whether any card is selected, so every card shows its checkbox (R13). */
-  readonly isSelecting?: boolean;
-  readonly onSelect?: () => void;
 };
 
 /**
@@ -1714,21 +1568,12 @@ function cardLocation(project: ListedCardProject): {
   };
 }
 
-export function ProjectLibraryCard({
-  project,
-  actions,
-  isSelected = false,
-  isSelecting = false,
-  onSelect,
-}: ProjectLibraryCardProps): React.JSX.Element {
+export function ProjectLibraryCard({ project, actions }: ProjectLibraryCardProps): React.JSX.Element {
   const navigation = useNavigation();
   const projectUrl = projectUrlOr(project.slugs);
   const isOpening = navigation.location?.pathname === projectUrl;
   const nameEditor = useRef<InlineTextEditorHandle>(null);
-  const [showPreview, setShowPreview] = useState(false);
   const thumbnail = useProjectThumbnail(project.id);
-  const thumbnailSource = thumbnail.url;
-  const mainFile = project.assets.main?.entryPath;
   const { LocationIcon, label: locationLabel, slugPath } = cardLocation(project);
 
   return (
@@ -1737,25 +1582,10 @@ export function ProjectLibraryCard({
         ? { onOpen: () => undefined, isOpening: true }
         : { to: projectUrl, isOpening })}
       linkLabel={`${isOpening ? 'Opening…' : 'Open'} ${project.name}`}
-      className={cn('flex flex-col', isSelected && 'ring-3 ring-primary')}
+      // At phone width the card is compact: an 8px rhythm between cover, name and footer, and no location row.
+      className='flex flex-col max-md:gap-2'
     >
-      {/* R13: selection is a mode, not resting chrome: the checkbox shows when the card is
-          reached (hover or focus), on coarse pointers, and on every card once one is selected. */}
-      <div
-        className={cn(
-          'absolute top-2 left-2 z-20',
-          !isSelecting &&
-            !isSelected &&
-            'opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100',
-        )}
-      >
-        <Checkbox
-          size='large'
-          aria-label={`Select ${project.name}`}
-          checked={isSelected}
-          onCheckedChange={() => onSelect?.()}
-        />
-      </div>
+      {/* OP57: a grid card has no selection control; selection and bulk actions are the table view's. */}
       {thumbnail.status === 'error' || thumbnail.status === 'closed' ? (
         <Button
           type='button'
@@ -1771,37 +1601,39 @@ export function ProjectLibraryCard({
         </Button>
       ) : null}
       <ProjectCardMedia
-        thumbnailSource={thumbnailSource}
+        thumbnailSource={thumbnail.url}
         isThumbnailPending={thumbnail.status === 'registering' || thumbnail.status === 'pending'}
-        isPreviewVisible={showPreview}
-        onPreviewVisibilityChange={setShowPreview}
-      >
-        {showPreview && mainFile !== undefined ? (
-          <Suspense fallback={null}>
-            <ProjectCardLivePreview key={project.id} projectId={project.id} mainFile={mainFile} />
-          </Suspense>
-        ) : null}
-      </ProjectCardMedia>
-      <CardHeader>
-        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1'>
-          <div className='contents'>
+      />
+      <CardHeader className='max-md:gap-0'>
+        {/* Under a coarse pointer from md up the clip box grows 4px above and below without moving anything, so the
+            28px title's 8px of reach fits inside it. */}
+        <div className='relative z-20 -mx-2 flex flex-1 flex-col items-start justify-start overflow-hidden py-1 max-md:py-0 md:pointer-coarse:-my-1 md:pointer-coarse:py-2'>
+          {/* The title stays plain text on the card surface: no stand-in fill, its cover link the target. At phone width
+              it draws the 36px control height (Rule 2), so its corner stays under a full radius (Rule 3), and its 4px
+              of block reach (into the card's gaps above and below) takes a 44px tap (Rule 1); on a touch
+              tablet the 28px title reaches 8px for the same 44. */}
+          <ControlSurface surface='none'>
             <InlineTextEditor
               ref={nameEditor}
               ariaLabel='Project name'
               value={project.name}
-              className='h-7 w-full [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
+              className='h-7 w-full touch-reach-y-1 max-md:h-(--control-size) md:pointer-coarse:touch-reach-y-2 [&_[data-slot=button]]:w-full [&_[data-slot=button]]:max-w-full [&_[data-slot=button]]:text-base [&_[data-slot=button]]:font-semibold'
               onSave={async (value) => actions.handleRename(project.id, value)}
             />
-          </div>
+          </ControlSurface>
           <Tooltip>
             <TooltipTrigger asChild>
+              {/* A phone card drops the location row: only a cloud copy being deleted still says so there. */}
               <div
-                className='flex min-h-4 w-fit max-w-full items-center gap-1.5 px-2 text-xs text-muted-foreground'
+                className={cn(
+                  'flex min-h-4 w-fit max-w-full items-center gap-1.5 px-2 text-xs text-muted-foreground',
+                  project.cloud?.cloudState !== 'deleting' && 'max-md:hidden',
+                )}
                 role='group'
                 aria-label={`Location: ${locationLabel}`}
               >
-                <LocationIcon className='size-3 shrink-0' />
-                <span className='truncate'>{slugPath}</span>
+                <LocationIcon className='size-3 shrink-0 max-md:hidden' />
+                <span className='truncate max-md:hidden'>{slugPath}</span>
                 {project.cloud?.cloudState === 'deleting' ? (
                   <span role='status'>Deleting cloud copy…</span>
                 ) : project.onCloud === true ? (
@@ -1811,17 +1643,23 @@ export function ProjectLibraryCard({
             </TooltipTrigger>
             <TooltipContent side='right'>{locationLabel}</TooltipContent>
           </Tooltip>
+          <CopiesMark others={project.otherCopies ?? []} />
         </div>
       </CardHeader>
-      <CardFooter className='mt-auto flex items-center justify-between'>
+      {/* The decorative Open gives way to the ⋯ in a narrow card (two columns at phone width): its arrow drops below
+          8rem and its label truncates, so the ⋯ stays inside the card with room for its 44px target (Rule 1). */}
+      <CardFooter className='@container mt-auto flex items-center justify-between gap-2'>
         <Button asChild variant='outline'>
-          <span aria-hidden='true' className='pointer-events-none'>
-            {isOpening ? 'Opening…' : 'Open'}
-            {isOpening ? <Loader /> : <ArrowRight />}
+          <span aria-hidden='true' className='pointer-events-none min-w-0 shrink'>
+            {/* The label stays put while the project opens: only the arrow turns into the spinner, so nothing shifts. */}
+            <span className='truncate'>Open</span>
+            {isOpening ? <Loader /> : <ArrowRight className='@max-[8rem]:hidden' />}
           </span>
         </Button>
 
-        <div className='relative z-20'>
+        {/* The ⋯ is the shipped overflow glyph (OP66), 36px with a 44px target at phone width, and 32px reaching 6px on
+            a touch tablet: the card's padding is the free room its hit area grows into. */}
+        <div className='relative z-20 *:touch-reach-1 md:pointer-coarse:*:touch-reach-1.5'>
           <ProjectActionDropdown
             project={project}
             actions={actions}
@@ -1883,7 +1721,7 @@ function BulkActions({ table, deleteProject }: BulkActionsProps) {
       <div className='flex items-center gap-2'>
         <AlertDialogTrigger asChild>
           <Button variant='destructive' size='sm' disabled={isDeleting}>
-            <Trash className='h-4 w-4' />
+            <Trash />
             Move to Trash
             <span className='ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs'>{selectedCount}</span>
           </Button>

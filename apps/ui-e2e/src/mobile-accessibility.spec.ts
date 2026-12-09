@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
+import { openViewerTools } from '#support/viewer-stage.js';
 import { axeAudit } from '#support/page-audit.js';
+import { closeOpenSheet } from '#support/phone-shell.js';
 import type { AxeNodeFinding } from '#support/page-audit.js';
 
 /**
@@ -57,12 +59,12 @@ const adjudications: readonly Adjudication[] = [
   {
     rule: 'color-contrast',
     message: /due to a pseudo element/u,
-    // A highlighted drawer row paints its fill as a rounded surface inset from the drawer's edge, an ::after behind the
-    // row's content (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is
-    // measured against the colour it stands on.
-    reason: 'a highlighted drawer row paints its fill as an inset ::after behind its text',
+    // A lit drawer row paints its press band across the row's full width, an ::after behind the row's content
+    // (`drawer-row-dividers`). The re-check paints that same fill on the row itself, so the text is measured against the
+    // colour it stands on.
+    reason: 'a lit drawer row paints its press band as an ::after behind its text',
     recheck:
-      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):is([data-selected='true'], [data-highlighted], :focus, :hover) { background-color: var(--drawer-row-highlight, var(--menu-highlight)) !important; }",
+      ":is([data-slot='command-item'], [data-drawer-row])::after { content: none !important; } :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):is([data-selected='true'], [data-highlighted], :focus-visible, :active, :hover) { background-color: var(--drawer-row-highlight, var(--drawer-row-press)) !important; }",
   },
   {
     rule: 'color-contrast',
@@ -397,7 +399,8 @@ async function openSeed(viewport: { readonly width: number; readonly height: num
     await target.expectUrl(/\/w\/[^/]+\/[^/]+/u, 60_000);
   }
   await target.expectVisible(navigation(), 60_000);
-  await target.expectVisible(selectors.getByRole('group', { name: 'Viewer controls' }).first(), 60_000);
+  // A phone's viewer bar starts closed behind its toggle; the toggle says the stage is drawn.
+  await target.expectVisible(selectors.getByRole('button', { name: 'Show viewer tools' }).first(), 60_000);
   expect(await target.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)).toBe(true);
 }
 
@@ -509,6 +512,8 @@ async function escapeClose(sheet: Locator): Promise<void> {
 
 /** Opens a pane as a person does: Chat and Parameters from the nav, the rest from All. */
 async function openPane(title: string): Promise<void> {
+  // An open drawer hides the nav (OP50): a pane opens from the Model view.
+  await closeOpenSheet();
   if (title === 'Chat' || title === 'Parameters') {
     await target.click(navButton(title), { touch: true });
   } else {
@@ -524,7 +529,7 @@ async function openPane(title: string): Promise<void> {
 }
 
 async function returnToStage(): Promise<void> {
-  await target.click(navButton('Model'), { touch: true });
+  await closeOpenSheet();
   await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
 }
 
@@ -583,11 +588,11 @@ describe('phone project route accessibility (T6)', () => {
       await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
       await target.expectVisible(sidebarSheet());
       await sweep('sidebar sheet', report);
-      // A sidebar menu opens in a drawer above the sheet on a phone.
-      await target.click(sidebarSheet().getByRole('button', { name: 'Help', exact: true }), { touch: true });
-      const helpDrawer = selectors.getByRole('dialog', { name: 'Help', exact: true });
+      // A sidebar menu opens in a drawer above the sheet on a phone; Help lives in the account's (OP39).
+      await target.click(sidebarSheet().getByRole('button', { name: 'Account', exact: true }), { touch: true });
+      const helpDrawer = selectors.getByRole('dialog', { name: 'Account', exact: true });
       await target.expectVisible(helpDrawer);
-      await sweep('Help drawer', report);
+      await sweep('Account drawer', report);
       await escapeClose(helpDrawer);
       await target.expectVisible(sidebarSheet());
       await target.click(sidebarSheet().getByRole('button', { name: 'Search', exact: true }), { touch: true });
@@ -648,15 +653,29 @@ describe('phone project route accessibility (T6)', () => {
     await target.navigate('/__e2e/example-fixture?locator=jscad.section-picking-fixture&graphicsBackend=webgl');
     await target.expectVisible(selectors.getByCss('canvas[data-engine]'), 60_000);
     await target.expectGeometryFramed();
+    // A phone's bar starts closed behind its toggle. Where the frame has room AR is in the bar's line beside the toggle;
+    // a narrower frame lists it in the More tools drawer, whose ⋯ then holds the alert and takes focus back (WP8).
+    await openViewerTools();
+    const isInLine = await target.isVisible(selectors.getByRole('button', { name: 'View in your space', exact: true }));
     const arButton = selectors.getByRole('button', { name: 'View in your space', exact: true });
-    await target.expectVisible(arButton, 30_000);
-    await target.click(arButton, { touch: true });
+    const moreTools = selectors.getByRole('button', { name: 'More tools', exact: true });
+    if (isInLine) {
+      await target.expectVisible(arButton, 30_000);
+      await target.click(arButton, { touch: true });
+    } else {
+      await target.expectVisible(moreTools, 30_000);
+      await target.click(moreTools, { touch: true });
+      await target.click(
+        selectors.getByRole('dialog', { name: 'More tools' }).getByRole('button', { name: 'View in your space' }),
+        { touch: true },
+      );
+    }
     await target.expectVisible(selectors.getByRole('alertdialog', { name: 'Camera access is off' }));
     const report = new Map<string, StateAudit>();
     await sweep('AR recovery alert', report);
     expect(failingStates(report)).toEqual({});
     await target.click(selectors.getByRole('button', { name: 'Dismiss' }), { touch: true });
-    await target.expectFocused(arButton);
+    await target.expectFocused(isInLine ? arButton : moreTools);
   });
 });
 
@@ -829,7 +848,7 @@ describe('phone project route keyboard-only completion (T6)', () => {
       // The top bar's icon controls: focus shows, and each tooltip says the control's name.
       const sidebar = await tabTo('Open sidebar');
       expectFocusShown(sidebar, 'Open sidebar');
-      await expectTooltipMatchesName('Open sidebar');
+      // The sidebar control raises no tooltip on a phone: its focus returns there when the sidebar closes.
       // The title is named by the project name it shows, then its status line.
       const title = await tabTo(new RegExp(`^${seedProjectName}`, 'u'), { limit: 3 });
       expectFocusShown(title, 'Project title');

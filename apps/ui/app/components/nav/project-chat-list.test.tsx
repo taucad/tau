@@ -253,8 +253,11 @@ describe('ProjectChatList', () => {
   it('observes only the newest page of chats while collapsed, without rendering chat rows', () => {
     render(<ProjectChatList project={project} isProjectActive={false} isExpanded={false} />);
     expect(mockObserve.mock.calls.map(([chatId]) => chatId)).toEqual(newestPage);
-    expect(mockUseChatRecords).toHaveBeenCalledWith(project.id);
-    expect(mockUseChats).toHaveBeenCalledWith(project.id, { enabled: false });
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
+    expect(mockUseChats).toHaveBeenCalledWith(
+      { workingCopyId: project.id, projectId: project.projectId },
+      { enabled: false },
+    );
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
@@ -443,12 +446,12 @@ describe('ProjectChatList', () => {
     expect(screen.queryByRole('link', { name: 'Chat 2' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Chat Trash/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
-    expect(mockUseChatRecords).toHaveBeenCalledWith(project.id);
+    expect(mockUseChatRecords).toHaveBeenCalledWith({ workingCopyId: project.id, projectId: project.projectId });
   });
 
   /* D1, D8, D16: one leading mark inside the rail; the sentence is the
    * link's tooltip and description; branch facts are not the sidebar's (D4). */
-  it('leads the row with its mark and says its sentence on the link', () => {
+  it('trails the name with its mark, swapped for the actions on reach, and says its sentence on the link', () => {
     mockChatStatus.mockImplementation((_projectId: string, chatId: string) =>
       chatId === 'chat_12'
         ? status({ state: 'approval', pendingApprovalCount: 1, branch: 'sweep', unread: true })
@@ -463,7 +466,12 @@ describe('ProjectChatList', () => {
     expect(screen.queryByText('sweep')).not.toBeInTheDocument();
     const row = link.closest<HTMLElement>('[data-slot=chat-trigger]');
     const slot = row?.querySelector<HTMLElement>('[data-slot=chat-status]');
-    expect(row?.firstElementChild).toBe(slot);
+    /* The mark rests in the actions slot after the name and hides once the row is reached. */
+    const actions = row?.querySelector<HTMLElement>('[data-slot=row-actions]');
+    expect(actions?.contains(slot ?? null)).toBe(true);
+    expect(row?.lastElementChild).toBe(actions);
+    expect(slot?.parentElement).toHaveClass('pointer-fine:group-hover/row:hidden');
+    expect(actions).toHaveClass('flex');
     expect(slot?.dataset['glyph']).toBe('attention');
     expect(slot?.querySelector('.absolute')).toHaveTextContent('1');
     /* No bold for unread: the mark says it (D2). */
@@ -479,23 +487,11 @@ describe('ProjectChatList', () => {
     expect(mockWarmWorkspace).toHaveBeenCalledTimes(2);
   });
 
-  it('hangs the chats off a rail one slot in', () => {
-    render(<ProjectChatList project={project} isProjectActive />);
-    expect(document.querySelector(`#project-chats-${project.id}`)).toHaveClass(
-      'ml-3.5',
-      'border-l',
-      'pl-1.5',
-      'gap-0.5',
-    );
-  });
-
-  it('keeps an empty status column and no sentence for a chat with no state at all', () => {
+  it('draws no mark and no sentence for a chat with no state at all', () => {
     render(<ProjectChatList project={project} isProjectActive />);
     expect(mockObserve).toHaveBeenCalledWith('chat_12', project.id);
     expect(screen.getByRole('link', { name: 'Chat 12' })).not.toHaveAttribute('aria-describedby');
-    const slots = document.querySelectorAll<HTMLElement>('[data-slot=chat-status]');
-    expect(slots).toHaveLength(5);
-    expect([...slots].every((slot) => slot.dataset['glyph'] === 'none' && slot.childElementCount === 0)).toBe(true);
+    expect(document.querySelectorAll('[data-slot=chat-status]')).toHaveLength(0);
   });
 
   /* D20: in flight is a pulsing muted disc that stops under reduced motion. */
@@ -616,7 +612,8 @@ describe('ProjectChatList', () => {
     expect(screen.getByTestId('inline-editor')).toBeInTheDocument();
   });
 
-  it('groups chats by day only when both days are on screen', () => {
+  /* Sidebar hierarchy blueprint Q7: the sidebar has no time indicator, so a chat list has no day labels. */
+  it('draws no day labels, whatever the chats are dated', () => {
     const now = Date.now();
     mockUseChatRecords.mockReturnValue({
       ...defaultChatsResult,
@@ -626,12 +623,31 @@ describe('ProjectChatList', () => {
       ],
     });
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(screen.getByText('Today')).toBeInTheDocument();
-    expect(screen.getByText('Earlier')).toBeInTheDocument();
+    expect(screen.queryByText('Today')).not.toBeInTheDocument();
+    expect(screen.queryByText('Earlier')).not.toBeInTheDocument();
+    expect(document.querySelectorAll(`#project-chats-${project.id} > li`)).toHaveLength(2);
+  });
 
-    mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: [{ ...chat(1), recencyAt: now }] });
+  /* A chat's text starts on its project name's edge, the nav labels' edge, with no rail. */
+  it('starts chat names on the nav labels edge, with no rail', () => {
     render(<ProjectChatList project={project} isProjectActive />);
-    expect(screen.queryAllByText('Earlier')).toHaveLength(1);
+    const list = document.querySelector(`#project-chats-${project.id}`);
+    expect(list).toHaveClass('mx-0', 'border-l-0', 'p-0');
+    /* One edge from `md` up under every pointer: a touch tablet keeps the desktop's (Rule 10). */
+    const trigger = document.querySelector('[data-slot=chat-trigger]');
+    expect(trigger).toHaveClass('pl-7.5', 'max-md:pl-9.5', 'md:pointer-coarse:h-8');
+    expect(trigger).not.toHaveClass('md:pointer-coarse:pl-9');
+  });
+
+  /* Q8: the open chat is the lit row whenever its project is expanded, so it is drawn even past the page. */
+  it('draws the open chat last when it falls beyond the page', () => {
+    search = '?chat=chat_1';
+    render(<ProjectChatList project={project} isProjectActive />);
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(6);
+    expect(links.at(-1)).toHaveAccessibleName('Chat 1');
+    expect(links.at(-1)).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Show more chats' })).toBeInTheDocument();
   });
 
   describe('loading', () => {

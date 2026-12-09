@@ -46,6 +46,7 @@ vi.mock('#components/drawer.js', async (importOriginal) => {
       </div>
     ),
     DrawerDescription: () => null,
+    DrawerClose: ({ children }: { readonly children: React.ReactNode }) => <span>{children}</span>,
     DrawerTitle: ({ children, className }: { readonly children: React.ReactNode; readonly className?: string }) => (
       <h2 data-testid='drawer-title-test' className={className}>
         {children}
@@ -158,19 +159,32 @@ describe('ComboBoxResponsive (controlled)', () => {
     expect(screen.getByTestId('drawer-nested-root')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-title-test')).toHaveTextContent('Pick');
     expect(screen.getByTestId('drawer-title-test')).not.toHaveClass('sr-only');
-    // An inset hairline parts the titled bar from the rows, as under every drawer header.
-    expect(screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-divider]')).toHaveClass('mx-4');
+    // A full-width hairline parts the titled bar from the rows, as under every drawer header.
+    expect(screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-divider]')).not.toHaveClass(
+      'mx-4',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('keeps a standalone drawer title for assistive technology only, and divides drawer rows', () => {
+  it('should head a standalone drawer with Close at the start and the centred title, and lay its rows in cards', () => {
     mobileState.current = true;
     renderResponsive();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
-    expect(screen.getByTestId('drawer-title-test')).toHaveClass('sr-only');
+    const header = screen.getByTestId('drawer-content-test').querySelector('[data-slot=combobox-drawer-header]')!;
+    expect(header.querySelector('[data-slot=header-bar-start]')).toContainElement(
+      screen.getByRole('button', { name: 'Close' }),
+    );
+    expect(screen.getByTestId('drawer-title-test')).not.toHaveClass('sr-only');
+    expect(screen.getByTestId('drawer-title-test')).toHaveClass('text-center');
+    expect(screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-divider]')).toBeInTheDocument();
     const list = screen.getByTestId('drawer-content-test').querySelector('[data-slot=drawer-list]');
-    expect(list).toHaveClass('drawer-row-dividers', 'drawer-command-rows', 'drawer-inset-hairlines');
+    expect(list).toHaveClass(
+      'drawer-row-dividers',
+      'drawer-command-rows',
+      'drawer-command-cards',
+      'drawer-inset-hairlines',
+    );
     expect(list?.querySelectorAll('[data-slot=command-item]').length).toBeGreaterThan(0);
   });
 
@@ -210,6 +224,7 @@ describe('ComboBoxResponsive (controlled)', () => {
         getValue={(item) => item.id}
         renderLabel={(item) => <span>{item.id}</span>}
         searchPlaceHolder='Filter rows...'
+        isSearchEnabled
       >
         <button type='button'>Trigger</button>
       </ComboBoxResponsive>,
@@ -230,6 +245,7 @@ describe('ComboBoxResponsive (controlled)', () => {
         getValue={(item) => item.id}
         renderLabel={(item) => <span>{item.id}</span>}
         searchPlaceHolder='Filter rows...'
+        isSearchEnabled
         withVirtualization
       >
         <button type='button'>Trigger</button>

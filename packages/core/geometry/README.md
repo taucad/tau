@@ -55,7 +55,7 @@ const exported = await transformGltfExportBytes(named, {
 | Serialized-bytes pipeline       | `normalizeGltfGeometryNames`, `transformGltfExportBytes`                                                                                                                       |
 | GLB writing                     | `writeGlb`, `writeGltfJson`, `createEmptyGlb`, `createEmptyGltf`, `createEmptyGltfGeometry`, types `GlbInput`, `GlbNode`, `GlbPrimitive`, `GlbMaterial`, `GlbManifoldTopology` |
 | Import staging                  | `createImportFileInventory`, `ImportLoader`, types `ImportFile`, `ImportFileInventory`, `FileResolver`                                                                         |
-| Names and color                 | `resolveShapeName`, `uniqueShapeName`, `formatShapeName`, `isLegacyGeneratedShapeName`, `srgbToLinear`, `srgbTupleToLinear`, `srgbHexToLinearTuple`                            |
+| Names and color                 | `resolveShapeName`, `uniqueShapeName`, `formatShapeName`, `isLegacyGeneratedShapeName`, `srgbToLinear`, `linearToSrgb`, `srgbTupleToLinear`, `srgbHexToLinearTuple`            |
 | Coordinate and unit transforms  | `transformVertexArray`, `transformNormalArray`, types `GeometryOutputTransformOptions`, `OutputCoordinateSystem`, `OutputLengthUnit`                                           |
 
 The shared glTF-Transform registry preserves `EXT_mesh_manifold`.

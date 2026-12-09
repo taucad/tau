@@ -29,10 +29,29 @@ export type RpcOutcome =
 
 type LedgerEntry = { outcome: RpcOutcome; settledAt: number };
 
-const ledgerByChatId = new Map<string, Map<string, LedgerEntry>>();
+/**
+ * One working copy's chat, whose settled RPCs these are (project identity W8): two copies of one project can hold the
+ * same chat id, and a copy's ledger is never read for the other.
+ */
+export type RpcLedgerChat = Readonly<{ routeKey: string; chatId: string }>;
 
-function pruneExpiredEntries(chatId: string): void {
-  const ledger = ledgerByChatId.get(chatId);
+/* By route key, then chat id. */
+const ledgerByChat = new Map<string, Map<string, Map<string, LedgerEntry>>>();
+
+function ledgerOf(chat: RpcLedgerChat): Map<string, LedgerEntry> | undefined {
+  return ledgerByChat.get(chat.routeKey)?.get(chat.chatId);
+}
+
+function dropLedger(chat: RpcLedgerChat): void {
+  const copy = ledgerByChat.get(chat.routeKey);
+  copy?.delete(chat.chatId);
+  if (copy?.size === 0) {
+    ledgerByChat.delete(chat.routeKey);
+  }
+}
+
+function pruneExpiredEntries(chat: RpcLedgerChat): void {
+  const ledger = ledgerOf(chat);
   if (!ledger) {
     return;
   }
@@ -45,29 +64,34 @@ function pruneExpiredEntries(chatId: string): void {
   }
 
   if (ledger.size === 0) {
-    ledgerByChatId.delete(chatId);
+    dropLedger(chat);
   }
 }
 
-/** Records the outcome of an RPC tied to {@link toolCallId}. */
-export function recordRpcOutcome(chatId: string, toolCallId: string, outcome: RpcOutcome): void {
-  pruneExpiredEntries(chatId);
-  let ledger = ledgerByChatId.get(chatId);
+/** Records the outcome of an RPC tied to {@link toolCallId} in one working copy's chat. */
+export function recordRpcOutcome(chat: RpcLedgerChat, toolCallId: string, outcome: RpcOutcome): void {
+  pruneExpiredEntries(chat);
+  let ledger = ledgerOf(chat);
   if (!ledger) {
     ledger = new Map();
-    ledgerByChatId.set(chatId, ledger);
+    let copy = ledgerByChat.get(chat.routeKey);
+    if (!copy) {
+      copy = new Map();
+      ledgerByChat.set(chat.routeKey, copy);
+    }
+    copy.set(chat.chatId, ledger);
   }
 
   ledger.set(toolCallId, { outcome, settledAt: Date.now() });
 }
 
-/** Lookup a recorded outcome after pruning stale entries for the chat. */
-export function getRpcOutcome(chatId: string, toolCallId: string): RpcOutcome | undefined {
-  pruneExpiredEntries(chatId);
-  return ledgerByChatId.get(chatId)?.get(toolCallId)?.outcome;
+/** Lookup a recorded outcome after pruning stale entries for the copy's chat. */
+export function getRpcOutcome(chat: RpcLedgerChat, toolCallId: string): RpcOutcome | undefined {
+  pruneExpiredEntries(chat);
+  return ledgerOf(chat)?.get(toolCallId)?.outcome;
 }
 
-/** Removes every entry for {@link chatId} (e.g. session disposal). */
-export function clearLedger(chatId: string): void {
-  ledgerByChatId.delete(chatId);
+/** Removes every entry for one working copy's chat (e.g. session disposal). */
+export function clearLedger(chat: RpcLedgerChat): void {
+  dropLedger(chat);
 }

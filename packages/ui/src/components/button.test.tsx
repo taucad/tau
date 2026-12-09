@@ -5,7 +5,10 @@ import { interpolate, wcagContrast } from 'culori';
 import type { Color } from 'culori';
 import { describe, expect, it } from 'vitest';
 import { Button, buttonVariants } from '#components/button.js';
+import { ControlSurface } from '#components/control-surface.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 import { Badge } from '#components/badge.js';
+import { cn } from '#utils/cn.js';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -207,5 +210,391 @@ describe('Button inline size', () => {
 
     expect(link).toHaveClass('underline', 'underline-offset-2');
     expect(link).not.toHaveClass('underline-offset-4');
+  });
+});
+
+describe('Button phone surfaces', () => {
+  const variants = ['default', 'inverse', 'destructive', 'outline', 'secondary', 'neutral', 'ghost', 'muted'] as const;
+  const sizes = ['default', 'sm', 'dense', 'icon', 'icon-dense', 'icon-xs'] as const;
+  const surfaces = ['chrome', 'floating', 'card', 'toolbar', 'content'] as const;
+  const classes = (value: string): Set<string> => new Set(value.split(/\s+/).filter(Boolean));
+
+  it.each(variants.flatMap((variant) => sizes.map((size) => [variant, size] as const)))(
+    'should add only phone-width or coarse-pointer classes to a %s %s button on any surface',
+    (variant, size) => {
+      const desktop = classes(buttonVariants({ variant, size }));
+      for (const surface of surfaces) {
+        for (const controlSize of [undefined, 'chrome', 'control'] as const) {
+          const added = [...classes(buttonVariants({ variant, size, surface, controlSize }))].filter(
+            (name) => !desktop.has(name),
+          );
+
+          expect(
+            added.filter((name) => !name.startsWith('max-md:') && !name.startsWith('pointer-coarse:')),
+            `${surface} ${controlSize ?? ''}`,
+          ).toEqual([]);
+        }
+      }
+    },
+  );
+
+  it('should never draw a round shape with a width-prefixed rounded-full', () => {
+    for (const surface of surfaces) {
+      expect(buttonVariants({ variant: 'outline', size: 'icon', surface })).not.toMatch(/\S+:rounded-full/);
+    }
+  });
+
+  it('should draw the round shape with shape-round alone', () => {
+    const value = cn(buttonVariants({ variant: 'outline', size: 'sm', shape: 'round' }));
+
+    expect(value).toContain('shape-round');
+    expect(value).not.toMatch(/(?:^|\s)rounded-/);
+  });
+
+  it.each([
+    [{ size: 'sm' }, 'max-md:h-(--chrome-size)', 'chrome'],
+    [{ size: 'sm' }, 'max-md:h-(--control-size)', 'control'],
+    [{ size: 'icon' }, 'max-md:size-(--chrome-size)', 'chrome'],
+    [{ size: 'icon' }, 'max-md:size-(--control-size)', 'control'],
+  ] as const)('should draw a %o button at the %s height for %s', (size, height, controlSize) => {
+    expect(
+      buttonVariants({
+        variant: 'outline',
+        ...size,
+        surface: 'chrome',
+        controlSize,
+      }),
+    ).toContain(height);
+  });
+
+  it('should draw a control on a surface at the 36px control size unless told otherwise', () => {
+    expect(buttonVariants({ variant: 'outline', size: 'sm', surface: 'floating' })).toContain(
+      'max-md:h-(--control-size)',
+    );
+    expect(buttonVariants({ variant: 'outline', size: 'sm', surface: 'content' })).toContain('max-md:h-6');
+  });
+
+  it('should add no phone classes without a surface', () => {
+    expect(buttonVariants({ variant: 'outline', size: 'sm' })).not.toMatch(/max-md:h-|max-md:shape-round/);
+  });
+
+  it('should take its surface and control size from the nearest ControlSurface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Button variant='outline' size='icon' aria-label='Close'>
+          <svg aria-hidden />
+        </Button>
+      </ControlSurface>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
+      'max-md:size-(--chrome-size)',
+      'max-md:shape-round',
+      'max-md:bg-background',
+    );
+  });
+
+  it('should let the props of a control win over its ControlSurface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <Button variant='outline' size='sm' surface='toolbar' controlSize='control'>
+          Filter
+        </Button>
+        <Button variant='outline' size='sm' surface='none'>
+          Plain
+        </Button>
+      </ControlSurface>,
+    );
+
+    const filter = screen.getByRole('button', { name: 'Filter' });
+    expect(filter).toHaveClass('max-md:h-(--control-size)', 'max-md:bg-transparent');
+    expect(filter).not.toHaveClass('max-md:h-(--chrome-size)');
+    expect(screen.getByRole('button', { name: 'Plain' }).className).not.toMatch(/max-md:h-|max-md:shape-round/);
+  });
+
+  it('should reset the surface inside an overlay nested in a surface', () => {
+    render(
+      <ControlSurface surface='chrome' controlSize='chrome'>
+        <ControlSurface surface={undefined}>
+          <Button variant='outline' size='sm'>
+            Inside
+          </Button>
+        </ControlSurface>
+      </ControlSurface>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Inside' }).className).not.toMatch(/max-md:(?:h-|shape-round|bg-)/);
+  });
+
+  it('should compose the touch target on every button', () => {
+    render(<Button variant='link'>Docs</Button>);
+
+    expect(screen.getByRole('button', { name: 'Docs' })).toHaveClass('touch-target');
+  });
+});
+
+describe('Button size table', () => {
+  const glyphOf = {
+    xs: "[&_svg:not([class*='size-'])]:size-3",
+    sm: "[&_svg:not([class*='size-'])]:size-3.5",
+    md: "[&_svg:not([class*='size-'])]:size-4",
+    lg: "[&_svg:not([class*='size-'])]:size-5",
+  } as const;
+  const table = [
+    { size: 'xs', box: ['h-6', 'px-2', 'text-xs'], glyph: 'md', radius: 'rounded-xs' },
+    { size: 'dense', box: ['h-7', 'px-2', 'text-xs'], glyph: 'md', radius: 'rounded-sm' },
+    { size: 'sm', box: ['h-8', 'px-3', 'text-xs'], glyph: 'md', radius: 'rounded-md' },
+    { size: 'default', box: ['h-8', 'px-4'], glyph: 'md', radius: 'rounded-md' },
+    { size: 'lg', box: ['h-10', 'px-8'], glyph: 'md', radius: 'rounded-lg' },
+    { size: 'icon-2xs', box: ['size-4', 'pointer-coarse:size-6'], glyph: 'xs', radius: 'rounded-2xs' },
+    { size: 'icon-xs', box: ['size-6'], glyph: 'xs', radius: 'rounded-xs' },
+    { size: 'icon-dense', box: ['size-7'], glyph: 'md', radius: 'rounded-sm' },
+    { size: 'icon', box: ['size-8'], glyph: 'md', radius: 'rounded-md' },
+    { size: 'icon-lg', box: ['size-10'], glyph: 'md', radius: 'rounded-lg' },
+    { size: 'inline', box: ['h-auto', 'p-0'], glyph: 'md', radius: 'rounded-sm' },
+    { size: 'text', box: ['h-auto', 'p-0'], glyph: 'md', radius: 'rounded-sm' },
+  ] as const;
+
+  it.each(table)('should draw $size with its box, its glyph and its radius', ({ size, box, glyph, radius }) => {
+    const value = buttonVariants({ variant: 'ghost', size });
+    const names = value.split(' ');
+
+    expect(names).toEqual(expect.arrayContaining([...box, glyphOf[glyph], radius]));
+    expect(names.filter((name) => name.startsWith('rounded-'))).toEqual([radius]);
+    expect(names.filter((name) => name.startsWith("[&_svg:not([class*='size-'])]:"))).toEqual([glyphOf[glyph]]);
+  });
+
+  it('should round a 16px toggle one step up where a coarse pointer grows it to 24px', () => {
+    expect(buttonVariants({ size: 'icon-2xs' })).toContain('pointer-coarse:rounded-xs');
+  });
+
+  it('should name its size and variant on the element', () => {
+    render(
+      <>
+        <Button>Save</Button>
+        <Button variant='outline' size='dense'>
+          Columns
+        </Button>
+      </>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('data-size', 'default');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('data-variant', 'default');
+    expect(screen.getByRole('button', { name: 'Columns' })).toHaveAttribute('data-size', 'dense');
+    expect(screen.getByRole('button', { name: 'Columns' })).toHaveAttribute('data-variant', 'outline');
+  });
+
+  it("should replace the size's glyph with glyph, and forward neither glyph nor grow to the element", () => {
+    render(
+      <Button variant='ghost' size='icon-xs' glyph='lg' grow='touch' aria-label='New chat'>
+        <svg aria-hidden />
+      </Button>,
+    );
+
+    const button = screen.getByRole('button', { name: 'New chat' });
+    expect(button).toHaveClass(glyphOf.lg);
+    expect(button).not.toHaveClass(glyphOf.xs);
+    expect(button).not.toHaveAttribute('glyph');
+    expect(button).not.toHaveAttribute('grow');
+  });
+
+  it('should let a call site radius replace the table radius', () => {
+    expect(cn(buttonVariants({ size: 'xs', className: 'rounded-none' })).split(' ')).not.toContain('rounded-xs');
+  });
+});
+
+describe('Button radius owners', () => {
+  const sizes = [
+    'xs',
+    'dense',
+    'sm',
+    'default',
+    'lg',
+    'icon-2xs',
+    'icon-xs',
+    'icon-dense',
+    'icon',
+    'icon-lg',
+    'inline',
+    'text',
+  ] as const;
+  const contexts = new Set(['', 'pointer-coarse:', 'max-md:', 'md:pointer-coarse:']);
+
+  /** Each radius class (`rounded-*` or `shape-round`) grouped by its variant prefix. */
+  const radiusOwners = (value: string): Map<string, string[]> => {
+    const owners = new Map<string, string[]>();
+    for (const name of value.split(/\s+/)) {
+      const match = /^((?:[\w-]+:)*)(rounded-[\w-]+|shape-round)$/.exec(name);
+      if (match) {
+        owners.set(match[1]!, [...(owners.get(match[1]!) ?? []), match[2]!]);
+      }
+    }
+    return owners;
+  };
+
+  /** Every combination of the axes, as one row per combination. */
+  const product = <Row extends Record<string, unknown>>(axes: {
+    [Key in keyof Row]: ReadonlyArray<Row[Key]>;
+  }): Row[] => {
+    let rows: Array<Record<string, unknown>> = [{}];
+    for (const [key, values] of Object.entries(axes) as Array<[string, readonly unknown[]]>) {
+      rows = rows.flatMap((row) => values.map((value) => ({ ...row, [key]: value })));
+    }
+    return rows as Row[];
+  };
+
+  const combinations = product<{
+    variant: 'ghost' | 'nested' | 'link';
+    size: (typeof sizes)[number];
+    shape: 'round' | undefined;
+    surface: 'none' | 'chrome' | 'floating' | 'card' | 'toolbar' | 'content' | undefined;
+    controlSize: 'chrome' | 'control' | undefined;
+    grow: 'phone' | 'touch';
+  }>({
+    variant: ['ghost', 'nested', 'link'],
+    size: sizes,
+    shape: [undefined, 'round'],
+    surface: [undefined, 'none', 'chrome', 'floating', 'card', 'toolbar', 'content'],
+    controlSize: [undefined, 'chrome', 'control'],
+    grow: ['phone', 'touch'],
+  });
+
+  it('should give every size, shape, surface, control size and growth exactly one radius owner per context', () => {
+    expect(combinations).toHaveLength(3 * 12 * 2 * 7 * 3 * 2);
+
+    for (const combination of combinations) {
+      const owners = radiusOwners(buttonVariants(combination));
+      const label = JSON.stringify(combination);
+
+      expect(owners.get(''), label).toHaveLength(1);
+      for (const [context, names] of owners) {
+        expect(contexts.has(context), `${label} ${context}`).toBe(true);
+        expect(names, `${label} ${context}`).toHaveLength(1);
+      }
+      /* `pointer-coarse:` overlaps both the phone width and `md:pointer-coarse:`. */
+      expect(owners.has('pointer-coarse:') && (owners.has('max-md:') || owners.has('md:pointer-coarse:')), label).toBe(
+        false,
+      );
+      expect(
+        combination.shape !== 'round' || [...owners.values()].flat().every((name) => name === 'shape-round'),
+        label,
+      ).toBe(true);
+    }
+  });
+
+  it('should round a grown control with no round surface at its grown height: 36px md, 44px lg', () => {
+    expect(
+      buttonVariants({
+        variant: 'ghost',
+        size: 'icon-xs',
+        controlSize: 'control',
+      }),
+    ).toContain('max-md:rounded-md');
+    expect(buttonVariants({ variant: 'ghost', size: 'xs', controlSize: 'chrome' })).toContain('max-md:rounded-lg');
+    expect(buttonVariants({ variant: 'ghost', size: 'xs', surface: 'card' })).not.toContain('max-md:rounded-');
+  });
+});
+
+describe('Button grow', () => {
+  it('should add no coarse-pointer growth by default', () => {
+    expect(
+      buttonVariants({
+        variant: 'ghost',
+        size: 'icon-xs',
+        controlSize: 'control',
+      }),
+    ).not.toContain('md:pointer-coarse:');
+  });
+
+  it('should draw the control size and its radius under a coarse pointer from md up with grow touch', () => {
+    const names = buttonVariants({
+      variant: 'nested',
+      size: 'icon-xs',
+      controlSize: 'control',
+      grow: 'touch',
+    }).split(' ');
+
+    expect(names).toEqual(
+      expect.arrayContaining(['md:pointer-coarse:size-(--control-size)', 'md:pointer-coarse:rounded-md']),
+    );
+  });
+
+  it('should draw the surface round shape under a coarse pointer from md up with grow touch', () => {
+    const names = buttonVariants({
+      variant: 'ghost',
+      size: 'dense',
+      surface: 'card',
+      grow: 'touch',
+    }).split(' ');
+
+    expect(names).toEqual(
+      expect.arrayContaining(['md:pointer-coarse:h-(--control-size)', 'md:pointer-coarse:shape-round']),
+    );
+  });
+
+  it('should grow nothing without a control size or surface', () => {
+    expect(buttonVariants({ variant: 'ghost', size: 'icon-xs', grow: 'touch' })).not.toContain('md:pointer-coarse:');
+  });
+
+  it('should take its growth from the nearest ControlSurface unless the control opts out', () => {
+    render(
+      <ControlSurface surface='card' grow='touch'>
+        <Button variant='ghost' size='icon-dense' aria-label='Attach'>
+          <svg aria-hidden />
+        </Button>
+        <Button variant='ghost' size='icon-dense' grow='phone' aria-label='Mention'>
+          <svg aria-hidden />
+        </Button>
+      </ControlSurface>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Attach' })).toHaveClass(
+      'md:pointer-coarse:size-(--control-size)',
+      'md:pointer-coarse:shape-round',
+    );
+    expect(screen.getByRole('button', { name: 'Mention' }).className).not.toContain('md:pointer-coarse:');
+  });
+});
+
+describe('Button nested glyph growth', () => {
+  it.each([
+    ['icon-xs', undefined, "max-md:[&_svg:not([class*='size-'])]:size-4.5"],
+    ['icon-xs', 'xs', "max-md:[&_svg:not([class*='size-'])]:size-4"],
+    ['icon-xs', 'md', "max-md:[&_svg:not([class*='size-'])]:size-4.5"],
+    ['icon-xs', 'lg', "max-md:[&_svg:not([class*='size-'])]:size-5"],
+  ] as const)('should grow a nested %s glyph %s at the 36px phone size', (size, glyph, grown) => {
+    expect(
+      buttonVariants({
+        variant: 'nested',
+        size,
+        glyph,
+        controlSize: 'control',
+      }).split(' '),
+    ).toContain(grown);
+  });
+
+  it('should not grow a glyph without the control phone size, or outside a nested action', () => {
+    expect(buttonVariants({ variant: 'nested', size: 'icon-xs' })).not.toContain('max-md:[&_svg');
+    expect(
+      buttonVariants({
+        variant: 'nested',
+        size: 'icon-xs',
+        controlSize: 'chrome',
+      }),
+    ).not.toContain('max-md:[&_svg');
+    expect(
+      buttonVariants({
+        variant: 'ghost',
+        size: 'icon-xs',
+        controlSize: 'control',
+      }),
+    ).not.toContain('max-md:[&_svg');
+  });
+});
+
+describe('nestedActionClass', () => {
+  it('should be the treatment the nested variant draws', () => {
+    expect(nestedActionClass).toContain('hover:bg-nested-action-hover');
+    expect(buttonVariants({ variant: 'nested', size: 'icon-xs' })).toContain('hover:bg-nested-action-hover');
   });
 });

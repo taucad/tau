@@ -53,6 +53,7 @@ export function MarkdownImage({
     <Button
       variant='outline'
       size='xs'
+      glyph='sm'
       className='max-w-full align-middle text-muted-foreground'
       title={source}
       onClick={(event) => {
@@ -62,7 +63,7 @@ export function MarkdownImage({
         setApproved(source);
       }}
     >
-      <ImageIcon className='size-3.5 shrink-0' aria-hidden />
+      <ImageIcon className='shrink-0' aria-hidden />
       <span className='truncate'>
         {alt === undefined || alt === '' ? 'Image' : alt} from {host}: load
       </span>

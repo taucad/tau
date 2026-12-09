@@ -541,7 +541,8 @@
         "test:e2e:chat-print",
         "test:e2e:follow-latest-output",
         "test:e2e:terminal-renderer",
-        "test:e2e:history-lanes"
+        "test:e2e:history-lanes",
+        "test:e2e:precache-cache-lock"
       ],
       "metadata": {
         "queueBuild": false,
@@ -655,6 +656,17 @@
       "options": {
         "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
         "command": "vitest run --config history-lanes.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:precache-cache-lock": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "First-visit precache stall acceptance (A2 of Brain research/first-visit-precache-open-stall.md): a page import of a chunk the service worker's install is fetching settles without waiting on the worker's copy (precache-cache-lock.vitest.browser.config.ts). One task of test:e2e."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/offline/precache-cache-lock.vitest.browser.config.ts"
       }
     },
     "test:e2e:queue": {

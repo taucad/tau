@@ -310,7 +310,8 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         }
       }
       try {
-        if (await this._stageStream(source, destination)) {
+        /* A path that did not exist has no old version to lose: a failed move removes the staged copy. */
+        if (await this._stageStream(source, { ...destination, path, created: existing === undefined })) {
           return;
         }
         await (existing === undefined
@@ -881,13 +882,13 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    *
    * @param fileHandle - Handle for the target, created if it was absent.
    * @param data - The bytes, in hand or staged.
-   * @param _destination - The target's directory and name, and its path where the batch knows it, for a provider that
-   *   stages and moves.
+   * @param _destination - The target's directory and name, its path where the batch knows it, and whether this batch
+   *   created it empty, for a provider that stages and moves.
    */
   protected async _writeBatchData(
     fileHandle: FileSystemFileHandle,
     data: Uint8Array<ArrayBuffer> | Blob,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path?: string; created?: boolean }>,
   ): Promise<void> {
     let writable: FileSystemWritableFileStream | undefined;
     try {
@@ -1292,12 +1293,12 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
    * stream's swap file is used instead.
    *
    * @param _source - The bytes, in order.
-   * @param _destination - The target's directory and name.
+   * @param _destination - The target's directory, name and path, and whether it did not exist before the write.
    * @returns Whether the file now holds the bytes.
    */
   protected async _stageStream(
     _source: ReadableStream<Uint8Array<ArrayBuffer>>,
-    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string }>,
+    _destination: Readonly<{ directory: FileSystemDirectoryHandle; name: string; path: string; created: boolean }>,
   ): Promise<boolean> {
     return false;
   }
@@ -1785,6 +1786,7 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         directory: opened.directory,
         name: opened.name,
         path: entry.path,
+        created: opened.createdFile,
       });
       return { outcome: 'applied', kind: 'file', ...(entry.create === true ? { created: true } : {}) };
     } catch (error) {
@@ -1792,8 +1794,11 @@ export class FileSystemAccessProvider extends AbstractFileSystemProvider {
         try {
           await this._removeEntry(entry.path, false, 'file');
           return { outcome: 'failed', error };
-        } catch {
-          return { outcome: 'uncertain', error };
+        } catch (removeError) {
+          /* Already gone (a failed move that took the empty file it was created as): absent, as it was. */
+          return (removeError as { code?: unknown }).code === 'ENOENT' || hasDomName(removeError, 'NotFoundError')
+            ? { outcome: 'failed', error }
+            : { outcome: 'uncertain', error };
         }
       }
       return isRefusal(error) ? { outcome: 'failed', error } : { outcome: 'uncertain', error };

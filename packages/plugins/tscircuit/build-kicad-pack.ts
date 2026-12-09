@@ -23,7 +23,7 @@ import occtImportJs from 'occt-import-js';
 import type { OcctImportJs, RgbColor } from 'occt-import-js';
 
 import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
-import { kicadFootprintCacheUrl } from '#kicad-pack.js';
+import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 
 const fetchOk = async (url: string): Promise<Response> => {
   const response = await fetch(url);
@@ -32,11 +32,6 @@ const fetchOk = async (url: string): Promise<Response> => {
   }
   return response;
 };
-
-/** Keep the reference designator text only, as @tscircuit/eval does, and drop KiCad's fabrication notes. */
-const keepFootprintElement = (element: { type: string; text?: string }): boolean =>
-  !element.type.startsWith('pcb_fabrication_note') &&
-  (element.type !== 'pcb_silkscreen_text' || element.text === 'REF**');
 
 const stepToGlb = async (
   occt: OcctImportJs,
@@ -47,7 +42,7 @@ const stepToGlb = async (
     linearUnit: 'millimeter',
     linearDeflectionType: 'bounding_box_ratio',
     linearDeflection: 0.002,
-    angularDeflection: 0.5,
+    angularDeflection: 0.25,
   });
   if (!result.success) {
     throw new Error('occt-import-js could not read the STEP file');
@@ -56,7 +51,9 @@ const stepToGlb = async (
   const buffer = document.createBuffer();
   const mesh = document.createMesh();
   const materials = new Map<string, Material>();
-  // The converter reads `baseColorFactor * 255` as sRGB, as it does STEP colours.
+  // The occt-import-js reader returns STEP colours as linear RGB (OCCT's Quantity_TOC_RGB), which is what glTF stores. The
+  // converter copies the factor through, and the kernel's presentation pass decodes it back to the sRGB of KiCad's
+  // named palette (`presentation-materials.ts`).
   const materialFor = (color: RgbColor | undefined): Material => {
     const key = color ? color.map((value) => value.toFixed(3)).join(',') : 'default';
     let material = materials.get(key);
@@ -118,13 +115,13 @@ const occt = await occtImportJs();
 const entries = await Promise.all(
   kicadPack.map(async (entry) => {
     const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
-    const footprint = (await footprintResponse.json()) as Array<{ type: string; text?: string }>;
+    const footprint = (await footprintResponse.json()) as unknown[];
     const stepResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.step`);
     return { entry, footprint, step: new Uint8Array(await stepResponse.arrayBuffer()) };
   }),
 );
 for (const { entry, footprint, step } of entries) {
-  writeFileSync(entry.footprint, `${JSON.stringify(footprint.filter((element) => keepFootprintElement(element)))}\n`);
+  writeFileSync(entry.footprint, `${JSON.stringify(packFootprintElements(footprint))}\n`);
   // The STEP reader is synchronous per file; converting one STEP at a time keeps its heap small.
   // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design, see above.
   const { glb, triangles } = await stepToGlb(occt, step);

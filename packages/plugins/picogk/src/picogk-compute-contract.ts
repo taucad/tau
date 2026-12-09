@@ -218,6 +218,16 @@ export const manifestSchema = z
     producerCanonical: boundedFragment,
     environmentCanonical: boundedFragment,
     records: z.array(recordSchema).max(4096),
+    // The worker process that wrote a result, or that a preload names so it may omit the files of records it holds.
+    session: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)
+      .optional(),
+    // Preload records named by reference that the worker did not hold, so it ran without them.
+    unresolved: z
+      .array(digestText.transform((value) => actionDigest({ value })))
+      .max(4096)
+      .optional(),
   })
   .strict();
 
@@ -463,22 +473,58 @@ const readConfined = async (input: {
 };
 
 /**
- * Strict all-or-nothing candidate validation; callers may bypass invalid disposable preload.
+ * Strict candidate validation, then a ranked partial selection: every record must be well formed, and the
+ * records that fit the byte budgets are delivered in order of native time replaced instead of refusing the whole
+ * result. A record's `nativeBytes` is its resident native charge, bounded by its envelope's decode allowance.
+ * Callers may bypass invalid disposable preload.
  * @internal
  * @param input - Private codec or lifecycle input.
  * @returns The validated result or owned lifecycle receipt.
  */
-export const readComputeManifest = async (input: {
+/** Records a confined read returned after checking their bytes; the adapter does not hash them a second time. */
+const verifiedRecords = new WeakSet<ComputeStoreEntry>();
+/**
+ * Whether `record` came from {@link readComputeResult}, which has already checked its digests, envelope and codec.
+ * @internal
+ * @param record - A delivered record.
+ * @returns True for a record object the reader returned.
+ */
+export const isVerifiedComputeRecord = (record: ComputeStoreEntry): boolean => verifiedRecords.has(record);
+/**
+ * Checks one record's action, its producer and environment, and the media type and determinism its codec family requires.
+ * The manifest parser applies it to every record, and the resident adapter to every entry it admits, so an admitted entry
+ * passes a preload's self-check.
+ * @internal
+ * @param record - A store entry or manifest record.
+ * @param identity - The producer and environment the record must carry.
+ * @returns The record's codec family.
+ */
+export const checkComputeRecord = (
+  record: Pick<ComputeStoreEntry, 'action' | 'mediaType' | 'determinism'>,
+  identity: { readonly producer: ComputeAction['producer']; readonly environment: CacheValue },
+): (typeof operationCodecs)[keyof typeof operationCodecs] => {
+  validateComputeAction(record.action);
+  const family = operationCodecs[record.action.operation as keyof typeof operationCodecs];
+  if (
+    !sameValue(record.action.producer, identity.producer) ||
+    !sameValue(record.action.environment, identity.environment) ||
+    record.mediaType !== mediaFor[family] ||
+    record.determinism !== (family === 'vdb' ? 'equivalent' : 'byte-exact')
+  ) {
+    throw new TypeError('Compute action/codec identity mismatch.');
+  }
+  return family;
+};
+/**
+ * Reads and checks a confined manifest's identity and every record's action and codec, without reading record files.
+ * @internal
+ * @param input - Private codec or lifecycle input.
+ * @returns The parsed manifest.
+ */
+export const parseComputeManifest = async (input: {
   readonly context: BridgeContext;
   readonly path: string;
-}): Promise<
-  ReadonlyArray<
-    ComputeStoreEntry & {
-      readonly nativeBytes: number;
-      readonly computeDuration: number;
-    }
-  >
-> => {
+}): Promise<z.infer<typeof manifestSchema> & { readonly root: string }> => {
   const { context } = input;
   context.signal.throwIfAborted();
   for (const value of [context.generation, context.maxEncodedBytes, context.maxNativeBytes]) {
@@ -524,33 +570,13 @@ export const readComputeManifest = async (input: {
     environmentCanonical: manifest.environmentCanonical,
   });
   const seen = new Set<string>();
-  let encoded = 0;
-  let native = 0;
   for (const record of manifest.records) {
-    validateComputeAction(record.action);
+    const family = checkComputeRecord(record, context);
     if (seen.has(record.actionDigest)) {
       throw new TypeError('Duplicate/colliding compute action.');
     }
     seen.add(record.actionDigest);
-    encoded += record.size;
-    native += record.nativeBytes;
-    if (
-      !Number.isSafeInteger(encoded) ||
-      !Number.isSafeInteger(native) ||
-      encoded > context.maxEncodedBytes ||
-      native > context.maxNativeBytes
-    ) {
-      throw new TypeError('Compute manifest exceeds byte budget.');
-    }
-    const family = operationCodecs[record.action.operation];
-    if (
-      !sameValue(record.action.producer, context.producer) ||
-      !sameValue(record.action.environment, context.environment) ||
-      record.action.codec.id !== codecFor[family] ||
-      record.mediaType !== mediaFor[family] ||
-      record.filename !== `${record.contentDigest.slice(7)}.${family}` ||
-      record.determinism !== (family === 'vdb' ? 'equivalent' : 'byte-exact')
-    ) {
+    if (record.filename !== `${record.contentDigest.slice(7)}.${family}`) {
       throw new TypeError('Compute action/codec identity mismatch.');
     }
     if (
@@ -560,8 +586,45 @@ export const readComputeManifest = async (input: {
       throw new TypeError('Compute action digest mismatch.');
     }
   }
+  return { ...manifest, root };
+};
+/**
+ * Reads a confined result manifest: the records that fit both budgets ranked by native time replaced, with their bytes
+ * checked, and the session and unresolved references the worker reported.
+ * @internal
+ * @param input - Private codec or lifecycle input.
+ * @returns The validated records and the worker's session report.
+ */
+export const readComputeResult = async (input: {
+  readonly context: BridgeContext;
+  readonly path: string;
+}): Promise<{
+  readonly records: ReadonlyArray<
+    ComputeStoreEntry & {
+      readonly nativeBytes: number;
+      readonly computeDuration: number;
+    }
+  >;
+  readonly session: string | undefined;
+  readonly unresolved: readonly string[];
+}> => {
+  const { context } = input;
+  const manifest = await parseComputeManifest(input);
+  const { root } = manifest;
+  // Rank by native time replaced (stable on ties) and keep each record that still fits both budgets, so the
+  // records a budget drops are the cheapest to recompute; only the kept records are read.
+  let encoded = 0;
+  let native = 0;
+  const selected = [];
+  for (const record of manifest.records.toSorted((left, right) => right.computeDuration - left.computeDuration)) {
+    if (record.size <= context.maxEncodedBytes - encoded && record.nativeBytes <= context.maxNativeBytes - native) {
+      encoded += record.size;
+      native += record.nativeBytes;
+      selected.push(record);
+    }
+  }
   const result: Array<ComputeStoreEntry & { nativeBytes: number; computeDuration: number }> = [];
-  for (const record of manifest.records) {
+  for (const record of selected) {
     // oxlint-disable-next-line no-await-in-loop -- Read one bounded record at a time to preserve the preflight allocation budget.
     const bytes = await readConfined({
       root,
@@ -579,8 +642,8 @@ export const readComputeManifest = async (input: {
       maximumEncoded: context.maxEncodedBytes,
       maximumNative: context.maxNativeBytes,
     });
-    if (nativeAllowance !== record.nativeBytes) {
-      throw new TypeError('Compute native allowance mismatch.');
+    if (record.nativeBytes > nativeAllowance) {
+      throw new TypeError('Compute native charge exceeds its allowance.');
     }
     if (family === 'mesh') {
       validateMeshBytes(body);
@@ -603,5 +666,28 @@ export const readComputeManifest = async (input: {
     });
   }
   context.signal.throwIfAborted();
-  return result;
+  for (const record of result) {
+    verifiedRecords.add(record);
+  }
+  return { records: result, session: manifest.session, unresolved: manifest.unresolved ?? [] };
+};
+/**
+ * Reads a confined result manifest's records; see {@link readComputeResult}.
+ * @internal
+ * @param input - Private codec or lifecycle input.
+ * @returns The validated records that fit both budgets.
+ */
+export const readComputeManifest = async (input: {
+  readonly context: BridgeContext;
+  readonly path: string;
+}): Promise<
+  ReadonlyArray<
+    ComputeStoreEntry & {
+      readonly nativeBytes: number;
+      readonly computeDuration: number;
+    }
+  >
+> => {
+  const { records } = await readComputeResult(input);
+  return records;
 };

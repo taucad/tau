@@ -28,9 +28,15 @@ import {
 import { observeLinuxCleanHost, startLinuxConsumer } from './qualification-linux-consumer.mjs';
 import type { LinuxConsumer } from './qualification-linux-consumer.mjs';
 import {
+  collectWindowsElevations,
   createWindowsQualificationDriver,
+  createWindowsUpdateDrill,
   observeWindowsConsumerHost,
+  observeWindowsSandboxBaseline,
+  repairWindowsSandboxOnce,
+  startWindowsElevationObserver,
   windowsQualificationInstallationPath,
+  windowsSandboxLayout,
 } from './qualification-windows.mjs';
 import { createLinuxAptQualificationDriver, isAptLockRefusal } from './qualification-linux.mjs';
 import { prepareQualificationAptEnrollment } from './qualification-apt-enrollment.mjs';
@@ -460,6 +466,9 @@ const main = async (): Promise<void> => {
   let offlinePid: number | undefined;
   let projectUrl: string | undefined;
   let offset = 0;
+  /* When `offset` was measured, on this host's clock: the renderer reads the Windows sandbox records by their timestamps,
+   * which survive the log's rotation where a byte offset does not. */
+  let logSince = new Date().toISOString();
   let currentPid: number | undefined;
   try {
     // The consumer's browser and app trust the run mirror through the consumer's own NSS database.
@@ -702,6 +711,7 @@ const main = async (): Promise<void> => {
       });
       let consumerLaunches = 0;
       const launch = async (): Promise<void> => {
+        logSince = new Date().toISOString();
         offset = await logSize();
         if (aptDriver?.launchConsumer) {
           // The shipping probe admits a new run only from its nonce argument, so the consumer's first (offline) launch is
@@ -747,6 +757,7 @@ const main = async (): Promise<void> => {
           TAU_QUALIFICATION_STAGE: stage,
           TAU_QUALIFICATION_RENDERER_OUTPUT: consumerRenderer ? join(consumerRenderer, fileName) : output,
           TAU_QUALIFICATION_LOG_OFFSET: String(offset),
+          TAU_QUALIFICATION_LOG_SINCE: logSince,
           TAU_QUALIFICATION_EXPECTED_PID: String(pid),
           ...(projectUrl ? { TAU_QUALIFICATION_PROJECT_URL: projectUrl } : {}),
           ...(action ? { TAU_QUALIFICATION_RENDERER_ACTION: action } : {}),
@@ -922,6 +933,29 @@ const main = async (): Promise<void> => {
         }
         await launch();
       }
+      /* Update drill (Windows sandbox charter W7, row U01): on a hosted Windows chain row, every process started
+       * elevated across each update, from the launch before it to the launch after it, is recorded from the Security
+       * log. What the installed build left on the machine decides the drill, never an input: a v1 install updating to
+       * the component is the first candidate, which clicks the app's repair action once after the update, allows that
+       * one elevation and asserts M01; a component install allows none. A first-candidate run therefore also proves the
+       * steady drill on its second update. The consumer VM row is W9's and is not observed here. */
+      const drill =
+        route === 'windows-nsis' && !windowsHost
+          ? createWindowsUpdateDrill({
+              layout: async () => windowsSandboxLayout(installationPath),
+              observeBaseline: async () => observeWindowsSandboxBaseline(installationPath),
+              startObserver: (pid) =>
+                startWindowsElevationObserver({ tauMainPid: pid, tauDirectories: [installationPath] }),
+              collect: collectWindowsElevations,
+              repair: repairWindowsSandboxOnce,
+              clickSetUp: async (stage, pid) => {
+                await render(stage, pid, 'sandbox-set-up');
+                return json(join(root, `renderer-${stage}-${pid}-sandbox-set-up.json`));
+              },
+              writeEvidence: async (name, evidence) =>
+                writeFile(join(root, name), JSON.stringify(evidence, undefined, 2), { flag: 'wx' }),
+            })
+          : undefined;
       for (const [index, stage] of (['a', 'b', 'c'] as const).entries()) {
         const previousPid = currentPid;
         const ready = await waitFor(async () => {
@@ -933,10 +967,12 @@ const main = async (): Promise<void> => {
           }
         }, `Installed ${stage} did not become ready`);
         currentPid = ready.pid;
+        await drill?.beforeLaunch(stage, ready.pid);
         const rendered = await render(stage, ready.pid);
         if (!rendered) {
           throw new Error('Renderer evidence absent');
         }
+        await drill?.afterLaunch(stage, ready.pid);
         if (linuxConsumer) {
           if (!rendered.glRenderer) {
             throw new Error('Clean-host viewer did not report its WebGL renderer');
@@ -1032,6 +1068,7 @@ const main = async (): Promise<void> => {
           },
           security,
         });
+        logSince = new Date().toISOString();
         offset = await presentLogSize();
         if (stage === 'a' && !apt) {
           await setLatest(2);
@@ -1095,6 +1132,7 @@ const main = async (): Promise<void> => {
       }
       const reinstalled = await driver.reinstall(candidate(2), preserved);
       await files.rm(join(profile, 'DevToolsActivePort'));
+      logSince = new Date().toISOString();
       offset = await presentLogSize();
       const resumedArgs = ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', ...graphicsArguments];
       let resumedPid: number | undefined;

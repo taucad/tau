@@ -55,7 +55,8 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
 }
 
 /**
- * Attach a tooltip description to a focusable trigger.
+ * Attach a tooltip description to a focusable trigger. It carries `data-tooltip-trigger`, which a child's own
+ * `data-slot` cannot replace, so an opening surface's initial focus can skip it: focus opens the tooltip.
  *
  * @public
  * @param properties - Radix tooltip-trigger properties.
@@ -70,7 +71,7 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
  * ```
  */
 function TooltipTrigger({ ...properties }: React.ComponentProps<typeof TooltipPrimitive.Trigger>): React.JSX.Element {
-  return <TooltipPrimitive.Trigger data-slot='tooltip-trigger' {...properties} />;
+  return <TooltipPrimitive.Trigger data-slot='tooltip-trigger' data-tooltip-trigger='' {...properties} />;
 }
 
 /**

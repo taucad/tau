@@ -38,10 +38,13 @@ const chats = [
     updatedAt: 2,
     recencyAt: 5,
   },
-];
+].map((chat) => ({ workingCopyId: projects[0]!.id, chat }));
 let registered: CommandPaletteItem[] = [];
 
-vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => ({ projects }) }));
+const projectsRead = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+vi.mock('#hooks/use-projects.js', () => ({
+  useProjects: () => ({ projects, error: projectsRead.error, retry: vi.fn() }),
+}));
 vi.mock('#hooks/use-project-thumbnail.js', () => ({
   useProjectThumbnail: () => ({ url: undefined, status: 'ready', error: undefined, refresh: vi.fn() }),
 }));
@@ -67,11 +70,78 @@ describe('ProjectNavigationCommandItems', () => {
       detail: 'home/Bracket Assembly · just now',
       link: '/w/home/Bracket%20Assembly',
     });
-    expect(registered[1]).toMatchObject({ id: 'chat-chat/two' });
+    expect(registered[1]).toMatchObject({ id: `chat-${projects[0]!.id}-chat/two` });
     expect(registered[2]).toMatchObject({
-      id: 'chat-chat/one',
+      id: `chat-${projects[0]!.id}-chat/one`,
       searchValue: 'Refine gusset Bracket Assembly',
       link: '/w/home/Bracket%20Assembly?chat=chat%2Fone',
     });
+  });
+
+  it('marks the Retry of a failed project read as a recovery action, listed before a query on the phone', () => {
+    projectsRead.error = new Error('Projects are offline');
+    try {
+      registered = [];
+      render(<ProjectNavigationCommandItems />);
+
+      expect(registered[0]).toMatchObject({
+        id: 'retry-project-observation',
+        label: 'Retry project updates',
+        isRecovery: true,
+      });
+    } finally {
+      projectsRead.error = undefined;
+    }
+  });
+
+  /* Project identity W3: a chat opens in the copy that holds it, though both copies' records name one project. */
+  it('opens a chat in the working copy that holds it, not another copy of the same project', () => {
+    const sharedProjectId = projectIdSchema.parse('proj_sharedproject00000000');
+    const first = createProjectListItemFixture({
+      projectId: sharedProjectId,
+      name: 'Shared',
+      lastActivityAt: 1,
+      slugs: { workspaceSlug: 'home', projectSlug: 'Shared' },
+    });
+    const second = createProjectListItemFixture({
+      projectId: sharedProjectId,
+      name: 'Shared',
+      lastActivityAt: 2,
+      slugs: { workspaceSlug: 'tau-workspace', projectSlug: 'Shared' },
+    });
+    const savedProjects = projects.splice(0, projects.length, first, second);
+    const savedChats = chats.splice(
+      0,
+      chats.length,
+      ...[first, second].map((copy) => ({
+        workingCopyId: copy.id,
+        chat: {
+          id: 'chat/shared',
+          resourceId: sharedProjectId,
+          name: `In ${copy.slugs!.workspaceSlug}`,
+          messages: [],
+          createdAt: 1,
+          updatedAt: 1,
+          recencyAt: copy.lastActivityAt,
+        },
+      })),
+    );
+    try {
+      registered = [];
+      render(<ProjectNavigationCommandItems />);
+
+      const chatItems = registered.filter((item) => item.group === 'Chats');
+      expect(chatItems.map(({ id, label, link }) => ({ id, label, link }))).toEqual([
+        {
+          id: `chat-${second.id}-chat/shared`,
+          label: 'In tau-workspace',
+          link: '/w/tau-workspace/Shared?chat=chat%2Fshared',
+        },
+        { id: `chat-${first.id}-chat/shared`, label: 'In home', link: '/w/home/Shared?chat=chat%2Fshared' },
+      ]);
+    } finally {
+      projects.splice(0, projects.length, ...savedProjects);
+      chats.splice(0, chats.length, ...savedChats);
+    }
   });
 });

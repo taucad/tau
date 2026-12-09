@@ -1,5 +1,4 @@
-import { memo, Suspense, useMemo, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { memo, Suspense, useCallback, useMemo, useState } from 'react';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { OmniScroller } from '@taucad/ui-kit/components/omni-scroller';
 import { cn } from '@taucad/ui/utils/cn';
@@ -13,6 +12,7 @@ import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment
 import { attachmentKind, attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { AnnotatedImage, AnnotationComment } from '@taucad/chat/annotations';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /** What a composer image carries to its tile: its annotated record and the comments pinned on it. */
 export type TileMarkupInput = Readonly<{ image: AnnotatedImage; comments: readonly AnnotationComment[] }>;
@@ -36,15 +36,19 @@ type ChatTextareaAttachmentRailProperties = {
   /** The block reason's element id, so Send can point at it. */
   readonly blockReasonId?: string;
   readonly onRemove: (index: number) => void;
-  /** Opens mark up on an image; without it, images have no pencil. */
-  readonly onMarkUp?: (index: number) => void;
+  /**
+   * Mark up of an image by attachment index, shown in place by the image viewer from its annotate button: `onDone`
+   * closes the viewer, `onCancel` returns to it. Without it, the viewer offers no mark up.
+   */
+  readonly renderMarkUp?: (index: number, onDone: () => void, onCancel: () => void) => React.ReactNode;
   /** Each marked up image's record and pinned comments, by attachment URL: its pins and marks are drawn on its tile. */
   readonly markupByAttachment?: ReadonlyMap<string, TileMarkupInput>;
   readonly size: ChatTextareaAttachmentRailSize;
 };
 
+/* At phone width a tile is 64 px: a picture and a comment then fit a sheet at half above the editor and the bar. */
 const thumbnailSize: Record<ChatTextareaAttachmentRailSize, string> = {
-  desktop: 'size-30',
+  desktop: 'size-30 max-md:size-16',
   mobile: 'size-21',
 };
 
@@ -89,12 +93,26 @@ export const ChatTextareaAttachmentRail = memo(function ({
   blockReason,
   blockReasonId,
   onRemove,
-  onMarkUp,
+  renderMarkUp,
   markupByAttachment,
   size,
 }: ChatTextareaAttachmentRailProperties): React.JSX.Element | undefined {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewInitialIndex, setPreviewInitialIndex] = useState(0);
+  // The attachment the viewer is marking up, if any.
+  const [markingUp, setMarkingUp] = useState<number>();
+  const changePreviewOpen = useCallback((isOpen: boolean): void => {
+    setPreviewOpen(isOpen);
+    if (!isOpen) {
+      setMarkingUp(undefined);
+    }
+  }, []);
+  const finishMarkUp = useCallback((): void => {
+    changePreviewOpen(false);
+  }, [changePreviewOpen]);
+  const cancelMarkUp = useCallback((): void => {
+    setMarkingUp(undefined);
+  }, []);
   const entries = useMemo(
     () =>
       attachments.map((attachment, index) => ({
@@ -113,7 +131,6 @@ export const ChatTextareaAttachmentRail = memo(function ({
         src: entry.url,
         mediaType: entry.attachment.mediaType,
         alt: entry.attachment.filename ?? `Uploaded ${imageIndex + 1}`,
-        downloadName: entry.attachment.filename,
       })),
     [images],
   );
@@ -126,12 +143,12 @@ export const ChatTextareaAttachmentRail = memo(function ({
     <>
       <OmniScroller
         aria-label='Attachments'
-        className={cn('w-full scroll-shadows-x', size === 'desktop' ? 'px-3 pb-3' : 'pb-1')}
+        className={cn('w-full scroll-shadows-x', size === 'desktop' ? 'px-3 pb-3 max-md:pb-2' : 'pb-1')}
       >
         <div
           className={cn(
             'flex w-max min-w-full max-w-none flex-nowrap items-center justify-start',
-            size === 'desktop' ? 'gap-3' : 'gap-2',
+            size === 'desktop' ? 'gap-3 max-md:gap-2' : 'gap-2',
           )}
         >
           {entries.map((entry) => {
@@ -150,7 +167,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       mediaType: entry.attachment.mediaType,
                       filename: entry.attachment.filename,
                     }}
-                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30' : 'h-21 p-2')}
+                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30 max-md:h-16 max-md:p-2' : 'h-21 p-2')}
                   />
                   <Button
                     variant='outline'
@@ -165,7 +182,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       onRemove(entry.index);
                     }}
                   >
-                    <X className='size-3' />
+                    <CloseIcon />
                   </Button>
                 </div>
               );
@@ -193,6 +210,10 @@ export const ChatTextareaAttachmentRail = memo(function ({
                   onClick={(event) => {
                     event.stopPropagation();
                     setPreviewInitialIndex(imageIndex);
+                    // A picture with comments opens in mark up, so its comments can be edited beside the picture.
+                    if (renderMarkUp && markup !== undefined) {
+                      setMarkingUp(entry.index);
+                    }
                     setPreviewOpen(true);
                   }}
                 >
@@ -221,25 +242,8 @@ export const ChatTextareaAttachmentRail = memo(function ({
                     onRemove(entry.index);
                   }}
                 >
-                  <X className='size-3' />
+                  <CloseIcon />
                 </Button>
-                {onMarkUp === undefined ? null : (
-                  <Button
-                    variant='outline'
-                    size='icon-xs'
-                    className={cn(tileActionClassName, 'bottom-1')}
-                    aria-label={`Mark up uploaded image ${imageIndex + 1}`}
-                    onPointerDown={(event) => {
-                      event.stopPropagation();
-                    }}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMarkUp(entry.index);
-                    }}
-                  >
-                    <Pencil className='size-3' />
-                  </Button>
-                )}
                 <TilePinNumbers numbers={markup?.comments.map(({ number }) => number)} />
               </div>
             );
@@ -274,7 +278,17 @@ export const ChatTextareaAttachmentRail = memo(function ({
         initialIndex={previewInitialIndex}
         isOpen={previewOpen}
         items={carouselItems}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={changePreviewOpen}
+        {...(renderMarkUp
+          ? {
+              onMarkUp(_image: unknown, imageIndex: number) {
+                setMarkingUp(images[imageIndex]?.index);
+              },
+            }
+          : {})}
+        {...(renderMarkUp && markingUp !== undefined
+          ? { markup: renderMarkUp(markingUp, finishMarkUp, cancelMarkUp) }
+          : {})}
       />
     </>
   );

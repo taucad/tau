@@ -472,3 +472,155 @@ export const askOutcomeOf = (ask: Ask, answers: AskAnswers | undefined): AskOutc
   }
   return defaulted === resolved.length ? 'defaulted' : 'partial';
 };
+
+/**
+ * When the agent stopped waiting on an ask: its recorded resolution, else the deadline that passed.
+ *
+ * @param ask - The recorded ask.
+ * @param answers - What the person did with it.
+ * @returns Epoch milliseconds, or `undefined` while the ask still waits.
+ * @public
+ */
+export const askCutoff = (ask: Ask, answers: AskAnswers | undefined): number | undefined =>
+  ask.resolution === undefined ? effectiveDeadline(ask, answers) : Date.parse(ask.resolution.at);
+
+/**
+ * What the agent went ahead with for a question it stopped waiting on: the recommended option when it adopted the
+ * recommendations, nothing when the run stopped instead.
+ *
+ * @param ask - The recorded ask.
+ * @param question - One of its questions.
+ * @returns The adopted option's label, or `undefined`.
+ * @public
+ */
+export const assumedAnswer = (ask: Ask, question: AskedQuestion): string | undefined => {
+  const outcome = ask.resolution?.outcome;
+  if (outcome === 'cancelled' || outcome === 'declined' || question.recommended === undefined) {
+    return undefined;
+  }
+  return question.options[question.recommended]?.label;
+};
+
+/** One answer the person gave after the agent moved on, as the late-answer message carries it. @public */
+export type LateAnswer = {
+  readonly question: string;
+  readonly answer: string;
+  /** What the agent went ahead with instead, when it adopted a recommendation. */
+  readonly assumed?: string | undefined;
+};
+
+/** An answer in the words the question offered: a provider's values read back as their options' labels. */
+const replyText = (question: AskedQuestion, reply: QuestionAnswer): string => {
+  if ('choice' in reply) {
+    return reply.choice;
+  }
+  if ('text' in reply) {
+    return reply.text;
+  }
+  if (!('value' in reply)) {
+    return 'Skipped';
+  }
+  const labels = [reply.value]
+    .flat()
+    .map((value) => question.options.find((option) => (option.value ?? option.label) === String(value))?.label);
+  return labels.every((label) => label !== undefined) && labels.length > 0
+    ? labels.join(', ')
+    : questionValueText(reply.value);
+};
+
+/**
+ * Whether the person answered any of the ask's questions after the agent stopped waiting.
+ *
+ * @param ask - The recorded ask.
+ * @param answers - What the person did with it.
+ * @returns `true` when at least one answer arrived after the cutoff.
+ * @public
+ */
+export const isAnsweredLate = (ask: Ask, answers: AskAnswers | undefined): boolean => {
+  const cutoff = askCutoff(ask, answers);
+  return cutoff !== undefined && Object.values(answers?.questions ?? {}).some((given) => Date.parse(given.at) > cutoff);
+};
+
+/**
+ * The answers given after the agent stopped waiting that change what it went ahead with. An answer that matches the
+ * adopted recommendation is left out: the agent already works with it.
+ *
+ * @param ask - The recorded ask.
+ * @param answers - What the person did with it.
+ * @returns The late answers, in question order.
+ * @public
+ */
+export const lateAnswers = (ask: Ask, answers: AskAnswers | undefined): LateAnswer[] => {
+  const cutoff = askCutoff(ask, answers);
+  if (cutoff === undefined) {
+    return [];
+  }
+  return ask.questions.flatMap((question): LateAnswer[] => {
+    const given = answers?.questions[question.id];
+    if (given === undefined || Date.parse(given.at) <= cutoff || !isQuestionAnswerValid(question, given)) {
+      return [];
+    }
+    const answer = replyText(question, given);
+    const assumed = assumedAnswer(ask, question);
+    return answer === assumed ? [] : [{ question: question.question, answer, assumed }];
+  });
+};
+
+const lateSingle =
+  /^Answer to your earlier question "([\s\S]*)": ([\s\S]+?)\.(?: You went ahead with "([\s\S]*)"; adjust if this changes the work\.)?$/u;
+const lateHeading = 'Answers to your earlier questions:';
+const lateClosing = 'Adjust the work if these change it.';
+const lateLine = /^"(.*)": (.+?)\.(?: You went ahead with "(.*)"\.)?$/u;
+
+/**
+ * The message late answers travel as, read by the agent as the person's own words. One answer keeps the single
+ * sentence agents already know; several go one per line.
+ *
+ * @param late - The late answers, from {@link lateAnswers}.
+ * @returns Plain text for the agent.
+ * @public
+ */
+export const lateAnswerMessage = (late: readonly LateAnswer[]): string => {
+  const [only] = late;
+  if (late.length === 1 && only !== undefined) {
+    return `Answer to your earlier question "${only.question}": ${only.answer}.${
+      only.assumed === undefined ? '' : ` You went ahead with "${only.assumed}"; adjust if this changes the work.`
+    }`;
+  }
+  return [
+    lateHeading,
+    ...late.map(
+      ({ question, answer, assumed }) =>
+        `"${question}": ${answer}.${assumed === undefined ? '' : ` You went ahead with "${assumed}".`}`,
+    ),
+    lateClosing,
+  ].join('\n');
+};
+
+/**
+ * Read a message {@link lateAnswerMessage} wrote back into its answers, so the transcript can show it as a reply to
+ * the question rather than as the sentence the agent reads.
+ *
+ * @param text - A user message's text.
+ * @returns The late answers, or `undefined` for any other message.
+ * @public
+ */
+export const parseLateAnswerMessage = (text: string): LateAnswer[] | undefined => {
+  const single = lateSingle.exec(text);
+  if (single !== null) {
+    const [, question = '', answer = '', assumed] = single;
+    return [{ question, answer, assumed }];
+  }
+  const lines = text.split('\n');
+  if (lines.length < 4 || lines[0] !== lateHeading || lines.at(-1) !== lateClosing) {
+    return undefined;
+  }
+  const parsed = lines.slice(1, -1).map((line) => lateLine.exec(line));
+  if (parsed.some((match) => match === null)) {
+    return undefined;
+  }
+  return parsed.map((match) => {
+    const [, question = '', answer = '', assumed] = match ?? [];
+    return { question, answer, assumed };
+  });
+};

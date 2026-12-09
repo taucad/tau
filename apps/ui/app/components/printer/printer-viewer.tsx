@@ -3,24 +3,15 @@ import type { PrinterProgram } from '#components/printer/printer-program.js';
 import type { BeadData } from '#components/printer/printer-bead-data.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import {
-  ChevronDown,
-  EllipsisVertical,
-  Focus,
-  ListFilter,
-  Pause,
-  Play,
-  Radio,
-  RotateCcw,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { ChevronDown, Focus, List, Pause, Play, Radio, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { segmentAtTime, toolpathSegmentKinds } from '@taucad/slicer/toolpath';
 import type { ToolpathProgram } from '@taucad/slicer/toolpath';
 import { filamentModes } from '#components/printer/printer-filament-material.js';
 import type { FilamentMode } from '#components/printer/printer-filament-material.js';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Label } from '@taucad/ui/components/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
@@ -238,7 +229,7 @@ function PrinterViewerContent({ name, kind, readAll, renderPane }: Omit<PrinterV
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <PaneButton tooltip='More' aria-label='More'>
-            <EllipsisVertical />
+            <MoreIcon />
           </PaneButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' className='min-w-60'>
@@ -786,107 +777,110 @@ function PlaybackControls({
   const layerNumber = Math.max(0, snapshot.layer + 1);
   const isLiveAvailable = live?.printsThisFile === true;
   return (
-    <div
-      role='group'
-      aria-label='Playback controls'
-      className='flex shrink-0 flex-wrap items-center gap-2 border-t border-border/70 px-2 py-1.5'
-    >
-      <Button type='button' size='sm' variant='outline' disabled={snapshot.isLive} onClick={store.toggle}>
-        {snapshot.isPlaying ? <Pause aria-hidden /> : <Play aria-hidden />}
-        {snapshot.isPlaying ? 'Pause' : 'Play'}
-      </Button>
-      <Button
-        type='button'
-        size='icon-sm'
-        variant='ghost'
-        aria-label='Previous segment'
-        disabled={snapshot.isLive}
-        onClick={() => {
-          store.step(-1);
-        }}
+    /* A pane toolbar (Mobile UI Policy, Rule 4): its controls are 36px at phone width and filled under a coarse pointer. */
+    <ControlSurface surface='card'>
+      <div
+        role='group'
+        aria-label='Playback controls'
+        className='flex shrink-0 flex-wrap items-center touch-gap-2 touch-gap-y-2 border-t border-border/70 px-2 py-1.5'
       >
-        <SkipBack aria-hidden />
-      </Button>
-      <Button
-        type='button'
-        size='icon-sm'
-        variant='ghost'
-        aria-label='Next segment'
-        disabled={snapshot.isLive}
-        onClick={() => {
-          store.step(1);
-        }}
-      >
-        <SkipForward aria-hidden />
-      </Button>
-      <ToggleGroup
-        type='single'
-        size='sm'
-        variant='outline'
-        aria-label='Speed'
-        value={String(snapshot.speed)}
-        disabled={snapshot.isLive}
-        onValueChange={handleSpeed}
-      >
-        {playbackSpeeds.map((speed) => (
-          <ToggleGroupItem key={speed} value={String(speed)}>
-            {speedLabel(speed)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <Label className='min-w-40 flex-1 gap-2 text-xs font-normal'>
-        <span className='sr-only'>Time</span>
-        <input
-          type='range'
-          className='h-6 w-full cursor-action accent-primary disabled:cursor-not-allowed'
-          min={0}
-          max={Math.ceil(program.duration)}
-          step={1}
-          value={snapshot.time}
-          aria-valuetext={`${formatDuration(snapshot.time)} of ${formatDuration(program.duration)}`}
+        <Button type='button' size='sm' variant='outline' disabled={snapshot.isLive} onClick={store.toggle}>
+          {snapshot.isPlaying ? <Pause aria-hidden /> : <Play aria-hidden />}
+          {snapshot.isPlaying ? 'Pause' : 'Play'}
+        </Button>
+        <Button
+          type='button'
+          size='icon-dense'
+          variant='ghost'
+          aria-label='Previous segment'
           disabled={snapshot.isLive}
-          onChange={(event) => {
-            store.seek(Number(event.target.value));
+          onClick={() => {
+            store.step(-1);
           }}
-        />
-      </Label>
-      <Label className='min-w-28 gap-2 text-xs font-normal'>
-        <span className='text-muted-foreground'>Layer</span>
-        <input
-          type='range'
-          className='h-6 w-full cursor-action accent-primary disabled:cursor-not-allowed'
-          min={1}
-          max={Math.max(1, layerCount)}
-          step={1}
-          value={Math.max(1, layerNumber)}
-          aria-valuetext={`Layer ${layerNumber} of ${layerCount}`}
-          disabled={snapshot.isLive || layerCount === 0}
-          onChange={(event) => {
-            store.seekLayer(Number(event.target.value) - 1);
+        >
+          <SkipBack aria-hidden />
+        </Button>
+        <Button
+          type='button'
+          size='icon-dense'
+          variant='ghost'
+          aria-label='Next segment'
+          disabled={snapshot.isLive}
+          onClick={() => {
+            store.step(1);
           }}
-        />
-      </Label>
-      <Label className='h-6 gap-2 text-xs font-normal'>
-        <Switch
+        >
+          <SkipForward aria-hidden />
+        </Button>
+        <ToggleGroup
+          type='single'
           size='sm'
-          aria-label='Live'
-          checked={snapshot.isLive}
-          disabled={!isLiveAvailable}
-          onCheckedChange={store.setLive}
-        />
-        <Radio aria-hidden className='size-3.5' />
-        Live
-        {isLiveAvailable ? null : (
-          <span className='text-muted-foreground'>
-            · {live?.isActive ? 'The printer is running another file' : 'No active run to follow'}
-          </span>
-        )}
-      </Label>
-      <Button type='button' size='sm' variant='ghost' disabled={snapshot.isLive} onClick={store.reset}>
-        <RotateCcw aria-hidden />
-        Reset
-      </Button>
-    </div>
+          variant='outline'
+          aria-label='Speed'
+          value={String(snapshot.speed)}
+          disabled={snapshot.isLive}
+          onValueChange={handleSpeed}
+        >
+          {playbackSpeeds.map((speed) => (
+            <ToggleGroupItem key={speed} value={String(speed)}>
+              {speedLabel(speed)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Label className='min-w-40 flex-1 gap-2 text-xs font-normal'>
+          <span className='sr-only'>Time</span>
+          <input
+            type='range'
+            className='h-6 w-full cursor-action accent-primary disabled:cursor-not-allowed'
+            min={0}
+            max={Math.ceil(program.duration)}
+            step={1}
+            value={snapshot.time}
+            aria-valuetext={`${formatDuration(snapshot.time)} of ${formatDuration(program.duration)}`}
+            disabled={snapshot.isLive}
+            onChange={(event) => {
+              store.seek(Number(event.target.value));
+            }}
+          />
+        </Label>
+        <Label className='min-w-28 gap-2 text-xs font-normal'>
+          <span className='text-muted-foreground'>Layer</span>
+          <input
+            type='range'
+            className='h-6 w-full cursor-action accent-primary disabled:cursor-not-allowed'
+            min={1}
+            max={Math.max(1, layerCount)}
+            step={1}
+            value={Math.max(1, layerNumber)}
+            aria-valuetext={`Layer ${layerNumber} of ${layerCount}`}
+            disabled={snapshot.isLive || layerCount === 0}
+            onChange={(event) => {
+              store.seekLayer(Number(event.target.value) - 1);
+            }}
+          />
+        </Label>
+        <Label className='h-6 gap-2 text-xs font-normal'>
+          <Switch
+            size='sm'
+            aria-label='Live'
+            checked={snapshot.isLive}
+            disabled={!isLiveAvailable}
+            onCheckedChange={store.setLive}
+          />
+          <Radio aria-hidden className='size-3.5' />
+          Live
+          {isLiveAvailable ? null : (
+            <span className='text-muted-foreground'>
+              · {live?.isActive ? 'The printer is running another file' : 'No active run to follow'}
+            </span>
+          )}
+        </Label>
+        <Button type='button' size='sm' variant='ghost' disabled={snapshot.isLive} onClick={store.reset}>
+          <RotateCcw aria-hidden />
+          Reset
+        </Button>
+      </div>
+    </ControlSurface>
   );
 }
 
@@ -920,10 +914,11 @@ function ToolpathFilter({
       <ButtonBase
         aria-expanded={isOpen}
         aria-controls={listId}
-        className='flex w-full cursor-action items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent'
+        className='flex w-full cursor-action items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent pointer-coarse:min-h-touch-row'
         onClick={toggleOpen}
       >
-        <ListFilter aria-hidden className='size-3.5' />
+        {/* A list glyph: the header lists the G-code groups and filters nothing (filter icon ruling 3). */}
+        <List aria-hidden className='size-3.5' />
         G-code
         <ChevronDown
           aria-hidden

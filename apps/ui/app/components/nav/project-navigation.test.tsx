@@ -35,7 +35,7 @@ vi.mock('#hooks/use-cloud-projects.js', async () => {
   return { useTauCloudIntent: () => useSyncExternalStore(cloudIntent.subscribe, cloudIntent.get) };
 });
 const mockCreateChat = vi.fn();
-const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
+const mockNoteCreatedEmpty = vi.fn<(routeKey: string, chatId: string) => void>();
 const mockIsProjectExpanded = vi.fn();
 const mockSetProjectDisclosure = vi.fn();
 const mockNavigate = vi.fn();
@@ -181,7 +181,6 @@ vi.mock('@taucad/ui/components/alert-dialog', () => ({
 /* The registry and the selectors are W19's and this lane's own; these suites are
  * about the wiring, so the rows are handed in and the pins drive them. */
 const mockRow = vi.fn();
-const mockLiveNow = vi.fn();
 const mockCloseProject = vi.fn();
 const mockGetProjectClosePlan = vi.fn();
 let liveProjectIds: readonly string[] = [];
@@ -203,7 +202,6 @@ vi.mock('#hooks/use-sidebar-status.js', async (importOriginal) => {
   return {
     ...original,
     useProjectSidebarRow: (projectId: string) => mockRow(projectId) as unknown,
-    useLiveNow: () => mockLiveNow() as unknown,
     useSidebarCommands: () => ({ closeProject: mockCloseProject, closeChat: vi.fn(), openProject: vi.fn() }),
   };
 });
@@ -229,6 +227,7 @@ const closedRow = (projectId: string): SidebarStatusModule.ProjectSidebarRow => 
 const firstProject = {
   locator: { backend: 'node', path: '/picked', relativeDirectory: 'one' },
   id: 'proj_one',
+  projectId: 'proj_one',
   name: 'One',
   description: 'First',
   lastActivityAt: 10,
@@ -238,6 +237,8 @@ const firstProject = {
 const secondProject = {
   ...firstProject,
   id: 'proj_two',
+  /* The row's key is its working copy's; its project is what the new chat's record names. */
+  projectId: 'proj_two_project',
   name: 'Two',
   lastActivityAt: 20,
   slugs: { workspaceSlug: 'home', projectSlug: 'Two space' },
@@ -275,7 +276,6 @@ describe('ProjectNavigation', () => {
     liveProjectIds = [];
     closedReasons = {};
     mockRow.mockImplementation((projectId: string) => closedRow(projectId));
-    mockLiveNow.mockReturnValue({ projects: 0, idleProjectIds: [] });
     mockGetProjectClosePlan.mockResolvedValue({
       stoppableRunCount: 0,
       stoppableChatIds: [],
@@ -340,10 +340,13 @@ describe('ProjectNavigation', () => {
     expect(mockRow).not.toHaveBeenCalled();
   });
 
-  it('renders one Projects group with every project in deterministic activity order', () => {
+  /* Q2, Q11: one flat list by last activity, with no caption, no live count and no idle-close menu. */
+  it('renders one flat list in deterministic activity order, with no caption', () => {
     render(<ProjectNavigation />);
 
-    expect(screen.getByRole('heading', { name: 'Recents' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByText('Recents')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions for recent projects' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Two', 'One']);
     expect(screen.queryByRole('button', { name: 'Show more projects' })).not.toBeInTheDocument();
   });
@@ -372,6 +375,43 @@ describe('ProjectNavigation', () => {
     expect(screen.queryByRole('button', { name: 'Show more projects' })).not.toBeInTheDocument();
   });
 
+  /* Q15: the project open on screen is always listed, as the last row when the cap would leave it out. */
+  it('lists the open project last when it falls beyond the cap, and keeps Show more for the rest', () => {
+    pathname = '/w/home/project-2';
+    mockUseProjects.mockReturnValue({
+      ...projectsResult,
+      projects: Array.from({ length: 8 }, (_, index) => ({
+        ...firstProject,
+        id: `proj_${index + 1}`,
+        name: `Project ${index + 1}`,
+        lastActivityAt: index + 1,
+        slugs: { workspaceSlug: 'home', projectSlug: `project-${index + 1}` },
+      })),
+    });
+    render(<ProjectNavigation />);
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Project 8',
+      'Project 7',
+      'Project 6',
+      'Project 5',
+      'Project 4',
+      'Project 2',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more projects' }));
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toHaveLength(8);
+    expect(screen.queryByRole('button', { name: 'Show more projects' })).not.toBeInTheDocument();
+  });
+
+  /* Q11: running projects are not moved up. */
+  it('orders by last activity only, whatever is running', () => {
+    liveProjectIds = ['proj_one'];
+    render(<ProjectNavigation />);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Two', 'One']);
+    expect(screen.queryByText('Earlier')).not.toBeInTheDocument();
+    expect(screen.queryByText(/live/u)).not.toBeInTheDocument();
+  });
+
   it('defaults only the active project open and persists explicit disclosure changes', () => {
     pathname = '/w/home/one';
     render(<ProjectNavigation />);
@@ -384,23 +424,17 @@ describe('ProjectNavigation', () => {
     expect(mockSetProjectDisclosure).toHaveBeenCalledWith('proj_two', true);
   });
 
-  /* The spinner takes the disclosure slot, so a loading route never moves the
-   * name, and the pointer that started it cannot hide the spinner. */
-  it('spins in the disclosure slot of the destination project only', () => {
+  /* The spinner takes the row's status column, so a loading route never moves the
+   * name, and the pointer that started it cannot hide the spinner: the actions wait. */
+  it('marks the destination project busy for assistive tech but draws no spinner on its row', () => {
     pendingLocation = { pathname: '/w/home/Two%20space', search: '' };
     render(<ProjectNavigation />);
 
     const pendingLink = screen.getByRole('link', { name: 'Two' });
-    const idleLink = screen.getByRole('link', { name: 'One' });
     expect(pendingLink).toHaveAttribute('aria-busy', 'true');
-    expect(pendingLink.querySelector('.spin-glyph')).toBeNull();
-    const mark = screen
-      .getByRole('button', { name: /(?:Expand|Collapse) Two/u })
-      .querySelector<HTMLElement>('[data-glyph]');
-    expect(mark?.dataset['glyph']).toBe('pending');
-    expect(mark?.querySelector('.spin-glyph')).toBeInTheDocument();
-    expect(mark?.className).not.toContain('group-hover/row:hidden');
-    expect(idleLink.closest('[data-slot=project-trigger]')?.querySelector('.spin-glyph')).toBeNull();
+    const row = pendingLink.closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(row?.querySelector('.spin-glyph')).toBeNull();
+    expect(row?.querySelector('[data-glyph]')).toBeNull();
   });
 
   it('opens the rename field on a double-click, but not from the disclosure control', () => {
@@ -414,17 +448,17 @@ describe('ProjectNavigation', () => {
     expect(screen.getByTestId('inline-editor')).toBeInTheDocument();
   });
 
-  it('creates a chat by project id before navigating to its canonical query URL', async () => {
+  it('creates a chat in the row’s working copy, naming its project, before navigating to its canonical query URL', async () => {
     mockCreateChat.mockResolvedValue({ id: 'chat/two' });
     render(<ProjectNavigation />);
 
     const newChatButton = screen.getByRole('button', { name: 'New chat in Two' });
-    expect(newChatButton.querySelector('svg')).toHaveClass('lucide-square-pen');
+    expect(newChatButton.querySelector('svg')).toHaveClass('lucide-plus');
     fireEvent.click(newChatButton);
     await vi.waitFor(() => {
-      expect(mockCreateChat).toHaveBeenCalledWith('proj_two', { name: 'New chat', messages: [] });
+      expect(mockCreateChat).toHaveBeenCalledWith('proj_two', 'proj_two_project', { name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat/two');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('proj_two', 'chat/two');
       expect(mockNavigate).toHaveBeenCalledWith('/w/home/Two%20space?chat=chat%2Ftwo', {
         state: { focusChatComposer: true },
       });
@@ -502,40 +536,15 @@ describe('ProjectNavigation', () => {
     expect(screen.getByRole('button', { name: 'Share project' })).toBeDisabled();
   });
 
-  /* D5, D19: the budget is two words on the label, and its way out is the
-   * label's own menu. */
-  it('counts live projects on the label and closes exactly the idle ones from its menu', () => {
-    liveProjectIds = ['proj_one', 'proj_two'];
-    mockLiveNow.mockReturnValue({ projects: 2, idleProjectIds: ['proj_two'] });
-    render(<ProjectNavigation />);
-
-    expect(screen.getByRole('heading', { name: 'Recents 2 live' })).toBeInTheDocument();
-    expect(screen.queryByText('Live now')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'More actions for recent projects' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close 1 idle project' }));
-    expect(mockCloseProject).toHaveBeenCalledExactlyOnceWith('proj_two');
-  });
-
-  /* The row gap: the label counted a live project while the list said there
-   * were none. The listing's own worker window is fixed at its owner (P67);
-   * this is the sidebar's half — it never contradicts itself, whatever the
-   * listing says. */
-  it('never says there are no projects while it is counting a live one', () => {
+  /* The list never says there are no projects while a project is running, whatever the listing says (P67). */
+  it('never says there are no projects while one is running', () => {
     liveProjectIds = ['proj_live'];
-    mockLiveNow.mockReturnValue({ projects: 1, idleProjectIds: [] });
     mockUseProjects.mockReturnValue({ ...projectsResult, projects: [] });
 
     render(<ProjectNavigation />);
 
     expect(screen.queryByText('No projects yet')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Recents 1 live' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'More actions for recent projects' })).not.toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
-  });
-
-  it('says nothing about liveness on the label while nothing is live', () => {
-    render(<ProjectNavigation />);
-    expect(screen.getByRole('heading', { name: 'Recents' })).toBeInTheDocument();
   });
 
   /* D6, D18: no Retry anywhere; a failed refresh keeps the last good list. */
@@ -585,9 +594,10 @@ describe('ProjectNavigation', () => {
     expect(screen.queryAllByTestId('project-navigation-skeleton')).toHaveLength(0);
   });
 
-  /* D3, D11, D16: a collapsed project carries its chats' rollup on the
-   * disclosure control; expanded, only its session's own facts. */
-  it('puts the rollup on the disclosure control only while collapsed', () => {
+  /* Q4 (amending D3, EQ4): a collapsed project's rollup rests in the row's last column, where chat marks rest, and
+   * gives way to the actions once the row is reached; expanded, only its session's own facts. Q14 (amending D12): the
+   * description says no running state. */
+  it('draws no status on a project row, collapsed or expanded, and says the rollup only to assistive tech', () => {
     pathname = '/w/home/one';
     liveProjectIds = ['proj_one', 'proj_two'];
     mockRow.mockImplementation((projectId: string) => ({
@@ -599,32 +609,43 @@ describe('ProjectNavigation', () => {
     }));
     render(<ProjectNavigation />);
 
-    const collapsedToggle = screen.getByRole('button', { name: 'Expand Two' });
-    const mark = collapsedToggle.querySelector<HTMLElement>('[data-glyph]');
-    expect(mark?.dataset['glyph']).toBe('attention');
-    expect(mark).toHaveClass('justify-center');
-    expect(mark?.querySelector('.absolute')).toHaveTextContent('2');
-    const collapsedLink = screen.getByRole('link', { name: 'Two' });
-    expect(descriptionOf(collapsedLink)).toHaveTextContent('Live, busy · 2 need you');
+    const collapsedRow = screen
+      .getByRole('button', { name: 'Expand Two' })
+      .closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(collapsedRow?.querySelector('[data-glyph]')).toBeNull();
+    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toMatchTextContent(/^2 need you$/u);
 
-    const expandedToggle = screen.getByRole('button', { name: 'Collapse One' });
-    expect(expandedToggle.querySelector('[data-glyph]')).toBeNull();
-    const expandedLink = screen.getByRole('link', { name: 'One' });
-    expect(descriptionOf(expandedLink)).toMatchTextContent(/^Live, busy$/u);
+    const expandedRow = screen.getByRole('button', { name: 'Collapse One' }).closest('[data-slot=project-trigger]');
+    expect(expandedRow?.querySelector('[data-glyph]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');
   });
 
-  /* D13, D15: the name dissolves at the row's edge rather than clipping, and the actions sit over its tail. */
-  it('lays project actions over the name instead of beside it', () => {
+  /* The chevron leads the row in the nav icons' column; the name fills the row to its end and dissolves there (D15);
+   * ⋯ then New chat sit 2 px apart over the name's tail, as a chat row's ⋯ does. Tab order: chevron, name, ⋯, +. */
+  it('leads the row with its chevron and overlays the actions on the name', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
-    expect(row).toHaveClass('fade-row', 'h-7');
+    /* A touch tablet keeps the desktop row's edges and gap, 4 px taller (Rule 10). */
+    expect(row).toHaveClass('fade-row', 'h-7', 'gap-1', 'pl-0.5', 'md:pointer-coarse:h-8');
+    expect(row).not.toHaveClass('md:pointer-coarse:pl-0');
+    /* The name takes the row's size and colour, as a chat's does, one weight heavier. */
+    expect(link).toHaveClass('font-medium', 'flex-1', 'touch-target');
+    expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground', 'after:absolute');
     expect(link.querySelector('.fade-label')).toHaveTextContent('Two');
+    expect(link.querySelector('.fade-label')).toHaveClass('flex-1');
     expect(row?.querySelector('.truncate')).toBeNull();
+    expect(row?.querySelector('[data-slot=name-region], [data-slot=row-end]')).toBeNull();
+    const toggle = screen.getByRole('button', { name: /^(Expand|Collapse) Two$/u });
+    expect(row?.firstElementChild).toBe(toggle);
+    expect(toggle).not.toHaveClass('z-1');
+    expect(toggle).toHaveAttribute('aria-controls', 'project-chats-proj_two');
     const more = screen.getByRole('button', { name: 'More actions for Two' });
     const newChat = screen.getByRole('button', { name: 'New chat in Two' });
+    expect(toggle.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(link.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(more.compareDocumentPosition(newChat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers. */
+    /* R13: the actions rest hidden on fine pointers and show on hover, focus and coarse pointers, over the name. */
     const actions = more.closest('[data-slot=row-actions]');
     expect(actions).toHaveClass(
       'fade-action',
@@ -633,23 +654,37 @@ describe('ProjectNavigation', () => {
       'group-hover/row:flex',
       'group-focus-within/row:flex',
       'pointer-coarse:flex',
+      'pointer-coarse:relative',
     );
+    expect(actions?.lastElementChild).toHaveClass('gap-0.5', 'pointer-coarse:gap-1');
+    expect(actions?.lastElementChild).toContainElement(more);
     expect(actions).toContainElement(newChat);
     expect(link).not.toContainElement(actions as HTMLElement);
     expect(screen.queryByRole('button', { name: projectStatusName })).not.toBeInTheDocument();
   });
 
+  /* Q8: one lit row. The open chat, while its project is expanded; otherwise the project. */
+  it('lights the project only while none of its chats is the lit row', () => {
+    pathname = '/w/home/one';
+    const { unmount } = render(<ProjectNavigation />);
+    const row = () => screen.getByRole('link', { name: 'One' }).closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(row()).toHaveAttribute('data-active', 'true');
+    unmount();
+
+    search = '?chat=chat_1';
+    const view = render(<ProjectNavigation />);
+    expect(row()).toHaveAttribute('data-active', 'false');
+    expect(screen.getByRole('link', { name: 'One' })).toHaveAttribute('aria-current', 'page');
+
+    mockIsProjectExpanded.mockReturnValue(false);
+    view.rerender(<ProjectNavigation key='collapsed' />);
+    expect(row()).toHaveAttribute('data-active', 'true');
+  });
+
   /* On a phone both menus open in drawers. */
-  it('should open the Projects header and project row menus in drawers on a phone', () => {
-    liveProjectIds = ['proj_one', 'proj_two'];
-    mockLiveNow.mockReturnValue({ projects: 2, idleProjectIds: ['proj_two'] });
+  it('should open the project row menus in drawers on a phone', () => {
     render(<ProjectNavigation />);
 
-    const header = screen
-      .getByRole('button', { name: 'More actions for recent projects' })
-      .closest('[data-testid=dropdown-menu]');
-    expect(header).toHaveAttribute('data-responsive', 'true');
-    expect(header?.querySelector('[data-drawer-title]')).toHaveAttribute('data-drawer-title', 'Recents');
     const row = screen.getByRole('button', { name: 'More actions for Two' }).closest('[data-testid=dropdown-menu]');
     expect(row).toHaveAttribute('data-responsive', 'true');
     expect(row?.querySelector('[data-drawer-title]')).toHaveAttribute('data-drawer-title', 'Two');
@@ -762,129 +797,15 @@ describe('ProjectNavigation', () => {
     expect(screen.queryByRole('button', { name: 'Close One' })).not.toBeInTheDocument();
   });
 
-  it('names a policy close as the sentence of the project it closed', () => {
+  /* Q14 (amending D12): a closed project says nothing, a policy close included; the project's page says why. */
+  it('describes neither a closed project nor a policy close', () => {
     mockRow.mockImplementation((projectId: string) => ({
       ...closedRow(projectId),
       detail: projectId === 'proj_one' ? 'Closed to save memory · 30 min idle' : undefined,
     }));
     render(<ProjectNavigation />);
-    const link = screen.getByRole('link', { name: 'One' });
-    expect(descriptionOf(link)).toHaveTextContent('Closed to save memory · 30 min idle');
-    expect(descriptionOf(screen.getByRole('link', { name: 'Two' }))).toMatchTextContent(/^Closed$/u);
-  });
-
-  it('folds what is no longer live under Earlier', () => {
-    liveProjectIds = ['proj_two'];
-    render(<ProjectNavigation />);
-    expect(screen.getByText('Earlier')).toBeInTheDocument();
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Two', 'One']);
-  });
-
-  // ── Load defects (A0.9) ──
-
-  describe('reload', () => {
-    /** The list as drawn: each row's link name, or a label row's text. */
-    const drawnRows = (): string[] =>
-      [...document.querySelectorAll('section > ul > li')].map(
-        (item) => item.querySelector('a')?.textContent ?? item.textContent,
-      );
-
-    /*
-     * U6 as the reload runs it: the listing answers before the open project's
-     * session goes live, so there is a frame with the listing and nothing live.
-     * The open project is first from that frame, so nothing moves when its
-     * session goes live, and afterwards the registry alone says what is live.
-     */
-    it('U6: no row moves when the listing answers before the open project goes live', () => {
-      pathname = '/w/home/one';
-      mockUseProjects.mockReturnValue({ ...projectsResult, projects: [], isLoading: true });
-      const view = render(<ProjectNavigation />);
-      expect(screen.getAllByTestId('project-navigation-skeleton')).toHaveLength(5);
-
-      mockUseProjects.mockReturnValue(projectsResult);
-      view.rerender(<ProjectNavigation />);
-      const listed = drawnRows();
-
-      liveProjectIds = ['proj_one'];
-      view.rerender(<ProjectNavigation />);
-      const live = drawnRows();
-
-      liveProjectIds = [];
-      view.rerender(<ProjectNavigation />);
-
-      expect([listed, live]).toEqual([
-        ['One', 'Earlier', 'Two'],
-        ['One', 'Earlier', 'Two'],
-      ]);
-      expect(drawnRows()).toEqual(['Two', 'One']);
-    });
-
-    /* Leaving the project the page was loaded on ends its wait: coming back, only the registry says what is live. */
-    it("U6: leaving the reload's open project ends its wait", () => {
-      pathname = '/w/home/one';
-      mockUseProjects.mockReturnValue({ ...projectsResult, projects: [], isLoading: true });
-      const view = render(<ProjectNavigation />);
-      mockUseProjects.mockReturnValue(projectsResult);
-      view.rerender(<ProjectNavigation />);
-      expect(drawnRows()).toEqual(['One', 'Earlier', 'Two']);
-
-      pathname = '/';
-      view.rerender(<ProjectNavigation />);
-      pathname = '/w/home/one';
-      view.rerender(<ProjectNavigation />);
-
-      expect(drawnRows()).toEqual(['Two', 'One']);
-    });
-
-    /*
-     * R1/P46: an open project whose session a policy or the person closed is
-     * not live, on its own page too. It sorts with the rest, below the live
-     * ones and the "Earlier" divider.
-     */
-    it('R1: the open project whose session closed sits below the live ones and the divider', () => {
-      pathname = '/w/home/one';
-      liveProjectIds = ['proj_two'];
-      closedReasons = { [firstProject.id]: 'Closed to save memory' };
-      mockUseProjects.mockReturnValue({
-        ...projectsResult,
-        projects: [{ ...firstProject, lastActivityAt: 30 }, secondProject],
-      });
-      render(<ProjectNavigation />);
-
-      expect(drawnRows()).toEqual(['Two', 'Earlier', 'One']);
-    });
-
-    /* R1: on a reload, an open project whose session closed is not drawn as live once the listing answers either. */
-    it('R1: on a reload, a closed open project is not drawn as live when the listing answers', () => {
-      pathname = '/w/home/one';
-      liveProjectIds = ['proj_two'];
-      closedReasons = { [firstProject.id]: 'Closed to save memory' };
-      mockUseProjects.mockReturnValue({ ...projectsResult, projects: [], isLoading: true });
-      const view = render(<ProjectNavigation />);
-      mockUseProjects.mockReturnValue({
-        ...projectsResult,
-        projects: [{ ...firstProject, lastActivityAt: 30 }, secondProject],
-      });
-      view.rerender(<ProjectNavigation />);
-
-      expect(drawnRows()).toEqual(['Two', 'Earlier', 'One']);
-    });
-
-    /*
-     * Outside a reload's wait for its open project's session, an open project
-     * whose session never opened (an open the live budget refused, then "Not
-     * now") is not drawn as live.
-     */
-    it('R1: once the listing answers, an open project whose session never opened sorts with the rest', () => {
-      pathname = '/w/home/one';
-      liveProjectIds = ['proj_two'];
-      mockUseProjects.mockReturnValue({
-        ...projectsResult,
-        projects: [{ ...firstProject, lastActivityAt: 30 }, secondProject],
-      });
-      render(<ProjectNavigation />);
-
-      expect(drawnRows()).toEqual(['Two', 'Earlier', 'One']);
-    });
+    expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('link', { name: 'Two' })).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/Closed/u)).not.toBeInTheDocument();
   });
 });

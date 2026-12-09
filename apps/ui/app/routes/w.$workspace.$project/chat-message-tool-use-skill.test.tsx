@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import type React from 'react';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { systemSkillBundles } from '@taucad/skills/resources';
 import type { FileProvenance } from '@taucad/types';
-import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
+import { ChatMessageToolUseSkill, skillTitleOf } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 type UseSkillInvocation = ToolInvocation<typeof toolName.useSkill>;
 
@@ -33,14 +35,22 @@ describe('ChatMessageToolUseSkill', () => {
   it.each(['input-streaming', 'input-available'] as const)(
     'reads a named skill during %s without an empty disclosure',
     (state) => {
-      render(<ChatMessageToolUseSkill part={{ toolCallId: 'skill', state, input: { skillName: 'woodworking' } }} />);
+      render(
+        <ChatMessageToolUseSkill
+          part={admittedForTest(admittedForTest({ toolCallId: 'skill', state, input: { skillName: 'woodworking' } }))}
+        />,
+      );
       expect(screen.getByText('Reading').parentElement).toHaveTextContent('Reading woodworking skill…');
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
     },
   );
 
   it('handles partial input without repeating the word skill', () => {
-    render(<ChatMessageToolUseSkill part={{ toolCallId: 'skill', state: 'input-streaming' }} />);
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest(admittedForTest({ toolCallId: 'skill', state: 'input-streaming' }))}
+      />,
+    );
     expect(screen.getByText('Reading').parentElement).toHaveTextContent('Reading skill…');
   });
 
@@ -64,7 +74,7 @@ describe('ChatMessageToolUseSkill', () => {
         supportingFiles: [],
       },
     };
-    render(<ChatMessageToolUseSkill part={part} />);
+    render(<ChatMessageToolUseSkill part={admittedForTest(admittedForTest(part))} />);
     expect(screen.getByText('Read').parentElement).toHaveTextContent(`Read woodworking skill${suffix}`);
     expect(screen.queryByText(part.output.resourceUri)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -86,7 +96,7 @@ describe('ChatMessageToolUseSkill', () => {
     linked.length = 0;
     render(
       <ChatMessageToolUseSkill
-        part={{
+        part={admittedForTest({
           toolCallId: 'skill',
           state: 'output-available',
           input: { skillName: bundle.slug },
@@ -100,7 +110,7 @@ describe('ChatMessageToolUseSkill', () => {
             content: bundle.body,
             supportingFiles: [],
           },
-        }}
+        })}
       />,
     );
 
@@ -115,17 +125,104 @@ describe('ChatMessageToolUseSkill', () => {
     });
   });
 
-  it('renders read errors through the shared error disclosure', () => {
+  it('says a system skill changed since the chat read it on its line, and opens to why', async () => {
+    const user = userEvent.setup();
+    const bundle = systemSkillBundles[0]!;
     render(
       <ChatMessageToolUseSkill
-        part={{
+        part={admittedForTest({
           toolCallId: 'skill',
-          state: 'output-error',
-          input: { skillName: 'missing' },
-          errorText: 'Skill not found',
-        }}
+          state: 'output-available',
+          input: { skillName: bundle.slug },
+          output: {
+            skillName: bundle.slug,
+            resourceUri: `system:skills/${bundle.slug}/SKILL.md`,
+            skillPath: `.agents/skills/${bundle.slug}/SKILL.md`,
+            source: 'system',
+            fingerprint: `${bundle.fingerprint}-older`,
+            frontmatter: {},
+            content: bundle.body,
+            supportingFiles: [],
+          },
+        })}
       />,
     );
-    expect(screen.getByRole('button', { name: /Attempted skill read/ })).toBeInTheDocument();
+
+    // The bundles load on demand (LB4c); once they do, the row knows the skill changed.
+    const header = await screen.findByRole('button', { name: /· changed since$/u });
+    expect(header).toHaveTextContent(`Read ${bundle.slug} skillsystem · changed since`);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    await user.click(header);
+    expect(screen.getByText('This skill has changed since the chat read it.')).toBeVisible();
+  });
+
+  it('keeps the slug on the title as its tooltip, and underlines the link on focus as on hover', () => {
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-available',
+          input: { skillName: 'sheet-metal-enclosures' },
+          output: {
+            skillName: 'sheet-metal-enclosures',
+            resourceUri: 'user:skills/sheet-metal-enclosures/SKILL.md',
+            skillPath: '.agents/skills/sheet-metal-enclosures/SKILL.md',
+            source: 'user',
+            frontmatter: { title: 'Sheet-metal enclosures' },
+            content: '# Enclosures',
+            supportingFiles: [],
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Sheet-metal enclosures' }).parentElement).toHaveAttribute(
+      'title',
+      'sheet-metal-enclosures',
+    );
+  });
+
+  it('names the skill it could not read, and why', () => {
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-error',
+          input: { skillName: 'cad-picogk' },
+          errorText: JSON.stringify({ errorCode: 'SKILL_NOT_FOUND', message: 'Skill not found: cad-picogk' }),
+        })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Couldn’t read skill cad-picogk · no such skill' })).toBeInTheDocument();
+  });
+
+  it("uses the skill's own title when its front matter has one", () => {
+    render(
+      <ChatMessageToolUseSkill
+        part={admittedForTest({
+          toolCallId: 'skill',
+          state: 'output-available',
+          input: { skillName: 'sheet-metal-enclosures' },
+          output: {
+            skillName: 'sheet-metal-enclosures',
+            resourceUri: 'user:skills/sheet-metal-enclosures/SKILL.md',
+            source: 'user',
+            frontmatter: { title: 'Sheet-metal enclosures' },
+            content: '# Enclosures',
+            supportingFiles: [],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText('Read').parentElement).toHaveTextContent('Read Sheet-metal enclosures skill');
+  });
+
+  it.each([
+    [{ title: '  Brep   design ' }, 'Brep design'],
+    [{ title: '' }, 'brep-design'],
+    [{ title: 3 }, 'brep-design'],
+    [undefined, 'brep-design'],
+  ])('reads front matter %j as the title %s', (frontmatter, title) => {
+    expect(skillTitleOf('brep-design', frontmatter)).toBe(title);
   });
 });

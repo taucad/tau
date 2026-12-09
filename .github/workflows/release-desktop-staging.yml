@@ -42,17 +42,78 @@ on:
     workflows: [CI, Release build]
     types: [completed]
     branches: [main, 'desktop-staging@*']
+  # Staging CD R6 (Brain research/desktop-staging-cd.md): each hour the `recut` job alone runs, and re-cuts a red
+  # candidate on a quiet day (a dispatch of its commit) or reruns a cut whose red gates all lost their runner.
+  schedule:
+    - cron: '23 * * * *'
 
 permissions: {}
 
 # Automatic runs share one group, so the newest pending one replaces an older pending one. A dispatch has a
 # group of its own: it goes ahead regardless of the candidate in flight, and an automatic run started
 # while it waits (a candidate cut now holds the group through both gates) must not cancel it.
+# The hourly `recut` run has a group of its own, so it never replaces an automatic run waiting to cut.
 concurrency:
-  group: release-desktop-staging${{ github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || '' }}
+  group: release-desktop-staging${{ github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || github.event_name == 'schedule' && '-recut' || '' }}
   cancel-in-progress: false
 
 jobs:
+  # Staging CD R6: a red cut otherwise waits for the next green CI push run on main, 44 hours after cut 1703 on a quiet
+  # weekend, and one lost runner costs a whole cut. `desktop-staging-recut.ts` answers `rerun` (every red gate job of
+  # the newest cut lost its runner, first attempt), `cut` (the newest cut is red and nothing started for 2 hours) or
+  # `none`. It answers `none` while any run of this workflow is queued or in progress, a dispatch included, and when
+  # the commit already has two cut attempts. A re-cut is a dispatch of that commit, Apple silicon only and not
+  # notarized, as an automatic candidate is; it runs every gate and tags only when they are green.
+  recut:
+    name: Re-cut a red candidate on a quiet day
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout the decision script
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/package.json
+            scripts/src/desktop-staging-recut.ts
+            scripts/src/ci-github-client.ts
+            scripts/src/ci-queue-health.ts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '26.13.1'
+
+      - name: Decide
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/src/desktop-staging-recut.ts --run-id "$RUN_ID" --output "$GITHUB_OUTPUT"
+
+      - name: Rerun the cut whose runners were lost
+        if: steps.decide.outputs.action == 'rerun'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ steps.decide.outputs.run }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN}/rerun-failed-jobs"
+
+      - name: Re-cut the red candidate
+        if: steps.decide.outputs.action == 'cut'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.decide.outputs.sha }}
+        run: |
+          gh api -X POST "repos/${GH_REPO}/actions/workflows/release-desktop-staging.yml/dispatches" \
+            -f ref=main -f "inputs[sha]=${SHA}" -f 'inputs[intel]=false' -f 'inputs[notarize]=false'
+
   prerelease:
     name: Select the staging desktop candidate
     if: >-
@@ -286,6 +347,76 @@ jobs:
       ref: ${{ needs.prerelease.outputs.sha }}
     secrets:
       NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
+
+  # Fail fast (staging CD R7, Brain research/desktop-staging-cd.md): a red gate means no tag, but the run held the group
+  # until its slowest gate ended (median 8 min, p75 23 min, 48 h over the 160 red cuts of 11-16 to 12-02; cut 2056 held
+  # it about an hour after its rehearsal failed). Ending the run as soon as one gate is red frees the group for the
+  # newest green commit; the run then concludes `cancelled`, with the red gate's job `failure`. A red shell gate already
+  # skips the packaged and rehearsal gates; these jobs watch the gates that run beside them. The cancelled gates' outcome
+  # uploads are `always()` steps, and the watchdog's cadence row and the flake ledger count such a cut as a red one.
+  stop-after-benchmarks:
+    name: End the cut on a red native benchmark gate
+    needs: [prerelease, benchmarks]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.benchmarks.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-intel-native:
+    name: End the cut on a red Intel native gate
+    needs: [prerelease, intel-native]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.intel-native.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-packaged:
+    name: End the cut on a red packaged gate
+    needs: [prerelease, packaged]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.packaged.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
+
+  stop-after-rehearsal:
+    name: End the cut on a red rehearsal gate
+    needs: [prerelease, rehearsal]
+    if: always() && needs.prerelease.outputs.release == 'true' && needs.rehearsal.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh api -X POST "repos/${GH_REPO}/actions/runs/${RUN_ID}/cancel"
 
   tag:
     name: Tag the staging desktop candidate

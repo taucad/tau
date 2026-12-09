@@ -27,6 +27,7 @@ import { Slider } from '@taucad/ui/components/slider';
 import { Switch } from '@taucad/ui/components/switch';
 import { Textarea } from '@taucad/ui/components/textarea';
 import { cn } from '@taucad/ui/utils/cn';
+import { authFieldClassName } from '#components/auth/auth-card.js';
 
 export type AdditionalFieldProps = {
   name: string;
@@ -80,6 +81,7 @@ function CopyButton({ getValue, isDisabled }: { getValue: () => string | undefin
 
   return (
     <InputGroupButton
+      surface='none'
       aria-label={localization.settings.copyToClipboard}
       title={localization.settings.copyToClipboard}
       onClick={handleCopy}
@@ -199,6 +201,7 @@ export function AdditionalField({ name, field, isPending }: AdditionalFieldProps
         <Label htmlFor={name}>{field.label}</Label>
 
         <Input
+          className={authFieldClassName}
           id={name}
           name={name}
           type='number'
@@ -382,6 +385,7 @@ export function AdditionalField({ name, field, isPending }: AdditionalFieldProps
       <Label htmlFor={name}>{field.label}</Label>
 
       <Input
+        className={authFieldClassName}
         id={name}
         name={name}
         type={nativeInputType}
@@ -556,7 +560,10 @@ function DateInput({ name, field, isPending }: AdditionalFieldProps) {
                 setTime(event.target.value);
               }}
               disabled={isPending ?? field.readOnly}
-              className='appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none'
+              className={cn(
+                'appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none',
+                authFieldClassName,
+              )}
             />
           </Field>
         )}

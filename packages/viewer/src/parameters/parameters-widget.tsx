@@ -164,6 +164,7 @@ export function ParametersWidget(
     case 'boolean': {
       return (
         <ParametersBoolean
+          isRowControl
           id={id}
           value={Boolean(shown)}
           disabled={isDisabled}

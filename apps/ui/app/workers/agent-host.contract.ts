@@ -11,11 +11,12 @@ import type {
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
 import {
   agentChannelModelSchema,
+  agentChannelProseStyleSchema,
   agentChannelSystemPromptBlockSchema,
   agentChannelToolChoiceSchema,
   agentWireHelloSchema,
 } from '@taucad/agent-host/wire';
-import type { AgentWireHello } from '@taucad/agent-host/wire';
+import type { AgentChannelProseStyle, AgentWireHello } from '@taucad/agent-host/wire';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { UiRuntimeConfigInput } from '#runtime/ui-runtime.config.js';
@@ -130,6 +131,11 @@ export type AgentHostProjectProvide = {
   /** The signed-in account the session cookie funds, which the host checks an attempt against (W11 GI-Q6). */
   readonly principal?: string | undefined;
   /**
+   * The page could not read the session, so no `principal` does not mean signed out: the host has no evidence to
+   * report a rating under yet and leaves it pending (chat reconnect D11).
+   */
+  readonly sessionUnread?: true | undefined;
+  /**
    * The page's release label (`readBuildRelease`), which the host's evidence reports as its build. A worker reads
    * neither the define nor `window.ENV`, so its own read is always the unknown label. Absent from an older page.
    */
@@ -193,6 +199,11 @@ export type AgentHostExternalContext = {
   readonly contextPayload?: ClientContext | undefined;
   /** The editor snapshot this turn was composed against. */
   readonly snapshot?: JsonValue | undefined;
+  /**
+   * How the agent is asked to write to the person, when the turn overrides the host's default. Absent on every other
+   * turn: a host built before the field refuses a turn that carries it.
+   */
+  readonly proseStyle?: AgentChannelProseStyle | undefined;
 };
 
 /** One project in the worker: the host incarnation that serves it, if any, and the worker's capability (LT14). */
@@ -264,7 +275,10 @@ export type AgentHostWorkerProtocol = {
       readonly result: undefined;
       readonly wireResult: unknown;
     };
-    /** The account rated a run (T12): the host reports it on the feedback plane when ratings are allowed. */
+    /**
+     * The account rated a run (T12): the host reports it on the feedback plane at once and answers `held` once its
+     * reporter settled it, else `pending`; no open host of the project answers `pending` (chat reconnect D11).
+     */
     readonly runRated: {
       readonly args: {
         readonly projectId: string;
@@ -273,7 +287,7 @@ export type AgentHostWorkerProtocol = {
         readonly value: 'positive' | 'negative';
         readonly at: number;
       };
-      readonly result: undefined;
+      readonly result: 'held' | 'pending';
       readonly wireResult: unknown;
     };
     /** The page's visibility: a hidden page never queues for a chat's lock (RH-R16). */
@@ -404,6 +418,7 @@ export const agentHostExternalContextSchema = z.strictObject({
   systemPrompt: z.string(),
   contextPayload: clientContextSchema.optional(),
   snapshot: jsonValueSchema.optional(),
+  proseStyle: agentChannelProseStyleSchema.optional(),
 });
 
 const capabilityChecksSchema = z.strictObject({
@@ -458,6 +473,7 @@ const provideSchema = z.strictObject({
   }),
   testingEnabled: z.boolean().optional(),
   principal: nonEmptyString.optional(),
+  sessionUnread: z.literal(true).optional(),
   release: nonEmptyString.optional(),
   telemetry: z
     .strictObject({

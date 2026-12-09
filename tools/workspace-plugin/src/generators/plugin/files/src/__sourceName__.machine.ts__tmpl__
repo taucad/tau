@@ -30,7 +30,13 @@ const manifest: MachineManifestDefinition = {
   actions: [],
   holds: [],
   jobs: { type: 'unsupported' },
-  stop: { motion: 'halts', spindle: 'none', heaters: 'none', position: 'kept', recovery: [] },
+  stop: {
+    motion: 'halts',
+    spindle: 'none',
+    heaters: 'none',
+    position: 'kept',
+    recovery: [],
+  },
   observations: [],
   qualifications: [],
 };

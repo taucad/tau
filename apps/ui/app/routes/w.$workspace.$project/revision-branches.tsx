@@ -4,7 +4,6 @@ import {
   ArrowLeftRight,
   Circle,
   CircleCheck,
-  EllipsisVertical,
   FileText,
   GitCompare,
   GitMerge,
@@ -12,8 +11,9 @@ import {
   Pencil,
   RotateCw,
   Trash2,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -345,6 +345,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
       <Button
         ref={buttonRef}
         size='xs'
+        glyph='xs'
         variant='ghost'
         disabled={conflict.busy}
         className='text-muted-foreground'
@@ -352,7 +353,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
           setRemoval({ isBusy: false, error: undefined });
         }}
       >
-        <Trash2 aria-hidden className='size-3' />
+        <Trash2 aria-hidden />
         Dismiss this conflict…
       </Button>
       <AlertDialog
@@ -490,7 +491,7 @@ export function BranchMenu({
         anchor={
           <DropdownMenuTrigger asChild>
             <Button ref={moreRef} size='icon-xs' variant='ghost' disabled={isBusy} aria-label={`More for ${branch}`}>
-              <EllipsisVertical aria-hidden />
+              <MoreIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
         }
@@ -585,7 +586,7 @@ export function BranchMenu({
                 onClose(branch);
               }}
             >
-              <X aria-hidden />
+              <CloseIcon aria-hidden />
               Close branch
             </DropdownMenuItem>
           </>

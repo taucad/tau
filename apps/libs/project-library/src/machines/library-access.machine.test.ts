@@ -5,12 +5,17 @@
  * the route-config read), two questions in flight answered to their own ids, and the generation rules. Every port is
  * held by the test, and the fence inputs are sent as the library service will relay them.
  */
+import type {
+  LibraryDiscoveryResult,
+  RouteDiscoveryEntry,
+  RouteDiscoveryResult,
+} from '#types/library-discovery.types.js';
 import { describe, expect, it } from 'vitest';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { AnyActorRef, AnyMachineSnapshot } from 'xstate';
-import type { ProjectDiscoveryEntry, ProjectDiscoveryResult } from '@taucad/filesystem';
+
 import type { Project } from '@taucad/types';
 import {
   accessOutcomeOf,
@@ -46,20 +51,22 @@ const heldPort = <I, O>() => {
 
 const project = (id: string): Project => ({ id, name: id }) as unknown as Project;
 
-const valid = (projectId: string): ProjectDiscoveryEntry =>
+/* The route's view marks the directory its row names with the route's key (W8); these routes are migrated rows. */
+const valid = (projectId: string, marked = true): RouteDiscoveryEntry =>
   ({
     status: 'valid',
     projectId,
+    ...(marked ? { routeKey: projectId } : {}),
     manifest: { name: projectId },
     locator: { backend: 'indexeddb', storageRootKey: 'home', relativeDirectory: projectId },
-  }) as unknown as ProjectDiscoveryEntry;
+  }) as unknown as RouteDiscoveryEntry;
 
-const entry = (status: 'route-blocked' | 'duplicate-id', projectId: string): ProjectDiscoveryEntry =>
-  ({ status, projectId }) as unknown as ProjectDiscoveryEntry;
+const entry = (status: 'route-blocked', projectId: string): RouteDiscoveryEntry =>
+  ({ status, projectId, routeKey: projectId }) as unknown as RouteDiscoveryEntry;
 
-const pass = (epoch: number, entries: readonly ProjectDiscoveryEntry[] = [], cached = false): AccessPass => ({
+const pass = (epoch: number, entries: readonly RouteDiscoveryEntry[] = [], cached = false): AccessPass => ({
   epoch,
-  result: { entries, roots: [] } as unknown as ProjectDiscoveryResult,
+  result: { entries, roots: [] } as unknown as RouteDiscoveryResult,
   cached,
 });
 
@@ -83,7 +90,7 @@ const start = () => {
   const ensure = heldPort<{ projectId: string }, { deletedAt?: number }>();
   const discovery = heldPort<{ requestId: string; gen: number }, AccessPass>();
   const config = heldPort<
-    { projectId: string; discovery: ProjectDiscoveryResult },
+    { projectId: string; discovery: LibraryDiscoveryResult },
     'unavailable' | 'conflict' | 'missing'
   >();
   const spans: Array<{ outcome: string; cacheHits: number }> = [];
@@ -178,18 +185,31 @@ describe('libraryAccess', () => {
       expect(harness.spans).toEqual([{ outcome: 'ok', cacheHits: 1 }]);
     });
 
-    it.each([
-      ['route-blocked', 'unavailable'],
-      ['duplicate-id', 'conflict'],
-    ] as const)('should answer a %s entry as %s without reading the route config', async (status, answer) => {
+    it('should read the route config, not answer ready, when only another copy of the project was found', async () => {
       const harness = start();
       settledLibrary(harness);
       ask(harness);
       await resolve(harness.verify, { status: 'discovery-required' });
-      await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
-      expect(harness.answers('q1')).toEqual([{ status: answer }]);
-      expect(harness.config.calls).toHaveLength(0);
+      /* The directory holds the route's project id, but the route's view did not mark it: it is another copy. */
+      await resolve(harness.discovery, pass(1, [valid('p1', false)]));
+      expect(harness.answers('q1')).toEqual([]);
+      expect(harness.ensure.calls).toHaveLength(0);
+      expect(harness.config.calls).toHaveLength(1);
     });
+
+    /* No status names a copy of a shared id (I1): the route's own directory, when it is blocked, answers. */
+    it.each([['route-blocked', 'unavailable']] as const)(
+      'should answer a %s entry as %s without reading the route config',
+      async (status, answer) => {
+        const harness = start();
+        settledLibrary(harness);
+        ask(harness);
+        await resolve(harness.verify, { status: 'discovery-required' });
+        await resolve(harness.discovery, pass(1, [entry(status, 'p1')]));
+        expect(harness.answers('q1')).toEqual([{ status: answer }]);
+        expect(harness.config.calls).toHaveLength(0);
+      },
+    );
 
     it.each(['unavailable', 'conflict', 'missing'] as const)(
       'should answer %s as the route config classifies it',
@@ -582,7 +602,7 @@ describe('libraryAccess', () => {
       expect(harness.verify.calls).toHaveLength(2);
     });
 
-    it.each(['route-blocked', 'duplicate-id'] as const)(
+    it.each(['route-blocked'] as const)(
       'should read again for a recovery that started during a pass that found a %s entry',
       async (status) => {
         const harness = start();

@@ -558,7 +558,7 @@ const refuseLinkCreation = (argv: readonly string[]): readonly string[] => {
  */
 export const launchInNativeSandbox = async (launch: NativeSandboxLaunch): Promise<readonly string[]> => {
   if (process.platform === 'win32') {
-    // Windows contains a process through `tau-windows-sandbox.exe`, not a wrapped command line (native-sandbox-windows).
+    // Windows contains a process through `tau-sandbox-launcher.exe`, not a wrapped command line (native-sandbox-windows).
     if (launch.executableSha256 === undefined) {
       throw new NativeRuntimeUnavailableError('a native launch on Windows needs its executable’s verified digest.');
     }

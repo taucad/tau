@@ -8,7 +8,8 @@ import { useChatActions, useChatContext, useChatSelector } from '#hooks/use-chat
 import type { CombinedChatState } from '#hooks/use-chat.js';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
 import { cn } from '@taucad/ui/utils/cn';
-import { isCodeLoadFailure } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { admissionCauseKey, chatHistoryTidyFailureMessage } from '@taucad/chat-ui/utils/error.utils';
 import { cardOf, pageHeadlineOf, waitLineOf } from '@taucad/chat-ui/utils/chat-error-card';
 import {
@@ -175,18 +176,19 @@ const noSubscription = (): void => undefined;
 
 /** Whether the chat's R1 line shows: a remote computer it cannot read, or a message pinned to one. */
 function useR1Shows(): boolean {
-  const { activeChatId: chatId } = useChatContext();
+  /* This working copy's chat (project identity W8). */
+  const { activeChatKey: chat } = useChatContext();
   const store = useOptionalChatSessionStore();
   const subscribe = useCallback(
-    (listener: () => void) => store?.subscribeProjection(chatId, listener) ?? noSubscription,
-    [chatId, store],
+    (listener: () => void) => store?.subscribeProjection(chat.chatId, listener) ?? noSubscription,
+    [chat, store],
   );
   const read = useCallback(
     () =>
       store !== undefined &&
-      store.getRemoteResidual(chatId) === undefined &&
-      (store.getUnreachableComputer(chatId) !== undefined || store.pinnedElsewhereOf(chatId) !== undefined),
-    [chatId, store],
+      store.getRemoteResidual(chat) === undefined &&
+      (store.getUnreachableComputer(chat) !== undefined || store.pinnedElsewhereOf(chat) !== undefined),
+    [chat, store],
   );
   return useSyncExternalStore(subscribe, read, read);
 }
@@ -216,8 +218,8 @@ function ChatErrorTurnNotStarted({
       title='Tau could not start this turn'
       description={error.message}
       actions={
-        <Button variant='outline' size='xs' onClick={onTryAgain}>
-          <RefreshCcw className='size-3.5' />
+        <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+          <RefreshCcw />
           Try again
         </Button>
       }
@@ -272,8 +274,11 @@ function codedErrorCard({
   autoResume,
   waiting,
   entryId,
+  isOnline,
 }: {
   readonly error: NormalizedChatError;
+  /** Whether the page reads online now (`useNetworkConnectivity`), for the code-load outcome. */
+  readonly isOnline: boolean;
   /** The failure's identity: `run:…` for a run that ended on it, else a refused command (`refusal:…`). */
   readonly entryId: string | undefined;
   readonly resumable: boolean;
@@ -297,7 +302,9 @@ function codedErrorCard({
   /* FP10 (R9): the agent host's own code failed to load and the page has already replaced its worker as often as it
    * will. Sending again would meet the same failure in this page, so the card offers Reload, never Try again. */
   if (code === 'WORKER_LOAD_FAILED' || category === 'reload' || isCodeLoadFailure(new Error(error.message))) {
-    return <ChatResidualLine className={className} residual={{ kind: 'R9', cause: 'load' }} />;
+    // Offline a reload loads nothing new, so the line says so instead of Reload (WP4); decided at render (O4).
+    const offline = readCodeLoadFailureOutcome(new Error(error.message), isOnline) === 'offline';
+    return <ChatResidualLine className={className} residual={{ kind: 'R9', cause: 'load', offline }} />;
   }
   /* R9: a desktop chat placed on the page's own Tau, which the desktop app never runs; this computer runs it. */
   if (code === 'BROWSER_HOST_UNAVAILABLE') {
@@ -332,8 +339,8 @@ function codedErrorCard({
         actions={
           /* A refused Stop: the composer offers Stop again, and Try again would start a turn nobody asked for. */
           error.details?.['commandType'] === 'cancel' ? undefined : (
-            <Button variant='outline' size='xs' onClick={onTryAgain}>
-              <RefreshCcw className='size-3.5' />
+            <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+              <RefreshCcw />
               Try again
             </Button>
           )
@@ -353,11 +360,12 @@ function codedErrorCard({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               globalThis.location.reload();
             }}
           >
-            <RefreshCcw className='size-3.5' />
+            <RefreshCcw />
             Reload
           </Button>
         }
@@ -560,8 +568,8 @@ function codedErrorCard({
         title='Nothing left to continue'
         description={error.message}
         actions={
-          <Button variant='outline' size='xs' onClick={onRegenerate}>
-            <RefreshCcw className='size-3.5' />
+          <Button variant='outline' size='xs' glyph='sm' onClick={onRegenerate}>
+            <RefreshCcw />
             Try again
           </Button>
         }
@@ -761,6 +769,7 @@ function ChatErrorBody({
   const { regenerate } = useChatActions();
   const { openNewChat, isReady: canOpenNewChat } = useOpenNewChat();
   const waiting = waitingFor(useChatAutoResume(), currentRunId, currentAttempt);
+  const isOnline = useNetworkConnectivity();
 
   // Try again is an explicit replay. Specialized components own auth,
   // credits, rate-limit, and tool-error actions. Credits remain the
@@ -783,11 +792,12 @@ function ChatErrorBody({
             <Button
               variant='outline'
               size='xs'
+              glyph='sm'
               onClick={() => {
                 regenerate();
               }}
             >
-              <RefreshCcw className='size-3.5' />
+              <RefreshCcw />
               Try again
             </Button>
           )
@@ -823,6 +833,7 @@ function ChatErrorBody({
     canOpenNewChat,
     autoResume: autoResumeTarget(currentRunId, currentAttempt),
     waiting,
+    isOnline,
   });
   if (codedCard !== undefined) {
     return codedCard;

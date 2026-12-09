@@ -98,6 +98,8 @@ type ObservedExternalRoot = {
   readonly provider: FileSystemProvider;
   /** Releases the provider's own observation; absent while it is not armed. */
   unobserve?: () => void;
+  /** Releases the provider's report of the changes its recovery made, which arrives whether or not it observes. */
+  unrecovered?: () => void;
   nativeActive: boolean;
   readonly pollSnapshots: Map<string, string>;
   tail: Promise<void>;
@@ -128,8 +130,14 @@ type ExternalLogicalMapping = {
 type PreparedExternalFact = {
   readonly fact: PathChangeFact;
   readonly physicalPath: string;
+  /**
+   * The previous path of a correlated move, when it is one the emitters project: `undefined` for a move from
+   * somewhere no fact is ingested for (a write's staging), which is a write of its destination alone.
+   */
   readonly oldPhysicalPath: string | undefined;
   readonly mappings: readonly ExternalLogicalMapping[];
+  /** Every mount projecting {@link oldPhysicalPath}, each with the kind the move or its index names there. */
+  readonly oldMappings: ReadonlyArray<ExternalLogicalMapping & { readonly kind: 'file' | 'dir' | undefined }>;
   readonly knownKinds: ReadonlyMap<MountResolution['entry'], 'file' | 'dir' | undefined>;
 };
 
@@ -308,6 +316,7 @@ export class ExternalChangeIngest {
     const state = this._observedExternalRoots.get(storageRootKey);
     this._observedExternalRoots.delete(storageRootKey);
     state?.unobserve?.();
+    state?.unrecovered?.();
     if (state !== undefined) {
       state.pollSnapshots.clear();
     }
@@ -605,6 +614,21 @@ export class ExternalChangeIngest {
     /* A root admitted again is read from storage: whatever its index held may have changed unobserved meanwhile. */
     this._discovery?.cold(storageRootKey, 'reset');
     this._observedExternalRoots.set(storageRootKey, state);
+    /* A replace the provider's recovery completed is a change no write call made: ingested as one, whether or not the
+     * provider can observe itself (OPFS on an engine without FileSystemObserver). */
+    state.unrecovered = provider.observeRecovery?.((facts) => {
+      this._takeDiscoveryEvidence(state, facts);
+      const changed = facts.filter((fact): fact is PathChangeFact => fact.kind !== 'reset');
+      const ingest = async (): Promise<void> => {
+        try {
+          await this._queueExternalRootOperation(state, async () => this._applyExternalFacts(state, changed));
+        } catch {
+          // A root whose facts cannot be applied is reconciled by its next reset or poll.
+        }
+      };
+      // async-iife: bootstrap -- a provider's report cannot await its own serialization.
+      void ingest();
+    });
     const admission = this._armObservation(state);
     state.baseline = (async () => {
       await admission.catch(() => undefined);
@@ -833,14 +857,23 @@ export class ExternalChangeIngest {
       return;
     }
 
-    const prepared = admitted.map((fact) => {
+    const prepared = admitted.map((fact): PreparedExternalFact => {
       const physicalPath = this._physicalPath(fact.path);
-      const oldPhysicalPath = fact.from === undefined ? undefined : this._physicalPath(fact.from);
+      const oldPhysicalPath =
+        fact.from === undefined || this._isUntrackedMoveSource(fact.from) ? undefined : this._physicalPath(fact.from);
       const mappings = this._logicalMappingsForPhysicalPath(state, physicalPath);
       const knownKinds = new Map(
         mappings.map(({ path, resolution }) => [resolution.entry, this._projectIndexes.statType(path)] as const),
       );
-      return { fact, physicalPath, oldPhysicalPath, mappings, knownKinds };
+      /* Kinds are read before the invalidation below drops what the index knew of the old path. */
+      const oldMappings =
+        oldPhysicalPath === undefined
+          ? []
+          : this._logicalMappingsForPhysicalPath(state, oldPhysicalPath).map((mapping) => ({
+              ...mapping,
+              kind: fact.entry ?? this._projectIndexes.statType(mapping.path),
+            }));
+      return { fact, physicalPath, oldPhysicalPath, mappings, oldMappings, knownKinds };
     });
 
     const physicalPaths = prepared.flatMap(({ physicalPath, oldPhysicalPath }) =>
@@ -923,14 +956,81 @@ export class ExternalChangeIngest {
         return;
       }
       case 'moved': {
-        // A rename is two facts the observer cannot correlate; resummarize instead of guessing.
-        this._emitExternalRootSummaries(state);
+        this._emitExternalMove(state, change);
         return;
       }
       default: {
         throw new Error(`Unexpected admitted external fact: ${fact.kind}`);
       }
     }
+  }
+
+  /**
+   * Publish one move. A move the observer correlated (it named the previous path) is exact: the previous path is
+   * gone and the new one holds the entry, on every mount projecting either. One it did not correlate names only a
+   * destination whose source could be anywhere, so the root is resummarized instead of guessed at; so is a move
+   * neither end of which any mount projects, as for a creation no mount projects.
+   *
+   * @param state - The observed root the fact belongs to.
+   * @param change - One prepared `moved` fact.
+   */
+  private _emitExternalMove(state: ObservedExternalRoot, change: PreparedExternalFact): void {
+    const { fact, physicalPath, oldPhysicalPath, mappings, oldMappings } = change;
+    const unprojected =
+      mappings.length === 0 &&
+      oldMappings.length === 0 &&
+      !this._isDiscoveryRelevantPhysicalPath(physicalPath) &&
+      (oldPhysicalPath === undefined || !this._isDiscoveryRelevantPhysicalPath(oldPhysicalPath));
+    if (fact.from === undefined || unprojected) {
+      this._emitExternalRootSummaries(state);
+      return;
+    }
+    /* A directory carries a subtree no single event names: a `directoryCreated` reads as an empty directory and an
+     * include filter matches neither end. Each end's parent is resummarized instead, which re-reads the subtree for
+     * every watch that can see it, scoped to where the move happened rather than to the whole root. */
+    if (fact.entry !== 'file' || oldMappings.some(({ kind }) => kind === 'dir')) {
+      const summarized = new Set<string>();
+      for (const mapping of [...oldMappings, ...mappings]) {
+        const parent = parentDirectory(mapping.path);
+        if (!summarized.has(parent)) {
+          summarized.add(parent);
+          this._emitExternalDirectorySummary(mapping, parent);
+        }
+      }
+      return;
+    }
+    for (const mapping of oldMappings) {
+      if (mapping.kind === undefined) {
+        this._emitExternalDirectorySummary(mapping, parentDirectory(mapping.path));
+      } else {
+        this._emitExternalDeletion(mapping, mapping.kind);
+      }
+    }
+    for (const mapping of mappings) {
+      /* A swap file is the provider's own transient: its commit back to the real name publishes the write. */
+      const name = mapping.path.split('/').at(-1);
+      if (name === undefined || !isChromiumSwapArtifactName(name)) {
+        this._emitExternalCreation(mapping, fact.entry);
+      }
+    }
+  }
+
+  /**
+   * Whether a move's previous path names nothing the emitters publish: a path no fact is ingested for (a write's
+   * staging under the storage root's `.tau`), workspace app state, or a Chromium swap file. A move from one is a
+   * write of its destination alone: the source was never visible, so it cannot be seen to go.
+   *
+   * @param from - The move's previous path, as the provider reported it.
+   * @returns Whether no deletion is published for it.
+   */
+  private _isUntrackedMoveSource(from: string): boolean {
+    const physicalPath = this._physicalPath(from);
+    const name = physicalPath.split('/').at(-1);
+    return (
+      isWorkspaceStatePath(physicalPath) ||
+      this._isUningestedPath(physicalPath) ||
+      (name !== undefined && isChromiumSwapArtifactName(name))
+    );
   }
 
   private _physicalPath(path: string): string {

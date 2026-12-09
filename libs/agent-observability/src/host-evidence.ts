@@ -11,8 +11,10 @@ import { createEvidenceReporter, purposeGrantOf } from '#reporter.js';
  * chat the host leads goes quiescent, its own committed rows are observed and
  * reported under the summary grant the server answers now, with their content
  * where the same answer allows content too (LW6). A rating the
- * account gives on this device is reported under the separate feedback grant,
- * from its own queue, and only by a host composed with one.
+ * account gives on this device is reported at once under the separate
+ * feedback grant, from its own queue, and only by a host composed with one;
+ * the page holds it until a host answers that it is settled (chat reconnect
+ * charter D11).
  *
  * It runs only for a signed-in account and a project the API knows; nothing
  * is sent unless the server's current answer allows summaries, so a
@@ -60,6 +62,13 @@ export type HostEvidenceOptions = Readonly<{
 /** One rating the account gave a run's reply on this device. @public */
 export type RunRating = Readonly<{ chatId: string; runId: string; value: 'positive' | 'negative'; at: number }>;
 
+/**
+ * A host's answer to a rating (D11): `held` once its feedback reporter settled it, queued in the feedback outbox or
+ * found not reportable under the grant it read; `pending` while the grant could not be read or the rating could not
+ * be queued, so the page delivers it again. @public
+ */
+export type RatingAnswer = 'held' | 'pending';
+
 /** A composed host reporter, as the launcher calls it. @public */
 export type HostEvidence = Readonly<{
   /** The launcher's quiescence hook: a chat going busy re-reads the grants, going quiescent reports its runs. */
@@ -71,10 +80,12 @@ export type HostEvidence = Readonly<{
    */
   onPresented: (chatId: string, runId: string, at: number) => void;
   /**
-   * The account rated a run's reply at `at`, on this device's clock. A run is rated once: a later rating of the same
-   * run, or a time in the future, is dropped. It is reported under the feedback grant once the run has ended.
+   * The account rated a run's reply at `at`, on this device's clock: the chat is observed and the rated run reported
+   * under the feedback grant at once. The reporter settles a run once, so a rating delivered again is counted once.
+   * Answers `held` once it is settled, including when this host cannot report it: no feedback queue, no grant, a time
+   * from before the grant or in the future, or a run this host's rows do not hold or another device led.
    */
-  onRated: (rating: RunRating) => void;
+  rate: (rating: RunRating) => Promise<RatingAnswer>;
   reporter: EvidenceReporter;
   /** The feedback plane's reporter, when the host was composed with its queue. */
   feedback: EvidenceReporter | undefined;
@@ -83,7 +94,7 @@ export type HostEvidence = Readonly<{
 
 const contractIdPattern = /^[\w:.-]{1,128}$/u;
 
-/** How many runs' presentation times, and how many ratings, a host keeps; a reported run's facts are not sent again. */
+/** How many runs' presentation times a host keeps; a reported run's facts are not sent again. */
 const presentedLimit = 256;
 
 /** How far ahead of the host's clock the UI's may be; anything later is not a time this device saw. */
@@ -185,6 +196,39 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
    * withdrawn is admitted. */
   let reading: Promise<PurposesRead> | undefined;
   let reusable: PurposesRead;
+  /* The newest request started: only its answer is reused, so an older, slower one never replaces a fresher answer. */
+  let latest = 0;
+  /* One request now, whose answer serves the reads after it. */
+  const readNow = async (): Promise<PurposesRead> => {
+    const request = ++latest;
+    try {
+      const read = await readPurposes(options);
+      if (request === latest) {
+        reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
+      }
+      return read;
+    } catch (error) {
+      if (request === latest) {
+        reusable = undefined;
+      }
+      throw error;
+    }
+  };
+  /* The request later reads join until it answers or a newer one starts. */
+  const share = async (request: Promise<PurposesRead>): Promise<PurposesRead> => {
+    let shared: Promise<PurposesRead> | undefined = undefined;
+    shared = (async () => {
+      try {
+        return await request;
+      } finally {
+        if (reading === shared) {
+          reading = undefined;
+        }
+      }
+    })();
+    reading = shared;
+    return shared;
+  };
   const readShared = async (): Promise<PurposesRead> => {
     if (
       reusable !== undefined &&
@@ -193,19 +237,7 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     ) {
       return reusable;
     }
-    reading ??= (async () => {
-      try {
-        const read = await readPurposes(options);
-        reusable = read !== undefined && reusableAnswer(read.answer) ? read : undefined;
-        return read;
-      } catch (error) {
-        reusable = undefined;
-        throw error;
-      } finally {
-        reading = undefined;
-      }
-    })();
-    return reading;
+    return reading ?? share(readNow());
   };
   const reporterFor = (purpose: ReportingPurpose, store: PendingEvidenceStore): EvidenceReporter =>
     createEvidenceReporter({
@@ -214,7 +246,10 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
         submit: async (evidence, signal) => submitEvidence(transport, evidence, signal),
         now,
       }),
-      grant: async () => grantOf(options, await readShared(), purpose),
+      /* A fresh read joins no request in flight: that one may have left before the decision it must see. Later reads
+       * join the fresh one instead. */
+      grant: async (read) =>
+        grantOf(options, read?.fresh === true ? await share(readNow()) : await readShared(), purpose),
       uploader: options.uploader,
       hostBuild:
         options.hostBuild !== undefined && contractIdPattern.test(options.hostBuild) ? options.hostBuild : undefined,
@@ -234,13 +269,12 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     }
   };
   const presented = new Map<string, number>();
-  const rated = new Map<string, Readonly<{ value: 'positive' | 'negative'; at: number }>>();
   const runKey = (chatId: string, runId: string): string => `${chatId}\u0000${runId}`;
-  /* Both maps only bound memory: a reported run's facts are not sent again. */
-  const keep = <T>(map: Map<string, T>, key: string, value: T): void => {
-    map.set(key, value);
-    if (map.size > presentedLimit) {
-      map.delete(map.keys().next().value!);
+  /* Only bounds memory: a reported run's facts are not sent again. */
+  const keep = (key: string, at: number): void => {
+    presented.set(key, at);
+    if (presented.size > presentedLimit) {
+      presented.delete(presented.keys().next().value!);
     }
   };
   const report = async (chatId: string): Promise<void> => {
@@ -252,14 +286,6 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
       }),
       ownsEpoch,
     );
-    /* Only rated runs: the feedback reporter settles a run it saw, and a run seen unrated would never be sent. */
-    const ratings = runs.flatMap((run) => {
-      const rating = rated.get(runKey(run.chatId, run.runId));
-      return rating === undefined ? [] : [{ ...run, rating }];
-    });
-    if (feedback !== undefined && ratings.length > 0) {
-      await feedback.report(ratings, ownsEpoch);
-    }
   };
   const acceptable = (at: number): boolean => Number.isFinite(at) && at >= 0 && at <= now() + clockSlackMilliseconds;
   void quietly(async () => reporter.refresh());
@@ -282,16 +308,32 @@ export const createHostEvidence = (options: HostEvidenceOptions): HostEvidence =
     onPresented: (chatId, runId, at) => {
       const key = runKey(chatId, runId);
       if (acceptable(at) && !presented.has(key)) {
-        keep(presented, key, at);
+        keep(key, at);
       }
     },
-    onRated: ({ chatId, runId, value, at }) => {
-      const key = runKey(chatId, runId);
-      if (feedback === undefined || !acceptable(at) || rated.has(key)) {
-        return;
+    rate: async ({ chatId, runId, value, at }) => {
+      if (feedback === undefined || !acceptable(at)) {
+        return 'held';
       }
-      keep(rated, key, { value, at });
-      void quietly(async () => report(chatId));
+      try {
+        const { runs, ownsEpoch } = await options.observe(chatId);
+        const rated = runs.find((run) => run.chatId === chatId && run.runId === runId);
+        /* Only a rated run: the feedback reporter settles a run it saw, and a run seen unrated would never be sent. */
+        if (rated === undefined) {
+          return 'held';
+        }
+        /* The grant as the server answers it now: a rating may follow the decision that allowed it by a moment, and a
+         * refusal reused from before it would settle the rating unsent (D11). The answer waits for the outbox, not
+         * the send. */
+        const settled = await feedback.report([{ ...rated, rating: { value, at } }], ownsEpoch, {
+          freshGrant: true,
+          answerBeforeSend: true,
+        });
+        return settled.length > 0 ? 'held' : 'pending';
+      } catch {
+        /* Unread rows or an unqueued rating: the page delivers it again on the host's next connection. */
+        return 'pending';
+      }
     },
     reporter,
     feedback,

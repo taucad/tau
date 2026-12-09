@@ -6,6 +6,7 @@
  * producer set, waits for every producer, reports a refusal, closes nothing, and does not wait on a store that has not
  * loaded.
  */
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { QueryClient } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ import { owedRecordWrites } from '#workbench-records/owed-writes.js';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({ isBrowser: true }));
 
-const projectId = 'proj_a6e_flush';
+const projectId = 'proj_a6eflush0000000000000';
 
 /** A promise that never settles. */
 const pending = async <T>(): Promise<T> =>
@@ -165,6 +166,29 @@ describe("a session runtime's replacement flush (A6e)", () => {
     await runtime.flush('replace', new AbortController().signal);
 
     expect(saved).toEqual(['editor state']);
+  });
+
+  it("should load and save the layout under the route's working copy (project identity W5, audit row 13)", async () => {
+    const keys: unknown[] = [];
+    const runtime = build((library) => {
+      library.getEditorState.mockImplementation(async (workingCopyId) => {
+        keys.push(workingCopyId);
+        return undefined;
+      });
+      library.updateEditorState.mockImplementation(async (editorState) => {
+        keys.push(editorState.workingCopyId);
+        expect(editorState).not.toHaveProperty('projectId');
+      });
+    });
+    const editorRef = selectEditorRef(sessionProjectRuntimeOf(runtime.runtimeRef)!.runtime.actor.getSnapshot());
+    await waitFor(editorRef, (state) => state.matches({ ready: { storing: 'idle' } }));
+    editorRef.send({ type: 'setPanelState', panelState: { desktopLayout: { chatOpen: false } } });
+
+    await runtime.flush('replace', new AbortController().signal);
+
+    /* Until W7 hands the runtime its row's key, the route's key is its project id's migrated key (OQ3). */
+    const copy = migratedWorkingCopyId(projectIdSchema.parse(projectId));
+    expect(keys).toEqual([copy, copy]);
   });
 
   it('should owe the page a write while the editor store waits to write, and nothing once it lands (A7c)', async () => {

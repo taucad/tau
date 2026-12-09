@@ -1,6 +1,7 @@
 import { useCallback, useId, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -175,7 +176,7 @@ export function SidebarNoticeCard({
             {detail ? <p className='text-xs leading-4 text-muted-foreground'>{detail}</p> : undefined}
           </div>
           <SidebarNoticeActions>
-            <Button asChild size='xs' variant='outline'>
+            <Button asChild size='xs' glyph='xs' variant='outline'>
               <a
                 href={action.href}
                 target={action.opensInNewTab ? '_blank' : undefined}
@@ -183,7 +184,7 @@ export function SidebarNoticeCard({
                 onClick={action.onClick}
               >
                 {action.label}
-                {action.opensInNewTab ? <ArrowUpRight className='size-3' aria-hidden /> : undefined}
+                {action.opensInNewTab ? <ArrowUpRight aria-hidden /> : undefined}
               </a>
             </Button>
           </SidebarNoticeActions>
@@ -192,6 +193,7 @@ export function SidebarNoticeCard({
           <Button
             variant='ghost'
             size='icon-xs'
+            glyph='md'
             className='text-muted-foreground'
             aria-label={dismissLabel}
             onClick={(event) => {
@@ -199,7 +201,7 @@ export function SidebarNoticeCard({
               onDismiss();
             }}
           >
-            <X className='size-4' />
+            <CloseIcon />
           </Button>
         </SidebarNoticeCorner>
       </SidebarNoticeHeader>

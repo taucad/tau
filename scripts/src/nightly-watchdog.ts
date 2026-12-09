@@ -16,6 +16,9 @@
  * or whose gate jobs are not all green, is a problem like a red nightly. WD-1c adds the second gate the same run holds:
  * each such candidate must also have a green "Packaged desktop gate" (the `desktop-packaged.yml` call that runs the
  * packaged suite on the candidate commit after the shell gate, DS-3 #1810). Each gate is reported as its own row.
+ * Those rows judge tags that exist, so a gate that turns every cut red leaves nothing to judge; the "Desktop staging
+ * cadence" row fails when the newest tag is more than 12 hours old and at least two cuts after it failed in the last 36
+ * hours (Brain `research/desktop-staging-cd.md`, R1).
  *
  * The daily drift check (`drift-check.yml`, Q-7) is watched as any scheduled workflow is (WD-1b): it waits for every
  * workflow it dispatches and fails on a red one, so its newest scheduled run being green and in the 36-hour window
@@ -40,7 +43,10 @@
  *   runs hourly); `flake:awaiting-review` for more than 6 hours (so does the reviewer); `flake:in-progress` under a
  *   claim that expired more than 12 hours ago (a dead session nobody took over).
  *
- * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert]
+ * With `--cadence-only` it judges only the desktop staging cadence row and alerts under its own daily id: the 6-hourly
+ * crons run it so a stopped staging pipeline pages within hours (staging CD R2).
+ *
+ * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
  * problem, so the run itself turns red), GITHUB_SERVER_URL, GITHUB_RUN_ID (for the alert's link).
  * Exit codes: 0 every scheduled workflow is healthy or the alert was delivered; 1 a problem with no delivered alert,
@@ -515,6 +521,9 @@ export type CandidateRun = {
   readonly run_number: number;
   readonly created_at: string;
   readonly html_url: string;
+  /** `completed` once every job ended; the cadence judge counts only completed runs. */
+  readonly status?: string;
+  readonly conclusion?: string;
 };
 
 /** A job of a run, as the Actions API reports it. */
@@ -605,6 +614,97 @@ export const judgeCandidates = ({
   return verdicts;
 };
 
+/** The verdict row for the staging cadence: whether automatic candidates still reach a tag. */
+export const stagingCadenceWorkflow: ScheduledWorkflow = {
+  file: 'release-desktop-staging.yml',
+  name: 'Desktop staging cadence',
+  crons: [],
+};
+
+/**
+ * Hours since the newest tag after which failed cuts mean staging has stopped. Outside outages the longest gap between
+ * automatic tags from 2026-11-16 to 12-02 was 7.9 h (Brain `research/desktop-staging-cd.md`, Finding 5).
+ */
+export const stagingStallHours = 12;
+
+/** The caller job names of every gate `release-desktop-staging.yml` runs before it tags. */
+const candidateGatePrefixes = [
+  'Shell gate',
+  'Native benchmark gate',
+  'Intel native gate',
+  'Packaged desktop gate',
+  'Rehearsal gate',
+];
+
+/** Failed cuts in the 36-hour window that, with no tag for `stagingStallHours`, mean staging has stopped. */
+export const stagingStallCuts = 2;
+
+/**
+ * Judge whether desktop staging still tags. A run is a cut when any of its gate jobs ran (not skipped); it failed when
+ * it completed without success. The newest `desktop-staging@*` tag is dated by the run with its build number, or is
+ * older than every listed run when none has it. Staging has stopped (`failed`) when that tag is more than
+ * `stagingStallHours` old and at least `stagingStallCuts` cuts newer than it failed in the 36-hour window: the tag
+ * judge above sees no tag at all then, so without this row a red gate on every cut pages no one. A quiet day (no
+ * cuts) is `ok`, and so is a single failed cut, which the next green push retries.
+ */
+export const judgeStagingCadence = ({
+  tags,
+  runs,
+  jobsOf,
+  now,
+}: {
+  readonly tags: readonly string[];
+  readonly runs: readonly CandidateRun[];
+  readonly jobsOf: (run: CandidateRun) => readonly RunJob[];
+  readonly now: Date;
+}): Verdict => {
+  const numbers = tags.map((tag) => candidateRunNumber(tag)).filter((number) => number !== undefined);
+  const newestNumber = Math.max(0, ...numbers);
+  const newestTag = tags.find((tag) => candidateRunNumber(tag) === newestNumber);
+  const tagRun = runs.find((run) => run.run_number === newestNumber);
+  const oldestListed = Math.min(...runs.map((run) => Date.parse(run.created_at)));
+  const taggedAt = tagRun ? Date.parse(tagRun.created_at) : Math.min(oldestListed, now.getTime());
+  const age = (now.getTime() - taggedAt) / hour;
+  const ageText = `${tagRun ? '' : 'over '}${Math.floor(age)} h`;
+  const isGate = (job: RunJob): boolean => candidateGatePrefixes.some((prefix) => job.name.startsWith(`${prefix} /`));
+  const failedCuts = runs
+    .filter((run) => run.run_number > newestNumber && now.getTime() - Date.parse(run.created_at) <= 36 * hour)
+    .filter((run) => run.status === 'completed' && run.conclusion !== 'success')
+    .map((run) => ({ run, gates: jobsOf(run).filter((job) => isGate(job)) }))
+    .filter(({ gates }) => gates.some((job) => job.conclusion !== 'skipped'))
+    .sort((left, right) => right.run.run_number - left.run.run_number);
+  const last = newestTag ?? 'no desktop-staging tag';
+  if (age <= stagingStallHours || failedCuts.length < stagingStallCuts) {
+    return {
+      workflow: stagingCadenceWorkflow,
+      state: 'ok',
+      detail: `newest ${last} ${ageText} ago; ${failedCuts.length} failed cuts since in the last 36 h`,
+    };
+  }
+  const [newest] = failedCuts;
+  const ended = newest?.gates.filter((job) => job.status === 'completed' && !passing.has(job.conclusion ?? '')) ?? [];
+  // A red gate ends the cut early (staging CD R7), which leaves the gates beside it `cancelled`: name the failed one.
+  const failed = ended.filter((job) => job.conclusion === 'failure');
+  const red = failed.length > 0 ? failed : ended;
+  const gates = [...new Set(red.map((job) => job.name.split(' / ')[0]))].join(', ') || 'no red gate job';
+  return {
+    workflow: stagingCadenceWorkflow,
+    state: 'failed',
+    detail: `no tag for ${ageText} (newest ${last}); ${failedCuts.length} cuts failed since in the last 36 h, newest ${newest?.run.run_number} red in ${gates}`,
+    url: newest?.run.html_url,
+  };
+};
+
+/**
+ * The rows a `--cadence-only` run judges: the staging cadence alone (staging CD R2). The 6-hourly crons of
+ * `nightly-watchdog.yml` run it so a stopped staging pipeline pages within hours; the 18:30 run still judges everything.
+ */
+export const cadenceVerdicts = (verdicts: readonly Verdict[]): Verdict[] =>
+  verdicts.filter((verdict) => verdict.workflow === stagingCadenceWorkflow);
+
+/** One IRM alert group per day for a stopped staging pipeline, apart from the daily run's own alert. */
+export const cadenceAlertUid = (now: Date): string => `tau-staging-cadence-${now.toISOString().slice(0, 10)}`;
+
 const githubGet = async <T>(path: string, token: string): Promise<T> => {
   const response = await fetch(`https://api.github.com/${path}`, {
     headers: {
@@ -641,7 +741,8 @@ const candidateVerdicts = async (repository: string, token: string, now: Date): 
       }),
     ),
   );
-  return judgeCandidates({ tags, runs, jobsOf: (run) => jobs.get(run.id) ?? [], now });
+  const jobsOf = (run: CandidateRun): readonly RunJob[] => jobs.get(run.id) ?? [];
+  return [...judgeCandidates({ tags, runs, jobsOf, now }), judgeStagingCadence({ tags, runs, jobsOf, now })];
 };
 
 /** The newest scheduled runs of a workflow on `main`, newest first: enough to cover a day of several crons. */
@@ -760,30 +861,13 @@ const openInbox = async (repository: string, token: string): Promise<InboxIssue[
   }
 };
 
-const main = async (args: readonly string[]): Promise<number> => {
-  let summary: string | undefined;
-  let testAlert = false;
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--summary' && args[index + 1]) {
-      summary = args[++index];
-    } else if (args[index] === '--test-alert') {
-      testAlert = true;
-    } else {
-      return 2;
-    }
-  }
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
-  if (!token || !repository) {
-    return 2;
-  }
-  const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
-  const now = new Date();
-
+/** Every row of the daily run: scheduled workflows, candidate gates and cadence, and the flake quarantine. */
+const everyVerdict = async (repository: string, token: string, now: Date): Promise<Verdict[]> => {
   const root = resolve(import.meta.dirname, '../..');
   const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
   const quarantineFiles = await readQuarantineFiles(root);
   const inbox = await openInbox(repository, token);
-  const verdicts = [
+  return [
     ...(await Promise.all(
       workflows.map(async (workflow) =>
         judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now),
@@ -796,6 +880,33 @@ const main = async (args: readonly string[]): Promise<number> => {
     ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
     ...judgeInbox(inbox, now),
   ];
+};
+
+const main = async (args: readonly string[]): Promise<number> => {
+  let summary: string | undefined;
+  let testAlert = false;
+  let cadenceOnly = false;
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--summary' && args[index + 1]) {
+      summary = args[++index];
+    } else if (args[index] === '--test-alert') {
+      testAlert = true;
+    } else if (args[index] === '--cadence-only') {
+      cadenceOnly = true;
+    } else {
+      return 2;
+    }
+  }
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
+  if (!token || !repository) {
+    return 2;
+  }
+  const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
+  const now = new Date();
+
+  const verdicts = cadenceOnly
+    ? cadenceVerdicts(await candidateVerdicts(repository, token, now))
+    : await everyVerdict(repository, token, now);
   const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
 
   const table = [
@@ -828,6 +939,9 @@ const main = async (args: readonly string[]): Promise<number> => {
     return 1;
   }
   const payload = alertPayload(toSend, now, runUrl);
+  if (cadenceOnly) {
+    payload.alert_uid = cadenceAlertUid(now);
+  }
   if (testAlert) {
     payload.alert_uid = `tau-nightly-test-${now.toISOString()}`;
   }

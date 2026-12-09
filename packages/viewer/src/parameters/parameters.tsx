@@ -214,7 +214,7 @@ export function Parameters({
        * value, select and boolean row is a phone-sized target (I3). Inputs take 16px type there so
        * iOS does not zoom the page on focus. */
       className={cn(
-        'group flex w-full flex-col [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] pointer-coarse:[&_input]:text-base',
+        'group flex w-full flex-col [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base',
         presentation === 'catalog' && 'h-full',
         className,
       )}
@@ -236,6 +236,7 @@ export function Parameters({
                 aria-label={searchPlaceholder}
                 placeholder={searchPlaceholder}
                 value={localFilterTerm}
+                // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the pane's compact filter field keeps its desktop 14 px; at phone width `SearchInput`'s own `max-md:` type outranks it.
                 className='h-6 w-full bg-background text-sm pointer-coarse:h-10'
                 onChange={handleSearchChange}
                 onClear={clearSearch}

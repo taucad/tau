@@ -86,10 +86,10 @@ describe('BillingEstimatesService', () => {
     /* W1's reported number for a 120 KB body at 16,384 output on the base tariff.
      * The whole-context reserve held 42,445,000 atoms for the same turn. */
     expect(estimates.routes).toContainEqual({
-      routeId: 'openai-gpt-6-astra',
-      modelId: 'gpt-6-astra',
-      typicalHoldAtoms: '3084332',
-      minimumHoldAtoms: '1133877',
+      routeId: 'openai-gpt-6.2-astra',
+      modelId: 'gpt-6.2-astra',
+      typicalHoldAtoms: '2467491',
+      minimumHoldAtoms: '907127',
       tier: 'base',
     });
     expect(estimates.routes).toContainEqual({
@@ -119,7 +119,7 @@ describe('BillingEstimatesService', () => {
     expect(estimates.routes.every((route) => BigInt(route.minimumHoldAtoms) < BigInt(route.typicalHoldAtoms))).toBe(
       true,
     );
-    const astra = estimates.routes.find((route) => route.routeId === 'openai-gpt-6-astra');
+    const astra = estimates.routes.find((route) => route.routeId === 'openai-gpt-6.2-astra');
     expect(BigInt(astra!.minimumHoldAtoms)).toBeLessThan(1_134_234n);
   });
 

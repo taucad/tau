@@ -1536,8 +1536,8 @@
     },
     {
       "id": "SHELL-WINDOWS-SETUP-PROGRAM",
-      "bound": "Windows shell sandbox setup programs: whoami 10 s; the elevated helper setup through one UAC prompt 10 min (the person may take time to answer the prompt); on expiry setup reports failed",
-      "site": "apps/libs/desktop-services-host/src/services-host-shell.ts",
+      "bound": "Windows sandbox Set up action programs: whoami 10 s; the elevated component setup through one UAC prompt 10 min (the person may take time to answer the prompt); on expiry setup reports failed",
+      "site": "apps/libs/desktop-services-host/src/windows-native-sandbox-main.ts",
       "token": "timeout: timeoutMilliseconds",
       "class": "External edge",
       "owner": "windows-shell-sandbox L5"

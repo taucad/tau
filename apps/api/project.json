@@ -163,6 +163,14 @@
         "cwd": "{projectRoot}"
       }
     },
+    "build:workers-command": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/dist/workers-command.js", "{projectRoot}/dist/workers-command.js.map"],
+      "options": {
+        "command": "vite build --config vite.workers-command.config.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
     "build:mirror-command": {
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/dist/mirror-command.js", "{projectRoot}/dist/mirror-command.js.map"],

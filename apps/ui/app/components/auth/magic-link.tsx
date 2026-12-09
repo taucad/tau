@@ -11,7 +11,8 @@ import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -21,6 +22,7 @@ import { Label } from '@taucad/ui/components/label';
 import { ProviderButtons } from '#components/auth/provider-buttons.js';
 import type { SocialLayout } from '#components/auth/provider-buttons.js';
 import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type MagicLinkProps = {
   className?: string;
@@ -91,7 +93,7 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
   const showSeparator = socialProviders && socialProviders.length > 0;
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.signIn}
@@ -118,6 +120,7 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
                 <Label htmlFor='email'>{localization.auth.email}</Label>
 
                 <Input
+                  className={authFieldClassName}
                   id='email'
                   name='email'
                   type='email'
@@ -182,13 +185,16 @@ export function MagicLink({ className, socialLayout, socialPosition = 'bottom' }
           <div className='mt-4 flex w-full flex-col items-center gap-3'>
             <FieldDescription className='text-center'>
               {localization.auth.needToCreateAnAccount}{' '}
-              <Link href={`${basePaths.auth}/${viewPaths.auth.signUp}`} className='underline underline-offset-4'>
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.signUp}`}
+                className={textLinkVariants({ underline: 'always' })}
+              >
                 {localization.auth.signUp}
               </Link>
             </FieldDescription>
           </div>
         )}
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

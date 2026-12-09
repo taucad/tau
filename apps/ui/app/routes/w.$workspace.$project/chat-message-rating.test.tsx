@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { messageRole } from '@taucad/chat/constants';
 import type { MyUIMessage } from '@taucad/chat';
+import type { ChatProjection } from '#machines/chat-projection.logic.js';
+import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
+import { ChatSessionStore } from '#services/chat-session-store.js';
+import { ChatRatings } from '#services/chat-rating.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
 
 type SelectorState = {
   status: 'streaming' | 'ready';
+  projection: ChatProjection | undefined;
   messagesById: Map<string, MyUIMessage>;
   turnGroups: Array<{ messageIds: string[] }>;
 };
@@ -14,8 +20,28 @@ const message = (id: string, role: MyUIMessage['role']): MyUIMessage =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- minimal MyUIMessage shape for test
   ({ id, role, parts: [], metadata: { createdAt: 0 } }) as unknown as MyUIMessage;
 
+/** The projection of a log read to its end, in which `run_1` answered the turn `user-1` and has ended or not. */
+const projectionOf = (ended: boolean): ChatProjection | undefined => {
+  const reader = new ChatSessionStore();
+  publishLogRows(reader, 'chat-1', [
+    lifecycleRow(0, 'admitted'),
+    logRow(1, {
+      type: 'turn.history-projection-committed',
+      retainedMessageIds: [],
+      message: { id: 'user-1', role: 'user', content: 'hello' },
+      context: { version: 1, systemPrompt: '', initialMessages: [], postCompactionMessages: [] },
+    }),
+    lifecycleRow(2, 'running'),
+    ...(ended ? [lifecycleRow(3, 'completed')] : []),
+  ]);
+  return reader.getProjection('chat-1');
+};
+const endedProjection = projectionOf(true);
+const openProjection = projectionOf(false);
+
 const state: SelectorState = {
   status: 'ready',
+  projection: endedProjection,
   messagesById: new Map([
     ['user-1', message('user-1', messageRole.user)],
     ['reply-1', message('reply-1', messageRole.assistant)],
@@ -24,11 +50,24 @@ const state: SelectorState = {
   turnGroups: [{ messageIds: ['user-1', 'reply-1', 'reply-2'] }],
 };
 
-const store = {
-  ratableRun: vi.fn<(chatId: string, turnId: string) => string | undefined>(),
-  ratingOf: vi.fn<(chatId: string, runId: string) => 'positive' | 'negative' | undefined>(),
-  rateRun: vi.fn((_chatId: string, _runId: string, value: 'positive' | 'negative') => value),
+/* This device's rating record, on a filesystem that outlives the page: a new `ChatRatings` over it is a reload. */
+const files = new Map<string, Uint8Array<ArrayBuffer>>();
+const client = {
+  readFile: async (path: string) => {
+    const bytes = files.get(path);
+    if (!bytes) {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    }
+    return bytes;
+  },
+  writeFile: vi.fn(async (path: string, bytes: Uint8Array<ArrayBuffer>) => {
+    files.set(path, bytes);
+  }),
 };
+const mutex = new KeyedMutex<string>();
+const openRatings = () => new ChatRatings({ client: () => client, lock: mutex.run.bind(mutex) });
+const store = { ratings: openRatings() };
+const rateRun = () => vi.spyOn(store.ratings, 'rateRun');
 let allowed = true;
 let refusal: string | undefined;
 let canDecide = true;
@@ -65,23 +104,95 @@ describe('ChatMessageRating', () => {
     canDecide = true;
     allowsAiTraining = true;
     decide.mockClear();
-    store.ratableRun.mockReset().mockReturnValue('run-1');
-    store.ratingOf.mockReset().mockReturnValue(undefined);
-    store.rateRun.mockClear();
+    state.projection = endedProjection;
+    files.clear();
+    client.writeFile.mockReset().mockImplementation(async (path: string, bytes: Uint8Array<ArrayBuffer>) => {
+      files.set(path, bytes);
+    });
+    store.ratings = openRatings();
   });
 
-  it('rates the ended run that answered the turn once, and then shows only that choice', () => {
+  it('rates the ended run that answered the turn once, and then shows only that choice', async () => {
+    const rated = rateRun();
     render(<ChatMessageRating messageId='reply-2' />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Bad reply' }));
 
-    expect(store.ratableRun).toHaveBeenCalledWith('chat-1', 'user-1');
-    expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run-1', 'negative');
-    expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('true');
+    expect(rated).toHaveBeenCalledWith('project-1', { chatId: 'chat-1', runId: 'run_1' }, 'negative');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('true');
+    });
     expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', true);
   });
 
+  it('shows a rating after a reload, from the device record', async () => {
+    const first = render(<ChatMessageRating messageId='reply-2' />);
+    fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
+    });
+    first.unmount();
+
+    store.ratings = openRatings();
+    render(<ChatMessageRating messageId='reply-2' />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
+    });
+    expect(screen.getByRole('button', { name: 'Bad reply' })).toHaveProperty('disabled', true);
+  });
+
+  it('shows the choice as pending until the record holds it', async () => {
+    const written = Promise.withResolvers<void>();
+    client.writeFile.mockImplementationOnce(async (path: string, bytes: Uint8Array<ArrayBuffer>) => {
+      await written.promise;
+      files.set(path, bytes);
+    });
+    const { container } = render(<ChatMessageRating messageId='reply-2' />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
+
+    await waitFor(() => {
+      expect(container.firstElementChild?.getAttribute('aria-busy')).toBe('true');
+    });
+    /* Not pressed until the record holds it: the choice is only being written. */
+    expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Bad reply' })).toHaveProperty('disabled', true);
+
+    await act(async () => {
+      written.resolve();
+    });
+    await waitFor(() => {
+      expect(container.firstElementChild?.getAttribute('aria-busy')).toBe('false');
+    });
+    expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('says so when the rating could not be written, and leaves the reply unrated', async () => {
+    client.writeFile.mockRejectedValueOnce(new Error('disk full'));
+    render(<ChatMessageRating messageId='reply-2' />);
+    /* The live region is there before anything goes wrong, so its message is announced when it appears. */
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bad reply' }));
+
+    await waitFor(() => {
+      expect(status).toHaveTextContent('Rating not saved');
+    });
+    expect(screen.getByRole('button', { name: 'Bad reply' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Good reply' })).toHaveProperty('disabled', false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
+    });
+    expect(status).toHaveTextContent('');
+  });
+
   it('asks for feedback consent by the rating itself: records the grant, then rates', async () => {
+    const rated = rateRun();
     allowed = false;
     refusal = 'no-decision';
     render(<ChatMessageRating messageId='reply-2' />);
@@ -89,13 +200,14 @@ describe('ChatMessageRating', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
 
     await waitFor(() => {
-      expect(store.rateRun).toHaveBeenCalledWith('chat-1', 'run-1', 'positive');
+      expect(rated).toHaveBeenCalledWith('project-1', { chatId: 'chat-1', runId: 'run_1' }, 'positive');
     });
     expect(decide).toHaveBeenCalledWith([{ purpose: 'feedback', granted: true }]);
-    expect(decide.mock.invocationCallOrder[0]).toBeLessThan(store.rateRun.mock.invocationCallOrder[0] ?? 0);
+    expect(decide.mock.invocationCallOrder[0]).toBeLessThan(rated.mock.invocationCallOrder[0] ?? 0);
   });
 
   it('leaves the reply unrated when the feedback decision is refused', async () => {
+    const rated = rateRun();
     allowed = false;
     refusal = 'no-decision';
     decide.mockRejectedValueOnce(new Error('409'));
@@ -106,7 +218,7 @@ describe('ChatMessageRating', () => {
     await waitFor(() => {
       expect(decide).toHaveBeenCalled();
     });
-    expect(store.rateRun).not.toHaveBeenCalled();
+    expect(rated).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -122,20 +234,25 @@ describe('ChatMessageRating', () => {
   });
 
   it('shows nothing while ratings are not allowed, before the run ends, or on an earlier message of the turn', () => {
+    const rated = rateRun();
     allowed = false;
     refusal = 'project-fenced';
     const { container, rerender } = render(<ChatMessageRating messageId='reply-2' />);
     expect(container.childElementCount).toBe(0);
 
     allowed = true;
-    store.ratableRun.mockReturnValue(undefined);
+    state.projection = undefined;
     rerender(<ChatMessageRating messageId='reply-2' />);
     expect(container.childElementCount).toBe(0);
 
-    store.ratableRun.mockReturnValue('run-1');
+    state.projection = openProjection;
+    rerender(<ChatMessageRating messageId='reply-2' />);
+    expect(container.childElementCount).toBe(0);
+
+    state.projection = endedProjection;
     rerender(<ChatMessageRating messageId='reply-1' />);
     expect(container.childElementCount).toBe(0);
-    expect(store.rateRun).not.toHaveBeenCalled();
+    expect(rated).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -150,13 +267,5 @@ describe('ChatMessageRating', () => {
 
     expect(container.childElementCount).toBe(0);
     expect(decide).not.toHaveBeenCalled();
-  });
-
-  it('shows a rating this page already gave', () => {
-    store.ratingOf.mockReturnValue('positive');
-
-    render(<ChatMessageRating messageId='reply-2' />);
-
-    expect(screen.getByRole('button', { name: 'Good reply' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

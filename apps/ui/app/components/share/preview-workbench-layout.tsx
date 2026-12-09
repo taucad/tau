@@ -37,8 +37,9 @@ export function PreviewWorkbenchLayout({
               <Drawer modal open={drawerOpen} onOpenChange={setDrawerOpen}>
                 {renderTopbar(
                   <DrawerTrigger asChild>
-                    <Button type='button' size='sm' variant='ghost' aria-label='Workbench' className='size-8 px-0'>
-                      <PanelBottom className='size-3.5' aria-hidden />
+                    {/* An icon size, so the top bar's chrome slot draws it a circle at phone width (Rule 3). */}
+                    <Button type='button' size='icon' glyph='sm' variant='ghost' aria-label='Workbench'>
+                      <PanelBottom aria-hidden />
                     </Button>
                   </DrawerTrigger>,
                 )}

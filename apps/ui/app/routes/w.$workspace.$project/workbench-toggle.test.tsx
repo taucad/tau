@@ -275,10 +275,12 @@ describe('WorkbenchToggle', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('should list from the keyboard, filter by path and return focus on Escape', async () => {
+  it('should list from the keyboard, filter nine tabs by path and return focus on Escape', async () => {
     const first = createPanel('first', 'src/main.txt');
     const second = createPanel('second', 'docs/main.txt');
-    const { trigger, onOpenChange } = renderToggle({ api: createApi([first, second]).api });
+    /* The list searches above 8 tabs (OP91 'auto'), so the lane holds nine. */
+    const more = Array.from({ length: 7 }, (_, index) => createPanel(`more-${index}`, `lib/part-${index}.txt`));
+    const { trigger, onOpenChange } = renderToggle({ api: createApi([first, second, ...more]).api });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     const input = screen.getByRole('combobox');
     await waitFor(() => {

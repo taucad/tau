@@ -76,6 +76,7 @@ export function StructureSection({ modelInteractionRef, unitId, className }: Str
               <Button
                 variant='ghost'
                 size='icon-xs'
+                glyph='sm'
                 aria-label={`${isHidden ? 'Show' : 'Hide'} ${node.name}`}
                 className={cn(!isHidden && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')}
                 onClick={() => {
@@ -87,7 +88,7 @@ export function StructureSection({ modelInteractionRef, unitId, className }: Str
                   });
                 }}
               >
-                {isHidden ? <EyeOff className='size-3.5' /> : <Eye className='size-3.5' />}
+                {isHidden ? <EyeOff /> : <Eye />}
               </Button>
             ) : null}
           </li>

@@ -27,6 +27,7 @@ const cliBinPath = resolve(repoRoot, 'packages/cli/dist/bin/tau.mjs');
 const hostRuntimeChildPath = resolve(repoRoot, 'packages/cli/dist/bin/host-runtime-child.mjs');
 const computeStoreWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/compute-store-worker.mjs');
 const runtimeWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/runtime-worker.mjs');
+const imageRuntimeWorkerPath = resolve(repoRoot, 'packages/cli/dist/bin/image-runtime-worker.mjs');
 const birdhouse = resolve(repoRoot, 'libs/tau-examples/src/kernels/replicad/birdhouse/main.ts');
 const openrscadKitchenSink = resolve(repoRoot, 'libs/tau-examples/src/kernels/openscad/kitchen-sink/main.scad');
 const picovoxelHelloWorld = resolve(repoRoot, 'libs/tau-examples/src/kernels/picovoxel/hello-world/main.ts');
@@ -153,15 +154,6 @@ describe('tau CLI dist (real binary)', () => {
     }
   });
 
-  it.each(['serve', 'mcp'])('refuses %s machine opt-in while the deployment flag is off', async (command) => {
-    const environment: NodeJS.ProcessEnv = {};
-    environment['TAU_MACHINES_ENABLED'] = 'false';
-    environment['TAU_HOST_MACHINES'] = 'true';
-    const result = await runCli([command, '--machines'], environment);
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain('Machines are not available in this release.');
-  });
-
   it('should ship a hashbang executable at dist/bin/tau.mjs', async () => {
     const head = await readFile(cliBinPath, 'utf8');
 
@@ -199,11 +191,14 @@ describe('tau CLI dist (real binary)', () => {
     const result = await runCli(['serve', '--help']);
     const childStat = await stat(hostRuntimeChildPath);
     const workerStat = await stat(computeStoreWorkerPath);
+    /* `screenshot` renders there: the sandboxed runtime child may not load the native raster addon. */
+    const imageWorkerStat = await stat(imageRuntimeWorkerPath);
 
     expect(result.exitCode, `stderr: ${result.stderr}`).toBe(0);
     expect(result.stdout).toContain('Serve a project folder to the browser on this machine');
     expect(childStat.isFile()).toBe(true);
     expect(workerStat.isFile()).toBe(true);
+    expect(imageWorkerStat.isFile()).toBe(true);
   });
 
   it('should ship a runtime worker entry that hosts the CLI runtime from workerData', async () => {

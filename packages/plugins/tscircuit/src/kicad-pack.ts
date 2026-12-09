@@ -10,14 +10,32 @@
  * libraries exception (see `licenses/kicad-libraries.md`); boards made with them may use any licence.
  */
 
-/** Bump when entries or tessellation change: it is part of the kernel's cache identity. @public */
-export const kicadPackVersion = '2026.11.2';
+import type { KicadColorName, LensAppearance, MaterialOverride } from '#presentation-materials.js';
+
+/**
+ * Bump when entries, tessellation or how their materials present change: it is part of the kernel's cache
+ * identity. @public
+ */
+export const kicadPackVersion = '2026.12.3';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';
 
 /** The URL scheme the kernel gives pack models in converter input; the fetch guard serves it. */
 export const packModelScheme = 'tau-models:';
+
+/**
+ * How an entry's model presents beyond KiCad's palette: materials whose KiCad colour does not say what the real
+ * part is made of, and which material is an LED's lens.
+ *
+ * @public
+ */
+export type KicadPackAppearance = {
+  readonly materials?: readonly MaterialOverride[];
+  readonly lens?: LensAppearance;
+  /** A through-hole resistor body: its colour code, from the resistance, is painted onto this palette material. */
+  readonly colorBands?: { readonly body: KicadColorName };
+};
 
 /** A footprinter footprint the pack's model replaces the generic body of. @public */
 export type KicadPackFootprinter = {
@@ -40,6 +58,8 @@ export type KicadPackEntry = {
   readonly footprinterRotation?: number;
   readonly footprint: URL;
   readonly model: URL;
+  /** Per-model material fixes and the LED lens; absent when KiCad's palette says it all. */
+  readonly appearance?: KicadPackAppearance;
 };
 
 /** The loaded pack: its entries and their lookups. @public */
@@ -153,6 +173,54 @@ const readAsset = async (url: URL, fetchAsset: typeof globalThis.fetch): Promise
   }
   return new Uint8Array(await response.arrayBuffer());
 };
+
+/** Segments in a silkscreen circle's path: within 8 µm of the circle at the pack's largest radius (6.1 mm). */
+const silkscreenCircleSegments = 64;
+
+type SilkscreenCircle = {
+  readonly type: 'pcb_silkscreen_circle';
+  readonly pcb_silkscreen_circle_id?: string;
+  readonly center: { readonly x: number; readonly y: number };
+  readonly radius: number;
+  readonly is_filled?: boolean;
+};
+
+const elementType = (element: unknown): string | undefined =>
+  typeof element === 'object' && element !== null && 'type' in element && typeof element.type === 'string'
+    ? element.type
+    : undefined;
+
+const silkscreenCirclePath = (circle: SilkscreenCircle): Record<string, unknown> => {
+  const { center, radius, is_filled: _filled, pcb_silkscreen_circle_id: id, ...rest } = circle;
+  const route = Array.from({ length: silkscreenCircleSegments + 1 }, (_, index) => {
+    const angle = (2 * Math.PI * index) / silkscreenCircleSegments;
+    return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
+  });
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- circuit JSON field names are snake_case.
+  return { ...rest, type: 'pcb_silkscreen_path', pcb_silkscreen_path_id: id?.replace('circle', 'path'), route };
+};
+
+/**
+ * A footprint from kicad-mod-cache as Tau inserts it: the reference designator text only, as @tscircuit/eval keeps
+ * it, without KiCad's fabrication notes, and each outlined silkscreen circle (an LED or capacitor body, a polarity
+ * dot) as a closed silkscreen path, because `@tscircuit/core` copies a footprint's silkscreen paths but not its
+ * circles. Used by the pack build and the online parts mode alike.
+ *
+ * @param elements - The mirror's circuit JSON elements.
+ * @returns The elements to insert.
+ */
+export const packFootprintElements = (elements: readonly unknown[]): unknown[] =>
+  elements.flatMap((element): unknown[] => {
+    const type = elementType(element);
+    if (
+      type?.startsWith('pcb_fabrication_note') === true ||
+      (type === 'pcb_silkscreen_text' && (element as { text?: unknown }).text !== 'REF**')
+    ) {
+      return [];
+    }
+    const circle = element as SilkscreenCircle;
+    return type === 'pcb_silkscreen_circle' && circle.is_filled !== true ? [silkscreenCirclePath(circle)] : [element];
+  });
 
 /** An entry's footprint circuit JSON. */
 export const loadPackFootprint = async (entry: KicadPackEntry, fetchAsset: typeof globalThis.fetch): Promise<unknown> =>

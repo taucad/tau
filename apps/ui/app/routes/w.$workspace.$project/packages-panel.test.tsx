@@ -26,6 +26,7 @@ vi.mock('@taucad/files-ui/hooks/use-file-content', () => ({
   },
 }));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({}) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'wc_packagescopy' }) }));
 // Install imports the handler stack on demand.
 vi.mock('#hooks/rpc-handlers.js', () => mocks.handlersModule());
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
@@ -145,7 +146,7 @@ describe('PackagesPanel', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Install' }));
 
       // The panel's result row is the install tool's error card, with the load failure as its detail.
-      await userEvent.click(await screen.findByText('Attempted'));
+      await userEvent.click(await screen.findByRole('button', { name: /^Couldn’t / }));
       // Vitest wraps the factory's error in its own message, so only the panel's prefix is asserted.
       expect(await screen.findByText(/^The installer did not load: /u)).toBeInTheDocument();
       expect(mocks.executeRpcCall).not.toHaveBeenCalled();

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { CircleAlert, Ellipsis } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import {
@@ -451,7 +452,7 @@ function RecordIssueRow({
                 aria-label={`More actions for ${name}`}
                 data-record-actions={issue.path}
               >
-                <Ellipsis aria-hidden />
+                <MoreIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='start'>

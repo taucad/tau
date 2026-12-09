@@ -56,7 +56,8 @@ const chatObservers = vi.hoisted(
     [] as Array<
       Readonly<{
         projectId: string;
-        onRated: ReturnType<typeof vi.fn>;
+        routeKey: string | undefined;
+        rate: ReturnType<typeof vi.fn>;
         close: ReturnType<typeof vi.fn>;
       }>
     >,
@@ -65,12 +66,13 @@ const chatObservers = vi.hoisted(
 vi.mock('#services-host-evidence.js', () => ({
   /* The build the release workflow stamps; this test bundle stamps none. */
   desktopHostBuild: () => 'f61685bf3496',
-  desktopChatObserver: (options: Readonly<{ projectId: string }>) => () => {
+  desktopChatObserver: (options: Readonly<{ projectId: string; routeKey?: string }>) => () => {
     const observer = {
       projectId: options.projectId,
+      routeKey: options.routeKey,
       onChatQuiescent: vi.fn(),
       onPresented: vi.fn(),
-      onRated: vi.fn(),
+      rate: vi.fn(async () => 'held'),
       close: vi.fn(),
     };
     chatObservers.push(observer);
@@ -1258,8 +1260,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   const connect = (
     host: ReturnType<typeof hostHarness>['host'],
     workspaceRoot: string,
-    projectId = 'proj_test',
+    projectId = 'proj_test00000000000000000',
     geoSpecEngine?: 'legacy' | 'native',
+    machines?: 'on' | 'off',
   ): AgentChannelClient => {
     const channel = new MessageChannel();
     channels.push(channel);
@@ -1273,6 +1276,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
             nativeTrustFile: '/trust/widget',
             projectId,
             ...(geoSpecEngine === undefined ? {} : { geoSpecEngine }),
+            ...(machines === undefined ? {} : { machines }),
           },
         },
         [channel.port1 as unknown as UtilityPort],
@@ -1339,27 +1343,65 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
   const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate', baseRevisionId: '' });
 
-  it('withholds the agent machine facet when the deployment is disabled', async () => {
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'false');
-    try {
+  it.each([undefined, 'off'] as const)(
+    "withholds the agent machine facet when the renderer's Machines setting is %s",
+    async (machines) => {
       const { host, workspaceRoot } = await configuredHost();
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, machines);
+      await vi.waitFor(() => {
+        expect(toolRegistryCalls.length).toBeGreaterThan(0);
+      });
       expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+    },
+  );
+
+  /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
+  it('refuses an agent machine dial once the renderer turns Machines off, on a connection already open', async () => {
+    vi.stubEnv('TAU_SECRET_VAULT', 'file');
+    try {
+      const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-off-'));
+      workspaces.push(machinesDirectory);
+      const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
+      connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on');
+      const facet = toolRegistryCalls.at(-1)!.machines;
+      if (facet?.available !== true) {
+        throw new Error('The utility offered its agent tools no machines facet.');
+      }
+
+      host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+      await expect(facet.list({})).rejects.toThrow('Machines are off');
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  /* The agent's tools ride an agent session of their own (CA-2): a person's acts are not theirs to call. */
+  it('keeps Machines off when the renderer turns it off while an earlier connection waits for its host', async () => {
+    const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-'));
+    workspaces.push(workspaceRoot);
+    const authorityDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-authority-'));
+    workspaces.push(authorityDirectory);
+    const { host } = hostHarness({ authorityDirectory, serve: serveNodeFsProvider });
+    hosts.push(host);
+    host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
+    // The connection read the setting as on, then parks until main's `agentHost` frame lands.
+    connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on');
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+    host.handleMessage(frame({ type: 'agentHost', config }));
+
+    await vi.waitFor(() => {
+      expect(toolRegistryCalls.length).toBeGreaterThan(0);
+    });
+    expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
     /* The desktop picks the keychain on macOS; no test may touch a person's keychain. */
     vi.stubEnv('TAU_SECRET_VAULT', 'file');
-    vi.stubEnv('TAU_MACHINES_ENABLED', 'true');
     try {
       const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-'));
       workspaces.push(machinesDirectory);
       const { host, workspaceRoot } = await configuredHost({}, { machinesDirectory });
-      connect(host, workspaceRoot);
+      connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on');
       const facet = toolRegistryCalls.at(-1)!.machines;
       if (facet?.available !== true) {
         throw new Error('The utility offered its agent tools no machines facet.');
@@ -1492,9 +1534,15 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       },
     );
     connect(host, workspaceRoot);
-    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test', 'b1');
+    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     turnCheckouts().set('run-1', candidateCheckout(cwd));
-    const physical = join(realpathSync.native(dirname(workspaceRoot)), '.tau', 'checkouts', 'proj_test', 'b1');
+    const physical = join(
+      realpathSync.native(dirname(workspaceRoot)),
+      '.tau',
+      'checkouts',
+      'proj_test00000000000000000',
+      'b1',
+    );
     const port = stubPort();
 
     host.handleMessage(
@@ -1514,7 +1562,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     );
     connect(host, workspaceRoot);
     const registry = toolRegistryCalls.at(-1)!;
-    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test', 'b1');
+    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
     checkouts.set('run-1', candidateCheckout(cwd));
     checkouts.set('run-2', candidateCheckout(cwd));
@@ -1536,7 +1584,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     );
     connect(host, workspaceRoot);
     const registry = toolRegistryCalls.at(-1)!;
-    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test', 'b1');
+    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
     checkouts.set('run-1', candidateCheckout(cwd));
     checkouts.set('run-2', candidateCheckout(cwd));
@@ -1564,7 +1612,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const { host, workspaceRoot } = await configuredHost({}, { requestRuntimePort });
     connect(host, workspaceRoot);
     const registry = toolRegistryCalls.at(-1)!;
-    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test', 'b1');
+    const cwd = join(dirname(workspaceRoot), '.tau', 'checkouts', 'proj_test00000000000000000', 'b1');
     const checkouts = turnCheckouts();
     checkouts.set('run-1', candidateCheckout(cwd));
     const connecting = registry.runtimeClient!(cwd);
@@ -1632,19 +1680,174 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
     workspaces.push(evidenceDirectory);
     const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory });
-    const client = connect(host, workspaceRoot, 'proj_rated');
+    const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
     await attachUnwritten(client, 'chat-1');
-    const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated');
+    const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
     expect(observer).toBeDefined();
     const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
 
-    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other', ...rating }));
-    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, value: 'great' }));
-    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating, at: 'now' }));
-    expect(observer!.onRated).not.toHaveBeenCalled();
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_other0000000000000000', ...rating }));
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating, value: 'great' }),
+    );
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating, at: 'now' }),
+    );
+    expect(observer!.rate).not.toHaveBeenCalled();
 
-    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated', ...rating }));
-    expect(observer!.onRated).toHaveBeenCalledExactlyOnceWith(rating);
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating }));
+    expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
+  });
+
+  /* Project identity W8: a minted copy of a project, as the renderer's frame names it, and a second copy beside it. */
+  const copiedProject = 'proj_copied000000000000000';
+  const mintedCopy = 'wc_copy00000000000000000';
+  const secondCopy = 'wc_second000000000000000';
+
+  /** Dial the agent host for one working copy, naming its project id and its route key apart (W8). */
+  const connectCopy = (
+    host: ReturnType<typeof hostHarness>['host'],
+    workspaceRoot: string,
+    keys: Readonly<{ projectId: string; routeKey?: string }>,
+  ): AgentChannelClient => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    host.handleMessage(
+      frame(
+        {
+          type: 'concern',
+          concern: 'agentHost',
+          context: { workspaceRoot, nativeTrustFile: '/trust/widget', ...keys },
+        },
+        [channel.port1 as unknown as UtilityPort],
+      ),
+    );
+    const client = createAgentChannelClient({ connect: () => channel.port2 as unknown as AgentChannelEndpoint });
+    clients.push(client);
+    return client;
+  };
+
+  /* Everything the API or the repository reads names the project id; the queue and the rating's address name the
+   * route key. */
+  it('should name a minted copy’s project by its project id and its queue and ratings by its route key', async () => {
+    const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
+    workspaces.push(evidenceDirectory);
+    const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory });
+    const client = connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy });
+    await attachUnwritten(client, 'chat-1');
+
+    const options = projectHostCalls.at(-1)!.host();
+    expect(options.projectId).toBe(copiedProject);
+    expect(options.checkoutsDirectory).toBe(join(dirname(workspaceRoot), '.tau', 'checkouts', copiedProject));
+    expect(transportCalls.at(-1)).toMatchObject({ projectId: copiedProject });
+    const observer = chatObservers.findLast(({ routeKey }) => routeKey === mintedCopy);
+    expect(observer).toMatchObject({ projectId: copiedProject, routeKey: mintedCopy });
+
+    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+    /* The project id alone addresses no copy: another copy of the project may be open beside this one. */
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: copiedProject, ...rating }));
+    expect(observer!.rate).not.toHaveBeenCalled();
+    host.handleMessage(frame({ type: 'agent-host-rated', projectId: copiedProject, routeKey: mintedCopy, ...rating }));
+    expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
+  });
+
+  /* The host routes a copy's live checkout `/projects/<key>` and a linked one `/checkouts/<key>/<id>` by the working
+   * copy it is handed, the project id when none is: a minted copy's must be its route key. Its trees stay in the
+   * storage root's `.tau/checkouts/<projectId>`, where the browser leg places them and a job's artifact read looks. */
+  it('should hand a minted copy’s project host its route key as the working copy, its trees under the project id', async () => {
+    const { host, workspaceRoot } = await configuredHost();
+    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+
+    expect(projectHostCalls.at(-1)!.host()).toMatchObject({
+      projectId: copiedProject,
+      workingCopyId: mintedCopy,
+      checkoutsDirectory: join(dirname(workspaceRoot), '.tau', 'checkouts', copiedProject),
+      checkoutsInRoot: `.tau/checkouts/${copiedProject}`,
+    });
+  });
+
+  /* A migrated copy's key is its project id (OQ3): its routes and its trees are where they were before W8. */
+  it('should hand a migrated copy’s project host its project id as the working copy', async () => {
+    const { host, workspaceRoot } = await configuredHost();
+    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject }), 'a');
+
+    expect(projectHostCalls.at(-1)!.host()).toMatchObject({
+      projectId: copiedProject,
+      workingCopyId: copiedProject,
+      checkoutsDirectory: join(dirname(workspaceRoot), '.tau', 'checkouts', copiedProject),
+      checkoutsInRoot: `.tau/checkouts/${copiedProject}`,
+    });
+  });
+
+  /* Two copies of one project in one workspace share the project's area of trees, as on the browser leg (OQ6): each
+   * tree carries its owner's marker, and each copy routes its checkouts by its own key. */
+  it('should route two copies of one project apart while their trees share the project’s area', async () => {
+    const { host, workspaceRoot } = await configuredHost();
+    const sibling = await mkdtemp(join(dirname(workspaceRoot), 'tau-desktop-agent-copy-'));
+    workspaces.push(sibling);
+    host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot, sibling] }));
+    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+    const first = projectHostCalls.at(-1)!.host();
+    await attachUnwritten(connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }), 'b');
+    const second = projectHostCalls.at(-1)!.host();
+
+    expect(first.workingCopyId).toBe(mintedCopy);
+    expect(second.workingCopyId).toBe(secondCopy);
+    expect(second.checkoutsDirectory).toBe(first.checkoutsDirectory);
+    expect(second.checkoutsInRoot).toBe(first.checkoutsInRoot);
+  });
+
+  /* The shared area holds both copies' trees: one copy's host going closes its own trees' runtime clients, never the
+   * other copy's, whose turn may still be running in one. */
+  it('should close only the retired copy’s tree runtime clients in the project’s shared area', async () => {
+    const broker = runtimePortBroker();
+    const released = vi.fn();
+    const { host, workspaceRoot, physicalRoot } = await configuredHost(
+      {},
+      { requestRuntimePort: broker.requestRuntimePort, agentHostReleased: released },
+    );
+    const sibling = await mkdtemp(join(dirname(workspaceRoot), 'tau-desktop-agent-copy-'));
+    workspaces.push(sibling);
+    host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot, sibling] }));
+    await attachUnwritten(connectCopy(host, workspaceRoot, { projectId: copiedProject, routeKey: mintedCopy }), 'a');
+    const first = toolRegistryCalls.at(-1)!;
+    await attachUnwritten(connectCopy(host, sibling, { projectId: copiedProject, routeKey: secondCopy }), 'b');
+    const second = toolRegistryCalls.at(-1)!;
+    const area = join(dirname(physicalRoot), '.tau', 'checkouts', copiedProject);
+    await first.runtimeClient!(join(area, 'b1'));
+    await second.runtimeClient!(join(area, 'b1-2'));
+    expect(runtimeClientCalls).toHaveLength(2);
+
+    host.handleMessage(frame({ type: 'agent-host-release', requestId: 'release-first', workspaceRoot }));
+    await vi.waitFor(
+      () => {
+        expect(released).toHaveBeenCalledWith('release-first');
+      },
+      { timeout: 10_000 },
+    );
+
+    await vi.waitFor(() => {
+      expect(runtimeClientCalls[0]!.terminate).toHaveBeenCalledOnce();
+    });
+    expect(runtimeClientCalls[1]!.terminate).not.toHaveBeenCalled();
+  });
+
+  /* A key that is neither a minted `wc_` key nor the project id itself names no working copy of that project (I15). */
+  it('should refuse a frame whose route key is no working copy of its project', async () => {
+    const { host, log, workspaceRoot } = await configuredHost();
+    const calls = projectHostCalls.length;
+    for (const keys of [
+      { projectId: copiedProject, routeKey: 'proj_another00000000000000' },
+      { projectId: copiedProject, routeKey: 'wc_short' },
+      { projectId: mintedCopy },
+    ]) {
+      connectCopy(host, workspaceRoot, keys);
+    }
+
+    await vi.waitFor(() => {
+      expect(log.mock.calls.filter(([event]) => event === 'agent-host.invalid-project-id')).toHaveLength(3);
+    });
+    expect(projectHostCalls).toHaveLength(calls);
   });
 
   it('should release the agent host when main names the project by its physical path', async () => {
@@ -1657,7 +1860,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         {
           type: 'concern',
           concern: 'agentHost',
-          context: { workspaceRoot, projectId: 'proj_test', attachmentGeneration: '1' },
+          context: { workspaceRoot, projectId: 'proj_test00000000000000000', attachmentGeneration: '1' },
         },
         [channel.port1 as unknown as UtilityPort],
       ),
@@ -1670,7 +1873,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         type: 'agent-host-release',
         requestId: 'release-physical',
         workspaceRoot: realpathSync.native(workspaceRoot),
-        projectId: 'proj_test',
+        projectId: 'proj_test00000000000000000',
         attachmentGeneration: 1,
       }),
     );
@@ -1704,7 +1907,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           {
             type: 'concern',
             concern: 'agentHost',
-            context: { workspaceRoot, projectId: 'proj_test', attachmentGeneration },
+            context: { workspaceRoot, projectId: 'proj_test00000000000000000', attachmentGeneration },
           },
           [channel.port1 as unknown as UtilityPort],
         ),
@@ -1722,7 +1925,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         type: 'agent-host-release',
         requestId: 'release-1',
         workspaceRoot,
-        projectId: 'proj_test',
+        projectId: 'proj_test00000000000000000',
         attachmentGeneration: 1,
       }),
     );
@@ -1819,7 +2022,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         type: 'agent-host-release',
         requestId: 'release-1',
         workspaceRoot,
-        projectId: 'proj_test',
+        projectId: 'proj_test00000000000000000',
         attachmentGeneration: 1,
       }),
     );
@@ -1865,7 +2068,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     'should publish the selected %s desktop authoring recipe before a model turn',
     async (geoSpecEngine) => {
       const { host, workspaceRoot } = await configuredHost();
-      const client = connect(host, workspaceRoot, 'proj_test', geoSpecEngine);
+      const client = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
       await expect(attachUnwritten(client, 'chat-guidance')).resolves.toMatchObject(unwrittenAttach);
       expect(toolRegistryCalls).toHaveLength(1);
       expect(projectHostCalls[0]!.host()).not.toHaveProperty('geospecAuthoringMode');
@@ -1889,7 +2092,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         {},
         { requestGeometryPort, requestRuntimePort },
       );
-      const client = connect(host, workspaceRoot, 'proj_test', geoSpecEngine);
+      const client = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
       await expect(attachUnwritten(client, `chat-geospec-${geoSpecEngine}`)).resolves.toMatchObject(unwrittenAttach);
       const runnerOption = projectHostCalls[0]!.host().geospecRunner;
       if (!runnerOption) {
@@ -1925,7 +2128,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         {
           type: 'concern',
           concern: 'agentHost',
-          context: { workspaceRoot, projectId: 'proj_test', geoSpecEngine: 'unknown' },
+          context: { workspaceRoot, projectId: 'proj_test00000000000000000', geoSpecEngine: 'unknown' },
         },
         [port],
       ),
@@ -1942,11 +2145,11 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     'should reuse the root host across obsolete %s hints and an observer with no hint',
     async (geoSpecEngine) => {
       const { host, log, physicalRoot, workspaceRoot } = await configuredHost();
-      const first = connect(host, workspaceRoot, 'proj_test', geoSpecEngine);
+      const first = connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
       await expect(attachUnwritten(first, 'chat-choice')).resolves.toMatchObject(unwrittenAttach);
-      connect(host, workspaceRoot, 'proj_test', geoSpecEngine);
+      connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine);
       connect(host, workspaceRoot);
-      connect(host, workspaceRoot, 'proj_test', geoSpecEngine === 'native' ? 'legacy' : 'native');
+      connect(host, workspaceRoot, 'proj_test00000000000000000', geoSpecEngine === 'native' ? 'legacy' : 'native');
 
       expect(toolRegistryCalls).toHaveLength(1);
       expect(log.mock.calls.filter(([event]) => event === 'agent-host-served')).toEqual([
@@ -1966,8 +2169,8 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const otherRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-other-'));
     workspaces.push(otherRoot);
     host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot, otherRoot] }));
-    const projectA = connect(host, workspaceRoot, 'project-a');
-    connect(host, otherRoot, 'project-b');
+    const projectA = connect(host, workspaceRoot, 'proj_a00000000000000000000');
+    connect(host, otherRoot, 'proj_b00000000000000000000');
     projectA.close();
 
     host.handleMessage(
@@ -1975,7 +2178,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         type: 'agent-host-release',
         requestId: 'release-a',
         workspaceRoot,
-        projectId: 'project-a',
+        projectId: 'proj_a00000000000000000000',
       }),
     );
     await vi.waitFor(
@@ -1985,8 +2188,8 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       { timeout: 10_000 },
     );
 
-    connect(host, otherRoot, 'project-b');
-    connect(host, workspaceRoot, 'project-a');
+    connect(host, otherRoot, 'proj_b00000000000000000000');
+    connect(host, workspaceRoot, 'proj_a00000000000000000000');
     expect(log.mock.calls.filter(([event]) => event === 'agent-host-served').slice(-2)).toEqual([
       ['agent-host-served', { workspaceRoot: realpathSync.native(otherRoot), reused: true }],
       ['agent-host-served', { workspaceRoot: physicalRoot, reused: false }],
@@ -2282,7 +2485,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     });
     const { host, workspaceRoot } = await configuredHost();
     await writeFile(join(workspaceRoot, 'main.ts'), 'export const size = 1;\n');
-    const projectId = 'proj_revision';
+    const projectId = 'proj_revision0000000000000';
     const client = connect(host, workspaceRoot, projectId);
 
     /* The gateway is main's real URL and nothing is listening, so the turn is
@@ -2572,7 +2775,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           {
             type: 'concern',
             concern: 'agentHost',
-            context: { workspaceRoot, projectId: 'proj_test' },
+            context: { workspaceRoot, projectId: 'proj_test00000000000000000' },
           },
           [port],
         ),

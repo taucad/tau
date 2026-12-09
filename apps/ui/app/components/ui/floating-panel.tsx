@@ -8,11 +8,14 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { DrawerClose, drawerActionClass, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { DrawerClose, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
 import { CollapsibleCodeBlock } from '@taucad/editor-ui/components/ui/collapsible-code-block';
-import { isCodeLoadFailure } from '@taucad/ui-core/lib/code-loading';
+import { isCodeLoadFailure, readCodeLoadFailureOutcome } from '@taucad/ui-core/lib/code-loading';
+import { codeNotOnDeviceCopy, offlineRetryLabel } from '#lib/offline-copy.js';
+import { useNetworkConnectivity } from '#hooks/use-network-connectivity.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { reactErrorDetails } from '#lib/react-root-errors.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -35,7 +38,9 @@ const floatingPanelContentHeaderVariants = cva(
     'group/floating-panel-content-header',
     'flex shrink-0 items-center justify-between',
     'h-9',
-    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10',
+    /* In the web build under a coarse pointer from `md` the row is 40 px, so a header's 28 px controls reach its
+     * height (Rule 10, WCAG 2.5.8); a fine pointer keeps 36. */
+    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10 md:pointer-coarse:h-10',
     'border-b bg-sidebar py-0.5',
     /* The header owns the fade its title may use (`fade-label`): the row widens the mask once its
      * actions are reachable, and the actions' scrim resolves against this background. */
@@ -235,12 +240,7 @@ function FloatingPanelClose({
     <FloatingPanelMenuButton
       tooltip={tooltipContent(isOpen)}
       tooltipSide='top'
-      // Inside a drawer the close is a solid DrawerAction; a translucent blur there reads as noise.
-      className={cn(
-        'text-muted-foreground',
-        !isDrawerAction && 'max-md:bg-background/70 max-md:backdrop-blur-lg',
-        className,
-      )}
+      className={cn('text-muted-foreground', className)}
       aria-label={label}
       onClick={close}
     >
@@ -329,7 +329,8 @@ type FloatingPanelContentHeaderProps = {
 // Error fallback props passed to custom error fallback components
 type FloatingPanelErrorFallbackProps = {
   readonly error: Error | undefined;
-  readonly onRetry: () => void;
+  /** Renders the content again, from new; absent once a retry failed again, so only Reload is offered (R7). */
+  readonly onRetry?: () => void;
   readonly onReload: () => void;
 };
 
@@ -353,30 +354,42 @@ type FloatingPanelContentBodyProps = {
 type FloatingPanelErrorBoundaryState = {
   hasError: boolean;
   error: Error | undefined;
+  /** Bumped by Try Again: the content mounts from new instead of rendering its failed tree again. */
+  generation: number;
+  /** Try Again was used. A failure after it offers Reload only, so the retry cannot loop (R7, TPI-9). */
+  hasRetried: boolean;
 };
 
 // Internal error boundary for FloatingPanelContent
 class FloatingPanelErrorBoundary extends React.Component<
   {
+    /** The panel's identity on this page, for its reports' dedupe key: one panel's loop is one event. */
+    readonly panelId: string;
     readonly children: ReactNode;
     readonly fallback: (props: FloatingPanelErrorFallbackProps) => ReactNode;
   },
   FloatingPanelErrorBoundaryState
 > {
-  public static getDerivedStateFromError(error: Error): FloatingPanelErrorBoundaryState {
+  public static getDerivedStateFromError(error: Error): Partial<FloatingPanelErrorBoundaryState> {
     return { hasError: true, error };
   }
 
   public override state: FloatingPanelErrorBoundaryState = {
     hasError: false,
     error: undefined,
+    generation: 0,
+    hasRetried: false,
   };
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // SB4: one Sentry event per error, with its component stack; `onCaughtError` reporting it too is a no-op.
+    const name = error instanceof Error ? error.name : typeof error;
+    /* SB4, TPI-9: every failure is handed over with the key `floating-panel:<panel>:<error_name>`. The content failing
+     * again after Try Again throws a new error object; the key makes it, and the root hook's copy of each, the same
+     * failure, so `reportUiError` sends one event however often the panel loops. */
     void reportUiError(error, {
       ...reactErrorDetails(errorInfo),
       tags: { boundary: 'floating-panel' },
+      dedupeKey: `floating-panel:${this.props.panelId}:${name}`,
     });
     console.error('FloatingPanel content error:', error, errorInfo);
   }
@@ -385,16 +398,21 @@ class FloatingPanelErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return this.props.fallback({
         error: this.state.error,
-        onRetry: this.handleRetry,
+        ...(this.state.hasRetried ? {} : { onRetry: this.handleRetry }),
         onReload: this.handleReload,
       });
     }
 
-    return this.props.children;
+    return <React.Fragment key={this.state.generation}>{this.props.children}</React.Fragment>;
   }
 
   private readonly handleRetry = (): void => {
-    this.setState({ hasError: false, error: undefined });
+    this.setState((state) => ({
+      hasError: false,
+      error: undefined,
+      generation: state.generation + 1,
+      hasRetried: true,
+    }));
   };
 
   private readonly handleReload = (): void => {
@@ -412,18 +430,35 @@ const FloatingPanelContentDepthContext = React.createContext(0);
  */
 const SheetHeaderStatusContext = React.createContext<ReactNode>(undefined);
 
+/**
+ * How the host draws a phone sheet's title as a control (the All switcher capsule, OP15): the outermost panel's string
+ * title is handed to it in place of the plain heading. Nothing elsewhere, and nothing from `md` up.
+ */
+const SheetTitleContext = React.createContext<((title: string) => ReactNode) | undefined>(undefined);
+
 function FloatingPanelContent({ children, className, errorFallback }: FloatingPanelContentProps): React.JSX.Element {
   const fallback = errorFallback ?? ((props) => <FloatingPanelErrorContent {...props} />);
   const depth = React.useContext(FloatingPanelContentDepthContext) + 1;
   const isMobile = useIsMobile();
   const isInsideDrawer = useIsInsideDrawer();
+  /* The panel's report identity. Its title is content inside the boundary, so the instance stands for it. */
+  const panelId = React.useId();
   return (
-    <div className={cn('flex size-full flex-col bg-sidebar/50', className)} data-slot='floating-panel-content'>
+    <div
+      /* In a docked phone drawer the pane paints the drawer's surface, the colour of its grabber row and header too. */
+      className={cn(
+        'flex size-full flex-col bg-sidebar/50 in-data-[placement=docked]:bg-(--drawer-surface)',
+        className,
+      )}
+      data-slot='floating-panel-content'
+    >
       <FloatingPanelContentDepthContext.Provider value={depth}>
         {/* A phone sheet is short: the outermost pane folds its filter row behind a header toggle. Desktop keeps the
             row, and a nested panel scopes the fold out so its row never answers the outer pane's toggle. */}
         <PaneSearchProvider isEnabled={isMobile && isInsideDrawer && depth === 1}>
-          <FloatingPanelErrorBoundary fallback={fallback}>{children}</FloatingPanelErrorBoundary>
+          <FloatingPanelErrorBoundary panelId={panelId} fallback={fallback}>
+            {children}
+          </FloatingPanelErrorBoundary>
         </PaneSearchProvider>
       </FloatingPanelContentDepthContext.Provider>
     </div>
@@ -453,6 +488,9 @@ function FloatingPanelContentHeader({ children, className }: FloatingPanelConten
         // In a phone drawer the header is a drawer bar: 60px, its actions inset 16px, as every drawer's header is.
         // `!`: the header's own `max-md:` height and inset come later in the sheet.
         isMobile && isInsideDrawer && 'h-(--drawer-bar-height)! pr-4!',
+        /* A docked drawer's header is on the drawer's surface, as its grabber row and the pane under it are: one colour
+           from the grabber down, the hairline alone parting header from body. */
+        'in-data-[placement=docked]:bg-(--drawer-surface) in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
         className,
         isGrabStrip && drawerGrabStrip.className,
       )}
@@ -499,6 +537,9 @@ function FloatingPanelContentHeaderActions({
         'md:opacity-0',
         // Keyboard focus reveals the slot too, or a tabbed-to action is an invisible focus ring.
         'group-hover/floating-panel:opacity-100 md:focus-within:opacity-100',
+        /* Rule 8: an open trigger keeps its context. A menu opened from the slot is portaled, so the pointer and the
+         * focus both leave the panel once they enter it; the slot stays shown while the trigger is open. */
+        'md:has-trigger-open:opacity-100',
         isMobile && 'gap-1 opacity-100 md:opacity-100',
         className,
       )}
@@ -515,9 +556,8 @@ type FloatingPanelMenuButtonProps = React.ComponentProps<typeof PaneButton>;
 /**
  * Styled icon button for floating panel headers.
  *
- * Thin wrapper around the shared `PaneButton` that adds the phone shape (a
- * 32px circle with a single border, or in a phone drawer a 44px drawer action) and the `floating-panel-menu-button`
- * data-slot for styling hooks.
+ * Thin wrapper around the shared `PaneButton` on the `chrome` surface (D7: the phone's 44px outlined circle, the
+ * desktop pane button unchanged) with the `floating-panel-menu-button` data-slot for styling hooks.
  *
  * When rendered inside a mobile drawer, stops click and pointerDown
  * propagation at the button level so parent surfaces do not initiate
@@ -536,20 +576,17 @@ function FloatingPanelMenuButton({
   const isDrawerHandle = isMobile && isInsideDrawer;
 
   return (
-    <PaneButton
-      data-slot='floating-panel-menu-button'
-      className={cn(
-        'max-md:size-8 max-md:rounded-full max-md:border max-md:bg-background max-md:shadow-xs',
-        // An embedded phone surface is not a narrow viewport; `!` outranks the button's own radius there.
-        isMobile && 'size-8 rounded-full! border bg-background shadow-xs',
-        // In a phone drawer it is a drawer action, the same 44px circle as every drawer header's.
-        isDrawerHandle && drawerActionClass,
-        className,
-      )}
-      onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
-      onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
-      {...properties}
-    />
+    /* D7: the chrome surface draws it, at phone width the 44px outlined circle of every drawer and page header (Rules
+       2–4), from `md` up the 28px pane button beside it, square like its neighbours. */
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <PaneButton
+        data-slot='floating-panel-menu-button'
+        className={className}
+        onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
+        onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
+        {...properties}
+      />
+    </ControlSurface>
   );
 }
 
@@ -575,6 +612,22 @@ function FloatingPanelButtonGroup({ children, className }: FloatingPanelButtonGr
 }
 
 function FloatingPanelContentTitle({ children, className }: FloatingPanelContentTitleProps): React.JSX.Element {
+  const isMobile = useIsMobile();
+  const isInsideDrawer = useIsInsideDrawer();
+  const depth = React.useContext(FloatingPanelContentDepthContext);
+  const renderSheetTitle = React.useContext(SheetTitleContext);
+  if (isMobile && isInsideDrawer && depth <= 1 && renderSheetTitle !== undefined && typeof children === 'string') {
+    return (
+      <Heading
+        level={2}
+        variant='label'
+        className={cn('flex min-w-0', className)}
+        data-slot='floating-panel-content-title'
+      >
+        {renderSheetTitle(children)}
+      </Heading>
+    );
+  }
   return (
     <Heading
       level={2}
@@ -615,13 +668,20 @@ function FloatingPanelErrorContent({
   /* Code that failed to load stays failed in this page (PL7 staging defects blueprint D17): rendering the panel again
    * meets the same failure, so only Reload is offered, and the page's recovery has already decided whether to reload. */
   const isCodeFailure = isCodeLoadFailure(error);
-  const displayDescription =
-    description ??
-    (isCodeFailure
-      ? 'Part of Tau did not finish loading. Reload to continue.'
-      : errorMessage
-        ? undefined
-        : 'An unexpected error occurred. Please try again.');
+  /* Offline a reload fetches nothing new, so the panel says so and Try again waits for the network (WP4); the owner
+   * decides at render with the network read now (O4). */
+  const isOnline = useNetworkConnectivity();
+  const isOffline = isCodeFailure && readCodeLoadFailureOutcome(error, isOnline) === 'offline';
+  const displayTitle = isOffline ? codeNotOnDeviceCopy[0] : title;
+  /* Offline the notice's words win over a caller's description, which describes the online failure. */
+  const displayDescription = isOffline
+    ? codeNotOnDeviceCopy[1]
+    : (description ??
+      (isCodeFailure
+        ? 'Part of Tau did not finish loading. Reload to continue.'
+        : errorMessage
+          ? undefined
+          : 'An unexpected error occurred. Please try again.'));
 
   return (
     <div className={cn('flex h-full flex-col items-center justify-center gap-4 p-6', className)}>
@@ -633,7 +693,7 @@ function FloatingPanelErrorContent({
 
         {/* Error Title */}
         <Heading level={3} variant='title' className='text-foreground'>
-          {title}
+          {displayTitle}
         </Heading>
 
         {/* Description */}
@@ -641,9 +701,11 @@ function FloatingPanelErrorContent({
           <p className='max-w-xs text-sm text-muted-foreground'>{displayDescription}</p>
         ) : undefined}
 
-        <p className='max-w-3xs text-sm text-pretty text-muted-foreground'>
-          Our team has been notified of the error and will investigate it shortly.
-        </p>
+        {isOffline ? undefined : (
+          <p className='max-w-3xs text-sm text-pretty text-muted-foreground'>
+            Our team has been notified of the error and will investigate it shortly.
+          </p>
+        )}
 
         {/* Error Details with Stack Trace */}
         {errorStack ? (
@@ -664,15 +726,21 @@ function FloatingPanelErrorContent({
 
       {/* Action Buttons */}
       <div className='flex flex-wrap items-center justify-center gap-2'>
-        {isCodeFailure ? undefined : (
+        {isCodeFailure || onRetry === undefined ? undefined : (
           <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-            <RotateCcw className='size-4' />
+            <RotateCcw />
             Try Again
           </Button>
         )}
-        <Button variant={isCodeFailure ? 'default' : 'outline'} size='sm' className='gap-2' onClick={onReload}>
-          <RefreshCcw className='size-4' />
-          Reload Page
+        <Button
+          variant={isCodeFailure || onRetry === undefined ? 'default' : 'outline'}
+          size='sm'
+          className='gap-2'
+          disabled={isOffline}
+          onClick={onReload}
+        >
+          <RefreshCcw />
+          {isOffline ? offlineRetryLabel : 'Reload Page'}
         </Button>
       </div>
     </div>
@@ -692,6 +760,7 @@ export {
   FloatingPanelContentBody,
   FloatingPanelErrorContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   useFloatingPanel,
 };
 export type { Side, Align, FloatingPanelErrorFallbackProps };

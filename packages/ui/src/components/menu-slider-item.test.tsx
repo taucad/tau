@@ -401,3 +401,59 @@ describe('MenuSliderItem', () => {
     });
   });
 });
+
+describe('MenuSliderItem with onValueCommit', () => {
+  const CommitHarness = ({
+    onValueChange,
+    onValueCommit,
+  }: {
+    readonly onValueChange: (value: number) => void;
+    readonly onValueCommit: (value: number) => void;
+  }): React.JSX.Element => {
+    const [value, setValue] = React.useState(50);
+    return (
+      <MenuSliderItem
+        dataSlot='menu-slider-item'
+        value={value}
+        aria-label='Opacity'
+        onValueChange={(next) => {
+          setValue(next);
+          onValueChange(next);
+        }}
+        onValueCommit={(next) => {
+          setValue(next);
+          onValueCommit(next);
+        }}
+      >
+        Opacity
+      </MenuSliderItem>
+    );
+  };
+
+  it('should preview a drag through onValueChange and commit it once, and commit a typed value directly', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onValueCommit = vi.fn();
+    render(<CommitHarness onValueChange={onValueChange} onValueCommit={onValueCommit} />);
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Opacity' });
+    const slider = input.closest<HTMLElement>('[data-slot="menu-slider-item"]')!;
+    Object.defineProperty(slider, 'offsetWidth', { configurable: true, value: 100 });
+
+    fireSliderPointerEvent(slider, 'pointerdown', 0);
+    fireSliderPointerEvent(slider, 'pointermove', 4);
+    fireSliderPointerEvent(slider, 'pointermove', 8);
+    fireSliderPointerEvent(slider, 'pointerup', 8);
+
+    expect(onValueChange.mock.calls).toEqual([[54], [58]]);
+    expect(onValueCommit).toHaveBeenCalledExactlyOnceWith(58);
+
+    onValueChange.mockClear();
+    onValueCommit.mockClear();
+    await user.click(input);
+    await user.clear(input);
+    await user.type(input, '20{Enter}');
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueCommit).toHaveBeenCalledExactlyOnceWith(20);
+  });
+});

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { projectManifestSchemaUrl } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import type { ProjectSessionCloseReason } from '#machines/project-session.machine.js';
@@ -15,6 +15,8 @@ import { createSessionsActor } from '#services/sessions-store.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import type { SessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
+import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
+import { announcementOf, projectSessionOfflineCopy } from '#lib/project-open-copy.js';
 
 const navigate = vi.fn();
 vi.mock('react-router', () => ({
@@ -40,7 +42,52 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 }));
 
 const restoreProject = vi.fn(async () => true);
-vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({ restoreProject }) }));
+const refreshWorkspaceCatalog = vi.fn(async () => undefined);
+const getProjectLibraryState = vi.fn(async () => undefined);
+vi.mock('#hooks/use-project-manager.js', () => ({
+  useProjectManager: () => ({ restoreProject, refreshWorkspaceCatalog, getProjectLibraryState }),
+}));
+
+/* The listing a project-id address reads when it resolved to nothing, and the open by id it starts (the open table). */
+const addressed = vi.hoisted(() => ({
+  listing: { projects: [] as unknown[], awayCopies: [] as unknown[], unknownCopies: [] as unknown[] },
+  opened: [] as Array<{ entry: unknown; choice: unknown }>,
+  /* The person's Tau Cloud listing, and whether they are signed in (N3). */
+  cloud: [] as unknown[],
+  account: undefined as string | undefined,
+  /* The device's rows of the project, and the folder handle Reconnect would ask for. */
+  rows: [] as unknown[],
+  folder: undefined as unknown,
+  /* What happened, in order: the permission request and the open (N5). */
+  events: [] as string[],
+}));
+vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => addressed.listing }));
+vi.mock('#hooks/use-open-cloud-project.js', () => ({
+  awayRowsByRecency: async (rows: unknown[]) => rows,
+  firstGrantableFolder: async (rows: unknown[]) => (rows.length > 0 ? addressed.folder : undefined),
+  requestFolderNow: async () => {
+    addressed.events.push('permission');
+    return true;
+  },
+  useOpenCloudProject:
+    (ask: (prompt: unknown) => Promise<unknown>) =>
+    async (entry: unknown, choice?: { chosen: unknown; granted?: Promise<boolean> }): Promise<void> => {
+      addressed.events.push(`open:${choice?.granted === undefined ? 'ungranted' : 'granted'}`);
+      addressed.opened.push({ entry, choice: choice?.chosen ?? (await ask({ name: '', copies: [] })) });
+    },
+}));
+vi.mock('#hooks/use-cloud-projects.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useCloudProjects: () => ({ projects: addressed.cloud, isSettled: true }),
+}));
+vi.mock('@taucad/revisions-ui/lib/revision-actor', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useRevisionSessionUser: () => (addressed.account === undefined ? undefined : { id: addressed.account }),
+}));
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getWorkingCopiesOfProject: async () => addressed.rows,
+}));
 
 const { ProjectRouteNotice, describeProjectRouteNotice } =
   await import('#routes/w.$workspace.$project/project-route-notices.js');
@@ -249,15 +296,20 @@ describe('ProjectRouteNotice', () => {
 
   /* QA: offline right after Create, the open failed and read "Project closed", which the person did not do, and nothing
    * announced it. Offline it is the open's offline notice, said once, with one action (Progressive Loading Policy rules
-   * 19, 21 and 22). */
-  it('should say a failed open is offline while the page reads offline, once, with one action', async () => {
+   * 19, 21 and 22). A cloud project whose files are still owed (its intent is `open`) is not on this device yet. */
+  it('should say a failed open of a project not yet on this device is offline, once, with one action', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    tauCloudIntent.set(projectId, 'open');
+    onTestFinished(() => {
+      tauCloudIntent.set(projectId, undefined);
+    });
     const reload = vi.fn();
     vi.stubGlobal('location', { ...globalThis.location, reload });
     render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { level: 3, name: 'You’re offline' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('This project isn’t on this device yet. Go online, then try again.');
     expect(screen.queryByText('Project closed')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
@@ -284,6 +336,65 @@ describe('ProjectRouteNotice', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  /* Wording analysis 2026-12-02: a project whose files are on this device can still fail to open offline, and the cause
+   * may be local, so the notice says the open failed and that the page is offline, never that the files are missing. */
+  it('should say a failed open of a project on this device failed, and that the page is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...globalThis.location, reload });
+    render(<ProjectRouteNotice state={{ kind: 'session-failed', projectId, project }} />);
+
+    const alert = screen.getByRole('alert');
+    expect(within(alert).getByRole('heading', { level: 3, name: 'Couldn’t open this project' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('You’re offline. Go online, then try again.');
+    expect(alert).not.toMatchTextContent(/device|needs a connection|once you’re online/iu);
+    expect(alert.querySelector('.lucide-wifi-off')).not.toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      name: 'offline, files still owed',
+      isOffline: true,
+      isCloudPending: true,
+      copy: 'You’re offline. This project isn’t on this device yet. Go online, then try again.',
+    },
+    {
+      name: 'offline, files on this device',
+      isOffline: true,
+      isCloudPending: false,
+      copy: 'Couldn’t open this project. You’re offline. Go online, then try again.',
+    },
+    {
+      name: 'online, files still owed',
+      isOffline: false,
+      isCloudPending: true,
+      copy: 'Couldn’t open this project. Try again.',
+    },
+    {
+      name: 'online, files on this device',
+      isOffline: false,
+      isCloudPending: false,
+      copy: 'Couldn’t open this project. Try again.',
+    },
+  ])('should describe a failed open $name', ({ isOffline, isCloudPending, copy }) => {
+    const spec = describeProjectRouteNotice({ kind: 'session-failed', projectId, project }, idleWindowMilliseconds, {
+      isOffline,
+      isCloudPending,
+    });
+    expect(announcementOf([spec!.title, spec!.description])).toBe(copy);
+    expect(spec!.actions).toEqual([expect.objectContaining({ label: 'Try again', run: 'reload', isPrimary: true })]);
+  });
+
+  it('should take the on-device offline words from the copy module', () => {
+    expect(projectSessionOfflineCopy).toEqual([
+      'Couldn’t open this project',
+      'You’re offline. Go online, then try again.',
+    ]);
   });
 
   it('should keep a closed project closed while the page reads offline', () => {
@@ -564,5 +675,159 @@ describe('ProjectRouteNotice — the reopen and the reopened session (A0.2 S39)'
       expect(reopened).not.toBe(failed);
     });
     expect(registry.getSnapshot().context.status[projectId]?.state).not.toBe('failed');
+  });
+});
+
+/* Project identity W8: a project-id address whose only copies here are not listed answers as the open table does. */
+describe('a project-id address held only by copies the library does not list', () => {
+  const addressedId = 'proj_twinshaft000000000000';
+  const state: ProjectRouteState = { kind: 'missing', slugs: { workspaceSlug: 'home', projectSlug: addressedId } };
+  const awayCopy = { workingCopyId: 'wc_awaycopy0000000000000', projectId: addressedId, place: 'Drive/twin-shaft' };
+
+  const cloudEntry = { id: addressedId, name: 'Twin Shaft', role: 'owner' };
+  const unknownCopy = { workingCopyId: 'wc_unknowncopy0000000000', projectId: addressedId, place: 'Home/twin-shaft' };
+
+  beforeEach(() => {
+    addressed.listing = { projects: [], awayCopies: [], unknownCopies: [] };
+    addressed.opened = [];
+    addressed.cloud = [cloudEntry];
+    addressed.account = 'account-a';
+    addressed.rows = [];
+    addressed.folder = undefined;
+    addressed.events = [];
+    refreshWorkspaceCatalog.mockClear();
+  });
+
+  it('should say where an away copy is and offer Reconnect and Download another copy', () => {
+    const spec = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [{ ...awayCopy, unsyncedAtClose: true }] as never, unknown: [], cloudHeld: true },
+    });
+
+    expect(spec?.title).toBe('This project is in a folder that isn’t connected');
+    expect(spec?.description).toContain('Drive/twin-shaft');
+    expect(spec?.description).toContain('may hold changes that aren’t backed up');
+    expect(spec?.actions.map(({ run, isPrimary }) => ({ run, isPrimary }))).toEqual([
+      { run: 'reconnect-copy', isPrimary: true },
+      { run: 'download-copy', isPrimary: undefined },
+    ]);
+  });
+
+  it('should never call a copy it cannot read "not connected", nor offer a download', () => {
+    const spec = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [awayCopy] as never, unknown: [unknownCopy] as never, cloudHeld: true },
+    });
+
+    expect(spec?.title).toBe('This project can’t be opened right now');
+    expect(spec?.actions.map(({ run }) => run)).toEqual(['refresh-library', 'projects']);
+  });
+
+  /* Re-review N2: the notice names the place of a copy it cannot read and links its library entry. */
+  it('should say where a copy it cannot read is and link the library, offering no download for a failed read', () => {
+    const spec = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [], unknown: [unknownCopy] as never, cloudHeld: true },
+    });
+
+    expect(spec?.description).toContain('Home/twin-shaft');
+    expect(spec?.actions.map(({ label, run }) => ({ label, run }))).toEqual([
+      { label: 'Refresh', run: 'refresh-library' },
+      { label: 'Show in library', run: 'projects' },
+    ]);
+  });
+
+  it('should offer another copy beside a copy that reads invalid, only when the cloud holds the project', () => {
+    const invalid = [{ ...unknownCopy, invalid: true }] as never;
+    const held = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [], unknown: invalid, cloudHeld: true },
+    });
+    const notHeld = describeProjectRouteNotice(state, idleWindowMilliseconds, {
+      copies: { away: [], unknown: invalid, cloudHeld: false },
+    });
+
+    expect(held?.description).toContain('Home/twin-shaft');
+    expect(held?.actions.map(({ run, isPrimary }) => ({ run, isPrimary }))).toEqual([
+      { run: 'projects', isPrimary: true },
+      { run: 'download-copy', isPrimary: undefined },
+    ]);
+    expect(notHeld?.actions.map(({ run }) => run)).toEqual(['refresh-library', 'projects']);
+  });
+
+  /* Re-review N3: another copy comes from Tau Cloud only for a signed-in person whose listing holds the project. */
+  it.each([
+    { label: 'the cloud listing does not hold the project', cloud: [], account: 'account-a' },
+    { label: 'the person is signed out', cloud: undefined, account: undefined },
+  ])('should not offer Download another copy when $label', ({ cloud, account }) => {
+    addressed.cloud = cloud ?? [cloudEntry];
+    addressed.account = account;
+    addressed.listing = { projects: [], awayCopies: [awayCopy], unknownCopies: [] };
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download another copy' })).toBeNull();
+    expect(screen.getByText(/Drive\/twin-shaft/u)).not.toMatchTextContent(/download/iu);
+  });
+
+  /* Re-review N5: the folder's permission is asked within the click, before the open lists anything. */
+  it('should ask the folder’s permission on the click, before the open starts', async () => {
+    addressed.listing = { projects: [], awayCopies: [awayCopy], unknownCopies: [] };
+    addressed.rows = [{ workingCopyId: awayCopy.workingCopyId, projectId: addressedId, backend: 'webaccess' }];
+    addressed.folder = { name: 'Drive' };
+    render(<ProjectRouteNotice state={state} />);
+    /* The folder is found before the click. */
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+
+    await vi.waitFor(() => {
+      expect(addressed.events).toEqual(['permission', 'open:granted']);
+    });
+    expect(addressed.opened).toEqual([{ entry: cloudEntry, choice: 'reconnect' }]);
+  });
+
+  it('should ask about an away copy when every listed copy of the project is in Trash (N4)', () => {
+    addressed.listing = {
+      projects: [{ id: 'wc_trashedcopy00000000000', projectId: addressedId, deletedAt: 2 }],
+      awayCopies: [awayCopy],
+      unknownCopies: [],
+    };
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'This project is in a folder that isn’t connected' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument();
+  });
+
+  it('should open the addressed project with the choice the person made on the notice', async () => {
+    addressed.listing = { projects: [], awayCopies: [awayCopy], unknownCopies: [] };
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(screen.getByText(/Drive\/twin-shaft/u)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download another copy' }));
+
+    await vi.waitFor(() => {
+      expect(addressed.opened).toEqual([{ entry: cloudEntry, choice: 'download' }]);
+    });
+  });
+
+  it('should refresh the library for a copy it cannot read', async () => {
+    addressed.listing = {
+      projects: [],
+      awayCopies: [],
+      unknownCopies: [{ workingCopyId: 'wc_unknowncopy0000000000', projectId: addressedId, place: 'Home/twin-shaft' }],
+    };
+    render(<ProjectRouteNotice state={state} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(refreshWorkspaceCatalog).toHaveBeenCalledOnce();
+    expect(addressed.opened).toEqual([]);
+  });
+
+  it('should stay "not found" when no copy of the project is on this device', () => {
+    render(<ProjectRouteNotice state={state} />);
+
+    expect(screen.getByText('Project not found')).toBeInTheDocument();
   });
 });

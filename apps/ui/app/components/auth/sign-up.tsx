@@ -8,7 +8,8 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard, authFieldClassName } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldSeparator } from '@taucad/ui/components/field';
 import { Input } from '@taucad/ui/components/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@taucad/ui/components/input-group';
@@ -23,6 +24,7 @@ import { useAuthEmailDraft } from '#components/auth/auth-email-draft.js';
 import { authErrorMessage } from '@taucad/ui-core/utils/auth-error.utils';
 import { CheckEmail } from '#components/auth/check-email.js';
 import { suggestEmailDomain } from '#components/auth/email-domain-suggestion.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type SignUpProps = {
   className?: string;
@@ -173,7 +175,7 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
   }
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.signUp}
@@ -202,6 +204,7 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
                     <Label htmlFor='name'>{localization.auth.name}</Label>
 
                     <Input
+                      className={authFieldClassName}
                       id='name'
                       name='name'
                       type='text'
@@ -234,6 +237,7 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
                   <Label htmlFor='email'>{localization.auth.email}</Label>
 
                   <Input
+                    className={authFieldClassName}
                     id='email'
                     name='email'
                     type='email'
@@ -314,6 +318,7 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
 
                     <InputGroupAddon align='inline-end'>
                       <InputGroupButton
+                        surface='none'
                         aria-label={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                         title={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                         onClick={() => {
@@ -365,6 +370,7 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
 
                       <InputGroupAddon align='inline-end'>
                         <InputGroupButton
+                          surface='none'
                           aria-label={
                             isConfirmPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword
                           }
@@ -428,14 +434,17 @@ export function SignUp({ className, socialLayout, socialPosition = 'bottom' }: S
           <div className='mt-4 flex w-full flex-col items-center gap-3'>
             <FieldDescription className='text-center'>
               {localization.auth.alreadyHaveAnAccount}{' '}
-              <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+              <Link
+                href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+                className={textLinkVariants({ underline: 'always' })}
+              >
                 {localization.auth.signIn}
               </Link>
             </FieldDescription>
           </div>
         )}
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }
 
@@ -462,7 +471,7 @@ function EmailDomainSuggestion({
       <Button
         type='button'
         variant='link'
-        className='h-auto p-0 align-baseline'
+        size='inline'
         disabled={isDisabled}
         onClick={() => {
           onAccept(suggestion);

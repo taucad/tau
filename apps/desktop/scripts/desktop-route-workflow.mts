@@ -21,6 +21,7 @@ import {
   requireDesktopPublicationAuthority,
 } from './desktop-publication-authority.mjs';
 import { publishDesktopRoutes } from './publish-desktop-routes.mjs';
+import { requireWindowsSandboxProtocolGate } from './desktop-sandbox-protocol-gate.mjs';
 /* oxlint-enable no-restricted-imports */
 /**
  * Read one completed lane's immutable manifest. Each lane's manifest has its own key; a platform lane promoted before
@@ -152,7 +153,18 @@ const main = async (): Promise<void> => {
     throw new Error('Operator approved a different manifest');
   }
   // Refuse a candidate outside the selected scope before any immutable object is mirrored.
-  desktopCandidateRoutes(manifest, scope);
+  const routes = desktopCandidateRoutes(manifest, scope);
+  // C03 (Windows sandbox target state, I7): refuse a candidate whose sandbox component would refuse the Windows build
+  // a route serves now, on either channel, before any immutable object is mirrored.
+  const windowsZip = routes.some((route) => route.route === 'windows-nsis')
+    ? manifest.artifacts.find((artifact) => artifact.kind === 'windows-zip' && artifact.target === 'win32-x64')
+    : undefined;
+  console.log(
+    await requireWindowsSandboxProtocolGate({
+      tag,
+      zipPath: windowsZip === undefined ? undefined : resolve(root, windowsZip.name),
+    }),
+  );
   await writeFile(
     resolve(root, 'promotion-approval.json'),
     JSON.stringify({

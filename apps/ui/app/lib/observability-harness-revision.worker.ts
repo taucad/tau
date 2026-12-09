@@ -19,10 +19,10 @@ const service = new WorkspaceFileService({
   mountTable,
 });
 const registry = createWorkerRevisionRegistry({
-  createPort: async (projectId) =>
+  createPort: async (copy) =>
     createIsomorphicGitRevisionPort({
-      filesystem: service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' }),
-      checkouts: createCheckoutRoutes({ mountTable, fileService: service })(projectId),
+      filesystem: service.createRootedFileSystem(`/projects/${copy.key}`, undefined, { placeholders: 'raw' }),
+      checkouts: createCheckoutRoutes({ mountTable, fileService: service })(copy),
     }),
   filesystem: (root) => service.createRootedFileSystem(root, undefined, { placeholders: 'raw' }),
   completeChanges: true,

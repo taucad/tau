@@ -102,7 +102,14 @@ describe('desktop node Home', () => {
 
     const { projects } = await handleStore.getProjectRootConfigs();
 
-    expect(projects).toContainEqual({ projectId, backend: 'node', providerBasePath: 'alpha', path: homeRoot });
+    /* Every route's id is its project id's migrated key until working copies are minted (project identity W2). */
+    expect(projects).toContainEqual({
+      routeId: projectId,
+      projectId,
+      backend: 'node',
+      providerBasePath: 'alpha',
+      path: homeRoot,
+    });
   });
 
   it('keeps an explicit ambient Home path routable after reload', async () => {
@@ -118,7 +125,14 @@ describe('desktop node Home', () => {
 
     const { projects } = await handleStore.getProjectRootConfigs();
 
-    expect(projects).toContainEqual({ projectId, backend: 'node', providerBasePath: 'alpha', path: homeRoot });
+    /* Every route's id is its project id's migrated key until working copies are minted (project identity W2). */
+    expect(projects).toContainEqual({
+      routeId: projectId,
+      projectId,
+      backend: 'node',
+      providerBasePath: 'alpha',
+      path: homeRoot,
+    });
   });
 
   it('pins Home to node even when the preload bridge has not been installed yet', async () => {
@@ -159,14 +173,18 @@ describe('picked node workspaces', () => {
     } as const;
     await handleStore.setProjectFileSystemConfig(config);
     const connected = await handleStore.getProjectRootConfigs();
-    expect(connected.projects).toContainEqual(config);
+    expect(connected.projects).toContainEqual({ ...config, routeId: config.projectId });
     grantedPaths.delete(picked);
     expect(await handleStore.isNodeWorkspaceConnected(entry)).toBe(false);
     expect(await handleStore.getProjectRootConfigs()).toEqual({
       projects: [],
       roots: [{ backend: 'node', path: homeRoot }],
     });
-    expect(await handleStore.getProjectFileSystemConfig(config.projectId)).toEqual(config);
+    expect(await handleStore.getProjectFileSystemConfig(config.projectId)).toEqual({
+      ...config,
+      workingCopyId: config.projectId,
+      origin: 'migrated',
+    });
     expect(await handleStore.getWorkspaceMetadata(entry.workspaceId)).toMatchObject({ path: picked });
     grantedPaths.add(picked);
     expect(await handleStore.createNodeWorkspace(picked)).toMatchObject({
@@ -174,7 +192,7 @@ describe('picked node workspaces', () => {
       minted: false,
     });
     const reconnected = await handleStore.getProjectRootConfigs();
-    expect(reconnected.projects).toContainEqual(config);
+    expect(reconnected.projects).toContainEqual({ ...config, routeId: config.projectId });
   });
 
   it('records a picked folder by its absolute path and re-adopts it on a second pick', async () => {
@@ -213,6 +231,7 @@ describe('picked node workspaces', () => {
       { backend: 'node', path: picked },
     ]);
     expect(projects).toContainEqual({
+      routeId: projectId,
       projectId,
       backend: 'node',
       path: picked,

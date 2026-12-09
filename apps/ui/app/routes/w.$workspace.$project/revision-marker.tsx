@@ -9,18 +9,8 @@
  * with the chat marker so a person reaches the same verbs from either place.
  */
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import {
-  Bot,
-  ChevronDown,
-  EllipsisVertical,
-  GitBranch,
-  GitCompare,
-  GitMerge,
-  Pencil,
-  RotateCcw,
-  Tag,
-  TriangleAlert,
-} from 'lucide-react';
+import { Bot, ChevronDown, GitBranch, GitCompare, GitMerge, Pencil, RotateCcw, Tag, TriangleAlert } from 'lucide-react';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -132,8 +122,8 @@ function FileComparison({
     body = (
       <div role='alert' className='flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs'>
         <span className='min-w-0 flex-auto'>{`Couldn’t compare ${path}.`}</span>
-        <Button size='xs' variant='outline' className='ml-auto' onClick={retry}>
-          <RotateCcw aria-hidden className='size-3.5' />
+        <Button size='xs' glyph='sm' variant='outline' className='ml-auto' onClick={retry}>
+          <RotateCcw aria-hidden />
           Try again
         </Button>
       </div>
@@ -367,8 +357,8 @@ function CurrentComparison({
     ) : (
       <div role='alert' className='flex flex-wrap items-center gap-2 text-xs'>
         <span className='min-w-0 flex-auto'>Couldn’t compare with your current files.</span>
-        <Button size='xs' variant='outline' onClick={retry}>
-          <RotateCcw aria-hidden className='size-3.5' />
+        <Button size='xs' glyph='sm' variant='outline' onClick={retry}>
+          <RotateCcw aria-hidden />
           Try again
         </Button>
       </div>
@@ -553,7 +543,7 @@ export function RevisionMenu({
         anchor={
           <DropdownMenuTrigger asChild>
             <Button ref={moreRef} size='icon-xs' variant='outline' aria-label='More'>
-              <EllipsisVertical aria-hidden />
+              <MoreIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
         }
@@ -965,6 +955,7 @@ export function RevisionRow({
                 /* The row names the entry, so the label is the short Restore; the name keeps its object. */
                 <Button
                   size='xs'
+                  glyph='sm'
                   variant='outline'
                   aria-label={`Restore ${entryReference(revision) ?? 'this point'}`}
                   aria-describedby={isAtFiles ? hintId : undefined}
@@ -973,12 +964,13 @@ export function RevisionRow({
                     onRestore(revision.revisionId);
                   }}
                 >
-                  <RotateCcw aria-hidden className='size-3.5' />
+                  <RotateCcw aria-hidden />
                   Restore
                 </Button>
               ) : null}
               <Button
                 size='xs'
+                glyph='sm'
                 variant='outline'
                 aria-pressed={isComparing}
                 aria-describedby={isAtFiles ? hintId : undefined}
@@ -987,7 +979,7 @@ export function RevisionRow({
                   setIsComparing((current) => !current);
                 }}
               >
-                <GitCompare aria-hidden className='size-3.5' />
+                <GitCompare aria-hidden />
                 Compare
               </Button>
               <span className='ml-auto flex'>

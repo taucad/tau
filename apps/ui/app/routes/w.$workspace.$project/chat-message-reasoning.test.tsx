@@ -82,21 +82,22 @@ describe('reasoningDurationMs', () => {
 });
 
 describe('ChatMessageReasoning', () => {
-  it('rests closed with a visible chevron, whether it ends the turn or not', () => {
-    renderReasoning([reasoning('First summary'), reasoning('**Confirming completion**')]);
+  it('rests closed as a text-first line with a visible chevron, whether it ends the turn or not', () => {
+    renderReasoning([reasoning('First summary'), reasoning('Confirming completion')]);
 
     const trigger = screen.getByRole('button', { name: 'Thought briefly' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).not.toHaveClass('italic');
-    expect(trigger).toHaveClass('text-xs', 'gap-1.5');
-    expect(trigger.querySelector('.lucide-thought-bubble')).toHaveClass('size-3', 'shrink-0');
+    expect(trigger).toHaveClass('text-sm', 'gap-1.5');
+    expect(trigger.firstElementChild).toHaveAttribute('data-slot', 'activity-line-label');
+    expect(trigger.querySelector('.lucide-thought-bubble')).toBeNull();
     expect(trigger.querySelector('.lucide-chevron-right')).not.toHaveClass('opacity-0');
     expect(screen.queryByTestId('reasoning-markdown')).not.toBeInTheDocument();
   });
 
   it('opens one normal-weight italic body in its own bordered surface', async () => {
     const user = userEvent.setup();
-    renderReasoning([reasoning('First summary'), reasoning('**Confirming completion**')]);
+    renderReasoning([reasoning('First summary'), reasoning('Confirming completion')]);
 
     await user.click(screen.getByRole('button', { name: 'Thought briefly' }));
 
@@ -174,7 +175,7 @@ describe('ChatMessageReasoning', () => {
     const user = userEvent.setup();
     const first = reasoning('First', { state: 'streaming' });
     const { rerender } = renderReasoning([first], { active: true });
-    const trigger = screen.getByRole('button', { name: 'Thinking…' });
+    const trigger = screen.getByRole('button', { name: 'Thinking' });
 
     rerender(<ChatMessageReasoning parts={[first, reasoning('Second', { state: 'streaming' })]} isMessageActive />);
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -193,7 +194,7 @@ describe('ChatMessageReasoning', () => {
 
   it('says Thinking while the trailing thought streams and its duration once it ends (S04)', () => {
     const live = renderReasoning([reasoning('Checking the grid', { state: 'streaming' })], { active: true });
-    expect(screen.getByRole('button', { name: 'Thinking…' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'false');
     live.unmount();
 
     const history = renderReasoning([reasoning('Checked', { state: 'streaming' })]);
@@ -204,10 +205,36 @@ describe('ChatMessageReasoning', () => {
     expect(screen.getByRole('button', { name: 'Thought briefly' })).toBeInTheDocument();
   });
 
+  it('reads its last own title once settled, with its time beside it, and Thinking while it streams', () => {
+    const titled = [
+      reasoning('**Measuring the hall**\n\nThe hall is 1.2 m wide.', { start: 0, end: 20_000 }),
+      reasoning('**Testing the room layout**\n\nThe sofa fits against the long wall.', { start: 20_000, end: 37_000 }),
+    ];
+    const settled = renderReasoning(titled);
+    const trigger = screen.getByRole('button', { name: 'Testing the room layout' });
+    expect(trigger.querySelector('[data-slot="thought-duration"]')).toHaveTextContent('37s');
+    settled.unmount();
+
+    /* Streaming, the live line above the row already reads the title, so the row does not repeat it. */
+    const live = renderReasoning([titled[0]!, { ...titled[1]!, state: 'streaming' }], { active: true });
+    expect(screen.getByRole('button', { name: 'Thinking' })).toBeInTheDocument();
+    expect(screen.queryByText('37s')).not.toBeInTheDocument();
+    live.unmount();
+
+    /* A title with no complete timing reads alone; a thought with no title says how long it thought. */
+    const untimed = renderReasoning([reasoning('## Checking the grid\n\nIt is even.')]);
+    expect(screen.getByRole('button', { name: 'Checking the grid' })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="thought-duration"]')).toBeNull();
+    untimed.unmount();
+
+    renderReasoning([reasoning('Plain prose about the grid.', { start: 0, end: 4000 })]);
+    expect(screen.getByRole('button', { name: 'Thought for 4 seconds' })).toBeInTheDocument();
+  });
+
   it('streams an opened active thought, and renders no blank placeholder', async () => {
     const user = userEvent.setup();
     const active = renderReasoning([reasoning('Live', { state: 'streaming' })], { active: true });
-    await user.click(screen.getByRole('button', { name: 'Thinking…' }));
+    await user.click(screen.getByRole('button', { name: 'Thinking' }));
     expect(screen.getByText('Live')).toHaveAttribute('data-streaming', 'true');
     active.unmount();
 
@@ -218,7 +245,7 @@ describe('ChatMessageReasoning', () => {
   it('keeps an opened streaming reasoning body mounted across a delta so the fade frontier commits', async () => {
     const user = userEvent.setup();
     const { rerender } = renderReasoning([reasoning('Check', { start: 0, state: 'streaming' })], { active: true });
-    await user.click(screen.getByRole('button', { name: 'Thinking…' }));
+    await user.click(screen.getByRole('button', { name: 'Thinking' }));
     const body = screen.getByTestId('reasoning-markdown');
 
     rerender(

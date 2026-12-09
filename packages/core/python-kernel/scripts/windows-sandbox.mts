@@ -11,7 +11,6 @@ import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 
 import { configureWindowsNativeSandbox } from '@taucad/native-process-core';
-import { readWindowsSandboxStatus } from '@taucad/native-process-core/shell';
 
 /**
  * On Windows, run native preparation steps in the sandbox helper named by `TAU_WINDOWS_SANDBOX_HELPER`. Without it,
@@ -26,9 +25,5 @@ export const configureScriptWindowsSandbox = (store: string): void => {
   configureWindowsNativeSandbox({
     helperPath,
     journalDirectory: join(dirname(store), `${basename(store)}-journals`),
-    installed: async () => {
-      const status = await readWindowsSandboxStatus(helperPath);
-      return status.installed;
-    },
   });
 };

@@ -24,7 +24,7 @@ describe('PageHeader', () => {
     expect(container.querySelector('.tabular-nums')).toBeNull();
   });
 
-  it('should hide only the heading below md while the phone bar shows it, keeping the h1 and count', () => {
+  it('should hide the heading and its count below md while the phone bar shows the title, keeping both in the outline', () => {
     render(
       <PhoneTopBarContext.Provider value={titleInPhoneBar}>
         <PageHeader title='Community' count={20} />
@@ -33,8 +33,14 @@ describe('PageHeader', () => {
 
     const heading = screen.getByRole('heading', { level: 1, name: 'Community' });
     expect(heading).toHaveClass('max-md:sr-only');
-    // The count stays on screen at every width (I1); only the repeated title hides.
-    expect(screen.getByText('20').closest('[class*="sr-only"]')).toBeNull();
+    // A count alone on a phone's line names nothing, so it hides with the title there and stays for assistive tech.
+    expect(screen.getByText('20')).toHaveClass('max-md:sr-only', 'text-muted-foreground', 'tabular-nums');
+  });
+
+  it('should keep the count on screen beside a heading the page shows itself', () => {
+    render(<PageHeader title='Community' count={20} />);
+
+    expect(screen.getByText('20')).not.toHaveClass('max-md:sr-only');
   });
 });
 

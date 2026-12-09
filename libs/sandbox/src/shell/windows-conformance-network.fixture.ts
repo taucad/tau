@@ -16,8 +16,12 @@ export const tcpCanary = async (
     connections += 1;
     socket.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
   });
-  await new Promise<void>((resolve) => {
-    server.listen(0, address, resolve);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, address, () => {
+      server.off('error', reject);
+      resolve();
+    });
   });
   const { port } = server.address() as AddressInfo;
   return { server, port, connections: () => connections };
@@ -32,8 +36,12 @@ export const udpCanary = async (
   socket.on('message', () => {
     datagrams += 1;
   });
-  await new Promise<void>((resolve) => {
-    socket.bind(0, address, resolve);
+  await new Promise<void>((resolve, reject) => {
+    socket.once('error', reject);
+    socket.bind(0, address, () => {
+      socket.off('error', reject);
+      resolve();
+    });
   });
   return { socket, port: socket.address().port, datagrams: () => datagrams };
 };

@@ -4,10 +4,9 @@ import * as target from '#support/external-target.js';
 import type { GatewayScriptTurn } from '#support/agent-host-gateway-script.js';
 
 /**
- * Chat task list (design-to-print blueprint D8, V08) on the browser-host tier: a
- * scripted turn calls `update_todos` twice; the list above the composer follows
- * `.tau/chats/<chatId>/todo.yaml`, expands by keyboard, and the transcript keeps
- * one folded tool card per write.
+ * Chat task list (design-to-print blueprint D8, V08; chat task card blueprint D2, D7) on the browser-host tier: a
+ * scripted turn calls `update_todos` twice; the transcript draws one task card, always the latest list, and no tray
+ * above the composer shows the tasks.
  */
 
 const seedRoute = '/__e2e/project-file-tree';
@@ -50,7 +49,7 @@ const sendMessage = async (text: string): Promise<void> => {
   await target.click(selectors.getByCss('button:has(svg.lucide-arrow-up)').last());
 };
 
-test('keeps the task list above the composer in step with update_todos', async () => {
+test('keeps the transcript task card in step with update_todos', async () => {
   await target.installAgentHostGatewayFixture([{ text: readyText, usage }]);
   await target.setViewport({ width: 1440, height: 900 });
   await target.navigate(seedRoute);
@@ -95,62 +94,25 @@ test('keeps the task list above the composer in step with update_todos', async (
     `{"success":true,"path":".tau/chats/${chatId}/todo.yaml","counts":{"pending":2,"in_progress":1,"done":0}}`,
   );
   expect(firstResult.isError).toBe(false);
-  /* Nothing done yet; the model is the current item. */
-  const firstSummary = selectors.getByRole('button', { name: 'Tasks: 0 of 3 done · Model the pyramid' });
-  await target.expectVisible(firstSummary, 60_000);
+  /* Nothing done yet: the card shows the list. */
+  const firstCard = selectors.getByRole('region', { name: 'Tasks, 0 of 3 done', exact: true });
+  await target.expectVisible(firstCard, 60_000);
 
-  /* Second write, released: the same list moves on. */
+  /* Second write, released: the one card moves on to the latest list. */
   await target.releaseAgentHostGatewayFixture();
   await target.expectVisible(selectors.getByText(finalText, { exact: true }), 120_000);
-  const summary = selectors.getByRole('button', { name: 'Tasks: 1 of 3 done · Slice for the X1C' });
-  await target.expectVisible(summary, 60_000);
-  await target.expectCount(firstSummary, 0);
-  /* The list starts folded to its one line; Enter discloses it. */
-  expect(await target.getAttribute(summary, 'aria-expanded')).toBe('false');
-  await target.focus(summary);
-  await target.keyboardPress('Enter');
-  expect(await target.getAttribute(summary, 'aria-expanded')).toBe('true');
-  const rows = selectors.getByRole('list', { name: 'Tasks', exact: true }).getByRole('listitem');
+  const card = selectors.getByRole('region', { name: 'Tasks, 1 of 3 done', exact: true });
+  await target.expectVisible(card, 60_000);
+  await target.expectCount(firstCard, 0);
+  await target.expectCount(selectors.getByRole('region', { name: /^Tasks, /u }), 1);
+  const rows = card.getByRole('listitem');
   await target.expectCount(rows, 3);
   expect(await target.textContent(rows.nth(0))).toBe('done: Model the pyramid');
   expect(await target.textContent(rows.nth(1))).toBe('in progress: Slice for the X1C');
   expect(await target.textContent(rows.nth(2))).toBe('pending: Request the print');
 
-  /* Keyboard: Enter folds the list, Space opens it again. */
-  await target.keyboardPress('Enter');
-  expect(await target.getAttribute(summary, 'aria-expanded')).toBe('false');
-  await target.expectCount(rows, 0);
-  await target.keyboardPress(' ');
-  expect(await target.getAttribute(summary, 'aria-expanded')).toBe('true');
-  await target.expectCount(rows, 3);
-
-  /* Transcript: the finished turn rests folded behind its "Worked …" line (#2860), with both writes and the commentary
-   * between them inside it and the answer in view. */
-  const firstCard = selectors.getByRole('button', { name: 'Tasks · 0 of 3 done · Model the pyramid' });
-  const latestCard = selectors.getByRole('button', { name: 'Tasks · 1 of 3 done · Slice for the X1C' });
-  const workedFold = selectors.getByRole('button', { name: /^Worked\b.*updated tasks/u });
-  await target.expectCount(workedFold, 1);
-  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('false');
-  await target.expectCount(firstCard, 0);
-  await target.expectCount(latestCard, 0);
-  await target.expectCount(selectors.getByText(openingText, { exact: true }), 0);
-  await target.expectCount(selectors.getByText(advancingText, { exact: true }), 0);
-  await target.expectVisible(selectors.getByText(finalText, { exact: true }));
-  await target.click(workedFold);
-  expect(await target.getAttribute(workedFold, 'aria-expanded')).toBe('true');
-  const narrative = selectors.getByRole('region', { name: 'Working narrative', exact: true });
-  await target.expectVisible(narrative.getByText(openingText, { exact: true }));
-  await target.expectVisible(narrative.getByText(advancingText, { exact: true }));
-
-  /* Opened: one folded card per write, each naming its own summary. */
-  await target.expectCount(narrative.getByRole('button', { name: 'Tasks · 0 of 3 done · Model the pyramid' }), 1);
-  await target.expectCount(narrative.getByRole('button', { name: 'Tasks · 1 of 3 done · Slice for the X1C' }), 1);
-  await target.expectCount(firstCard, 1);
-  await target.expectCount(latestCard, 1);
-  expect(await target.getAttribute(latestCard, 'aria-expanded')).toBe('false');
-  await target.focus(latestCard);
-  await target.keyboardPress('Enter');
-  expect(await target.getAttribute(latestCard, 'aria-expanded')).toBe('true');
+  /* No tray above the composer holds the tasks (D7). */
+  await target.expectCount(selectors.getByRole('button', { name: /^Tasks: /u }), 0);
 
   const requests = await target.readAgentHostGatewayRequests();
   expect(requests).toHaveLength(3);

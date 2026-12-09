@@ -9,8 +9,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   blobsKey,
   cadmpegEngineCaps,
+  picogkLayerCap,
   checkServed,
   fetchPinned,
+  layerOfTag,
+  layerPins,
+  parseLayer,
   parsePlan,
   parseRelease,
   releaseOfTag,
@@ -108,6 +112,42 @@ const release = (overrides: Readonly<Record<string, unknown>> = {}) => ({
   ...overrides,
 });
 const releaseApi = `https://api.github.com/repos/taucad/cadmpeg-ts/releases/tags/v${version}`;
+
+// A published Tau PicoGK layer release as `GET /repos/taucad/tau/releases/tags/picogk-layer-<16 hex>` returns it.
+const layerBytes = encode('tar.gz of the Tau PicoGK darwin-arm64 layer');
+const layerHex = hex(layerBytes);
+const layerRelease = `picogk-layer-${layerHex.slice(0, 16)}`;
+const layerAsset = 'tau-picogk-layer-darwin-arm64.tar.gz';
+const layerDownload = (name: string, tag = layerRelease) =>
+  `https://github.com/taucad/tau/releases/download/${tag}/${name}`;
+const layerAssetBody = (overrides: Readonly<Record<string, unknown>> = {}) => ({
+  name: layerAsset,
+  state: 'uploaded',
+  size: layerBytes.byteLength,
+  digest: `sha256:${layerHex}`,
+  browser_download_url: layerDownload(layerAsset),
+  ...overrides,
+});
+const layerReleaseBody = (overrides: Readonly<Record<string, unknown>> = {}) => ({
+  tag_name: layerRelease,
+  draft: false,
+  prerelease: false,
+  immutable: true,
+  published_at: '2026-12-04T15:23:02Z',
+  author: { login: 'tau-release-bot[bot]' },
+  assets: [
+    {
+      name: 'tau-layer.json',
+      state: 'uploaded',
+      size: 724,
+      digest: `sha256:${'1'.repeat(64)}`,
+      browser_download_url: layerDownload('tau-layer.json'),
+    },
+    layerAssetBody(),
+  ],
+  ...overrides,
+});
+const layerApi = `https://api.github.com/repos/taucad/tau/releases/tags/${layerRelease}`;
 
 const noWait: RetryPolicy = { attempts: 2, wait: async () => undefined };
 const serve =
@@ -260,6 +300,91 @@ describe('mirror-dependency-files', () => {
       expect(() => releaseOfTag('dependency@dotnet-runtime-0123456789abcdef')).toThrow('is not a dependency@cadmpeg');
       expect(() => releaseOfTag('dependency@cadmpeg-engines-latest-0123456789abcdef')).toThrow(
         '"latest" is not a taucad/cadmpeg-ts version',
+      );
+    });
+  });
+
+  describe('layerPins', () => {
+    it('pins the one layer archive by its GitHub sha256 digest and size, ignoring tau-layer.json', () => {
+      expect(layerPins(layerReleaseBody(), layerRelease)).toEqual([
+        {
+          label: `picogk-layer/${layerAsset}@${layerHex.slice(0, 16)}`,
+          integrity: sri('sha256', layerBytes),
+          byteLength: layerBytes.byteLength,
+          urls: [layerDownload(layerAsset)],
+        },
+      ]);
+    });
+
+    it('refuses another tag, a draft, an unpublished or mutable release, or one the release bot did not publish', () => {
+      expect(() => layerPins(layerReleaseBody({ tag_name: 'picogk-layer-0000000000000000' }), layerRelease)).toThrow(
+        `The release is not taucad/tau ${layerRelease}.`,
+      );
+      expect(() => layerPins(layerReleaseBody(), 'desktop@1.0.0')).toThrow('The release is not taucad/tau');
+      expect(() => layerPins([], layerRelease)).toThrow('The release is not');
+      const mutable = 'is a draft, unpublished or mutable';
+      expect(() => layerPins(layerReleaseBody({ draft: true }), layerRelease)).toThrow(mutable);
+      expect(() => layerPins(layerReleaseBody({ published_at: null }), layerRelease)).toThrow(mutable);
+      expect(() => layerPins(layerReleaseBody({ immutable: false }), layerRelease)).toThrow(mutable);
+      expect(() => layerPins(layerReleaseBody({ author: { login: 'someone' } }), layerRelease)).toThrow(
+        `taucad/tau ${layerRelease} was not published by tau-release-bot[bot].`,
+      );
+      expect(() => layerPins(layerReleaseBody({ author: null }), layerRelease)).toThrow('was not published by');
+    });
+
+    it('refuses no layer archive or more than one', () => {
+      expect(() => layerPins(layerReleaseBody({ assets: [] }), layerRelease)).toThrow(
+        'attaches 0 layer archives (tau-picogk-layer-<os>-<arch>.tar.gz), not 1.',
+      );
+      const two = layerReleaseBody({
+        assets: [layerAssetBody(), layerAssetBody({ name: 'tau-picogk-layer-linux-x64.tar.gz' })],
+      });
+      expect(() => layerPins(two, layerRelease)).toThrow('attaches 2 layer archives');
+    });
+
+    it('refuses an archive without an uploaded state, a sha256 digest or a byte length', () => {
+      const withAsset = (overrides: Readonly<Record<string, unknown>>) =>
+        layerReleaseBody({ assets: [layerAssetBody(overrides)] });
+      const refusal = 'is not an uploaded asset with a sha256 digest and a byte length.';
+      expect(() => layerPins(withAsset({ state: 'starter' }), layerRelease)).toThrow(refusal);
+      expect(() => layerPins(withAsset({ digest: null }), layerRelease)).toThrow(refusal);
+      expect(() => layerPins(withAsset({ size: 0 }), layerRelease)).toThrow(refusal);
+    });
+
+    it('refuses an archive whose digest the tag does not name, from elsewhere, or over the cap', () => {
+      const withAsset = (overrides: Readonly<Record<string, unknown>>) =>
+        layerReleaseBody({ assets: [layerAssetBody(overrides)] });
+      expect(() => layerPins(withAsset({ digest: `sha256:${'f'.repeat(64)}` }), layerRelease)).toThrow(
+        `has sha256 ${'f'.repeat(64)}, which the release tag ${layerRelease} does not name.`,
+      );
+      const elsewhere = layerDownload(layerAsset, 'picogk-layer-0000000000000000');
+      expect(() => layerPins(withAsset({ browser_download_url: elsewhere }), layerRelease)).toThrow(
+        `is not downloaded from ${layerDownload(layerAsset)}.`,
+      );
+      expect(() => layerPins(withAsset({ size: picogkLayerCap + 1 }), layerRelease)).toThrow(
+        'over the 67108864-byte cap per layer.',
+      );
+    });
+  });
+
+  describe('parseLayer and layerOfTag', () => {
+    it('admits only taucad/tau at a picogk-layer-<16 hex> release', () => {
+      expect(parseLayer(`taucad/tau@${layerRelease}`)).toBe(layerRelease);
+      expect(() => parseLayer(`taucad/cadmpeg-ts@${layerRelease}`)).toThrow(
+        'Only taucad/tau layer releases are mirrored, not "taucad/cadmpeg-ts".',
+      );
+      expect(() => parseLayer('taucad/tau')).toThrow('"" is not a taucad/tau picogk-layer-<16 hex> release.');
+      expect(() => parseLayer('taucad/tau@desktop@1.0.0')).toThrow('Only taucad/tau layer releases');
+      expect(() => parseLayer('taucad/tau@desktop-1.0.0')).toThrow('is not a taucad/tau picogk-layer');
+      expect(() => parseLayer('taucad/tau@picogk-layer-ED1647310BE41500')).toThrow('is not a taucad/tau picogk-layer');
+      expect(() => parseLayer('taucad/tau@picogk-layer-ed1647310be415')).toThrow('is not a taucad/tau picogk-layer');
+    });
+
+    it('recovers the layer release from a tag by stripping the prefix and the key', () => {
+      expect(layerOfTag(`dependency@${layerRelease}-0123456789abcdef`)).toBe(`taucad/tau@${layerRelease}`);
+      expect(() => layerOfTag(`dependency@${layerRelease}`)).toThrow('is not a dependency@picogk-layer-');
+      expect(() => layerOfTag('dependency@cadmpeg-engines-0.1.0-0123456789abcdef')).toThrow(
+        'is not a dependency@picogk-layer-',
       );
     });
   });
@@ -613,6 +738,130 @@ describe('mirror-dependency-files', () => {
       });
     });
 
+    describe('--layer', () => {
+      const layerKey = blobsKey([layerHex]);
+      const layerTag = `dependency@${layerRelease}-${layerKey}`;
+      const layerTransport =
+        (
+          body: unknown,
+          bytes: Uint8Array<ArrayBuffer> = layerBytes,
+          seen: Array<{ url: string; init?: RequestInit }> = [],
+        ): typeof fetch =>
+        async (input, init) => {
+          const url = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+          seen.push({ url, init });
+          if (url === layerApi) {
+            return typeof body === 'number' ? new Response(undefined, { status: body }) : Response.json(body);
+          }
+          return serve(new Map([[layerDownload(layerAsset), bytes]]))(input, init);
+        };
+
+      it('fetches the layer, plans it under its sha256 and names the tag after the release', async () => {
+        const out = await temporary();
+        const result = io();
+        const seen: Array<{ url: string; init?: RequestInit }> = [];
+        const code = await run(['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', out], result.io, {
+          transport: layerTransport(layerReleaseBody(), layerBytes, seen),
+          retry: noWait,
+          token: 'token-value',
+        });
+
+        expect(code).toBe(0);
+        expect(result.out).toEqual([`key=${layerKey}`, `tag=${layerTag}`]);
+        expect(parsePlan(await readFile(join(out, 'plan.tsv'), 'utf8'))).toEqual([
+          {
+            sha256: layerHex,
+            byteLength: layerBytes.byteLength,
+            label: `picogk-layer/${layerAsset}@${layerHex.slice(0, 16)}`,
+          },
+        ]);
+        expect(await readFile(join(out, layerHex))).toEqual(Buffer.from(layerBytes));
+        // The token reaches the API only, never a download URL.
+        const authorized = seen.filter(({ init }) => new Headers(init?.headers).has('authorization'));
+        expect(authorized.map(({ url }) => url)).toEqual([layerApi]);
+      });
+
+      it('accepts its own tag and refuses one whose key does not name the bytes', async () => {
+        const accepted = io();
+        expect(
+          await run(
+            ['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', await temporary(), '--tag', layerTag],
+            accepted.io,
+            { transport: layerTransport(layerReleaseBody()), retry: noWait },
+          ),
+        ).toBe(0);
+
+        const refused = io();
+        const wrong = `dependency@${layerRelease}-0000000000000000`;
+        expect(
+          await run(
+            ['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', await temporary(), '--tag', wrong],
+            refused.io,
+            { transport: layerTransport(layerReleaseBody()), retry: noWait },
+          ),
+        ).toBe(1);
+        expect(refused.diagnostics.at(-1)).toBe(
+          `The tag ${wrong} does not name these bytes; they are ${layerTag}. Nothing is published.`,
+        );
+      });
+
+      it('refuses bytes that do not match the digest GitHub states, writing no plan', async () => {
+        const out = await temporary();
+        const result = io();
+        expect(
+          await run(['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', out], result.io, {
+            transport: layerTransport(layerReleaseBody(), encode('x'.repeat(layerBytes.byteLength))),
+            retry: noWait,
+          }),
+        ).toBe(1);
+        expect(result.diagnostics.at(-1)).toContain(
+          `picogk-layer/${layerAsset}@${layerHex.slice(0, 16)}: no pinned URL serves`,
+        );
+        expect(await readdir(out)).not.toContain('plan.tsv');
+      });
+
+      it('refuses a missing or mutable release and another repository before any download', async () => {
+        const missing = io();
+        expect(
+          await run(['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', await temporary()], missing.io, {
+            transport: layerTransport(404),
+            retry: noWait,
+          }),
+        ).toBe(1);
+        expect(missing.diagnostics.at(-1)).toBe(
+          `${layerApi} answered HTTP 404; a draft or missing release is not mirrored.`,
+        );
+
+        const seen: Array<{ url: string }> = [];
+        const mutable = io();
+        expect(
+          await run(['fetch', '--layer', `taucad/tau@${layerRelease}`, '--out', await temporary()], mutable.io, {
+            transport: layerTransport(layerReleaseBody({ immutable: false }), layerBytes, seen),
+            retry: noWait,
+          }),
+        ).toBe(1);
+        expect(mutable.diagnostics.at(-1)).toContain('is a draft, unpublished or mutable');
+        expect(seen.map(({ url }) => url)).toEqual([layerApi]);
+
+        const other = io();
+        expect(
+          await run(['fetch', '--layer', `evil/tau@${layerRelease}`, '--out', await temporary()], other.io, {
+            transport: layerTransport(layerReleaseBody()),
+            retry: noWait,
+          }),
+        ).toBe(1);
+        expect(other.diagnostics.at(-1)).toBe('Only taucad/tau layer releases are mirrored, not "evil/tau".');
+      });
+
+      it('recovers the layer release from a tag', async () => {
+        const result = io();
+        expect(await run(['layer-of', '--tag', layerTag], result.io)).toBe(0);
+        expect(result.out).toEqual([`layer=taucad/tau@${layerRelease}`]);
+        const refused = io();
+        expect(await run(['layer-of', '--tag', 'dependency@dotnet-runtime-0123456789abcdef'], refused.io)).toBe(1);
+      });
+    });
+
     it('rejects usage errors', async () => {
       const result = io();
       expect(await run(['fetch', '--manifest', 'x'], result.io)).toBe(2);
@@ -626,6 +875,14 @@ describe('mirror-dependency-files', () => {
         await run(['fetch', '--release', `taucad/cadmpeg-ts@${version}`, '--manifest', 'x', '--out', 'o'], result.io),
       ).toBe(2);
       expect(await run(['release-of'], result.io)).toBe(2);
+      expect(await run(['fetch', '--layer', `taucad/tau@${layerRelease}`], result.io)).toBe(2);
+      expect(
+        await run(
+          ['fetch', '--layer', `taucad/tau@${layerRelease}`, '--release', `taucad/cadmpeg-ts@${version}`, '--out', 'o'],
+          result.io,
+        ),
+      ).toBe(2);
+      expect(await run(['layer-of'], result.io)).toBe(2);
     });
   });
 });

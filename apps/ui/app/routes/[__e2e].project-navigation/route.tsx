@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { routeChatWorkingCopy } from '@taucad/project-library/types/project-library.types';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ProjectManifest } from '@taucad/types';
 import { idPrefix } from '@taucad/types/constants';
@@ -157,17 +158,21 @@ const ProjectNavigationDebugRoute = (): React.JSX.Element => {
           files: { [alphaEntryPath]: { content: encode(model(18)) } },
         });
         if (seedActivityChats) {
-          const [olderChat] = await getChatsForResource(projectA.id);
+          const copyA = routeChatWorkingCopy(projectA.id);
+          const [olderChat] = await getChatsForResource(copyA.workingCopyId);
           if (!olderChat) {
             throw new Error('Project Navigation A did not create its initial chat');
           }
           await wait(25);
-          const newerChat = await createChat(projectA.id, { name: 'Newer activity', messages: [] });
+          const newerChat = await createChat(copyA.workingCopyId, copyA.projectId, {
+            name: 'Newer activity',
+            messages: [],
+          });
           // Unread lives in the project's composer unread record, which the chat-session store restores on bind (D9).
           const unreadRecord = createComposerRecordStore(recordFiles, composerRecordPaths.unread(projectA.id));
           await unreadRecord.patch({ unread: { [newerChat.id]: true } });
           await wait(25);
-          await patchChat(olderChat.id, 'name', 'Older activity');
+          await patchChat(copyA.workingCopyId, olderChat.id, 'name', 'Older activity');
           const scope = globalThis as typeof globalThis & {
             __TAU_CHAT_ACTIVITY_TEST__?: {
               read(): Promise<unknown>;
@@ -176,8 +181,8 @@ const ProjectNavigationDebugRoute = (): React.JSX.Element => {
           scope.__TAU_CHAT_ACTIVITY_TEST__ = {
             async read() {
               const [chats, projectState, unreadRead] = await Promise.all([
-                getChatsForResource(projectA.id),
-                getProjectLibraryState(projectA.id),
+                getChatsForResource(copyA.workingCopyId),
+                getProjectLibraryState(copyA.workingCopyId),
                 unreadRecord.read(),
               ]);
               const unread = unreadRead.status === 'valid' ? (unreadRead.record.unread ?? {}) : {};

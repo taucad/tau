@@ -94,7 +94,6 @@ function TraceHistorySelector({
       getValue={(item) => item.id}
       value={selectedItem}
       searchPlaceHolder='Filter traces…'
-      isSearchEnabled={items.length > 8}
       renderLabel={(item, selected) => (
         <span className='flex w-full items-center justify-between gap-3'>
           <span className='min-w-0'>
@@ -108,12 +107,13 @@ function TraceHistorySelector({
     >
       <Button
         variant='ghost'
-        size='sm'
-        className='h-7 max-w-52 min-w-0 justify-between gap-2 rounded-lg px-2 text-xs hover:bg-muted'
+        size='dense'
+        glyph='sm'
+        className='max-w-52 min-w-0 justify-between gap-2 rounded-lg px-2.5 hover:bg-muted'
         aria-label={`Selected trace: ${selectedItem.label}`}
       >
         <span className='truncate'>{selectedItem.label}</span>
-        <ChevronDown className='size-3.5 shrink-0 text-muted-foreground' />
+        <ChevronDown className='shrink-0 text-muted-foreground' />
       </Button>
     </ComboBoxResponsive>
   );

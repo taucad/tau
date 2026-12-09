@@ -1,5 +1,7 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
@@ -27,12 +29,8 @@ const state = vi.hoisted(() => ({
   listeners: new Map<string, Array<(...args: unknown[]) => void>>(),
 }));
 
-const { sentryHookup } = vi.hoisted(() => ({ sentryHookup: vi.fn() }));
 /* The SDK's preload hooks its IPC up on import (SB11); node_modules is not inlined, so it would load real `electron`. */
-vi.mock('@sentry/electron/preload', () => {
-  sentryHookup();
-  return {};
-});
+vi.mock('@sentry/electron/preload', () => ({}));
 vi.mock('electron', () => ({
   contextBridge: {
     exposeInMainWorld: vi.fn((name: string, value: unknown) => {
@@ -85,8 +83,16 @@ beforeEach(async () => {
 });
 
 describe('desktop preload error reporting', () => {
-  it('should hook the Sentry renderer IPC up on load', () => {
-    expect(sentryHookup).toHaveBeenCalled();
+  it('should hook the Sentry renderer IPC up on load', async () => {
+    /* Its own load: the hoisted mock's factory runs on the file's first import only, whichever test that is. */
+    const hookup = vi.fn();
+    vi.doMock('@sentry/electron/preload', () => {
+      hookup();
+      return {};
+    });
+    vi.resetModules();
+    await import('./preload.js');
+    expect(hookup).toHaveBeenCalledOnce();
   });
 });
 
@@ -370,6 +376,15 @@ describe('desktop native kernel preload bridge', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(desktopNativeKernelChannels.cancel, 'build123d');
     unsubscribe();
     expect(state.listeners.get(desktopNativeKernelChannels.progress)).toEqual([]);
+  });
+});
+
+describe('desktop sandbox preload bridge (Windows sandbox target state, W3)', () => {
+  it("should run Set up Tau's sandbox over its one fixed route, with no argument from the page", async () => {
+    const { sandbox } = state.exposed.get('tau') as { readonly sandbox: DesktopSandboxBridge };
+    vi.mocked(ipcRenderer.invoke).mockClear();
+    await sandbox.setUp();
+    expect(vi.mocked(ipcRenderer.invoke).mock.calls).toEqual([[desktopSandboxChannels.setUp]]);
   });
 });
 

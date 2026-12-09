@@ -78,7 +78,9 @@ export function PlanCards<Entry extends PlanCardEntry>({
             className={cn('relative flex flex-col', entry.popular && 'border-primary shadow-md')}
           >
             {entry.popular ? (
-              <Badge className='absolute -top-2.5 left-1/2 -translate-x-1/2'>Most popular</Badge>
+              <Badge variant='emphasis' className='absolute -top-2.5 left-1/2 -translate-x-1/2'>
+                Most popular
+              </Badge>
             ) : undefined}
             <CardHeader>
               <CardTitle level={3} variant='title'>

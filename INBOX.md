@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T07:56:52.717Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T07:58:29.346Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (13 of 20)
 
@@ -36,7 +36,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 114 | 2026-12-09 | 2026-12-16 |
 
 <details>
-<summary>72 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>73 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
@@ -81,36 +81,37 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 61 | 2026-12-09 | 2026-12-16 |
 | `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 155 | 2026-12-09 | 2026-12-16 |
 | `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 133 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 40 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-attachments.spec.ts > sends an attached PDF to the provider as a document block with no sentinel left` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-in-project.spec.ts > builds an openrscad model on disk from the project chat` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-in-project.spec.ts > claims no save when the gateway refuses the turn` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-launcher-2.spec.ts > runs a turn in the services utility through the real Tau gateway` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 119 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 119 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-replay.spec.ts > builds an openrscad model on disk from the desktop composer` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-replay.spec.ts > renders an external write through the native kernel utility` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-replay.spec.ts > renders and replays a legacy log that inlines base64 image bytes` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-replay.spec.ts > signs in and creates a project on real disk from the composer` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-kernel-freshness.spec.ts > answers the repaired source after reporting the broken one` | 40 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 34 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should keep a removed folder chat history on disk and list it again when the fol…` | 46 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should start Home over 28 deleted folders with nothing forgotten automatically` | 46 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the chat banner without uploading anything` | 36 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the Print pane without uploading anything` | 36 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 36 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > reviews the chat pyramid print from the chat banner and starts it only from the pane` | 36 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 36 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 83 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 83 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should converge two devices that changed different files` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should merge disjoint keys of one parameter record cleanly` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should refuse to undo past a decision with the merge sentence, writing nothing (D15)` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should settle the desktop on the browser’s pushed head within 5 s, without a reload` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should show a travelling decision on both devices and settle both when either decides (D14)` | 20 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > live and automatic > should undo only its own change after the other device minted on top (D15)` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 120 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 120 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 35 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 37 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 37 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 84 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 84 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should converge two devices that changed different files` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should merge disjoint keys of one parameter record cleanly` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should refuse to undo past a decision with the merge sentence, writing nothing (D15)` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should settle the desktop on the browser’s pushed head within 5 s, without a reload` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should show a travelling decision on both devices and settle both when either decides (D14)` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > live and automatic > should undo only its own change after the other device minted on top (D15)` | 21 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should back up a project that was never published` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should carry a restore on the browser to the desktop by fast-forward` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should merge and render ordered replies from two divergent device logs` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should report a sync state in the Sync region once a remote is connected` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep mine` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep theirs` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should round-trip 5 MiB STEP files on both clients without publishing exports or re-uploading LFS` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should show a connected Tau Cloud remote in the Sync region` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should open the browser’s backed-up project in a terminal with tau clone` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should show a revision the terminal saved as arrived while a turn holds the browser’s files` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should list the browser’s project in the desktop library and open it under the same id` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > chat attachments across two clients > should carry an image and a PDF once and render them on the second device` | 20 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should say Not backed up while the API is unreachable and push the queued close head on reconnect` | 20 | 2026-12-09 | 2026-12-16 |
 
 </details>

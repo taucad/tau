@@ -463,7 +463,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
 
   it('should name every held-out file and block, with its owner issues, in testing policy § 16.6', () => {
     const policy = read('docs/policy/testing-policy.md');
-    const section = policy.slice(policy.indexOf('### 16.6 Shadow Rows'), policy.indexOf('### 16.7'));
+    const section = policy.slice(policy.indexOf('### 16.6 Probation and Rings'), policy.indexOf('### 16.7'));
     expect(section.length).toBeGreaterThan(0);
     const heldOutEverywhere: Record<string, string> = {
       ...Object.fromEntries(

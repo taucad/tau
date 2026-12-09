@@ -1938,6 +1938,29 @@ describe('ProjectLibrary', () => {
     expect(screen.getAllByLabelText('Location: Home in this browser')).toHaveLength(50);
   });
 
+  it.each([
+    ['grid', /^1–20 of 60 projects$/u],
+    ['table', /^0 of 60 project\(s\) selected\.$/u],
+  ])('counts what the %s view can act on under its pages', (viewMode, count) => {
+    mockCookieValues = { [cookieName.projectViewMode]: viewMode };
+    mockUseProjectsResult = {
+      ...createUseProjectsResult(),
+      projects: Array.from({ length: 60 }, (_, index) =>
+        makeProject(`proj_${String(index).padStart(21, 'p')}`, `Project ${index}`, `/project-${index}`),
+      ),
+    };
+
+    render(
+      <TestRouter>
+        <TooltipProvider>
+          <ProjectLibrary />
+        </TooltipProvider>
+      </TestRouter>,
+    );
+
+    expect(screen.getByText(count)).toBeInTheDocument();
+  });
+
   it('remembers a newly chosen page size', async () => {
     Element.prototype.hasPointerCapture = vi.fn(() => false);
     Element.prototype.scrollIntoView = vi.fn();

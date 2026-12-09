@@ -1420,7 +1420,8 @@ export function RevisionSyncRegion({
       className={cn('flex shrink-0 flex-col border-t border-border bg-sidebar text-xs', className)}
     >
       {above.length === 0 ? null : <div className='flex flex-col gap-3 border-b px-3 py-2'>{above}</div>}
-      <div className='flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 px-3 py-1.5'>{line}</div>
+      {/* The status and its trailing action (Manage, Back up) share one centre line, as a phone row does. */}
+      <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5'>{line}</div>
       {/* I11: disconnecting is the one backup action that asks first. */}
       <AlertDialog
         open={confirmingDisconnect && isConnected}

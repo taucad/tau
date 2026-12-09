@@ -10,6 +10,7 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { ChatContextInsertionProvider } from '@taucad/chat-ui/components/chat-context-insertion';
 import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
 
 /** One viewer/workbench composition for published examples and owned project previews. */
@@ -25,6 +26,27 @@ export function PreviewWorkbenchLayout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const openWorkbench = useCallback(() => {
     setDrawerOpen(true);
+  }, []);
+  /* The viewer publishes its width tier rather than being a query container (R2, I3). Beside the workbench a divider
+   * resizes it, so the tier comes from the sizes Allotment reports; on its own it fills the page, and its box's own
+   * ResizeObserver reports it. A pane mounted after the last layout publishes that layout's width. */
+  const viewerPaneRef = useRef<HTMLDivElement | undefined>(undefined);
+  const viewerPaneWidthRef = useRef<number | undefined>(undefined);
+  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+  const attachViewerPane = useCallback((element: HTMLDivElement | null) => {
+    viewerPaneRef.current = element ?? undefined;
+    if (element && viewerPaneWidthRef.current !== undefined) {
+      publishViewerWidth(element, viewerPaneWidthRef.current);
+    }
+  }, []);
+  const handlePanesChange = useCallback((sizes: readonly number[]) => {
+    const viewerSize = sizes[0];
+    if (viewerSize !== undefined) {
+      viewerPaneWidthRef.current = viewerSize;
+      if (viewerPaneRef.current) {
+        publishViewerWidth(viewerPaneRef.current, viewerSize);
+      }
+    }
   }, []);
   return (
     <div ref={rootRef} className='@container/preview flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar'>
@@ -67,7 +89,7 @@ export function PreviewWorkbenchLayout({
                   </div>
                 </DrawerContent>
               </Drawer>
-              <section className='relative min-h-0 flex-1 bg-background'>
+              <section ref={observeViewerWidth} className='relative min-h-0 flex-1 bg-background'>
                 <ViewerDockview profile='shared' />
               </section>
             </>
@@ -80,9 +102,12 @@ export function PreviewWorkbenchLayout({
                   separator={false}
                   proportionalLayout={false}
                   className='size-full overflow-hidden rounded-lg border border-border bg-background'
+                  onChange={handlePanesChange}
                 >
                   <Allotment.Pane minSize={360} priority={LayoutPriority.High}>
-                    <ViewerDockview profile='shared' />
+                    <div ref={attachViewerPane} className='size-full'>
+                      <ViewerDockview profile='shared' />
+                    </div>
                   </Allotment.Pane>
                   <Allotment.Pane minSize={300} preferredSize={380} priority={LayoutPriority.Low}>
                     <div className='size-full border-l border-border'>

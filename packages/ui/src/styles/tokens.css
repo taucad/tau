@@ -623,6 +623,26 @@
   }
 }
 
+/* VIEWER WIDTH — the viewer's width tiers, read from the `data-viewer-width` attribute its layout owner publishes
+   (`@taucad/workbench-panes/shell/viewer-width`): xs below 320 px, sm from 320, md from 420, lg from 520, xl from
+   576 (36rem). A divider resizes the viewer at pointer rate, so it is not a query container (editor layout
+   performance, I3). The nearest publisher decides, as the nearest container did, for up to two nesting levels (a
+   lane and the stage inside it): the second clause drops an element whose nearer publisher, inside a matching one, is
+   in another tier. A third level inside a second in another tier matches neither.
+   `viewer-max-sm:` was `@max-[20rem]/viewer:`, `viewer-max-md:` `@max-[420px]/viewer:`, `viewer-lg:`
+   `@min-[520px]/viewer:`, `viewer-max-xl:` `@max-xl/viewer:` and `viewer-xl:` `@xl/viewer:`. */
+@custom-variant viewer-max-sm (&:where([data-viewer-width='xs'] *):not(:where([data-viewer-width='xs'] [data-viewer-width]:not([data-viewer-width='xs']) *)));
+@custom-variant viewer-max-md (&:where(:is([data-viewer-width='xs'], [data-viewer-width='sm']) *):not(:where(:is([data-viewer-width='xs'], [data-viewer-width='sm']) [data-viewer-width]:not([data-viewer-width='xs'], [data-viewer-width='sm']) *)));
+@custom-variant viewer-lg (&:where(:is([data-viewer-width='lg'], [data-viewer-width='xl']) *):not(:where(:is([data-viewer-width='lg'], [data-viewer-width='xl']) [data-viewer-width]:not([data-viewer-width='lg'], [data-viewer-width='xl']) *)));
+@custom-variant viewer-max-xl (&:where([data-viewer-width]:not([data-viewer-width='xl']) *):not(:where([data-viewer-width]:not([data-viewer-width='xl']) [data-viewer-width='xl'] *)));
+@custom-variant viewer-xl (&:where([data-viewer-width='xl'] *):not(:where([data-viewer-width='xl'] [data-viewer-width]:not([data-viewer-width='xl']) *)));
+
+/* COMPOSER WIDTH — the chat composer's width class, read from the `data-composer-width` attribute the layout that
+   places it publishes (`@taucad/chat-ui/components/chat-input-styles`, `chatComposerWidthTier`): compact below 768 px,
+   wide from 768. A divider resizes the chat lane and its composer, so the composer is not a query container (editor
+   layout performance, I3). The nearest publisher decides. `composer-compact:` was `@max-[768px]/composer:`. */
+@custom-variant composer-compact (&:where([data-composer-width='compact'] *):not(:where([data-composer-width='compact'] [data-composer-width='wide'] *)));
+
 /* EDGE NEEDED (Rule 4) — where a fill one step off its surface cannot mark a control's or a card's edge: the
    Black and High contrast themes, `prefers-contrast: more` and forced colours. A control or card that relies
    on a fill adds `edge-needed:border edge-needed:border-(--control-edge)`. */

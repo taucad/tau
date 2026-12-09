@@ -1360,6 +1360,7 @@ const freezeVisibleCanvases = async (page: Page): Promise<void> => {
         const computed = getComputedStyle(element);
         const image = document.createElement('img');
         for (const property of computed) {
+          // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- copies every computed property onto a detached image, once per capture.
           image.style.setProperty(
             property,
             computed.getPropertyValue(property),

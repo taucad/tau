@@ -120,6 +120,8 @@
     "tau-lint/no-bare-random-uuid": "error",
     "tau-lint/no-direct-indexeddb": "error",
     "tau-lint/no-raw-set-from-camera": "error",
+    // Editor layout performance R3/I2: no inherited custom property written through style.setProperty outside the allowlist.
+    "tau-lint/no-style-custom-property-write": "error",
     // Adaptive app deployment mode I8: a Cloud import() only through the one loader; no lazy() of Cloud code.
     "tau-lint/no-cloud-import-outside-loader": "error",
     // PL7 staging defects FP9: every import() and React lazy() in the web app's browser code goes through the one

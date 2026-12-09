@@ -8,7 +8,9 @@ import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { GraphicsProvider } from '@taucad/viewer/hooks/use-graphics';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
+import { ViewerHeaderActions } from '@taucad/workbench-panes/shell/viewer-header-actions';
 import { ViewerStage } from '@taucad/workbench-panes/shell/viewer-stage';
+import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 
 const editorRef = vi.hoisted(() => ({
   getSnapshot: () => ({ context: { focusedChatId: 'chat-browser' } }),
@@ -34,6 +36,15 @@ type GraphicsActor = Actor<typeof graphicsMachine>;
 type Box = Readonly<{ left: number; top: number; right: number; bottom: number; width: number; height: number }>;
 
 const actors: GraphicsActor[] = [];
+
+/** The stage's host publishes its width tier: at once, so the first assertion sees it, then from its observer. */
+// oxlint-disable-next-line no-restricted-types -- React's ref callback type admits null.
+const publishStageWidth = (element: HTMLElement | null): (() => void) | undefined => {
+  if (element !== null) {
+    publishViewerWidth(element, element.clientWidth);
+  }
+  return observeViewerWidth(element);
+};
 
 afterEach(() => {
   cleanup();
@@ -76,7 +87,8 @@ const renderStage = ({
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
-          <div data-testid='stage' style={{ width: '100%', height }}>
+          {/* The host publishes the stage's width tier, as the project viewer's dock panel does. */}
+          <div ref={publishStageWidth} data-testid='stage' style={{ width: '100%', height }}>
             <ViewerStage
               graphicsRef={actor}
               regionId='browser-viewer-canvas'
@@ -424,5 +436,129 @@ describe('Viewer controls on desktop in Chromium', () => {
     await userEvent.click(gear);
     const menu = await screen.findByRole('menu');
     await expect.poll(() => box(menu).bottom).toBeLessThanOrEqual(gearBox.top);
+  });
+});
+
+/*
+ * Lane size classes (editor layout performance R2): the viewer reads its width tier from the attribute its layout owner
+ * publishes, not from a query container. Each row sets a lane width one pixel either side of a tier boundary, publishes
+ * it as the workspace does (from the number, not a DOM read), and checks the layout the container queries gave: the
+ * controls line wraps below 20rem, the tool labels show from 520 px, the header labels from 36rem.
+ */
+const tierRows = [
+  { width: 319, isWrapped: true, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 321, isWrapped: false, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 519, isWrapped: false, hasToolLabels: false, hasHeaderLabels: false },
+  { width: 521, isWrapped: false, hasToolLabels: true, hasHeaderLabels: false },
+  { width: 575, isWrapped: false, hasToolLabels: true, hasHeaderLabels: false },
+  { width: 577, isWrapped: false, hasToolLabels: true, hasHeaderLabels: true },
+] as const;
+
+describe('Viewer width tiers in Chromium', () => {
+  it.each(tierRows)(
+    'lays out a $width px viewer lane at its tier',
+    async ({ width, isWrapped, hasToolLabels, hasHeaderLabels }) => {
+      await page.viewport(1280, 800);
+      const actor = startGraphics();
+      render(
+        <KeyboardProvider>
+          <TooltipProvider>
+            <GraphicsProvider graphicsRef={actor}>
+              <div
+                ref={(element) => {
+                  if (element) {
+                    publishViewerWidth(element, width);
+                  }
+                }}
+                data-testid='lane'
+                className='flex flex-col bg-background'
+                style={{ width, height: 480 }}
+              >
+                <div className='flex h-9 items-center border-b'>
+                  <ViewerHeaderActions onOpenPane={() => undefined} />
+                </div>
+                <div className='min-h-0 flex-1'>
+                  <ViewerStage
+                    graphicsRef={actor}
+                    regionId='browser-viewer-canvas'
+                    renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                    controls={<ChatViewerControls />}
+                  />
+                </div>
+              </div>
+            </GraphicsProvider>
+          </TooltipProvider>
+        </KeyboardProvider>,
+      );
+      const lane = screen.getByTestId('lane');
+      expect(lane.dataset['viewerWidth']).toBe(
+        width < 320 ? 'xs' : width < 420 ? 'sm' : width < 520 ? 'md' : width < 576 ? 'lg' : 'xl',
+      );
+      const section = controlsGroup().querySelector<HTMLElement>('[data-tool="section"]')!;
+      // The controls line: the row the tools sit on.
+      let line = section.parentElement!;
+      while (getComputedStyle(line).display !== 'flex' || getComputedStyle(line).flexDirection !== 'row') {
+        line = line.parentElement!;
+      }
+      expect(getComputedStyle(line).flexWrap).toBe(isWrapped ? 'wrap' : 'nowrap');
+      const sectionLabel = section.querySelector<HTMLElement>('span')!;
+      expect(getComputedStyle(sectionLabel).display !== 'none').toBe(hasToolLabels);
+      for (const name of ['Share', 'Export']) {
+        const label = screen.getByRole('button', { name }).querySelector('span')!;
+        expect(getComputedStyle(label).display !== 'none').toBe(hasHeaderLabels);
+      }
+      await page.screenshot({
+        element: lane,
+        path: `../../../../../out/test-results/vitest-browser/viewer-width-tiers/lane-${String(width)}.png`,
+      });
+    },
+  );
+});
+
+describe('Viewer width tier in fullscreen in Chromium', () => {
+  it('lays out a fullscreen stage at the screen width, not its narrow lane, and returns to the lane on exit', async () => {
+    await page.viewport(1280, 800);
+    const actor = startGraphics();
+    render(
+      <KeyboardProvider>
+        <TooltipProvider>
+          <GraphicsProvider graphicsRef={actor}>
+            {/* A narrow lane, as a dock panel publishes it: its tier holds the tool labels back. */}
+            <div
+              ref={(element) => {
+                if (element) {
+                  publishViewerWidth(element, 300);
+                }
+              }}
+              data-testid='lane'
+              style={{ width: 300, height: 480 }}
+            >
+              <ViewerStage
+                graphicsRef={actor}
+                regionId='browser-viewer-canvas'
+                renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                controls={<ChatViewerControls />}
+              />
+            </div>
+          </GraphicsProvider>
+        </TooltipProvider>
+      </KeyboardProvider>,
+    );
+    const stage = screen.getByTestId('lane').querySelector<HTMLElement>('[data-viewer-frame]')!;
+    const sectionLabel = (): HTMLElement =>
+      controlsGroup().querySelector<HTMLElement>('[data-tool="section"]')!.querySelector<HTMLElement>('span')!;
+    expect(getComputedStyle(sectionLabel()).display).toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enter fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBe(stage);
+    // The stage fills the 1280 px screen, so it publishes the widest tier over the lane's and the labels show.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBe('xl');
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).not.toBe('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Exit fullscreen' }));
+    await expect.poll(() => document.fullscreenElement).toBeNull();
+    // Out of fullscreen the stage publishes nothing, so the lane decides again.
+    await expect.poll(() => stage.dataset['viewerWidth']).toBeUndefined();
+    await expect.poll(() => getComputedStyle(sectionLabel()).display).toBe('none');
   });
 });

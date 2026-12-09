@@ -109,7 +109,7 @@ describe('ProjectWorkspaceActions', () => {
 
     const share = screen.getByRole('button', { name: 'Share' });
     expect(share).toHaveAttribute('data-slot', 'pane-button');
-    expect(share).toHaveClass('@max-xl/viewer:w-7');
+    expect(share).toHaveClass('viewer-max-xl:w-7');
     await user.click(share);
     await user.click(screen.getByRole('button', { name: 'Export' }));
 

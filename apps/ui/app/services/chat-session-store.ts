@@ -3158,51 +3158,6 @@ export class ChatSessionStore {
     }
   }
 
-  #stopSession(session: InternalSession, origin: StopOrigin): void {
-    const { key } = session;
-    /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
-    if (session.stop?.withdrawing !== undefined) {
-      return;
-    }
-    /* Only the person's own Stop takes a send back, the sidebar's included (turn reduction W6b, D9); closing a project, or
-     * a new turn, lets it go out. */
-    const personal = origin === 'stop-button' || origin === 'stop-shortcut' || origin === 'close-chat';
-    if (personal && !session.commandInFlight) {
-      const withdrawal = this.#withdrawDepartingSend(session, origin);
-      if (withdrawal !== undefined) {
-        void withdrawal;
-        return;
-      }
-    }
-    /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
-    if (personal && !session.commandInFlight && session.hostWait !== undefined) {
-      void this.#takeBackWaitingSend(session, origin);
-      return;
-    }
-    /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
-     * here. Otherwise the log's current run. */
-    const { activeCommand, departing, handedOff } = session;
-    const target = session.commandInFlight
-      ? activeCommand?.type === 'start' || activeCommand?.type === 'resume'
-        ? activeCommand.payload.runId
-        : undefined
-      : departing?.command === undefined
-        ? handedOff?.runId
-        : departing.requestId;
-    session.stop = {
-      origin,
-      withdrawing: undefined,
-      target: target ?? session.stop?.target,
-      sent: session.stop?.sent,
-      cancelId: session.stop?.cancelId,
-      over: origin === 'close-chat' ? this.#pressStamp(session, target) : session.stop?.over,
-    };
-    this.#chatTopics.get(key.chatId)?.emit();
-    if (!session.commandInFlight) {
-      void this.#cancelSessionRun(session);
-    }
-  }
-
   /**
    * What this page knows of a chat that its log does not say (turn reduction TD4): the sidebar row, the Agents pane and
    * the composer read what a chat is doing from the projection (`selectProjectedChatStatus`), with these facts as
@@ -3498,6 +3453,51 @@ export class ChatSessionStore {
     }
     const binding = await session.composer;
     await binding.record.attachments.retainOnly(referencedAttachments(session.draftActorRef.getSnapshot().context));
+  }
+
+  #stopSession(session: InternalSession, origin: StopOrigin): void {
+    const { key } = session;
+    /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
+    if (session.stop?.withdrawing !== undefined) {
+      return;
+    }
+    /* Only the person's own Stop takes a send back, the sidebar's included (turn reduction W6b, D9); closing a project, or
+     * a new turn, lets it go out. */
+    const personal = origin === 'stop-button' || origin === 'stop-shortcut' || origin === 'close-chat';
+    if (personal && !session.commandInFlight) {
+      const withdrawal = this.#withdrawDepartingSend(session, origin);
+      if (withdrawal !== undefined) {
+        void withdrawal;
+        return;
+      }
+    }
+    /* A send its host refused with a wait never ran: Stop takes it back between its re-sends. */
+    if (personal && !session.commandInFlight && session.hostWait !== undefined) {
+      void this.#takeBackWaitingSend(session, origin);
+      return;
+    }
+    /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
+     * here. Otherwise the log's current run. */
+    const { activeCommand, departing, handedOff } = session;
+    const target = session.commandInFlight
+      ? activeCommand?.type === 'start' || activeCommand?.type === 'resume'
+        ? activeCommand.payload.runId
+        : undefined
+      : departing?.command === undefined
+        ? handedOff?.runId
+        : departing.requestId;
+    session.stop = {
+      origin,
+      withdrawing: undefined,
+      target: target ?? session.stop?.target,
+      sent: session.stop?.sent,
+      cancelId: session.stop?.cancelId,
+      over: origin === 'close-chat' ? this.#pressStamp(session, target) : session.stop?.over,
+    };
+    this.#chatTopics.get(key.chatId)?.emit();
+    if (!session.commandInFlight) {
+      void this.#cancelSessionRun(session);
+    }
   }
 
   /**

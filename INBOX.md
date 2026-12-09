@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T10:38:28.357Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T10:39:56.848Z. Do not edit: the next run rewrites it.
 
-## Quarantined (14 of 20)
+## Quarantined (15 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | `apps/cli-e2e/quarantine.json` | [taucad/tau#3156](https://github.com/taucad/tau/issues/3156) | unreproduced | rifont | 2026-12-17 (8 d) |
 | `src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3388](https://github.com/taucad/tau/issues/3388) | timing-budget | rifont | 2026-12-20 (11 d) |
 | `src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3460](https://github.com/taucad/tau/issues/3460) | timing-budget | rifont | 2026-12-22 (13 d) |
+| `e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it` | `packages/agent-plugin/quarantine.json` | [taucad/tau#3533](https://github.com/taucad/tau/issues/3533) | timing-budget | rifont | 2026-12-23 (14 d) |
 | `src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch` | `packages/filesystem/quarantine.json` | [taucad/tau#3507](https://github.com/taucad/tau/issues/3507) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept` | `apps/ui-e2e/quarantine.json` | [taucad/tau#3440](https://github.com/taucad/tau/issues/3440) | unreproduced | rifont | 2026-12-23 (14 d) |
 | `src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the ope…` | `packages/plugins/middleware/quarantine.json` | [taucad/tau#3505](https://github.com/taucad/tau/issues/3505) | unreproduced | rifont | 2026-12-23 (14 d) |

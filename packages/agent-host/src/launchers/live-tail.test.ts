@@ -211,6 +211,23 @@ describe('createLiveTail', () => {
     expect(tail.bytes).toBe('small'.length * 2);
   });
 
+  it('should send a block whose only change since its start is its reasoning summary, as it charges it', () => {
+    /* At the default caps: the summary fits the chat cap and, on the wire, the subscriber budget. */
+    const tail = createLiveTail();
+    tail.begin(chatId, 'g1');
+    const thinking = { ...at('g1'), messageId: 'msg-summary' } as const;
+    const summary = 's'.repeat(30_000);
+    tail.observe({ ...thinking, type: 'thinking-start' });
+    tail.observe({ ...thinking, type: 'thinking-delta', delta: '', offset: 0, reasoningSummary: summary });
+
+    /* The summary is charged and is what the block holds: it goes on the wire, on the delta from offset 0. */
+    expect(tail.bytes).toBe(summary.length * 2);
+    expect(tail.snapshot(chatId).events).toEqual([
+      { ...thinking, type: 'thinking-start' },
+      { ...thinking, type: 'thinking-delta', delta: '', offset: 0, reasoningSummary: summary },
+    ]);
+  });
+
   it('should drop the largest message of any chat past the process cap', () => {
     const tail = createLiveTail({ chatBytes: 100, processBytes: 150 });
     for (const [chat, size] of [

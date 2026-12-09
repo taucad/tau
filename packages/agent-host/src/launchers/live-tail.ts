@@ -201,7 +201,8 @@ const largestOf = (held: Iterable<Held>): Held | undefined => {
 };
 
 /**
- * What one entry replays: a block as its start, one delta from offset 0 and its end; a call as its start and end.
+ * What one entry replays: a block as its start, one delta from offset 0 (when it holds content, or metadata its start
+ * does not state) and its end; a call as its start and end.
  *
  * @param entry - The tail's entry.
  * @returns Its events, in the order a subscriber is sent them.
@@ -214,7 +215,8 @@ const eventsOf = (entry: Entry): SourceLiveEvent[] => {
     return [entry.start, ...(entry.end === undefined ? [] : [entry.end])];
   }
   const events: SourceLiveEvent[] = [entry.start];
-  if (entry.content !== '') {
+  /* The delta carries what the block holds since its start, its latest metadata included, which the caps charge. */
+  if (entry.content !== '' || entry.meta !== metaOf(entry.start)) {
     const { chatId: chat, runId, messageId, contentIndex, sourceGeneration } = entry.start;
     const base = { chatId: chat, runId, messageId, contentIndex, sourceGeneration, offset: 0 };
     events.push(

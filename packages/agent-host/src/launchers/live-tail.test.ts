@@ -195,6 +195,22 @@ describe('createLiveTail', () => {
     expect(sent(tail)).toEqual(['msg-large:next run']);
   });
 
+  it("should charge a block's retained phase or reasoning summary against the chat cap", () => {
+    const tail = opened();
+    const thinking = { ...at('g1'), messageId: 'msg-summary', contentIndex: 0 } as const;
+    tail.observe(start('msg-small'));
+    tail.observe(delta('msg-small', 'small'));
+    tail.observe({ ...thinking, type: 'thinking-start', reasoningSummary: 's'.repeat(20) });
+    expect(tail.bytes).toBe(('small'.length + 20) * 2);
+
+    tail.observe({ ...thinking, type: 'thinking-delta', delta: 'x', reasoningSummary: 'r'.repeat(40) });
+
+    /* Its text is one unit, but the summaries it holds pass the 100-byte cap: the block is dropped. */
+    expect(tail.snapshot(chatId).events.filter((event) => event.messageId === 'msg-summary')).toEqual([]);
+    expect(sent(tail)).toEqual(['msg-small:small']);
+    expect(tail.bytes).toBe('small'.length * 2);
+  });
+
   it('should drop the largest message of any chat past the process cap', () => {
     const tail = createLiveTail({ chatBytes: 100, processBytes: 150 });
     for (const [chat, size] of [

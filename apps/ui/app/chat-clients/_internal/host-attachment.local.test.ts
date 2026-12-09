@@ -158,14 +158,40 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.attachment.stop();
   });
 
-  it('should keep the shown text a prefix of the stream when the early events are larger than the local hold (I5)', async () => {
+  it('should show the whole stream when early events larger than the local hold meet an admitted run', async () => {
     const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
     const chat = await attachUndecided([openBlock, ...stream.map((text) => delta(text, 'host-a'))]);
     await vi.waitFor(() => {
       expect(chat.onSubscribed).toHaveBeenCalledOnce();
     });
 
-    expect(stream.join('').startsWith(chat.text())).toBe(true);
+    /* The run was read before the subscription, so nothing is held: every event is shown as it arrives. */
+    await vi.waitFor(() => {
+      expect(chat.text()).toBe(stream.join(''));
+    });
+    chat.attachment.stop();
+  });
+
+  it('should keep the shown text a prefix of the stream when the early events are larger than the local hold (I5)', async () => {
+    const chat = attach();
+    await chat.ready();
+    const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
+    chat.emit(openBlock);
+    for (const text of stream) {
+      chat.emit(delta(text, 'host-a'));
+    }
+    chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+    chat.attachment.send({ type: 'own-read' });
+
+    /* The hold dropped the second delta at its bound, so the block stops at the first: the third is not appended. */
+    expect(chat.text()).toBe(stream[0]);
+
+    chat.emit(delta('d', 'host-a'));
+    expect(chat.text()).toBe(stream[0]);
+
+    /* The block's end carries its whole content: the page shows it, the dropped middle included. */
+    chat.emit({ ...openBlock, type: 'text-end', content: `${stream.join('')}d` });
+    expect(chat.text()).toBe(`${stream.join('')}d`);
     chat.attachment.stop();
   });
 

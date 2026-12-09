@@ -252,6 +252,15 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
   const latestGeneration = new Map<string, string>();
   const superseded = new Set<string>();
   let held = new Map<string, { current: string | undefined; events: SourceLiveEvent[] }>();
+  /*
+   * Blocks the local hold dropped a delta of (I5): a later delta without an offset would be appended past the gap, so
+   * none is shown until the block's end, which carries its whole content, or a delta that states its offset.
+   */
+  const gapped = new Set<string>();
+  const blockOf = (event: SourceLiveEvent): string | undefined =>
+    (event.type.startsWith('text-') || event.type.startsWith('thinking-')) && 'contentIndex' in event
+      ? JSON.stringify([event.runId, event.messageId, event.contentIndex])
+      : undefined;
   let heldBytes = 0;
   const receiveLocalLive = (event: SourceLiveEvent): void => {
     input.onLive?.();
@@ -263,6 +272,13 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       superseded.add(latest);
     }
     latestGeneration.set(event.runId, event.sourceGeneration);
+    const block = blockOf(event);
+    if (block !== undefined && gapped.has(block)) {
+      if ((event.type === 'text-delta' || event.type === 'thinking-delta') && event.offset === undefined) {
+        return;
+      }
+      gapped.delete(block);
+    }
     const { ledger } = input.projection.getSnapshot().context;
     const run = ledger.runs[event.runId];
     if (run !== undefined) {
@@ -273,7 +289,11 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     }
     const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
     if (heldBytes + bytes > heldLiveBytes) {
-      return; // ponytail: past the bound a delta is dropped; the durable rows still carry the run.
+      /* Past the bound a delta is dropped; the durable rows still carry the run. */
+      if (block !== undefined) {
+        gapped.add(block);
+      }
+      return;
     }
     heldBytes += bytes;
     const hold = held.get(event.runId) ?? { current: ledger.currentRunId, events: [] };
@@ -722,6 +742,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     capture.abort();
     pending = undefined;
     held.clear();
+    gapped.clear();
     clearLive();
     unsubscribe?.();
     unsubscribeLive?.();

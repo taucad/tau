@@ -46,6 +46,8 @@ const noModel: ModelTransport = {
 type Hooks = {
   /** Answer the next batch append (and the next single append) `LOG_FENCED`, writing nothing. */
   fenceNext: boolean;
+  /** Answer the next `durable()` `LOG_FENCED` once this settles: a write's durability still pending on its writer. */
+  fenceDurableLater?: Promise<void>;
   /** The launcher's leadership host, captured as the binding is built. */
   leadership?: LeadershipHost;
 };
@@ -82,12 +84,21 @@ const makeLauncher = async (
   const { openWriter: open, leadership: lead } = binding;
   const openWriter = async (chatId: string, writerOpen?: ChatWriterOpen): Promise<EventLogAppender> => {
     const log = await open(chatId, writerOpen);
-    const { append, appendMany, appendOrdered } = log;
+    const { append, appendMany, appendOrdered, durable } = log;
     const fencedBatch = (): EventLogBatchOutcome => {
       hooks.fenceNext = false;
       return { outcomes: [], failure: fencedFailure(), known: true };
     };
     return Object.assign(log, {
+      durable: async () => {
+        const later = hooks.fenceDurableLater;
+        if (later !== undefined) {
+          hooks.fenceDurableLater = undefined;
+          await later;
+          throw fencedFailure();
+        }
+        await durable?.call(log);
+      },
       append: async (event: AgentLogEvent) => {
         if (hooks.fenceNext) {
           hooks.fenceNext = false;
@@ -609,6 +620,55 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     expect(underNext.map((event) => shape(event))).toEqual(openBlock('msg-next', 'Next generation'));
   });
 
+  it("should keep the next writer's tail when the closed writer's pending durability is answered LOG_FENCED", async () => {
+    const reached = gate();
+    const answer = gate();
+    const nextReached = gate();
+    const sentinel = gate();
+    const done = gate();
+    const { host, hooks } = await makeLauncher(async (turn) => {
+      if (turn.runId === 'run-stale') {
+        await openText(turn, 'msg-stale', 'Closed with the writer');
+        /* The rows' order is fixed and the append answers; their durability is still pending on this writer. */
+        hooks.fenceDurableLater = answer.opened;
+        await turn.append([appended(text('msg-stale', 'Closed with the writer', true))]);
+        reached.open();
+        return;
+      }
+      await openText(turn, 'msg-next', 'Next generation');
+      nextReached.open();
+      await sentinel.opened;
+      await turn.publishLive!({ type: 'text-start', messageId: 'msg-sentinel', contentIndex: 0 });
+      await done.opened;
+    });
+    await startRun(host, 'chat-stale', 'run-stale');
+    await reached.opened;
+    await hooks.leadership!.relinquish('chat-stale');
+    const view = await hooks.leadership!.openView('chat-stale');
+    if (view.kind !== 'read') {
+      throw new Error(`The view was refused ${view.code}.`);
+    }
+    hooks.leadership!.assume('chat-stale', view.epoch);
+    expect(await hooks.leadership!.claim('chat-stale')).toBeUndefined();
+    /* Only now, with the next writer open, is the closed writer's pending durability answered LOG_FENCED. */
+    answer.open();
+    await vi.waitFor(async () => {
+      const next = await startRun(host, 'chat-stale', 'run-next');
+      expect(next).toMatchObject({ status: 'applied' });
+    });
+    await nextReached.opened;
+
+    const late = subscribe(host, 'chat-stale');
+    sentinel.open();
+    const received = await readUntil(late, (event) => event.messageId === 'msg-sentinel');
+
+    expect(hooks.fenceDurableLater).toBeUndefined();
+    expect(received.map((event) => shape(event))).toEqual([
+      ...openBlock('msg-next', 'Next generation'),
+      { type: 'text-start', messageId: 'msg-sentinel' },
+    ]);
+  });
+
   it("should hold no tail for frames it only republishes from another worker's writer", async () => {
     const reached = gate();
     const done = gate();
@@ -711,6 +771,42 @@ describe('the host live tail: what a subscriber that joins mid-run is sent first
     expect(largest.map((event) => shape(event))).toEqual(openBlock('msg-small', 'Small'));
     /* A kept chat's tail is past the page's staging budget (`liveTailSubscriberBytes`), so none of it is sent. */
     expect(kept.map((event) => shape(event))).toEqual([{ type: 'text-start', messageId: 'msg-sentinel' }]);
+  });
+
+  it("should drop the largest message's tail past the process cap across the process's launchers", async () => {
+    /* The same nine chats split over two launchers in one process, as a browser worker makes one per project. */
+    const chats = Array.from({ length: 9 }, (_, index) => `chat-pooled-${String(index)}`);
+    const sized = (chatId: string): string => 'p'.repeat(chatId === chats[0] ? 1_950_000 : 1_900_000);
+    const opened = new Map(chats.map((chatId) => [chatId, gate()]));
+    const sentinel = new Map(chats.map((chatId) => [chatId, gate()]));
+    const done = gate();
+    const run = async (turn: ExternalAgentTurn): Promise<void> => {
+      await openText(turn, 'msg-big', sized(turn.chatId));
+      await openText(turn, 'msg-small', 'Small');
+      opened.get(turn.chatId)!.open();
+      await sentinel.get(turn.chatId)!.opened;
+      await turn.publishLive!({ type: 'text-start', messageId: 'msg-sentinel', contentIndex: 0 });
+      await done.opened;
+    };
+    const { host: first } = await makeLauncher(run);
+    const { host: second } = await makeLauncher(run);
+    const hostOf = (index: number): AgentLauncher => (index < 5 ? first : second);
+    for (const [index, chatId] of chats.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- each chat's tail is in place before the next one grows the total.
+      await startRun(hostOf(index), chatId, `run-pooled-${String(index)}`);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await opened.get(chatId)!.opened;
+    }
+
+    const largestSubscriber = subscribe(first, chats[0]!);
+    sentinel.get(chats[0]!)!.open();
+    const largest = await readUntil(largestSubscriber, (event) => event.messageId === 'msg-sentinel');
+
+    /* The first launcher alone holds 19 MB, under the cap; the process holds 34 MB, past it. */
+    expect(largest.map((event) => shape(event))).toEqual([
+      ...openBlock('msg-small', 'Small'),
+      { type: 'text-start', messageId: 'msg-sentinel' },
+    ]);
   });
 
   it('should send the tail to a subscriber it dropped for falling behind, on its next subscription', async () => {

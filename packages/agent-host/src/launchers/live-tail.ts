@@ -29,7 +29,13 @@ import type { SourceLiveEvent } from '#waist/ports.js';
  */
 export const liveTailChatBytes = 4 * 1024 * 1024;
 
-/** The process's tails past this many bytes drop the largest message of any chat: the launcher's replay limit. @internal */
+/**
+ * The process's tails past this many bytes drop the largest message of any chat, whichever launcher holds it: the
+ * launcher's replay limit. Every launcher in one JavaScript realm (a Node process, a browser worker with a launcher per
+ * project) shares {@link processLiveTailPool}, so the cap bounds them together.
+ *
+ * @internal
+ */
 export const liveTailProcessBytes = 32 * 1024 * 1024;
 
 /**
@@ -43,8 +49,11 @@ export const liveTailProcessBytes = 32 * 1024 * 1024;
  */
 export const liveTailSubscriberBytes = 49_152;
 
-/** The caps a tail keeps to, in bytes (UTF-16 code units, two bytes each). @internal */
-export type LiveTailLimits = Readonly<{ chatBytes: number; processBytes: number }>;
+/**
+ * The caps a tail keeps to, in bytes (UTF-16 code units, two bytes each), and the pool the process cap bounds (a fresh
+ * one by default). @internal
+ */
+export type LiveTailLimits = Readonly<{ chatBytes?: number; processBytes?: number; pool?: LiveTailPool }>;
 
 type TextStart = Extract<SourceLiveEvent, { type: 'text-start' | 'thinking-start' }>;
 type TextEnd = Extract<SourceLiveEvent, { type: 'text-end' | 'thinking-end' }>;
@@ -67,6 +76,23 @@ type CallEntry = { readonly kind: 'call'; readonly start: CallStart; end: CallEn
 type ProgressEntry = { readonly kind: 'progress'; latest: Progress; bytes: number };
 
 type Entry = BlockEntry | CallEntry | ProgressEntry;
+
+/** The tails the process cap bounds together, and the bytes they hold. @internal */
+export type LiveTailPool = {
+  total: number;
+  readonly tails: Set<ChatTail>;
+};
+
+/**
+ * A pool for tails that share one process cap.
+ *
+ * @internal
+ * @returns An empty pool.
+ */
+export const createLiveTailPool = (): LiveTailPool => ({ total: 0, tails: new Set() });
+
+/** The pool every launcher of this realm shares, so the process cap holds across them. @internal */
+export const processLiveTailPool: LiveTailPool = createLiveTailPool();
 
 type ChatTail = {
   /** The writer generation the tail is fed under; `undefined` once closed or fenced, until the next begins. */
@@ -93,7 +119,7 @@ type ChatOf = SourceLiveEvent['chatId'];
 
 /** One process's live tails, one per chat. @internal */
 export type LiveTail = {
-  /** Bytes the process's tails hold. */
+  /** Bytes the tails of its pool hold. */
   readonly bytes: number;
   /** A writer opened the chat's log under `generation`: the tail starts empty and is fed under it. */
   begin(chatId: ChatOf, generation: string): void;
@@ -111,11 +137,28 @@ export type LiveTail = {
    * once the events are past {@link liveTailSubscriberBytes}.
    */
   snapshot(chatId: ChatOf): LiveTailSnapshot;
+  /** Every chat's writer closed: its tails leave the pool. */
+  close(): void;
 };
 
 const unitBytes = 2;
 
 const jsonBytes = (value: JsonValue): number => JSON.stringify(value).length * unitBytes;
+
+const metaOf = (event: TextStart | TextEnd): string | undefined =>
+  event.type === 'text-start' || event.type === 'text-end' ? event.phase : event.reasoningSummary;
+
+/**
+ * What a block entry holds, in UTF-16 units: its content, its latest phase or reasoning summary, and its start's when
+ * that is another string, which the entry keeps too. The end's is the latest one.
+ *
+ * @param entry - A block the tail keeps.
+ * @returns The UTF-16 units of its content and of the metadata it keeps.
+ */
+const blockUnits = (entry: BlockEntry): number => {
+  const started = metaOf(entry.start);
+  return entry.content.length + (entry.meta?.length ?? 0) + (started === entry.meta ? 0 : (started?.length ?? 0));
+};
 
 const blockKey = (messageId: string, contentIndex: number): string => `block:${messageId}:${String(contentIndex)}`;
 const callKey = (toolCallId: string): string => `call:${toolCallId}`;
@@ -205,13 +248,16 @@ const eventsOf = (entry: Entry): SourceLiveEvent[] => {
  * @returns The tails.
  */
 export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
-  const { chatBytes = liveTailChatBytes, processBytes = liveTailProcessBytes } = limits ?? {};
+  const {
+    chatBytes = liveTailChatBytes,
+    processBytes = liveTailProcessBytes,
+    pool = createLiveTailPool(),
+  } = limits ?? {};
   const chats = new Map<ChatOf, ChatTail>();
-  let total = 0;
 
   const resize = (tail: ChatTail, entry: Entry, bytes: number): void => {
     tail.bytes += bytes - entry.bytes;
-    total += bytes - entry.bytes;
+    pool.total += bytes - entry.bytes;
     entry.bytes = bytes;
   };
 
@@ -250,10 +296,10 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
       }
       drop(largest);
     }
-    /* `drop` lowers `total`. */
-    const overProcessCap = (): boolean => total > processBytes;
+    /* `drop` lowers the pool's total. */
+    const overProcessCap = (): boolean => pool.total > processBytes;
     while (overProcessCap()) {
-      const largest = largestOf(heldIn(chats.values()));
+      const largest = largestOf(heldIn(pool.tails));
       if (largest === undefined) {
         break;
       }
@@ -282,7 +328,8 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
     const key = blockKey(event.messageId, event.contentIndex);
     if (event.type === 'text-start' || event.type === 'thinking-start') {
       const meta = event.type === 'text-start' ? event.phase : event.reasoningSummary;
-      create(tail, key, { kind: 'block', start: event, content: '', meta, end: undefined, bytes: 0 });
+      const entry = create(tail, key, { kind: 'block', start: event, content: '', meta, end: undefined, bytes: 0 });
+      resize(tail, entry, blockUnits(entry) * unitBytes);
       return;
     }
     const entry = tail.entries.get(key);
@@ -303,7 +350,7 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
     }
     const meta = event.type === 'text-delta' || event.type === 'text-end' ? event.phase : event.reasoningSummary;
     entry.meta = meta ?? entry.meta;
-    resize(tail, entry, entry.content.length * unitBytes);
+    resize(tail, entry, blockUnits(entry) * unitBytes);
   };
 
   const feedTool = (tail: ChatTail, event: ToolEvent): void => {
@@ -414,18 +461,22 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
     begin: (chatId, generation) => {
       const prior = chats.get(chatId);
       if (prior !== undefined) {
-        total -= prior.bytes;
+        pool.total -= prior.bytes;
+        pool.tails.delete(prior);
       }
-      chats.set(chatId, { generation, entries: new Map(), dropped: new Map(), inputs: new Map(), bytes: 0 });
+      const tail: ChatTail = { generation, entries: new Map(), dropped: new Map(), inputs: new Map(), bytes: 0 };
+      chats.set(chatId, tail);
+      pool.tails.add(tail);
     },
     kill: (chatId, reason) => {
       const tail = chats.get(chatId);
       if (tail === undefined) {
         return;
       }
-      total -= tail.bytes;
+      pool.total -= tail.bytes;
       if (reason === 'closed') {
         chats.delete(chatId);
+        pool.tails.delete(tail);
         return;
       }
       /* Fenced: events are still published and the calls' inputs still tracked, but nothing is kept. */
@@ -470,8 +521,15 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
       }
       return { events, withheldInputs: new Set(tail.inputs.keys()) };
     },
+    close: () => {
+      for (const tail of chats.values()) {
+        pool.total -= tail.bytes;
+        pool.tails.delete(tail);
+      }
+      chats.clear();
+    },
     get bytes() {
-      return total;
+      return pool.total;
     },
   };
 };

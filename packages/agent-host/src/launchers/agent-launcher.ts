@@ -40,7 +40,7 @@ import type { RefusalCode } from '#wire/refusals.js';
 import { chatStoreBinding, requireChatPathSegment } from '#launchers/chat-store.js';
 import { createLiveConflater } from '#launchers/live-conflater.js';
 import type { LiveConflater } from '#launchers/live-conflater.js';
-import { createLiveTail, liveTailProcessBytes } from '#launchers/live-tail.js';
+import { createLiveTail, liveTailProcessBytes, processLiveTailPool } from '#launchers/live-tail.js';
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
@@ -458,7 +458,8 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   const createId = options.createId ?? createPortableId;
   const liveOwners = new Map<string, number>();
   /** The live blocks of the chats this process writes that the page's fold has not closed (D5). */
-  const liveTail = createLiveTail();
+  /* The process cap holds across every launcher of this realm: a browser worker makes one per project. */
+  const liveTail = createLiveTail({ pool: processLiveTailPool });
   const live = createFanOut<SourceLiveEvent>(
     (chatId) => {
       liveOwners.set(chatId, (liveOwners.get(chatId) ?? 0) + 1);
@@ -720,9 +721,13 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
       candidate.type === 'run.lifecycle' && candidate.state === 'admitted'
         ? { ...candidate, storageDurability: binding.durability }
         : candidate;
-    /* After a fence the writer's live events are still published, and the tail keeps none of them (D5). */
+    /* After a fence the writer's live events are still published, and the tail keeps none of them (D5). Only this
+     * writer's generation: a closed writer's late `LOG_FENCED` (a `durable()` answered after the chat's next writer
+     * opened) leaves the next writer's tail alone. */
     const fenced = (): void => {
-      liveTail.kill(chatId, 'fenced');
+      if (writerGenerations.get(chatId) === generation) {
+        liveTail.kill(chatId, 'fenced');
+      }
       leading.port?.fenced(chatId);
     };
     /*
@@ -1663,6 +1668,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
         observations.clear();
         replay.clear();
         writerGenerations.clear();
+        liveTail.close();
         placing.abort();
         /* Every step runs whatever an earlier one threw: a leadership close that fails must still let the host close
          * its chat writers, or the lock outlives this launcher and the next host for the project is refused

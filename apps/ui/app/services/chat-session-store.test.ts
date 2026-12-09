@@ -11014,6 +11014,53 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     store.release(session.chatId);
   });
 
+  it('should end the wait when the resume is refused by its host answer at dispatch, the turn released to refused', async () => {
+    const { clock, store, session } = await openOnClock('chat_r5_answer');
+    const runId = 'run_r5_answer';
+    const command: HostCommand = {
+      type: 'resume',
+      commandId: 'req_r5_answer',
+      payload: { chatId: session.chatId, runId },
+    };
+    const reply = Promise.withResolvers<CommandAnswer>();
+    const hostCommand = vi.fn(async () => reply.promise);
+    const unpublish = store.publishProjectHostConnector('project_chat_r5_answer', async () =>
+      mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
+    );
+    publishAdmission(session.key, (gesture) => {
+      admitted.push(gesture);
+      return { kind: 'continue', command };
+    });
+    publishLogRows(store, session.chatId, rateLimitedRows(runId));
+
+    clock.advance(3000);
+    await vi.waitFor(() => {
+      expect(hostCommand).toHaveBeenCalledOnce();
+    });
+    expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'resuming' })).toBe(true);
+    // Refused for good: TD3 row 3 releases the turn in this step, and the resume's wait ends with it.
+    reply.resolve({
+      commandId: command.commandId,
+      generation: 1,
+      status: 'refused',
+      effect: 'not-applied',
+      code: 'INVALID_REQUEST',
+      message: 'Refused.',
+    });
+
+    await vi.waitFor(() => {
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
+    });
+    // Spent: nothing is resumed again on the clock, and the card offers Resume by hand.
+    clock.advance(600_000);
+    await Promise.resolve();
+    expect(continues()).toHaveLength(1);
+    expect(hostCommand).toHaveBeenCalledOnce();
+    unpublish();
+    store.release(session.chatId);
+  });
+
   it('should wait anew when the resumed run fails again on its next attempt', async () => {
     const { clock, store, session } = await openOnClock('chat_r5_again');
     const admission = Promise.withResolvers<never>();

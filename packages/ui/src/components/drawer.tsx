@@ -1,4 +1,4 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useEmbeddedSurfaceContainer, useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft } from 'lucide-react';
@@ -193,7 +193,8 @@ function Drawer({
   detentNames,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.Root> & DrawerDetentNames): React.JSX.Element {
-  const container = useResponsiveSurfaceContainer();
+  /* Vaul sizes snap points from this container: the embedded surface, never the zero-size overlay root. */
+  const container = useEmbeddedSurfaceContainer();
   const snaps = useDrawerSnapState(properties, detentNames, false);
   const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
   const reach = inheritableReach(snaps);
@@ -238,7 +239,8 @@ function DrawerNestedRoot({
   detentNames,
   ...properties
 }: React.ComponentProps<typeof DrawerPrimitive.NestedRoot> & DrawerDetentNames): React.JSX.Element {
-  const container = useResponsiveSurfaceContainer();
+  /* Vaul sizes snap points from this container: the embedded surface, never the zero-size overlay root. */
+  const container = useEmbeddedSurfaceContainer();
   const snaps = useDrawerSnapState(properties, detentNames, true);
   const onOpenChange = useOwnedOpenChange(snaps, properties.onOpenChange);
   const reach = inheritableReach(snaps);
@@ -277,7 +279,7 @@ function DrawerTrigger({ ...properties }: React.ComponentProps<typeof DrawerPrim
 }
 
 /**
- * Portals drawer content into the document body.
+ * Portals drawer content into the embedded surface, or else the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the drawer portal.</caption>
@@ -289,7 +291,8 @@ function DrawerTrigger({ ...properties }: React.ComponentProps<typeof DrawerPrim
  * ```
  */
 function DrawerPortal({ ...properties }: React.ComponentProps<typeof DrawerPrimitive.Portal>): React.JSX.Element {
-  return <DrawerPrimitive.Portal data-slot='drawer-portal' {...properties} />;
+  const container = useResponsiveSurfaceContainer();
+  return <DrawerPrimitive.Portal data-slot='drawer-portal' container={container} {...properties} />;
 }
 
 /**
@@ -1018,7 +1021,7 @@ function DrawerContent({
     motionOptions.current = { isFloating: isFloating && reach === 'full', pinned: pinnedReference.current };
   });
   const motion = React.useRef<ReturnType<typeof startDrawerMotion> | undefined>(undefined);
-  const surfaceContainer = useResponsiveSurfaceContainer();
+  const surfaceContainer = useEmbeddedSurfaceContainer();
   const previousReach = React.useRef(reach);
   /* A drawer whose reach turns full while it is open (a pushed view that overflows 50%, OP48, OP62) keeps its place.
      Its box moves up by the 50% it gains, and vaul only then snaps its translate to the 50% offset on its own curve, so

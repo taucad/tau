@@ -36,11 +36,33 @@ export const chatComposerAddMenuTitle = 'Add context';
 /** What an empty main composer says; the editor's accessible name too. */
 export const chatComposerPlaceholder = 'Ask Tau to build anything...';
 
-/** The positioning context around the composer box (the beam overlay's, and the `composer` container). */
-export const chatComposerShellClassName = '@container/composer relative w-full';
+/**
+ * The composer width, in CSS pixels, from which a composer is `wide`. Below it, it is `compact`, and a collapsible
+ * composer may rest as one row (`composer-compact:` in `@taucad/ui/styles/tokens.css`).
+ */
+export const chatComposerWideWidth = 768;
+
+/** A composer's width class, published as `data-composer-width` by the layout that places it. */
+export type ChatComposerWidthTier = 'compact' | 'wide';
+
+/**
+ * The width class of a composer this wide. A divider resizes the chat lane and its composer at pointer rate, and in
+ * WebKit a query container restyles its whole subtree at every such step, so the composer is no query container
+ * (editor layout performance, R2 and I3). The layout that places the composer publishes this tier as the
+ * `data-composer-width` attribute instead, from widths it already knows; the `composer-compact:` variant reads the
+ * nearest one, as `composer-compact:` read the composer's own width.
+ *
+ * @param width - The composer's width in CSS pixels.
+ * @returns `compact` below {@link chatComposerWideWidth}, otherwise `wide`.
+ */
+export const chatComposerWidthTier = (width: number): ChatComposerWidthTier =>
+  width < chatComposerWideWidth ? 'compact' : 'wide';
+
+/** The positioning context around the composer box (the beam overlay's). It is no query container (R2, I3). */
+export const chatComposerShellClassName = 'relative w-full';
 
 /** The composer box: border, padding, background and shadow. Its corners are the caller's (F19). */
-export const chatComposerFrameClassName = `group/chat-textarea @container relative flex w-full flex-col border border-border/60 bg-background ${chatComposerPaddingClassName} cursor-text overflow-hidden shadow-sm`;
+export const chatComposerFrameClassName = `group/chat-textarea relative flex w-full flex-col border border-border/60 bg-background ${chatComposerPaddingClassName} cursor-text overflow-hidden shadow-sm`;
 
 /** The scrolling area that holds the editor. */
 export const chatComposerEditorAreaClassName = 'max-h-48 min-w-0 overflow-y-auto overscroll-contain';
@@ -134,7 +156,7 @@ export const chatComposerCollapseTransitionClassName =
   'transition-[padding,margin,border-radius,corner-shape,opacity,visibility] duration-200 ease-out motion-reduce:transition-none';
 
 /** The bar, risen onto the editor's line in a collapsed composer; taps between its controls reach the editor. */
-const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} @max-[768px]/composer:group-data-[collapsed]/chat-textarea:-mt-6.5 pointer-coarse:@max-[768px]/composer:group-data-[collapsed]/chat-textarea:-mt-7.5 @max-[768px]/composer:group-data-[collapsed]/chat-textarea:pointer-events-none`;
+const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} composer-compact:group-data-[collapsed]/chat-textarea:-mt-6.5 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:-mt-7.5 composer-compact:group-data-[collapsed]/chat-textarea:pointer-events-none`;
 
 /**
  * The composer's one bar (D6): [+][model pill] at the start and [microphone][Send] at the end, `justify-between`, so
@@ -152,4 +174,4 @@ export const chatComposerBarRightClassName =
   'pointer-events-auto flex shrink-0 flex-row items-center touch-gap-2 touch-reach-y-2';
 
 /** Controls a collapsed composer hides: every one but +, dictation and Send. It is a bar of its own (`touch-gap-2`). */
-export const chatComposerCollapsibleControlsClassName = `${chatComposerCollapseTransitionClassName} flex min-w-0 flex-row items-center touch-gap-2 touch-reach-y-2 empty:hidden @max-[768px]/composer:group-data-[collapsed]/chat-textarea:invisible @max-[768px]/composer:group-data-[collapsed]/chat-textarea:opacity-0`;
+export const chatComposerCollapsibleControlsClassName = `${chatComposerCollapseTransitionClassName} flex min-w-0 flex-row items-center touch-gap-2 touch-reach-y-2 empty:hidden composer-compact:group-data-[collapsed]/chat-textarea:invisible composer-compact:group-data-[collapsed]/chat-textarea:opacity-0`;

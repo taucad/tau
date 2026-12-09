@@ -307,7 +307,7 @@ export const projectLoadProbe: ProjectLoadProbe = {
   placeholderWorkbenchLane: ':scope > .border-l',
   composer: '[role="region"][aria-label="Chat composer"]',
   emptyState: '[role="region"][aria-label="Chat history"] [data-slot="panel-empty-state"]',
-  viewerDockHeader: String.raw`.\@container\/viewer .dv-tabs-and-actions-container`,
+  viewerDockHeader: '[data-slot="viewer-dock"] .dv-tabs-and-actions-container',
   skeleton: '[data-slot="skeleton"]',
   hydrated: '[aria-label="Ask Tau to build anything..."][contenteditable="true"]',
   projectRow: '[data-slot="project-trigger"]',

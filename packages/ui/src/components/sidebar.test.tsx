@@ -31,3 +31,29 @@ describe('SidebarMenuButton disclosure size', () => {
     expect(disclosure).not.toHaveClass('h-7', 'text-sm', 'w-full', 'px-1.5', 'py-2', '[&>svg]:size-4');
   });
 });
+
+describe('SidebarProvider custom properties', () => {
+  /*
+   * A custom property on the wrapper is inherited by the whole application under it, so changing one restyles every
+   * element there (editor layout performance, Finding 5). The wrapper publishes only constants; the open state
+   * reaches the sidebar through `data-state`, which the elements that change select on.
+   */
+  it('should leave the wrapper style untouched when the sidebar opens and closes', () => {
+    const { container, rerender } = render(
+      <SidebarProvider open>
+        <span />
+      </SidebarProvider>,
+    );
+    const wrapper = container.querySelector<HTMLElement>('[data-slot=sidebar-wrapper]');
+    const openStyle = wrapper?.style.cssText;
+
+    rerender(
+      <SidebarProvider open={false}>
+        <span />
+      </SidebarProvider>,
+    );
+
+    expect(wrapper?.style.cssText).toBe(openStyle);
+    expect(wrapper?.style.getPropertyValue('--sidebar-width')).toBe('calc(var(--spacing) * 56)');
+  });
+});

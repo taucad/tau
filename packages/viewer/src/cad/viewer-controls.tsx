@@ -226,16 +226,14 @@ function BarRow({ name, icon, above, children, action, rowRef, tool }: BarRowPro
     >
       {above}
       {/* Narrow panes wrap whole option groups and the action in reading order, with room for every target. */}
-      <div className={cn('flex min-h-7 items-center gap-1 @max-[20rem]/viewer:flex-wrap', isMobile && 'flex-wrap')}>
+      <div className={cn('flex min-h-7 items-center gap-1 viewer-max-sm:flex-wrap', isMobile && 'flex-wrap')}>
         <span className='flex shrink-0 items-center gap-1 px-1 text-xs font-medium'>
           {icon}
           {/* Below 520 px the name gives way to its glyph, as the toggles' labels do, so the row fits. */}
-          <span className='hidden @min-[520px]/viewer:inline'>{name}</span>
+          <span className='hidden viewer-lg:inline'>{name}</span>
         </span>
         <Hairline className='mx-1' />
-        <div className='contents @max-[20rem]/viewer:block @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:basis-full'>
-          {children}
-        </div>
+        <div className='contents viewer-max-sm:block viewer-max-sm:min-w-0 viewer-max-sm:basis-full'>{children}</div>
         <Button variant='secondary' size='dense' shape='round' aria-label={action.ariaLabel} onClick={action.onClick}>
           {action.label}
         </Button>
@@ -322,7 +320,7 @@ export type ViewerControlsProps = Readonly<{
  * The viewer's one bar, shared by the Tau app and the agent plugin viewer. A running tool adds its row above the controls row, Section's above Measure's, and the open
  * cut's editor and the section's status unfold above the Section row. The controls row holds the Section and Measure
  * toggles, Fit view and Fullscreen, Capture in its own section, and Viewer settings, which holds the grid size and units.
- * Below 520 px of viewer width (`@container/viewer`) the toggles drop to their glyphs. The bar never shrinks below its
+ * Below 520 px of viewer width (the `data-viewer-width` tier) the toggles drop to their glyphs. The bar never shrinks below its
  * rows, so a host strip narrower than the bar must start it at its left edge (`items-center-safe`), keeping Section in
  * view. The bar also owns the viewer's keyboard shortcuts, and speaks each one's result in a polite
  * live region.
@@ -451,10 +449,10 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
       // line as a phone does instead of running it past the pane's edge.
       isMobile
         ? 'max-h-full min-h-0 min-w-0 *:min-h-0'
-        : 'min-w-min @max-[20rem]/viewer:max-h-(--viewer-controls-max-height) @max-[20rem]/viewer:min-h-0 @max-[20rem]/viewer:min-w-0 @max-[20rem]/viewer:*:min-h-0',
+        : 'min-w-min viewer-max-sm:max-h-(--viewer-controls-max-height) viewer-max-sm:min-h-0 viewer-max-sm:min-w-0 viewer-max-sm:*:min-h-0',
     ),
     toolRows: cn(
-      'flex flex-col gap-1 @max-[20rem]/viewer:min-h-0 @max-[20rem]/viewer:overflow-y-auto',
+      'flex flex-col gap-1 viewer-max-sm:min-h-0 viewer-max-sm:overflow-y-auto',
       isMobile && 'min-h-0 overflow-y-auto',
     ),
     // The tools sit 4 px apart on desktop and 8 px on a phone; the gap gives each its hit area along the line, and
@@ -465,7 +463,7 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
       'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-2',
       isMobile && 'max-w-full flex-wrap justify-center',
       !isMobile &&
-        'h-7 @max-[20rem]/viewer:h-auto @max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',
+        'h-7 viewer-max-sm:h-auto viewer-max-sm:max-w-full viewer-max-sm:flex-wrap viewer-max-sm:justify-center',
     ),
   };
 }

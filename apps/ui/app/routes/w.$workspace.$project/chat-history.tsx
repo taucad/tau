@@ -1,5 +1,9 @@
 import { frameHintKey } from '#lib/frame-hint.js';
-import { chatComposerDockClassName, chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input-styles';
+import {
+  chatComposerDockClassName,
+  chatComposerTrayClassName,
+  chatComposerWidthTier,
+} from '@taucad/chat-ui/components/chat-input-styles';
 import { ChatMessageQueue } from '#components/chat/chat-message-queue.js';
 import { forwardRef, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Virtuoso } from 'react-virtuoso';
@@ -162,6 +166,10 @@ const ChatHistoryEmptyPlaceholder = ({
       <ChatHistoryEmpty className='[@container_(max-height:15rem)]:py-0 [@container_(max-height:15rem)]:[&_[data-slot=panel-empty-state-description]]:hidden' />
     </div>
   ) : undefined;
+/** The composer region's widest box: `md:max-w-xl`, 36rem. */
+const laneComposerMaxWidth = 576;
+/** The lane composer's width class, the same at every lane width (R2, I3). */
+const laneComposerWidthTier = chatComposerWidthTier(laneComposerMaxWidth);
 // Initial positioning waits for Virtuoso's measured content, including an initially empty pane.
 const initialChatTurn = { index: 'LAST', align: 'end' } as const;
 
@@ -501,8 +509,15 @@ const ExpandedChatHistory = memo(function ({
         <ChatImageCarouselProvider>
           <ChatQuestionsProvider>
             <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
+              {/* The lane's divider resizes this box, so from md up it is no query container (R2, I3) and keeps only
+                  the size, layout and style containment the container gave it. On a phone no divider exists: there it
+                  stays a size container, so the composer and the questions cap their height at a share of the
+                  sheet's (`cqh`); on the desktop `cqh` falls back to the viewport's, which the lane nearly spans. */}
               <FloatingPanelContent
-                className={cn('min-h-0 overflow-hidden [container-type:size]', !isExpanded && 'hidden')}
+                className={cn(
+                  'min-h-0 overflow-hidden [contain:size_layout_style] max-md:[container-type:size]',
+                  !isExpanded && 'hidden',
+                )}
                 errorFallback={(errorProps) => (
                   <FloatingPanelErrorContent
                     {...errorProps}
@@ -600,6 +615,10 @@ const ExpandedChatHistory = memo(function ({
                         ref={composerAnchor}
                         role='region'
                         aria-label='Chat composer'
+                        /* The composer's width class (R2, I3): capped at `max-w-xl` (576 px) from md and docked across
+                         * a screen under 768 px below it, so it is compact at every lane width, and no divider step
+                         * writes it. */
+                        data-composer-width={laneComposerWidthTier}
                         className={cn(
                           'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
                           chatComposerDockClassName,

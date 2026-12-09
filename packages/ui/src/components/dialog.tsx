@@ -1,11 +1,10 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
 import { CloseIcon } from '#components/close-icon.js';
 
 /** Bounds the content to the dynamic viewport less its margin and scrolls its body on both axes (D4.7, D4.9). */
@@ -44,7 +43,7 @@ function DialogTrigger({ ...properties }: React.ComponentProps<typeof DialogPrim
 }
 
 /**
- * Portals dialog content into the document body.
+ * Portals dialog content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the dialog portal.</caption>
@@ -56,15 +55,8 @@ function DialogTrigger({ ...properties }: React.ComponentProps<typeof DialogPrim
  * ```
  */
 function DialogPortal({ ...properties }: React.ComponentProps<typeof DialogPrimitive.Portal>): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
-  const surfaceContainer = useResponsiveSurfaceContainer();
-  return (
-    <DialogPrimitive.Portal
-      data-slot='dialog-portal'
-      container={surfaceContainer ?? fullscreenElement}
-      {...properties}
-    />
-  );
+  const container = useOverlayContainer();
+  return <DialogPrimitive.Portal data-slot='dialog-portal' container={container} {...properties} />;
 }
 
 /**

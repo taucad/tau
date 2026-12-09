@@ -211,7 +211,9 @@ function StageFailure({
 }
 
 /**
- * The canvas stage. Render it inside the host's `GraphicsProvider`, `KeyboardProvider` and `TooltipProvider`. Pointer
+ * The canvas stage. Render it inside the host's `GraphicsProvider`, `KeyboardProvider` and `TooltipProvider`, under an
+ * element that publishes the stage's width tier (`publishViewerWidth` or `observeViewerWidth` from
+ * `@taucad/workbench-panes/shell/viewer-width`): the bar and the issues list lay out by it. Pointer
  * moves place the hover label outside React, writing to the label alone and nothing while no label is drawn; only pointer
  * entry and exit are state, and a move with a button held (an orbit, a touch) is a drag that enters nothing.
  *
@@ -318,7 +320,7 @@ export function ViewerStage({
       ref={layoutRef}
       data-viewer-frame
       data-slot='viewer-stage'
-      className={cn('group/viewer fullscreen:bg-background @container/viewer relative flex h-full flex-col', className)}
+      className={cn('group/viewer fullscreen:bg-background relative flex h-full flex-col', className)}
     >
       <StageStatus status={status} statusExtra={statusExtra} hasModel={hasModel} />
       <section

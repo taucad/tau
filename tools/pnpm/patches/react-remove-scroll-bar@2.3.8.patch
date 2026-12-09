@@ -1,0 +1,66 @@
+diff --git a/dist/es2015/component.js b/dist/es2015/component.js
+index 4a7ee5b055a3c1e26445977eea909e369aee857b..e7ba39709b20d267a502805706bc6fca50083dc0 100644
+--- a/dist/es2015/component.js
++++ b/dist/es2015/component.js
+@@ -40,14 +40,6 @@ export var useLockAttribute = function () {
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-export var RemoveScrollBar = function (_a) {
+-    var noRelative = _a.noRelative, noImportant = _a.noImportant, _b = _a.gapMode, gapMode = _b === void 0 ? 'margin' : _b;
+-    useLockAttribute();
+-    /*
+-     gap will be measured on every component mount
+-     however it will be used only by the "first" invocation
+-     due to singleton nature of <Style
+-     */
+-    var gap = React.useMemo(function () { return getGapWidth(gapMode); }, [gapMode]);
+-    return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+-};
++/* Tau (R1): a no-op. Tau's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to
++   remove; the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. */
++export var RemoveScrollBar = function () { return null; };
+diff --git a/dist/es2019/component.js b/dist/es2019/component.js
+index 96f6bbb506e7c26e46def0dc1876a34d349ea221..7509a47a5dfe731a9df43d3057fbe50bc57a1da8 100644
+--- a/dist/es2019/component.js
++++ b/dist/es2019/component.js
+@@ -73,13 +73,6 @@ export const useLockAttribute = () => {
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-export const RemoveScrollBar = ({ noRelative, noImportant, gapMode = 'margin' }) => {
+-    useLockAttribute();
+-    /*
+-     gap will be measured on every component mount
+-     however it will be used only by the "first" invocation
+-     due to singleton nature of <Style
+-     */
+-    const gap = React.useMemo(() => getGapWidth(gapMode), [gapMode]);
+-    return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+-};
++/* Tau (R1): a no-op. Tau's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to
++   remove; the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. */
++export const RemoveScrollBar = () => null;
+diff --git a/dist/es5/component.js b/dist/es5/component.js
+index c29d6d8fe783a81bf1468511070f47db5c2fbacc..b24f5c673bfba0ff937be725ea2bc981671cf873 100644
+--- a/dist/es5/component.js
++++ b/dist/es5/component.js
+@@ -45,15 +45,7 @@ exports.useLockAttribute = useLockAttribute;
+ /**
+  * Removes page scrollbar and blocks page scroll when mounted
+  */
+-var RemoveScrollBar = function (_a) {
+-    var noRelative = _a.noRelative, noImportant = _a.noImportant, _b = _a.gapMode, gapMode = _b === void 0 ? 'margin' : _b;
+-    (0, exports.useLockAttribute)();
+-    /*
+-     gap will be measured on every component mount
+-     however it will be used only by the "first" invocation
+-     due to singleton nature of <Style
+-     */
+-    var gap = React.useMemo(function () { return (0, utils_1.getGapWidth)(gapMode); }, [gapMode]);
+-    return React.createElement(Style, { styles: getStyles(gap, !noRelative, gapMode, !noImportant ? '!important' : '') });
+-};
++/* Tau (R1): a no-op. Tau's document never scrolls (`html, body { overflow: hidden }`), so there is no scroll bar to
++   remove; the lock's <style> and <body> attribute only restyled the whole document on every modal open and close. */
++var RemoveScrollBar = function () { return null; };
+ exports.RemoveScrollBar = RemoveScrollBar;

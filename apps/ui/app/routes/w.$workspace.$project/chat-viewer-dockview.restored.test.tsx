@@ -139,6 +139,8 @@ vi.mock('#components/panes/dockview.js', () => ({
             Object.assign(main.params, next);
           },
           onDidVisibilityChange: () => ({ dispose: () => undefined }),
+          onDidDimensionsChange: () => ({ dispose: () => undefined }),
+          width: 640,
         },
       };
       const secondary = {
@@ -150,6 +152,8 @@ vi.mock('#components/panes/dockview.js', () => ({
             visibilityListeners.add(listener);
             return { dispose: () => visibilityListeners.delete(listener) };
           },
+          onDidDimensionsChange: () => ({ dispose: () => undefined }),
+          width: 640,
         },
       };
       const panels: Array<typeof main | typeof secondary> = [main, secondary];
@@ -181,6 +185,8 @@ vi.mock('#components/panes/dockview.js', () => ({
               Object.assign(restored.params, next);
             },
             onDidVisibilityChange: () => ({ dispose: () => undefined }),
+            onDidDimensionsChange: () => ({ dispose: () => undefined }),
+            width: 640,
           },
         };
         panels.push(restored as typeof main);

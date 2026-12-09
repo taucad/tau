@@ -680,7 +680,8 @@ function PhoneComposer(
   const containerReference = useRef<HTMLDivElement>(null);
   return (
     <TooltipProvider>
-      <section aria-label='Composer' className='p-2'>
+      {/* The phone's chat lane publishes the compact composer tier (`chat-history.tsx`); the harness stands in for it. */}
+      <section aria-label='Composer' className='p-2' data-composer-width='compact'>
         <ChatTextareaDesktop
           enableAutoFocus={false}
           enableMobileCollapse

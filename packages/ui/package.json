@@ -91,6 +91,7 @@
     "./components/more-icon": "./src/components/more-icon.tsx",
     "./components/navigation-menu": "./src/components/navigation-menu.tsx",
     "./components/nested-action.variants": "./src/components/nested-action.variants.ts",
+    "./components/overlay-root": "./src/components/overlay-root.tsx",
     "./components/pane-spacing.variants": "./src/components/pane-spacing.variants.ts",
     "./components/pane-virtual-list": "./src/components/pane-virtual-list.tsx",
     "./components/pane-search": "./src/components/pane-search.tsx",
@@ -411,6 +412,11 @@
         "types": "./dist/components/nested-action.variants.d.mts",
         "import": "./dist/components/nested-action.variants.mjs",
         "default": "./dist/components/nested-action.variants.mjs"
+      },
+      "./components/overlay-root": {
+        "types": "./dist/components/overlay-root.d.mts",
+        "import": "./dist/components/overlay-root.mjs",
+        "default": "./dist/components/overlay-root.mjs"
       },
       "./components/pane-spacing.variants": {
         "types": "./dist/components/pane-spacing.variants.d.mts",

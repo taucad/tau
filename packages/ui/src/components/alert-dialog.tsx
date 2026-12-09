@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import { buttonVariants } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
@@ -43,7 +44,7 @@ function AlertDialogTrigger({
 }
 
 /**
- * Portals alert-dialog content into the document body.
+ * Portals alert-dialog content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the alert-dialog portal.</caption>
@@ -55,7 +56,8 @@ function AlertDialogTrigger({
  * ```
  */
 function AlertDialogPortal({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>): React.JSX.Element {
-  return <AlertDialogPrimitive.Portal data-slot='alert-dialog-portal' {...props} />;
+  const container = useOverlayContainer();
+  return <AlertDialogPrimitive.Portal data-slot='alert-dialog-portal' container={container} {...props} />;
 }
 
 /**

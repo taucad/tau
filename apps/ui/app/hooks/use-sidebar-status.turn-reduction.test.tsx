@@ -187,13 +187,14 @@ const createStore = (device: Device): Store => {
       return structuredClone(device.record(chatId));
     }),
     chatRecordsOf: () => ({
-      patchChat: vi.fn(async (chatId: string, key: keyof ChatEntity, value: unknown) => {
+      patchChat: vi.fn(async (chatId: string, key: keyof ChatEntity, value: ChatEntity[keyof ChatEntity]) => {
         if (device.writeGate !== undefined) {
           device.onGated?.();
           await device.writeGate;
         }
         device.patch(chatId, key, value);
-      }) as never,
+        return device.record(chatId);
+      }),
       touchChatRecency: vi.fn(async () => undefined),
       consumeChatStartupRequest: vi.fn(async () => undefined),
       commitCancelledDraftRestore: vi.fn(async () => undefined),

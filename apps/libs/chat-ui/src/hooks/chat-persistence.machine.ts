@@ -95,7 +95,7 @@ const persistErrorActor = createAsyncLogic<void, { chatId: string; error: ChatEr
 });
 
 /** What a re-read of the chat's record answers: the chat it read, and the error it holds there. @public */
-export type ChatErrorReadOutput = Readonly<{ chatId: string; error: ChatError | undefined }>;
+export type ChatErrorReadOutput = Readonly<{ chatId: Chat['id']; error: ChatError | undefined }>;
 
 const readErrorActor = createAsyncLogic<ChatErrorReadOutput, { chatId: string }>({
   run: async () => {

@@ -277,7 +277,7 @@ export const selectProjectedChatStatus = (
  * stay on the machine's `revision` region, which mirrors the revision client (PV-S14), as built.
  *
  * @param chats - The chat store.
- * @param chatId - The chat.
+ * @param key - The copy's chat.
  * @param withError - Whether rule 3 applies: a chat's row and the Agents pane say a refusal; the project row does not
  *   count one (its red mark is a failed run nobody saw, P57).
  * @returns What the row draws, or `undefined` when the chat has no session here.
@@ -285,15 +285,15 @@ export const selectProjectedChatStatus = (
  */
 export const selectSessionChatStatus = (
   chats: Pick<ChatSessionStore, 'get' | 'getChatPageFacts' | 'isUnread'>,
-  chatId: string | ChatKey,
+  key: ChatKey,
   withError = true,
 ): ChatSidebarStatus | undefined => {
-  const facts = chats.getChatPageFacts(chatId);
-  const machine: SnapshotFrom<typeof chatSessionMachine> | undefined = chats.get(chatId)?.stateActorRef.getSnapshot();
+  const facts = chats.getChatPageFacts(key);
+  const machine: SnapshotFrom<typeof chatSessionMachine> | undefined = chats.get(key)?.stateActorRef.getSnapshot();
   if (facts === undefined || machine === undefined) {
     return undefined;
   }
-  const status = selectProjectedChatStatus(facts.projection, chats.isUnread(chatId), undefined, {
+  const status = selectProjectedChatStatus(facts.projection, chats.isUnread(key), undefined, {
     stopped: facts.stopped,
     queued: facts.queued,
     error: withError ? facts.error : undefined,

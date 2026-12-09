@@ -58,7 +58,7 @@ describe('selectProjectedChatStatus — a listed chat whose agent is asking (WB-
 
   it('reads an open approval over a call in flight while the run runs, as the machine’s own order has it (TD4 rule 4)', () => {
     projected.tools = { count: 1, toolName: 'geospec_check' };
-    projected.interrupts = { interrupt_1: { reason: 'approval' } };
+    projected.interrupts = { interruptOne: { reason: 'approval' } };
     const status = selectProjectedChatStatus(projection, false);
     expect(status.state).toBe('approval');
     expect(status.pendingApprovalCount).toBe(1);

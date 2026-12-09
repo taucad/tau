@@ -147,7 +147,7 @@ import type {
   ChatRunPhase as ProjectedRunPhase,
 } from '#machines/chat-projection.logic.js';
 import { chatPulledAtFileName, pulledQuietOf, runHeartbeatMilliseconds, segmentDeviceIdOf } from '@taucad/agent-host';
-import type { AgentLiveEvent, RowKey } from '@taucad/agent-host';
+import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import { refusalOf } from '@taucad/agent-host/wire';
 import type { CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
@@ -1086,7 +1086,7 @@ type PendingStop = Readonly<{
  * over the Stop, which matches nothing.
  */
 type StopOver =
-  | Readonly<{ kind: 'run'; runId: string | undefined }>
+  | Readonly<{ kind: 'run'; runId: ChatLedger['currentRunId'] }>
   | Readonly<{ kind: 'deferred' }>
   | Readonly<{ kind: 'request' }>;
 
@@ -3225,12 +3225,12 @@ export class ChatSessionStore {
    * the page's overlay. Subscribers of {@link ChatSessionStore.subscribeChat} and of the session's machine and
    * persistence actor hear each change.
    *
-   * @param chatId - The chat.
+   * @param key - The copy's chat.
    * @returns The page's facts, or `undefined` when the chat has no session on this page.
    * @public
    */
-  public getChatPageFacts(chatId: string | ChatKey): ChatPageFacts | undefined {
-    const session = this.#sessions.get(this.#keyOf(chatId));
+  public getChatPageFacts(key: ChatKey): ChatPageFacts | undefined {
+    const session = this.#sessions.get(this.#keyOf(key));
     if (session === undefined) {
       return undefined;
     }
@@ -3243,130 +3243,6 @@ export class ChatSessionStore {
       awaiting: admitting || this.#awaitsRun(session),
       error: session.persistenceActorRef.getSnapshot().context.persistedError,
     };
-  }
-
-  /**
-   * Whether the chat's log is read (turn reduction TD1): its own log was read as of the projection's current reset, or a
-   * host answered, and the projection has no fault and is caught up; or the log is known empty. `selectCaughtUp` alone
-   * is not the predicate: a new projection reads as caught up before its first answer.
-   */
-  #isLogRead(session: InternalSession, projection: ChatProjection | undefined): projection is ChatProjection {
-    return (
-      projection !== undefined &&
-      ((this.#logRead(session.key) && projection.fault === undefined && selectCaughtUp(projection)) ||
-        session.seedLocalLogEmpty)
-    );
-  }
-
-  /** The log as last read (TD1): the projection while the log is read, else the last one for which it was. */
-  #logAsLastRead(session: InternalSession): ChatProjection | undefined {
-    const projection = this.#projectionContext(session.key);
-    return this.#isLogRead(session, projection) ? projection : session.lastRead;
-  }
-
-  /**
-   * Keep the log as last read, at every place the read can begin to hold: a projection snapshot, a host's answer, an own
-   * source's pass and a log known empty. At the session's first read a sidebar Stop pressed before it is stamped
-   * (TD4 rule 1, its second writer).
-   */
-  #noteLogRead(session: InternalSession): void {
-    const projection = this.#projectionContext(session.key);
-    if (!this.#isLogRead(session, projection) || session.lastRead === projection) {
-      return;
-    }
-    const first = session.lastRead === undefined;
-    session.lastRead = projection;
-    if (first && session.stop?.over?.kind === 'deferred') {
-      session.stop = { ...session.stop, over: laterStamp(projection) };
-    }
-    this.#chatTopics.get(session.chatId)?.emit();
-  }
-
-  /**
-   * The stamp a `close-chat` press writes (TD4 rule 1). Before the first read every press defers it to that read. A
-   * press that computes its own target, is untargeted, or finds no stamp takes the log's current run. A press that only
-   * inherits the pending Stop's target keeps the stamp, unless a turn request wrote it: then it takes the current run
-   * only when that run is not live.
-   */
-  #pressStamp(session: InternalSession, computedTarget: string | undefined): StopOver {
-    const read = this.#logAsLastRead(session);
-    if (read === undefined) {
-      return deferredOver;
-    }
-    const pending = session.stop;
-    const inherits = computedTarget === undefined && pending?.target !== undefined;
-    if (!inherits || pending.over === undefined) {
-      return { kind: 'run', runId: selectCurrentRun(read)?.runId };
-    }
-    return pending.over.kind === 'request' ? laterStamp(read) : pending.over;
-  }
-
-  /** A turn requested over a sidebar Stop ends its words (TD4 rule 1), tested before the request reaches the machine. */
-  #stampTurnRequest(session: InternalSession): void {
-    if (session.stop?.origin === 'close-chat') {
-      session.stop = { ...session.stop, over: requestedOver };
-      this.#chatTopics.get(session.chatId)?.emit();
-    }
-  }
-
-  /** Save an admission refused because no turn host published it, as the gesture's refusal (TF5, TD4 rule 3). */
-  #refuseUnpublishedAdmission(input: ChatTurnAdmissionInput, error: ChatTurnUnpublishedError): void {
-    const session = this.#sessions.get(this.#keyOf(input.chatId, input.routeKey));
-    if (session === undefined) {
-      return;
-    }
-    session.persistenceActorRef.send({
-      type: 'setPersistedError',
-      error: refusalOfGesture(parseAdmissionFailureForPersistence(error), {
-        kind: input.gesture.kind,
-        projection: this.#logAsLastRead(session),
-        createId: () => generatePrefixedId(idPrefix.request),
-      }),
-    });
-  }
-
-  /**
-   * TD4 rule 1: this page's sidebar Stop is pending and still has something to stop in the log as last read. In a
-   * take-back; targeted, while the log's current run is its target or the run current at the press; untargeted, until
-   * its cancel's run has ended in the ledger.
-   */
-  #sidebarStopShows(session: InternalSession, projection: ChatProjection | undefined): boolean {
-    const { stop } = session;
-    if (stop?.origin !== 'close-chat') {
-      return false;
-    }
-    if (stop.withdrawing !== undefined) {
-      return true;
-    }
-    if (stop.target === undefined) {
-      return stop.sent === undefined || !hasEnded(projection?.ledger.runs[stop.sent]?.lifecycle);
-    }
-    if (projection === undefined) {
-      return stop.over?.kind === 'deferred';
-    }
-    const current = selectCurrentRun(projection)?.runId;
-    return current === stop.target || (stop.over?.kind === 'run' && stop.over.runId === current);
-  }
-
-  /**
-   * TD4 rule 2's awaiting fact for the sidebar row: `#awaitsRun`, with its host-wait leg narrowed to a waited command
-   * this page holds, while the log's current run is not live and the ledger does not hold the command's run. A host wait
-   * with no command held reads the log, as the build's idle machine did.
-   */
-  #rowAwaitsRun(session: InternalSession, projection: ChatProjection | undefined): boolean {
-    const wait = session.hostWait;
-    if (session.commandInFlight || wait === undefined) {
-      return this.#awaitsRun(session);
-    }
-    /* Only the host-wait leg is narrowed: a wait on another page's entry leaves this page's own command's legs. */
-    if (session.activeCommand?.commandId !== wait.commandId) {
-      return this.#commandAwaitsRun(session);
-    }
-    const run = projection === undefined ? undefined : selectCurrentRun(projection);
-    return (
-      (run === undefined || !retainsLiveRun(run.lifecycle ?? 'none')) &&
-      projection?.ledger.runs[wait.runId] === undefined
-    );
   }
 
   /**
@@ -3638,6 +3514,130 @@ export class ChatSessionStore {
     }
     const binding = await session.composer;
     await binding.record.attachments.retainOnly(referencedAttachments(session.draftActorRef.getSnapshot().context));
+  }
+
+  /**
+   * Whether the chat's log is read (turn reduction TD1): its own log was read as of the projection's current reset, or a
+   * host answered, and the projection has no fault and is caught up; or the log is known empty. `selectCaughtUp` alone
+   * is not the predicate: a new projection reads as caught up before its first answer.
+   */
+  #isLogRead(session: InternalSession, projection: ChatProjection | undefined): projection is ChatProjection {
+    return (
+      projection !== undefined &&
+      ((this.#logRead(session.key) && projection.fault === undefined && selectCaughtUp(projection)) ||
+        session.seedLocalLogEmpty)
+    );
+  }
+
+  /** The log as last read (TD1): the projection while the log is read, else the last one for which it was. */
+  #logAsLastRead(session: InternalSession): ChatProjection | undefined {
+    const projection = this.#projectionContext(session.key);
+    return this.#isLogRead(session, projection) ? projection : session.lastRead;
+  }
+
+  /**
+   * Keep the log as last read, at every place the read can begin to hold: a projection snapshot, a host's answer, an own
+   * source's pass and a log known empty. At the session's first read a sidebar Stop pressed before it is stamped
+   * (TD4 rule 1, its second writer).
+   */
+  #noteLogRead(session: InternalSession): void {
+    const projection = this.#projectionContext(session.key);
+    if (!this.#isLogRead(session, projection) || session.lastRead === projection) {
+      return;
+    }
+    const first = session.lastRead === undefined;
+    session.lastRead = projection;
+    if (first && session.stop?.over?.kind === 'deferred') {
+      session.stop = { ...session.stop, over: laterStamp(projection) };
+    }
+    this.#chatTopics.get(session.chatId)?.emit();
+  }
+
+  /**
+   * The stamp a `close-chat` press writes (TD4 rule 1). Before the first read every press defers it to that read. A
+   * press that computes its own target, is untargeted, or finds no stamp takes the log's current run. A press that only
+   * inherits the pending Stop's target keeps the stamp, unless a turn request wrote it: then it takes the current run
+   * only when that run is not live.
+   */
+  #pressStamp(session: InternalSession, computedTarget: string | undefined): StopOver {
+    const read = this.#logAsLastRead(session);
+    if (read === undefined) {
+      return deferredOver;
+    }
+    const pending = session.stop;
+    const inherits = computedTarget === undefined && pending?.target !== undefined;
+    if (!inherits || pending.over === undefined) {
+      return { kind: 'run', runId: selectCurrentRun(read)?.runId };
+    }
+    return pending.over.kind === 'request' ? laterStamp(read) : pending.over;
+  }
+
+  /** A turn requested over a sidebar Stop ends its words (TD4 rule 1), tested before the request reaches the machine. */
+  #stampTurnRequest(session: InternalSession): void {
+    if (session.stop?.origin === 'close-chat') {
+      session.stop = { ...session.stop, over: requestedOver };
+      this.#chatTopics.get(session.chatId)?.emit();
+    }
+  }
+
+  /** Save an admission refused because no turn host published it, as the gesture's refusal (TF5, TD4 rule 3). */
+  #refuseUnpublishedAdmission(input: ChatTurnAdmissionInput, error: ChatTurnUnpublishedError): void {
+    const session = this.#sessions.get(this.#keyOf(input.chatId, input.routeKey));
+    if (session === undefined) {
+      return;
+    }
+    session.persistenceActorRef.send({
+      type: 'setPersistedError',
+      error: refusalOfGesture(parseAdmissionFailureForPersistence(error), {
+        kind: input.gesture.kind,
+        projection: this.#logAsLastRead(session),
+        createId: () => generatePrefixedId(idPrefix.request),
+      }),
+    });
+  }
+
+  /**
+   * TD4 rule 1: this page's sidebar Stop is pending and still has something to stop in the log as last read. In a
+   * take-back; targeted, while the log's current run is its target or the run current at the press; untargeted, until
+   * its cancel's run has ended in the ledger.
+   */
+  #sidebarStopShows(session: InternalSession, projection: ChatProjection | undefined): boolean {
+    const { stop } = session;
+    if (stop?.origin !== 'close-chat') {
+      return false;
+    }
+    if (stop.withdrawing !== undefined) {
+      return true;
+    }
+    if (stop.target === undefined) {
+      return stop.sent === undefined || !hasEnded(projection?.ledger.runs[stop.sent]?.lifecycle);
+    }
+    if (projection === undefined) {
+      return stop.over?.kind === 'deferred';
+    }
+    const current = selectCurrentRun(projection)?.runId;
+    return current === stop.target || (stop.over?.kind === 'run' && stop.over.runId === current);
+  }
+
+  /**
+   * TD4 rule 2's awaiting fact for the sidebar row: `#awaitsRun`, with its host-wait leg narrowed to a waited command
+   * this page holds, while the log's current run is not live and the ledger does not hold the command's run. A host wait
+   * with no command held reads the log, as the build's idle machine did.
+   */
+  #rowAwaitsRun(session: InternalSession, projection: ChatProjection | undefined): boolean {
+    const wait = session.hostWait;
+    if (session.commandInFlight || wait === undefined) {
+      return this.#awaitsRun(session);
+    }
+    /* Only the host-wait leg is narrowed: a wait on another page's entry leaves this page's own command's legs. */
+    if (session.activeCommand?.commandId !== wait.commandId) {
+      return this.#commandAwaitsRun(session);
+    }
+    const run = projection === undefined ? undefined : selectCurrentRun(projection);
+    return (
+      (run === undefined || !retainsLiveRun(run.lifecycle ?? 'none')) &&
+      projection?.ledger.runs[wait.runId] === undefined
+    );
   }
 
   /**

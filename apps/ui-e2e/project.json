@@ -43,7 +43,6 @@
         "test:e2e:journey-shell-1",
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
-        "test:e2e:journey-viewer-3",
         "test:e2e:journey-viewer-5",
         "test:e2e:browser-agent-host-3"
       ],
@@ -65,10 +64,11 @@
         "test:e2e:journey-project-4",
         "test:e2e:journey-shell-2",
         "test:e2e:timing-budgets",
-        "test:e2e:filesystem-scenarios"
+        "test:e2e:filesystem-scenarios",
+        "test:e2e:journey-viewer-3"
       ],
       "metadata": {
-        "description": "Ring 2 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, WP5, ruling O2): the suites of this project that e2e-nightly.yml runs on its schedule, each as its own job (jobPerDependency; a dependency that declares metadata.shards runs as that many jobs). The red or slow former shadow rows left test:e2e:shadow for this list, so they no longer run in the merge queue; test:e2e:timing-budgets left timing-budgets.yml, and its metadata.samples runs each spec that many times against the rolling baseline of earlier nightlies (scripts/src/timing-budget-report.ts). test:e2e:filesystem-scenarios also gates in the merge queue through test:e2e:queue; the nightly runs it with TAU_FS_SCENARIO_WALL_CLOCK=assert, so its wall-clock gates are asserted here and only reported in the queue. A suite listed here runs in the nightly even when test:e2e:queue or test:e2e:shadow also lists it. Each suite has one owner in .github/e2e-nightly-owners.json; the nightly watchdog alerts when one has been red for 14 days, and at 30 days it is fixed, rewritten or deleted by decision. Running this target runs them all.",
+        "description": "Ring 2 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, WP5, ruling O2): the suites of this project that e2e-nightly.yml runs on its schedule, each as its own job (jobPerDependency; a dependency that declares metadata.shards runs as that many jobs). The red or slow former shadow rows left test:e2e:shadow for this list, so they no longer run in the merge queue; test:e2e:timing-budgets left timing-budgets.yml, and its metadata.samples runs each spec that many times against the rolling baseline of earlier nightlies (scripts/src/timing-budget-report.ts). test:e2e:filesystem-scenarios also gates in the merge queue through test:e2e:queue; the nightly runs it with TAU_FS_SCENARIO_WALL_CLOCK=assert, so its wall-clock gates are asserted here and only reported in the queue. test:e2e:journey-viewer-3 followed them from ring 1 (main-e2e.yml) after section-view-contour-fill.spec.ts went red there (ring 1 dispatch 48272637397; owner taucad/tau-brain#317); the whole row moved, so no file is held out (testing policy § 16.6). A suite listed here runs in the nightly even when test:e2e:queue or test:e2e:shadow also lists it. Each suite has one owner in .github/e2e-nightly-owners.json; the nightly watchdog alerts when one has been red for 14 days, and at 30 days it is fixed, rewritten or deleted by decision. Running this target runs them all.",
         "jobPerDependency": true
       }
     },

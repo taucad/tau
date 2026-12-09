@@ -7,6 +7,7 @@
     "desktop-e2e test:e2e:project-recovery": "taucad/tau-brain#313",
     "desktop-e2e test:e2e:project-workbench": "taucad/tau-brain#313",
     "desktop-e2e test:e2e:reattach": "taucad/tau-brain#313",
+    "desktop-e2e test:e2e:sync-refusals": "taucad/tau-brain#316",
     "desktop-e2e test:e2e:two-client-browser": "taucad/tau#3139",
     "desktop-e2e test:e2e:two-client-continue": "taucad/tau#3139",
     "desktop-e2e test:e2e:two-client-live": "taucad/tau#3139",
@@ -23,7 +24,10 @@
     "ui-e2e test:e2e:journey-project-3": "taucad/tau#3117",
     "ui-e2e test:e2e:journey-project-4": "taucad/tau#3117",
     "ui-e2e test:e2e:journey-shell-2": "taucad/tau#3117",
+    "ui-e2e test:e2e:journey-viewer-3": "taucad/tau-brain#317",
     "ui-e2e test:e2e:timing-budgets": "taucad/tau#2288",
+    "viewer test:e2e:post-processing-antialias": "taucad/tau-brain#319",
+    "viewer test:e2e:viewer-resize": "taucad/tau-brain#318",
     "Cloud-build load tier": "taucad/tau#2750",
     "Consumer parity (W22)": "taucad/tau#2756",
     "Runtime end-to-end on Darwin (quarantined, #342)": "taucad/tau#342"

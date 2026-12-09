@@ -42,7 +42,11 @@ type Command = string | { readonly command: string; readonly forwardAllArgs?: bo
 type Target = {
   readonly executor?: string;
   readonly dependsOn?: readonly unknown[];
-  readonly metadata?: { readonly browsers?: readonly string[]; readonly shards?: number };
+  readonly metadata?: {
+    readonly browsers?: readonly string[];
+    readonly shards?: number;
+    readonly jobPerDependency?: boolean;
+  };
   readonly options?: {
     readonly command?: string;
     readonly commands?: readonly Command[];
@@ -280,15 +284,23 @@ describe('viewer shadow rows (DC-26)', () => {
   const suites = (targets['test:e2e']?.dependsOn ?? []) as readonly string[];
   const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
   const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+  const nightly = (targets['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
 
-  it('should register every task of test:e2e as a row, each a shadow row or a gating one', () => {
+  it('should register every task of test:e2e as a row, each a shadow row, a gating one or a ring 2 one', () => {
     expect(suites.length).toBeGreaterThanOrEqual(4);
     expect(new Set(shadow).size).toBe(shadow.length);
     for (const suite of suites) {
-      expect(Number(shadow.includes(suite)) + Number(queued.includes(suite)), suite).toBe(1);
+      expect(
+        Number(shadow.includes(suite)) + Number(queued.includes(suite)) + Number(nightly.includes(suite)),
+        suite,
+      ).toBe(1);
     }
-    // The shadow list holds test:e2e's tasks and no other, in its order: a promotion removes rows and moves none.
-    expect(shadow).toEqual(suites.filter((suite) => !queued.includes(suite)));
+    // The shadow list holds test:e2e's tasks and no other, in its order: a promotion or a move to ring 2 removes rows
+    // and moves none.
+    expect(shadow).toEqual(suites.filter((suite) => !queued.includes(suite) && !nightly.includes(suite)));
+    // The two rows that went red in ring 1 (dispatch 48272637397) run in the nightly, each as its own job.
+    expect(nightly).toEqual(['test:e2e:viewer-resize', 'test:e2e:post-processing-antialias']);
+    expect(targets['test:e2e:nightly']?.metadata?.jobPerDependency).toBe(true);
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
     // The real-GPU rows run on a GPU host (e2e-gpu-smoke.yml), never in a software row.
     expect(shadow).not.toContain('test:e2e:webgpu');

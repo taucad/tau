@@ -23,7 +23,7 @@ import occtImportJs from 'occt-import-js';
 import type { OcctImportJs, RgbColor } from 'occt-import-js';
 
 import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
-import { kicadFootprintCacheUrl } from '#kicad-pack.js';
+import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 
 const fetchOk = async (url: string): Promise<Response> => {
   const response = await fetch(url);
@@ -32,11 +32,6 @@ const fetchOk = async (url: string): Promise<Response> => {
   }
   return response;
 };
-
-/** Keep the reference designator text only, as @tscircuit/eval does, and drop KiCad's fabrication notes. */
-const keepFootprintElement = (element: { type: string; text?: string }): boolean =>
-  !element.type.startsWith('pcb_fabrication_note') &&
-  (element.type !== 'pcb_silkscreen_text' || element.text === 'REF**');
 
 const stepToGlb = async (
   occt: OcctImportJs,
@@ -120,13 +115,13 @@ const occt = await occtImportJs();
 const entries = await Promise.all(
   kicadPack.map(async (entry) => {
     const footprintResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.circuit.json`);
-    const footprint = (await footprintResponse.json()) as Array<{ type: string; text?: string }>;
+    const footprint = (await footprintResponse.json()) as unknown[];
     const stepResponse = await fetchOk(`${kicadFootprintCacheUrl}/${entry.name}.step`);
     return { entry, footprint, step: new Uint8Array(await stepResponse.arrayBuffer()) };
   }),
 );
 for (const { entry, footprint, step } of entries) {
-  writeFileSync(entry.footprint, `${JSON.stringify(footprint.filter((element) => keepFootprintElement(element)))}\n`);
+  writeFileSync(entry.footprint, `${JSON.stringify(packFootprintElements(footprint))}\n`);
   // The STEP reader is synchronous per file; converting one STEP at a time keeps its heap small.
   // oxlint-disable-next-line eslint/no-await-in-loop -- sequential by design, see above.
   const { glb, triangles } = await stepToGlb(occt, step);

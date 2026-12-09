@@ -35,6 +35,7 @@ import {
   kicadPackVersion,
   loadKicadPack,
   loadPackFootprint,
+  packFootprintElements,
   loadPackModel,
   packModelScheme,
   loadPackPadCentre,
@@ -437,16 +438,8 @@ const resolveKicadFootprint = async (reference: string, online: boolean): Promis
   const raw: unknown = await response.json();
   const elements = Array.isArray(raw) ? raw : [raw];
   return {
-    // Matches the pack: reference designator text only, no fabrication-layer notes.
-    footprintCircuitJson: elements.filter((element: unknown) => {
-      if (!isRecordObject(element) || typeof element['type'] !== 'string') {
-        return true;
-      }
-      const { type } = element;
-      return (
-        !type.startsWith('pcb_fabrication_note') && (type !== 'pcb_silkscreen_text' || element['text'] === 'REF**')
-      );
-    }),
+    // The pack's own footprint filter, so online footprints insert like pack ones.
+    footprintCircuitJson: packFootprintElements(elements),
     cadModel,
   };
 };

@@ -90,6 +90,22 @@ describe('ChatComposerStaticBar', () => {
     expect(renderBar().querySelector('[data-slot="trigger-model-placeholder"]')).not.toBeNull();
   });
 
+  it('shows the recommended level without a Recommended badge; the badge lives only in the model sheet (OP77)', () => {
+    const opus = {
+      ...haiku,
+      name: 'Opus 5.5',
+      model: {
+        provider: { id: 'anthropic' },
+        support: { reasoning: { levels: ['low', 'medium', 'high'] } },
+        configuration: { thinking: { type: 'adaptive' }, outputConfig: { effort: 'medium' } },
+      },
+    };
+    composer.value = { ...composer.value, model: { model: opus, effort: 'medium' } };
+    const trigger = renderBar().querySelector('[data-slot="agent-trigger"]');
+    expect(trigger?.querySelector('[data-slot="trigger-level"]')).not.toBeNull();
+    expect(trigger).not.toHaveTextContent('Recommended');
+  });
+
   /* The bar is a copy of the rich bar's resting face, so the copy's words are pinned to the originals. */
   it('uses the agent sheet’s level names', () => {
     expect(staticReasoningLevelNames).toEqual(reasoningLevelNames);

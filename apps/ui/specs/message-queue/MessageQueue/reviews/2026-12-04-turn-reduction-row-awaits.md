@@ -1,0 +1,5 @@
+Review round 1 of the turn reduction's one selector (W6a) narrows the sidebar row's awaiting fact as TD4 rule 2 says and no further: `#rowAwaitsRun` applies its host-wait test only when the wait is on this page's own command, and otherwise reads `#awaitsRun`'s command legs, which move unchanged into `#commandAwaitsRun`, without the host-wait clause. `#awaitsRun` itself answers exactly as before, so the advance, the outbox gate, `stopRun`'s targets, the release of a Stop and every host command are unchanged; only the row reads the narrowed fact. The pending-seed load's comment now says that a refusal made during its clear is held by the persistence machine and written at the load's end; the load's order of steps is as before. Nothing here is a queued item, a command, an acknowledgement, a barrier, the outbox move or `DropApplied`, and the session machine is not edited, so the alphabet is unchanged. The queue's actions, guards, invariants and verdicts are unchanged; the model is unchanged and TLC was not run for this note.
+
+```sha256
+7b9b00f9ee63003b93029c5ad2227d999e8fad8cc689662a63e8f3e4bc4ea986  apps/ui/app/services/chat-session-store.ts
+```

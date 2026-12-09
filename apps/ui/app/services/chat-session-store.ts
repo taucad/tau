@@ -3121,11 +3121,12 @@ export class ChatSessionStore {
     if (session.commandInFlight || wait === undefined) {
       return this.#awaitsRun(session);
     }
+    /* Only the host-wait leg is narrowed: a wait on another page's entry leaves this page's own command's legs. */
+    if (session.activeCommand?.commandId !== wait.commandId) {
+      return this.#commandAwaitsRun(session);
+    }
     const run = projection === undefined ? undefined : selectCurrentRun(projection);
-    const held = session.activeCommand?.commandId === wait.commandId;
-    return (
-      held && (run === undefined || !retainsLiveRun(run.lifecycle)) && projection?.ledger.runs[wait.runId] === undefined
-    );
+    return (run === undefined || !retainsLiveRun(run.lifecycle)) && projection?.ledger.runs[wait.runId] === undefined;
   }
 
   /**
@@ -7210,8 +7211,9 @@ export class ChatSessionStore {
                 this.startPendingSeed(input.chatId);
                 if (loadedChat.error !== undefined) {
                   /* The seed is being retried, so an older refusal leaves the record, in every tab (TQ2 C). A clear the
-                   * seed's own request sends inside this load is ignored, so the load clears it. A failed write
-                   * leaves the record as it was, as a failed clear does. */
+                   * seed's own request sends inside this load is ignored, so the load clears it; a refusal of the seed
+                   * made during this write is held by the persistence machine and written at the load's end. A failed
+                   * write leaves the record as it was, as a failed clear does. */
                   await depsRef()
                     .chatRecordsOf(projectId)
                     .patchChat(input.chatId, 'error', undefined)
@@ -7593,11 +7595,16 @@ export class ChatSessionStore {
    * Resume whose run has not reopened (a later attempt, or its attempt running again after a native pause).
    */
   #awaitsRun(session: InternalSession): boolean {
-    const command = session.activeCommand;
     /* A send waiting for its host reads as on its way, with Stop to take it back. */
     if (session.commandInFlight || session.hostWait !== undefined) {
       return true;
     }
+    return this.#commandAwaitsRun(session);
+  }
+
+  /** `#awaitsRun`'s command legs: a Start whose run is unfolded, or a Resume whose run has not reopened. */
+  #commandAwaitsRun(session: InternalSession): boolean {
+    const command = session.activeCommand;
     /* A refused read folds nothing more, so the run a command waits for would never arrive. */
     if (
       (command?.type !== 'start' && command?.type !== 'resume') ||

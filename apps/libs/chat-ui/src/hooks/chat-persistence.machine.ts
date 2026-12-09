@@ -24,6 +24,11 @@ export type ChatPersistenceMachineContext = {
   /** The last refused command; host run failures are selected from the log. */
   persistedError?: ChatError;
   /**
+   * A refusal set while the chat loads, which no write may make yet: the load's end shows and writes it, so neither
+   * the load's own clear of an older refusal nor its end drops it. A clear during the load lets it go.
+   */
+  heldError?: ChatError;
+  /**
    * The execution this device runs the chat on: the chat record's portable
    * execution with this device's own placement for the chat put back on it.
    * `persistActiveExecutionActor` splits it again on write, so `chat.json`
@@ -141,6 +146,10 @@ const hasValidChatId = (context: ChatPersistenceMachineContext): boolean =>
 const canPersist = (context: ChatPersistenceMachineContext): boolean =>
   !context.isLoadingChat && hasValidChatId(context);
 
+/** A refusal or clear that arrives while the chat loads is held for the load's end. */
+const holdsForLoad = (context: ChatPersistenceMachineContext): boolean =>
+  context.isLoadingChat && hasValidChatId(context);
+
 const logPersistenceError = (error: unknown): void => {
   console.error('Chat persistence error:', error);
 };
@@ -173,6 +182,7 @@ export const chatPersistenceMachine = setup({
     isLoadingChat: false,
     loadError: undefined,
     persistedError: undefined,
+    heldError: undefined,
     activeExecution: undefined,
     activeKernel: undefined,
     kernelPreference: undefined,
@@ -188,7 +198,12 @@ export const chatPersistenceMachine = setup({
               event.chatId.startsWith('chat_')
                 ? {
                     target: 'loading',
-                    context: { activeChatId: event.chatId, isLoadingChat: true, loadError: undefined },
+                    context: {
+                      activeChatId: event.chatId,
+                      isLoadingChat: true,
+                      loadError: undefined,
+                      heldError: undefined,
+                    },
                   }
                 : undefined,
           },
@@ -197,14 +212,17 @@ export const chatPersistenceMachine = setup({
           invoke: {
             src: 'loadChatActor',
             input: ({ context }) => ({ chatId: context.activeChatId! }),
-            /* A change of the record heard during the load is read after it (TQ2 C). */
-            onDone: ({ event }, enq) => {
-              enq.raise({ type: 'recordChanged' });
+            /* A change of the record heard during the load is read after it (TQ2 C); a refusal held during the load is
+             * shown and written instead, and that write's end reads the record. */
+            onDone: ({ context, event }, enq) => {
+              const held = context.heldError;
+              enq.raise(held === undefined ? { type: 'recordChanged' } : { type: 'setPersistedError', error: held });
               return {
                 target: 'idle',
                 context: {
                   isLoadingChat: false,
-                  persistedError: event.output.chat?.error,
+                  heldError: undefined,
+                  persistedError: held ?? event.output.chat?.error,
                   activeExecution: event.output.chat?.activeExecution,
                   heldPlacement: event.output.heldPlacement,
                   activeKernel: event.output.chat?.activeKernel,
@@ -214,7 +232,7 @@ export const chatPersistenceMachine = setup({
             },
             onError: {
               target: 'idle',
-              context: ({ event }) => ({ isLoadingChat: false, loadError: event.error as Error }),
+              context: ({ event }) => ({ isLoadingChat: false, loadError: event.error as Error, heldError: undefined }),
             },
           },
           on: {
@@ -223,7 +241,7 @@ export const chatPersistenceMachine = setup({
                 ? {
                     target: 'loading',
                     reenter: true,
-                    context: { activeChatId: event.chatId, loadError: undefined },
+                    context: { activeChatId: event.chatId, loadError: undefined, heldError: undefined },
                   }
                 : undefined,
           },
@@ -369,9 +387,17 @@ export const chatPersistenceMachine = setup({
         idle: {
           on: {
             setPersistedError: ({ context, event }) =>
-              canPersist(context) ? { target: 'persisting', context: { persistedError: event.error } } : undefined,
+              canPersist(context)
+                ? { target: 'persisting', context: { persistedError: event.error } }
+                : holdsForLoad(context)
+                  ? { context: { heldError: event.error } }
+                  : undefined,
             clearPersistedError: ({ context }) =>
-              canPersist(context) ? { target: 'clearing', context: { persistedError: undefined } } : undefined,
+              canPersist(context)
+                ? { target: 'clearing', context: { persistedError: undefined } }
+                : holdsForLoad(context)
+                  ? { context: { heldError: undefined } }
+                  : undefined,
             recordChanged: ({ context }) => (canPersist(context) ? { target: 'rereading' } : undefined),
           },
         },

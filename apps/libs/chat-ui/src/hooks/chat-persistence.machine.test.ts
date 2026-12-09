@@ -312,6 +312,29 @@ describe('chatPersistenceMachine', () => {
       actor.stop();
     });
 
+    it.each([
+      ['a refusal: shown and written at its end', [{ type: 'setPersistedError', error: refusal }] as const, refusal],
+      [
+        'a refusal then a clear: nothing',
+        [{ type: 'setPersistedError', error: refusal }, { type: 'turnRequested' }] as const,
+        undefined,
+      ],
+    ])('holds what arrives during the load for its end, over the record it loaded: %s', async (_case, events, held) => {
+      const { record, machine } = overRecord();
+      record.error = otherRefusal;
+      const actor = started(machine);
+      actor.send({ type: 'setActiveChatId', chatId: 'chat_a' });
+      for (const event of events) {
+        actor.send(event);
+      }
+      expect(actor.getSnapshot().context.isLoadingChat).toBe(true);
+      await errorIdle(actor);
+      expect(actor.getSnapshot().context.persistedError).toEqual(held ?? otherRefusal);
+      expect(record.error).toEqual(held ?? otherRefusal);
+      expect(actor.getSnapshot().context.heldError).toBeUndefined();
+      actor.stop();
+    });
+
     it('re-reads once its own write or clear ends', async () => {
       const { record, machine } = overRecord();
       const actor = started(machine);

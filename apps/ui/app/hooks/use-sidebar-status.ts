@@ -246,8 +246,10 @@ export const selectProjectedChatStatus = (
   const approvals = projection === undefined ? 0 : Object.keys(selectOpenInterrupts(projection)).length;
   const live =
     run !== undefined && (run.lifecycle === 'admitted' || run.lifecycle === 'running' || run.lifecycle === 'paused');
+  /* Rule 3 reads a caught-up log only: an unopened chat reads plain until its log can tell whether a later run
+   * retired the refusal. */
   const shown =
-    live || projection === undefined || page?.error === undefined
+    live || projection === undefined || !selectCaughtUp(projection) || page?.error === undefined
       ? undefined
       : selectShownChatErrorEntry({ projection, persistedError: page.error });
   const refused = refusedGestureOf(shown);

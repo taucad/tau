@@ -32,6 +32,7 @@ import {
 } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectVisibleChatError } from '#routes/w.$workspace.$project/chat-error.js';
+import { refusalOfGesture } from '#utils/run-auto-resume-plan.js';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -238,6 +239,8 @@ type TabOptions = Readonly<{
   observes?: boolean;
   /** The run a `continue` resumes, as the turn host admits it from the log's current run. */
   resumes?: string;
+  /** The admission refuses every gesture after saving a stamped refusal itself, as the turn host does. */
+  stampsRefusal?: string;
   /** Told of each gesture the admission is asked to admit, before it answers. */
   onGesture?: (gesture: ChatTurnGesture) => void;
   /** Run while the chat's first load is still under way, after the session is acquired. */
@@ -260,7 +263,16 @@ let commandSequence = 0;
 
 /** Open the chat in one tab, as its route would: acquire the session, publish the connector and the admission. */
 const openTab = async (device: Device, chatId: string, options: TabOptions = {}): Promise<Tab> => {
-  const { answer = applied, admits = true, refuses, observes = false, resumes, onGesture, whileLoading } = options;
+  const {
+    answer = applied,
+    admits = true,
+    refuses,
+    observes = false,
+    resumes,
+    onGesture,
+    whileLoading,
+    stampsRefusal,
+  } = options;
   const store = createStore(device);
   const calls = new Map<string, number>();
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
@@ -276,6 +288,20 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
   const admit = (): (() => void) =>
     publishChatTurnAdmission(chatId, async (gesture) => {
       onGesture?.(gesture);
+      if (stampsRefusal !== undefined) {
+        store.get(chatId)?.persistenceActorRef.send({
+          type: 'setPersistedError',
+          error: refusalOfGesture(
+            { category: 'generic', title: 'Error', message: stampsRefusal },
+            {
+              kind: gesture.kind === 'send' ? 'send' : gesture.kind,
+              projection: store.getProjection(chatId),
+              createId: () => `stamped_${String(commandSequence)}`,
+            },
+          ),
+        });
+        throw new Error(stampsRefusal);
+      }
       if (refuses !== undefined) {
         throw refuses;
       }
@@ -2051,7 +2077,7 @@ describe('review round 1: the edge cases', () => {
     const log = createLog(chatId);
     const tab = await openTab(device, chatId, {
       observes: true,
-      refuses: new Error('This model is not available right now.'),
+      stampsRefusal: 'This model is not available right now.',
       onGesture: () => {
         asked.resolve();
       },

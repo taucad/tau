@@ -1,3 +1,5 @@
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,6 +129,87 @@ describe('a responsive menu inside a drawer on a phone (OP19)', () => {
       expect(screen.queryByRole('region', { name: 'Export' })).not.toBeInTheDocument();
     });
     expect(drawerContents()).toHaveLength(1);
+  });
+});
+
+describe('a pushed menu page closing (onCloseAutoFocus)', () => {
+  function CreateMenu(): React.JSX.Element {
+    const [isPending, setIsPending] = React.useState(false);
+    const inputRef = React.useRef<HTMLInputElement>(null);
+    return (
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type='button'>More</button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            drawerTitle='More'
+            onCloseAutoFocus={(event) => {
+              // What the item created takes focus, as a file tree's new-folder field does.
+              if (inputRef.current) {
+                event.preventDefault();
+                inputRef.current.focus();
+              }
+            }}
+          >
+            <DropdownMenuItem
+              onSelect={() => {
+                ReactDOM.flushSync(() => {
+                  setIsPending(true);
+                });
+              }}
+            >
+              New folder
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {isPending ? <input ref={inputRef} aria-label='Folder name' /> : null}
+      </>
+    );
+  }
+
+  it('should hand the close to the menu’s onCloseAutoFocus once the content shows again, keeping the focus it moves', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <Drawer open>
+          <DrawerContent placement='docked' aria-describedby={undefined}>
+            <DrawerTitle>Files</DrawerTitle>
+            <CreateMenu />
+          </DrawerContent>
+        </Drawer>
+      </ResponsiveSurfaceProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'More' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const page = await screen.findByRole('region', { name: 'More' });
+    fireEvent.click(within(page).getByRole('button', { name: 'New folder' }));
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Folder name' })).toHaveFocus();
+    });
+    expect(screen.queryByRole('region', { name: 'More' })).not.toBeInTheDocument();
+  });
+
+  it('should return focus to the trigger when the handler moves none', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <Drawer open>
+          <DrawerContent placement='docked' aria-describedby={undefined}>
+            <DrawerTitle>Files</DrawerTitle>
+            <CreateMenu />
+          </DrawerContent>
+        </Drawer>
+      </ResponsiveSurfaceProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'More' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const page = await screen.findByRole('region', { name: 'More' });
+    fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+    expect(screen.queryByRole('textbox', { name: 'Folder name' })).not.toBeInTheDocument();
   });
 });
 

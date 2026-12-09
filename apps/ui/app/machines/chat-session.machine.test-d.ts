@@ -1,7 +1,15 @@
 import { expectTypeOf, test } from 'vitest';
+import { createActor } from 'xstate';
 import type { AnyStateMachine } from 'xstate';
+import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 
-import { chatSessionMachine, selectChatGesture, selectChatTurn } from './chat-session.machine.js';
+import {
+  chatSessionMachine,
+  selectAutoResumePlan,
+  selectChatBranch,
+  selectChatGesture,
+  selectChatTurn,
+} from './chat-session.machine.js';
 import type {
   ChatLogAtGesture,
   ChatRequest,
@@ -34,4 +42,20 @@ test('the turn and the gesture are per-state context, read through their selecto
   expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('pendingGesture');
   expectTypeOf(selectChatTurn).returns.toEqualTypeOf<ChatTurn | undefined>();
   expectTypeOf(selectChatGesture).returns.toEqualTypeOf<ChatTurnGesture | undefined>();
+});
+
+test('the wait, the heartbeat and the branch are per-state context, absent from the root (turn reduction W6e)', () => {
+  /* MC-R26: no optional root key exists only in some states. Each is read through its selector, inside its states. */
+  expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('autoResume');
+  expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('pullHeartbeatMilliseconds');
+  expectTypeOf<ChatSessionMachineContext>().not.toHaveProperty('branch');
+  const snapshot = createActor(chatSessionMachine, { input: { chatId: 'c', projectId: 'p' } }).getSnapshot();
+  // @ts-expect-error -- the automatic resume's plan is the context of the states that hold one.
+  void snapshot.context.autoResume;
+  // @ts-expect-error -- the heartbeat is `remotePull.awaiting`'s context.
+  void snapshot.context.pullHeartbeatMilliseconds;
+  // @ts-expect-error -- the branch is `revision.line.onBranch`'s context.
+  void snapshot.context.branch;
+  expectTypeOf(selectAutoResumePlan).returns.toEqualTypeOf<AutoResumePlan | undefined>();
+  expectTypeOf(selectChatBranch).returns.toEqualTypeOf<string | undefined>();
 });

@@ -59,7 +59,7 @@ import { draftMachine } from '@taucad/chat-ui/hooks/draft.machine';
 import { resizeImageActor } from '#hooks/attachment-image.actor.js';
 import { useDraftImageErrorToast } from '@taucad/chat-ui/hooks/use-draft-image-error-toast';
 import { inspect } from '#machines/inspector.js';
-import { selectChatTurn } from '#machines/chat-session.machine.js';
+import { selectAutoResumePlan, selectChatTurn } from '#machines/chat-session.machine.js';
 import { useChatSession, useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import type { ChatAgentActivity } from '#utils/session-agent-activity.js';
@@ -1044,8 +1044,7 @@ export function useChatAutoResume(): AutoResumePlan | undefined {
   );
   const snapshot = useCallback(() => {
     const state = store.get(activeChatKey)?.stateActorRef.getSnapshot();
-    // The plan is read only inside the region that holds it (MC-R26's intent, without per-state context).
-    return state === undefined || state.matches({ autoResume: 'idle' }) ? undefined : state.context.autoResume;
+    return state === undefined ? undefined : selectAutoResumePlan(state);
   }, [activeChatKey, store]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

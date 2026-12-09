@@ -32,6 +32,7 @@
 
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
+import { selectChatBranch } from '#machines/chat-session.machine.js';
 import type { ChatSessionActorRef } from '#machines/chat-session.machine.js';
 import type { ChatError } from '@taucad/types';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
@@ -297,12 +298,10 @@ export const selectSessionChatStatus = (
     queued: facts.queued,
     error: withError ? facts.error : undefined,
   });
-  /* Read before `matches` narrows the snapshot: the narrowed per-state context is untyped (alpha.59). */
-  const { branch } = machine.context;
   return {
     ...status,
     /* A29: the chip exists only off `main`, so `main` is not a branch here. */
-    branch: machine.matches({ revision: { line: 'onBranch' } }) ? branch : undefined,
+    branch: selectChatBranch(machine),
     dirty: machine.matches({ revision: { tree: 'dirty' } }),
   };
 };

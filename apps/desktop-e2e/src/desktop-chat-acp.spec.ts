@@ -26,6 +26,7 @@ import { currentRestoreRow, historyRows, restoreFromHistory } from '#support/rev
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
   activeChatId,
+  capturedHeadline,
   connectPickedFolder,
   expectCount,
   expectSignedIn,
@@ -37,6 +38,7 @@ import {
   selectKernel,
   sendPrompt,
   submitPrompt,
+  testRunHeadline,
   waitForProjectOnDisk,
 } from '#support/scenario.js';
 
@@ -618,13 +620,8 @@ test.skipIf(!codexAvailable)('uses native Tau skills and tools through the Codex
       // oxlint-disable-next-line no-await-in-loop -- each disclosure state must settle before the next React update.
       await group.click();
     }
-    await expectVisible(
-      page.getByText(`Tested ${String(modelTest.total)} requirement${modelTest.total === 1 ? '' : 's'}`, {
-        exact: true,
-      }),
-      60_000,
-    );
-    await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of main\.scad/u }), 60_000);
+    await expectVisible(page.getByText(testRunHeadline(modelTest.total)), 60_000);
+    await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'main.scad') }), 60_000);
     await expectCount(page.getByText(/Received unknown part tool-/u), 0);
 
     /* 5. The turn was external, not a Tau turn wearing the row's label: the
@@ -885,9 +882,7 @@ test.skipIf(!codexAvailable || turbojetSourcePath === undefined)(
       await expectVisible(activity, 60_000);
       await activity.click();
       await expectVisible(
-        page.getByRole('button', {
-          name: `Captured ${String(capture.images.length)} screenshot${capture.images.length === 1 ? '' : 's'} of main.py`,
-        }),
+        page.getByRole('button', { name: capturedHeadline(capture.images.length, 'main.py') }),
         60_000,
       );
       await expectCount(page.getByText(/Received unknown part tool-/u), 0);

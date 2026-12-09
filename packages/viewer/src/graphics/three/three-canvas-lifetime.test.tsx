@@ -342,6 +342,10 @@ describe('ThreeCanvasInstance renderer lifetime', () => {
     expect(_roots.get(renderers[2]!.domElement)!.store.getState().internal.active).toBe(true);
     width = 700;
     await measure();
+    /* A resize of a canvas that has drawn holds its frame until the layout settles. */
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(canvasResizeSettle);
+    });
     expect(_roots.get(independent.domElement)!.store.getState().size.width).toBe(700);
     expect(_roots.get(renderers[2]!.domElement)!.store.getState().size.width).toBe(700);
   });

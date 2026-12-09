@@ -135,10 +135,21 @@ export type BrokenTest = {
   /** `YYYY-MM-DD`: seven days after {@link BrokenTest.since}. */
   readonly deadline: string;
   readonly overdue: boolean;
+  /** It fails only in a non-gating shadow row (DC-25): it blocks nothing, and its row is not promoted while it fails. */
+  readonly shadow: boolean;
 };
 
-/** Every broken identity, the longest-broken first. */
-export const brokenTests = (state: Pick<LedgerState, 'identities'>, now: Date): BrokenTest[] =>
+/** Whether a broken identity fails only where nothing gates: a shadow target, or shadow rows alone. */
+const isShadowOnly = (identity: IdentityState, shadowTargets: ReadonlySet<string>): boolean =>
+  shadowTargets.has(`${identity.project}:${identity.targetKey}`) ||
+  (identity.openFailures.length > 0 && identity.openFailures.every((failure) => failure.shadow === true));
+
+/** Every broken identity, the longest-broken first; `shadowTargets` (`<project>:<target>`) marks the non-gating ones. */
+export const brokenTests = (
+  state: Pick<LedgerState, 'identities'>,
+  now: Date,
+  shadowTargets: ReadonlySet<string> = new Set(),
+): BrokenTest[] =>
   Object.entries(state.identities)
     .filter(([, identity]) => isBroken(identity))
     .map(([id, identity]) => {
@@ -151,6 +162,7 @@ export const brokenTests = (state: Pick<LedgerState, 'identities'>, now: Date): 
         since,
         deadline,
         overdue: deadline < now.toISOString().slice(0, 10),
+        shadow: isShadowOnly(identity, shadowTargets),
       };
     })
     .sort((a, b) => a.since.localeCompare(b.since) || a.id.localeCompare(b.id));
@@ -172,16 +184,27 @@ export const renderBrokenMarkdown = (tests: readonly BrokenTest[]): string => {
     `A test whose first attempt failed in its last ${brokenRule.firstAttempts} executions running fails; the retry or a quarantine entry hides it. Fix it or delete it by the deadline (${brokenRule.deadlineDays} days); it is never quarantined as a flake.`,
     '',
   ];
-  if (tests.length === 0) {
-    lines.push('None.', '');
-    return lines.join('\n');
-  }
-  lines.push('| Test | First attempts failed running | Broken since | Deadline |', '| --- | ---: | --- | --- |');
-  for (const test of tests) {
+  const table = (rows: readonly BrokenTest[]): string[] => [
+    '| Test | First attempts failed running | Broken since | Deadline |',
+    '| --- | ---: | --- | --- |',
+    ...rows.map(
+      (test) =>
+        `| \`${inert(test.id)}\` | ${test.firstAttemptFailures} | ${test.since.slice(0, 10)} | ${test.deadline}${test.overdue ? ' (overdue)' : ''} |`,
+    ),
+  ];
+  const gating = tests.filter((test) => !test.shadow);
+  const shadow = tests.filter((test) => test.shadow);
+  lines.push(...(gating.length === 0 ? ['None in a gating row.'] : table(gating)), '');
+  if (shadow.length > 0) {
     lines.push(
-      `| \`${inert(test.id)}\` | ${test.firstAttemptFailures} | ${test.since.slice(0, 10)} | ${test.deadline}${test.overdue ? ' (overdue)' : ''} |`,
+      '<details>',
+      `<summary>${shadow.length} more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>`,
+      '',
+      ...table(shadow),
+      '',
+      '</details>',
+      '',
     );
   }
-  lines.push('');
   return lines.join('\n');
 };

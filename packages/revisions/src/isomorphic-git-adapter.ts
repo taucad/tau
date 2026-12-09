@@ -660,10 +660,33 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     );
   };
 
+  /*
+   * W7-1: a tree id names the same entries forever, so each is walked once while it is among the last few:
+   * a cold open's fast-forward asks the head's listing, its diff and the live index of one tree. A failed walk
+   * is forgotten. Callers only read the map.
+   */
+  const flatTrees = new Map<string, Promise<ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>>>();
   const flatTree = async (oid: string): Promise<ReadonlyMap<string, Readonly<{ oid: string; mode: string }>>> => {
-    const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
-    await walkTree(oid, '', paths);
-    return paths;
+    let held = flatTrees.get(oid);
+    if (held === undefined) {
+      held = (async () => {
+        try {
+          const paths = new Map<string, Readonly<{ oid: string; mode: string }>>();
+          await walkTree(oid, '', paths);
+          return paths;
+        } catch (error) {
+          flatTrees.delete(oid);
+          throw error;
+        }
+      })();
+    } else {
+      flatTrees.delete(oid);
+    }
+    flatTrees.set(oid, held);
+    if (flatTrees.size > 4) {
+      flatTrees.delete(flatTrees.keys().next().value!);
+    }
+    return held;
   };
 
   /* The paths one revision tracks, for the ignore walk: one tree at a time, since every capture asks of the same head. */

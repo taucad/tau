@@ -113,6 +113,7 @@
     "#*": "./src/*"
   },
   "dependencies": {
+    "@codemirror/lang-cpp": "catalog:",
     "@codemirror/lang-javascript": "catalog:",
     "@codemirror/lang-json": "catalog:",
     "@codemirror/lang-markdown": "catalog:",

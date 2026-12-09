@@ -628,11 +628,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     // KiCad has no 5.08 mm pin header: a 5.08 mm pin row is a screw terminal's footprint.
     footprinters: [{ string: 'pinrow2_p5.08mm' }],
     footprint: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.circuit.json',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.circuit.json',
       import.meta.url,
     ),
     model: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.glb',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.glb',
       import.meta.url,
     ),
   },
@@ -641,11 +641,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     // KiCad has no 5.08 mm pin header: a 5.08 mm pin row is a screw terminal's footprint.
     footprinters: [{ string: 'pinrow3_p5.08mm' }],
     footprint: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.circuit.json',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.circuit.json',
       import.meta.url,
     ),
     model: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.glb',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.glb',
       import.meta.url,
     ),
   },

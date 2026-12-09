@@ -23,6 +23,16 @@ const noFetch: typeof globalThis.fetch = async () => {
 };
 
 describe('KiCad pack', () => {
+  it('names every asset so a bundler can emit it under a tar header name', () => {
+    // Vite emits an asset as `<name>-<8-character hash>.<ext>` once it outgrows the inline limit, and the UI's
+    // serve layer packs those files into a ustar archive, whose names hold at most 100 bytes.
+    const tooLong = kicadPack
+      .flatMap((entry) => [entry.footprint, entry.model])
+      .map((url) => url.pathname.split('/').at(-1) ?? '')
+      .filter((name) => Buffer.byteLength(name) + '-12345678'.length > 100);
+    expect(tooLong).toEqual([]);
+  });
+
   it('names each footprint and footprinter mapping once', () => {
     const names = kicadPack.map((entry) => entry.name);
     expect(new Set(names).size).toBe(names.length);

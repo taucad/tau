@@ -46,6 +46,43 @@ function SourcesList({ sources }: { readonly sources: readonly WebSource[] }): R
 }
 
 /**
+ * A settled search: `Searched “query”`, with `· no results` when it found none. Every opened card leads with the whole
+ * query; an empty result opens only when its line had to cut the query.
+ */
+function SearchedCard({
+  query,
+  sources,
+}: {
+  readonly query: string;
+  readonly sources: readonly WebSource[];
+}): React.JSX.Element {
+  const isEmpty = sources.length === 0;
+  const hasBody = !isEmpty || query.length > wholeQueryLimit;
+  return (
+    <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasBody}>
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={Globe} />
+        <ChatToolCardTitle>
+          <ChatToolHeadline
+            verb='Searched'
+            target={query === '' ? 'the web' : quoted(query)}
+            outcome={isEmpty ? 'no results' : undefined}
+          />
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+      {hasBody ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody>
+            {query === '' ? undefined : <WholeQuery query={query} />}
+            {isEmpty ? undefined : <SourcesList sources={sources} />}
+          </ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
+    </ChatToolCard>
+  );
+}
+
+/**
  * The transcript's record of one `web_search` call: what it searched for, and the sources it found, by site and title.
  *
  * @param props - The tool part this message carries.
@@ -82,43 +119,12 @@ export function ChatMessageToolWebSearch({
       const query = part.input?.query.trim() ?? '';
       const shown = query.length > actionQueryLimit ? `${query.slice(0, actionQueryLimit - 1)}…` : query;
       return (
-        <ChatToolError
-          errorText={part.errorText}
-          action={shown === '' ? 'search the web' : `search for “${shown}”`}
-        />
+        <ChatToolError errorText={part.errorText} action={shown === '' ? 'search the web' : `search for “${shown}”`} />
       );
     }
 
     case 'output-available': {
-      const sources = part.output;
-      const query = part.input.query.trim();
-
-      const isEmpty = sources.length === 0;
-      /* An empty result has nothing to open unless its line cut the query. */
-      const hasBody = !isEmpty || query.length > wholeQueryLimit;
-
-      return (
-        <ChatToolCard variant='minimal' status='ready' isDefaultOpen={false} isCollapsible={hasBody}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={Globe} />
-            <ChatToolCardTitle>
-              <ChatToolHeadline
-                verb='Searched'
-                target={query === '' ? 'the web' : quoted(query)}
-                outcome={isEmpty ? 'no results' : undefined}
-              />
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-          {hasBody ? (
-            <ChatToolCardContent>
-              <ChatToolCardBody>
-                {query === '' ? undefined : <WholeQuery query={query} />}
-                {isEmpty ? undefined : <SourcesList sources={sources} />}
-              </ChatToolCardBody>
-            </ChatToolCardContent>
-          ) : undefined}
-        </ChatToolCard>
-      );
+      return <SearchedCard query={part.input.query.trim()} sources={part.output} />;
     }
 
     case 'approval-requested':

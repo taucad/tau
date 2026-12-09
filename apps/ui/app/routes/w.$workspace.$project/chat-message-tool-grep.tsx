@@ -186,7 +186,10 @@ function MatchLine({
   const content = match.content.startsWith(indent) ? match.content.slice(indent.length) : match.content.trimStart();
   return (
     <div className='flex min-w-0 gap-2 pl-2 text-xs text-muted-foreground'>
-      <span className='shrink-0 text-right font-mono tabular-nums opacity-70' style={{ width: `${String(numberWidth)}ch` }}>
+      <span
+        className='shrink-0 text-right font-mono tabular-nums opacity-70'
+        style={{ width: `${String(numberWidth)}ch` }}
+      >
         <FileLink path={match.file} lineNumber={match.line}>
           {match.line}
         </FileLink>

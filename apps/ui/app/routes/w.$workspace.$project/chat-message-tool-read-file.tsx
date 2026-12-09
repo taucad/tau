@@ -157,9 +157,7 @@ export function ChatMessageToolReadFile({
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError errorText={part.errorText} action={fileAction('read', part.input?.targetFile)} />
-      );
+      return <ChatToolError errorText={part.errorText} action={fileAction('read', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

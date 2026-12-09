@@ -318,10 +318,7 @@ export function DiffPreview({
   fileName,
 }: DiffPreviewProps): React.JSX.Element {
   return (
-    <FourLineViewport
-      label={`Changes to ${fileName}`}
-      lineCount={getDiffLineCount(originalContent, modifiedContent)}
-    >
+    <FourLineViewport label={`Changes to ${fileName}`} lineCount={getDiffLineCount(originalContent, modifiedContent)}>
       <DiffViewer originalContent={originalContent} modifiedContent={modifiedContent} language={language} />
     </FourLineViewport>
   );
@@ -434,7 +431,9 @@ export function CollapsibleFileOperation({
 
   const outcome = showStats ? (
     <ChangeIndicator linesAdded={diffStats.linesAdded} linesRemoved={diffStats.linesRemoved} colorMode='header-hover' />
-  ) : isStreaming ? undefined : note;
+  ) : isStreaming ? undefined : (
+    note
+  );
 
   return (
     <ChatToolCard
@@ -501,7 +500,7 @@ export function CollapsibleFileOperation({
                         tooltip='Copy file contents'
                         size='xs'
                         className={fileOperationActionLabelClassName}
-                        getText={() => copyContent ?? ''}
+                        getText={() => copyContent}
                       />
                     ) : undefined}
                     {actions}

@@ -724,6 +724,54 @@ function AgentProseBlock({ text }: { readonly text: string }): React.JSX.Element
 }
 
 /**
+ * An MCP line's outcome: `no results` for an empty settled call, else what it acted on, still running with an ellipsis.
+ *
+ * @param subject - The argument the call acted on, when one is plain.
+ * @param isLoading - Whether the call is still running.
+ * @param isEmpty - Whether it settled with nothing to show.
+ * @returns The outcome, or `undefined`.
+ */
+const mcpOutcomeOf = (subject: string | undefined, isLoading: boolean, isEmpty: boolean): string | undefined => {
+  if (isEmpty) {
+    return 'no results';
+  }
+  return subject === undefined ? undefined : `${subject}${isLoading ? '…' : ''}`;
+};
+
+/**
+ * A settled or running ACP call's line: its verb and what it acted on. A failed command says how it ended where the eye
+ * lands, as the shell card does ("Failed (exit 2) npm test"), and names the command it ran.
+ *
+ * @param heading - The call's heading in both tenses.
+ * @param input - The call's input, for a failed command's text.
+ * @param output - The call's result, for a failed command's ending.
+ * @param state - Whether it is still running, and whether it is a failed command.
+ * @param state.isLoading - The call is still running.
+ * @param state.isFailedCommand - The call is a command that failed.
+ * @returns The verb, the target and whether the target is code.
+ */
+const externalLineOf = (
+  heading: ExternalHeading,
+  input: unknown,
+  output: unknown,
+  { isLoading, isFailedCommand }: { readonly isLoading: boolean; readonly isFailedCommand: boolean },
+): { readonly verb: string; readonly detail: string; readonly isCode: boolean } => {
+  const failedCommand = isFailedCommand ? externalCommandOf(input) : undefined;
+  if (isFailedCommand) {
+    return {
+      verb: failedCommandVerbOf(output),
+      detail: sanitizeAgentText(failedCommand ?? heading.detail),
+      isCode: failedCommand !== undefined || heading.isCommand,
+    };
+  }
+  return {
+    verb: isLoading ? heading.activeVerb : heading.verb,
+    detail: sanitizeAgentText(isLoading ? heading.activeDetail : heading.detail),
+    isCode: heading.isCommand,
+  };
+};
+
+/**
  * A foreign MCP server's tool call: "Called list issues on linear", with the argument it acted on when one is plain,
  * and its result as rows and text, never as a raw id or JSON.
  */
@@ -756,7 +804,7 @@ function McpToolCall({
 
   const body = isLoading ? { text: '' } : mcpBodyOf(result, bodyText(facts, output));
   const hasBody = hasMcpBody(body, facts.locations);
-  const isEmpty = !isLoading && !hasBody && media.length === 0;
+  const outcome = mcpOutcomeOf(subject, isLoading, !isLoading && !hasBody && media.length === 0);
   const header = (
     <ChatToolCardHeader>
       <ChatToolCardIcon icon={Plug} />
@@ -766,7 +814,7 @@ function McpToolCall({
           target={isLoading && subject === undefined ? `${target}…` : target}
           targetText={target}
           targetFloor={40}
-          outcome={isEmpty ? 'no results' : subject === undefined ? undefined : `${subject}${isLoading ? '…' : ''}`}
+          outcome={outcome}
         />
       </ChatToolCardTitle>
     </ChatToolCardHeader>
@@ -844,14 +892,10 @@ export function ChatMessageToolExternal({ part }: { readonly part: AdmittedDynam
     return <ChatToolError errorText={reportedFailureText(output)} action={action} />;
   }
 
-  /* A failed command says how it ended where the eye lands, as the shell card does: "Failed (exit 2) npm test". */
-  const failedCommand = isFailedCommand ? externalCommandOf(part.input) : undefined;
-  const displayVerb = isFailedCommand ? failedCommandVerbOf(output) : isLoading ? heading.activeVerb : heading.verb;
-  const detail =
-    failedCommand === undefined
-      ? sanitizeAgentText(isLoading ? heading.activeDetail : heading.detail)
-      : sanitizeAgentText(failedCommand);
-  const isCode = failedCommand !== undefined || heading.isCommand;
+  const { verb: displayVerb, detail, isCode } = externalLineOf(heading, part.input, output, {
+    isLoading,
+    isFailedCommand,
+  });
 
   const diffs = diffBlocks(facts.content);
   if (body === 'diff' && diffs.length > 0) {

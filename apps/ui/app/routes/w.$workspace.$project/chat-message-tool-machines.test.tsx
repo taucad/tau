@@ -10,9 +10,18 @@ import {
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError: ({ errorText, noun }: { readonly errorText: string; readonly noun: string }) => (
+  ChatToolError: ({
+    errorText,
+    action,
+    explanation,
+  }: {
+    readonly errorText: string;
+    readonly action: string;
+    readonly explanation?: string;
+  }) => (
     <div role='alert'>
-      {noun}: {errorText}
+      {action}: {errorText}
+      {explanation === undefined ? '' : ` (${explanation})`}
     </div>
   ),
 }));
@@ -77,7 +86,7 @@ describe('ChatMessageToolListMachines', () => {
       />,
     );
 
-    expect(screen.getByText('Found no machines')).toBeVisible();
+    expect(phraseOf('Found')).toBe('Found no machines');
     expect(screen.getByText('Add a machine in Settings › Machines.')).toBeVisible();
   });
 
@@ -105,7 +114,7 @@ describe('ChatMessageToolListMachines', () => {
       />,
     );
 
-    expect(screen.getByText('Finding machines')).toBeVisible();
+    expect(phraseOf('Finding')).toBe('Finding machines');
   });
 
   it('should hand a failure to the shared tool error', () => {
@@ -115,7 +124,7 @@ describe('ChatMessageToolListMachines', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('machine list: Offline.');
+    expect(screen.getByRole('alert')).toHaveTextContent('list machines: Offline.');
   });
 });
 
@@ -153,7 +162,7 @@ describe('ChatMessageToolGetMachine', () => {
     expect(phraseOf('Read')).toBe('Read Bench (simulated) · Idle');
   });
 
-  it('should fall back to the machine id for a description in another shape', () => {
+  it('should never show the machine id, even for a description in another shape', () => {
     render(
       <ChatMessageToolGetMachine
         part={admittedForTest({
@@ -165,9 +174,9 @@ describe('ChatMessageToolGetMachine', () => {
       />,
     );
 
-    expect(phraseOf('Read')).toBe('Read workshop-x1c');
+    expect(phraseOf('Read')).toBe('Read the machine');
     /* A line the card cannot place is still the host's word to the person: it stays, as written. */
-    fireEvent.click(screen.getByRole('button', { name: 'Read workshop-x1c' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read the machine' }));
     expect(screen.getByText('Something new')).toBeVisible();
   });
 
@@ -193,14 +202,59 @@ describe('ChatMessageToolGetMachine', () => {
 
     expect(phraseOf('Read')).toBe('Read Workshop X1C · Running 42%');
     fireEvent.click(screen.getByRole('button', { name: 'Read Workshop X1C · Running 42%' }));
-    expect(screen.getByText('Build plate clear: blocked; clears with a person: Remove the last print.')).toBeVisible();
+    /* A check reads like the job card's: its label, then what clears it on a line of its own. */
+    expect(screen.getByText('Build plate clear')).toBeVisible();
+    expect(screen.getByText('To fix: Remove the last print.')).toBeVisible();
+    expect(screen.queryByText(/clears with/u)).not.toBeInTheDocument();
     expect(screen.queryByText(/switch\.set|stop_machine|Leaves motion/u)).not.toBeInTheDocument();
+  });
+
+  it('should say component values without repeating labels, slot ids or raw arrows', () => {
+    render(
+      <ChatMessageToolGetMachine
+        part={admittedForTest({
+          toolCallId: 'get-1',
+          state: 'output-available',
+          input: {},
+          output: [
+            'Workshop X1C (workshop-x1c): Bambu Lab X1C, firmware 01.08.00.00. connected, ready. Observed now.',
+            'Components:',
+            '- nozzle (heater, Nozzle): Nozzle 220 °C → 220 °C',
+            '- bed (heater, Bed): Bed 40 °C → 60 °C',
+            '- chamber (heater, Chamber): Chamber 50 °C → 30 °C',
+            '- ams (material-system, AMS): ams-a/a1 loaded PLA #FFFFFFFF 80% left; ams-a/a2 empty',
+          ].join('\n'),
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Read Workshop X1C · Idle' }));
+    expect(screen.getByText('Nozzle').parentElement).toHaveTextContent(/^Nozzle · 220 °C$/u);
+    expect(screen.getByText('Bed').parentElement).toHaveTextContent('Bed · 40 °C, heating to 60 °C');
+    expect(screen.getByText('Chamber').parentElement).toHaveTextContent('Chamber · 50 °C, cooling to 30 °C');
+    const materials = screen.getByText('AMS').parentElement;
+    expect(materials).toHaveTextContent('AMS · PLA · 80% left, Empty');
+    expect(materials).not.toHaveTextContent(/ams-a|#FFFFFFFF/u);
+    expect(materials?.querySelector('[data-slot="material-swatch"]')).toHaveAttribute('title', '#FFFFFFFF');
+    /* Every row keeps the icon's place, so rows without a glyph share one left edge with those that have one. */
+    const rows = [...document.querySelectorAll('[data-slot="tool-card-body"] .size-3')];
+    expect(rows).toHaveLength(4);
   });
 
   it('should say which machine it is reading while the call runs', () => {
     render(
       <ChatMessageToolGetMachine
         part={admittedForTest({ toolCallId: 'get-1', state: 'input-streaming', input: undefined })}
+      />,
+    );
+
+    expect(phraseOf('Reading')).toBe('Reading the machine');
+  });
+
+  it('should not show the machine id while the call runs', () => {
+    render(
+      <ChatMessageToolGetMachine
+        part={admittedForTest({ toolCallId: 'get-1', state: 'input-available', input: { machineId: 'workshop-x1c' } })}
       />,
     );
 
@@ -329,7 +383,25 @@ describe('ChatMessageToolMachineAction', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('machine action: No machine is bound.');
+    expect(screen.getByRole('alert')).toHaveTextContent('turn on Chamber light: No machine is bound.');
+  });
+
+  it('should say an action the machine refused could not be done, in the error tone', () => {
+    render(
+      <ChatMessageToolMachineAction
+        part={admittedForTest({
+          toolCallId: 'action-1',
+          state: 'output-available',
+          input: { componentId: 'chamber-light', action: 'switch.set', parameters: { on: true } },
+          output: { status: 'rejected', code: 'MACHINE_BUSY', message: 'Workshop X1C refused it: busy.' },
+        })}
+      />,
+    );
+
+    expect(phraseOf('Couldn’t')).toBe('Couldn’t turn on Chamber light · machine refused');
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
+    expect(screen.getByText('Workshop X1C refused it: busy.')).toBeVisible();
+    expect(screen.queryByText(/MACHINE_BUSY/u)).not.toBeInTheDocument();
   });
 });
 
@@ -373,10 +445,30 @@ describe('ChatMessageToolStopMachine', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Stop refused · Workshop X1C' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
+    /* A refused stop never reads as if it might have worked. */
+    expect(
+      screen.getByRole('button', { name: 'Couldn’t stop Workshop X1C · machine refused' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-tone="error"]')).not.toBeNull();
+    expect(screen.getByText(/Tell the person to stop it at the machine now/u)).toBeVisible();
+  });
+
+  it('should fail a stop as a stop that did not happen', () => {
+    render(
+      <ChatMessageToolStopMachine
+        part={admittedForTest({
+          toolCallId: 'stop-1',
+          state: 'output-error',
+          input: { machineId: 'workshop-x1c' },
+          errorText: 'Timed out.',
+        })}
+      />,
     );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'stop the machine: Timed out. (The machine may still be moving. Check it now, and stop it at the machine if it is.)',
+    );
+    expect(screen.queryByText(/workshop-x1c/u)).not.toBeInTheDocument();
   });
 
   it('should say it is stopping while the call runs', () => {
@@ -386,6 +478,6 @@ describe('ChatMessageToolStopMachine', () => {
       />,
     );
 
-    expect(phraseOf('Stopping')).toBe('Stopping workshop-x1c');
+    expect(phraseOf('Stopping')).toBe('Stopping the machine');
   });
 });

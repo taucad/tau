@@ -1,11 +1,7 @@
 import type { DiffStatsWithContent } from '@taucad/chat';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
-import {
-  CollapsibleFileOperation,
-  countTextLines,
-  fileAction,
-} from '#components/chat/chat-tool-file-operation.js';
+import { CollapsibleFileOperation, countTextLines, fileAction } from '#components/chat/chat-tool-file-operation.js';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
 /**
@@ -83,9 +79,7 @@ export function ChatMessageToolCreateFile({
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError errorText={part.errorText} action={fileAction('create', part.input?.targetFile)} />
-      );
+      return <ChatToolError errorText={part.errorText} action={fileAction('create', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

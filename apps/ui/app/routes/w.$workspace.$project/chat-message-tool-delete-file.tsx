@@ -1,11 +1,7 @@
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import {
-  CollapsibleFileOperation,
-  countTextLines,
-  fileAction,
-} from '#components/chat/chat-tool-file-operation.js';
+import { CollapsibleFileOperation, countTextLines, fileAction } from '#components/chat/chat-tool-file-operation.js';
 
 export function ChatMessageToolDeleteFile({
   part,
@@ -35,9 +31,7 @@ export function ChatMessageToolDeleteFile({
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError errorText={part.errorText} action={fileAction('delete', part.input?.targetFile)} />
-      );
+      return <ChatToolError errorText={part.errorText} action={fileAction('delete', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

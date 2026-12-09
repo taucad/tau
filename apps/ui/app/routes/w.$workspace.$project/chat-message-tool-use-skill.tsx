@@ -138,7 +138,6 @@ function ReadSkillRow({
         path={skillPath}
         provenance={isSystem ? systemSkillProvenance(skillName, systemSkillBundles) : undefined}
         underline='hover'
-        className='focus-visible:underline'
       >
         {title}
       </FileLink>

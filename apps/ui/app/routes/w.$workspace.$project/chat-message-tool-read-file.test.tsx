@@ -92,7 +92,9 @@ describe('ChatMessageToolReadFile', () => {
   });
 
   it('should keep the verb whole and hold the outcome in its own slot, the file named in full on hover', () => {
-    renderRead(read({ targetFile: 'enclosure/a-very-long-file-name-for-a-narrow-pane.scad', content: `${lines(1, 2400)}\n` }));
+    renderRead(
+      read({ targetFile: 'enclosure/a-very-long-file-name-for-a-narrow-pane.scad', content: `${lines(1, 2400)}\n` }),
+    );
 
     expect(document.querySelector('[data-slot="tool-headline-verb"]')?.textContent).toBe('Read');
     expect(document.querySelector('[data-slot="tool-headline-outcome"]')?.textContent).toBe(' · 2,400 lines');

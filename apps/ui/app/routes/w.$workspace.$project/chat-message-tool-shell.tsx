@@ -247,6 +247,36 @@ function ShellBody({
 }
 
 /**
+ * A command still running or waiting for approval: its first line, and, opened, the whole text it will run. Closed by
+ * default; a command with no text yet has nothing to open.
+ */
+function RunningShellCard({ command }: { readonly command: string }): React.JSX.Element {
+  const line = commandLine(command);
+  const hasBody = command.trim() !== '';
+  return (
+    <ChatToolCard variant='minimal' status='loading' isDefaultOpen={false} isCollapsible={hasBody}>
+      <ChatToolCardHeader>
+        <ChatToolCardIcon icon={SquareTerminal} />
+        <ChatToolCardTitle>
+          <ChatToolLabel verb='Running'>
+            {line === '' ? undefined : (
+              <ChatToolDescription className='font-mono'>{line.endsWith('…') ? line : `${line}…`}</ChatToolDescription>
+            )}
+          </ChatToolLabel>
+        </ChatToolCardTitle>
+      </ChatToolCardHeader>
+      {hasBody ? (
+        <ChatToolCardContent>
+          <ChatToolCardBody className='text-xs/5'>
+            <CommandBlock command={command} />
+          </ChatToolCardBody>
+        </ChatToolCardContent>
+      ) : undefined}
+    </ChatToolCard>
+  );
+}
+
+/**
  * The transcript's record of one `shell` call: how it ended and the command, then where it ran, how long it took, any
  * extra access with the agent's reason labelled as its words, and the bounded output. Always folded until the reader
  * opens it.
@@ -263,32 +293,7 @@ export function ChatMessageToolShell({
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const command = commandLine(part.input?.command);
-      const whole = part.input?.command ?? '';
-      /* An approval or a wait can hold a command here: it opens, closed by default, to the whole text it will run. */
-      return (
-        <ChatToolCard variant='minimal' status='loading' isDefaultOpen={false} isCollapsible={whole.trim() !== ''}>
-          <ChatToolCardHeader>
-            <ChatToolCardIcon icon={SquareTerminal} />
-            <ChatToolCardTitle>
-              <ChatToolLabel verb='Running'>
-                {command === '' ? undefined : (
-                  <ChatToolDescription className='font-mono'>
-                    {command.endsWith('…') ? command : `${command}…`}
-                  </ChatToolDescription>
-                )}
-              </ChatToolLabel>
-            </ChatToolCardTitle>
-          </ChatToolCardHeader>
-          {whole.trim() === '' ? undefined : (
-            <ChatToolCardContent>
-              <ChatToolCardBody className='text-xs/5'>
-                <CommandBlock command={whole} />
-              </ChatToolCardBody>
-            </ChatToolCardContent>
-          )}
-        </ChatToolCard>
-      );
+      return <RunningShellCard command={part.input?.command ?? ''} />;
     }
 
     case 'output-available':

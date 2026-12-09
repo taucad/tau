@@ -87,9 +87,7 @@ export function ChatMessageToolFileEdit({
     }
 
     case 'output-error': {
-      return (
-        <ChatToolError errorText={part.errorText} action={fileAction('edit', part.input?.targetFile)} />
-      );
+      return <ChatToolError errorText={part.errorText} action={fileAction('edit', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

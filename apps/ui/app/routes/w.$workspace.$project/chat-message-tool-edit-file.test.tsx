@@ -145,7 +145,8 @@ describe('ChatMessageToolFileEdit', () => {
       errorText: JSON.stringify({
         success: false,
         errorCode: 'CONTEXT_NOT_FOUND',
-        message: 'oldString was not found in `enclosure/main.scad`. Read the file again and copy a larger exact context.',
+        message:
+          'oldString was not found in `enclosure/main.scad`. Read the file again and copy a larger exact context.',
       }),
     });
 

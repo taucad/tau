@@ -88,7 +88,9 @@ describe('ChatMessageToolGrep', () => {
     expect(within(file).getByRole('button', { name: 'main.scad' })).toBeVisible();
     expect(within(file).getByText('enclosure')).toBeVisible();
     expect(screen.getByRole('button', { name: '12' })).toBeVisible();
-    expect(screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === 'wall = 12;')).toBeVisible();
+    expect(
+      screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === 'wall = 12;'),
+    ).toBeVisible();
   });
 
   it('should right-align line numbers in one column as wide as the largest number shown', async () => {
@@ -201,7 +203,9 @@ describe('ChatMessageToolGrep', () => {
       errorText: JSON.stringify({ success: false, errorCode: 'FILE_NOT_FOUND', message: 'Not found' }),
     });
 
-    expect(screen.getByRole('button', { name: 'Couldn’t search for “wall” in enclosure/lid.scad · not found' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Couldn’t search for “wall” in enclosure/lid.scad · not found' }),
+    ).toBeVisible();
   });
 
   it('should name only the pattern when the whole project was searched', () => {

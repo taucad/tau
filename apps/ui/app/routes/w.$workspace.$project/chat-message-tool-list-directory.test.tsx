@@ -303,7 +303,9 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
 
   it('reads an empty project root the same way', () => {
     render(
-      <ChatMessageToolListDirectory part={admittedForTest(admittedForTest(buildOutputPart({ path: '', entries: [] })))} />,
+      <ChatMessageToolListDirectory
+        part={admittedForTest(admittedForTest(buildOutputPart({ path: '', entries: [] })))}
+      />,
     );
 
     expect(headlineText()).toBe('Listed the project root · empty');

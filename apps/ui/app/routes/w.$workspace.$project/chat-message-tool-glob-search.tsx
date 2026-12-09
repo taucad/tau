@@ -137,23 +137,23 @@ export function ChatMessageToolGlobSearch({
                   label='Files found'
                   omitted={Math.max(totalFiles, entries.length) - shown.length}
                   rows={shown.map((entry) =>
-                  entry.isDirectory === true ? (
-                    <ChatToolCardListItem key={entry.path} icon={Folder} className='[&>span]:flex-1'>
-                      <FilePathRow
-                        path={entry.path}
-                        name={<DirectoryLink path={entry.path}>{fileNameOf(entry.path)}</DirectoryLink>}
-                      />
-                    </ChatToolCardListItem>
-                  ) : (
-                    <ChatToolCardListItem
-                      key={entry.path}
-                      className='[&>span]:flex-1'
-                      iconNode={<FileExtensionIcon filename={entry.path} className='mt-0.5 size-3 shrink-0' />}
-                    >
-                      <FilePathRow path={entry.path} meta={formatToolFileMetadata(entry)} />
-                    </ChatToolCardListItem>
-                  ),
-                )}
+                    entry.isDirectory === true ? (
+                      <ChatToolCardListItem key={entry.path} icon={Folder} className='[&>span]:flex-1'>
+                        <FilePathRow
+                          path={entry.path}
+                          name={<DirectoryLink path={entry.path}>{fileNameOf(entry.path)}</DirectoryLink>}
+                        />
+                      </ChatToolCardListItem>
+                    ) : (
+                      <ChatToolCardListItem
+                        key={entry.path}
+                        className='[&>span]:flex-1'
+                        iconNode={<FileExtensionIcon filename={entry.path} className='mt-0.5 size-3 shrink-0' />}
+                      >
+                        <FilePathRow path={entry.path} meta={formatToolFileMetadata(entry)} />
+                      </ChatToolCardListItem>
+                    ),
+                  )}
                 />
               </ChatToolCardBody>
             </ChatToolCardContent>

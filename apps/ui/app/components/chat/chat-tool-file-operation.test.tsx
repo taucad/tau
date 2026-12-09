@@ -154,19 +154,16 @@ vi.mock('@taucad/ui-core/contexts/project-context', async () => {
   };
 });
 
-const stubViewportMetrics = (
-  element: HTMLElement,
-  scrollHeight: number,
-  clientHeight: number,
-  sideways: { scrollWidth: number; clientWidth: number; scrollLeft?: number } = { scrollWidth: 300, clientWidth: 300 },
-): void => {
-  const metrics = {
-    scrollHeight,
-    clientHeight,
-    scrollWidth: sideways.scrollWidth,
-    clientWidth: sideways.clientWidth,
-    scrollLeft: sideways.scrollLeft ?? 0,
-  };
+type ViewportMetrics = {
+  scrollHeight: number;
+  clientHeight: number;
+  scrollWidth?: number;
+  clientWidth?: number;
+  scrollLeft?: number;
+};
+
+const stubViewportMetrics = (element: HTMLElement, viewport: ViewportMetrics): void => {
+  const metrics = { scrollWidth: 300, clientWidth: 300, scrollLeft: 0, ...viewport };
   for (const [name, value] of Object.entries(metrics)) {
     Object.defineProperty(element, name, { configurable: true, get: () => value });
   }
@@ -259,7 +256,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
     it('should NOT fade the bottom edge while content fits within the 4-line window', () => {
       renderDiff();
 
-      stubViewportMetrics(getViewportElement(), 60, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 60, clientHeight: 80 });
       triggerResize();
 
       expect(getViewportElement().parentElement?.className).not.toContain('scroll-shadow-bottom');
@@ -268,7 +265,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
     it('should fade the bottom edge, outside the sideways window, when content overflows the 4-line window', () => {
       renderDiff();
 
-      stubViewportMetrics(getViewportElement(), 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
       expect(getViewportElement().parentElement?.className).toContain('scroll-shadow-bottom');
@@ -278,7 +275,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
     it('should NOT render the control when the content fits in 4 lines', () => {
       renderDiff();
 
-      stubViewportMetrics(getViewportElement(), 60, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 60, clientHeight: 80 });
       triggerResize();
 
       expect(screen.queryByRole('button', { name: /^Show all/u })).toBeNull();
@@ -292,7 +289,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
 
       const viewport = getViewportElement();
       expect(viewport).not.toHaveAttribute('tabindex');
-      stubViewportMetrics(viewport, 60, 80, { scrollWidth: 900, clientWidth: 300 });
+      stubViewportMetrics(viewport, { scrollHeight: 60, clientHeight: 80, scrollWidth: 900, clientWidth: 300 });
       triggerResize();
 
       const region = screen.getByRole('group', { name: 'Changes to main.scad' });
@@ -305,7 +302,13 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       renderDiff();
 
       const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 60, 80, { scrollWidth: 900, clientWidth: 300, scrollLeft: 600 });
+      stubViewportMetrics(viewport, {
+        scrollHeight: 60,
+        clientHeight: 80,
+        scrollWidth: 900,
+        clientWidth: 300,
+        scrollLeft: 600,
+      });
       fireEvent.scroll(viewport);
 
       expect(getViewportElement().className).not.toContain('scroll-shadow-right');
@@ -319,12 +322,17 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
             operation='create'
             targetFile='enclosure/lid.scad'
             toolStatus='output-available'
-            content={'cube(1);'}
+            content='cube(1);'
           />
         </TooltipProvider>,
       );
       openRow(/^Created/u);
-      stubViewportMetrics(getViewportElement(), 20, 80, { scrollWidth: 900, clientWidth: 300 });
+      stubViewportMetrics(getViewportElement(), {
+        scrollHeight: 20,
+        clientHeight: 80,
+        scrollWidth: 900,
+        clientWidth: 300,
+      });
       triggerResize();
 
       expect(screen.getByRole('group', { name: 'Contents of lid.scad' })).toBeVisible();
@@ -336,7 +344,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       renderDiff();
 
       const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 200, 80);
+      stubViewportMetrics(viewport, { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
       // The stand-in counts 3 + 5 lines.
@@ -355,7 +363,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       const user = userEvent.setup();
       renderDiff();
 
-      stubViewportMetrics(getViewportElement(), 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
       const control = screen.getByRole('button', { name: 'Show all 8 lines' });
@@ -376,11 +384,11 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       const user = userEvent.setup();
       renderDiff();
 
-      stubViewportMetrics(getViewportElement(), 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
       await user.click(screen.getByRole('button', { name: 'Show all 8 lines' }));
-      stubViewportMetrics(getViewportElement(), 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       await user.click(screen.getByRole('button', { name: 'Show less' }));
       triggerResize();
 
@@ -395,11 +403,16 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       const long = `${Array.from({ length: 2400 }, (_, index) => `line ${String(index)}`).join('\n')}\n`;
       render(
         <TooltipProvider>
-          <CollapsibleFileOperation operation='create' targetFile='big.txt' toolStatus='output-available' content={long} />
+          <CollapsibleFileOperation
+            operation='create'
+            targetFile='big.txt'
+            toolStatus='output-available'
+            content={long}
+          />
         </TooltipProvider>,
       );
       openRow(/^Created/u);
-      stubViewportMetrics(getViewportElement(), 4000, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 4000, clientHeight: 80 });
       triggerResize();
 
       expect(screen.getByRole('button', { name: 'Show all 2,400 lines' })).toBeVisible();

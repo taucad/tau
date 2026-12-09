@@ -15,9 +15,14 @@ import type { Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import type { WatchEvent } from '@taucad/filesystem';
 import type { HostCommand } from '@taucad/agent-host/wire';
+import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
-import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
+import {
+  armChatTurnHold,
+  publishChatTurnAdmission,
+  releaseChatTurnHold,
+} from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
@@ -549,6 +554,15 @@ const cardError = (tab: Tab, chatId: string): ChatError | undefined => {
     attachmentStatus: tab.store.getAttachmentStatus(chatId),
     persistedError: session.persistenceActorRef.getSnapshot().context.persistedError,
   });
+};
+
+/** The chat's outbox store on this tab, to hold its next exclusive section. */
+const queueStoreOf = (store: Store, chatId: string): ChatMessageQueueStore => {
+  const session = store.get(chatId);
+  if (session === undefined || !('messageQueueStore' in session)) {
+    throw new Error('The session keeps no outbox store.');
+  }
+  return session.messageQueueStore as ChatMessageQueueStore;
 };
 
 /** How long a row waits for what its target promises; a red row fails by this bound. */
@@ -1143,6 +1157,123 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await waitFor(() => {
         expect(tab.store.isStopping(chatId)).toBe(false);
       });
+      expect(row.text()).toBe('Stopped [none]');
+    } finally {
+      tab.close();
+    }
+  });
+
+  it('the composer’s Stop pressed over the pending sidebar Stop takes its origin: the row reads the run, then its cancelled row', async () => {
+    const chatId = 'chat_stop_composer_over_sidebar';
+    const tab = await openTab(createDevice(), chatId, {
+      answer: async (command) =>
+        command.type === 'cancel' ? Promise.withResolvers<Answer>().promise : applied(command),
+    });
+    const log = createLog(chatId, tab.store);
+    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    const row = renderRow(tab, chatId);
+    try {
+      await waitFor(() => {
+        expect(row.text()).toBe('Working… [running]');
+      });
+      row.pressStop();
+      await waitFor(() => {
+        expect(row.text()).toBe('Stopped [none]');
+      });
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      const mark = row.history.length;
+      act(() => {
+        tab.store.stopRun(chatId, 'stop-button');
+      });
+      /* The Stop is now the composer's: the sidebar's words end (TD4 rule 1), and the row reads the log. */
+      await waitFor(() => {
+        expect(row.text()).toBe('Working… [running]');
+      });
+      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      await waitFor(() => {
+        expect(tab.store.isStopping(chatId)).toBe(false);
+      }, bound);
+      const drawn = row.since(mark).filter((value, index, all) => index === 0 || value !== all[index - 1]);
+      expect(drawn).toEqual(['Working… [running]', 'Stopped [none]']);
+    } finally {
+      tab.close();
+    }
+  });
+
+  it('a sidebar Stop that only inherits the pending target keeps the earlier stamp: through another tab’s run, its approval and its end the row never reads Stopped, then Stopped over the send’s own run', async () => {
+    const chatId = 'chat_stop_inherits';
+    const device = createDevice();
+    const tab = await openTab(device, chatId, {
+      answer: async (command, call) =>
+        command.commandId === 'req_s'
+          ? call === 1
+            ? writerLocked(command)
+            : Promise.withResolvers<Answer>().promise
+          : applied(command),
+    });
+    const log = createLog(chatId, tab.store);
+    log.read([]);
+    await act(async () => {
+      await tab.store.requestTurn(chatId, send('s'));
+    });
+    await vi.waitFor(() => {
+      expect(sent(tab)).toEqual(['req_s']);
+      expect(tab.store.getChatStatus(chatId)).toBe('submitted');
+    }, bound);
+    const row = renderRow(tab, chatId);
+    try {
+      /* Another page replays S and its host accepts it while this page's take-back waits for the delivery lock. */
+      const other = await openTab(device, chatId, { admits: false });
+      log.join(other.store);
+      const handedOver = vi.waitFor(
+        () => {
+          expect(sent(other)).toContain('req_s');
+          expect(other.store.get(chatId)?.messageQueueRef.getSnapshot().context.items).toEqual([]);
+        },
+        { timeout: 5000 },
+      );
+      const queue = queueStoreOf(tab.store, chatId);
+      const exclusive = queue.exclusive.bind(queue);
+      vi.spyOn(queue, 'exclusive').mockImplementationOnce(async (work) => {
+        await handedOver;
+        return exclusive(work);
+      });
+      row.pressStop();
+      await handedOver;
+      other.close();
+      /* The other page's disposal cleared the chat's admission in this shared realm; this page's route publishes it. */
+      tab.readmit();
+      await settle();
+      /* The Stop stays pending, aimed at S's run, which the log does not show yet; its take-back kept no stamp. */
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      /* A second press on the quiet log stamps the run current then: none. */
+      row.pressStop();
+      await settle();
+      expect(row.text()).toBe('Stopped [none]');
+      log.read([admitted(log.next, 'run_a'), lifecycleRow(log.next + 1, 'running', 'run_a')]);
+      await settle();
+      const mark = row.history.length;
+      /* A third press computes no target of its own and only inherits S's: it keeps the second press's stamp. */
+      row.pressStop();
+      await settle();
+      log.read([approvalRequested(log.next, 'run_a')]);
+      await settle();
+      log.read([lifecycleRow(log.next, 'completed', 'run_a')]);
+      await settle();
+      /* Through A the row says the page's own handed-over send awaits its run (rule 2), never Stopped. */
+      const duringA = row.since(mark);
+      expect(duringA.length).toBeGreaterThan(0);
+      expect(duringA.every((value) => value === 'Queued [running]')).toBe(true);
+      expect(row.text()).toBe('Queued [running]');
+      log.read([admitted(log.next, 'req_s', 's'), lifecycleRow(log.next + 1, 'running', 'req_s')]);
+      await vi.waitFor(() => {
+        expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
+      }, bound);
+      log.read([lifecycleRow(log.next, 'cancelled', 'req_s')]);
+      await waitFor(() => {
+        expect(tab.store.isStopping(chatId)).toBe(false);
+      }, bound);
+      /* S's run is the Stop's target: Stopped while it is current, then its cancelled row. */
       expect(row.text()).toBe('Stopped [none]');
     } finally {
       tab.close();
@@ -2297,6 +2428,76 @@ describe('review round 2: two working copies hold one chat id', () => {
       }, bound);
       expect(read('wc_b')).toBe('plain [none]');
     } finally {
+      store.release({ routeKey: 'wc_a', chatId });
+      store.release({ routeKey: 'wc_b', chatId });
+    }
+  });
+
+  it('the sidebar Stop on one copy’s row withdraws that copy’s edit parked in admission, not the copy opened last', async () => {
+    const chatId = 'chat_two_copies_stop';
+    const store = createStore(createDevice());
+    const first = store.acquire(chatId, 'wc_a');
+    const second = store.acquire(chatId, 'wc_b');
+    await vi.waitFor(() => {
+      expect(first.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+    });
+    const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
+    const copies = ['wc_a', 'wc_b'].map((copy) => [
+      store.publishProjectHostConnector(
+        copy,
+        async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
+      ),
+      publishChatTurnAdmission({ routeKey: copy, chatId }, async () => {
+        const command = {
+          type: 'start',
+          commandId: `req_edit_${copy}`,
+          payload: { chatId, runId: `req_edit_${copy}`, trigger: 'regenerate' },
+        } as unknown as HostCommand;
+        return {
+          runId: `req_edit_${copy}`,
+          attempt: 0,
+          leaseTurnId: undefined,
+          request: { kind: 'regenerate', command },
+        };
+      }),
+    ]);
+    act(() => {
+      publishLogRows(store, { routeKey: 'wc_a', chatId }, []);
+      publishLogRows(store, { routeKey: 'wc_b', chatId }, []);
+    });
+    let commands: ReturnType<typeof useSidebarCommands> | undefined;
+    function Commands(): undefined {
+      commands = useSidebarCommands();
+      return undefined;
+    }
+    const view = render(
+      <tabs.context.Provider value={store}>
+        <Commands />
+      </tabs.context.Provider>,
+    );
+    armChatTurnHold('admission');
+    try {
+      void store.requestTurn({ routeKey: 'wc_a', chatId }, edit);
+      await vi.waitFor(() => {
+        expect(first.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
+      });
+      act(() => {
+        commands!.closeChat('wc_a', chatId);
+      });
+      /* The Stop itself went to the row's copy too: the copy opened last has none. */
+      expect(store.isStopping({ routeKey: 'wc_b', chatId })).toBe(false);
+      releaseChatTurnHold('admission');
+      await settle();
+      await settle();
+      expect(first.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+      expect(hostCommand.mock.calls.map(([command]) => command.commandId)).not.toContain('req_edit_wc_a');
+    } finally {
+      releaseChatTurnHold('admission');
+      view.unmount();
+      for (const unpublish of copies.flat()) {
+        unpublish();
+      }
       store.release({ routeKey: 'wc_a', chatId });
       store.release({ routeKey: 'wc_b', chatId });
     }

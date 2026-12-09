@@ -928,8 +928,9 @@ export const useSidebarCommands = (): SidebarCommands => {
     () => ({
       /* One verb (P63): the store's Stop takes back a send not yet handed over, withdraws a gesture still being
        * admitted, or ends the run, and the row reads `Stopped` while it is pending (turn reduction TD4 rule 1). */
-      closeChat: (_projectId, chatId) => {
-        chatSessions.stopRun(chatId, 'close-chat');
+      closeChat: (projectId, chatId) => {
+        /* The row's own copy (project identity W8): a bare chat id resolves to the copy opened last. */
+        chatSessions.stopRun({ routeKey: projectId, chatId }, 'close-chat');
       },
       closeProject: (projectId) => {
         const session = projectSessionOf(sessions, projectId);

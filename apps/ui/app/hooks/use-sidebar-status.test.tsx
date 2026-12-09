@@ -496,7 +496,8 @@ beforeEach(() => {
   /* `ProjectChatItem` acquires a chat session on mount (`useChatSession`), so
    * the store mock owes the verbs that acquisition and its read use. */
   /* The store's own Stop: a sidebar Stop is pending until its log answers (TD4 rule 1). */
-  stopRun.mockImplementation((chatId: string, origin: string) => {
+  stopRun.mockImplementation((key: string | Readonly<{ chatId: string }>, origin: string) => {
+    const chatId = typeof key === 'string' ? key : key.chatId;
     if (origin === 'close-chat') {
       stopping.add(chatId);
       for (const listener of new Set(chatListeners.get(chatId))) {
@@ -1203,7 +1204,7 @@ describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run a
 
     /* The run's owner is asked once — the store's `stopRequest`, the same verb
      * the composer's *Stop* sends — and nothing stopped the chat's machine. */
-    expect(stopRun).toHaveBeenCalledExactlyOnceWith('sweep', 'close-chat');
+    expect(stopRun).toHaveBeenCalledExactlyOnceWith({ routeKey: 'bracket', chatId: 'sweep' }, 'close-chat');
     expect(fakeRegistry.chatReferences['bracket']?.['sweep']).toBe(actor);
     expect(actor.getSnapshot().status).toBe('active');
     expect(screen.getByRole('button').textContent).toBe('Stopped');

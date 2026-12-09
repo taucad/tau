@@ -191,7 +191,7 @@ const renderShell = (): ReturnType<typeof render> =>
 function resolveLength(
   expression: string,
   classes: string,
-  environment: { readonly viewportHeight: number; readonly safeAreaBottom: number },
+  environment: { readonly viewportHeight: number; readonly safeAreaTop: number; readonly safeAreaBottom: number },
 ): number {
   const variables = new Map<string, string>([['--spacing', '4px']]);
   for (const [, name, value] of classes.matchAll(/\[(--[\w-]+):([^\s\]]+(?:\([^\]]*\))?)\]/gu)) {
@@ -210,6 +210,7 @@ function resolveLength(
         }
         return `(${value})`;
       })
+      .replaceAll('env(safe-area-inset-top)', `(${environment.safeAreaTop})`)
       .replaceAll('env(safe-area-inset-bottom)', `(${environment.safeAreaBottom})`);
   }
   source = source
@@ -390,14 +391,17 @@ describe('ChatInterfaceMobile', () => {
   });
 
   it.each([
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 0.5 },
-    { width: 390, viewportHeight: 844, safeAreaBottom: 34, snapPoint: 0.5 },
-    { width: 390, viewportHeight: 844, safeAreaBottom: 34, snapPoint: 1 },
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 0.25 },
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 1 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 1 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.25 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 1 },
+    // The installed iOS app: a 59px status bar above the viewport's top (G6).
+    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 1 },
   ])(
-    'should end the open surface on the safe-area bottom over the hidden nav at $width×$viewportHeight (snap $snapPoint, inset $safeAreaBottom px)',
-    async ({ viewportHeight, safeAreaBottom, snapPoint }) => {
+    'should end the open surface on the safe-area bottom over the hidden nav at $width×$viewportHeight (snap $snapPoint, insets $safeAreaTop/$safeAreaBottom px)',
+    async ({ viewportHeight, safeAreaTop, safeAreaBottom, snapPoint }) => {
       state.drawerOpen = true;
       state.activeTab = 'parameters';
       state.activeSnapPoint = snapPoint;
@@ -405,22 +409,33 @@ describe('ChatInterfaceMobile', () => {
 
       const surface = await screen.findByRole('region', { name: 'Parameters' });
       const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
-      const environment = { viewportHeight, safeAreaBottom };
-      // Vaul shows the top `snapPoint` of the viewport-tall sheet; its 1px top border and the grabber row come first, then the surface.
-      const visible = typeof snapPoint === 'string' ? Number.parseFloat(snapPoint) : snapPoint * viewportHeight;
-      const sheetTop = viewportHeight - visible;
+      const environment = { viewportHeight, safeAreaTop, safeAreaBottom };
+      /* The sheet's box is the viewport capped by its `max-h`, standing on the screen bottom; vaul translates it down by
+       * `(1 - snapPoint) × innerHeight`. Its 1px top border and the grabber row come first, then the surface. */
+      const maxHeight = /data-\[vaul-drawer-direction=bottom\]:max-h-\[(\S+)\]/u.exec(drawer.className)?.[1];
+      const box = Math.min(viewportHeight, resolveLength(maxHeight!, drawer.className, environment));
+      const sheetTop = viewportHeight - box + (1 - snapPoint) * viewportHeight;
       const topBorder = drawer.classList.contains('data-[vaul-drawer-direction=bottom]:border-t') ? 1 : 0;
       const grabber = resolveLength('var(--drawer-handle-height)', drawer.className, environment);
       const surfaceBottom =
         sheetTop + topBorder + grabber + resolveLength(surface.style.height, drawer.className, environment);
       // OP50: the nav is hidden under the open drawer, which docks on the safe area.
-      const safeAreaTop = viewportHeight - resolveLength('var(--nav-offset)', drawer.className, environment);
+      const safeAreaLine = viewportHeight - resolveLength('var(--nav-offset)', drawer.className, environment);
 
       // An 8px grabber row: its bar ends where the surface's header begins.
       expect(grabber).toBe(8);
       expect(topBorder).toBe(1);
-      expect(surfaceBottom).toBeCloseTo(safeAreaTop);
-      expect(safeAreaTop).toBe(viewportHeight - safeAreaBottom);
+      expect(surfaceBottom).toBeCloseTo(safeAreaLine);
+      expect(safeAreaLine).toBe(viewportHeight - safeAreaBottom);
+      // C2: the sheet's top is the detent's line plus the top inset, so at full its grabber is below the status bar.
+      expect(sheetTop).toBeCloseTo((1 - snapPoint) * viewportHeight + safeAreaTop);
+      // The viewer's padding is the sheet's visible height, so the two stay in step.
+      const viewer = [...document.querySelectorAll<HTMLElement>('div')].find((element) =>
+        element.style.paddingBottom.includes('dvh'),
+      );
+      expect(resolveLength(viewer!.style.paddingBottom, drawer.className, environment)).toBeCloseTo(
+        viewportHeight - sheetTop,
+      );
     },
   );
 

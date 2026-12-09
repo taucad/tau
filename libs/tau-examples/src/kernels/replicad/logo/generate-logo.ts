@@ -68,9 +68,10 @@ const rasterize = async ({
 
 /*
  * Installed-app icons. 0.6 puts the mark's farthest point at 38.6% of the side: inside a maskable icon's 40% safe
- * circle and well inside an iOS rounded corner. 0.8 is the square avatar's geometry, for transparent `any` icons.
+ * circle and well inside an iOS rounded corner. The touch icon is 0.7, still 83 units inside the corner: at 0.6 it read
+ * small beside other white-tiled apps on a device. 0.8 is the square avatar's geometry, for transparent `any` icons.
  */
-const touchIconScale = 0.6;
+const touchIconScale = 0.7;
 const anyIconScale = 0.8;
 const maskableIconScale = 0.6;
 

@@ -301,10 +301,14 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
 /** The open's status in a covering sheet's header: one element, so the header slot keeps it across renders. */
 const coveringSheetStatus = <CoveringSheetStatus />;
 
-/** A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. */
+/**
+ * A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. The sheet's box is the
+ * viewport less the top safe area and vaul translates it by `(1 - snap) × innerHeight`, so a fraction's visible height
+ * is `snap × 100dvh` less the inset: full ends below the status bar and half is the 50% line plus the inset (C2).
+ */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
 function snapPointLength(point: number | string | null): string {
-  return typeof point === 'string' ? point : `${Number(point)} * 100dvh`;
+  return typeof point === 'string' ? point : `${Number(point)} * 100dvh - env(safe-area-inset-top)`;
 }
 
 /* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
@@ -795,7 +799,8 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           'flex-1',
                           // The drawer is portalled out of the shell; the bar is hidden under it, so it docks on the safe area.
                           mobileWorkbenchNavigationHiddenHeight,
-                          'data-[vaul-drawer-direction=bottom]:max-h-[100dvh]',
+                          // C2: at full the box starts below the top safe area, as an owned drawer's does.
+                          'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top))]',
                           'data-[vaul-drawer-direction=bottom]:mt-0',
                           // With the keyboard open the drawer stands on the keyboard's edge: no safe area under it.
                           'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:pb-0',

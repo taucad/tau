@@ -21,7 +21,7 @@ import type { ExternalAgentLogEvent, ExternalAgentPort, ExternalAgentTurn } from
 import { createAgentLauncher } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import { chatStoreBinding } from '#launchers/chat-store.js';
-import type { LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
+import type { ChatWriterOpen, LeadershipHost, LeadershipPort } from '#launchers/chat-store.js';
 import type { EventLogAppender, EventLogBatchOutcome } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeChatStore } from '#node.js';
@@ -77,13 +77,10 @@ const makeLauncher = async (
   roots.push(workspaceRoot);
   const hooks: Hooks = { fenceNext: false };
   const store = createNodeChatStore({ workspaceRoot });
-  const binding = chatStoreBinding(store) as {
-    openWriter: (chatId: string) => Promise<EventLogAppender>;
-    leadership: (host: LeadershipHost) => LeadershipPort;
-  };
-  const open = binding.openWriter;
-  binding.openWriter = async (chatId) => {
-    const log = await open(chatId);
+  const binding = chatStoreBinding(store);
+  const { openWriter: open, leadership: lead } = binding;
+  const openWriter = async (chatId: string, writerOpen?: ChatWriterOpen): Promise<EventLogAppender> => {
+    const log = await open(chatId, writerOpen);
     const { append, appendMany, appendOrdered } = log;
     const fencedBatch = (): EventLogBatchOutcome => {
       hooks.fenceNext = false;
@@ -111,11 +108,11 @@ const makeLauncher = async (
           }),
     });
   };
-  const lead = binding.leadership;
-  binding.leadership = (leadershipHost) => {
+  const leadership = (leadershipHost: LeadershipHost): LeadershipPort => {
     hooks.leadership = leadershipHost;
     return lead(leadershipHost);
   };
+  Object.assign(binding, { openWriter, leadership });
   const externalAgents: ExternalAgentPort = {
     list: () => ['stub-agent'],
     run: async (turn) => {
@@ -181,23 +178,21 @@ const readUntil = async (
 };
 
 /** What the page reads of an event: its type, block, text, offset, metadata and tool facts. */
-const shape = (event: SourceLiveEvent): Record<string, unknown> => {
-  const fields = event as unknown as Record<string, unknown>;
-  return Object.fromEntries(
-    [
-      'type',
-      'messageId',
-      'toolCallId',
-      'delta',
-      'offset',
-      'content',
-      'phase',
-      'reasoningSummary',
-      'input',
-      'output',
-    ].flatMap((key) => (fields[key] === undefined ? [] : [[key, fields[key]]])),
-  );
-};
+const shownKeys: ReadonlySet<string> = new Set([
+  'type',
+  'messageId',
+  'toolCallId',
+  'delta',
+  'offset',
+  'content',
+  'phase',
+  'reasoningSummary',
+  'input',
+  'output',
+]);
+
+const shape = (event: SourceLiveEvent): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(event).filter(([key]) => shownKeys.has(key)));
 
 const isDeltaOf =
   (messageId: string) =>

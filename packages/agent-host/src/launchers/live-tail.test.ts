@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { createLiveTail } from '#launchers/live-tail.js';
 import type { LiveTail } from '#launchers/live-tail.js';
 import type { EventLogAppendOutcome } from '#log/event-log-appender.js';
-import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
+import type { AgentLogEvent, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 
 const chatId = 'chat-tail';
@@ -35,26 +35,25 @@ const delta = (
   ...(offset === undefined ? {} : { offset }),
 });
 
-const row = (fields: Record<string, unknown>): AgentLogEvent =>
-  ({
-    version: 1,
-    leaderEpoch: 'term',
-    sequence: 1,
-    recordedAt: '2026-12-09T00:00:00.000Z',
-    runId,
-    ...fields,
-  }) as unknown as AgentLogEvent;
+const base = {
+  version: 1,
+  leaderEpoch: 'term',
+  sequence: 1,
+  recordedAt: '2026-12-09T00:00:00.000Z',
+  runId,
+} as const;
 
-const assistant = (id: string, checkpoint = false): AgentLogEvent =>
-  row({
-    type: 'message.appended',
-    message: {
-      id,
-      role: 'assistant',
-      content: [{ type: 'text', text: 'whatever' }],
-      ...(checkpoint ? { metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } } } : {}),
-    } satisfies ProviderMessage,
-  });
+const lifecycle = (state: RunLifecycleState): AgentLogEvent => ({ ...base, type: 'run.lifecycle', state });
+
+const assistant = (id: string, checkpoint = false): AgentLogEvent => {
+  const message: ProviderMessage = {
+    id,
+    role: 'assistant',
+    content: [{ type: 'text', text: 'whatever' }],
+    ...(checkpoint ? { metadata: { tauInternal: { kind: 'stream-checkpoint', streamState: 'checkpoint' } } } : {}),
+  };
+  return { ...base, type: 'message.appended', message };
+};
 
 const appended: EventLogAppendOutcome = { appended: true, endCursor: 1 };
 const notAppended: EventLogAppendOutcome = { appended: false, endCursor: 0 };
@@ -142,14 +141,10 @@ describe('createLiveTail', () => {
     tail.observe({ ...start('msg-other'), runId: 'run-other' });
     tail.observe({ ...delta('msg-other', 'other'), runId: 'run-other' });
 
-    tail.retire(
-      chatId,
-      [assistant('msg-a', true), row({ type: 'run.lifecycle', state: 'paused' })],
-      [appended, appended],
-    );
+    tail.retire(chatId, [assistant('msg-a', true), lifecycle('paused')], [appended, appended]);
     expect(sent(tail)).toEqual(['msg-a:open', 'msg-other:other']);
 
-    tail.retire(chatId, [row({ type: 'run.lifecycle', state: 'completed' })], [appended]);
+    tail.retire(chatId, [lifecycle('completed')], [appended]);
     expect(sent(tail)).toEqual(['msg-other:other']);
   });
 
@@ -178,7 +173,7 @@ describe('createLiveTail', () => {
     expect(sent(tail)).toEqual(['msg-small:small']);
     expect(tail.bytes).toBe('small'.length * 2);
 
-    tail.retire(chatId, [row({ type: 'run.lifecycle', state: 'completed' })], [appended]);
+    tail.retire(chatId, [lifecycle('completed')], [appended]);
     tail.observe(start('msg-large'));
     tail.observe(delta('msg-large', 'next run'));
     expect(sent(tail)).toEqual(['msg-large:next run']);

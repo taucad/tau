@@ -20,8 +20,9 @@ import type { SourceLiveEvent } from '#waist/ports.js';
 
 /**
  * A chat's tail past this many bytes drops its largest message (D5). Measured for W2: the largest message tail of the
- * recorded chat fixtures is 1.8 KB and a whole fixture chat 17 KB; a reasoning turn at the catalog's largest output
- * budget (200,000 tokens, about 800,000 characters) is about 1.6 MB, so 4 MiB holds the longest turn with room.
+ * recorded chat fixtures is 1.8 KB and a whole fixture chat 17 KB. Computed, since no fixture holds one: a reasoning
+ * turn at the catalog's largest output budget (200,000 tokens, about 800,000 characters) is about 1.6 MB, so 4 MiB
+ * holds the longest turn with room.
  *
  * @internal
  */
@@ -294,10 +295,19 @@ export const createLiveTail = (limits?: LiveTailLimits): LiveTail => {
     if (tail === undefined) {
       return;
     }
-    if (event.type.startsWith('text-') || event.type.startsWith('thinking-')) {
-      feedBlock(tail, event as BlockEvent);
-    } else {
-      feedTool(tail, event as ToolEvent);
+    switch (event.type) {
+      case 'text-start':
+      case 'text-delta':
+      case 'text-end':
+      case 'thinking-start':
+      case 'thinking-delta':
+      case 'thinking-end': {
+        feedBlock(tail, event);
+        break;
+      }
+      default: {
+        feedTool(tail, event);
+      }
     }
     enforceCaps(tail);
   };

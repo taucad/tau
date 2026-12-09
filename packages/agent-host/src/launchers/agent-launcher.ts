@@ -40,7 +40,7 @@ import type { RefusalCode } from '#wire/refusals.js';
 import { chatStoreBinding, requireChatPathSegment } from '#launchers/chat-store.js';
 import { createLiveConflater } from '#launchers/live-conflater.js';
 import type { LiveConflater } from '#launchers/live-conflater.js';
-import { createLiveTail } from '#launchers/live-tail.js';
+import { createLiveTail, liveTailProcessBytes } from '#launchers/live-tail.js';
 import { createReplayView, isBytePrefix } from '#launchers/replay-view.js';
 import type { ReplayView } from '#launchers/replay-view.js';
 import type { ChatStore, ChatWriterOpen, LeadershipPort } from '#launchers/chat-store.js';
@@ -215,7 +215,9 @@ type FanOutTail<Event> = (chatId: string) => Readonly<{
  * @returns Its call id, or `undefined` when it is not a tool input event.
  */
 const inputCallOf = (event: { readonly type: string }): string | undefined =>
-  event.type.startsWith('tool-input-') ? (event as { readonly toolCallId?: string }).toolCallId : undefined;
+  event.type.startsWith('tool-input-') && 'toolCallId' in event && typeof event.toolCallId === 'string'
+    ? event.toolCallId
+    : undefined;
 
 /**
  * A multi-subscriber fan-out of live deltas, one chat per subscriber, that never blocks the producer (SC-R15). Each
@@ -484,7 +486,8 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
   const activeReads = new Map<string, number>();
   const retirements = new Map<string, ReturnType<typeof setTimeout>>();
   const replayChatLimit = 32;
-  const replayByteLimit = 32 * 1024 * 1024;
+  /* One limit for the replay views and the live tails (D5). */
+  const replayByteLimit = liveTailProcessBytes;
   /** Milliseconds. */
   const oversizedReplayIdle = 2000;
   /** A writer M2's `readView` opened, handed to the chat's next incarnation (one open, one read: RH-R9). */

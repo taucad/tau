@@ -1,7 +1,7 @@
 {
   "alphabet": [],
   "specs": {
-    "LiveResume.tla": "ecc67110f03606b0062d8767031aa5b08a6fdc5d83a419c0e68615f4bd6df133",
+    "LiveResume.tla": "63683939abef6006a8f88e2b09df39237f22f53180af724e8acc6a4e1e3dbd53",
     "LiveResumeRelayGraph.tla": "11542dec6d442b7656e77520739ffaeeb5d21786dfb7062004b2146c7b652cc9"
   },
   "tables": {
@@ -28,6 +28,6 @@
     "LiveResume.today-Converges.cfg": "772f98e17522178c8f60adb983f4826c646b657e21aa813c6cd4fd6c0dac8c79",
     "LiveResume.today-ShownIsPrefix.cfg": "4cbc785eb3a5e1194501ca8cfad8de0a15933a10f243763012c7d9bafd9b2559",
     "LiveResumeRelayGraph.export.cfg": "0635aa7a0212f8ffdc15b16280c0b33b39a8366c32fc13e8a91f3473dec72a3f",
-    "expected.json#LiveResume": "fc5b8b6c9c9835037ca1088252b19b1fe5f7a68fe82db87792e66c1ed52ddba7"
+    "expected.json#LiveResume": "1df87c598d48ae275220cce795f40754ea46511663f969e8cc0843cf60146d9c"
   }
 }

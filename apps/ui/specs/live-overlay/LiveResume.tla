@@ -77,7 +77,7 @@
 (* Correspondence:                                                         *)
 (*   Start/Produce/EndBlock  `onLiveEvent` -> `createFanOut` `publish`      *)
 (*                           (`agent-launcher.ts`)                         *)
-(*   tail, TailEvents        `launchers/live-tail.ts` (W2)                  *)
+(*   tail, TailEvents        `launchers/live-tail.ts` (W2, #3540)           *)
 (*   Subscribe               `createFanOut` `subscribe`                     *)
 (*   Post, Answer, RelayFrame `browser/live-relay.ts` (W3), `leadership.ts` *)
 (*   Deliver                 `live-anchor.ts` (W4) ahead of                 *)

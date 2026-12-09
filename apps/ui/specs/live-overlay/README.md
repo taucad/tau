@@ -41,7 +41,7 @@ Rule knobs, `TRUE` in the target: `KeepTail` (the spec plan's `Tail`, renamed be
 | --------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `LiveResume.target`                           | pass                           | Every rule on, the checkpoint fold under the ruling, a relaying worker, holders that come and go, no fence                         |
 | `LiveResume.target-direct`                    | pass                           | Every rule on, the checkpoint fold under the ruling, the writer's own worker, two blocks, one live generation                      |
-| `LiveResume.today-Converges`                  | violates `Converges`           | As built: the parked step's text never reaches a late subscriber (#2297); fixed by W2                                              |
+| `LiveResume.today-Converges`                  | violates `Converges`           | As built: the parked step's text never reaches a late subscriber (#2297); fixed by W2 (#3540)                                      |
 | `LiveResume.today-ShownIsPrefix`              | violates `ShownIsPrefix`       | As built: a late subscriber's first delta lands as the block's beginning; fixed by W4                                              |
 | `LiveResume.tail-only-ShownIsPrefix`          | violates `ShownIsPrefix`       | Witness: past the cap the tail alone leaves an unanchored delta                                                                    |
 | `LiveResume.relay-Converges`                  | violates `Converges`           | A relaying worker that does not ask the holder never has the beginning (run G1); fixed by W3                                       |
@@ -78,7 +78,7 @@ An earlier ruling the same day had the fold un-anchor the block and take its one
 | Model                                     | Runtime seam                                                                                      |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `Start`, `Produce`, `EndBlock`, `Publish` | `onLiveEvent` → `createFanOut` `publish` in `packages/agent-host/src/launchers/agent-launcher.ts` |
-| `tail`, `TailEvents`, retirement          | `packages/agent-host/src/launchers/live-tail.ts` (W2)                                             |
+| `tail`, `TailEvents`, retirement          | `packages/agent-host/src/launchers/live-tail.ts` (W2, #3540)                                      |
 | `Subscribe`                               | `createFanOut` `subscribe`                                                                        |
 | `Post`, `Answer`, `RelayFrame`, holders   | the relay module and `browser/leadership.ts` (W3)                                                 |
 | `Deliver` (`Apply`)                       | `live-anchor.ts` (W4) ahead of `projectAgentHostLiveEvent`                                        |

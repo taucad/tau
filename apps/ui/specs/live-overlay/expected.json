@@ -58,7 +58,7 @@
       },
       "kind": "defect",
       "ref": "#2297 and runs F1, G1, G2: the host keeps no tail, so the parked step's text never reaches a late subscriber",
-      "fixedBy": "W2 (chat reconnect charter): the host's live tail"
+      "fixedBy": "#3540, W2 (chat reconnect charter): the host's live tail"
     },
     "LiveResume.today-ShownIsPrefix.cfg": {
       "tier": "pr",

@@ -5,7 +5,7 @@
     "limit": "23 kB"
   },
   {
-    "name": "Offline circuit engine (ESM JS) — measured 1.16 MB brotli on 2026-11-05, with no texture rasterizer; @tscircuit/core 0.0.2513 (its dist grows from 12 MB to 20 MB, now bundling its schematic trace, fanout and collision solvers, jscad and poppygl) with circuit-json-to-gltf 0.0.169 measured 2.05 MB on 2026-12-09 (limit raised from 1.3 MB to 2.25 MB under blueprint R4; above the autonomous band, so the operator confirms)",
+    "name": "Offline circuit engine (ESM JS) — measured 1.16 MB brotli on 2026-11-05, with no texture rasterizer; @tscircuit/core 0.0.2509 (its dist grows from 12 MB to 20 MB, now bundling its schematic trace, fanout and collision solvers, jscad and poppygl) with circuit-json-to-gltf 0.0.169 measured 2.02 MB on 2026-12-09 (limit raised from 1.3 MB to 2.25 MB under blueprint R4; the operator accepted the raise on 2026-12-09)",
     "path": "dist/engine/**/*.mjs",
     "limit": "2.25 MB"
   }

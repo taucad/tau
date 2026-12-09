@@ -2,9 +2,9 @@
   "metadata": {
     "language": "typescript",
     "packageName": "@tscircuit/core",
-    "packageVersion": "0.0.2513",
+    "packageVersion": "0.0.2509",
     "extractor": "TypeScript 5.9.3 over @tscircuit/props 0.0.751 and @tscircuit/footprinter 0.0.451",
-    "extractionDate": "2026-12-09T03:51:07.159Z",
+    "extractionDate": "2026-12-09T07:41:06.266Z",
     "totalEntries": 1917,
     "breakdown": {
       "interface": 177,
@@ -26,7 +26,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231891
+        "line": 231894
       },
       "languageSpecific": {
         "language": "typescript"
@@ -104,7 +104,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231892
+        "line": 231895
       },
       "languageSpecific": {
         "language": "typescript"
@@ -268,7 +268,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231893
+        "line": 231896
       },
       "languageSpecific": {
         "language": "typescript"
@@ -483,7 +483,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231894
+        "line": 231897
       },
       "languageSpecific": {
         "language": "typescript"
@@ -567,7 +567,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231895
+        "line": 231898
       },
       "languageSpecific": {
         "language": "typescript"
@@ -878,7 +878,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231896
+        "line": 231899
       },
       "languageSpecific": {
         "language": "typescript"
@@ -1078,7 +1078,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231897
+        "line": 231900
       },
       "languageSpecific": {
         "language": "typescript"
@@ -1190,7 +1190,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231898
+        "line": 231901
       },
       "languageSpecific": {
         "language": "typescript"
@@ -1339,7 +1339,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231899
+        "line": 231902
       },
       "languageSpecific": {
         "language": "typescript"
@@ -1906,7 +1906,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231900
+        "line": 231903
       },
       "languageSpecific": {
         "language": "typescript"
@@ -1958,7 +1958,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231901
+        "line": 231904
       },
       "languageSpecific": {
         "language": "typescript"
@@ -2186,7 +2186,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231902
+        "line": 231905
       },
       "languageSpecific": {
         "language": "typescript"
@@ -2586,7 +2586,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231903
+        "line": 231906
       },
       "languageSpecific": {
         "language": "typescript"
@@ -2739,7 +2739,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231904
+        "line": 231907
       },
       "languageSpecific": {
         "language": "typescript"
@@ -2830,7 +2830,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231905
+        "line": 231908
       },
       "languageSpecific": {
         "language": "typescript"
@@ -2869,7 +2869,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231906
+        "line": 231909
       },
       "languageSpecific": {
         "language": "typescript"
@@ -3269,7 +3269,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231907
+        "line": 231910
       },
       "languageSpecific": {
         "language": "typescript"
@@ -3462,7 +3462,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231908
+        "line": 231911
       },
       "languageSpecific": {
         "language": "typescript"
@@ -3534,7 +3534,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231909
+        "line": 231912
       },
       "languageSpecific": {
         "language": "typescript"
@@ -3765,7 +3765,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231911
+        "line": 231914
       },
       "languageSpecific": {
         "language": "typescript"
@@ -3833,7 +3833,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231912
+        "line": 231915
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4144,7 +4144,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231913
+        "line": 231916
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4455,7 +4455,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231914
+        "line": 231917
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4491,7 +4491,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231915
+        "line": 231918
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4559,7 +4559,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231916
+        "line": 231919
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4701,7 +4701,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231917
+        "line": 231920
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4798,7 +4798,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231918
+        "line": 231921
       },
       "languageSpecific": {
         "language": "typescript"
@@ -4963,7 +4963,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231919
+        "line": 231922
       },
       "languageSpecific": {
         "language": "typescript"
@@ -5355,7 +5355,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231920
+        "line": 231923
       },
       "languageSpecific": {
         "language": "typescript"
@@ -5549,7 +5549,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231921
+        "line": 231924
       },
       "languageSpecific": {
         "language": "typescript"
@@ -5710,7 +5710,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231922
+        "line": 231925
       },
       "languageSpecific": {
         "language": "typescript"
@@ -5889,7 +5889,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231923
+        "line": 231926
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6034,7 +6034,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231924
+        "line": 231927
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6165,7 +6165,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231925
+        "line": 231928
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6314,7 +6314,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231926
+        "line": 231929
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6446,7 +6446,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231927
+        "line": 231930
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6579,7 +6579,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231928
+        "line": 231931
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6632,7 +6632,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231929
+        "line": 231932
       },
       "languageSpecific": {
         "language": "typescript"
@@ -6781,7 +6781,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231930
+        "line": 231933
       },
       "languageSpecific": {
         "language": "typescript"
@@ -7084,7 +7084,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231931
+        "line": 231934
       },
       "languageSpecific": {
         "language": "typescript"
@@ -7181,7 +7181,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231932
+        "line": 231935
       },
       "languageSpecific": {
         "language": "typescript"
@@ -7544,7 +7544,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231933
+        "line": 231936
       },
       "languageSpecific": {
         "language": "typescript"
@@ -7705,7 +7705,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231934
+        "line": 231937
       },
       "languageSpecific": {
         "language": "typescript"
@@ -7852,7 +7852,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231935
+        "line": 231938
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8033,7 +8033,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231936
+        "line": 231939
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8069,7 +8069,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231937
+        "line": 231940
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8221,7 +8221,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231938
+        "line": 231941
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8258,7 +8258,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231939
+        "line": 231942
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8631,7 +8631,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231940
+        "line": 231943
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8687,7 +8687,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231941
+        "line": 231944
       },
       "languageSpecific": {
         "language": "typescript"
@@ -8835,7 +8835,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231942
+        "line": 231945
       },
       "languageSpecific": {
         "language": "typescript"
@@ -9251,7 +9251,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231943
+        "line": 231946
       },
       "languageSpecific": {
         "language": "typescript"
@@ -9604,7 +9604,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231944
+        "line": 231947
       },
       "languageSpecific": {
         "language": "typescript"
@@ -9899,7 +9899,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231945
+        "line": 231948
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10034,7 +10034,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231946
+        "line": 231949
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10070,7 +10070,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231949
+        "line": 231952
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10610,7 +10610,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231951
+        "line": 231954
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10630,7 +10630,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231952
+        "line": 231955
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10748,7 +10748,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231953
+        "line": 231956
       },
       "languageSpecific": {
         "language": "typescript"
@@ -10896,7 +10896,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231956
+        "line": 231959
       },
       "languageSpecific": {
         "language": "typescript"
@@ -11092,7 +11092,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231957
+        "line": 231960
       },
       "languageSpecific": {
         "language": "typescript"
@@ -11167,7 +11167,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231958
+        "line": 231961
       },
       "languageSpecific": {
         "language": "typescript"
@@ -11299,7 +11299,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231959
+        "line": 231962
       },
       "languageSpecific": {
         "language": "typescript"
@@ -11411,7 +11411,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231960
+        "line": 231963
       },
       "languageSpecific": {
         "language": "typescript"
@@ -11687,7 +11687,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231961
+        "line": 231964
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12071,7 +12071,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231962
+        "line": 231965
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12186,7 +12186,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231963
+        "line": 231966
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12270,7 +12270,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231964
+        "line": 231967
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12371,7 +12371,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231965
+        "line": 231968
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12407,7 +12407,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231966
+        "line": 231969
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12731,7 +12731,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231967
+        "line": 231970
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12862,7 +12862,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231968
+        "line": 231971
       },
       "languageSpecific": {
         "language": "typescript"
@@ -12930,7 +12930,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231969
+        "line": 231972
       },
       "languageSpecific": {
         "language": "typescript"
@@ -13077,7 +13077,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231970
+        "line": 231973
       },
       "languageSpecific": {
         "language": "typescript"
@@ -13250,7 +13250,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231971
+        "line": 231974
       },
       "languageSpecific": {
         "language": "typescript"
@@ -13394,7 +13394,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231972
+        "line": 231975
       },
       "languageSpecific": {
         "language": "typescript"
@@ -13508,7 +13508,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231973
+        "line": 231976
       },
       "languageSpecific": {
         "language": "typescript"
@@ -13867,7 +13867,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231974
+        "line": 231977
       },
       "languageSpecific": {
         "language": "typescript"
@@ -14014,7 +14014,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231975
+        "line": 231978
       },
       "languageSpecific": {
         "language": "typescript"
@@ -14114,7 +14114,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231976
+        "line": 231979
       },
       "languageSpecific": {
         "language": "typescript"
@@ -14412,7 +14412,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231977
+        "line": 231980
       },
       "languageSpecific": {
         "language": "typescript"
@@ -14875,7 +14875,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231978
+        "line": 231981
       },
       "languageSpecific": {
         "language": "typescript"
@@ -14975,7 +14975,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231979
+        "line": 231982
       },
       "languageSpecific": {
         "language": "typescript"
@@ -15299,7 +15299,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231980
+        "line": 231983
       },
       "languageSpecific": {
         "language": "typescript"
@@ -15762,7 +15762,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231981
+        "line": 231984
       },
       "languageSpecific": {
         "language": "typescript"
@@ -15989,7 +15989,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231982
+        "line": 231985
       },
       "languageSpecific": {
         "language": "typescript"
@@ -16058,7 +16058,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231983
+        "line": 231986
       },
       "languageSpecific": {
         "language": "typescript"
@@ -16159,7 +16159,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231984
+        "line": 231987
       },
       "languageSpecific": {
         "language": "typescript"
@@ -16508,7 +16508,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231985
+        "line": 231988
       },
       "languageSpecific": {
         "language": "typescript"
@@ -16908,7 +16908,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231986
+        "line": 231989
       },
       "languageSpecific": {
         "language": "typescript"
@@ -16975,7 +16975,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231987
+        "line": 231990
       },
       "languageSpecific": {
         "language": "typescript"
@@ -17563,7 +17563,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231988
+        "line": 231991
       },
       "languageSpecific": {
         "language": "typescript"
@@ -17634,7 +17634,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231989
+        "line": 231992
       },
       "languageSpecific": {
         "language": "typescript"
@@ -17882,7 +17882,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231990
+        "line": 231993
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18025,7 +18025,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231991
+        "line": 231994
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18176,7 +18176,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231992
+        "line": 231995
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18427,7 +18427,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231993
+        "line": 231996
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18598,7 +18598,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231994
+        "line": 231997
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18714,7 +18714,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231995
+        "line": 231998
       },
       "languageSpecific": {
         "language": "typescript"
@@ -18846,7 +18846,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231996
+        "line": 231999
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19117,7 +19117,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231997
+        "line": 232000
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19266,7 +19266,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231998
+        "line": 232001
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19439,7 +19439,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231999
+        "line": 232002
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19555,7 +19555,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232000
+        "line": 232003
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19743,7 +19743,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232001
+        "line": 232004
       },
       "languageSpecific": {
         "language": "typescript"
@@ -19951,7 +19951,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232002
+        "line": 232005
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20172,7 +20172,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232003
+        "line": 232006
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20231,7 +20231,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232004
+        "line": 232007
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20472,7 +20472,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232005
+        "line": 232008
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20524,7 +20524,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 232006
+        "line": 232009
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20576,7 +20576,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231910
+        "line": 231913
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20595,7 +20595,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231947
+        "line": 231950
       },
       "languageSpecific": {
         "language": "typescript"
@@ -20614,7 +20614,7 @@
       },
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231948
+        "line": 231951
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32180,7 +32180,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231829
+        "line": 231832
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32216,7 +32216,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 230738
+        "line": 230741
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32256,7 +32256,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 231670
+        "line": 231673
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32296,7 +32296,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 230736
+        "line": 230739
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32336,7 +32336,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 230740
+        "line": 230743
       },
       "languageSpecific": {
         "language": "typescript"
@@ -32404,7 +32404,7 @@
       ],
       "source": {
         "file": "@tscircuit/core/dist/index.d.ts",
-        "line": 230734
+        "line": 230737
       },
       "languageSpecific": {
         "language": "typescript"

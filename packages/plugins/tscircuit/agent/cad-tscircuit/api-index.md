@@ -1,6 +1,6 @@
 # @tscircuit/core API index
 
-@tscircuit/core 0.0.2513 · 1917 symbols · extracted by TypeScript 5.9.3 over @tscircuit/props 0.0.751 and @tscircuit/footprinter 0.0.451.
+@tscircuit/core 0.0.2509 · 1917 symbols · extracted by TypeScript 5.9.3 over @tscircuit/props 0.0.751 and @tscircuit/footprinter 0.0.451.
 
 Every symbol appears here exactly once. The heading above each block names the file with its signature, and each top-level symbol names the lines of that file which hold its declaration and members: read only that range.
 

@@ -208,7 +208,7 @@
         "pcbVia": 0,
         "evidence": "runs/2026-12-08-reproduction/evidence/probe-local.json"
       },
-      "0.0.2513": {
+      "0.0.2509": {
         "errors": {
           "pcb_pad_pad_clearance_error": 13
         },
@@ -216,7 +216,7 @@
         "pcbVia": 121,
         "routeSha256": "6aca6584cf3cb064b213a88924148621fbe1aab79b267ec74faebe5cce9237ce",
         "probeRouteSha256": "98a8c1624be361aa89875ce95ef7e73e6d0f9ce956560013120da323102c1adc",
-        "evidence": "WP3 engine bump, 2026-12-09: acceptance.mts through Tau's kernel. Every trace and via matches the upstream bun run; 4 route coordinates differ by at most 1.8e-15 mm (Node and bun floating point), which changes the hash"
+        "evidence": "WP3 engine bump, 2026-12-09: acceptance.mts through Tau's kernel on core 0.0.2509 (capacity-autorouter 0.0.1165, the 0.0.2507 release set). Same route hash as the kernel run on 0.0.2513; every trace and via matches the upstream bun runs on 0.0.2507 and 0.0.2513; 4 route coordinates differ by at most 1.8e-15 mm (Node and bun floating point), which changes the hash"
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "engine": {
-    "@tscircuit/core": "0.0.2513"
+    "@tscircuit/core": "0.0.2509"
   },
   "provenance": "tau-kernel",
   "note": "Recorded by src/corpus.test.ts with TAU_CORPUS_RECORD=1; review the diff before committing.",

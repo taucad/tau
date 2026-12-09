@@ -293,7 +293,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## @tscircuit/capacity-autorouter@0.0.1171 — CLEARED (MIT)
+## @tscircuit/capacity-autorouter@0.0.1165 — CLEARED (MIT)
 
 MIT License
 
@@ -369,7 +369,7 @@ SOFTWARE.
 
 Deferred: no licence text in the package or its upstream repository.
 
-## @tscircuit/core@0.0.2513 — CLEARED (MIT)
+## @tscircuit/core@0.0.2509 — CLEARED (MIT)
 
 MIT License
 

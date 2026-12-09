@@ -78,7 +78,7 @@ import {
  * their manifests; `tscircuit-package-identity.test.ts` fails when these differ from the installed
  * packages.
  */
-const corePackage = { name: '@tscircuit/core', version: '0.0.2513' } as const;
+const corePackage = { name: '@tscircuit/core', version: '0.0.2509' } as const;
 const propsPackage = { name: '@tscircuit/props', version: '0.0.751' } as const;
 const reactPackage = { name: 'react', version: '19.3.1' } as const;
 
@@ -961,7 +961,7 @@ export const tscircuitKernel = defineKernel({
     'react-dom': { name: 'react-dom', version: reactPackage.version },
     // The published core requires wildcard peers. Projects own the same exact versions as the vendored engine.
     '@tscircuit/cableprinter': { name: '@tscircuit/cableprinter', version: '0.0.6' },
-    '@tscircuit/capacity-autorouter': { name: '@tscircuit/capacity-autorouter', version: '0.0.1171' },
+    '@tscircuit/capacity-autorouter': { name: '@tscircuit/capacity-autorouter', version: '0.0.1165' },
     '@tscircuit/checks': { name: '@tscircuit/checks', version: '0.0.285' },
     '@tscircuit/circuit-json-util': { name: '@tscircuit/circuit-json-util', version: '0.0.135' },
     '@tscircuit/create-fdm-enclosure': { name: '@tscircuit/create-fdm-enclosure', version: '0.0.7' },
@@ -997,7 +997,7 @@ export const tscircuitKernel = defineKernel({
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
   name: 'TscircuitKernel',
-  // 1.5: @tscircuit/core 0.0.2513 and circuit-json-to-gltf 0.0.169; routing never gated by placement checks.
+  // 1.5: @tscircuit/core 0.0.2509 and circuit-json-to-gltf 0.0.169; routing never gated by placement checks.
   version: `1.5.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {

@@ -248,6 +248,14 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
    * run the ledger does not hold yet are held by run until the next own read admits it (AR3-7).
    */
   let local = false;
+  /* Live events that arrive before `begin` knows the placement: a host with a tail (D5) sends it the moment the
+   * subscription opens, which `begin` makes beside the decision, so they wait and are routed once it is known. Bounded
+   * as the local hold is: past `heldLiveBytes` an event is dropped, as there; the durable rows still carry the run. */
+  let undecided: { bytes: number; events: Array<readonly [string, SourceLiveEvent]> } | undefined = {
+    bytes: 0,
+    events: [],
+  };
+  let receiveLive: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
   let liveConnected = false;
   const latestGeneration = new Map<string, string>();
   const superseded = new Set<string>();
@@ -323,48 +331,60 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
           report({ type: 'attachment.lost', reason: refusal, residual: 'R6' });
         }
       });
+      const onLive = (_chatId: string, event: SourceLiveEvent): void => {
+        if (closed || liveUnavailable || _chatId !== input.chatId || event.chatId !== input.chatId) {
+          return;
+        }
+        if (local) {
+          receiveLocalLive(event);
+          return;
+        }
+        const projection = input.projection.getSnapshot().context;
+        if (projection.ledger.position.sourceGeneration !== observedSource) {
+          pending = undefined;
+          observedSource = projection.ledger.position.sourceGeneration;
+        }
+        const run = projection.ledger.runs[event.runId];
+        if (projection.ledger.position.sourceGeneration === event.sourceGeneration && run !== undefined) {
+          if (run.lifecycle !== 'completed' && run.lifecycle !== 'failed' && run.lifecycle !== 'cancelled') {
+            publishLive(event);
+          }
+          return;
+        }
+        if (
+          pending !== undefined &&
+          (pending.sourceGeneration !== event.sourceGeneration || pending.runId !== event.runId)
+        ) {
+          pending = undefined;
+          liveUnavailable = true;
+          report({ type: 'attachment.lost', reason: 'early live staging identity changed' });
+          return;
+        }
+        const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
+        if ((pending?.bytes ?? 0) + bytes > 65_536) {
+          pending = undefined;
+          liveUnavailable = true;
+          clearLive();
+          report({ type: 'attachment.lost', reason: 'early live staging exceeded 65536 bytes' });
+          return;
+        }
+        pending ??= { sourceGeneration: event.sourceGeneration, runId: event.runId, bytes: 0, events: [] };
+        pending.bytes += bytes;
+        pending.events.push(event);
+      };
+      receiveLive = onLive;
       unsubscribeLive = client.subscribeLive?.(
         input.chatId,
-        (_chatId, event) => {
-          if (closed || liveUnavailable || _chatId !== input.chatId || event.chatId !== input.chatId) {
-            return;
-          }
-          if (local) {
-            receiveLocalLive(event);
-            return;
-          }
-          const projection = input.projection.getSnapshot().context;
-          if (projection.ledger.position.sourceGeneration !== observedSource) {
-            pending = undefined;
-            observedSource = projection.ledger.position.sourceGeneration;
-          }
-          const run = projection.ledger.runs[event.runId];
-          if (projection.ledger.position.sourceGeneration === event.sourceGeneration && run !== undefined) {
-            if (run.lifecycle !== 'completed' && run.lifecycle !== 'failed' && run.lifecycle !== 'cancelled') {
-              publishLive(event);
-            }
-            return;
-          }
-          if (
-            pending !== undefined &&
-            (pending.sourceGeneration !== event.sourceGeneration || pending.runId !== event.runId)
-          ) {
-            pending = undefined;
-            liveUnavailable = true;
-            report({ type: 'attachment.lost', reason: 'early live staging identity changed' });
+        (chatId, event) => {
+          if (undecided === undefined) {
+            onLive(chatId, event);
             return;
           }
           const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
-          if ((pending?.bytes ?? 0) + bytes > 65_536) {
-            pending = undefined;
-            liveUnavailable = true;
-            clearLive();
-            report({ type: 'attachment.lost', reason: 'early live staging exceeded 65536 bytes' });
-            return;
+          if (undecided.bytes + bytes <= heldLiveBytes) {
+            undecided.bytes += bytes;
+            undecided.events.push([chatId, event]);
           }
-          pending ??= { sourceGeneration: event.sourceGeneration, runId: event.runId, bytes: 0, events: [] };
-          pending.bytes += bytes;
-          pending.events.push(event);
         },
         (error) => {
           if (!closed && !terminalRefusal && connection === connections) {
@@ -684,6 +704,11 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     local = await deciding;
     if (closed) {
       return;
+    }
+    const early = undecided?.events ?? [];
+    undecided = undefined;
+    for (const [chatId, event] of early) {
+      receiveLive?.(chatId, event);
     }
     if (!local) {
       remote = true;

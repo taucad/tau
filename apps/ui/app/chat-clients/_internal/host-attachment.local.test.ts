@@ -32,7 +32,7 @@ const delta = (text: string, sourceGeneration: string, runId = 'run_1'): SourceL
   sourceGeneration,
 });
 
-const attach = () => {
+const attach = (options: Readonly<{ local?: () => Promise<boolean> }> = {}) => {
   const projection = createActor(chatProjectionLogic).start();
   let listener: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
   const read = vi.fn();
@@ -41,7 +41,7 @@ const attach = () => {
   const attachment = createActor(hostAttachment, {
     input: {
       chatId,
-      local: async () => true,
+      local: options.local ?? (async () => true),
       onSubscribed,
       connect: async () =>
         ({
@@ -99,6 +99,37 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.attachment.send({ type: 'own-read' });
 
     expect(chat.text()).toBe('Hello');
+    chat.attachment.stop();
+  });
+
+  it('should show a tail the host sends before the placement is known to be local (D5, W2)', async () => {
+    const placement = Promise.withResolvers<boolean>();
+    const chat = attach({ local: async () => placement.promise });
+    chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+    await chat.ready();
+    chat.emit({
+      type: 'text-start',
+      chatId,
+      runId: 'run_1',
+      messageId: 'assistant_1',
+      contentIndex: 0,
+      sourceGeneration: 'host-a',
+    });
+    chat.emit({
+      type: 'text-delta',
+      chatId,
+      runId: 'run_1',
+      messageId: 'assistant_1',
+      contentIndex: 0,
+      delta: 'Tau Host completed',
+      offset: 0,
+      sourceGeneration: 'host-a',
+    });
+    placement.resolve(true);
+
+    await vi.waitFor(() => {
+      expect(chat.text()).toBe('Tau Host completed');
+    });
     chat.attachment.stop();
   });
 

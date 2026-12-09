@@ -1,13 +1,10 @@
-import { AlertTriangle, ChevronDown, Download, FileOutput } from 'lucide-react';
+import { AlertTriangle, Download, FileOutput } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { useSelector } from '@xstate/react';
-import { waitFor } from 'xstate';
 import { toast } from 'sonner';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import type { FileExtension } from '@taucad/types';
 import { fileExtensions } from '@taucad/types/constants';
-import { randomUuid } from '@taucad/utils/id';
 
 import {
   ChatToolCard,
@@ -25,19 +22,10 @@ import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-
 import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
 import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { useExportToDisk } from '@taucad/files-ui/components/files/use-export-to-disk';
 import { ViewerLink } from '@taucad/files-ui/components/files/viewer-link';
-import { ExportFormatComboboxLabel, getExportFormatValue } from '@taucad/files-ui/components/files/export-selector';
-import { groupExportFormatsByFidelity } from '@taucad/workbench-panes/export/export-source';
-import { ButtonGroup } from '@taucad/ui/components/button-group';
 import { Loader } from '@taucad/ui/components/loader';
-import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
-import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { useFileManager } from '#hooks/use-file-manager.js';
-import { useProject } from '#hooks/use-project.js';
-import { deriveAvailableFormats } from '@taucad/files-ui/utils/export-formats.utils';
 import { downloadExportArtifactSet } from '@taucad/ui-core/utils/export-artifact-set.utils';
-import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 
 /** Largest artifact one download reads, the RPC binary read's own bound. */
@@ -151,9 +139,8 @@ export const exportOutcome = (output: Pick<ExportOutput, 'files' | 'validation' 
 };
 
 /**
- * The row's own controls, beside its trigger: "Download" always saves the files this step made, under a name and a
- * label that never change; the menu beside it makes a new file in another format from the same source and downloads it
- * at once, remembering nothing on the row.
+ * The row's own control, beside its trigger: "Download" saves the files this step made, under a name and a label that
+ * never change. Exporting in another format belongs to the Export panel, not to a transcript row.
  */
 function ExportDownloadControl({
   files,
@@ -167,19 +154,8 @@ function ExportDownloadControl({
   readonly exportId: string;
 }): React.JSX.Element {
   const fileManager = useFileManager();
-  const { geometryUnits, projectRef } = useProject();
-  const { openPanel } = useProjectWorkspace();
-  const source = getBasename(targetFile);
   const filenameBase = useMemo(() => filenameBaseFromTargetFile(targetFile), [targetFile]);
-  const { exportToDisk, isExporting } = useExportToDisk(filenameBase);
   const [isReading, setIsReading] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-
-  const cadActor = geometryUnits.get(targetFile);
-  const availableFormats = useSelector(cadActor, (state) =>
-    deriveAvailableFormats(state?.context.kernelClient, state?.context.activeKernelId),
-  );
-  const groupedFormats = useMemo(() => groupExportFormatsByFidelity(availableFormats), [availableFormats]);
 
   const onDownload = useCallback(async () => {
     setIsReading(true);
@@ -202,99 +178,20 @@ function ExportDownloadControl({
     }
   }, [exportId, exportedFormat, fileManager, filenameBase, files]);
 
-  const onExportAs = useCallback(
-    async (format: FileExtension) => {
-      const failed = `Couldn’t export ${source} as ${exportFormatWords(format)}. Try again.`;
-      const claimId = randomUuid();
-      projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath: targetFile });
-      try {
-        let claimedActor = projectRef.getSnapshot().context.geometryUnits.get(targetFile);
-        if (!claimedActor) {
-          const projectState = await waitFor(
-            projectRef,
-            (state) => state.context.geometryUnits.has(targetFile) || state.matches('error'),
-          );
-          claimedActor = projectState.context.geometryUnits.get(targetFile);
-        }
-        if (!claimedActor) {
-          toast.error(failed);
-          return;
-        }
-        // The document export pins its own evaluation; a view may be absent or fail independently.
-        await exportToDisk(claimedActor, format);
-      } catch {
-        toast.error(failed);
-      } finally {
-        projectRef.send({ type: 'releaseGeometryUnit', claimId });
-      }
-    },
-    [exportToDisk, projectRef, source, targetFile],
-  );
-
-  const onFormatSelect = useCallback(
-    (formatValue: string) => {
-      setIsMenuOpen(false);
-      void onExportAs(formatValue as FileExtension);
-    },
-    [onExportAs],
-  );
-
-  /* Both halves are the row's own controls (`ChatToolRowAction`), joined by the shared ButtonGroup: the row box owns
-     their size, look and place, so neither can stand taller than the row or nearer than the stack's gap to the block
-     above it. */
+  /* The row's own control (`ChatToolRowAction`): the row box owns its size, look and place, so it can't stand taller
+     than the row or nearer than the stack's gap to the block above it. */
   return (
-    <ButtonGroup aria-label='Download'>
-      <ChatToolRowAction
-        aria-label={files.length === 1 ? `Download ${files[0]!.name}` : `Download ${formatCount(files.length)} files`}
-        aria-busy={isReading}
-        disabled={isReading || files.length === 0}
-        onClick={() => {
-          void onDownload();
-        }}
-      >
-        {isReading ? <Loader /> : <Download />}
-        <span className={downloadLabelClassName}>Download</span>
-      </ChatToolRowAction>
-      <ComboBoxResponsive
-        className="data-[slot='popover-content']:w-55"
-        description={`Makes a new file from ${source} and downloads it.`}
-        emptyListMessage='No other formats for this model.'
-        footer={
-          <>
-            <div className='border-t' />
-            <div className='p-1'>
-              <MenuItemButton
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  openPanel('export');
-                }}
-              >
-                Open Export
-              </MenuItemButton>
-            </div>
-          </>
-        }
-        getValue={getExportFormatValue}
-        groupedItems={groupedFormats}
-        isOpen={isMenuOpen}
-        onOpenChange={setIsMenuOpen}
-        onSelect={onFormatSelect}
-        popoverProperties={{ align: 'end' }}
-        renderLabel={(item) => <ExportFormatComboboxLabel item={item} selectedItem={undefined} />}
-        searchPlaceHolder='Filter formats…'
-        title='Export in another format'
-      >
-        <ChatToolRowAction
-          kind='icon'
-          aria-expanded={isMenuOpen}
-          aria-haspopup='listbox'
-          aria-label='Export in another format'
-          aria-busy={isExporting}
-        >
-          {isExporting ? <Loader /> : <ChevronDown />}
-        </ChatToolRowAction>
-      </ComboBoxResponsive>
-    </ButtonGroup>
+    <ChatToolRowAction
+      aria-label={files.length === 1 ? `Download ${files[0]!.name}` : `Download ${formatCount(files.length)} files`}
+      aria-busy={isReading}
+      disabled={isReading || files.length === 0}
+      onClick={() => {
+        void onDownload();
+      }}
+    >
+      {isReading ? <Loader /> : <Download />}
+      <span className={downloadLabelClassName}>Download</span>
+    </ChatToolRowAction>
   );
 }
 

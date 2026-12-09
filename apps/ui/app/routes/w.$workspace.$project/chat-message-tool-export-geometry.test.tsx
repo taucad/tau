@@ -7,78 +7,15 @@ import type { toolName } from '@taucad/chat/constants';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const mocks = vi.hoisted(() => {
-  const exportToDisk = vi.fn();
-  const send = vi.fn();
   const toastError = vi.fn();
   const readRawBytes = vi.fn(async () => new Uint8Array([1]));
   const downloadExportArtifactSet = vi.fn(async () => undefined);
-  const cadActor = {
-    getSnapshot: () => ({
-      context: { kernelClient: { export: vi.fn() }, activeKernelId: 'replicad', document: { export: vi.fn() } },
-    }),
-  };
-  const geometryUnits = new Map([['other.ts', cadActor]]);
-  const projectRef = {
-    send,
-    getSnapshot: () => ({ context: { geometryUnits } }),
-  };
-  return { exportToDisk, send, toastError, readRawBytes, downloadExportArtifactSet, cadActor, projectRef };
+  return { toastError, readRawBytes, downloadExportArtifactSet };
 });
 
-vi.mock('@xstate/react', () => ({
-  useSelector: (actor: { getSnapshot: () => unknown } | undefined, selector: (state: unknown) => unknown) =>
-    selector(actor?.getSnapshot()),
-}));
-vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({
-    geometryUnits: mocks.projectRef.getSnapshot().context.geometryUnits,
-    projectRef: mocks.projectRef,
-  }),
-}));
 vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ readRawBytes: mocks.readRawBytes }) }));
 vi.mock('@taucad/ui-core/utils/export-artifact-set.utils', () => ({
   downloadExportArtifactSet: mocks.downloadExportArtifactSet,
-}));
-vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
-  useProjectWorkspace: () => ({ openPanel: vi.fn() }),
-}));
-vi.mock('@taucad/files-ui/components/files/use-export-to-disk', () => ({
-  useExportToDisk: () => ({ exportToDisk: mocks.exportToDisk, isExporting: false }),
-}));
-vi.mock('@taucad/files-ui/components/files/export-selector', () => ({
-  ExportFormatComboboxLabel: () => null,
-  getExportFormatValue: (item: { format: string }) => item.format,
-}));
-vi.mock('@taucad/ui/components/combobox-responsive', () => ({
-  ComboBoxResponsive: ({
-    onSelect,
-    children,
-    ...properties
-  }: {
-    onSelect: (value: string) => void;
-    children: React.ReactNode;
-    isSearchEnabled?: unknown;
-    title: string;
-    description: string;
-  }) => (
-    <>
-      <output data-testid='format-menu'>
-        {properties.title} — {properties.description}
-      </output>
-      <output data-testid='format-search'>
-        {'isSearchEnabled' in properties ? String(properties.isSearchEnabled) : 'auto'}
-      </output>
-      {children}
-      <button
-        type='button'
-        onClick={() => {
-          onSelect('stl');
-        }}
-      >
-        Choose STL
-      </button>
-    </>
-  ),
 }));
 vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
   ViewerLink: ({ children, path }: { children: React.ReactNode; path: string }) => (
@@ -93,13 +30,6 @@ vi.mock('#components/chat/chat-tool-error.js', () => ({
   ),
 }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
-vi.mock('@taucad/files-ui/utils/export-formats.utils', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  deriveAvailableFormats: () => [
-    { format: 'glb', fidelity: 'mesh', direct: true },
-    { format: 'stl', fidelity: 'mesh', direct: true },
-  ],
-}));
 
 const { ChatMessageToolExportGeometry, exportFormatWords, exportOutcome, exportTarget, groupExportWarnings } =
   await import('#routes/w.$workspace.$project/chat-message-tool-export-geometry.js');
@@ -159,39 +89,6 @@ describe('chat export geometry download', () => {
     vi.clearAllMocks();
   });
 
-  /* OP91: the format picker takes the picker's one search threshold, the `'auto'` default, not its own count. */
-  it('leaves the format picker search on the default threshold', () => {
-    render(<ChatMessageToolExportGeometry part={admittedForTest(admittedForTest(part))} />);
-    expect(screen.getByTestId('format-search')).toHaveTextContent('auto');
-  });
-
-  it('allows an alternate document export without requiring a successful view render', async () => {
-    const user = userEvent.setup();
-    render(<ChatMessageToolExportGeometry part={admittedForTest(admittedForTest(part))} />);
-    await user.click(screen.getByRole('button', { name: 'Choose STL' }));
-
-    await waitFor(() => {
-      expect(mocks.exportToDisk).toHaveBeenCalledWith(mocks.cadActor, 'stl');
-    });
-    /* One choice, one export and one download, remembered nowhere: Download still saves what this step made. */
-    expect(mocks.exportToDisk).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Download other.glb' })).toBeInTheDocument();
-    expect(mocks.toastError).not.toHaveBeenCalled();
-    const claim = mocks.send.mock.calls.find(([event]) => event.type === 'claimGeometryUnit')?.[0] as
-      | { claimId: string; entryPath: string }
-      | undefined;
-    expect(claim?.entryPath).toBe('other.ts');
-    expect(mocks.send).toHaveBeenCalledWith({ type: 'releaseGeometryUnit', claimId: claim?.claimId });
-  });
-
-  it('titles the format list for what it does', () => {
-    render(<ChatMessageToolExportGeometry part={admittedForTest(netlist())} />);
-    expect(screen.getByRole('button', { name: 'Export in another format' })).toBeInTheDocument();
-    expect(screen.getByTestId('format-menu')).toHaveTextContent(
-      'Export in another format — Makes a new file from main.tsx and downloads it.',
-    );
-  });
-
   it('downloads what the step made from beside the row, without opening it', async () => {
     const user = userEvent.setup();
     render(<ChatMessageToolExportGeometry part={admittedForTest(netlist())} />);
@@ -202,6 +99,8 @@ describe('chat export geometry download', () => {
     expect(download.closest('[data-slot="tool-card-actions"]')).not.toBeNull();
     expect(download).toHaveTextContent('Download');
     expect(download).toHaveClass('touch-target');
+    /* Download is the row's only control: another format is made from the Export panel. */
+    expect(screen.queryByRole('button', { name: 'Export in another format' })).toBeNull();
 
     await user.click(download);
     await waitFor(() => {
@@ -235,16 +134,6 @@ describe('chat export geometry download', () => {
     await user.click(screen.getByRole('button', { name: 'Download netlist.txt' }));
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Couldn’t read the exported file. Export it again.');
-    });
-  });
-
-  it('says which export it could not make in another format', async () => {
-    const user = userEvent.setup();
-    mocks.exportToDisk.mockRejectedValueOnce(new Error('no route'));
-    render(<ChatMessageToolExportGeometry part={admittedForTest(admittedForTest(part))} />);
-    await user.click(screen.getByRole('button', { name: 'Choose STL' }));
-    await waitFor(() => {
-      expect(mocks.toastError).toHaveBeenCalledWith('Couldn’t export other.ts as STL. Try again.');
     });
   });
 });

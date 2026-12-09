@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T07:34:45.879Z",
+  "updatedAt": "2026-12-09T07:36:02.473Z",
   "ingested": [
-    {
-      "run": 45568531166,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "97fc6c16c7e7151195204c79514234c2ff8533f0",
-      "at": "2026-11-25T07:34:46Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45573837038,
       "attempt": 1,
@@ -22730,6 +22717,19 @@
       "counted": 1852,
       "replayed": 1394,
       "rejected": 0
+    },
+    {
+      "run": 48252723002,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3499",
+      "sha": "b56d053f5f25b88fddd29cf7c29044f289c38a6f",
+      "at": "2026-12-09T07:34:57Z",
+      "conclusion": "cancelled",
+      "artifacts": 6,
+      "counted": 201,
+      "replayed": 32822,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -23243,14 +23243,14 @@
       }
     },
     "chat-surfaces:test": {
-      "executions": 479,
-      "tests": 30341,
+      "executions": 480,
+      "tests": 30405,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T07:27:00Z",
+      "lastSeen": "2026-12-09T07:34:57Z",
       "targets": {
-        "test linux-x64": 459
+        "test linux-x64": 460
       }
     },
     "chat-ui:test": {
@@ -25225,14 +25225,14 @@
       }
     },
     "www:test": {
-      "executions": 192,
-      "tests": 24418,
+      "executions": 193,
+      "tests": 24555,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-09T07:22:06Z",
+      "lastSeen": "2026-12-09T07:34:57Z",
       "targets": {
-        "test linux-x64 project=www": 183
+        "test linux-x64 project=www": 184
       }
     },
     "www:test-download-browser": {

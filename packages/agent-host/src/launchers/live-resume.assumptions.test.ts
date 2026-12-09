@@ -389,12 +389,9 @@ describe('LiveResume host assumption: a late subscriber', () => {
     await stub.secondStarted;
     await vi.waitFor(async () => {
       const written = await host.readEvents({ chatId, cursor: 0, limit: 256 });
-      expect(written.events).toContainEqual(
-        expect.objectContaining({
-          type: 'message.appended',
-          message: expect.objectContaining({ role: 'tool-output' }),
-        }),
-      );
+      expect(
+        written.events.some((event) => event.type === 'message.appended' && event.message.role === 'tool-output'),
+      ).toBe(true);
     });
 
     const received = await readUntil(subscribe(host, chatId), (event) => event.type === 'text-delta');

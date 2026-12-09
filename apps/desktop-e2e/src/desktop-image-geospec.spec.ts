@@ -233,6 +233,8 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     }
     await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'main.ts') }));
     await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'drawing.ts') }));
+    // The reload folds the run's own group again, so its summary line opens before the run's row, as on first show.
+    await page.getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u }).click();
     await page.getByRole('button', { name: testRunHeadline(2) }).click();
     const replayedResults = page.locator('[data-target-file="checks.geospec.ts"]');
     await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));

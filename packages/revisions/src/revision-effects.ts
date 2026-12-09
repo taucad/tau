@@ -1882,27 +1882,16 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const headListings = new Map<string, Promise<readonly RevisionTreeListing[] | undefined>>();
   const headListing = async (head: string): Promise<readonly RevisionTreeListing[] | undefined> =>
     heldForHead(headListings, head, async () => port.listTree?.(revisionId(head)));
-  /* ponytail: a handful of heads are live at once; one entry per head keeps the clean step's per-basis cache warm. */
+  /*
+   * ponytail: a handful of heads are live at once; one entry per head keeps the clean step's per-basis cache warm.
+   * A head the store did not list has no basis yet, and is asked again: a fetch may bring it.
+   */
   const largeObjectBases = new Map<string, Promise<LargeObjectBasis | undefined>>();
-  const largeObjectBasisFor = async (head: string): Promise<LargeObjectBasis | undefined> => {
-    let held = largeObjectBases.get(head);
-    if (held === undefined) {
-      held = (async () => {
-        try {
-          const listing = await headListing(head);
-          return listing === undefined ? undefined : largeObjectBasisOf(await formatOf(), listing);
-        } catch (error) {
-          largeObjectBases.delete(head);
-          throw error;
-        }
-      })();
-      largeObjectBases.set(head, held);
-      if (largeObjectBases.size > 8) {
-        largeObjectBases.delete(largeObjectBases.keys().next().value!);
-      }
-    }
-    return held;
-  };
+  const largeObjectBasisFor = async (head: string): Promise<LargeObjectBasis | undefined> =>
+    heldForHead(largeObjectBases, head, async () => {
+      const listing = await headListing(head);
+      return listing === undefined ? undefined : largeObjectBasisOf(await formatOf(), listing);
+    });
 
   /* The project directory as a checkout, at the head it names: the one place a port without checkouts has. */
   const liveCheckout = (head: RevisionHead | undefined): Checkout =>

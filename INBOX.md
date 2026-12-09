@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T09:36:58.266Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-09T09:38:47.956Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (14 of 20)
 
@@ -48,40 +48,40 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/mobile-shell.spec.ts > docks the chat drawer over the hidden nav with its composer on screen at every detent at 390×844` | 50 | 2026-12-08 | 2026-12-15 |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 45 | 2026-12-08 | 2026-12-15 |
 | `ui-e2e › src/mobile-sidebar.spec.ts > starts a new chat with the composer focused and renames in place from the chat’s Options (OP53)` | 68 | 2026-12-08 | 2026-12-15 |
-| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 202 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 156 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 156 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 65 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 155 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 95 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 270 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 218 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 131 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 131 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 131 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 131 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to + → model pill → microphone → Send` | 96 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: false)` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: true)` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the details fields above the keyboard, scrolling a low one into view` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the file filter above the keyboard` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-panes.spec.ts > holds Parameters, Files, History and Kinematics at half at 320×640, their header strips dragging the sheet` | 116 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 121 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 320×640 (HDR-06)` | 152 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 390×844 (HDR-06)` | 152 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 320×640 (HDR-05, S7)` | 152 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 390×844 (HDR-05, S7)` | 152 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 320×640 (HDR-05, S19)` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 390×844 (HDR-05, S19)` | 117 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 287 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 77 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 72 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 72 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 72 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 72 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 166 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 144 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 203 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 157 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 157 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 66 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 156 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 96 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 271 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 219 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 320×640` | 132 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route accessibility (T6) > meets WCAG 2.2 AA in every interactive state at 390×844` | 132 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 320×640` | 132 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-accessibility.spec.ts > phone project route keyboard-only completion (T6) > reaches and operates the grabber, All, a pane and the project sheet by keyboard at 390×844` | 132 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to + → model pill → microphone → Send` | 97 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: false)` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the chat composer whole above the keyboard (Safari pans: true)` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the details fields above the keyboard, scrolling a low one into view` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps the file filter above the keyboard` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-panes.spec.ts > holds Parameters, Files, History and Kinematics at half at 320×640, their header strips dragging the sheet` | 117 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 122 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 320×640 (HDR-06)` | 153 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > names the branch only off main and says Switch to the branch as a fact, with the verb in the sheet at 390×844 (HDR-06)` | 153 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 320×640 (HDR-05, S7)` | 153 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Conflict for a merge that waits on a decision, keeps three controls, and the sheet offers it at 390×844 (HDR-05, S7)` | 153 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 320×640 (HDR-05, S19)` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-project-top-bar.spec.ts > says Couldn’t confirm the save when the store refuses a revision, and keeps where you are at 390×844 (HDR-05, S19)` | 118 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 288 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 78 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 73 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 73 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 73 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 73 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 167 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 145 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 123 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 123 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 38 | 2026-12-09 | 2026-12-16 |

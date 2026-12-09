@@ -22,6 +22,7 @@ type Step = {
   readonly env?: Record<string, string>;
 };
 type Job = {
+  readonly name?: string;
   readonly needs?: readonly string[];
   readonly if?: string;
   readonly uses?: string;
@@ -56,17 +57,17 @@ const nodes: Record<string, Node> = {
       'test:e2e:development': {},
       'test:e2e:journey-a': { metadata: { browsers: ['chromium', 'firefox'] } },
       'test:e2e:service-worker': {},
-      'test:e2e:queue': {
-        executor: 'nx:noop',
-        dependsOn: ['test:e2e:development'],
-      },
+      'test:e2e:wide': { metadata: { browsers: ['firefox'] } },
+      'test:e2e:queue': { executor: 'nx:noop', dependsOn: ['test:e2e:development'] },
+      'test:e2e:main': { executor: 'nx:noop', dependsOn: ['test:e2e:wide'] },
       'test:e2e:shadow': {
         executor: 'nx:noop',
         dependsOn: ['test:e2e:journey-a', 'test:e2e:service-worker'],
       },
     },
   },
-  host: { tags: ['ci:windows-unit'], targets: { test: {} } },
+  host: { tags: ['ci:windows-unit', 'ci:shell'], targets: { test: {} } },
+  sandbox: { tags: ['ci:shell'], targets: { test: {} } },
   revisions: {
     tags: ['ci:windows-unit'],
     targets: { test: {}, 'test:shard-2': {}, 'test:shard-1': {} },
@@ -160,6 +161,15 @@ const shadowRows = [
     browsers: 'chromium firefox webkit',
   },
 ];
+const mainRows = [
+  {
+    project: 'ui-e2e',
+    target: 'test:e2e:wide',
+    label: 'ui-e2e test:e2e:wide',
+    slug: 'ui-e2e-test-e2e-wide',
+    browsers: 'firefox',
+  },
+];
 const windowsRows = [
   { task: 'host:test', label: 'host' },
   { task: 'revisions:test:shard-1', label: 'revisions 1/2' },
@@ -177,12 +187,21 @@ describe('main-e2e.yml plan (ring 1)', { timeout: 30_000 }, () => {
     expect(JSON.parse(outputs['e2e-shadow-suites'] ?? '')).toEqual(shadowRows);
     expect(outputs['windows-unit']).toBe('true');
     expect(JSON.parse(outputs['windows-unit-rows'] ?? '')).toEqual(windowsRows);
+    // WP7: the wide set's rows and the affected shell projects.
+    expect(outputs['e2e-main']).toBe('true');
+    expect(JSON.parse(outputs['e2e-main-suites'] ?? '')).toEqual(mainRows);
+    expect(outputs['shell']).toBe('true');
+    expect(outputs['shell-projects']).toBe('["host"]');
     const unrelated = plan('push', { affected: ['api'] });
     expect(unrelated.status, unrelated.stderr).toBe(0);
     expect(unrelated.outputs['e2e-shadow']).toBe('false');
     expect(unrelated.outputs['e2e-shadow-suites']).toBe('[]');
     expect(unrelated.outputs['windows-unit']).toBe('false');
     expect(unrelated.outputs['windows-unit-rows']).toBe('[]');
+    expect(unrelated.outputs['e2e-main']).toBe('false');
+    expect(unrelated.outputs['e2e-main-suites']).toBe('[]');
+    expect(unrelated.outputs['shell']).toBe('false');
+    expect(unrelated.outputs['shell-projects']).toBe('[]');
   });
 
   it('should run every project’s rows on a dispatch', () => {
@@ -192,11 +211,29 @@ describe('main-e2e.yml plan (ring 1)', { timeout: 30_000 }, () => {
     expect(status, stderr).toBe(0);
     expect(JSON.parse(outputs['e2e-shadow-suites'] ?? '')).toEqual(shadowRows);
     expect(JSON.parse(outputs['windows-unit-rows'] ?? '')).toEqual(windowsRows);
+    expect(JSON.parse(outputs['e2e-main-suites'] ?? '')).toEqual(mainRows);
+    expect(outputs['shell-projects']).toBe('["host","sandbox"]');
+  });
+
+  it.each([
+    ['test:e2e:shadow', ['test:e2e:wide'], 'ui-e2e:test:e2e:wide is in both test:e2e:shadow and test:e2e:main'],
+    [
+      'test:e2e:main',
+      ['test:e2e:development'],
+      'ui-e2e:test:e2e:development is in both test:e2e:main and test:e2e:queue',
+    ],
+    ['test:e2e:main', ['test:e2e:nope'], 'ui-e2e:test:e2e:main depends on "test:e2e:nope", which is not a target'],
+  ])('should fail the plan when %s lists %j', (list, dependsOn, message) => {
+    const endToEnd = nodes['ui-e2e'];
+    const graphNodes = { ...nodes, 'ui-e2e': { targets: { ...endToEnd?.targets, [list]: { dependsOn } } } };
+    const { status, stderr } = plan('push', { affected: ['ui-e2e'], graphNodes });
+    expect(status).not.toBe(0);
+    expect(stderr).toContain(message);
   });
 
   it.each([
     [['test:e2e:missing'], 'ui-e2e:test:e2e:shadow depends on "test:e2e:missing", which is not a target of ui-e2e'],
-    [['test:e2e'], 'ui-e2e:test:e2e declares shards; a shadow row runs a suite as one job'],
+    [['test:e2e'], 'ui-e2e:test:e2e declares shards; a ring 1 row runs a suite as one job'],
     // Ruling 7: a suite gates or is on probation, never both.
     [['test:e2e:development'], 'ui-e2e:test:e2e:development is in both test:e2e:shadow and test:e2e:queue'],
   ])('should fail the plan when the shadow rows list %j', (dependsOn, message) => {
@@ -261,6 +298,8 @@ describe('main-e2e.yml report (ring 1)', () => {
         ['GITHUB_SHA', 'c0ffee0000000000000000000000000000000000'],
         ['PLAN', 'success'],
         [shadow, 'success'],
+        ['MAIN', 'success'],
+        ['SHELL', 'success'],
         [windowsUnit, 'success'],
         ['BASE', 'base-sha'],
         ['SERVER', 'https://github.com'],
@@ -288,5 +327,67 @@ describe('main-e2e.yml report (ring 1)', () => {
     expect(stdout).toContain('range base-sha...c0ffee');
     expect(summary).toContain('https://github.com/taucad/tau/compare/base-sha...c0ffee');
     expect(summary).toContain('flake-repro.yml');
+  });
+});
+
+describe('the merge queue after WP7 (CI flake strategy reset)', () => {
+  type Targets = Record<string, { readonly dependsOn?: readonly unknown[]; readonly options?: unknown } | undefined>;
+  const { targets } = JSON.parse(read('apps/ui-e2e/project.json')) as { readonly targets: Targets };
+  const list = (target: string): unknown[] => [...(targets[target]?.dependsOn ?? [])];
+  /** The six rows #3268 promoted that left the gate, and the Firefox half of `non-isolated`. */
+  const ringOne = [
+    'test:e2e:browser-agent-host-2',
+    'test:e2e:journey-chat-4',
+    'test:e2e:journey-project-6',
+    'test:e2e:journey-viewer-7',
+    'test:e2e:journey-viewer-8',
+    'test:e2e:non-isolated-firefox',
+    'test:e2e:service-worker',
+  ];
+
+  it('should move six promoted rows and the Firefox non-isolated half from the gate to ring 1', () => {
+    expect(list('test:e2e:main')).toEqual(ringOne);
+    for (const row of ringOne) {
+      expect(list('test:e2e:queue'), row).not.toContain(row);
+    }
+    // The journey smoke that keeps gating.
+    for (const row of ['test:e2e:journey-chat-2', 'test:e2e:journey-project-5', 'test:e2e:journey-viewer-6']) {
+      expect(list('test:e2e:queue'), row).toContain(row);
+    }
+    // The gating rows of ui-e2e: 17 before WP7, 11 after; the six are the 27 to 21 of the blueprint's gating browser rows.
+    expect(list('test:e2e:queue')).toHaveLength(11);
+  });
+
+  it('should run non-isolated on Chromium in the gate and on Firefox in ring 1, with one server setup', () => {
+    const options = (name: string): { commands?: string[]; env?: unknown } =>
+      (targets[name]?.options ?? {}) as { commands?: string[]; env?: unknown };
+    expect(options('test:e2e:non-isolated').commands).toEqual([
+      'vitest run --config vitest.config.ts --project chromium src/picovoxel-multi.spec.ts',
+    ]);
+    expect(options('test:e2e:non-isolated-firefox').commands).toEqual([
+      'vitest run --config vitest.config.ts --project firefox src/picovoxel-multi.spec.ts',
+    ]);
+    expect(options('test:e2e:non-isolated-firefox').env).toEqual(options('test:e2e:non-isolated').env);
+    expect(list('test:e2e:non-isolated-firefox')).toEqual(list('test:e2e:non-isolated'));
+  });
+
+  it('should keep ring 1 rows out of the nightly and in the release gate', () => {
+    expect(read('.github/workflows/e2e-nightly.yml')).toContain(
+      '["test:e2e:queue", "test:e2e:shadow", "test:e2e:main"][] as $list',
+    );
+    expect(read('.github/workflows/release-gate.yml')).toContain('["test:e2e:queue", "test:e2e:main"][] as $list');
+  });
+
+  it('should run the wide set as the shadow rows run, and shell conformance on the affected shell projects', () => {
+    const wide = workflow.jobs['e2e-main'];
+    expect(wide?.name).toBe(`Main end-to-end (${expression('matrix.suite.label')})`);
+    expect(wide?.steps).toEqual(workflow.jobs['e2e-shadow']?.steps);
+    const { shell } = workflow.jobs;
+    expect(shell?.uses).toBe('./.github/workflows/shell-conformance.yml');
+    expect(shell?.with).toEqual({
+      ref: expression('github.sha'),
+      tier: 'semantics',
+      projects: expression('needs.plan.outputs.shell-projects'),
+    });
   });
 });

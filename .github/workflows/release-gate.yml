@@ -17,7 +17,8 @@ name: Release gate
 # - API tests (C2a): every `tag:scope:api` project's `test` (without `tag:ci:nightly-only`) against the PostgreSQL,
 #   Redis and MinIO containers `ci.yml`'s API job starts, after the protected migration job. Their credentials
 #   are the local development values in `apps/api/.env.example`; no secret is read.
-# - End-to-end (C2b): every ratcheted suite, one row per entry of a `test:e2e:queue` target's `dependsOn`, run as
+# - End-to-end (C2b): every ratcheted suite, one row per entry of a `test:e2e:queue` or `test:e2e:main` (ring 1, CI flake
+#   strategy reset WP7) target's `dependsOn`, run as
 #   `ci.yml`'s `e2e-queue` rows run them, for every project instead of the affected ones. `tag:ci:nightly-only`
 #   projects are left out, as the sweep leaves out their `test`.
 #
@@ -353,10 +354,11 @@ jobs:
                 | $nodes[$project].data as $data
                 | select($data.tags // [] | index(["ci:nightly-only"]) | not)
                 | $data.targets as $targets
-                | select($targets["test:e2e:queue"] != null)
-                | $targets["test:e2e:queue"].dependsOn // [] | .[]
+                | ["test:e2e:queue", "test:e2e:main"][] as $list
+                | select($targets[$list] != null)
+                | $targets[$list].dependsOn // [] | .[]
                 | if type != "string" or ($targets[.] == null) then
-                    error("\($project):test:e2e:queue depends on \(tojson), which is not a target of \($project)")
+                    error("\($project):\($list) depends on \(tojson), which is not a target of \($project)")
                   elif ($targets[.].metadata.shards // 1) > 1 then
                     error("\($project):\(.) declares shards; the release end-to-end leg runs a suite as one job")
                   else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-"))} end]' \

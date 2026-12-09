@@ -467,9 +467,14 @@ export class ProjectIndexes {
     const key = normalizePath(root);
     const state = this._states.get(key);
     if (state?.index.isComplete !== true) {
-      /* Opening a root is its compare, and a reader waits on it. */
-      await this.ready(key);
-      return this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] };
+      /* Opening a root is its compare, and a reader waits on it; an open evicted meanwhile answers for no index. */
+      const index = await this.ready(key);
+      const opened = this._states.get(key);
+      if (opened?.index === index && opened.lastCompare !== undefined) {
+        return opened.lastCompare;
+      }
+      /* A closed set reads no root again: its caller may move or remove it. */
+      return this._closed ? { checked: 0, mismatched: [], racy: [] } : this.compare(key, options);
     }
     return this._observe(key, state.index, '', options?.lane);
   }
@@ -1996,8 +2001,9 @@ export class ProjectIndexes {
     if (!this._scanning.has(index)) {
       this._noteObserved(root, index, result.mismatched);
     }
+    /* Only the registered index's walk: an evicted one's would answer for the index opened after it (ruling 35). */
     const state = this._states.get(root);
-    if (state !== undefined && prefix === '') {
+    if (state?.index === index && prefix === '') {
       state.lastCompare = result;
     }
     /* An adopted mtime changes what the snapshot must hold, not the generation. */

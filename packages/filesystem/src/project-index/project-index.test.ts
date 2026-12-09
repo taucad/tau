@@ -2078,3 +2078,125 @@ describe('ProjectIndex.recordFacts', () => {
     expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid, sha256 });
   });
 });
+
+/* STO-25 W6 (ruling 35): a compare whose index was evicted mid-walk publishes nothing over the index opened after it. */
+describe('ProjectIndexes compare over an evicted index', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should answer a cold compare with its own index's racy files, not an evicted walk's", async () => {
+    const { provider } = await durableRoot();
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await provider.writeFile('project/racy.txt', 'racy');
+    await provider.writeFile('project/other.txt', 'other');
+    const indexes = indexesOver(provider);
+    /* Opened by a scan: no facts, so its walks name nothing racy. */
+    await indexes.ready('/project');
+    /* Another tab stores facts read within the racy window of the file's mtime. */
+    const writer = indexesOver(provider);
+    await writer.facts('/project', ['racy.txt'], { digests: ['sha256'] });
+    expect(await writer.persist('/project')).toBe('written');
+
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const statGate = Promise.withResolvers<void>();
+    const statReached = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    const stat = provider.stat.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project') {
+        listings += 1;
+        if (listings === 1) {
+          /* The warm walk holds its listing until the index it walks is gone. */
+          listed.resolve();
+          await listing.promise;
+        } else {
+          /* The reopened index's walk meets an external fact, so its open refreshes one path after it. */
+          indexes.invalidate('/project/other.txt');
+        }
+      }
+      return rows;
+    });
+    vi.spyOn(provider, 'stat').mockImplementation(async (path) => {
+      if (path === 'project/other.txt') {
+        statReached.resolve();
+        await statGate.promise;
+      }
+      return stat(path);
+    });
+
+    const evicted = indexes.compare('/project');
+    await listed.promise;
+    indexes.evict('/project');
+    const reopened = indexes.compare('/project');
+    await statReached.promise;
+    listing.resolve();
+    await expect(evicted).resolves.toMatchObject({ racy: [] });
+    statGate.resolve();
+
+    await expect(reopened).resolves.toMatchObject({ racy: ['racy.txt'] });
+    indexes.dispose();
+    writer.dispose();
+  });
+
+  it('should answer a cold compare whose open was evicted with the racy files of the index that replaced it', async () => {
+    const { provider } = await durableRoot();
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await provider.writeFile('project/racy.txt', 'racy');
+    const writer = indexesOver(provider);
+    await writer.facts('/project', ['racy.txt'], { digests: ['sha256'] });
+    expect(await writer.persist('/project')).toBe('written');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.evict('/project');
+    listing.resolve();
+
+    await expect(compared).resolves.toMatchObject({ racy: ['racy.txt'] });
+    indexes.dispose();
+    writer.dispose();
+  });
+
+  it('should not compare a cold root again once the indexes close while its open walks', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.txt', 'a');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.dispose();
+    listing.resolve();
+
+    await expect(compared).resolves.toStrictEqual({ checked: 0, mismatched: [], racy: [] });
+    expect(listings).toBe(1);
+    expect(indexes.get('/project')).toBeUndefined();
+  });
+});

@@ -46,8 +46,9 @@ type ChatTextareaAttachmentRailProperties = {
   readonly size: ChatTextareaAttachmentRailSize;
 };
 
+/* At phone width a tile is 64 px: a picture and a comment then fit a sheet at half above the editor and the bar. */
 const thumbnailSize: Record<ChatTextareaAttachmentRailSize, string> = {
-  desktop: 'size-30',
+  desktop: 'size-30 max-md:size-16',
   mobile: 'size-21',
 };
 
@@ -142,12 +143,12 @@ export const ChatTextareaAttachmentRail = memo(function ({
     <>
       <OmniScroller
         aria-label='Attachments'
-        className={cn('w-full scroll-shadows-x', size === 'desktop' ? 'px-3 pb-3' : 'pb-1')}
+        className={cn('w-full scroll-shadows-x', size === 'desktop' ? 'px-3 pb-3 max-md:pb-2' : 'pb-1')}
       >
         <div
           className={cn(
             'flex w-max min-w-full max-w-none flex-nowrap items-center justify-start',
-            size === 'desktop' ? 'gap-3' : 'gap-2',
+            size === 'desktop' ? 'gap-3 max-md:gap-2' : 'gap-2',
           )}
         >
           {entries.map((entry) => {
@@ -166,7 +167,7 @@ export const ChatTextareaAttachmentRail = memo(function ({
                       mediaType: entry.attachment.mediaType,
                       filename: entry.attachment.filename,
                     }}
-                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30' : 'h-21 p-2')}
+                    className={cn('max-w-56 pr-8', size === 'desktop' ? 'h-30 max-md:h-16 max-md:p-2' : 'h-21 p-2')}
                   />
                   <Button
                     variant='outline'

@@ -15,9 +15,14 @@ import type { Chat as ChatEntity, MyUIMessage } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import type { WatchEvent } from '@taucad/filesystem';
 import type { HostCommand } from '@taucad/agent-host/wire';
+import type { ChatMessageQueueStore } from '@taucad/chat-ui/db/chat-message-queue-store';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import type { ChatTurnGesture } from '#machines/chat-session.machine.js';
-import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js';
+import {
+  armChatTurnHold,
+  publishChatTurnAdmission,
+  releaseChatTurnHold,
+} from '#chat-clients/_internal/chat-host-binding.js';
 import { lifecycleRow, logRow, publishLogPage, publishLogRows } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
@@ -266,6 +271,25 @@ type Tab = Readonly<{
 
 let commandSequence = 0;
 
+/** Publish a working copy's host connector, whose client answers through `hostCommand`. */
+const connectHost = (
+  store: Store,
+  routeKey: string,
+  hostCommand: ReturnType<typeof vi.fn<AgentHostClient['hostCommand']>>,
+): (() => void) =>
+  store.publishProjectHostConnector(
+    routeKey,
+    async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
+  );
+
+/** A regenerate's start command, as the turn host builds it. */
+const regenerateCommand = (chatId: string, runId: string): HostCommand =>
+  ({
+    type: 'start',
+    commandId: runId,
+    payload: { chatId, runId, trigger: 'regenerate' },
+  }) as unknown as HostCommand;
+
 /** Open the chat in one tab, as its route would: acquire the session, publish the connector and the admission. */
 const openTab = async (device: Device, chatId: string, options: TabOptions = {}): Promise<Tab> => {
   const {
@@ -285,11 +309,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
     calls.set(command.commandId, call);
     return answer(command, call);
   });
-  const connect = (): (() => void) =>
-    store.publishProjectHostConnector(
-      projectId,
-      async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
-    );
+  const connect = (): (() => void) => connectHost(store, projectId, hostCommand);
   const admit = (): (() => void) =>
     publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       onGesture?.(gesture);
@@ -317,7 +337,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
           commandId: `req_resume_${String(commandSequence)}`,
           payload: { chatId, runId: resumes },
         };
-        return { runId: resumes, leaseTurnId: resumes, request: { kind: 'continue', command } };
+        return { runId: resumes, attempt: 1, leaseTurnId: resumes, request: { kind: 'continue', command } };
       }
       const runId =
         (gesture.kind === 'send' || gesture.kind === 'regenerate') && gesture.requestId !== undefined
@@ -336,16 +356,13 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
         };
         return {
           runId,
+          attempt: 0,
           leaseTurnId: gesture.message.id,
           request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
         };
       }
-      const command: HostCommand = {
-        type: 'start',
-        commandId: runId,
-        payload: { chatId, runId, trigger: 'regenerate' },
-      } as unknown as HostCommand;
-      return { runId, leaseTurnId: runId, request: { kind: 'regenerate', command } };
+      const command = regenerateCommand(chatId, runId);
+      return { runId, attempt: 0, leaseTurnId: runId, request: { kind: 'regenerate', command } };
     });
   /* An observed chat is a page that already holds the project's host and the chat's admission when the chat opens. */
   let unpublish = observes ? connect() : () => undefined;
@@ -392,6 +409,8 @@ const send = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
 });
 
 const regenerate: ChatTurnGesture = { kind: 'regenerate' };
+
+const edit: ChatTurnGesture = { kind: 'edit', messageId: 'msg_edited', text: 'Edited.' };
 
 /** The log, read in pages, each one read answer from where the last ended. Every tab reads the same log. */
 const createLog = (chatId: string, ...stores: Store[]) => {
@@ -546,6 +565,15 @@ const cardError = (tab: Tab, chatId: string): ChatError | undefined => {
     attachmentStatus: tab.store.getAttachmentStatus(chatId),
     persistedError: session.persistenceActorRef.getSnapshot().context.persistedError,
   });
+};
+
+/** The chat's outbox store on this tab, to hold its next exclusive section. */
+const queueStoreOf = (store: Store, chatId: string): ChatMessageQueueStore => {
+  const session = store.get(chatId);
+  if (session === undefined || !('messageQueueStore' in session)) {
+    throw new Error('The session keeps no outbox store.');
+  }
+  return session.messageQueueStore as ChatMessageQueueStore;
 };
 
 /** How long a row waits for what its target promises; a red row fails by this bound. */
@@ -1146,6 +1174,123 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     }
   });
 
+  it('the composer’s Stop pressed over the pending sidebar Stop takes its origin: the row reads the run, then its cancelled row', async () => {
+    const chatId = 'chat_stop_composer_over_sidebar';
+    const tab = await openTab(createDevice(), chatId, {
+      answer: async (command) =>
+        command.type === 'cancel' ? Promise.withResolvers<Answer>().promise : applied(command),
+    });
+    const log = createLog(chatId, tab.store);
+    log.read([admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]);
+    const row = renderRow(tab, chatId);
+    try {
+      await waitFor(() => {
+        expect(row.text()).toBe('Working… [running]');
+      });
+      row.pressStop();
+      await waitFor(() => {
+        expect(row.text()).toBe('Stopped [none]');
+      });
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      const mark = row.history.length;
+      act(() => {
+        tab.store.stopRun(chatId, 'stop-button');
+      });
+      /* The Stop is now the composer's: the sidebar's words end (TD4 rule 1), and the row reads the log. */
+      await waitFor(() => {
+        expect(row.text()).toBe('Working… [running]');
+      });
+      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      await waitFor(() => {
+        expect(tab.store.isStopping(chatId)).toBe(false);
+      }, bound);
+      const drawn = row.since(mark).filter((value, index, all) => index === 0 || value !== all[index - 1]);
+      expect(drawn).toEqual(['Working… [running]', 'Stopped [none]']);
+    } finally {
+      tab.close();
+    }
+  });
+
+  it('a sidebar Stop that only inherits the pending target keeps the earlier stamp: through another tab’s run, its approval and its end the row never reads Stopped, then Stopped over the send’s own run', async () => {
+    const chatId = 'chat_stop_inherits';
+    const device = createDevice();
+    const tab = await openTab(device, chatId, {
+      answer: async (command, call) =>
+        command.commandId === 'req_s'
+          ? call === 1
+            ? writerLocked(command)
+            : Promise.withResolvers<Answer>().promise
+          : applied(command),
+    });
+    const log = createLog(chatId, tab.store);
+    log.read([]);
+    await act(async () => {
+      await tab.store.requestTurn(chatId, send('s'));
+    });
+    await vi.waitFor(() => {
+      expect(sent(tab)).toEqual(['req_s']);
+      expect(tab.store.getChatStatus(chatId)).toBe('submitted');
+    }, bound);
+    const row = renderRow(tab, chatId);
+    try {
+      /* Another page replays S and its host accepts it while this page's take-back waits for the delivery lock. */
+      const other = await openTab(device, chatId, { admits: false });
+      log.join(other.store);
+      const handedOver = vi.waitFor(
+        () => {
+          expect(sent(other)).toContain('req_s');
+          expect(other.store.get(chatId)?.messageQueueRef.getSnapshot().context.items).toEqual([]);
+        },
+        { timeout: 5000 },
+      );
+      const queue = queueStoreOf(tab.store, chatId);
+      const exclusive = queue.exclusive.bind(queue);
+      vi.spyOn(queue, 'exclusive').mockImplementationOnce(async (work) => {
+        await handedOver;
+        return exclusive(work);
+      });
+      row.pressStop();
+      await handedOver;
+      other.close();
+      /* The other page's disposal cleared the chat's admission in this shared realm; this page's route publishes it. */
+      tab.readmit();
+      await settle();
+      /* The Stop stays pending, aimed at S's run, which the log does not show yet; its take-back kept no stamp. */
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      /* A second press on the quiet log stamps the run current then: none. */
+      row.pressStop();
+      await settle();
+      expect(row.text()).toBe('Stopped [none]');
+      log.read([admitted(log.next, 'run_a'), lifecycleRow(log.next + 1, 'running', 'run_a')]);
+      await settle();
+      const mark = row.history.length;
+      /* A third press computes no target of its own and only inherits S's: it keeps the second press's stamp. */
+      row.pressStop();
+      await settle();
+      log.read([approvalRequested(log.next, 'run_a')]);
+      await settle();
+      log.read([lifecycleRow(log.next, 'completed', 'run_a')]);
+      await settle();
+      /* Through A the row says the page's own handed-over send awaits its run (rule 2), never Stopped. */
+      const duringA = row.since(mark);
+      expect(duringA.length).toBeGreaterThan(0);
+      expect(duringA.every((value) => value === 'Queued [running]')).toBe(true);
+      expect(row.text()).toBe('Queued [running]');
+      log.read([admitted(log.next, 'req_s', 's'), lifecycleRow(log.next + 1, 'running', 'req_s')]);
+      await vi.waitFor(() => {
+        expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
+      }, bound);
+      log.read([lifecycleRow(log.next, 'cancelled', 'req_s')]);
+      await waitFor(() => {
+        expect(tab.store.isStopping(chatId)).toBe(false);
+      }, bound);
+      /* S's run is the Stop's target: Stopped while it is current, then its cancelled row. */
+      expect(row.text()).toBe('Stopped [none]');
+    } finally {
+      tab.close();
+    }
+  });
+
   it.each([
     ['an observed run', 'observed'],
     ['this page’s own regenerate', 'own'],
@@ -1198,35 +1343,112 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     },
   );
 
+  it.each([
+    ['this page’s own regenerate', 'own'],
+    ['another tab’s run', 'observed'],
+  ] as const)(
+    'a regenerate made after the sidebar Stop over %s asks that run to stop, and the row reads Stopped, then the run again, then Queued, then the new run',
+    async (_case, whose) => {
+      const chatId = `chat_stop_then_gesture_${whose}`;
+      const tab = await openTab(createDevice(), chatId);
+      const log = createLog(chatId, tab.store);
+      log.read([]);
+      const turns = (): string[] =>
+        tab.hostCommand.mock.calls.flatMap(([command]) => (command.type === 'cancel' ? [] : [command.commandId]));
+      let runId = 'run_b';
+      if (whose === 'own') {
+        await act(async () => {
+          await tab.store.requestTurn(chatId, regenerate);
+        });
+        await vi.waitFor(() => {
+          expect(turns()).toHaveLength(1);
+        });
+        runId = turns()[0]!;
+      }
+      log.read([admitted(0, runId), lifecycleRow(1, 'running', runId)]);
+      const row = renderRow(tab, chatId);
+      try {
+        await waitFor(() => {
+          expect(row.text()).toBe('Working… [running]');
+        });
+        const mark = row.history.length;
+        row.pressStop();
+        await vi.waitFor(() => {
+          expect(tab.hostCommand.mock.calls.some(([command]) => command.type === 'cancel')).toBe(true);
+        });
+        await waitFor(() => {
+          expect(row.text()).toBe('Stopped [none]');
+        });
+        const stops = vi.fn();
+        tab.store.get(chatId)!.stateActorRef.on('stopTurnRequest', stops);
+        const before = turns().length;
+        await act(async () => {
+          await tab.store.requestTurn(chatId, regenerate);
+        });
+        expect(stops).toHaveBeenCalledTimes(1);
+        log.read([lifecycleRow(2, 'cancelled', runId)]);
+        await vi.waitFor(() => {
+          expect(turns()).toHaveLength(before + 1);
+        }, bound);
+        const next = turns().at(-1)!;
+        log.read([admitted(3, next), lifecycleRow(4, 'running', next)]);
+        await waitFor(() => {
+          expect(row.text()).toBe('Working… [running]');
+        });
+        const drawn = row.since(mark).filter((value, index, all) => index === 0 || value !== all[index - 1]);
+        /* The request ends the Stop's words (TD4 rule 1): the row reads the run again until it ends. */
+        expect(drawn).toEqual(['Stopped [none]', 'Working… [running]', 'Queued [running]', 'Working… [running]']);
+      } finally {
+        tab.close();
+      }
+    },
+  );
+
   /**
-   * After a reload whose last run Z completed, a send S waits for its host and the sidebar Stop is pressed: the Stop is
-   * aimed at S's run, which this log does not show, so its cancel is owed. Then S is removed from the strip.
+   * After a reload whose last run Z completed, a send S waits for its host and the sidebar Stop is pressed. From W6b the
+   * Stop takes S back to the composer, as the composer's Stop does, and is let go at the take-back's end, so no owed Stop
+   * remains and the row reads the log (difference 6). W6a's owed-Stop rows over a waiting send are superseded by these.
    */
-  const owedStop = async (chatId: string) => {
-    /* The replay waits for its host; a re-send after the backoff stays out, because its own `wait` answer would let go
-     * a Stop aimed at it (as built), which this setup does not test. */
+  const takenBack = async (
+    chatId: string,
+    press: (row: ReturnType<typeof renderRow>, tab: Awaited<ReturnType<typeof openTab>>) => void,
+  ) => {
     const { device, tab, log } = await reloadOverWaitingSend(chatId, async (command, call) =>
       call === 1 ? writerLocked(command) : Promise.withResolvers<Answer>().promise,
     );
     const row = renderRow(tab, chatId);
-    row.pressStop();
-    await waitFor(() => {
-      expect(row.text()).toBe('Stopped [none]');
-    });
-    await act(async () => {
-      await tab.store.discardQueuedMessage(chatId, 's');
-    });
+    const mark = row.history.length;
+    press(row, tab);
     await vi.waitFor(() => {
+      expect(tab.store.isStopping(chatId)).toBe(false);
       expect(tab.store.getChatStatus(chatId)).not.toBe('submitted');
+      expect(tab.store.get(chatId)?.draftActorRef.getSnapshot().context.draftText).toBe('s');
     }, bound);
-    expect(tab.store.isStopping(chatId)).toBe(true);
-    expect(row.text()).toBe('Stopped [none]');
-    return { device, tab, log, row };
+    await waitFor(() => {
+      expect(row.text()).toBe('Done [none]');
+    });
+    return { device, tab, log, row, mark };
   };
 
-  it('a Stop owed to a removed send follows another tab’s run, its approval and its end', async () => {
-    const chatId = 'chat_owed_follows';
-    const { tab, log, row } = await owedStop(chatId);
+  const pressSidebarStop = (row: ReturnType<typeof renderRow>): void => {
+    row.pressStop();
+  };
+
+  it('the sidebar Stop takes a waiting send back after a reload and is let go: the row reads the log', async () => {
+    const chatId = 'chat_taken_back';
+    const { tab, row, mark } = await takenBack(chatId, pressSidebarStop);
+    try {
+      expect(row.since(mark)).toContain('Stopped [none]');
+      /* Nothing was sent again: the taken-back send never started a run. */
+      expect(sent(tab).filter((id) => id === 'req_s')).toHaveLength(1);
+    } finally {
+      tab.close();
+    }
+  });
+
+  it('after the take-back the row follows another tab’s run, its approval and its end', async () => {
+    const chatId = 'chat_taken_back_follows';
+    const { tab, log, row } = await takenBack(chatId, pressSidebarStop);
     try {
       log.read([admitted(3, 'run_a')]);
       await waitFor(() => {
@@ -1236,10 +1458,6 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
       await waitFor(() => {
         expect(row.text()).toBe('Needs your approval · 1 [attention]');
       });
-      /* A second sidebar Stop only inherits the send's target and keeps the earlier stamp: the row still follows A. */
-      row.pressStop();
-      await settle();
-      expect(row.text()).toBe('Needs your approval · 1 [attention]');
       log.read([lifecycleRow(6, 'completed', 'run_a')]);
       await waitFor(() => {
         expect(row.text()).toBe('Done [none]');
@@ -1249,9 +1467,9 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     }
   });
 
-  it('a turn request over an owed Stop ends its words: Queued, then Failed, never Stopped', async () => {
-    const chatId = 'chat_owed_amend';
-    const { tab, row } = await owedStop(chatId);
+  it('after the take-back a turn request refused at admission reads Queued, then Failed, never Stopped', async () => {
+    const chatId = 'chat_taken_back_amend';
+    const { tab, row } = await takenBack(chatId, pressSidebarStop);
     try {
       tab.unadmit();
       const mark = row.history.length;
@@ -1267,23 +1485,23 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     }
   });
 
-  it('the composer’s Stop pressed over the owed sidebar Stop takes its origin: the row reads the log', async () => {
-    const chatId = 'chat_owed_composer';
-    const { tab, row } = await owedStop(chatId);
-    try {
+  it('the composer’s Stop over the waiting send takes it back the same way: the row reads the log', async () => {
+    const chatId = 'chat_taken_back_composer';
+    const { tab, row, mark } = await takenBack(chatId, (_row, opened) => {
       act(() => {
-        tab.store.stopRun(chatId, 'stop-button');
+        opened.store.stopRun(chatId, 'stop-button');
       });
-      await waitFor(() => {
-        expect(row.text()).toBe('Done [none]');
-      });
+    });
+    try {
+      expect(row.since(mark)).not.toContain('Stopped [none]');
     } finally {
       tab.close();
     }
   });
 
   it.each([
-    ['only an older ended run: Stopped', 'quiet'],
+    /* W6b (difference 6): the Stop takes the waiting send back and is let go, where W6a's row read Stopped on. */
+    ['only an older ended run: the send is taken back, then the log', 'quiet'],
     ['another tab’s run A running: A’s words, its approval and its end, never Stopped', 'live'],
   ] as const)(
     'a sidebar Stop pressed before the first read, which then shows %s',
@@ -1317,8 +1535,13 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
         });
         if (log === 'quiet') {
           reads.join(tab.store);
-          await settle();
-          expect(row.text()).toBe('Stopped [none]');
+          await vi.waitFor(() => {
+            expect(tab.store.isStopping(chatId)).toBe(false);
+            expect(tab.store.get(chatId)?.draftActorRef.getSnapshot().context.draftText).toBe('s');
+          }, bound);
+          await waitFor(() => {
+            expect(row.text()).toBe('Done [unread]');
+          });
           return;
         }
         reads.rows.push(admitted(3, 'run_a'), lifecycleRow(4, 'running', 'run_a'));
@@ -1342,6 +1565,64 @@ describe('rule 1: the row reads Stopped while the sidebar Stop has something to 
     },
     20_000,
   );
+
+  it('a turn request over a Stop aimed at a handed-over send, before the first read: Stopped, then Queued, then Failed, never Stopped after the request', async () => {
+    const chatId = 'chat_stop_handed_request';
+    const device = createDevice();
+    const first = await openTab(device, chatId, { answer: writerLocked });
+    const reads = createLog(chatId, first.store);
+    reads.read([admitted(0, 'run_z'), lifecycleRow(1, 'running', 'run_z'), lifecycleRow(2, 'completed', 'run_z')]);
+    await act(async () => {
+      await first.store.requestTurn(chatId, send('s'));
+    });
+    await vi.waitFor(() => {
+      expect(sent(first)).toEqual(['req_s']);
+    }, bound);
+    first.close();
+    /* The reload: the replay of S goes out before this page reads the log, and is applied, so S is handed over. */
+    const tab = await openTab(device, chatId, { answer: applied, observes: true });
+    await vi.waitFor(
+      () => {
+        expect(sent(tab)).toContain('req_s');
+      },
+      { timeout: 5000 },
+    );
+    await settle();
+    const row = renderRow(tab, chatId);
+    try {
+      /* The Stop is aimed at the handed-over send, whose run the log does not show: it stays pending. */
+      row.pressStop();
+      await waitFor(() => {
+        expect(row.text()).toBe('Stopped [none]');
+      });
+      await settle();
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      const mark = row.history.length;
+      /* A turn request ends the Stop's words (TD4 rule 1); the edit is held until the first read. */
+      await act(async () => {
+        await tab.store.requestTurn(chatId, edit);
+      });
+      expect(tab.store.get(chatId)?.stateActorRef.getSnapshot().value).toMatchObject({
+        run: { holding: { log: 'unread' } },
+      });
+      expect(tab.store.isStopping(chatId)).toBe(true);
+      /* The first read is quiet, so L4 admits the edit, and with no admission published it is refused. */
+      tab.unadmit();
+      reads.join(tab.store);
+      await waitFor(() => {
+        expect(row.text()).toBe('Failed · This chat is not ready to run a turn yet. [failed]');
+      }, bound);
+      const drawn = row.since(mark);
+      expect(drawn).not.toContain('Stopped [none]');
+      expect(drawn).toContain('Queued [running]');
+      expect(drawn.indexOf('Queued [running]')).toBeLessThan(
+        drawn.indexOf('Failed · This chat is not ready to run a turn yet. [failed]'),
+      );
+      expect(sent(tab)).toEqual(['req_s']);
+    } finally {
+      tab.close();
+    }
+  });
 
   it.each([
     ['live', 'live', [admitted(0, 'run_b'), lifecycleRow(1, 'running', 'run_b')]],
@@ -2158,6 +2439,66 @@ describe('review round 2: two working copies hold one chat id', () => {
       }, bound);
       expect(read('wc_b')).toBe('plain [none]');
     } finally {
+      store.release({ routeKey: 'wc_a', chatId });
+      store.release({ routeKey: 'wc_b', chatId });
+    }
+  });
+
+  it('the sidebar Stop on one copy’s row withdraws that copy’s edit parked in admission, not the copy opened last', async () => {
+    const chatId = 'chat_two_copies_stop';
+    const store = createStore(createDevice());
+    const first = store.acquire(chatId, 'wc_a');
+    const second = store.acquire(chatId, 'wc_b');
+    await vi.waitFor(() => {
+      expect(first.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+      expect(second.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
+    });
+    const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
+    const copies = ['wc_a', 'wc_b'].map((copy) => [
+      connectHost(store, copy, hostCommand),
+      publishChatTurnAdmission({ routeKey: copy, chatId }, async () => ({
+        runId: `req_edit_${copy}`,
+        attempt: 0,
+        leaseTurnId: undefined,
+        request: { kind: 'regenerate', command: regenerateCommand(chatId, `req_edit_${copy}`) },
+      })),
+    ]);
+    act(() => {
+      publishLogRows(store, { routeKey: 'wc_a', chatId }, []);
+      publishLogRows(store, { routeKey: 'wc_b', chatId }, []);
+    });
+    let commands: ReturnType<typeof useSidebarCommands> | undefined;
+    function Commands(): undefined {
+      commands = useSidebarCommands();
+      return undefined;
+    }
+    const view = render(
+      <tabs.context.Provider value={store}>
+        <Commands />
+      </tabs.context.Provider>,
+    );
+    armChatTurnHold('admission');
+    try {
+      void store.requestTurn({ routeKey: 'wc_a', chatId }, edit);
+      await vi.waitFor(() => {
+        expect(first.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
+      });
+      act(() => {
+        commands!.closeChat('wc_a', chatId);
+      });
+      /* The Stop itself went to the row's copy too: the copy opened last has none. */
+      expect(store.isStopping({ routeKey: 'wc_b', chatId })).toBe(false);
+      releaseChatTurnHold('admission');
+      await settle();
+      await settle();
+      expect(first.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+      expect(hostCommand.mock.calls.map(([command]) => command.commandId)).not.toContain('req_edit_wc_a');
+    } finally {
+      releaseChatTurnHold('admission');
+      view.unmount();
+      for (const unpublish of copies.flat()) {
+        unpublish();
+      }
       store.release({ routeKey: 'wc_a', chatId });
       store.release({ routeKey: 'wc_b', chatId });
     }

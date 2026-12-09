@@ -5,7 +5,7 @@
 
 import { agentLogEventSchema, projectionFactSchema } from '@taucad/agent-host';
 import type { ProjectionFact } from '@taucad/agent-host';
-import type { CatchUpFrame } from '@taucad/agent-host/wire';
+import type { CatchUpFrame, HostCommand } from '@taucad/agent-host/wire';
 import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 
 type ProjectionReader = Pick<ChatSessionStore, 'receiveHostReadAnswer'>;
@@ -181,3 +181,21 @@ export const prestartedSkillPairRows = (runId = 'run_1'): Array<Record<string, u
   ];
   return rows.map((fields, sequence) => logRow(sequence, { runId, ...fields }));
 };
+
+/** A real `start` command for a run under its command id, carrying a user message (wire schema `start`). */
+type StartCommand = Extract<HostCommand, { type: 'start' }>;
+type StartFields = Pick<StartCommand, 'commandId'> &
+  Pick<StartCommand['payload'], 'chatId'> &
+  Partial<Pick<StartCommand['payload'], 'runId'>> & {
+    messageId?: NonNullable<StartCommand['payload']['message']>['id'];
+  };
+export const startCommand = (fields: Readonly<StartFields>): StartCommand => ({
+  type: 'start',
+  commandId: fields.commandId,
+  payload: {
+    chatId: fields.chatId,
+    runId: fields.runId ?? fields.commandId,
+    trigger: 'submit',
+    message: { id: fields.messageId ?? fields.commandId, role: 'user', content: fields.messageId ?? fields.commandId },
+  },
+});

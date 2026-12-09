@@ -13,7 +13,7 @@ import * as questionTool from '@taucad/chat-ui/utils/question-tool';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
-import type { ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
+import type { ChatRunPhase, ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
 import { projectSessionMachine } from '#machines/project-session.machine.js';
 import type { ProjectSessionActorRef, ProjectSessionCloseReason } from '#machines/project-session.machine.js';
 import type { SessionsActorRef, SessionsProjectStatus } from '#machines/sessions.machine.js';
@@ -400,10 +400,19 @@ const revisions = (projectId: string, overrides: RevisionOverrides = {}): void =
   fakeRegistry.revisionClients.set(projectId, { status: () => projection, subscribe: () => () => undefined });
 };
 
-/** The events the architecture's table names that the chat's log now carries: its run, its calls and its approvals. */
-type LogEvent = Extract<ChatSessionMachineEvent, { type: 'runLifecycle' | 'toolParts' | 'interruptRecorded' }>;
+/**
+ * The events the architecture's table names that the chat's log carries: its run, its calls and its approvals. The
+ * machine took them until turn reduction W6b removed its run copy; the table keeps their shapes as its own log rows.
+ */
+type LogEvent =
+  | { readonly type: 'runLifecycle'; readonly phase: ChatRunPhase; readonly runId?: string; readonly reason?: string }
+  | { readonly type: 'interruptRecorded'; readonly state: 'requested' | 'resolved'; readonly count?: number }
+  | { readonly type: 'toolParts'; readonly inFlight: number; readonly approvals: number; readonly toolName?: string };
 
-const isLogEvent = (event: ChatSessionMachineEvent): event is LogEvent =>
+/** One row of the table: a log row, or an event the chat's machine takes. */
+type TableEvent = LogEvent | ChatSessionMachineEvent;
+
+const isLogEvent = (event: TableEvent): event is LogEvent =>
   event.type === 'runLifecycle' || event.type === 'toolParts' || event.type === 'interruptRecorded';
 
 const endedPhases = new Set(['completed', 'failed', 'cancelled']);
@@ -442,7 +451,7 @@ const foldLog = (chatId: string, event: LogEvent): void => {
 const chatIdsByRoot = new WeakMap<ChatSessionActorRef, string>();
 
 /** One row of the table, for an open chat: the log's rows fold into its log, the rest reach its machine. */
-const drive = (actor: ChatSessionActorRef, event: ChatSessionMachineEvent): void => {
+const drive = (actor: ChatSessionActorRef, event: TableEvent): void => {
   const chatId = chatIdsByRoot.get(actor)!;
   if (isLogEvent(event)) {
     foldLog(chatId, event);
@@ -455,11 +464,7 @@ const drive = (actor: ChatSessionActorRef, event: ChatSessionMachineEvent): void
 };
 
 /** One open chat: its live machine, and its log, driven by the events the architecture's table names. */
-const driveChat = (
-  projectId: string,
-  chatId: string,
-  events: readonly ChatSessionMachineEvent[],
-): ChatSessionActorRef => {
+const driveChat = (projectId: string, chatId: string, events: readonly TableEvent[]): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId } });
   actor.start();
   chatIdsByRoot.set(actor, chatId);
@@ -491,7 +496,8 @@ beforeEach(() => {
   /* `ProjectChatItem` acquires a chat session on mount (`useChatSession`), so
    * the store mock owes the verbs that acquisition and its read use. */
   /* The store's own Stop: a sidebar Stop is pending until its log answers (TD4 rule 1). */
-  stopRun.mockImplementation((chatId: string, origin: string) => {
+  stopRun.mockImplementation((key: string | Readonly<{ chatId: string }>, origin: string) => {
+    const chatId = typeof key === 'string' ? key : key.chatId;
     if (origin === 'close-chat') {
       stopping.add(chatId);
       for (const listener of new Set(chatListeners.get(chatId))) {
@@ -529,7 +535,7 @@ afterEach(() => {
 const agentStateRows: ReadonlyArray<{
   readonly signal: string;
   readonly target: 'chat' | 'project';
-  readonly events: readonly ChatSessionMachineEvent[];
+  readonly events: readonly TableEvent[];
   readonly state?: string;
   readonly label: string | undefined;
   readonly mark: string;
@@ -1051,7 +1057,7 @@ describe('use-sidebar-status — pin (d): the project row rolls up its chats (A3
   });
 
   it('names the chat facts the row draws', () => {
-    const facts = (events: readonly ChatSessionMachineEvent[]) => {
+    const facts = (events: readonly TableEvent[]) => {
       logs.facts.delete('probe');
       driveChat('bracket', 'probe', events);
       return selectChatFacts(selectSessionChatStatus(fakeChats, { routeKey: 'bracket', chatId: 'probe' })!);
@@ -1198,7 +1204,7 @@ describe('use-sidebar-status — pin (R1/P63): *Close* on a chat stops the run a
 
     /* The run's owner is asked once — the store's `stopRequest`, the same verb
      * the composer's *Stop* sends — and nothing stopped the chat's machine. */
-    expect(stopRun).toHaveBeenCalledExactlyOnceWith('sweep', 'close-chat');
+    expect(stopRun).toHaveBeenCalledExactlyOnceWith({ routeKey: 'bracket', chatId: 'sweep' }, 'close-chat');
     expect(fakeRegistry.chatReferences['bracket']?.['sweep']).toBe(actor);
     expect(actor.getSnapshot().status).toBe('active');
     expect(screen.getByRole('button').textContent).toBe('Stopped');

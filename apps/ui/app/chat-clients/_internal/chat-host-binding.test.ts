@@ -20,7 +20,7 @@ describe('chatTurnAdmission', () => {
     vi.restoreAllMocks();
   });
 
-  const turn: ChatTurn = { runId: 'run-1', leaseTurnId: 'user-1', request: { kind: 'regenerate' } };
+  const turn: ChatTurn = { runId: 'run-1', attempt: 0, leaseTurnId: 'user-1', request: { kind: 'regenerate' } };
 
   /* An absent focused publisher is an answer, not a peer timer. */
   it('should refuse an admission no route ever publishes without waiting', async () => {
@@ -39,7 +39,7 @@ describe('chatTurnAdmission', () => {
   });
 
   /*
-   * F3/F4. `run.queued.admitting` lasts microseconds; the debug hold lets a
+   * F3/F4. `run.admitting` lasts microseconds; the debug hold lets a
    * browser row park a page there, then release the admission.
    */
   it('should park an admission until its debug hold is released', async () => {

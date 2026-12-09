@@ -10,8 +10,20 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents } from '@taucad/xstate-testing/paths';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
-import { chatSessionIgnoredEvents, chatSessionMachine } from './chat-session.machine.js';
-import type { ChatRequest, ChatSessionMachineEvent, ChatTurn, ChatTurnGesture } from './chat-session.machine.js';
+import { startCommand } from '#machines/chat-projection.fixture.js';
+import {
+  chatSessionIgnoredEvents,
+  chatSessionMachine,
+  selectChatGesture,
+  selectChatTurn,
+} from './chat-session.machine.js';
+import type {
+  ChatLogAtGesture,
+  ChatRequest,
+  ChatSessionMachineEvent,
+  ChatTurn,
+  ChatTurnGesture,
+} from './chat-session.machine.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -37,74 +49,11 @@ const runState = (actor: ReturnType<typeof start>): string =>
 const revisionState = (actor: ReturnType<typeof start>, facet: 'line' | 'tree' | 'sync'): string =>
   regionPath((actor.getSnapshot().value as { revision: Record<string, unknown> }).revision[facet]);
 
-/**
- * The architecture's "Agent states, mapped to what the sidebar says" table.
- *
- * Every row is one state reached by its listed source event (D32). W20 renders
- * the glyph column; this suite owns the mapping.
- */
-const agentStateRows: ReadonlyArray<{
-  readonly signal: string;
-  readonly events: readonly ChatSessionMachineEvent[];
-  readonly run: string;
-}> = [
-  { signal: 'no session, no run', events: [], run: 'idle' },
-  { signal: 'run.lifecycle: admitted', events: [{ type: 'runLifecycle', phase: 'admitted' }], run: 'queued.observing' },
-  {
-    signal: 'run.lifecycle: running with no tool part in flight',
-    events: [{ type: 'runLifecycle', phase: 'running' }],
-    run: 'running.generating',
-  },
-  {
-    signal: 'tool part input-streaming / ACP tool_call in_progress',
-    events: [
-      { type: 'runLifecycle', phase: 'running' },
-      { type: 'toolParts', inFlight: 1, approvals: 0, toolName: 'write_file' },
-    ],
-    run: 'running.tool',
-  },
-  {
-    signal: 'interrupt.recorded requested / ACP request_permission',
-    events: [
-      { type: 'runLifecycle', phase: 'running' },
-      { type: 'interruptRecorded', state: 'requested' },
-    ],
-    run: 'running.waiting.approval',
-  },
-  {
-    signal: 'part approval-requested (batched)',
-    events: [
-      { type: 'runLifecycle', phase: 'running' },
-      { type: 'toolParts', inFlight: 1, approvals: 2, toolName: 'write_file' },
-    ],
-    run: 'running.waiting.approval',
-  },
-  {
-    signal: 'run.lifecycle: paused (model asked a question)',
-    events: [{ type: 'runLifecycle', phase: 'paused' }],
-    run: 'running.waiting.input',
-  },
-  {
-    signal: 'run.lifecycle: paused on an open approval (the log states the approval, then the pause)',
-    events: [
-      { type: 'runLifecycle', phase: 'running' },
-      { type: 'toolParts', inFlight: 0, approvals: 1 },
-      { type: 'runLifecycle', phase: 'paused' },
-    ],
-    run: 'running.waiting.approval',
-  },
-  {
-    signal: 'run.lifecycle: completed',
-    events: [{ type: 'runLifecycle', phase: 'completed' }],
-    run: 'done',
-  },
-  {
-    signal: 'run.lifecycle: failed',
-    events: [{ type: 'runLifecycle', phase: 'failed', reason: 'Gateway refused' }],
-    run: 'failed',
-  },
-  { signal: 'run.lifecycle: cancelled', events: [{ type: 'runLifecycle', phase: 'cancelled' }], run: 'stopped' },
-];
+const request = (gesture: ChatTurnGesture, log: ChatLogAtGesture = 'quiet'): ChatSessionMachineEvent => ({
+  type: 'requestTurn',
+  gesture,
+  log,
+});
 
 describe('chatSessionMachine', () => {
   it('starts headlessly and exports exactly one machine value', () => {
@@ -116,48 +65,27 @@ describe('chatSessionMachine', () => {
     actor.stop();
   });
 
-  it.each(agentStateRows)('maps $signal to run.$run', ({ events, run }) => {
-    const actor = start();
-    for (const event of events) {
-      actor.send(event);
-    }
-
-    expect(runState(actor)).toBe(run);
-
-    actor.stop();
-  });
-
   /*
-   * V23 asks for `xstate/graph` coverage of `chat-session.run`.
-   *
-   * `getSimplePaths` is the blueprint's word (S47) and does not terminate here:
-   * the run region is close to fully connected — `runLifecycle` reaches six
-   * states from anywhere — so enumerating every acyclic path is factorial in
-   * the edge count (measured: no answer in 200 s). `getShortestPaths` explores
-   * the same graph and answers the question the row actually asks, which is
-   * that every state in the agent-state table is reachable by a generated path.
-   * `serializeState` collapses the other two regions so the graph is the run
-   * region's, not its product with them.
+   * V23 asks for `xstate/graph` coverage of `chat-session.run`. The run region is the turn's alone (turn reduction
+   * TD1): no run copy, so every state is reached by the gesture, the admission's answer and the store's releases.
+   * `serializeState` collapses the other regions so the graph is the run region's.
    */
-  it('covers every run state the agent-state table names with generated paths (V23)', () => {
+  it('covers every run state with generated paths (V23)', () => {
+    const turn: ChatTurn = { runId: 'run-1', attempt: 0, leaseTurnId: undefined, request: { kind: 'regenerate' } };
     const paths = getShortestPaths(chatSessionMachine, {
       input: { chatId: 'chat-1', projectId: 'proj_1' },
-      serializeState: (state) =>
-        JSON.stringify([
-          (state.value as { run: unknown }).run,
-          state.context.toolsInFlight,
-          state.context.pendingApprovalCount,
-        ]),
+      serializeState: (state) => JSON.stringify((state.value as { run: unknown }).run),
       events: [
-        { type: 'runLifecycle', phase: 'admitted' },
-        { type: 'runLifecycle', phase: 'running' },
-        { type: 'runLifecycle', phase: 'paused' },
-        { type: 'runLifecycle', phase: 'completed', runId: 'run-1' },
-        { type: 'runLifecycle', phase: 'failed' },
-        { type: 'runLifecycle', phase: 'cancelled' },
-        { type: 'toolParts', inFlight: 1, approvals: 0 },
-        { type: 'toolParts', inFlight: 0, approvals: 1 },
-        { type: 'close' },
+        request({ kind: 'regenerate' }, 'quiet'),
+        request({ kind: 'regenerate' }, 'live'),
+        request({ kind: 'regenerate' }, 'unknown'),
+        { type: 'turnAdmitted', turn },
+        { type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 },
+        { type: 'turnReleased', cause: 'refused', commandId: undefined },
+        { type: 'logQuiet' },
+        { type: 'logLive' },
+        { type: 'logRefused' },
+        { type: 'withdrawTurn' },
       ] satisfies ChatSessionMachineEvent[],
     });
     const reached = new Set(
@@ -168,44 +96,12 @@ describe('chatSessionMachine', () => {
     );
 
     expect([...reached].sort()).toEqual(
-      [
-        'done',
-        'failed',
-        'idle',
-        'queued.observing',
-        'running.generating',
-        'running.tool',
-        'running.waiting.approval',
-        'running.waiting.input',
-        'stopped',
-      ].sort(),
+      ['admitting', 'dispatched', 'holding.log.asked', 'holding.log.unread', 'holding.turn', 'idle', 'refused'].sort(),
     );
-  });
-
-  it('leaves the approval wait when the approvals clear, back to the tool that is still running', () => {
-    const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'running' });
-    actor.send({ type: 'toolParts', inFlight: 1, approvals: 1, toolName: 'write_file' });
-    expect(runState(actor)).toBe('running.waiting.approval');
-
-    actor.send({ type: 'toolParts', inFlight: 1, approvals: 0 });
-
-    expect(runState(actor)).toBe('running.tool');
-    expect(actor.getSnapshot().context.toolName).toBe('write_file');
-    actor.stop();
-  });
-
-  it('records the failure reason the row names', () => {
-    const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'failed', reason: 'Gateway refused' });
-
-    expect(actor.getSnapshot().context.failureReason).toBe('Gateway refused');
-    actor.stop();
   });
 
   it('holds no read state: unread is the store’s, derived from the log (PV-S8)', () => {
     const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'completed' });
 
     expect(Object.keys(actor.getSnapshot().value as Record<string, unknown>).sort()).toEqual([
       'autoResume',
@@ -243,38 +139,26 @@ describe('chatSessionMachine', () => {
     actor.stop();
   });
 
-  it('reads Stopped when the chat is closed, and stays alive (P63)', () => {
-    const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'running' });
-    actor.send({ type: 'toolParts', inFlight: 1, approvals: 1 });
-
-    actor.send({ type: 'close' });
-
-    /* A person's Close is not a teardown: the store cancels the run and the
-     * row keeps reading `Stopped`, so the actor stays alive until the store's
-     * own teardown stops its root (PV-S5). */
-    expect(actor.getSnapshot().status).toBe('active');
-    expect(runState(actor)).toBe('stopped');
-    expect(actor.getSnapshot().context.pendingApprovalCount).toBe(0);
-    actor.stop();
-  });
-
   it('emits statusChanged for every visible move, and never for a token-free no-op', () => {
     const actor = start();
     const seen: string[] = [];
     actor.on('statusChanged', (event) => seen.push(event.chatId));
 
-    actor.send({ type: 'runLifecycle', phase: 'running' });
-    actor.send({ type: 'runLifecycle', phase: 'completed' });
+    actor.send(request({ kind: 'regenerate' }, 'unknown'));
+    actor.send({ type: 'logLive' });
+    const moved = seen.length;
+    /* `asked` takes no second `logLive`: nothing moved, so nothing is announced. */
+    actor.send({ type: 'logLive' });
 
-    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(moved).toBeGreaterThanOrEqual(2);
+    expect(seen).toHaveLength(moved);
     expect(new Set(seen)).toEqual(new Set(['chat-1']));
     actor.stop();
   });
 
   it('keeps a serializable snapshot with no function-valued context', () => {
     const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'running' });
+    actor.send(request({ kind: 'regenerate' }, 'unknown'));
 
     const persisted = actor.getPersistedSnapshot();
     const context: Record<string, unknown> =
@@ -289,7 +173,7 @@ describe('chatSessionMachine', () => {
 
   it('starts and stops without a page-owned host binding', () => {
     const actor = start();
-    actor.send({ type: 'runLifecycle', phase: 'running' });
+    actor.send(request({ kind: 'regenerate' }, 'unknown'));
 
     expect(Object.keys(actor.getSnapshot().children)).toEqual([]);
 
@@ -299,14 +183,14 @@ describe('chatSessionMachine', () => {
 });
 
 /*
- * The chat's turn, owned here (C3, policy §16).
+ * The chat's turn, owned here (C3, policy §16), and released by the store (turn reduction TD1, TD2).
  *
- * `queued` admits; the daemon owns settlement and a terminal lifecycle ends
- * this page's record of the run.
+ * `admitting` admits; the daemon owns settlement, and the store's one release function ends this page's turn.
  */
 describe('chatSessionMachine run ownership', () => {
-  const turnOf = (runId: string, leaseTurnId: string): ChatTurn => ({
+  const turnOf = (runId: string, leaseTurnId: string, attempt = 0): ChatTurn => ({
     runId,
+    attempt,
     leaseTurnId,
     request: { kind: 'regenerate' },
   });
@@ -332,68 +216,128 @@ describe('chatSessionMachine run ownership', () => {
   };
 
   const startOwning = (actors: ReturnType<typeof turnActors>['actors']) => {
+    const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
     const actor = createActor(chatSessionMachine.provide({ actors }), {
       input: { chatId: 'chat-1', projectId: 'proj_1' },
+      inspect: guard.inspect,
     });
     actor.start();
     return actor;
   };
 
-  const sendGesture: ChatTurnGesture = { kind: 'regenerate' };
+  const regenerate: ChatTurnGesture = { kind: 'regenerate' };
+  const edit: ChatTurnGesture = { kind: 'edit', messageId: 'user-1', text: 'Edited.' };
 
-  it('should ignore a retired run cancellation after the replacement turn starts', async () => {
-    const script = turnActors({ admit: async () => turnOf('run-new', 'user-new') });
+  const dispatchedActor = async (script = turnActors()) => {
     const actor = startOwning(script.actors);
-    try {
-      actor.send({ type: 'requestTurn', gesture: sendGesture });
-      await vi.waitFor(() => {
-        expect(runState(actor)).toBe('queued.dispatched');
-      });
-      actor.send({ type: 'runLifecycle', phase: 'running', runId: 'run-new' });
-      actor.send({ type: 'runLifecycle', phase: 'cancelled', runId: 'run-old' });
-      expect(runState(actor)).toBe('running.generating');
-      expect(actor.getSnapshot().context.turn?.runId).toBe('run-new');
-    } finally {
+    actor.send(request(regenerate));
+    await vi.waitFor(() => {
+      expect(runState(actor)).toBe('dispatched');
+    });
+    return actor;
+  };
+
+  /* TD1: a gesture from `idle` is admitted over a quiet log, held and its run asked to stop over a live one, and held
+   * unread, asking nothing, before the session's first read. */
+  it.each([
+    { log: 'quiet', state: 'admitting', stops: 0, admissions: 1 },
+    { log: 'live', state: 'holding.log.asked', stops: 1, admissions: 0 },
+    { log: 'unknown', state: 'holding.log.unread', stops: 0, admissions: 0 },
+  ] as const)('takes a gesture made over a $log log to $state', async ({ log, state, stops, admissions }) => {
+    const script = turnActors({ admit: async () => Promise.withResolvers<ChatTurn>().promise });
+    const actor = startOwning(script.actors);
+    const interrupts: unknown[] = [];
+    actor.on('stopTurnRequest', (event) => interrupts.push(event));
+
+    actor.send(request(regenerate, log));
+
+    expect(runState(actor)).toBe(state);
+    expect(actor.getSnapshot().hasTag('open')).toBe(true);
+    expect(interrupts).toHaveLength(stops);
+    await Promise.resolve();
+    expect(script.admissions).toHaveLength(admissions);
+    expect(selectChatGesture(actor.getSnapshot())).toBe(regenerate);
+    actor.stop();
+  });
+
+  it('admits a gesture held unread once the log reads quiet (L4), and asks a live run to stop once (L5)', async () => {
+    const script = turnActors();
+    const actor = startOwning(script.actors);
+    const interrupts: unknown[] = [];
+    actor.on('stopTurnRequest', (event) => interrupts.push(event));
+
+    actor.send(request(regenerate, 'unknown'));
+    actor.send({ type: 'logLive' });
+    expect(runState(actor)).toBe('holding.log.asked');
+    actor.send({ type: 'logLive' });
+    expect(interrupts).toHaveLength(1);
+
+    actor.send({ type: 'logQuiet' });
+    await vi.waitFor(() => {
+      expect(runState(actor)).toBe('dispatched');
+    });
+    expect(script.admissions.map(({ gesture }) => gesture)).toEqual([regenerate]);
+    actor.stop();
+  });
+
+  it('ends a dispatched turn only at an end of its own run above its attempt (TD2 L1)', async () => {
+    const actor = await dispatchedActor();
+
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-old', attempt: 1 });
+    expect(runState(actor)).toBe('dispatched');
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 0 });
+    expect(runState(actor)).toBe('dispatched');
+
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    expect(runState(actor)).toBe('idle');
+    expect(selectChatTurn(actor.getSnapshot())).toBeUndefined();
+    expect(actor.getSnapshot().hasTag('open')).toBe(false);
+    actor.stop();
+  });
+
+  it('matches an outcome to the turn by its command id, and goes to refused only for a refusal (TD3)', async () => {
+    const command = startCommand({ commandId: 'cmd-1', chatId: 'chat-1', runId: 'run-1', messageId: 'user-1' });
+    const commanded = (): ChatTurn => ({ ...turnOf('run-1', 'user-1'), request: { kind: 'regenerate', command } });
+    for (const [cause, state] of [
+      ['refused', 'refused'],
+      ['nothing', 'idle'],
+      ['gone', 'idle'],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- each cause is its own actor, in turn.
+      const actor = await dispatchedActor(turnActors({ admit: async () => commanded() }));
+      actor.send({ type: 'turnReleased', cause, commandId: 'cmd-other' });
+      expect(runState(actor)).toBe('dispatched');
+      actor.send({ type: 'turnReleased', cause, commandId: 'cmd-1' });
+      expect(runState(actor)).toBe(state);
       actor.stop();
     }
   });
 
-  it('ends an admitted turn at the terminal run row without invoking page settlement', async () => {
+  it('holds a gesture made over its own turn, and admits it after the turn’s release over a quiet log', async () => {
     const script = turnActors();
-    const actor = startOwning(script.actors);
+    const actor = await dispatchedActor(script);
+    const interrupts: unknown[] = [];
+    actor.on('stopTurnRequest', (event) => interrupts.push(event));
 
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
-
-    expect(runState(actor)).toBe('done');
-    expect(actor.getSnapshot().context.turn).toBeUndefined();
-    actor.stop();
-  });
-
-  it('admits a held gesture when the preceding run ends', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
-
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-    actor.send({ type: 'requestTurn', gesture: { kind: 'edit', messageId: 'user-1', text: 'Edited.' } });
-    expect(runState(actor)).toBe('queued.dispatched');
+    actor.send(request(edit, 'live'));
+    expect(runState(actor)).toBe('holding.turn');
+    expect(interrupts).toHaveLength(1);
     expect(script.admissions).toHaveLength(1);
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
+    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf('run-1', 'user-1'));
+    expect(selectChatGesture(actor.getSnapshot())).toEqual(edit);
+
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    /* The turn's own stop was aimed at it, not at what the log holds next: the gesture waits unread (TD1). */
+    expect(runState(actor)).toBe('holding.log.unread');
+    actor.send({ type: 'logQuiet' });
     await vi.waitFor(() => {
       expect(script.admissions).toHaveLength(2);
     });
-    expect(script.admissions[1]?.gesture).toEqual({ kind: 'edit', messageId: 'user-1', text: 'Edited.' });
-
+    expect(script.admissions[1]?.gesture).toEqual(edit);
     actor.stop();
   });
 
-  it('should hold only the replacing gesture\u2019s turn when a second gesture replaces an admission', async () => {
+  it('should hold only the replacing gesture’s turn when a second gesture replaces an admission', async () => {
     const first = Promise.withResolvers<ChatTurn>();
     const script = turnActors({
       admit: async ({ gesture }) => (gesture.kind === 'regenerate' ? first.promise : turnOf('run-2', 'user-2')),
@@ -402,10 +346,10 @@ describe('chatSessionMachine run ownership', () => {
     const dispatched: Array<{ readonly request: unknown }> = [];
     actor.on('startTurnRequest', (event) => dispatched.push(event));
 
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    actor.send({ type: 'requestTurn', gesture: { kind: 'edit', messageId: 'user-2', text: 'Second.' } });
+    actor.send(request(regenerate));
+    actor.send(request({ kind: 'edit', messageId: 'user-2', text: 'Second.' }));
     await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
+      expect(runState(actor)).toBe('dispatched');
     });
 
     /* The replaced admission answers late. Its turn is not this chat's: the
@@ -414,8 +358,8 @@ describe('chatSessionMachine run ownership', () => {
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
-    expect(actor.getSnapshot().context.turn).toEqual(turnOf('run-2', 'user-2'));
-    expect(runState(actor)).toBe('queued.dispatched');
+    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf('run-2', 'user-2'));
+    expect(runState(actor)).toBe('dispatched');
 
     actor.stop();
   });
@@ -428,15 +372,16 @@ describe('chatSessionMachine run ownership', () => {
     actor.on('startTurnRequest', (event) => dispatched.push(event));
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [{ type: 'text', text: 'hi' }] };
 
-    actor.send({ type: 'requestTurn', gesture: { kind: 'send', message, queueId: 'msg-q' } });
-    expect(runState(actor)).toBe('queued.admitting');
+    actor.send(request({ kind: 'send', message, queueId: 'msg-q' }));
+    expect(runState(actor)).toBe('admitting');
     /* Another send's Stop leaves this admission alone. */
     actor.send({ type: 'withdrawTurn', queueId: 'other' });
-    expect(runState(actor)).toBe('queued.admitting');
+    expect(runState(actor)).toBe('admitting');
 
     actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
     expect(runState(actor)).toBe('idle');
-    expect(actor.getSnapshot().context).toMatchObject({ turn: undefined, pendingGesture: undefined });
+    expect(selectChatTurn(actor.getSnapshot())).toBeUndefined();
+    expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
 
     /* The abandoned admission answers late; nothing is dispatched. */
     admission.resolve(turnOf('run-1', 'msg-q'));
@@ -448,196 +393,64 @@ describe('chatSessionMachine run ownership', () => {
     actor.stop();
   });
 
-  it('records a failed run without invoking page settlement', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
+  /* TD1, W6b: the id-less withdrawal is the sidebar Stop's. It withdraws whatever is being admitted, and only that. */
+  it('withdraws an edit, a regenerate and a continue from admitting on an id-less withdrawTurn, and ignores it over a dispatched or held turn', async () => {
+    const admission = Promise.withResolvers<ChatTurn>();
+    for (const gesture of [edit, regenerate, { kind: 'continue' } satisfies ChatTurnGesture]) {
+      const admitted = vi.fn(async () => admission.promise);
+      const actor = startOwning(turnActors({ admit: admitted }).actors);
+      actor.send(request(gesture));
+      expect(runState(actor)).toBe('admitting');
+      actor.send({ type: 'withdrawTurn' });
+      expect(runState(actor)).toBe('idle');
+      expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
+      actor.stop();
+    }
 
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-    actor.send({ type: 'runLifecycle', phase: 'failed', runId: 'run-1', reason: 'Refused once.' });
+    const dispatched = await dispatchedActor();
+    dispatched.send({ type: 'withdrawTurn' });
+    expect(runState(dispatched)).toBe('dispatched');
+    dispatched.send(request(edit, 'live'));
+    dispatched.send({ type: 'withdrawTurn' });
+    expect(runState(dispatched)).toBe('holding.turn');
+    dispatched.stop();
+  });
 
-    expect(runState(actor)).toBe('failed');
-    expect(actor.getSnapshot().context.failureReason).toBe('Refused once.');
+  it('withdraws a dispatched queued send by its queue id, and a held gesture then waits unread', async () => {
+    const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [] };
+    const queued: ChatTurn = { ...turnOf('run-q', 'msg-q'), request: { kind: 'send', message, queueId: 'msg-q' } };
+    const actor = await dispatchedActor(turnActors({ admit: async () => queued }));
 
+    actor.send({ type: 'withdrawTurn', queueId: 'other' });
+    expect(runState(actor)).toBe('dispatched');
+    actor.send(request(edit, 'live'));
+    actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
+    expect(runState(actor)).toBe('holding.log.unread');
+    expect(selectChatGesture(actor.getSnapshot())).toEqual(edit);
     actor.stop();
   });
 
-  /* V5, on a chat that actually owns a turn. The row this replaces sent
-   * `adoptRun` twice into a chat that never admitted anything, so it proved
-   * only that `idle` is left behind — never that discovery cannot retire a live
-   * turn, which is what V5 says. */
-  it('should ignore adoptRun once this chat owns a turn', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
+  it('refuses a dispatched or held turn, and a held gesture, when the read is refused for good (TD2 L3)', async () => {
+    const dispatched = await dispatchedActor();
+    dispatched.send({ type: 'logRefused' });
+    expect(runState(dispatched)).toBe('refused');
+    dispatched.stop();
 
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
+    const holding = await dispatchedActor();
+    holding.send(request(edit, 'live'));
+    holding.send({ type: 'logRefused' });
+    expect(runState(holding)).toBe('refused');
+    holding.stop();
 
-    actor.send({ type: 'adoptRun', runId: 'run-other' });
-
-    expect(runState(actor)).toBe('queued.dispatched');
-    expect(actor.getSnapshot().context.activeRunId).toBe('run-1');
-    expect(actor.getSnapshot().context.turn).toEqual(turnOf('run-1', 'user-1'));
-
-    actor.stop();
+    const held = start();
+    held.send(request(regenerate, 'unknown'));
+    held.send({ type: 'logRefused' });
+    expect(runState(held)).toBe('refused');
+    expect(selectChatGesture(held.getSnapshot())).toBeUndefined();
+    held.stop();
   });
 
-  /* T3-D10: `adoptRun` was accepted only in `idle`, so a chat whose machine had
-   * already reached a terminal state while a run of that chat was still live
-   * elsewhere showed a terminal row and let the next gesture lease a second
-   * checkout over the live run. The guard is what enforces V5, not the state. */
-  it('should adopt a discovered run from a terminal state when it holds no turn', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
-
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
-    expect(runState(actor)).toBe('done');
-
-    actor.send({ type: 'adoptRun', runId: 'run-elsewhere' });
-
-    expect(runState(actor)).toBe('running.generating');
-    expect(actor.getSnapshot().context.activeRunId).toBe('run-elsewhere');
-
-    actor.stop();
-  });
-
-  /* W10-1: discovery must not reach *into* a turn this chat is taking. The
-   * guard `hasNoOwnTurn` is true for the whole admission window — the lease is
-   * taken before `turn` exists — so an `adoptRun` sent from `#bindSessionOwner`
-   * (a rebind with a live `browserRuns` entry) stopped the admission actor and
-   * took the person's parked message with it. */
-  it('should ignore adoptRun while an admission is in flight', async () => {
-    const admitted = Promise.withResolvers<ChatTurn>();
-    const script = turnActors({ admit: async () => admitted.promise });
-    const actor = startOwning(script.actors);
-
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    expect(runState(actor)).toBe('queued.admitting');
-
-    actor.send({ type: 'adoptRun', runId: 'run-elsewhere' });
-
-    expect(runState(actor)).toBe('queued.admitting');
-    admitted.resolve(turnOf('run-1', 'user-1'));
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-    expect(actor.getSnapshot().context.turn).toEqual(turnOf('run-1', 'user-1'));
-
-    actor.stop();
-  });
-
-  /**
-   * V2 on a run this page adopted: the gesture made over it is held, and the
-   * thing that releases it is the run ending. The held gesture has to be admitted there too
-   * — navigating away mid-turn and back left the second message queued behind
-   * a run that had already finished.
-   */
-  it('should admit a gesture held over an adopted run when its lifecycle ends', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
-
-    actor.send({ type: 'adoptRun', runId: 'run-adopted' });
-    expect(runState(actor)).toBe('running.generating');
-
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    expect(script.admissions).toEqual([]);
-
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-adopted' });
-
-    await vi.waitFor(() => {
-      expect(script.admissions).toHaveLength(1);
-    });
-    expect(script.admissions[0]?.gesture).toEqual(sendGesture);
-
-    actor.stop();
-  });
-
-  /*
-   * V1/V2 in `queued.dispatched`. The lease is held and the request is out, but
-   * the transport reports `running` only once bytes flow — so a gesture made
-   * here is over a live turn exactly as one made in `running` is. Deleting this
-   * state's own `requestTurn` handler sends the gesture to the root's, which
-   * re-enters `queued.admitting` and leases a second checkout, and no row
-   * anywhere noticed.
-   */
-  it('should hold a gesture made in queued.dispatched rather than lease a second checkout', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
-    const interrupts: unknown[] = [];
-    actor.on('stopTurnRequest', (event) => interrupts.push(event));
-
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-
-    actor.send({ type: 'requestTurn', gesture: { kind: 'edit', messageId: 'user-1', text: 'Second.' } });
-
-    expect(runState(actor)).toBe('queued.dispatched');
-    expect(script.admissions).toHaveLength(1);
-    expect(interrupts).toHaveLength(1);
-    expect(actor.getSnapshot().context.pendingGesture).toEqual({
-      kind: 'edit',
-      messageId: 'user-1',
-      text: 'Second.',
-    });
-
-    actor.stop();
-  });
-
-  /* V1/V2 in `queued.observing`: a run this page did not admit. There is
-   * nothing to admit over it either, and the gesture waits for it to settle. */
-  it('should hold a gesture made over an admitted run this page did not start', async () => {
-    const script = turnActors();
-    const actor = startOwning(script.actors);
-    const interrupts: unknown[] = [];
-    actor.on('stopTurnRequest', (event) => interrupts.push(event));
-
-    actor.send({ type: 'runLifecycle', phase: 'admitted', runId: 'run-elsewhere' });
-    expect(runState(actor)).toBe('queued.observing');
-
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
-
-    expect(runState(actor)).toBe('queued.observing');
-    expect(script.admissions).toEqual([]);
-    expect(interrupts).toHaveLength(1);
-    expect(actor.getSnapshot().context.pendingGesture).toEqual(sendGesture);
-
-    actor.stop();
-  });
-
-  /*
-   * T3-D7. `ChatTurn.runId` is `string | undefined` precisely so a `continue`
-   * can carry "no new run" — it resumes the run the host already has. Adopting
-   * that `undefined` as the chat's run identity would lose the resumed run.
-   */
-  it('should keep the active run id when a turn mints none', async () => {
-    const script = turnActors({
-      admit: async () => ({ runId: undefined, leaseTurnId: undefined, request: { kind: 'continue' } }),
-    });
-    const actor = startOwning(script.actors);
-
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
-    expect(runState(actor)).toBe('done');
-
-    actor.send({ type: 'requestTurn', gesture: { kind: 'continue' } });
-    await vi.waitFor(() => {
-      expect(runState(actor)).toBe('queued.dispatched');
-    });
-
-    expect(actor.getSnapshot().context.activeRunId).toBe('run-1');
-
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
-    expect(runState(actor)).toBe('done');
-
-    actor.stop();
-  });
-
-  it('should refuse to dispatch a turn no host can admit', async () => {
+  it('should refuse to dispatch a turn no host can admit, carrying no reason (TF5)', async () => {
     const script = turnActors({
       admit: async () => {
         throw new Error('Browser agent host is not configured for this chat.');
@@ -647,35 +460,56 @@ describe('chatSessionMachine run ownership', () => {
     const dispatched: unknown[] = [];
     actor.on('startTurnRequest', (event) => dispatched.push(event));
 
-    actor.send({ type: 'requestTurn', gesture: sendGesture });
+    actor.send(request(regenerate));
 
     await vi.waitFor(() => {
-      expect(runState(actor)).toBe('failed');
+      expect(runState(actor)).toBe('refused');
     });
-    expect(actor.getSnapshot().context.failureReason).toBe('Browser agent host is not configured for this chat.');
+    expect(actor.getSnapshot().context).not.toHaveProperty('failureReason');
     expect(dispatched).toEqual([]);
 
+    /* A later gesture is taken from `refused` as from `idle`. */
+    actor.send(request(regenerate, 'unknown'));
+    expect(runState(actor)).toBe('holding.log.unread');
     actor.stop();
   });
 
   it('should dispatch exactly what the admission composed', async () => {
     const message: MyUIMessage = { id: 'user-9', role: 'user', parts: [] };
-    const request: ChatRequest = { kind: 'send', message };
+    const composed: ChatRequest = { kind: 'send', message };
     const script = turnActors({
-      admit: async (): Promise<ChatTurn> => ({ runId: 'run-9', leaseTurnId: 'user-9', request }),
+      admit: async (): Promise<ChatTurn> => ({ runId: 'run-9', attempt: 0, leaseTurnId: 'user-9', request: composed }),
     });
     const actor = startOwning(script.actors);
     const dispatched: Array<{ readonly chatId: string; readonly request: unknown }> = [];
     actor.on('startTurnRequest', (event) => dispatched.push(event));
 
-    actor.send({ type: 'requestTurn', gesture: { kind: 'send', message } });
+    actor.send(request({ kind: 'send', message }));
 
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
-    expect(dispatched[0]).toMatchObject({ chatId: 'chat-1', request });
-    expect(actor.getSnapshot().context.turn).toEqual({ runId: 'run-9', leaseTurnId: 'user-9', request });
+    expect(dispatched[0]).toMatchObject({ chatId: 'chat-1', request: composed });
+    expect(selectChatTurn(actor.getSnapshot())).toEqual({
+      runId: 'run-9',
+      attempt: 0,
+      leaseTurnId: 'user-9',
+      request: composed,
+    });
 
+    actor.stop();
+  });
+
+  /* A continue's turn waits above the attempt its admission read (charter D8): its reopening's end releases it, not
+   * the end it resumed. */
+  it('releases a continue only at an end above the attempt it resumed', async () => {
+    const resumed: ChatTurn = { ...turnOf('run-1', 'user-1', 1), request: { kind: 'continue' } };
+    const actor = await dispatchedActor(turnActors({ admit: async () => resumed }));
+
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    expect(runState(actor)).toBe('dispatched');
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 2 });
+    expect(runState(actor)).toBe('idle');
     actor.stop();
   });
 });
@@ -700,24 +534,20 @@ const pendingPlan: AutoResumePlan = {
 };
 
 describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
+  const turn: ChatTurn = { runId: 'r', attempt: 0, leaseTurnId: 't', request: { kind: 'continue' } };
   const events = [
-    ...(['admitted', 'running', 'paused', 'completed', 'cancelled'] as const).map(
-      (phase) => ({ type: 'runLifecycle', phase, runId: 'r' }) as const,
+    ...(['quiet', 'live', 'unknown'] as const).map(
+      (log) => ({ type: 'requestTurn', gesture: { kind: 'continue' }, log }) as const,
     ),
-    { type: 'runLifecycle', phase: 'failed', runId: 'r', reason: 'x' },
-    { type: 'requestTurn', gesture: { kind: 'continue' } },
-    {
-      type: 'turnAdmitted',
-      turn: { runId: 'r', leaseTurnId: 't', request: { kind: 'continue' } },
-    },
-    { type: 'adoptRun', runId: 'r' },
+    { type: 'turnAdmitted', turn },
     { type: 'withdrawTurn', queueId: 'q' },
-    { type: 'interruptRecorded', state: 'requested' },
-    { type: 'interruptRecorded', state: 'resolved' },
-    { type: 'toolParts', inFlight: 1, approvals: 0 },
-    { type: 'toolParts', inFlight: 0, approvals: 1 },
-    { type: 'toolParts', inFlight: 0, approvals: 0 },
-    { type: 'close' },
+    { type: 'withdrawTurn' },
+    { type: 'turnReleased', cause: 'ended', runId: 'r', attempt: 1 },
+    { type: 'turnReleased', cause: 'refused', commandId: undefined },
+    { type: 'turnReleased', cause: 'nothing', commandId: undefined },
+    { type: 'logQuiet' },
+    { type: 'logLive' },
+    { type: 'logRefused' },
     { type: 'turnFinalized', branch: 'main' },
     { type: 'dirtyChanged', dirty: true },
     { type: 'syncState', state: 'pending' },
@@ -728,7 +558,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     { type: 'autoResumeOffered', plan: countdownPlan(2) },
     { type: 'autoResumeOffered', plan: pendingPlan },
     { type: 'autoResumeWithdrawn' },
-    { type: 'requestTurn', gesture: { kind: 'continue' } },
+    { type: 'requestTurn', gesture: { kind: 'continue' }, log: 'quiet' },
     { type: 'runElsewhereAwaitsPull', heartbeatMilliseconds: 60_000 },
     { type: 'runElsewherePullSettled' },
   ] satisfies ChatSessionMachineEvent[];
@@ -743,10 +573,9 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
         serializeState: (snapshot) =>
           JSON.stringify([
             snapshot.value,
-            snapshot.context.turn !== undefined,
-            snapshot.context.pendingGesture !== undefined,
-            snapshot.context.pendingApprovalCount > 0,
-            snapshot.context.toolsInFlight > 0,
+            /* Per-state context (TD1): only the states that hold a turn or a gesture carry one. */
+            'turn' in snapshot.context,
+            'gesture' in snapshot.context,
           ]),
       }),
     ).toEqual([]);
@@ -762,7 +591,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
         serializeState: (snapshot) =>
           JSON.stringify([
             snapshot.value,
-            snapshot.context.pendingGesture !== undefined,
+            'gesture' in snapshot.context,
             snapshot.context.autoResume?.key,
             snapshot.context.autoResumeSpent,
           ]),
@@ -770,17 +599,26 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     ).toEqual([]);
   });
 
-  it('leaves no dead letter, unanswered delivery or fault over a turn lifecycle', () => {
+  it('leaves no dead letter, unanswered delivery or fault over a turn’s life', async () => {
     const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
-    const actor = createActor(chatSessionMachine, {
-      input: { chatId: 'chat-1', projectId: 'proj_1' },
-      inspect: guard.inspect,
-    }).start();
-    actor.send({ type: 'runLifecycle', phase: 'admitted', runId: 'run-1' });
-    actor.send({ type: 'runLifecycle', phase: 'running', runId: 'run-1' });
-    actor.send({ type: 'toolParts', inFlight: 1, approvals: 0 });
-    actor.send({ type: 'runLifecycle', phase: 'completed', runId: 'run-1' });
-    expect(actor.getSnapshot().matches({ run: 'done' })).toBe(true);
+    const actor = createActor(
+      chatSessionMachine.provide({
+        actors: {
+          admitTurn: fromSafeAsync<{ type: 'turnAdmitted'; turn: ChatTurn }, unknown>(async () => ({
+            type: 'turnAdmitted',
+            turn: { ...turn, runId: 'run-1' },
+          })),
+        },
+      }),
+      { input: { chatId: 'chat-1', projectId: 'proj_1' }, inspect: guard.inspect },
+    ).start();
+    actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'unknown' });
+    actor.send({ type: 'logQuiet' });
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
+    });
+    actor.send({ type: 'turnReleased', cause: 'ended', runId: 'run-1', attempt: 1 });
+    expect(actor.getSnapshot().matches({ run: 'idle' })).toBe(true);
     actor.stop();
   });
 });
@@ -862,9 +700,9 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
     const { actor, clock, due } = startOnClock();
 
     actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
-    actor.send({ type: 'requestTurn', gesture: { kind: 'continue' } });
+    actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'quiet' });
     expect(autoResumeState(actor)).toBe('idle');
-    expect(runState(actor)).toBe('queued.admitting');
+    expect(runState(actor)).toBe('admitting');
 
     actor.send({ type: 'autoResumeOffered', plan: countdownPlan(1) });
     clock.advance(10_000);

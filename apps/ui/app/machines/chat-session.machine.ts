@@ -12,46 +12,34 @@ import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
 /**
  * One chat's live state (D32, S45).
  *
- * The machine *is* the agent-state vocabulary of the architecture's
- * "Agent states, mapped to what the sidebar says" table: every row is a state
- * here, reached by the source signal named in that row. Nothing derives a
- * second status from flags — `use-agent-projections.ts` and W20's sidebar read
- * these snapshots.
+ * The `run` region holds the turn this page owns and nothing of the run (chat session turn reduction, TD1): what a
+ * chat is doing is read from its log, through `selectProjectedChatStatus`, and this machine only says whether the
+ * page is admitting a gesture, has dispatched a turn, or holds a gesture behind a turn or a live run. Policy §16: the
+ * verbs send `requestTurn` and nothing else; `admitting` invokes `admitTurn`, which derives the rewind point, waits
+ * out host availability, resolves the model and pre-flights credits, and its answer is emitted as
+ * `startTurnRequest` for the request lifecycle to carry out. The agent host owns the checkout's lease and settlement
+ * row (W8 TS-S5, TS-S6).
  *
- * The `run` region owns the chat's turn, as policy §16 requires: `queued`
- * invokes `admitTurn` — which derives the rewind point, waits out host
- * availability, resolves the model and pre-flights credits. The agent host
- * owns the checkout's lease and settlement row (W8 TS-S5, TS-S6). The verbs send
- * `requestTurn` and nothing else; what to dispatch is the admission's answer,
- * emitted as `startTurnRequest` for the request lifecycle to carry out.
+ * One store function, the release (TD2), tells this machine what it is waiting for, each as a level it reads again
+ * at every run: the turn's run ended in the ledger above the turn's attempt, the turn's command left the outbox with
+ * no run, an answer this page received (`turnReleased`); the chat's log as last read is quiet, holds a live run, or
+ * cannot be read for good (`logQuiet`, `logLive`, `logRefused`). The machine keeps none of these facts.
  *
- * That ends the deviation this file used to document. A route component
- * owned settlement, a hook mounted once per
- * transcript message owned the host binding and the "one dispatch at a time"
- * guard, and two machines plus that hook each held an admission policy. One
- * owner refuses what the others could only race over: `requestTurn` while a
- * turn is live queues the gesture instead of leasing a second checkout, and
- * a terminal run releases this page's record of its turn before another
- * gesture can be admitted.
+ * Revision facets (`turnFinalized`, `dirtyChanged`, `syncState`) still arrive through the project session.
  *
- * Revision facets (`turnFinalized`, `dirtyChanged`, `syncState`) still arrive
- * through the project session. The host log owns settlement; this machine
- * only presents its projected run lifecycle.
+ * The chat's own waits are states here too (audit R5), on the store's injected clock rather than in a card or a
+ * provider:
  *
- * The chat's own waits are states here too (audit R5), on the store's injected
- * clock rather than in a card or a provider:
+ * - `autoResume` waits out a failure that passes by itself (a provider's rate limit, a provider outage, a model
+ *   attempt the gateway had not settled). The store offers the wait (`autoResumeOffered`) from the chat's visible
+ *   failure, `#utils/run-auto-resume-plan`, and withdraws it when that failure is gone; when the wait ends this
+ *   machine emits `autoResumeDue` and the store resumes. A gesture supersedes the wait, and a wait is offered at most
+ *   once per key.
+ * - `remotePull` asks for pulls of the project's remote while another device's run on this chat awaits them (XD3):
+ *   once when it starts, then once a heartbeat.
  *
- * - `autoResume` waits out a failure that passes by itself (a provider's rate
- *   limit, a provider outage, a model attempt the gateway had not settled). The
- *   store offers the wait (`autoResumeOffered`) from the chat's visible failure,
- *   `#utils/run-auto-resume-plan`, and withdraws it when that failure is gone;
- *   when the wait ends this machine emits `autoResumeDue` and the store resumes.
- *   A gesture supersedes the wait, and a wait is offered at most once per key.
- * - `remotePull` asks for pulls of the project's remote while another device's
- *   run on this chat awaits them (XD3): once when it starts, then once a heartbeat.
- *
- * `autoResume` and `autoResumeSpent` mirror nothing durable: the page-wide
- * ledgers in `#utils/run-auto-resume` are the record of what was resumed.
+ * `autoResume` and `autoResumeSpent` mirror nothing durable: the page-wide ledgers in `#utils/run-auto-resume` are
+ * the record of what was resumed.
  */
 
 /** How the chat's run reached the state it is in. @public */
@@ -113,15 +101,39 @@ export type ChatTurnGesture =
    */
   | Readonly<{ kind: 'continue' }>;
 
-/** The one turn a chat holds: its run, its lease and what it dispatches. @public */
+/** The one turn a chat holds: its run, the attempt it waits above, its lease and what it dispatches. @public */
 export type ChatTurn = Readonly<{
-  /** The admission idempotency key, shared by the lease and the host request. */
-  runId: string | undefined;
+  /** The admission idempotency key, shared by the lease and the host request; a `continue` names the run it resumes. */
+  runId: string;
+  /**
+   * The attempt the turn waits above (charter D8): 0 for a turn that starts its run; for a `continue`, the attempt the
+   * admission's own caught-up read holds. Only an end above it releases the turn (TI4).
+   */
+  attempt: number;
   /** The user message the checkout's lease is keyed by. */
   leaseTurnId: string | undefined;
   /** What the request lifecycle must dispatch for this turn. */
   request: ChatRequest;
 }>;
+
+/**
+ * The chat's log as the store reads it when a gesture is made (TD1): `unknown` before the session's first read, or
+ * while that log's current run is live and a Stop no request can re-aim is pending; otherwise `live` or `quiet` by the
+ * current run of the log as last read.
+ *
+ * @public
+ */
+export type ChatLogAtGesture = 'quiet' | 'live' | 'unknown';
+
+/**
+ * Why the store released the turn (TD2, TD3). `ended` is checked against the turn's run and must be above its
+ * attempt; an outcome is checked against the command id of the turn's request.
+ *
+ * @public
+ */
+export type ChatTurnRelease =
+  | Readonly<{ cause: 'ended'; runId: string; attempt: number }>
+  | Readonly<{ cause: 'refused' | 'nothing' | 'gone'; commandId: HostCommand['commandId'] | undefined }>;
 
 /** Input accepted when creating a chatSessionMachine actor; the store creates it as a root (PV-S5, L3 D10). @public */
 export type ChatSessionMachineInput = Readonly<{
@@ -129,31 +141,22 @@ export type ChatSessionMachineInput = Readonly<{
   projectId: string;
 }>;
 
-/** Serializable state owned by chatSessionMachine. @public */
+/**
+ * Serializable state owned by chatSessionMachine, at its root. The run region's facts are its states' own context
+ * (MC-R26): the gesture in `admitting` and `holding`, the turn in `dispatched` and `holding.turn`.
+ *
+ * @public
+ */
 export type ChatSessionMachineContext = Readonly<{
   chatId: string;
   projectId: string;
   /** An effect or child failure no transition modelled; the actor keeps answering (MC-R12). */
   fault: string | undefined;
-  /** Approvals the transport says are outstanding, batched per event (F8). */
-  pendingApprovalCount: number;
-  /** Tool parts in flight, batched per transport event — never per delta. */
-  toolsInFlight: number;
-  /** The tool the row names while `running.tool`. */
-  toolName: string | undefined;
-  /** Why `failed`, for `Failed · <reason>`. */
-  failureReason: string | undefined;
   /** The branch the chat's last settled turn landed on. */
   branch: string | undefined;
-  /** The run whose lifecycle this actor currently presents. */
-  activeRunId: string | undefined;
-  /** The turn this chat holds. One slot, so a chat can only hold one (V1). */
-  turn: ChatTurn | undefined;
-  /** A gesture made while a turn was live; admitted when that run ends (V2). */
-  pendingGesture: ChatTurnGesture | undefined;
   /**
    * The automatic resume in hand while `autoResume` is not `idle`; read only after `snapshot.matches` says so.
-   * Kept as a root key like `turn` and `pendingGesture`: this machine has no per-state context schemas (MC-R26 debt).
+   * Kept as a root key: the `autoResume` region's per-state context is W6e's (MC-R26 debt, turn reduction W6e).
    */
   autoResume: AutoResumePlan | undefined;
   /** The last automatic resume a gesture superseded or the run's bound expired; it is never offered again. */
@@ -162,6 +165,13 @@ export type ChatSessionMachineContext = Readonly<{
   pullHeartbeatMilliseconds: number;
 }>;
 
+/** The gesture `admitting` admits, or `holding` holds. @public */
+export type ChatGestureContext = Readonly<{ gesture: ChatTurnGesture }>;
+/** The turn `dispatched` holds. @public */
+export type ChatTurnContext = Readonly<{ turn: ChatTurn }>;
+/** The turn and the gesture held behind it, in `holding.turn`. @public */
+export type ChatHeldTurnContext = Readonly<{ turn: ChatTurn; gesture: ChatTurnGesture }>;
+
 /** A countdown's plan. @public */
 export type AutoResumeCountdown = Extract<AutoResumePlan, { kind: 'rateLimit' | 'providerUnavailable' }>;
 /** A pending model attempt's plan. @public */
@@ -169,22 +179,24 @@ export type AutoResumeAttempt = Extract<AutoResumePlan, { kind: 'modelPending' }
 
 /** Events accepted by chatSessionMachine. @public */
 export type ChatSessionMachineEvent =
-  | { readonly type: 'runLifecycle'; readonly phase: ChatRunPhase; readonly runId?: string; readonly reason?: string }
-  /** The person asked for a turn. The only way a turn is ever started. */
-  | { readonly type: 'requestTurn'; readonly gesture: ChatTurnGesture }
+  /** The person asked for a turn, over the log as the store read it. The only way a turn is ever started. */
+  | { readonly type: 'requestTurn'; readonly gesture: ChatTurnGesture; readonly log: ChatLogAtGesture }
   /** `admitTurn`'s answer: the request is composed; the host places it (W8 TS-S5). */
   | { readonly type: 'turnAdmitted'; readonly turn: ChatTurn }
   /**
-   * The person stopped a queued send before it was dispatched: abandon its admission. Nothing was placed, because the
-   * host places only a dispatched turn (V4), so the chat holds nothing afterwards. A dispatched send its host refused
-   * with a wait, applying nothing, is abandoned the same way (PERF-5).
+   * A Stop took a send back. With its queue id it withdraws that queued send's admission or turn; nothing was placed,
+   * because the host places only a dispatched turn (V4). Without one (the sidebar Stop) it withdraws whatever gesture
+   * is being admitted, and only that.
    */
-  | { readonly type: 'withdrawTurn'; readonly queueId: string }
-  /** Reload discovery found a durable run for a chat this page never started (V5). */
-  | { readonly type: 'adoptRun'; readonly runId: string }
-  | { readonly type: 'interruptRecorded'; readonly state: 'requested' | 'resolved'; readonly count?: number }
-  | { readonly type: 'toolParts'; readonly inFlight: number; readonly approvals: number; readonly toolName?: string }
-  | { readonly type: 'close' }
+  | { readonly type: 'withdrawTurn'; readonly queueId?: string }
+  /** The store's release (TD2, TD3): the turn's run ended above its attempt, or its command reached an outcome. */
+  | ({ readonly type: 'turnReleased' } & ChatTurnRelease)
+  /** The chat's log as last read holds no live run (TD2 L4). */
+  | { readonly type: 'logQuiet' }
+  /** The chat's log as last read holds a live run and no fixed Stop is pending (TD2 L5). */
+  | { readonly type: 'logLive' }
+  /** The chat's log cannot be read for good (TD2 L3). */
+  | { readonly type: 'logRefused' }
   | { readonly type: 'turnFinalized'; readonly branch: string }
   | { readonly type: 'dirtyChanged'; readonly dirty: boolean }
   | { readonly type: 'syncState'; readonly state: ChatSyncState }
@@ -202,7 +214,7 @@ export type ChatSessionMachineEmitted =
   | { readonly type: 'statusChanged'; readonly chatId: string }
   /** Carry out the admitted turn. The request lifecycle owns the stream, not the turn. */
   | { readonly type: 'startTurnRequest'; readonly chatId: string; readonly request: ChatRequest }
-  /** A gesture arrived over a live turn: end its request so the turn can settle. */
+  /** A gesture arrived over a live turn or run: ask it to stop so the gesture can be admitted. */
   | { readonly type: 'stopTurnRequest'; readonly chatId: string }
   /** An automatic resume's wait ended: the store records it in the ledger and resumes the run. */
   | { readonly type: 'autoResumeDue'; readonly chatId: string; readonly plan: AutoResumePlan }
@@ -236,110 +248,100 @@ type ChatSessionEnqueue = EnqueueObject<
   SystemRegistry,
   typeof chatSessionActors
 >;
-type ChatSessionPatch = Partial<ChatSessionMachineContext>;
+
 type ChatSessionArgs<EventUnion> = Readonly<{ context: ChatSessionMachineContext; event: EventUnion }>;
 type EventOf<EventType extends ChatSessionMachineEvent['type']> = Extract<ChatSessionMachineEvent, { type: EventType }>;
 
-const announce = (context: ChatSessionMachineContext, enq: ChatSessionEnqueue): void => {
+/** The tag a consumer asks the run region about (MC-R28): the page is admitting, holds a turn, or holds a gesture. */
+export type ChatSessionTag = 'open';
+
+/**
+ * The `MessageQueue.tla` action a turn transition refines (MC-R27). `ReleaseTurn` is the store's release (TD2) and the
+ * acting tab's outcome (TD3); `Withdraw` is a Stop's take-back; `Deliver` sets the tab's turn.
+ *
+ * @public
+ */
+export type ChatSessionAction = 'Deliver' | 'ReleaseTurn' | 'Withdraw';
+
+/**
+ * `{ to, meta }` (MC-R27), typed as its transition function.
+ * ponytail: alpha.59's `setup` types omit the `{ to, meta }` form the runtime takes; drop the cast when xstate types it.
+ */
+const refines = <F>(tla: ChatSessionAction, to: F): F =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- see above.
+  ({ meta: { tla }, to }) as unknown as F;
+
+const announce = (context: Pick<ChatSessionMachineContext, 'chatId'>, enq: ChatSessionEnqueue): void => {
   enq.emit({ type: 'statusChanged', chatId: context.chatId });
-};
-
-/* The run is over: whatever the transport last said about tools and
- * approvals is no longer true of this chat. */
-const clearRunDetail = { pendingApprovalCount: 0, toolsInFlight: 0, toolName: undefined } as const;
-const clearTurn = { turn: undefined } as const;
-
-const captureRunIdentity = (context: ChatSessionMachineContext, event: EventOf<'runLifecycle'>): ChatSessionPatch => {
-  if (event.runId === undefined) {
-    return {};
-  }
-  return event.runId === context.activeRunId
-    ? { activeRunId: event.runId }
-    : { activeRunId: event.runId, failureReason: undefined };
-};
-
-/* V2: a gesture over a live turn never asks for a second lease. It is held
- * until this turn settles, and the request it interrupts is what makes that
- * happen. */
-const holdGesture = ({ context, event }: ChatSessionArgs<EventOf<'requestTurn'>>, enq: ChatSessionEnqueue) => {
-  enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
-  announce(context, enq);
-  return { context: { pendingGesture: event.gesture } };
 };
 
 const failureMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback;
 
+const runTargets = {
+  idle: '#chatRunIdle',
+  admitting: '#chatRunAdmitting',
+  dispatched: '#chatRunDispatched',
+  holdingTurn: '#chatRunHoldingTurn',
+  unread: '#chatRunUnread',
+  asked: '#chatRunAsked',
+  refused: '#chatRunRefused',
+} as const;
+
+/** The queue id a queued send's gesture or request carries. */
+const queueIdOfGesture = (gesture: ChatTurnGesture): string | undefined =>
+  gesture.kind === 'send' ? (gesture.queueId ?? gesture.message.id) : undefined;
+
 /**
- * Take on a run of this chat that is live somewhere else (V5).
- *
- * Accepted from the states that are holding nothing *and* doing nothing: a
- * chat whose machine is idle, or has reached a terminal row while one of its
- * runs is still in flight elsewhere — navigate away and back mid-run (T3-D10).
- * Not from the states in between. `turn === undefined` alone does not say that:
- * it is true for the whole admission window, because the lease is taken before
- * `turn` exists. Handled at the root it would stop that admission.
+ * Whether a release names this turn (TI4): an end of its run above its attempt, or an outcome of its request's command.
+ * A turn whose request has no command matches only an outcome with no command id.
  */
-const adoptRunTransition = ({ context, event }: ChatSessionArgs<EventOf<'adoptRun'>>, enq: ChatSessionEnqueue) => {
-  /* This chat owns a turn; the discovered run is that turn's or stale. */
-  if (context.turn !== undefined) {
-    return {};
-  }
+const releases = (turn: ChatTurn, event: EventOf<'turnReleased'>): boolean =>
+  event.cause === 'ended'
+    ? event.runId === turn.runId && event.attempt > turn.attempt
+    : event.commandId === turn.request.command?.commandId;
+
+/** A gesture from `idle` or `refused`: admitted over a quiet log, held over a live one, held unread before a read. */
+const takeGesture = ({ context, event }: ChatSessionArgs<EventOf<'requestTurn'>>, enq: ChatSessionEnqueue) => {
   announce(context, enq);
-  return { target: '#chat-session.run.running.generating', context: { activeRunId: event.runId } };
+  if (event.log === 'quiet') {
+    return { target: runTargets.admitting, context: { gesture: event.gesture } };
+  }
+  if (event.log === 'live') {
+    enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
+    return { target: runTargets.asked, context: { gesture: event.gesture } };
+  }
+  return { target: runTargets.unread, context: { gesture: event.gesture } };
 };
 
-/* A tool part in flight is what "running a tool" means; deltas never get here,
- * so `running` with nothing in flight is generating (the table). */
-const runningRow = (context: ChatSessionMachineContext): 'approval' | 'tool' | 'generating' => {
-  if (context.pendingApprovalCount > 0) {
-    return 'approval';
-  }
-  return context.toolsInFlight > 0 ? 'tool' : 'generating';
+/* V2: a gesture over a live turn or run never asks for a second lease. It is held, and the run is asked to stop. */
+const holdAgain = ({ context, event }: ChatSessionArgs<EventOf<'requestTurn'>>, enq: ChatSessionEnqueue) => {
+  enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
+  announce(context, enq);
+  return { context: { gesture: event.gesture } };
 };
 
-const runLifecycle = ({ context, event }: ChatSessionArgs<EventOf<'runLifecycle'>>, enq: ChatSessionEnqueue) => {
-  // A late answer from a retired run cannot terminate the turn now owned here.
-  if (context.turn?.runId !== undefined && event.runId !== undefined && context.turn.runId !== event.runId) {
-    return {};
-  }
-  const identity = captureRunIdentity(context, event);
+/** The admission's answer, the person's withdrawal, or a release: what `holding.log` admits once the log is quiet. */
+const admitHeld = (
+  { context }: Readonly<{ context: ChatSessionMachineContext & ChatGestureContext }>,
+  enq: ChatSessionEnqueue,
+) => {
   announce(context, enq);
-  if (event.phase === 'admitted') {
-    /* Our own admission's echo: the transport reporting the run this chat just
-     * leased. Re-entering `queued` here would restart the admission that
-     * produced it. */
-    return context.turn === undefined ? { target: '.queued', context: identity } : { context: identity };
-  }
-  if (event.phase === 'running') {
-    return { target: '.running', context: identity };
-  }
-  if (event.phase === 'paused') {
-    /* A run pauses on an approval the log recorded just before the pause, or on a question. */
-    return {
-      target: runningRow(context) === 'approval' ? '.running.waiting.approval' : '.running.waiting.input',
-      context: identity,
-    };
-  }
-  const terminal = event.phase === 'completed' ? '.done' : event.phase === 'failed' ? '.failed' : '.stopped';
-  return {
-    target: context.pendingGesture === undefined ? terminal : '.queued.admitting',
-    context: {
-      ...identity,
-      ...clearTurn,
-      ...clearRunDetail,
-      ...(event.phase === 'failed' ? { failureReason: event.reason } : {}),
-    },
-  };
+  return { target: runTargets.admitting, context: { gesture: context.gesture } };
+};
+
+const refuse = ({ context }: Readonly<{ context: ChatSessionMachineContext }>, enq: ChatSessionEnqueue) => {
+  announce(context, enq);
+  return { target: runTargets.refused };
 };
 
 /* ── Automatic resume (audit R5) ───────────────────────────────────────────── */
 
 const autoResumeStates = {
-  idle: '#chat-session.autoResume.idle',
-  counting: '#chat-session.autoResume.counting',
-  awaitingAttempt: '#chat-session.autoResume.awaitingAttempt',
-  resuming: '#chat-session.autoResume.resuming',
+  idle: '#autoResumeIdle',
+  counting: '#autoResumeCounting',
+  awaitingAttempt: '#autoResumeAwaitingAttempt',
+  resuming: '#autoResumeResuming',
 } as const;
 
 /* The wait in hand, read only inside the states that hold one (MC-R26). */
@@ -394,13 +396,12 @@ const expireAutoResume = ({ context }: Readonly<{ context: ChatSessionMachineCon
 
 const runStates = {
   idle: 'run.idle',
-  observing: 'run.queued.observing',
-  dispatched: 'run.queued.dispatched',
-  queued: 'run.queued',
-  running: 'run.running',
-  done: 'run.done',
-  failed: 'run.failed',
-  stopped: 'run.stopped',
+  admitting: 'run.admitting',
+  dispatched: 'run.dispatched',
+  holdingTurn: 'run.holding.turn',
+  unread: 'run.holding.log.unread',
+  asked: 'run.holding.log.asked',
+  refused: 'run.refused',
 } as const;
 const pairs = (states: readonly string[], events: readonly string[]): Array<readonly [string, string]> =>
   states.flatMap((state) => events.map((type) => [state, type] as const));
@@ -408,10 +409,12 @@ const pairs = (states: readonly string[], events: readonly string[]): Array<read
 /**
  * The (state, event) pairs this machine ignores (MC-R17).
  *
- * - `turnAdmitted` outside `queued.admitting`: the answer of an admission a later gesture aborted.
- * - `withdrawTurn` outside `queued.admitting` and `queued.dispatched`: a Stop that found no admission or waiting
- *   dispatch of its send.
- * - `adoptRun` in the states that hold a turn or a live run.
+ * - `turnAdmitted` outside `admitting`: the answer of an admission a later gesture or a withdrawal abandoned.
+ * - `withdrawTurn` in `idle`, `holding.log` and `refused`: a held gesture is never a queued send, and a Stop's
+ *   take-back reaches these states when the release let go of the turn first.
+ * - `turnReleased` where no turn is held: a release for a turn already let go, or for a command no turn holds.
+ * - `logQuiet` and `logLive` outside `holding.log` (`logLive` only in `unread`), and `logRefused` where nothing is
+ *   dispatched or held: the store sends each while its fact holds, and only these states wait for it.
  * - `autoResumeWithdrawn` with no wait in hand.
  * - `requestTurn` in `autoResume.resuming`: the store's own resume, or a gesture over it; the run region owns both.
  * - `runElsewhereAwaitsPull` while already asking, and `runElsewherePullSettled` while not.
@@ -420,22 +423,30 @@ const pairs = (states: readonly string[], events: readonly string[]): Array<read
  */
 export const chatSessionIgnoredEvents: ReadonlyArray<readonly [state: string, eventType: string]> = [
   ...pairs(
-    [
-      runStates.idle,
-      runStates.observing,
-      runStates.dispatched,
-      runStates.running,
-      runStates.done,
-      runStates.failed,
-      runStates.stopped,
-    ],
+    [runStates.idle, runStates.dispatched, runStates.holdingTurn, runStates.unread, runStates.asked, runStates.refused],
     ['turnAdmitted'],
   ),
+  ...pairs([runStates.idle, runStates.unread, runStates.asked, runStates.refused], ['withdrawTurn']),
   ...pairs(
-    [runStates.idle, runStates.observing, runStates.running, runStates.done, runStates.failed, runStates.stopped],
-    ['withdrawTurn'],
+    [runStates.idle, runStates.admitting, runStates.unread, runStates.asked, runStates.refused],
+    ['turnReleased'],
   ),
-  ...pairs([runStates.queued, runStates.running], ['adoptRun']),
+  ...pairs(
+    [runStates.idle, runStates.admitting, runStates.dispatched, runStates.holdingTurn, runStates.refused],
+    ['logQuiet'],
+  ),
+  ...pairs(
+    [
+      runStates.idle,
+      runStates.admitting,
+      runStates.dispatched,
+      runStates.holdingTurn,
+      runStates.asked,
+      runStates.refused,
+    ],
+    ['logLive'],
+  ),
+  ...pairs([runStates.idle, runStates.admitting, runStates.refused], ['logRefused']),
   ['autoResume.idle', 'autoResumeWithdrawn'],
   ['autoResume.resuming', 'requestTurn'],
   ['remotePull.awaiting', 'runElsewhereAwaitsPull'],
@@ -443,7 +454,7 @@ export const chatSessionIgnoredEvents: ReadonlyArray<readonly [state: string, ev
 ];
 
 /**
- * One chat's run, host binding and revision state. Unread is the store's, derived from the chat's log (PV-S8).
+ * One chat's turn, host binding and revision state. Unread is the store's, derived from the chat's log (PV-S8).
  *
  * @public
  */
@@ -453,6 +464,39 @@ export const chatSessionMachine = setup({
     events: eventSchemas<ChatSessionMachineEvent>(),
     input: types<ChatSessionMachineInput>(),
     emitted: eventSchemas<ChatSessionMachineEmitted>(),
+    tags: types<ChatSessionTag>(),
+    transitionMeta: types<{ tla: ChatSessionAction }>(),
+  },
+  /* MC-R26: the gesture and the turn are their states' context only while they exist. */
+  states: {
+    run: {
+      states: {
+        idle: { id: 'chatRunIdle' },
+        admitting: { id: 'chatRunAdmitting', schemas: { context: types<ChatGestureContext>() } },
+        dispatched: { id: 'chatRunDispatched', schemas: { context: types<ChatTurnContext>() } },
+        holding: {
+          states: {
+            turn: { id: 'chatRunHoldingTurn', schemas: { context: types<ChatHeldTurnContext>() } },
+            log: {
+              schemas: { context: types<ChatGestureContext>() },
+              states: {
+                unread: { id: 'chatRunUnread', schemas: { context: types<ChatGestureContext>() } },
+                asked: { id: 'chatRunAsked', schemas: { context: types<ChatGestureContext>() } },
+              },
+            },
+          },
+        },
+        refused: { id: 'chatRunRefused' },
+      },
+    },
+    autoResume: {
+      states: {
+        idle: { id: 'autoResumeIdle' },
+        counting: { id: 'autoResumeCounting' },
+        awaitingAttempt: { id: 'autoResumeAwaitingAttempt', states: { lookingUp: {}, pausing: {} } },
+        resuming: { id: 'autoResumeResuming' },
+      },
+    },
   },
   actors: chatSessionActors,
   /* The wait's delays were chosen by the store when it was offered, jitter included (N9). */
@@ -473,221 +517,162 @@ export const chatSessionMachine = setup({
   },
 }).createMachine({
   id: 'chat-session',
-  version: '6',
+  /* 7: the run region holds only the turn (chat session turn reduction W6b). */
+  version: '7',
   /* A fault no transition modelled is recorded and the chat keeps answering, so a render never throws (MC-R12). */
   onError: ({ event }) => ({ context: { fault: failureMessage(event.error, 'chat-session fault') } }),
   context: ({ input }) => ({
     chatId: input.chatId,
     projectId: input.projectId,
     fault: undefined,
-    pendingApprovalCount: 0,
-    toolsInFlight: 0,
-    toolName: undefined,
-    failureReason: undefined,
     branch: undefined,
-    activeRunId: undefined,
-    turn: undefined,
-    pendingGesture: undefined,
     autoResume: undefined,
     autoResumeSpent: undefined,
     pullHeartbeatMilliseconds: 0,
   }),
   type: 'parallel',
-  on: {
-    /* Batched per transport event (F8): one frame carries the whole tool
-     * picture, so a fifty-part turn is one transition. */
-    toolParts: ({ context, event }, enq) => {
-      announce(context, enq);
-      return {
-        context: {
-          toolsInFlight: event.inFlight,
-          pendingApprovalCount: event.approvals,
-          toolName: event.toolName ?? context.toolName,
-        },
-      };
-    },
-    interruptRecorded: ({ context, event }, enq) => {
-      announce(context, enq);
-      return {
-        context: {
-          pendingApprovalCount:
-            event.count ?? (event.state === 'requested' ? Math.max(context.pendingApprovalCount, 1) : 0),
-        },
-      };
-    },
-  },
   states: {
     run: {
       initial: 'idle',
       states: {
-        /* No session, no run. */
+        /* No gesture and no turn. */
         idle: {
-          on: {
-            adoptRun: adoptRunTransition,
-          },
+          id: 'chatRunIdle',
+          on: { requestTurn: takeGesture },
         },
-        queued: {
-          initial: 'observing',
-          states: {
-            /* A run the transport reported, for a turn this page did not admit
-             * — a reload, or another tab's. There is nothing to admit here, and
-             * a gesture over it waits for it to settle like any other. */
-            observing: {
-              on: { requestTurn: holdGesture },
-            },
-            admitting: {
-              invoke: {
-                id: 'admitTurn',
-                src: 'admitTurn',
-                /* The session's route key is its working copy's: its own admission admits it (project identity W8). */
-                input: ({ context }) => ({
-                  chatId: context.chatId,
-                  routeKey: context.projectId,
-                  gesture: context.pendingGesture!,
-                }),
-                onError: ({ context, event }, enq) => {
-                  announce(context, enq);
-                  return {
-                    target: '#chat-session.run.failed',
-                    context: {
-                      failureReason: failureMessage(event.error, context.failureReason ?? 'the turn could not start'),
-                      turn: undefined,
-                      pendingGesture: undefined,
-                      ...clearRunDetail,
-                    },
-                  };
-                },
-              },
-              on: {
-                /* Leaving the state stops `admitTurn`; its late answer is ignored outside `admitting`. */
-                withdrawTurn: ({ context, event }, enq) => {
-                  const gesture = context.pendingGesture;
-                  if (gesture?.kind !== 'send' || (gesture.queueId ?? gesture.message.id) !== event.queueId) {
-                    return {};
-                  }
-                  announce(context, enq);
-                  return {
-                    target: '#chat-session.run.idle',
-                    context: { pendingGesture: undefined, turn: undefined, ...clearRunDetail },
-                  };
-                },
-                turnAdmitted: ({ context, event }, enq) => {
-                  enq.emit({ type: 'startTurnRequest', chatId: context.chatId, request: event.turn.request });
-                  announce(context, enq);
-                  return {
-                    target: 'dispatched',
-                    context: {
-                      turn: event.turn,
-                      pendingGesture: undefined,
-                      failureReason: undefined,
-                      /* A `continue` resumes the run the host already has and
-                       * mints none, so preserve the run's identity (T3-D7). */
-                      activeRunId: event.turn.runId ?? context.activeRunId,
-                    },
-                  };
-                },
-              },
-            },
-            /* The request is out and the host holds the lease; the transport's own
-             * lifecycle takes the run from here. A gesture made in this state
-             * is over a live turn exactly as one made in `running` is — the
-             * transport reports `running` only once bytes flow. */
-            dispatched: {
-              on: {
-                requestTurn: holdGesture,
-                /* The host refused the send with a wait and applied nothing, and the person stopped it before a
-                 * re-send was taken (PERF-5): nothing was placed, so the chat holds nothing afterwards. */
-                withdrawTurn: ({ context, event }, enq) => {
-                  const request = context.turn?.request;
-                  if (request?.kind !== 'send' || request.queueId !== event.queueId) {
-                    return {};
-                  }
-                  announce(context, enq);
-                  return context.pendingGesture === undefined
-                    ? { target: '#chat-session.run.idle', context: { turn: undefined, ...clearRunDetail } }
-                    : { target: '#chat-session.run.queued.admitting', reenter: true, context: { turn: undefined } };
-                },
-              },
-            },
-          },
-        },
-        running: {
-          initial: 'generating',
-          states: {
-            generating: {
-              always: ({ context }) => {
-                const row = runningRow(context);
-                if (row === 'approval') {
-                  return { target: 'waiting.approval' };
-                }
-                return row === 'tool' ? { target: 'tool' } : undefined;
-              },
-            },
-            tool: {
-              always: ({ context }) => {
-                const row = runningRow(context);
-                if (row === 'approval') {
-                  return { target: 'waiting.approval' };
-                }
-                return row === 'generating' ? { target: 'generating' } : undefined;
-              },
-            },
-            waiting: {
-              initial: 'approval',
-              states: {
-                approval: {
-                  always: ({ context }) => {
-                    const row = runningRow(context);
-                    if (row === 'tool') {
-                      return { target: '#chat-session.run.running.tool' };
-                    }
-                    return row === 'generating' ? { target: '#chat-session.run.running.generating' } : undefined;
-                  },
-                },
-                input: {},
-              },
-            },
+        /* The gesture is being admitted. A second gesture re-enters the state, which aborts the admission in flight:
+         * nothing was placed, because the host places only a dispatched turn (V4). */
+        admitting: {
+          id: 'chatRunAdmitting',
+          tags: ['open'],
+          invoke: {
+            id: 'admitTurn',
+            src: 'admitTurn',
+            /* The session's route key is its working copy's: its own admission admits it (project identity W8). */
+            input: ({ context }) => ({
+              chatId: context.chatId,
+              routeKey: context.projectId,
+              gesture: context.gesture,
+            }),
+            /* A refusal is stamped on the chat's record (TF5); this state carries no reason (TI6). */
+            onError: refuse,
           },
           on: {
-            requestTurn: holdGesture,
-            interruptRecorded: ({ context, event }, enq) => {
-              if (event.state !== 'requested') {
-                return undefined;
+            requestTurn: ({ context, event }, enq) => {
+              announce(context, enq);
+              return { target: runTargets.admitting, reenter: true, context: { gesture: event.gesture } };
+            },
+            /* Leaving the state stops `admitTurn`; its late answer is ignored outside `admitting`. */
+            withdrawTurn: refines('Withdraw', ({ context, event }, enq) => {
+              if (event.queueId !== undefined && queueIdOfGesture(context.gesture) !== event.queueId) {
+                return {};
               }
               announce(context, enq);
-              return {
-                target: '.waiting.approval',
-                context: { pendingApprovalCount: event.count ?? Math.max(context.pendingApprovalCount, 1) },
-              };
+              return { target: runTargets.idle };
+            }),
+            turnAdmitted: refines('Deliver', ({ context, event }, enq) => {
+              enq.emit({ type: 'startTurnRequest', chatId: context.chatId, request: event.turn.request });
+              announce(context, enq);
+              return { target: runTargets.dispatched, context: { turn: event.turn } };
+            }),
+          },
+        },
+        /* The request is out, or kept on a wait; the turn waits for its release (TD2, TD3). */
+        dispatched: {
+          id: 'chatRunDispatched',
+          tags: ['open'],
+          on: {
+            requestTurn: ({ context, event }, enq) => {
+              enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
+              announce(context, enq);
+              return { target: runTargets.holdingTurn, context: { turn: context.turn, gesture: event.gesture } };
+            },
+            turnReleased: refines('ReleaseTurn', ({ context, event }, enq) => {
+              if (!releases(context.turn, event)) {
+                return {};
+              }
+              announce(context, enq);
+              return { target: event.cause === 'refused' ? runTargets.refused : runTargets.idle };
+            }),
+            logRefused: refuse,
+            /* Only the turn's own queued send is taken back; the id-less form is the admission's. */
+            withdrawTurn: refines('Withdraw', ({ context, event }, enq) => {
+              if (event.queueId === undefined || context.turn.request.queueId !== event.queueId) {
+                return {};
+              }
+              announce(context, enq);
+              return { target: runTargets.idle };
+            }),
+          },
+        },
+        holding: {
+          tags: ['open'],
+          /* Entered only by its children's ids; `log.unread` is where a gesture waits for a read. */
+          initial: 'log',
+          states: {
+            /* A gesture over this page's own turn: the turn's release, not a quiet log, ends the wait. */
+            turn: {
+              id: 'chatRunHoldingTurn',
+              on: {
+                requestTurn: holdAgain,
+                turnReleased: refines('ReleaseTurn', ({ context, event }, enq) => {
+                  if (!releases(context.turn, event)) {
+                    return {};
+                  }
+                  announce(context, enq);
+                  return { target: runTargets.unread, context: { gesture: context.gesture } };
+                }),
+                logRefused: refuse,
+                withdrawTurn: refines('Withdraw', ({ context, event }, enq) => {
+                  if (event.queueId === undefined || context.turn.request.queueId !== event.queueId) {
+                    return {};
+                  }
+                  announce(context, enq);
+                  return { target: runTargets.unread, context: { gesture: context.gesture } };
+                }),
+              },
+            },
+            /* A gesture over the log: admitted once the log as last read is quiet (L4). */
+            log: {
+              initial: 'unread',
+              on: {
+                logQuiet: admitHeld,
+                logRefused: refuse,
+              },
+              states: {
+                /* This log's run has not been asked to stop: before the first read, after a turn's release, or while a
+                 * Stop no request can re-aim is pending (TD2 L5). */
+                unread: {
+                  id: 'chatRunUnread',
+                  on: {
+                    logLive: ({ context }, enq) => {
+                      enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
+                      announce(context, enq);
+                      return { target: runTargets.asked };
+                    },
+                    requestTurn: ({ context, event }, enq) => {
+                      announce(context, enq);
+                      if (event.log !== 'live') {
+                        return { target: runTargets.unread, context: { gesture: event.gesture } };
+                      }
+                      enq.emit({ type: 'stopTurnRequest', chatId: context.chatId });
+                      return { target: runTargets.asked, context: { gesture: event.gesture } };
+                    },
+                  },
+                },
+                /* This machine asked the log's run to stop; a further gesture asks again (machine as built). */
+                asked: {
+                  id: 'chatRunAsked',
+                  on: { requestTurn: holdAgain },
+                },
+              },
             },
           },
         },
-        done: { on: { adoptRun: adoptRunTransition } },
-        failed: { on: { adoptRun: adoptRunTransition } },
-        stopped: { on: { adoptRun: adoptRunTransition } },
-      },
-      on: {
-        /* The one way a turn starts. Every verb sends this and nothing else;
-         * `queued.admitting` is where the turn is admitted (V1, V2). A second
-         * gesture re-enters the state, which aborts the admission in flight —
-         * nothing was placed, because the host places only a dispatched turn (V4). */
-        requestTurn: ({ context, event }, enq) => {
-          announce(context, enq);
-          return { target: '.queued.admitting', reenter: true, context: { pendingGesture: event.gesture } };
-        },
-        runLifecycle,
-        /*
-         * *Close* on a chat (A35, P63).
-         *
-         * The cancel belongs to the host command lane; its durable lifecycle
-         * comes back here as `runLifecycle{phase:'cancelled'}`. This machine
-         * only records that the person stopped, and it stays
-         * alive so the row reads `Stopped`: telling the project session to let
-         * go would stop this actor and blank the row.
-         */
-        close: ({ context }, enq) => {
-          announce(context, enq);
-          return { target: '.stopped', context: clearRunDetail };
+        /* The last gesture was refused; the stamped refusal on the chat's record says why (TF5, TI6). */
+        refused: {
+          id: 'chatRunRefused',
+          on: { requestTurn: takeGesture },
         },
       },
     },
@@ -695,9 +680,10 @@ export const chatSessionMachine = setup({
     autoResume: {
       initial: 'idle',
       states: {
-        idle: {},
+        idle: { id: 'autoResumeIdle' },
         /* A rate limit's or a provider outage's countdown. */
         counting: {
+          id: 'autoResumeCounting',
           after: {
             autoResumeDelay: ({ context }, enq) =>
               context.autoResume === undefined
@@ -709,6 +695,7 @@ export const chatSessionMachine = setup({
         /* A run abandoned around a pending model attempt: ask the attempt route until the gateway settles it, within
          * the run's bound (RA-R1, D4). */
         awaitingAttempt: {
+          id: 'autoResumeAwaitingAttempt',
           initial: 'lookingUp',
           after: {
             attemptBound: expireAutoResume,
@@ -749,6 +736,7 @@ export const chatSessionMachine = setup({
         /* The wait ended and the store resumed the run: the card keeps presenting the wait until the failure leaves
          * the chat (the store withdraws it) or another failure replaces it. */
         resuming: {
+          id: 'autoResumeResuming',
           on: { autoResumeWithdrawn: withdrawAutoResume },
         },
       },
@@ -818,3 +806,34 @@ export const chatSessionMachine = setup({
     },
   },
 });
+
+type ChatSessionSnapshot = ReturnType<ChatSessionActorRef['getSnapshot']>;
+
+/** The run region's own context, read only after `matches` names the state that holds it (MC-R26). */
+const runContextOf = (snapshot: ChatSessionSnapshot): Partial<ChatHeldTurnContext> =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- per-state keys, read only inside their states.
+  snapshot.context as Partial<ChatHeldTurnContext>;
+
+/**
+ * The turn this chat holds: in `dispatched` and `holding.turn`.
+ *
+ * @param snapshot - The chat machine's snapshot.
+ * @returns The turn, or `undefined` when none is held.
+ * @public
+ */
+export const selectChatTurn = (snapshot: ChatSessionSnapshot): ChatTurn | undefined =>
+  snapshot.matches({ run: 'dispatched' }) || snapshot.matches({ run: { holding: 'turn' } })
+    ? runContextOf(snapshot).turn
+    : undefined;
+
+/**
+ * The gesture this chat is admitting (`admitting`) or holds behind a turn or a run (`holding`).
+ *
+ * @param snapshot - The chat machine's snapshot.
+ * @returns The gesture, or `undefined`.
+ * @public
+ */
+export const selectChatGesture = (snapshot: ChatSessionSnapshot): ChatTurnGesture | undefined =>
+  snapshot.matches({ run: 'admitting' }) || snapshot.matches({ run: 'holding' })
+    ? runContextOf(snapshot).gesture
+    : undefined;

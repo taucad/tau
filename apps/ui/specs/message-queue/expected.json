@@ -135,7 +135,7 @@
       },
       "kind": "defect",
       "ref": "Run R1: a tab holds a turn for X; one read holds X ended and another tab's run Z as the current run; the as-built machine reads the current run only, so it keeps its turn for X and holds the queue over a quiet log (PresentById = FALSE)",
-      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+      "fixedBy": "taucad/tau#3524"
     },
     "MessageQueue.stale-attempt-QuietLogFreesQueue.cfg": {
       "tier": "pr",
@@ -165,7 +165,7 @@
       },
       "kind": "defect",
       "ref": "ReleaseByOutbox removed (turn reduction blueprint TI3 across tabs, L2): a tab keeps a turn on a wait and another tab withdraws the send; recorded as a defect because H1's delivery row (f) is red on main (chat-session-store.turn-release.test.ts)",
-      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+      "fixedBy": "taucad/tau#3524"
     },
     "MessageQueue.resume.cfg": {
       "tier": "pr",
@@ -192,7 +192,7 @@
       },
       "kind": "defect",
       "ref": "liveness-hold without ReleaseByOutbox: a turn kept on a wait whose send another tab withdraws is held for good over a quiet log, so liveness-hold is not vacuous; H1's delivery row (f) is red on main",
-      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+      "fixedBy": "taucad/tau#3524"
     },
     "MessageQueue.quiet-wide.cfg": {
       "tier": "nightly",
@@ -206,7 +206,7 @@
       },
       "kind": "defect",
       "ref": "Run R1 under QuietBound (PresentById = FALSE): the same counterexample as today-QuietLogFreesQueue at depth 16, so quiet-wide's constraint still reaches the R1 shape",
-      "fixedBy": "W6b (chat session turn reduction blueprint): the session machine holds only the turn, released by its run's end above its attempt and by the outbox"
+      "fixedBy": "taucad/tau#3524"
     }
   }
 }

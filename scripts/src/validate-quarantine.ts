@@ -7,7 +7,8 @@
  * tracked file of the project, its suites and title are string literals of that file (the title the first argument of
  * an `it` or `test` call, so an entry never names a suite), a project holds at most 8 entries and the workspace at
  * most 20. An expired entry fails here: the test gates again and the entry must go. A test whose name is built at run
- * time from something other than a literal template cannot be resolved and cannot be quarantined.
+ * time from something other than a literal template cannot be resolved and cannot be quarantined; nor can one whose
+ * template has no letter or digit outside its placeholders, since it would match any name.
  *
  * Usage: pnpm nx run scripts:validate-quarantine
  */
@@ -118,8 +119,10 @@ export const testLiterals = (source: string): Literal[] => {
       const parts = text.split(placeholderPattern);
       literals.push({
         text,
+        // A template with no letter or digit of its own (`${id}: ${description}${suffix}`) is built at run time and
+        // would match any name: it resolves nothing (CI flake strategy reset, the S19.save entry that matched no test).
         pattern:
-          placeholders && parts.length > 1
+          placeholders && parts.length > 1 && /[\p{L}\p{N}]/u.test(parts.join(''))
             ? new RegExp(`^${parts.map((part) => escapeRegExp(part)).join('.*')}$`, 's')
             : undefined,
         title: titleCallPattern.test(source.slice(Math.max(0, index - 200), index)),

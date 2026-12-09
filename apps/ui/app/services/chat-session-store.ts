@@ -820,8 +820,6 @@ type InternalSession = ChatSession & {
   readonly chatRoot: Actor<typeof chatSessionMachine>;
   /** React/view consumers currently observing this session. */
   viewRefcount: number;
-  /** Non-view ownership held while one logical run is active. */
-  runHeld: boolean;
   /** Original durable startup id; a later Start may supersede it with another id. */
   seedRequestId: string | undefined;
   /** The durable startup user row, kept until the host log includes it. */
@@ -837,12 +835,7 @@ type InternalSession = ChatSession & {
   observationRelease: (() => void) | undefined;
   /** Durable seed waiting for the focused admission and project connector to publish. */
   pendingSeedGesture: ChatTurnGesture | undefined;
-  /** The one command being dispatched, and the run this session holds while it is open. */
-  activeCommand: HostCommand | undefined;
   commandAbort: AbortController | undefined;
-  watchedRunId: string | undefined;
-  /** The attempt a dispatched Resume continues: its run awaits a later one, or this one running again. */
-  resumedAttempt: number | undefined;
   /**
    * The displayed source (T2): this device's views and overlay as of the last projection caught up with its read
    * answered, and other devices' views as of their last completed scan. Each advances on its own authority.
@@ -868,6 +861,11 @@ type InternalSession = ChatSession & {
   /** An empty transcript applied while the scan of other devices' history was pending; it settles once that scan has. */
   transcriptAwaitsForeignScan: boolean;
   commandInFlight: boolean;
+  /**
+   * The command `commandInFlight` names, set and cleared with it: the transport of one command, not the turn (TD5). A
+   * Stop pressed after L3 released its turn is aimed at its run, as the store's copy of the command aimed it.
+   */
+  inFlightCommand: HostCommand | undefined;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
   stop: PendingStop | undefined;
   /** The gate the outbox last waited on, for its diagnostic (logged once per change). */
@@ -1135,6 +1133,12 @@ export const chatReadLossBoundMilliseconds = 10_000;
 /** The connection failures `sendHostCommand` retries; one thrown past its bound leaves a command's effect unknown. */
 const peerLossCodes: ReadonlySet<string> = new Set(['PEER_UNRESPONSIVE', 'PEER_GONE', 'PEER_CLOSED', 'CHANNEL_CLOSED']);
 const retainsLiveRun = (phase: ProjectedRunPhase): boolean => opensRun(phase) || phase === 'paused';
+
+/** The run the machine's turn dispatches (TD5): a Start's or a Resume's, else none. */
+const turnRunOf = (session: Readonly<{ stateActorRef: InternalSession['stateActorRef'] }>): string | undefined => {
+  const command = selectChatTurn(session.stateActorRef.getSnapshot())?.request.command;
+  return command?.type === 'start' || command?.type === 'resume' ? command.payload.runId : undefined;
+};
 
 /** A stamp written after the press (TD4 rule 1): the log's current run when it is not live, otherwise none. */
 const laterStamp = (projection: ChatProjection): StopOver => {
@@ -2989,7 +2993,6 @@ export class ChatSessionStore {
     }
     const gesture = session.pendingSeedGesture;
     session.pendingSeedGesture = undefined;
-    session.runHeld = true;
     /* The seed is a turn request like any other: it clears the chat's saved error in every tab (TQ2 C). */
     session.persistenceActorRef.send({ type: 'turnRequested' });
     this.#stampTurnRequest(session);
@@ -3181,11 +3184,9 @@ export class ChatSessionStore {
     }
     /* The run to end: the command awaiting its host answer, or a send prepared or handed over but not yet a live run
      * here. Otherwise the log's current run. */
-    const { activeCommand, departing, handedOff } = session;
+    const { departing, handedOff } = session;
     const target = session.commandInFlight
-      ? activeCommand?.type === 'start' || activeCommand?.type === 'resume'
-        ? activeCommand.payload.runId
-        : undefined
+      ? (turnRunOf(session) ?? this.#refusedReadCommandRun(session))
       : departing?.command === undefined
         ? handedOff?.runId
         : departing.requestId;
@@ -3619,7 +3620,7 @@ export class ChatSessionStore {
       return this.#awaitsRun(session);
     }
     /* Only the host-wait leg is narrowed: a wait on another page's entry leaves this page's own command's legs. */
-    if (session.activeCommand?.commandId !== wait.commandId) {
+    if (selectChatTurn(session.stateActorRef.getSnapshot())?.request.command?.commandId !== wait.commandId) {
       return this.#commandAwaitsRun(session);
     }
     const run = projection === undefined ? undefined : selectCurrentRun(projection);
@@ -4648,13 +4649,8 @@ export class ChatSessionStore {
   /** The turn a taken-back waiting send held ends with nothing placed: the chat holds nothing afterwards. */
   #letGoOfWaitingTurn(session: InternalSession, waited: HostWait): void {
     this.#endHostWait(session);
-    /* The store's copy of the command is cleared before the machine is told, as at every release (TD2). */
-    if (session.activeCommand?.type === 'start' && session.activeCommand.payload.runId === waited.runId) {
-      session.activeCommand = undefined;
-      session.watchedRunId = undefined;
-    }
     this.#refreshStatus(session);
-    this.#scheduleRunReleaseIfTerminal(session);
+    this.#scheduleDisposalIfUnheld(session);
     session.stateActorRef.send({ type: 'withdrawTurn', queueId: waited.queueId });
   }
 
@@ -4961,8 +4957,10 @@ export class ChatSessionStore {
     const projected = this.#projectionContext(session.key);
     const runId =
       stop.target ??
-      (session.activeCommand?.type === 'start' || session.activeCommand?.type === 'resume'
-        ? session.activeCommand.payload.runId
+      turnRunOf(session) ??
+      /* Never the log's current run while a command is out: the Stop is the command's (TD5). */
+      (session.commandInFlight
+        ? this.#refusedReadCommandRun(session)
         : projected === undefined
           ? undefined
           : selectCurrentRun(projected)?.runId);
@@ -5198,9 +5196,8 @@ export class ChatSessionStore {
   }
 
   /**
-   * Tell the machine of one release, after clearing the store's copy of the released command (TD2): a cancel names the
-   * command's run ahead of the log's, so a Stop asked in this step must not find the ended turn's run. The host wait for
-   * the command ends in the same step, with or without a turn.
+   * Tell the machine of one release (TD2). The host wait for the released command ends in the same step, with or without
+   * a turn.
    */
   #sendRelease(session: InternalSession, release: ChatTurnRelease): void {
     const turn = selectChatTurn(session.stateActorRef.getSnapshot());
@@ -5210,25 +5207,12 @@ export class ChatSessionStore {
           ? turn.request.command?.commandId
           : undefined
         : release.commandId;
-    const runId =
-      release.cause === 'ended'
-        ? release.runId
-        : turn?.request.command?.commandId === commandId
-          ? turn?.runId
-          : undefined;
-    const active = session.activeCommand;
-    if (active !== undefined && commandId !== undefined && active.commandId === commandId) {
-      session.activeCommand = undefined;
-    }
-    if (session.watchedRunId !== undefined && session.watchedRunId === runId) {
-      session.watchedRunId = undefined;
-    }
     const wait = session.hostWait;
     if (wait !== undefined && commandId !== undefined && wait.commandId === commandId) {
       this.#endHostWait(session);
     }
     this.#refreshStatus(session);
-    this.#scheduleRunReleaseIfTerminal(session);
+    this.#scheduleDisposalIfUnheld(session);
     session.stateActorRef.send({ type: 'turnReleased', ...release });
   }
 
@@ -6373,15 +6357,12 @@ export class ChatSessionStore {
       stateActorRef.on('stopTurnRequest', () => {
         this.stopRun(session.key, 'new-turn');
       }),
-      stateActorRef.subscribe((snapshot) => {
+      stateActorRef.subscribe(() => {
         const admits = this.#isAdmittingTurn(session);
         const ended = admitting && !admits;
         admitting = admits;
-        if (ended && selectChatTurn(snapshot) === undefined) {
-          /* Difference 13: an admission that ended with no turn (refused, unpublished, withdrawn) drops the seed's hold
-           * under the conditions of every drop: no run watched and no command in flight. */
-          this.#scheduleRunReleaseIfTerminal(session);
-        }
+        /* Difference 13: an admission that ended with no turn (refused, unpublished, withdrawn) holds nothing unless a
+         * command is in flight (TD2). */
         if (ended) {
           this.#disposeIfUnreferenced(session);
         }
@@ -6553,11 +6534,8 @@ export class ChatSessionStore {
       this.#releaseTurn(session, { cause: 'refused', commandId: command?.commandId });
       return;
     }
-    session.runHeld = true;
-    session.activeCommand = command;
-    session.watchedRunId = command.payload.runId;
-    session.resumedAttempt = this.#projectionContext(session.key)?.ledger.runs[command.payload.runId]?.attempt;
     session.commandInFlight = true;
+    session.inFlightCommand = command;
     /* A Stop left from an earlier turn ends here; one aimed at this very request is carried out once it is accepted. */
     if (session.stop?.target !== command.payload.runId) {
       this.#releaseStop(session);
@@ -6619,6 +6597,7 @@ export class ChatSessionStore {
         return;
       }
       session.commandInFlight = false;
+      session.inFlightCommand = undefined;
       this.#refreshStatus(session);
       /* HA-I4: a queued Start's command stays in the outbox on a `wait`, which sends it again by its key: the chat
        * holds the turn meanwhile. */
@@ -6706,8 +6685,6 @@ export class ChatSessionStore {
       if (abort.signal.aborted || session.commandAbort !== abort) {
         return;
       }
-      session.watchedRunId = undefined;
-      session.activeCommand = undefined;
       this.#refreshStatus(session);
       if (session.acceptedGesture?.runId === command.payload.runId) {
         session.acceptedGesture = undefined;
@@ -6737,13 +6714,14 @@ export class ChatSessionStore {
     } finally {
       if (session.commandAbort === abort) {
         session.commandInFlight = false;
+        session.inFlightCommand = undefined;
         session.commandAbort = undefined;
         if (this.#observed.get(session.key)?.status === 'refused') {
           /* A command answered after its chat's log read was refused: nothing will fold its run here. */
           this.#releaseRefusedRun(session);
         } else {
           this.#refreshStatus(session);
-          this.#scheduleRunReleaseIfTerminal(session);
+          this.#scheduleDisposalIfUnheld(session);
         }
       }
     }
@@ -6940,16 +6918,8 @@ export class ChatSessionStore {
     if (selectCaughtUp(projection)) {
       this.#releaseTurn(session);
     }
-    if (
-      session.watchedRunId !== undefined &&
-      run !== undefined &&
-      (session.watchedRunId !== run.runId || !opensRun(phase)) &&
-      !this.#awaitsRun(session)
-    ) {
-      /* The held run ended, paused (ACP can continue the same attempt after approval) or another run is current. */
-      session.watchedRunId = undefined;
-      this.#scheduleRunReleaseIfTerminal(session);
-    }
+    /* The turn's run may have ended or paused (ACP can continue the same attempt after approval): the hold reads it. */
+    this.#scheduleDisposalIfUnheld(session);
     if (
       session.refreshDeferred &&
       selectCaughtUp(projection) &&
@@ -7878,7 +7848,6 @@ export class ChatSessionStore {
       composer,
       composerWork: new Set(),
       viewRefcount: 1,
-      runHeld: false,
       seedRequestId: undefined,
       seedMessage: undefined,
       seedRemoteReadVersion: undefined,
@@ -7886,10 +7855,7 @@ export class ChatSessionStore {
       seedLocalLogCheck: undefined,
       observationRelease: undefined,
       pendingSeedGesture: undefined,
-      activeCommand: undefined,
       commandAbort: undefined,
-      watchedRunId: undefined,
-      resumedAttempt: undefined,
       displayedOwn: undefined,
       displayedRemote: undefined,
       displayedFold: noMessages,
@@ -7902,6 +7868,7 @@ export class ChatSessionStore {
       transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
       commandInFlight: false,
+      inFlightCommand: undefined,
       stop: undefined,
       queueHold: undefined,
       refreshDeferred: false,
@@ -7984,9 +7951,13 @@ export class ChatSessionStore {
     return this.#commandAwaitsRun(session);
   }
 
-  /** `#awaitsRun`'s command legs: a Start whose run is unfolded, or a Resume whose run has not reopened. */
+  /**
+   * `#awaitsRun`'s command legs, read from the machine's turn (TD5): a Start whose run is unfolded, or a Resume whose
+   * run the ledger holds at the turn's attempt and not open.
+   */
   #commandAwaitsRun(session: InternalSession): boolean {
-    const command = session.activeCommand;
+    const turn = selectChatTurn(session.stateActorRef.getSnapshot());
+    const command = turn?.request.command;
     /* A refused read folds nothing more, so the run a command waits for would never arrive. */
     if (
       (command?.type !== 'start' && command?.type !== 'resume') ||
@@ -7999,10 +7970,7 @@ export class ChatSessionStore {
       return run === undefined;
     }
     return (
-      run !== undefined &&
-      run.attempt === session.resumedAttempt &&
-      run.lifecycle !== 'admitted' &&
-      run.lifecycle !== 'running'
+      run !== undefined && run.attempt === turn?.attempt && run.lifecycle !== 'admitted' && run.lifecycle !== 'running'
     );
   }
 
@@ -8023,24 +7991,64 @@ export class ChatSessionStore {
    * the run would never arrive, and the held session could never be disposed (a later reattach must not revive it).
    */
   #releaseRefusedRun(session: InternalSession): void {
-    session.watchedRunId = undefined;
-    if (!session.commandInFlight) {
-      session.activeCommand = undefined;
-    }
     this.#refreshStatus(session);
-    this.#scheduleRunReleaseIfTerminal(session);
+    this.#scheduleDisposalIfUnheld(session);
     /* L3: the turn and any held gesture are refused with the read (TD3 row 10). */
     this.#releaseTurn(session);
   }
 
-  #scheduleRunReleaseIfTerminal(session: InternalSession): void {
+  /**
+   * The session's hold against disposal (TD2, TD5): a command in flight, or the machine's turn while its run is awaited
+   * (`#awaitsRun`) or the ledger shows it admitted or running, or a seed held with no turn yet. A pause or an end lets
+   * it go, though the turn stays.
+   */
+  #holdsRun(session: InternalSession): boolean {
+    if (session.commandInFlight) {
+      return true;
+    }
+    const turn = selectChatTurn(session.stateActorRef.getSnapshot());
+    if (turn === undefined) {
+      return this.#holdsSeedGesture(session);
+    }
+    const lifecycle = this.#projectionContext(session.key)?.ledger.runs[turn.runId]?.lifecycle;
+    return this.#awaitsRun(session) || lifecycle === 'admitted' || lifecycle === 'running';
+  }
+
+  /**
+   * The run of the command in flight once L3 released its turn: the chat's read was refused for good, so the release
+   * named no command and the Stop stays the command's, owed until the log shows its run (TD5). After a release that
+   * named the command (L1, an outcome) there is none, and the Stop reads the log.
+   */
+  #refusedReadCommandRun(session: InternalSession): string | undefined {
+    const command = session.inFlightCommand;
+    if (
+      !session.commandInFlight ||
+      this.#observed.get(session.key)?.status !== 'refused' ||
+      (command?.type !== 'start' && command?.type !== 'resume')
+    ) {
+      return undefined;
+    }
+    return command.payload.runId;
+  }
+
+  /**
+   * A seed whose gesture the machine holds in `holding.log`, with no turn yet: it holds the session until L4 admits it
+   * or L3 refuses it, as the seed's start held it as built (TD2). A person's held gesture holds nothing.
+   */
+  #holdsSeedGesture(session: InternalSession): boolean {
+    const snapshot = session.stateActorRef.getSnapshot();
+    const gesture = selectChatGesture(snapshot);
+    return (
+      snapshot.matches({ run: { holding: 'log' } }) &&
+      gesture?.kind === 'regenerate' &&
+      gesture.requestId !== undefined &&
+      gesture.requestId === session.seedRequestId
+    );
+  }
+
+  /** Dispose an unviewed session once nothing holds it, after the current step. */
+  #scheduleDisposalIfUnheld(session: InternalSession): void {
     queueMicrotask(() => {
-      if (!session.runHeld || session.watchedRunId !== undefined || session.commandInFlight) {
-        return;
-      }
-      session.runHeld = false;
-      session.activeCommand = undefined;
-      this.#refreshStatus(session);
       this.#disposeIfUnreferenced(session);
     });
   }
@@ -8062,7 +8070,7 @@ export class ChatSessionStore {
   #disposeIfUnreferenced(session: InternalSession): void {
     if (
       session.viewRefcount > 0 ||
-      session.runHeld ||
+      this.#holdsRun(session) ||
       this.#isAdmittingTurn(session) ||
       this.#sessions.get(session.key) !== session
     ) {

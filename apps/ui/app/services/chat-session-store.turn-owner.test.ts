@@ -205,6 +205,31 @@ describe('a Stop’s target while a command is out', () => {
     });
   });
 
+  it('after L3 released its turn over another tab’s live run, that run is not cancelled and the Stop stays owed', async () => {
+    const answers = createAnswers(['req_r']);
+    await onQuietLog('chat_w6c_stop_l3_live', { answer: answers.respond, observed: true }, async (tab, log) => {
+      await tab.store.requestTurn(tab.chatId, regenerate('r'));
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toEqual(['req_r']);
+      });
+      log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+      await settle();
+      tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
+      await vi.waitFor(() => {
+        expect(runState(tab)).toBe('refused');
+      }, bound);
+      tab.store.stopRun(tab.chatId, 'stop-button');
+      await settle();
+      answers.resolve('req_r', applied({ commandId: 'req_r' } as HostCommand));
+      await vi.waitFor(() => {
+        expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
+      }, bound);
+      await settle();
+      expect(cancels(tab)).toEqual([]);
+      expect(tab.store.isStopping(tab.chatId)).toBe(true);
+    });
+  });
+
   it('while its turn is held, the Stop is aimed at the command’s run and its cancel goes once the log shows it', async () => {
     const answers = createAnswers(['req_r']);
     await onQuietLog('chat_w6c_stop_turn', { answer: answers.respond }, async (tab, log) => {

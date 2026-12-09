@@ -587,8 +587,14 @@ function useFittedLineToolCount(
     }
     const gap = line ? Number.parseFloat(getComputedStyle(line).columnGap) || 0 : 0;
     const tool = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] button')?.offsetWidth ?? 28;
+    // The last tool to come back takes the place of More tools and its hairline, so their room counts as free.
+    const more = count === total - 1 ? line?.querySelector<HTMLElement>('[aria-label="More tools"]') : undefined;
+    const moreHairline = more?.previousElementSibling;
+    const freed = more
+      ? more.offsetWidth + gap + (moreHairline instanceof HTMLElement ? moreHairline.offsetWidth + gap : 0)
+      : 0;
     const hasGrown = shrunkAt.current === undefined || room > shrunkAt.current;
-    if (count < total && hasGrown && room - width >= tool + gap) {
+    if (count < total && hasGrown && room - width + freed >= tool + gap) {
       shrunkAt.current = undefined;
       setCount(count + 1);
     }
@@ -603,6 +609,8 @@ function useFittedLineToolCount(
       setResized((value) => value + 1);
     });
     observer.observe(frame);
+    // A tool that appears late (AR once detected) widens the bar without resizing the frame or rendering this body.
+    observer.observe(bar);
     return () => {
       observer.disconnect();
     };

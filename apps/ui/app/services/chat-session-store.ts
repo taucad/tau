@@ -870,8 +870,9 @@ type InternalSession = ChatSession & {
   /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD2). */
   seedAwaitsDispatch: boolean;
   /**
-   * The turn's run was let go: it paused, or another run became current while it was open, with nothing awaited. Until
-   * the next dispatch the turn holds nothing and names no run to the store's readers, as built (TD5).
+   * The turn's run was let go: it paused, it ended at an attempt not above the turn's, or another run became current
+   * while it was open, with nothing awaited. Until the next dispatch the turn holds nothing and names no run to the
+   * store's readers, as built (TD5).
    */
   turnRunLetGo: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
@@ -8059,8 +8060,9 @@ export class ChatSessionStore {
   }
 
   /**
-   * The machine's turn as the store's readers take it (TD5): none once its run was let go (a pause, or another run
-   * current while it was open) until the next dispatch, as the deleted copy of the command was cleared then.
+   * The machine's turn as the store's readers take it (TD5): none once its run was let go (a pause, an end not above the
+   * turn's attempt, or another run current while it was open) until the next dispatch, as the deleted copy of the command
+   * was cleared then.
    */
   #heldTurn(session: InternalSession): ChatTurn | undefined {
     return session.turnRunLetGo ? undefined : selectChatTurn(session.stateActorRef.getSnapshot());

@@ -15,8 +15,10 @@ import { fileURLToPath } from 'node:url';
  * `du -sk build/server` total. Re-based in RR0 (React Router 8 migration) on the cleaned output: 33,928 KiB (33.1 MiB)
  * once no worker bundle, WASM file or client asset is left in it (`check-server-output.mts`), down from 82,080 KiB.
  * The old 11 MiB budget predated the server graph's growth and was not run in CI; this one is, with ~8% headroom.
+ * Raised by 128 KiB once `main` (83534f1f85) reached exactly 36 MiB locally and the shared one-path close glyph
+ * (`CloseIcon`, OP30) added a chunk and about 5 KB across the routes that draw a Close: 37,773,312 bytes in CI.
  */
-const ssrBundleByteBudget = 36 * 1024 * 1024;
+const ssrBundleByteBudget = 36 * 1024 * 1024 + 128 * 1024;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

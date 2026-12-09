@@ -10,6 +10,7 @@ import {
   menuSeparatorVariants,
   menuShortcutClass,
 } from '#components/menu.variants.js';
+import { useSearchFieldAutoFocus } from '#components/search-surface.js';
 
 type PrimitiveDivProps = React.ComponentPropsWithRef<'div'> & { readonly asChild?: boolean };
 type CommandProps = PrimitiveDivProps &
@@ -110,7 +111,8 @@ function CommandDialog({
 }
 
 /**
- * Filters command items as the user types.
+ * Filters command items as the user types. `autoFocus` focuses it with `preventScroll` (a search surface's shared
+ * behaviour), so opening a search on a phone never scrolls the field out of view.
  *
  * @public
  * @example <caption>Render a command search field.</caption>
@@ -121,14 +123,16 @@ function CommandDialog({
  * createElement(Command, null, createElement(CommandInput, { placeholder: 'Search commands' }));
  * ```
  */
-function CommandInput({ className, ...properties }: CommandInputProps): React.JSX.Element {
+function CommandInput({ className, autoFocus, ref, ...properties }: CommandInputProps): React.JSX.Element {
+  const fieldReference = useSearchFieldAutoFocus(autoFocus, ref);
   return (
     <div data-slot='command-input-wrapper' className={menuSearchWrapperClass}>
       <SearchIcon className='pointer-events-none absolute top-1/2 left-3 size-4 shrink-0 -translate-y-1/2 opacity-50' />
       <CommandPrimitive.Input
+        ref={fieldReference}
         data-slot='command-input'
         className={cn(
-          'flex h-7 w-full min-w-0 rounded-md border border-input bg-background py-1 pr-2 pl-8 text-sm shadow-xs transition-[box-shadow] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base dark:bg-input/30',
+          'flex h-7 w-full min-w-0 rounded-md border border-input max-md:shape-round bg-background py-1 pr-2 pl-8 text-sm shadow-xs transition-[box-shadow] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:text-base dark:bg-input/30',
           'focus-visible:focus-outline',
           className,
         )}

@@ -88,6 +88,9 @@ export const externalAgentsChannel = 'tau:external-agents';
  */
 export const machinesChannels = {
   completeBinding: 'tau:machines:complete-binding',
+  /* The renderer's Machines setting, which main relays to the services utility so the agent's machine tools follow it
+   * at once rather than at the next agent connection. */
+  setting: 'tau:machines:setting',
 } as const;
 
 /**

@@ -30,6 +30,10 @@ export const menuItemVariants = cva(
       highlight: {
         // Uses :not([class*='text-']) to match the same SVGs as the base muted rule with higher specificity
         focus: "focus:bg-menu-highlight focus:text-foreground focus:[&_svg:not([class*='text-'])]:text-foreground",
+        /* A phone drawer's row: it lights for keyboard focus only, never for the focus a drawer moves to its first row as
+           it opens (a press lights it through `drawer-row-dividers`). */
+        focusVisible:
+          "focus-visible:bg-menu-highlight focus-visible:text-foreground focus-visible:[&_svg:not([class*='text-'])]:text-foreground",
         selected:
           "hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-[selected=true]:bg-menu-highlight data-[selected=true]:text-foreground data-[selected=true]:[&_svg:not([class*='text-'])]:text-foreground",
       },
@@ -295,7 +299,7 @@ export const menuSwitchRowVariants = cva('justify-between', {
  * export const className = menuSwitchRowDescriptionClass;
  * ```
  */
-export const menuSwitchRowDescriptionClass = 'text-xs font-medium text-muted-foreground/80';
+export const menuSwitchRowDescriptionClass = 'text-xs text-muted-foreground';
 
 /**
  * The view-stack Back row: a full-width row at the list's own size, its ChevronLeft and "Back" muted.
@@ -375,7 +379,7 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 
 /**
  * The short horizontal slide a view enters with: from the right when it opens, from the left on a step back, none on
- * the first paint. Motion is skipped when the person prefers reduced motion.
+ * the first paint. Under reduced motion it is a short cross-fade at phone width and nothing on a desktop menu.
  *
  * @public
  *
@@ -389,8 +393,10 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 export const menuViewEnterVariants = cva('', {
   variants: {
     direction: {
-      forward: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2',
-      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2',
+      /* Under reduced motion a phone's view cross-fades in, with no slide (OP19); a desktop menu's swaps. */
+      forward:
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2 max-md:motion-reduce:view-fade',
+      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2 max-md:motion-reduce:view-fade',
       none: '',
     },
   },

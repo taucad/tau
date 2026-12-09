@@ -18,6 +18,7 @@ import {
   trustWorkerNameSegment,
   withTrustInWorkerName,
 } from '#machines/file-manager-worker-trust.js';
+import { repositoryApiUrlFromWorkerName } from '#machines/file-manager-worker-repository.js';
 
 /*
  * STO-25 E1b-2: the `trustFromRows` flag reaches the file-manager worker on its name, read synchronously as the page
@@ -101,5 +102,34 @@ describe('the trust option on the worker’s name', () => {
     expect(trustFromWorkerName(`x-${trustWorkerNameSegment}:fm-root:opfs`)).toBe('off');
     expect(trustFromWorkerName(withTrustInWorkerName(fileManagerWorkerName('indexeddb'), 'on'))).toBe('on');
     expect(homeBackendFromWorkerName(withTrustInWorkerName(fileManagerWorkerName('node'), 'on'))).toBe('node');
+  });
+});
+
+/*
+ * Project identity OQ11: the worker restores a missing identity record from the remote whose URL is this deployment's
+ * repository URL, so the API base URL reaches it on its name, read as its module evaluates.
+ */
+describe('the repository URL on the worker’s name', () => {
+  it('carries the API base URL beside Home’s engine, safe mode and trust', () => {
+    const name = fileManagerWorkerName('opfs', { safeMode: true });
+
+    createFileManagerWorker({ name, apiBaseUrl: 'https://tau.test:8443/api' }, storageWith({ trustFromRows: true }));
+
+    const [given] = started;
+    expect(repositoryApiUrlFromWorkerName(given)).toBe('https://tau.test:8443/api');
+    expect(homeBackendFromWorkerName(given!)).toBe('opfs');
+    expect(isSafeModeWorkerName(given!)).toBe(true);
+    expect(trustFromWorkerName(given)).toBe('on');
+  });
+
+  it('reads no URL from a name without one, and keeps the name as it was', () => {
+    const name = fileManagerWorkerName('node');
+
+    createFileManagerWorker({ name }, storageWith(undefined));
+
+    expect(started).toEqual([name]);
+    expect(repositoryApiUrlFromWorkerName(name)).toBeUndefined();
+    expect(repositoryApiUrlFromWorkerName(undefined)).toBeUndefined();
+    expect(repositoryApiUrlFromWorkerName('repository=%E0%A4%A:fm-root:opfs')).toBeUndefined();
   });
 });

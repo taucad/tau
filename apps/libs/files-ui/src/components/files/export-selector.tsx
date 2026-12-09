@@ -21,7 +21,7 @@ type GeometryUnitEntry = {
   actor: CadExportActor;
 };
 
-export type ExportSelectorVariant = 'sub' | 'popover' | 'inline';
+export type ExportSelectorVariant = 'popover' | 'inline';
 
 export type ExportSelectorProps = {
   /**
@@ -48,7 +48,6 @@ export type ExportSelectorProps = {
   readonly defaultEntryPath?: string;
   /**
    * Layout variant.
-   * - `sub`: bare body, sized for a `DropdownMenuSubContent`/`ContextMenuSubContent`.
    * - `popover`: wraps in a `Popover`.
    * - `inline`: returns just the body, no wrapper.
    */
@@ -157,7 +156,6 @@ function GeometryUnitPicker({
         searchPlaceHolder='Filter files…'
         title='Select geometry unit'
         description='Choose which file to export geometry from.'
-        isSearchEnabled={entries.length > 5}
         popoverProperties={{ className: 'w-[min(100vw-2rem,280px)]' }}
         onSelect={onSelect}
       >
@@ -264,7 +262,6 @@ function ExportSelectorBody({
  * allow the user to pick which geometry unit to export.
  *
  * Variants:
- * - `sub`: bare body sized for `DropdownMenuSubContent`/`ContextMenuSubContent`.
  * - `popover`: wrapped in a `Popover` whose trigger is `children`.
  * - `inline`: just the body — caller controls layout.
  */
@@ -329,10 +326,6 @@ export function ExportSelector({
         <PopoverContent className={cn('w-72 p-3', className)}>{body}</PopoverContent>
       </Popover>
     );
-  }
-
-  if (variant === 'sub') {
-    return <div className={cn('w-64 p-2', className)}>{body}</div>;
   }
 
   return <div className={className}>{body}</div>;

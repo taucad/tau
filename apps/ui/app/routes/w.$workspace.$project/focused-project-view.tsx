@@ -25,7 +25,7 @@ import { ChatWorkspaceAuthorityProvider } from '#providers/chat-workspace-author
 import { selectProjectSessionFileManager, selectProjectSessionRuntime } from '#services/sessions-store.js';
 import { ProjectWorkspaceProvider } from '#routes/w.$workspace.$project/project-workspace-provider.js';
 import { WorkbenchRecordHost } from '#routes/w.$workspace.$project/workbench-record-host.js';
-import { ProjectPrintRouteIntent } from '#routes/w.$workspace.$project/project-print-route-intent.js';
+import { ProjectPaneRouteIntent } from '#routes/w.$workspace.$project/project-pane-route-intent.js';
 import { ProjectShareRouteIntent } from '#routes/w.$workspace.$project/project-share-action.js';
 import { RevisionConflictChat } from '#routes/w.$workspace.$project/revision-conflict-chat.js';
 import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.js';
@@ -81,7 +81,7 @@ export function FocusedProjectView({
                 <ProjectWorkspaceProvider>
                   <WorkbenchRecordHost />
                   <ProjectShareRouteIntent />
-                  <ProjectPrintRouteIntent />
+                  <ProjectPaneRouteIntent />
                   <RevisionRestore />
                   {/* WP10: the backup funnel's product events, under product telemetry consent (A4). */}
                   <RevisionBackupEvents />

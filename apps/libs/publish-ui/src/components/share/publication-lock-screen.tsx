@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Archive, CloudOff, FileWarning, Lock, MapPin, TimerReset } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { cn } from '@taucad/ui/utils/cn';
 
 export type PublicationLockReason =
@@ -192,10 +193,14 @@ export function PublicationLockScreen({
           <p className='mt-2 text-sm text-muted-foreground'>{config.body}</p>
         </div>
 
-        <div className={cn('flex flex-col gap-3 sm:flex-row sm:justify-center')}>
-          {PrimaryControl}
-          {SecondaryControl}
-        </div>
+        {/* The ways forward (Mobile UI Policy, Rule 4): stacked chrome capsules below `sm`, 12px apart, each reaching
+            44px across the gap; a row from `sm` up as before. */}
+        <ControlSurface surface='chrome'>
+          <div className={cn('flex flex-col touch-gap-y-3 sm:flex-row sm:justify-center sm:gap-3')}>
+            {PrimaryControl}
+            {SecondaryControl}
+          </div>
+        </ControlSurface>
 
         {needOwnerHelpVariants.has(variant) ? (
           <p className='mt-6 text-center text-sm text-muted-foreground'>

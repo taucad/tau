@@ -64,33 +64,33 @@ describe('development reserve promise', () => {
   it('holds a 120 KB Astra turn at the base tariff for the bytes it can prove', () => {
     registerBillableModelMeterContracts();
     const held = authorizedAtoms({
-      model: 'openai-gpt-6-astra',
+      model: 'openai-gpt-6.2-astra',
       input: [{ role: 'user', content: 'x'.repeat(120_000) }],
       max_output_tokens: 16_384,
       stream: true,
     });
 
-    /* 120,109 serialized bytes + 64 per conversation element + 4,096 per route. */
-    expect(held.input).toBe(124_269n);
-    expect(held.sku).toBe('model:openai-gpt-6-astra');
-    /* 124,269 x 16.25 + 16,384 x 65 atoms, ceiled once. The same turn held
+    /* 120,111 serialized bytes + 64 per conversation element + 4,096 per route. */
+    expect(held.input).toBe(124_271n);
+    expect(held.sku).toBe('model:openai-gpt-6.2-astra');
+    /* 124,271 x 13 + 16,384 x 52 atoms, ceiled once. The same turn held
      * 42,445,000 atoms under the whole-context reserve. */
-    expect(held.atoms).toBe(3_084_332n);
+    expect(held.atoms).toBe(2_467_491n);
     expect(held.atoms).toBeLessThanOrEqual(3_100_000n);
   });
 
   it('holds a request whose bound reaches the threshold at the long-context tariff', () => {
     registerBillableModelMeterContracts();
     const held = authorizedAtoms({
-      model: 'openai-gpt-6-astra',
+      model: 'openai-gpt-6.2-astra',
       input: [{ role: 'user', content: 'x'.repeat(300_000) }],
       max_output_tokens: 16_384,
       stream: true,
     });
 
-    expect(held.sku).toBe('model:openai-gpt-6-astra:long-context');
-    /* 304,269 x 32.5 + 16,384 x 97.5, the premium tariff the bound cannot rule out. */
-    expect(held.atoms).toBe(11_486_183n);
+    expect(held.sku).toBe('model:openai-gpt-6.2-astra:long-context');
+    /* 304,271 x 26 + 16,384 x 78, the premium tariff the bound cannot rule out. */
+    expect(held.atoms).toBe(9_188_998n);
   });
 
   it('funds a long-context meter contract for every tiered route', () => {
@@ -99,8 +99,8 @@ describe('development reserve promise', () => {
     expect(tiered.map((route) => route.routeId)).toEqual([
       'anthropic-claude-haiku-5.5:long-context',
       'openai-gpt-6.1-terra:long-context',
-      'openai-gpt-6-astra:long-context',
-      'openai-gpt-6-sol:long-context',
+      'openai-gpt-6.2-astra:long-context',
+      'openai-gpt-6.2-sol:long-context',
       'openai-gpt-6-luna:long-context',
       'xai-grok-4.7:long-context',
       'xai-grok-4.6:long-context',

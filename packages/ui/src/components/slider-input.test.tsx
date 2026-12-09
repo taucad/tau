@@ -77,16 +77,18 @@ describe('SliderInput', () => {
     const { container, rerender } = renderSlider({ className: 'cursor-help ring-0' });
     const root = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
 
-    expect(root).toHaveClass('ring-1', 'ring-border/50', 'ring-inset', 'cursor-col-resize', 'hover:ring-border');
-    expect(root).not.toHaveClass('cursor-help', 'ring-0');
+    expect(root).toHaveClass('cursor-col-resize');
+    // A clean edge: no ring around the field at rest or under the pointer.
+    expect(root).not.toHaveClass('ring-1', 'ring-border/50', 'hover:ring-border');
+    expect(root).not.toHaveClass('cursor-help');
 
     rerender(<SliderInput {...defaultProperties} isReadOnly />);
     expect(root).toHaveClass('cursor-default');
-    expect(root).not.toHaveClass('cursor-col-resize', 'hover:ring-border');
+    expect(root).not.toHaveClass('cursor-col-resize');
 
     rerender(<SliderInput {...defaultProperties} disabled />);
     expect(root).toHaveClass('cursor-not-allowed');
-    expect(root).not.toHaveClass('cursor-col-resize', 'cursor-default', 'hover:ring-border');
+    expect(root).not.toHaveClass('cursor-col-resize', 'cursor-default');
   });
 
   it('renders the controlled display, slots, accessible input, and proportional fill', () => {

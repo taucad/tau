@@ -108,11 +108,12 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
         const loading = new Set<string>();
         const activities = new Set<string>();
         const collect = (): void => {
-          for (const element of document.querySelectorAll('[data-status="loading"], [aria-label="Current activity"]')) {
+          for (const element of document.querySelectorAll('[data-status="loading"], [data-slot="activity-status"]')) {
             if (element.getClientRects().length === 0) {
               continue;
             }
-            const labels = element.getAttribute('aria-label') === 'Current activity' ? activities : loading;
+            const labels =
+              element instanceof HTMLElement && element.dataset['slot'] === 'activity-status' ? activities : loading;
             labels.add(element.textContent.trim());
           }
         };
@@ -236,6 +237,12 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
     const { page } = session;
     await page.setViewportSize({ width: 1440, height: 1000 });
     try {
+      await expectVisible(composerOf(page), 120_000);
+      /* Queueing is a setting, off by default; with it off the follow-ups below would interrupt the held turn. */
+      await page.evaluate(() => {
+        localStorage.setItem('tau-chat-queue-follow-ups', 'true');
+      });
+      await page.reload();
       await expectVisible(composerOf(page), 120_000);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);

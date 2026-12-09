@@ -49,13 +49,13 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 }));
 
 const project = createProjectFixture({
-  id: 'proj_close_aaaaaaaaaaaaaa',
+  id: 'proj_closeaaaaaaaaaaaaaaaa',
   name: 'Close project',
   description: '',
   tags: [],
   assets: { main: { entryPath: 'main.ts' } },
 });
-const projectB = 'proj_close_bbbbbbbbbbbbbb';
+const projectB = 'proj_closebbbbbbbbbbbbbbbb';
 const manifestBytes = serializeProjectManifest(projectToManifest(project));
 const encoder = new TextEncoder();
 

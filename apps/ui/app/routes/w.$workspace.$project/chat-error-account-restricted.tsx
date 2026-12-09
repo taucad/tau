@@ -36,9 +36,9 @@ export const ChatErrorAccountRestricted = memo(function ({
       title='This account needs attention'
       description='Tau has paused spending on this account while we look at a billing issue. Contact support to continue.'
       actions={
-        <Button asChild variant='outline' size='xs'>
+        <Button asChild variant='outline' size='xs' glyph='sm'>
           <a href='mailto:help@tau.new'>
-            <Mail className='size-3.5' />
+            <Mail />
             Contact support
           </a>
         </Button>

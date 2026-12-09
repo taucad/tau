@@ -1,0 +1,224 @@
+{
+  "app/components/auth/settings/account/account-profile.tsx": {
+    "glyphs": 1
+  },
+  "app/components/auth/settings/account/change-avatar.tsx": {
+    "overrides": 3
+  },
+  "app/components/auth/user/user-button.tsx": {
+    "overrides": 3
+  },
+  "app/components/browser/browser-surface.tsx": {
+    "overrides": 2
+  },
+  "app/components/chat/chat-acp-activity.tsx": {
+    "overrides": 2
+  },
+  "app/components/chat/chat-add-menu.tsx": {
+    "overrides": 1,
+    "glyphs": 1
+  },
+  "app/components/chat/chat-agent-models.tsx": {
+    "overrides": 1
+  },
+  "app/components/chat/chat-agent-sheet.tsx": {
+    "overrides": 2,
+    "glyphs": 2,
+    "reason": "The copy action inside the refusal note keeps `sm`'s padding at the note's 28 px line."
+  },
+  "app/components/chat/chat-composer-static-bar.tsx": {
+    "overrides": 2,
+    "glyphs": 3
+  },
+  "app/components/chat/chat-permission-request.tsx": {
+    "overrides": 3
+  },
+  "app/components/chat/chat-question-queue.tsx": {
+    "overrides": 1,
+    "glyphs": 2
+  },
+  "app/components/chat/chat-task-card.tsx": {
+    "overrides": 3,
+    "reason": "The disclosure reads as the task list's own 14 px text on a 28 px row, its label in line with the tasks."
+  },
+  "app/components/chat/chat-textarea-desktop.tsx": {
+    "overrides": 1,
+    "glyphs": 1
+  },
+  "app/components/chat/chat-textarea-image-strip.tsx": {
+    "overrides": 1
+  },
+  "app/components/chat/chat-textarea-submit-button.tsx": {
+    "overrides": 5,
+    "glyphs": 6
+  },
+  "app/components/chat/project-composer-hand-off.tsx": {
+    "overrides": 1,
+    "glyphs": 1
+  },
+  "app/components/comments/comment-card.tsx": {
+    "overrides": 1
+  },
+  "app/components/dictation/dictation-controls.tsx": {
+    "overrides": 4,
+    "glyphs": 4
+  },
+  "app/components/filesystem/workspace-selector.tsx": {
+    "overrides": 1
+  },
+  "app/components/geometry/converter/converter.tsx": {
+    "overrides": 1,
+    "glyphs": 1
+  },
+  "app/components/github/github-repository-picker.tsx": {
+    "glyphs": 2
+  },
+  "app/components/inline-text-editor.tsx": {
+    "overrides": 1,
+    "reason": "The read-only face of a text field: its text sits at the field's 8 px inset, so editing does not move it."
+  },
+  "app/components/machines/machine-controls.tsx": {
+    "overrides": 2
+  },
+  "app/components/nav/nav-chat.tsx": {
+    "overrides": 1
+  },
+  "app/components/nav/nav-user.tsx": {
+    "overrides": 3
+  },
+  "app/components/nav/update-control.tsx": {
+    "overrides": 2,
+    "reason": "4 px sides put the label in line with the notice text above."
+  },
+  "app/components/panes/dockview-empty-action.tsx": {
+    "overrides": 4,
+    "glyphs": 1,
+    "reason": "The empty pane's list rows: 28 px, 12 px sides at 13 px text, one shared component."
+  },
+  "app/components/panes/dockview-open-file-action.tsx": {
+    "glyphs": 1
+  },
+  "app/components/panes/dockview-split-action.tsx": {
+    "glyphs": 1
+  },
+  "app/components/panes/dockview-tab-overflow-picker.tsx": {
+    "glyphs": 1
+  },
+  "app/components/project-library/cloud-project-preview.tsx": {
+    "glyphs": 1
+  },
+  "app/components/settings/general-settings.tsx": {
+    "overrides": 2,
+    "glyphs": 1,
+    "reason": "A select-style trigger at the settings value column's fixed width."
+  },
+  "app/components/settings/machines-settings.tsx": {
+    "overrides": 6
+  },
+  "app/components/settings/settings-header.tsx": {
+    "glyphs": 3
+  },
+  "app/components/share/fork-action.tsx": {
+    "overrides": 1
+  },
+  "app/components/share/publication-topbar.tsx": {
+    "overrides": 6,
+    "glyphs": 2
+  },
+  "app/components/ui/image-carousel-dialog.tsx": {
+    "overrides": 4
+  },
+  "app/routes/auth.desktop/desktop-consent.tsx": {
+    "overrides": 2
+  },
+  "app/routes/convert/route.tsx": {
+    "overrides": 3,
+    "glyphs": 2
+  },
+  "app/routes/import.$/route.tsx": {
+    "overrides": 4
+  },
+  "app/routes/plugins/route.tsx": {
+    "glyphs": 2
+  },
+  "app/routes/usage/route.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-editor-breadcrumbs.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-editor-file-tree.tsx": {
+    "overrides": 1,
+    "glyphs": 3
+  },
+  "app/routes/w.$workspace.$project/chat-history-settings.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-interface-nav.tsx": {
+    "overrides": 2,
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-kernel-timing.tsx": {
+    "overrides": 2,
+    "reason": "10 px sides, as the `sm` button with a glyph it replaced drew, so the desktop picker keeps its width."
+  },
+  "app/routes/w.$workspace.$project/chat-kernel-traces.tsx": {
+    "overrides": 1,
+    "glyphs": 5
+  },
+  "app/routes/w.$workspace.$project/chat-lane-toggle.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-message-reasoning.tsx": {
+    "overrides": 1
+  },
+  "app/routes/w.$workspace.$project/chat-message-tool-web-browser.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-revision-marker.tsx": {
+    "overrides": 1
+  },
+  "app/routes/w.$workspace.$project/chat-revisions.tsx": {
+    "overrides": 3,
+    "glyphs": 2,
+    "reason": "The branch chip reads at the revision list's 14 px text."
+  },
+  "app/routes/w.$workspace.$project/chat-tasks-sheet.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-viewer-dockview.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/chat-viewer-projection-picker.tsx": {
+    "overrides": 2,
+    "glyphs": 4
+  },
+  "app/routes/w.$workspace.$project/chat-workbench-dockview.tsx": {
+    "overrides": 2,
+    "glyphs": 3
+  },
+  "app/routes/w.$workspace.$project/mobile-project-top-bar.tsx": {
+    "overrides": 2,
+    "glyphs": 2
+  },
+  "app/routes/w.$workspace.$project/project-export-action.tsx": {
+    "overrides": 2,
+    "reason": "The 28 px default for the project bar (32 at phone width, a final-pass item); callers pass their own size, which `size='dense'` would re-pad with a glyph."
+  },
+  "app/routes/w.$workspace.$project/record-issues-action.tsx": {
+    "overrides": 1,
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/revision-collaborators.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project/revision-marker.tsx": {
+    "overrides": 1
+  },
+  "app/routes/w.$workspace.$project/revision-status-action.tsx": {
+    "glyphs": 1
+  },
+  "app/routes/w.$workspace.$project_.preview/preview-workbench.tsx": {
+    "overrides": 9
+  }
+}

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { isMachinesFeatureEnabled } from '@taucad/types/constants';
 import { ENV } from '#environment.config.js';
+import { isDesktopTarget } from '#lib/build-target.js';
 
 /**
  * Feature Flag Registry
@@ -32,7 +32,21 @@ export type FlagDefinition = {
    * flags too, so a developer can turn one on from the console. A PostHog-backed flag never reads `tau:flags`.
    */
   readonly localOverride?: false;
+  /**
+   * `true` for a flag only the desktop app can act on. The web build leaves it out of Experimental settings and keeps it
+   * at its default whatever `tau:flags` stores, so a toggle that would do nothing there never shows.
+   */
+  readonly desktopOnly?: true;
 };
+
+/**
+ * Whether this build offers a flag: every flag on desktop, and on the web every flag not marked `desktopOnly`.
+ *
+ * @param definition - The flag's registry entry.
+ * @returns Whether the flag can be shown and overridden in this build.
+ */
+export const isFlagOfferedHere = (definition: FlagDefinition): boolean =>
+  definition.desktopOnly !== true || isDesktopTarget();
 
 /**
  * Resolve the boolean default for `tauDebug` (the *Debug tools* switch).
@@ -61,11 +75,12 @@ const tauDebugDefault = resolveTauDebugDefault({
 
 export const flagRegistry = {
   machines: {
-    schema: z.boolean().default(isMachinesFeatureEnabled(ENV.TAU_MACHINES_ENABLED)),
-    showInExperimental: false,
-    localOverride: false,
+    schema: z.boolean().default(false),
+    showInExperimental: true,
+    /* Machines are hosted by the desktop services utility; the web build has none to connect to. */
+    desktopOnly: true,
     label: 'Machines',
-    description: 'Connect machines and use the Print workbench',
+    description: 'Connect 3D printers, CNC mills and other machines, and send jobs from the Print workbench',
   },
   automaticReload: {
     schema: z.boolean().default(false),
@@ -146,6 +161,13 @@ export const flagRegistry = {
     label: 'Comment pins',
     description: 'Pin numbered comments on the model and mark up images for the chat',
   },
+  humanProse: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    posthogKey: 'human-prose',
+    label: 'Human-friendly replies',
+    description: "The agent's replies talk about the part and its practical effects in plain language",
+  },
   admissionOrder: {
     showInExperimental: false,
     schema: z.boolean().default(false),
@@ -220,7 +242,8 @@ export const isRemoteFeatureFlag = (name: FeatureFlagName): name is RemoteFeatur
 export const featureFlagNames = Object.keys(flagRegistry) as FeatureFlagName[];
 
 export const experimentalFeatureFlagNames: readonly LocalFeatureFlagName[] = featureFlagNames.filter(
-  (name): name is LocalFeatureFlagName => flagRegistry[name].showInExperimental && !isRemoteFeatureFlag(name),
+  (name): name is LocalFeatureFlagName =>
+    flagRegistry[name].showInExperimental && isFlagOfferedHere(flagRegistry[name]) && !isRemoteFeatureFlag(name),
 );
 
 /**

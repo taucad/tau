@@ -27,6 +27,7 @@ import { permissionReadbackCapability, supportsPermissionReadback } from '#acp/p
 import type { GrokQuestionRequest, GrokQuestionResponse } from '#acp/grok-questions.js';
 import { withGrokModels } from '#acp/grok-models.js';
 import { modeDecisionOf, modeOptionOf, modeValuesOf, planModeId, withoutPlanModes } from '#acp/acp-modes.js';
+import { carriesReplyStyle, replyStyleSessionField } from '#acp/reply-style.js';
 import type { ModeDecision } from '#acp/acp-modes.js';
 import { createAsyncLogic, createCallbackLogic, setup, types } from 'xstate';
 import type { AnyActorRef } from 'xstate';
@@ -740,6 +741,13 @@ const usageState = (usage: AcpUsage): JsonObject => ({
   ...(typeof usage.cachedWriteTokens === 'number' ? { cachedWriteTokens: usage.cachedWriteTokens } : {}),
 });
 
+/* The reply-style mark of a record: the child's own session once a prompt of it carried the block, else the mark the
+ * record already has, so a whole record never drops it. */
+const replyStyleMarkOf = (context: AcpSessionContext, prior: JsonObject | undefined): JsonObject => {
+  const marked = context.replyStyled === true ? context.acpSessionId : stringField(prior, replyStyleSessionField);
+  return marked === undefined ? {} : { [replyStyleSessionField]: marked };
+};
+
 /**
  * The chat's ACP session record, whole (W10 EA-R9).
  *
@@ -747,7 +755,8 @@ const usageState = (usage: AcpUsage): JsonObject => ({
  * so a partial record on a later turn would read back as the opening turn's
  * stale one (F7, F8). What the session owns is its current value; a title it
  * has not re-proposed is carried from the record, and a lifted limit is written
- * as `null` because `remember` merges.
+ * as `null` because `remember` merges. The reply-style mark is the session this
+ * child sent the block to, else the one the record already names.
  *
  * @param context - The child.
  * @param lent - The turn whose record this is.
@@ -771,6 +780,7 @@ export const sessionRecordOf = (context: AcpSessionContext, lent: AcpLend): Json
     acpSessionId: context.acpSessionId ?? '',
     ...(context.presentation.hostId === undefined ? {} : { hostId: context.presentation.hostId }),
     acpPromptedRequestId: context.promptedRequestId ?? null,
+    ...replyStyleMarkOf(context, prior),
     cwd: context.cwd,
     ...(context.mode === undefined ? {} : { mode: context.mode }),
     ...(defaultModeId === undefined ? {} : { defaultModeId }),
@@ -1204,6 +1214,8 @@ const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, patch: Partial
   }
   const prompt = promptOf(next, next.lent);
   const blocks = 'code' in prompt ? prompt : sendable(next, prompt);
+  /* Read off the lent blocks: an agent with no embedded context is sent the same text without its resource. */
+  const sendsReplyStyle = !('code' in prompt) && carriesReplyStyle(prompt);
   if ('code' in blocks) {
     return flush(next, enq, { ...patch, outcome: failed(blocks) });
   }
@@ -1230,6 +1242,8 @@ const configureOrPrompt = (context: AcpBusyContext, enq: Enqueue, patch: Partial
       presentation,
       defaultModeId,
       promptedRequestId: next.lent.requestId,
+      /* The block is sent once a vendor session: this prompt carries it, so the record marks this session. */
+      ...(sendsReplyStyle ? { replyStyled: true } : {}),
       ...ask(next, enq, {
         method: 'session/prompt',
         params: {

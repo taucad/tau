@@ -1,5 +1,9 @@
 import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
-import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
+import type {
+  ProjectLibraryState,
+  ProjectLibraryLocatorUpdate,
+} from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
 
 /**
@@ -17,25 +21,29 @@ export type StorageProvider = {
   // Application UI preference operations
   // ---------------------------------------------------------------------------
   getAppUiPreferences(): Promise<AppUiPreferences>;
-  setProjectDisclosure(projectId: string, expanded: boolean | undefined): Promise<AppUiPreferences | undefined>;
+  setProjectDisclosure(
+    workingCopyId: WorkingCopyId,
+    expanded: boolean | undefined,
+  ): Promise<AppUiPreferences | undefined>;
 
   // ---------------------------------------------------------------------------
-  // Project-library operations
+  // Project-library operations: one row per working copy (project identity blueprint, audit row 14)
   // ---------------------------------------------------------------------------
   createProjectLibraryState(state: ProjectLibraryState): Promise<ProjectLibraryState>;
   createProjectLibraryStates(states: readonly ProjectLibraryState[]): Promise<ProjectLibraryState[]>;
-  getProjectLibraryState(projectId: string): Promise<ProjectLibraryState | undefined>;
-  getProjectLibraryStates(projectIds?: readonly string[]): Promise<ProjectLibraryState[]>;
-  touchProjectActivity(projectId: string, activityAt?: number): Promise<ProjectLibraryState | undefined>;
-  setGeoSpecCandidateConsent(projectId: string, enabled: boolean): Promise<ProjectLibraryState | undefined>;
-  trashProject(projectId: string, deletedAt?: number): Promise<ProjectLibraryState | undefined>;
-  restoreProject(projectId: string): Promise<ProjectLibraryState | undefined>;
-  deleteProjectLibraryState(projectId: string): Promise<void>;
+  getProjectLibraryState(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined>;
+  getProjectLibraryStates(workingCopyIds?: readonly WorkingCopyId[]): Promise<ProjectLibraryState[]>;
+  setProjectLibraryLocators(updates: readonly ProjectLibraryLocatorUpdate[]): Promise<number>;
+  touchProjectActivity(workingCopyId: WorkingCopyId, activityAt?: number): Promise<ProjectLibraryState | undefined>;
+  setGeoSpecCandidateConsent(workingCopyId: WorkingCopyId, enabled: boolean): Promise<ProjectLibraryState | undefined>;
+  trashProject(workingCopyId: WorkingCopyId, deletedAt?: number): Promise<ProjectLibraryState | undefined>;
+  restoreProject(workingCopyId: WorkingCopyId): Promise<ProjectLibraryState | undefined>;
+  deleteProjectLibraryState(workingCopyId: WorkingCopyId): Promise<void>;
 
   // ---------------------------------------------------------------------------
-  // Editor state operations
+  // Editor state operations: one layout per working copy (audit row 13)
   // ---------------------------------------------------------------------------
-  getEditorState(projectId: string): Promise<EditorState | undefined>;
+  getEditorState(workingCopyId: WorkingCopyId): Promise<EditorState | undefined>;
   updateEditorState(editorState: EditorStateInput): Promise<EditorState>;
-  deleteEditorState(projectId: string): Promise<void>;
+  deleteEditorState(workingCopyId: WorkingCopyId): Promise<void>;
 };

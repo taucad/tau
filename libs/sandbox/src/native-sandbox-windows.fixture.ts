@@ -1,5 +1,5 @@
 /**
- * A stand-in for `tau-windows-sandbox.exe` in the native adapter's orchestration tests: it speaks the framed launch
+ * A stand-in for `tau-sandbox-launcher.exe` in the native adapter's orchestration tests: it speaks the framed launch
  * protocol (`windows-sandbox/README.md`, native launches) and answers `status --quick` and `restore`, but **contains
  * nothing** and runs no worker. Its "worker" echoes standard input to standard output. It proves the adapter's
  * plumbing, ordering and recovery, never containment.
@@ -59,12 +59,15 @@ switch (command) {
         `${JSON.stringify(
           control.status ?? {
             accountSid: 'S-1-5-21-1-2-3-1001',
-            forUser: 'S-1-5-21-1-2-3-1000',
+            account: 'TauSandbox_0a1b2c3d',
             componentVersion: 1,
             protocol: 1,
             oldestSupportedLauncher: 1,
             installed: true,
-            persons: [{ sid: 'S-1-5-21-1-2-3-1000' }],
+            persons: [
+              { sid: 'S-1-5-21-1-2-3-1000', account: 'TauSandbox_0a1b2c3d', accountSid: 'S-1-5-21-1-2-3-1001' },
+            ],
+            currentPerson: true,
             profilePresent: true,
             launcherProtocol: 1,
           },

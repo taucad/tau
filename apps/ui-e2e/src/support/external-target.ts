@@ -392,6 +392,8 @@ export type UiBrowserCommands = {
   uiSampleCameraDuringClick(selector: string, frameCount: number): Promise<unknown[]>;
   uiScrollTarget(selector: string, surface?: TargetSurface): Promise<void>;
   uiSetTargetOffline(offline: boolean): Promise<void>;
+  /** The served build's service worker precache list, as URL paths. */
+  uiPrecacheUrls(): Promise<readonly string[]>;
   uiFailEntryChunk(fail: boolean): Promise<void>;
   uiSetViewport(viewport: TargetViewport, surface?: TargetSurface): Promise<void>;
   uiStartHostFixture(): Promise<string>;

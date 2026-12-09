@@ -39,6 +39,14 @@ describe('SwitchRow', () => {
     expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
+  it('draws its description at regular weight in the muted foreground, as every settings row does (OP76, D24)', () => {
+    render(<FastMode />);
+    const description = screen.getByText('1.5x speed, increased usage');
+    expect(description).toHaveClass('text-xs', 'text-muted-foreground');
+    expect(description).not.toHaveClass('font-medium');
+    expect(description.className).not.toMatch(/text-muted-foreground\//);
+  });
+
   it('refuses changes while disabled', () => {
     const onChange = vi.fn();
     render(

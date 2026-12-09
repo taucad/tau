@@ -6,6 +6,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents } from '@taucad/xstate-testing/paths';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ChatMode } from '@taucad/chat/constants';
+import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
 import { createAttachmentStore } from '#db/attachment-store.js';
@@ -318,6 +319,27 @@ describe('draftMachine', () => {
       expect(actor.getSnapshot().context.draftAnnotations?.comments.map(({ number, text }) => [number, text])).toEqual([
         [1, 'On B'],
       ]);
+      actor.stop();
+    });
+
+    it('should keep the annotations of bytes another attachment still holds when one copy goes', async () => {
+      const { actor } = createHarness();
+      actor.start();
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
+      actor.send({ type: 'addDraftAttachment', dataUrl: pngA, model: imageOnlyModel });
+      await waitFor(actor, (s) => s.context.draftAttachments.length === 2);
+      const url = attachmentUrl(actor.getSnapshot().context.draftAttachments[0]!);
+      const annotations: MessageAnnotations = {
+        version: 1,
+        comments: [{ number: 1, text: 'On A', image: 'a', at: [0.1, 0.1] }],
+        images: [{ id: 'a', width: 10, height: 10, attachment: url, marks: [] }],
+      };
+      actor.send({ type: 'setDraftAnnotations', annotations });
+      actor.send({ type: 'removeDraftAttachment', index: 1 });
+      expect(actor.getSnapshot().context.draftAttachments).toHaveLength(1);
+      expect(actor.getSnapshot().context.draftAnnotations).toEqual(annotations);
+      actor.send({ type: 'removeDraftAttachment', index: 0 });
+      expect(actor.getSnapshot().context.draftAnnotations?.comments ?? []).toEqual([]);
       actor.stop();
     });
 

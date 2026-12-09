@@ -286,7 +286,7 @@ const openTab = async (device: Device, chatId: string, options: TabOptions = {})
       async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
     );
   const admit = (): (() => void) =>
-    publishChatTurnAdmission(chatId, async (gesture) => {
+    publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       onGesture?.(gesture);
       if (stampsRefusal !== undefined) {
         store.get(chatId)?.persistenceActorRef.send({
@@ -806,7 +806,7 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
     const tab = await openTab(device, chatId, { refuses: new Error('The model is not available.') });
     /* The turn host saves its own refusal, as `surfaceDispatchFailure` does, before it throws. */
     tab.unadmit();
-    publishChatTurnAdmission(chatId, async () => {
+    publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => {
       tab.store.get(chatId)?.persistenceActorRef.send({
         type: 'setPersistedError',
         error: { category: 'generic', title: 'Error', message: 'The model is not available.', requestId: 'gesture:1' },

@@ -92,7 +92,12 @@ export function ViewerHeaderActions({
       {trailing === undefined || trailing === null ? null : (
         <>
           {/* The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height. */}
-          <Separator orientation='vertical' className='data-[orientation=vertical]:h-4' />
+          {/* In a viewer under 20rem the cluster is the header's own upper row (`dockview-theme.ts`): the trailing
+              control keeps the row's end and the actions its start. */}
+          <Separator
+            orientation='vertical'
+            className='data-[orientation=vertical]:h-4 md:@max-[20rem]/viewer:ml-auto'
+          />
           {trailing}
         </>
       )}

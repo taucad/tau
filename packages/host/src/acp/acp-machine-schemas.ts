@@ -95,6 +95,9 @@ export const childContextSchema = z.object({
   contextLost: z.boolean(),
   /** Request whose prompt was dispatched; cleared for every new lend. */
   promptedRequestId: z.string().optional(),
+  /* A prompt of this child carried Tau's reply-style block (`#acp/reply-style`). A child holds one session for its
+   * life, so the record marks that session. */
+  replyStyled: z.boolean().optional(),
   /* The first lend after the open still owes the opening record. */
   fresh: z.boolean(),
   configOptions: json<readonly SessionConfigOption[] | undefined>(),

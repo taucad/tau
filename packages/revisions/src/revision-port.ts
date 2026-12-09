@@ -452,6 +452,12 @@ export type Checkout = Readonly<{
   projectId: string;
   /** Where the files are: a host path on a disk host, a route on the browser leg. */
   root: string;
+  /**
+   * Where a linked checkout's tree is in its storage root, as its working copy's registry records it (project identity
+   * OQ6): `.tau/checkouts/<projectId>/<name>`. A host mounts the checkout's route over it. Absent on a live checkout
+   * and on a leg that keeps the tree where `root` already says.
+   */
+  tree?: string;
   kind: 'live' | 'linked';
   /** The branch this checkout tracks, or `undefined` when its head is detached. */
   branch: string | undefined;
@@ -693,21 +699,6 @@ export type RevisionTreeListing = Readonly<{
 }>;
 
 /**
- * A head listing pruned by subtree id (`listTreeExcept`): the files under every tree it read, and the directories whose
- * id was the one it was given, which it did not read.
- *
- * @public
- */
-export type RevisionTreeListingExcept = Readonly<{
-  /** The files of the trees it read, as `listTree` lists them; none under a directory in `same`. */
-  entries: readonly RevisionTreeListing[];
-  /** Directories, `''` for the root, whose tree id was the known one: their files are exactly the caller's. */
-  same: readonly string[];
-  /** Tree objects read. */
-  treesRead: number;
-}>;
-
-/**
  * The substrate capability. Every host constructs one; the port, not the
  * engine, is the seam callers program against.
  *
@@ -725,12 +716,6 @@ export type RevisionPort = Readonly<{
    * `undefined` when the store does not hold the revision.
    */
   listTree?(id: RevisionId): Promise<readonly RevisionTreeListing[] | undefined>;
-  /**
-   * `listTree`, pruned by subtree id: a directory whose tree id equals `known`'s for its path (`''` the root) is named
-   * in `same` and not read, since a tree id is the hash of its exact entries. Only the trees that differ are read.
-   * `undefined` when the store does not hold the revision. A host may leave it out; callers then use `listTree`.
-   */
-  listTreeExcept?(id: RevisionId, known: ReadonlyMap<string, string>): Promise<RevisionTreeListingExcept | undefined>;
   /**
    * One large object from this store alone, or `undefined` when it is not
    * here; nothing is fetched. A host whose checkouts never hold a placeholder
@@ -855,7 +840,10 @@ export type RevisionPort = Readonly<{
    * with a branch that says *Needs resolution* and nothing to resolve.
    */
   conflicts(id: RevisionId): Promise<RevisionConflict | undefined>;
-  /** Every place this project's files are, live checkout first. */
+  /**
+   * Every place this project's files are, live checkout first. A linked checkout whose tree this working copy cannot
+   * tell is its own (project identity OQ6) is not listed: its record is kept, and still holds its branch.
+   */
   listCheckouts?(): Promise<readonly Checkout[]>;
   /**
    * The untracked paths one checkout's own Git ignore rules exclude.
@@ -910,6 +898,11 @@ export type RevisionPort = Readonly<{
   addCheckout?(input: AddCheckoutInput): Promise<Checkout>;
   /** Remove one linked checkout. Removing the live checkout is refused. */
   removeCheckout?(id: string): Promise<void>;
+  /**
+   * Drop every linked-checkout record this store holds, leaving every tree where it is and every branch at its head:
+   * a byte copy's registry names its source's trees (project identity OQ6, I14). Run by a held copy's first-open step.
+   */
+  forgetCheckouts?(): Promise<void>;
 }>;
 
 /**
@@ -942,6 +935,12 @@ export type RevisionPortErrorCode =
   | 'BRANCH_RENAME_PUSHED'
   /** The requested branch already has a checkout, or the id names no checkout. */
   | 'CHECKOUT_CONFLICT'
+  /**
+   * This copy of the project is held from the cloud (project identity OQ1, OQ19): it was copied outside Tau, and
+   * nothing is exchanged with the cloud until the person chooses to keep it in sync or make it a separate project.
+   * Refused before any request.
+   */
+  | 'CLOUD_HELD'
   | 'ENGINE_FAILED'
   | 'ENGINE_UNAVAILABLE'
   /** A budgeted fetch exceeded its aggregate response-body ceiling. */
@@ -958,6 +957,11 @@ export type RevisionPortErrorCode =
   | 'LFS_REMOTE_UNSUPPORTED'
   /** A large object this revision references is not in this store, and cannot be fetched. */
   | 'MISSING_LARGE_OBJECT'
+  /**
+   * The directory now holds another project than the one this session was opened for (project identity R6): another
+   * client made it a separate project. A push is refused before any request, so it never reaches the old project.
+   */
+  | 'PROJECT_CHANGED'
   /**
    * This page load started in safe mode, which makes no Tau Cloud read or write (W9 R5, operator ruling). Refused
    * before any request; a normal restart ends it, so no retry can.

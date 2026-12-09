@@ -13,6 +13,7 @@ import {
   Vector2,
   Vector3,
   Vector4,
+  WebGPUCoordinateSystem,
 } from 'three';
 import {
   attachCameraWheelRouter,
@@ -351,5 +352,53 @@ describe('the routed press on macOS', () => {
     element.dispatchEvent(mousePointer('pointerup', { button: 0 }));
     element.dispatchEvent(mousePointer('pointerdown', { button: 0, buttons: 1 }));
     expect(controls.mouseButtons.left).toBe(CameraControlsImpl.ACTION.ROTATE);
+  });
+});
+
+describe('zoom to cursor in orthographic', () => {
+  /*
+   * Under WebGPU's reversed depth, Three's own orthographic ray starts beyond the scene, behind the target plane, so
+   * the cursor's point on that plane was never found and every wheel step zoomed toward the view centre.
+   */
+  it.each(['webgl', 'webgpu-reversed'] as const)('keeps the point under the cursor in place with %s depth', (depth) => {
+    const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    if (depth === 'webgpu-reversed') {
+      // What the WebGPU renderer (`reversedDepthBuffer: true`) leaves on a camera it draws with.
+      camera.coordinateSystem = WebGPUCoordinateSystem;
+      Object.assign(camera, { _reversedDepth: true });
+      camera.updateProjectionMatrix();
+    }
+    camera.position.set(0, 0, 10);
+    const element = document.createElement('div');
+    element.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 200 });
+    document.body.append(element);
+    const controls = new CameraControlsImpl(camera);
+    controls.smoothTime = 0;
+    controls.draggingSmoothTime = 0;
+    controls.connect(element);
+    const detach = attachCameraWheelRouter({
+      controls,
+      element,
+      getRouting: () => ({ cameraInput: { zoomToCursor: true }, enablePan: true, enableZoom: true }),
+      platform: 'other',
+    });
+    cleanups.push(() => {
+      detach();
+      controls.dispose();
+      element.remove();
+    });
+
+    // The cursor halfway to the right edge: world x 0.5 on the target plane at zoom 1.
+    element.dispatchEvent(
+      new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: 150, clientY: 100 }),
+    );
+    controls.update(1);
+
+    const { zoom } = camera;
+    const target = controls.getTarget(new Vector3());
+    expect(zoom).toBeGreaterThan(1);
+    // The world point under the cursor after the step: the target plus the cursor's offset at the new zoom.
+    expect(target.x + 0.5 / zoom).toBeCloseTo(0.5, 6);
+    expect(target.y).toBeCloseTo(0, 6);
   });
 });

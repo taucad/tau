@@ -35,6 +35,7 @@ export default defineConfig({
       'src/support/acp-install.test.ts',
       'src/support/two-client/git-faults.test.ts',
       'scripts/qualification-cdp-ready.test.mts',
+      'scripts/qualification-sandbox-records.test.mts',
     ],
   },
 });

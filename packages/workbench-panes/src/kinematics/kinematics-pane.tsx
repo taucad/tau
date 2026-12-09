@@ -70,6 +70,7 @@ import {
   withSymbol,
 } from '#kinematics/kinematics-format.js';
 import { RelationBadge } from '#kinematics/kinematics-relation.jsx';
+import { PaneSurface } from '#components/pane-surface.jsx';
 
 /** A followers list shows this many rows before "Show N more", as the Revisions history does (`rowLimit`). */
 const followerPageSize = 12;
@@ -508,6 +509,7 @@ function DriverGroup({
                 <Button
                   variant='ghost'
                   size='xs'
+                  glyph='xs'
                   className='mx-1 mt-0.5 text-muted-foreground'
                   onClick={() => {
                     onDisclosureChange((current) => ({
@@ -516,7 +518,7 @@ function DriverGroup({
                     }));
                   }}
                 >
-                  <ChevronDown aria-hidden className='size-3' />
+                  <ChevronDown aria-hidden />
                   Show {matching.length - followerPageSize} more
                 </Button>
               ) : null}
@@ -1157,16 +1159,18 @@ function KinematicsPanelHeader({
   readonly params: KinematicsPanelParams;
 }): React.JSX.Element {
   return (
-    <PaneviewHeader api={api} title={params.entryPath}>
-      {params.graphicsRef === undefined ? null : (
-        <KinematicsHeaderControls
-          graphicsRef={params.graphicsRef}
-          entryPath={params.entryPath}
-          disclosure={params.disclosure}
-          onDisclosureChange={params.onDisclosureChange}
-        />
-      )}
-    </PaneviewHeader>
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={params.entryPath}>
+        {params.graphicsRef === undefined ? null : (
+          <KinematicsHeaderControls
+            graphicsRef={params.graphicsRef}
+            entryPath={params.entryPath}
+            disclosure={params.disclosure}
+            onDisclosureChange={params.onDisclosureChange}
+          />
+        )}
+      </PaneviewHeader>
+    </PaneSurface>
   );
 }
 
@@ -1326,29 +1330,31 @@ export function KinematicsPane(): React.JSX.Element {
   );
 
   return (
-    <div
-      data-slot='kinematics-panel-body'
-      data-testid='kinematics-pane'
-      /* Each joint's typed value takes the 40px touch row under a coarse pointer, as a parameter does (PN-KIN-1, I3). */
-      className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar pointer-coarse:[--param-field-h:2.5rem] pointer-coarse:[&_input]:text-base'
-    >
-      <PaneSearchRegion data-slot='kinematics-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-        <SearchInput
-          aria-label='Filter joints and parts'
-          placeholder='Filter joints and parts…'
-          value={filterTerm}
-          className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-          onChange={(event) => {
-            setFilterTerm(event.target.value);
-          }}
-          onClear={() => {
-            setFilterTerm('');
-          }}
-        />
-      </PaneSearchRegion>
-      <div className='min-h-0 flex-1 overflow-hidden'>
-        <KinematicsContent filterTerm={filterTerm} isShown={isShown} reveal={reveal} useUnitStatus={useUnitStatus} />
+    <PaneSurface>
+      <div
+        data-slot='kinematics-panel-body'
+        data-testid='kinematics-pane'
+        /* Each joint's typed value takes the 40px touch row under a coarse pointer, as a parameter does (PN-KIN-1, I3). */
+        className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base'
+      >
+        <PaneSearchRegion data-slot='kinematics-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+          <SearchInput
+            aria-label='Filter joints and parts'
+            placeholder='Filter joints and parts…'
+            value={filterTerm}
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
+            onChange={(event) => {
+              setFilterTerm(event.target.value);
+            }}
+            onClear={() => {
+              setFilterTerm('');
+            }}
+          />
+        </PaneSearchRegion>
+        <div className='min-h-0 flex-1 overflow-hidden'>
+          <KinematicsContent filterTerm={filterTerm} isShown={isShown} reveal={reveal} useUnitStatus={useUnitStatus} />
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }

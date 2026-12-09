@@ -20,7 +20,7 @@ import { waitForStageReady } from '#support/viewer-stage.js';
  * The phone page sweep (canvas PG; charter D11, W9, I2, I3, I6; ledger § 3 item 10): each shell page and page state
  * the canvas draws, on a coarse-pointer touch phone at 320×640 and 390×844, on the production route. Every state
  * meets the page rules (WCAG 2.2 AA axe with no violation of any impact, no serious axe finding, no horizontal
- * overflow, the 48px bar with its title where the route has one) and shows the outcome the canvas states.
+ * overflow, the 52px bar with its title where the route has one) and shows the outcome the canvas states.
  *
  * The e2e build is the self-host variant with no API behind it, so every page here is signed out and every account
  * request fails: the sign-in, invitation and session states below are the ones a visitor whose session cannot be
@@ -43,16 +43,18 @@ const expectPageRules = (audit: PhonePageAudit, state: string): void => {
 };
 
 /**
- * The shell's 48px phone bar: the sidebar trigger, the route's title when it names one, and the back crumb when the
+ * The shell's 52px phone bar: the sidebar trigger, the route's title when it names one, and the Back circle when the
  * route is nested (`undefined` for a top-level route, which must show none).
  */
 const expectShellBar = async (title: string | undefined, width: number, crumb?: string): Promise<void> => {
   const bar = await readPhoneBar();
-  expect.soft(bar.height, 'a 48px top bar').toBe(48);
+  // Rule 6: a 52px band whose start slot is the sidebar toggle on a top-level page, or Back on a nested one.
+  expect.soft(bar.height, 'a 52px top bar').toBe(52);
   expect.soft(bar.overflow, 'the bar does not scroll sideways').toBe(0);
-  expect.soft(bar.trigger, 'a 40px sidebar trigger').toBeGreaterThanOrEqual(40);
+  const start = crumb === undefined ? bar.trigger : bar.crumb?.height;
+  expect.soft(start, 'a 44px start circle').toBeGreaterThanOrEqual(44);
   expect.soft(bar.title, 'the bar title').toBe(title);
-  expect.soft(bar.crumb?.label, 'the back crumb').toBe(crumb);
+  expect.soft(bar.crumb?.label, 'the Back circle').toBe(crumb);
   expect.soft(bar.crumb?.right ?? 0, 'the crumb fits the bar').toBeLessThanOrEqual(width);
 };
 
@@ -105,6 +107,9 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     expectPageRules(audit, 'home');
     // Home is untitled and session-neutral: the bar is the sidebar trigger alone, with no action.
     await expectShellBar(undefined, viewport.width);
+    // OP54: the composer is followed directly by Projects; no "or" divider and no Build from code below md.
+    await target.expectHidden(selectors.getByRole('link', { name: 'Build from code' }));
+    await target.expectHidden(selectors.getByText('or', { exact: true }));
     const homeHeading = selectors.getByRole('heading', { level: 1, name: 'What do you want to build?' });
     const [headingBox, composerBox, projectsBox] = await Promise.all([
       box(homeHeading),
@@ -158,10 +163,11 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
     await expectShellBar('Projects', viewport.width);
   });
 
-  test('PG-PROJ-5: a copied project folder shows as needing attention, and Use this folder opens it', async () => {
+  test('PG-PROJ-5: a copied project folder lists as a working copy of its own, and opens its own folder', async () => {
     await openTouchPhone(viewport);
     await seedProjects();
-    // A copy of a project folder keeps its identity: the library's duplicate-folder conflict, on this device's OPFS.
+    // A copy of a project folder keeps its identity, on this device's OPFS. Since working copies (W7) it is a second
+    // working copy under a key of its own, held from Tau Cloud as a byte copy, never a conflict.
     await target.evaluate(async () => {
       const copy = async (from: FileSystemDirectoryHandle, to: FileSystemDirectoryHandle): Promise<void> => {
         for await (const [name, handle] of from.entries()) {
@@ -193,37 +199,19 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
       await copiedWriter.close();
     });
     await target.navigate('/projects');
-    const conflicts = selectors.getByRole('group', { name: 'Project conflicts' });
-    await target.expectVisible(conflicts, 60_000);
-    // The folder the library already opens stays a project; the copy is the one that needs a choice.
-    const useThisFolder = conflicts.getByRole('button', { name: 'Use this folder', exact: true });
-    await target.expectCount(useThisFolder, 1, 30_000);
-    await target.expectVisible(
-      conflicts.getByText(
-        'This copied project shares an identity with another directory. Choose which folder Tau opens.',
-        { exact: true },
-      ),
-    );
-    await target.expectVisible(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }));
+    const copies = selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true });
+    await target.expectCount(copies, 2, 60_000);
+    await target.expectCount(selectors.getByRole('group', { name: 'Project conflicts' }), 0);
 
     const audit = await auditPhonePage(`projects-attention-${size(viewport)}`);
     expectPageRules(audit, 'projects needing attention');
     await expectShellBar('Projects', viewport.width);
-    const action = await box(useThisFolder);
-    expect(action.height).toBeGreaterThanOrEqual(24);
-    expect(action.x + action.width).toBeLessThanOrEqual(viewport.width);
 
-    // Choosing the copy rebinds the project to it; no other route may still claim that folder.
-    await target.click(useThisFolder, { touch: true });
-    await target.expectVisible(
-      selectors.getByText(`Tau now opens ${seededProjects[0]} from this folder`, { exact: true }),
-      30_000,
-    );
-    await target.expectCount(selectors.getByText(/^(?:Could not|Couldn’t) open /u), 0);
-    await target.expectVisible(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }));
-    await target.click(selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }), {
-      touch: true,
-    });
+    // Each copy's card opens its own folder: the copy's opens the copy, not the folder the library opened before.
+    const hrefs = await Promise.all([0, 1].map(async (index) => target.getAttribute(copies.nth(index), 'href')));
+    const copyIndex = hrefs.findIndex((href) => href?.includes('project-navigation-a-copy') === true);
+    expect(copyIndex, 'one card links to the copied folder').toBeGreaterThanOrEqual(0);
+    await target.click(copies.nth(copyIndex), { touch: true });
     await target.expectUrl(/\/w\/[^/]+\/project-navigation-a-copy(?:[/?#]|$)/u, 60_000);
     await waitForStageReady();
     await openFromAll('Files');
@@ -301,6 +289,8 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
       expect(fieldBox.x).toBeGreaterThanOrEqual(0);
       expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(viewport.width);
       expect(fieldBox.height).toBeGreaterThanOrEqual(24);
+      // The form is on the chrome surface: its fields and actions are drawn at the 36px control size (Rule 2, OP1).
+      expect.soft(Math.round(fieldBox.height), 'auth form control at 36px').toBe(36);
     }
 
     await target.navigate('/auth/forgot-password');

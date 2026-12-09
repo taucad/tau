@@ -8,6 +8,7 @@ import {
   infiniteGridPresentationPlaneByUpDirection,
   infiniteGridProxyDistanceVisibleSpans,
   resolveInfiniteGridCenter,
+  resolveInfiniteGridDistance,
   resolveInfiniteGridFrame,
 } from '#graphics/three/utils/infinite-grid-frame.js';
 
@@ -44,7 +45,6 @@ describe('resolveInfiniteGridFrame', () => {
     const resolved = frames.map((renderFrame) =>
       resolveInfiniteGridFrame({
         axes: 'xyz',
-        cameraVisibleSpanMeters: 4,
         largeSizeMeters: 2,
         renderFrame,
         smallSizeMeters: 0.5,
@@ -62,7 +62,9 @@ describe('resolveInfiniteGridFrame', () => {
     );
 
     expect(smallUvs.map((value) => value - Math.floor(value))).toEqual([0.25, 0.25, 0.25]);
-    expect(resolved.map(({ gridDistance }) => gridDistance)).toEqual([80_000, 80_000, 80]);
+    expect(frames.map((renderFrame) => resolveInfiniteGridDistance({ visibleSpanMeters: 4, renderFrame }))).toEqual([
+      80_000, 80_000, 80,
+    ]);
     expect(resolved.map(({ planeOffset }) => planeOffset)).toEqual([-30_500, -30_500, -30.5]);
   });
 
@@ -74,7 +76,6 @@ describe('resolveInfiniteGridFrame', () => {
     expect(
       resolveInfiniteGridFrame({
         axes,
-        cameraVisibleSpanMeters: 1,
         largeSizeMeters: 1,
         renderFrame: {
           anchorFrameId: 'tau:root',
@@ -87,33 +88,33 @@ describe('resolveInfiniteGridFrame', () => {
   });
 
   it('expands the retained target-centred proxy and its radial fade with the visible physical span', () => {
-    const near = resolveInfiniteGridFrame({
-      axes: 'xyz',
-      cameraVisibleSpanMeters: 1,
-      largeSizeMeters: 1,
-      renderFrame: { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 },
-      smallSizeMeters: 0.1,
-    });
-    const far = resolveInfiniteGridFrame({
-      axes: 'xyz',
-      cameraVisibleSpanMeters: 100,
-      largeSizeMeters: 1,
-      renderFrame: { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 },
-      smallSizeMeters: 0.1,
-    });
+    const renderFrame: RenderFrame = { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 };
+    const near = resolveInfiniteGridDistance({ visibleSpanMeters: 1, renderFrame });
+    const far = resolveInfiniteGridDistance({ visibleSpanMeters: 100, renderFrame });
 
-    expect(far.gridDistance / near.gridDistance).toBe(100);
+    expect(far / near).toBe(100);
     // The material's restored 0.05..0.2 radial band therefore fades from one
     // to four visible spans, matching the pre-migration camera-relative look.
     expect(infiniteGridProxyDistanceVisibleSpans).toBe(20);
     expect(infiniteGridFadeStartRatio).toBe(0.05);
     expect(infiniteGridFadeEndRatio).toBe(0.2);
     expect(infiniteGridFadeEndVisibleSpans).toBe(infiniteGridProxyDistanceVisibleSpans * infiniteGridFadeEndRatio);
-    expect(near.gridDistance * infiniteGridFadeStartRatio).toBe(1);
-    expect(near.gridDistance * infiniteGridFadeEndRatio).toBe(infiniteGridFadeEndVisibleSpans);
-    expect(far.gridDistance * infiniteGridFadeStartRatio).toBe(100);
-    expect(far.gridDistance * infiniteGridFadeEndRatio).toBe(400);
-    expect(near).not.toHaveProperty('proxyHalfExtent');
+    expect(near * infiniteGridFadeStartRatio).toBe(1);
+    expect(near * infiniteGridFadeEndRatio).toBe(infiniteGridFadeEndVisibleSpans);
+    expect(far * infiniteGridFadeStartRatio).toBe(100);
+    expect(far * infiniteGridFadeEndRatio).toBe(400);
+  });
+
+  it('leaves the span-dependent distance out of the frame: the camera presents it per change, not React', () => {
+    const frame = resolveInfiniteGridFrame({
+      axes: 'xyz',
+      largeSizeMeters: 1,
+      renderFrame: { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 },
+      smallSizeMeters: 0.1,
+    });
+
+    expect(frame).not.toHaveProperty('gridDistance');
+    expect(frame).not.toHaveProperty('proxyHalfExtent');
   });
 });
 

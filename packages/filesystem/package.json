@@ -1,6 +1,6 @@
 {
   "name": "@taucad/filesystem",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "Filesystem abstraction layer with watch-based reactivity for Tau (core / worker-facing; UI client facades live in @taucad/fs-client)",
   "type": "module",
   "sideEffects": false,
@@ -36,6 +36,7 @@
     "./content-ops": "./src/content-ops/index.ts",
     "./importer": "./src/importer/index.ts",
     "./storage-root-key": "./src/storage-root-key.ts",
+    "./git-config-remotes": "./src/git-config-remotes.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -90,6 +91,11 @@
         "types": "./dist/storage-root-key.d.mts",
         "import": "./dist/storage-root-key.mjs",
         "default": "./dist/storage-root-key.mjs"
+      },
+      "./git-config-remotes": {
+        "types": "./dist/git-config-remotes.d.mts",
+        "import": "./dist/git-config-remotes.mjs",
+        "default": "./dist/git-config-remotes.mjs"
       },
       "./package.json": "./package.json"
     },

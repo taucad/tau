@@ -7,7 +7,6 @@ import { runtimeContentSchema } from '@taucad/runtime';
 import { fileContentBytes } from '@taucad/fs-client/file-content-service';
 import { ObservationService } from '@taucad/fs-client/observation-service';
 import { useObservation } from '@taucad/fs-client/react/use-observation';
-import { XIcon } from 'lucide-react';
 import { useCallback, memo, useState, useMemo, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { useSelector } from '@xstate/react';
@@ -65,6 +64,7 @@ import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/p
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import { reportTourActionOnMount } from '#components/tour/tour-actions.js';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 const toggleConverterKeyCombination = projectWorkspaceKeyCombinations.export;
 
@@ -705,7 +705,7 @@ export const ChatConverter = memo(function (properties: {
           <FloatingPanelContentHeaderActions>
             <FloatingPanelClose
               label='Close Export'
-              icon={XIcon}
+              icon={CloseIcon}
               tooltipContent={(isOpen) => (
                 <div className='flex items-center gap-2'>
                   {isOpen ? 'Close' : 'Open'} Export

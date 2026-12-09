@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefCallback } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageContent } from '#components/layout/page-content.js';
-import { NavLink, useLocation, useNavigate } from 'react-router';
-import { SearchX, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
+import { SearchX } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { z } from 'zod';
 import { getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -13,8 +14,8 @@ import { Button } from '@taucad/ui/components/button';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { SearchInput } from '@taucad/ui/components/search-input';
 import { PageHeader } from '#components/layout/page-header.js';
+import { NewProjectLink } from '#components/project-library/new-project-link.js';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
-import { Loader } from '@taucad/ui/components/loader';
 import { DataTablePagination } from '@taucad/ui-kit/components/data-table';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { CommunityProjectGrid } from '#components/project-grid.js';
@@ -31,6 +32,9 @@ import type { Handle } from '#types/matches.types.js';
 
 export const handle: Handle = {
   title: 'Community',
+  // Rule 7: New project is the phone's bottom primary capsule; from `md` up it stays beside the search field.
+  actions: () => <NewProjectLink />,
+  actionsScope: 'phone',
 };
 
 export const meta: MetaFunction = () => [
@@ -42,6 +46,8 @@ export const meta: MetaFunction = () => [
 ];
 
 const allKernels = 'all';
+/** A shelf tile from md up (name, count and a line of description); a segment of the chrome track below it. */
+const shelfItemClassName = 'shrink-0 md:h-auto md:flex-col md:items-start md:gap-0.5 md:px-3 md:py-2 md:text-left';
 
 /** Examples per kernel, in the curated order of each kernel's first example. */
 const kernelCounts = new Map<KernelId, number>();
@@ -181,10 +187,12 @@ export default function CadCommunity(): React.JSX.Element {
         className='gap-x-4 gap-y-3'
         action={
           <div className='ml-auto flex w-full items-center gap-2 sm:w-auto'>
+            {/* The page's search field: a 44px chrome field at phone width (OP33). */}
             <SearchInput
               ref={adoptSearch}
               aria-label='Search examples'
               placeholder='Search examples…'
+              controlSize='chrome'
               value={query}
               keyboardShortcut='/'
               containerClassName='min-w-0 grow sm:w-72'
@@ -195,56 +203,49 @@ export default function CadCommunity(): React.JSX.Element {
                 setQuery('');
               }}
             />
-            <Button asChild>
-              <NavLink to='/'>
-                {({ isPending }) => (
-                  <>
-                    New project
-                    {isPending ? <Loader /> : null}
-                  </>
-                )}
-              </NavLink>
-            </Button>
+            <NewProjectLink isDeferredToPhoneBar />
           </div>
         }
       />
 
       <div className='flex flex-wrap items-end gap-2'>
-        <ToggleGroup
-          type='single'
-          variant='outline'
-          spacing={2}
-          className='grid w-full grid-cols-2 sm:flex sm:w-auto sm:flex-wrap'
-          aria-label='Kernel'
-          value={kernel}
-          onValueChange={(value) => {
-            if (value !== '') {
-              setKernel(kernelParameter.parse(value));
-            }
-          }}
-        >
-          <ToggleGroupItem value={allKernels} className='h-auto flex-col items-start gap-0.5 px-3 py-2 text-left'>
-            <span className='flex items-center gap-2'>
-              All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
-            </span>{' '}
-            <span className='text-xs font-normal text-muted-foreground'>Every example</span>
-          </ToggleGroupItem>
-          {shelfKernels.map((shelfKernel) => (
-            <ToggleGroupItem
-              key={shelfKernel.id}
-              value={shelfKernel.id}
-              className='h-auto flex-col items-start gap-0.5 px-3 py-2 text-left'
-            >
+        {/* Below md the shelf scrolls sideways in this wrapper rather than inside its track, so the scroller's 8px of
+            block padding leaves the segments room for their 44px hit areas (Rule 1); from md up it is no box at all. */}
+        <div className='w-full max-md:-my-2 max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:py-2 md:contents'>
+          <ToggleGroup
+            type='single'
+            variant='outline'
+            spacing={2}
+            /* Rule 4: below md the shelf is one chrome segmented track that scrolls sideways; from md up, tiles. */
+            surface='chrome'
+            className='w-full max-md:w-max max-md:min-w-full max-md:justify-start md:w-auto md:flex-wrap'
+            aria-label='Kernel'
+            value={kernel}
+            onValueChange={(value) => {
+              if (value !== '') {
+                setKernel(kernelParameter.parse(value));
+              }
+            }}
+          >
+            <ToggleGroupItem value={allKernels} className={shelfItemClassName}>
               <span className='flex items-center gap-2'>
-                <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
-                {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
+                All kernels <span className='text-muted-foreground tabular-nums'>{galleryProjects.length}</span>
               </span>{' '}
-              <span className='max-w-full truncate text-xs font-normal text-muted-foreground sm:max-w-56'>
-                {shelfKernel.description}
-              </span>
+              <span className='text-xs font-normal text-muted-foreground max-md:hidden'>Every example</span>
             </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+            {shelfKernels.map((shelfKernel) => (
+              <ToggleGroupItem key={shelfKernel.id} value={shelfKernel.id} className={shelfItemClassName}>
+                <span className='flex items-center gap-2'>
+                  <SvgIcon id={shelfKernel.id} className='size-4' aria-hidden />
+                  {shelfKernel.name} <span className='text-muted-foreground tabular-nums'>{shelfKernel.count}</span>
+                </span>{' '}
+                <span className='max-w-56 truncate text-xs font-normal text-muted-foreground max-md:hidden'>
+                  {shelfKernel.description}
+                </span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         <div className='ml-auto flex items-center gap-2'>
           <p role='status' className='text-sm text-muted-foreground tabular-nums'>
             {isFiltered
@@ -253,7 +254,7 @@ export default function CadCommunity(): React.JSX.Element {
           </p>
           {isFiltered ? (
             <Button variant='ghost' size='sm' onClick={clearFilters}>
-              <X aria-hidden /> Clear
+              <CloseIcon aria-hidden /> Clear
             </Button>
           ) : null}
         </div>

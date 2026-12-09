@@ -1,6 +1,7 @@
 import { createModuleWorker } from '@taucad/ui-core/lib/worker-factory';
 import { isFeatureEnabled } from '#flags/feature-flags.js';
 import { withTrustInWorkerName } from '#machines/file-manager-worker-trust.js';
+import { withRepositoryApiUrlInWorkerName } from '#machines/file-manager-worker-repository.js';
 
 /**
  * The `trust` option for this session, read synchronously from the `trustFromRows` flag: off by default, on only by a
@@ -24,15 +25,20 @@ export const fileManagerTrust = (storage?: Pick<Storage, 'getItem'>): 'off' | 'o
  * starts, into the server output (React Router 8 migration RR0, RD8). Its name also carries the `trust` option (E1b),
  * which the worker reads synchronously before it makes its file service.
  *
- * @param options - The worker's name, which carries Home's pinned storage engine to its module evaluation.
+ * @param options - The worker's name, which carries Home's pinned storage engine to its module evaluation, and the
+ *   deployment's API base URL, which its name carries too so a missing identity record can be restored from the
+ *   repository's own remote (project identity OQ11).
  * @param storage - Where the flags are read; the page's own by default.
  * @returns The started module worker.
  */
 export const createFileManagerWorker = (
-  options: { readonly name: string },
+  options: { readonly name: string; readonly apiBaseUrl?: string },
   storage?: Pick<Storage, 'getItem'>,
 ): Worker => {
-  const name = withTrustInWorkerName(options.name, fileManagerTrust(storage));
+  const name = withRepositoryApiUrlInWorkerName(
+    withTrustInWorkerName(options.name, fileManagerTrust(storage)),
+    options.apiBaseUrl,
+  );
   return createModuleWorker(
     () => new Worker(new URL('file-manager.worker.ts', import.meta.url), { type: 'module', name }),
     {

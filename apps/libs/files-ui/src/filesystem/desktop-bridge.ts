@@ -1,4 +1,5 @@
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
+import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 /**
  * Renderer-side seam onto the Electron shell.
@@ -38,6 +39,8 @@ type DesktopShell = {
   readonly updates?: DesktopUpdateBridge;
   /** First-use download of native kernels; absent on a shell that still bundles them. */
   readonly nativeKernels?: DesktopNativeKernelBridge;
+  /** "Set up Tau's sandbox", main's one route to a Windows elevation prompt; absent on a shell that predates it. */
+  readonly sandbox?: DesktopSandboxBridge;
   /** Relay tag preload stamps on the message carrying a services port. */
   readonly relayTag: string;
   readonly nodeFs: { readonly homeRoot: string };
@@ -89,6 +92,8 @@ type DesktopShell = {
   };
   readonly machines?: {
     completeBinding(input: DesktopMachineBindingCompletion): Promise<unknown>;
+    /** Absent on a shell that predates it, which learns the setting only from each agent connection. */
+    setting?(enabled: boolean): Promise<void>;
   };
   /** Answers are `{ ok, value }` or `{ ok: false, error: { code, message } }`; status answers plainly. */
   readonly slicers?: {
@@ -109,6 +114,8 @@ export type DesktopRatingAnswer = 'held' | 'pending';
 /** One rating the account gave a run's reply in the desktop app. @public */
 export type DesktopRunRating = Readonly<{
   projectId: string;
+  /** The rated copy's route key, which addresses its open host (project identity W8). */
+  routeKey: string;
   chatId: string;
   runId: string;
   value: 'positive' | 'negative';
@@ -251,8 +258,19 @@ export const reportDesktopQuiesced = (attemptId: string, forced: boolean): void 
  */
 export type DesktopAgentHostConnectInput = {
   readonly workspaceRoot: string;
+  /** The project id its row holds: everything the API or the repository reads names it. */
   readonly projectId: string;
+  /**
+   * The working copy's route key (project identity W8), which names the copy's evidence queue and its rating address.
+   * A shell that predates it names both by the project id.
+   */
+  readonly routeKey: string;
   readonly computeMode: 'off' | 'memory' | 'durable';
+  /**
+   * The renderer's Machines setting: `on` gives the agent machine tools, anything else withholds them. A shell that
+   * predates it reads absent as `off`.
+   */
+  readonly machines?: 'on' | 'off';
 };
 
 export type DesktopBridge = {
@@ -320,6 +338,11 @@ export type DesktopBridge = {
      * message and, when it has one, its typed `code` on the error.
      */
     completeBinding(input: DesktopMachineBindingCompletion): Promise<MachineBindingOutcome>;
+    /**
+     * Tell the services utility the person's Machines setting, so the agent's machine tools follow a change at once,
+     * an open agent connection included. A shell that predates it answers without doing anything.
+     */
+    setting(enabled: boolean): Promise<void>;
   };
   readonly compute: {
     inspect(projectRoot: string): ReturnType<ComputeStoreControl['inspect']>;
@@ -484,11 +507,13 @@ export const desktopBridge = (): DesktopBridge | undefined => {
       connect: async () => connectServices('nodeFs'),
     },
     agentHost: {
-      connect: async ({ workspaceRoot, projectId, computeMode }) =>
+      connect: async ({ workspaceRoot, projectId, routeKey, computeMode, machines }) =>
         connectServices('agentHost', {
           workspaceRoot,
           projectId,
+          routeKey,
           computeMode,
+          ...(machines === undefined ? {} : { machines }),
         }),
       retain: async (workspaceRoot, projectId, attachmentId) =>
         shell.agentHost.retain(workspaceRoot, projectId, attachmentId),
@@ -507,6 +532,9 @@ export const desktopBridge = (): DesktopBridge | undefined => {
           throw Object.assign(new Error(answer.message), answer.code === undefined ? {} : { code: answer.code });
         }
         return answer;
+      },
+      setting: async (enabled) => {
+        await shell.machines?.setting?.(enabled);
       },
     },
     compute: shell.compute ?? {
@@ -578,6 +606,10 @@ export const onDesktopHostHandOff = (handler: (handOff: DesktopHostHandOff) => v
 /** Native kernels are prepared only by the desktop's main process, never in a web session. */
 export const desktopNativeKernels = (): DesktopNativeKernelBridge | undefined =>
   isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.nativeKernels : undefined;
+
+/** "Set up Tau's sandbox" runs only in the desktop's main process, on the person's click, never in a web session. */
+export const desktopSandbox = (): DesktopSandboxBridge | undefined =>
+  isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.sandbox : undefined;
 
 /** Updates are available only through the desktop preload, never in a web session. */
 export const desktopUpdates = (): DesktopUpdateBridge | undefined =>

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import { useSelector } from '@xstate/react';
+import { useThree } from '@react-three/fiber';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { selectCameraDriverSnapshot } from '@taucad/camera/machine';
 import type { CameraMachineSnapshot } from '@taucad/camera/machine';
@@ -307,7 +308,9 @@ export function useCameraConnectorRef(): RefObject<CameraUpdateHandler | undefin
 }
 
 /**
- * Registers a retained camera-bound resource for the connector's pre-publication handoff.
+ * Registers a retained camera-bound resource for the connector's pre-publication handoff. The handler asks for no
+ * frame (see {@link CameraUpdateHandler}); the first apply, at registration, is not a presented change, so this hook asks
+ * for the frame that draws it. Call it inside the canvas.
  *
  * @public
  */
@@ -316,14 +319,16 @@ export function useCameraRetarget(handler: CameraUpdateHandler): void {
   if (!context) {
     throw new Error('useCameraRetarget must be used within a GraphicsProvider');
   }
+  const invalidate = useThree((state) => state.invalidate);
   const { cameraConsumersRef, cameraRig } = context;
   useLayoutEffect(() => {
     cameraConsumersRef.current.add(handler);
     handler(cameraRig.activeCamera, selectRigDriverSnapshot(cameraRig));
+    invalidate();
     return () => {
       cameraConsumersRef.current.delete(handler);
     };
-  }, [cameraConsumersRef, cameraRig, handler]);
+  }, [cameraConsumersRef, cameraRig, handler, invalidate]);
 }
 
 /**

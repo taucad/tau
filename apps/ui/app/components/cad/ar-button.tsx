@@ -3,11 +3,11 @@ import { Loader } from '@taucad/ui/components/loader';
 import { Scan } from 'lucide-react';
 import type { Artifact } from '@taucad/runtime';
 import { Button } from '@taucad/ui/components/button';
+import { ViewerToolButton, useViewerToolPlacement } from '@taucad/viewer/cad/section-view-control';
 import { cn } from '@taucad/ui/utils/cn';
 import { Popover, PopoverAnchor, PopoverContent } from '@taucad/ui/components/popover';
 import { useAr } from '#components/cad/use-ar.js';
 import type { ArFailure } from '#components/cad/use-ar.js';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 
 /**
  * Shared AR glyph for the launch button and proposed grouped controls: the scan frame with a small "AR" inside it. The
@@ -97,8 +97,14 @@ export function ArControl({
   const detailId = useId();
   const localRef = useRef<HTMLButtonElement>(null);
 
+  const { isOverflowed, anchorRef } = useViewerToolPlacement();
+  // In the bar's ⋯ drawer the control is a row there; its failure popover then stands over the ⋯, which takes focus
+  // back in its place.
+  const focusControl = (): void => {
+    (isOverflowed ? anchorRef?.current : localRef.current)?.focus();
+  };
   const button = (
-    <Button
+    <ViewerToolButton
       ref={(node) => {
         localRef.current = node;
         if (typeof ref === 'function') {
@@ -107,22 +113,19 @@ export function ArControl({
           ref.current = node;
         }
       }}
-      variant='ghost'
-      size='icon-sm'
       className={cn('aria-disabled:opacity-50', className)}
       // One name for label, tooltip and accessible name (I6); preparing is told by aria-busy and the spinner.
-      aria-label='View in your space'
-      aria-busy={isPreparing}
+      name='View in your space'
+      icon={isPreparing ? <Loader className='size-4' /> : <ArIcon className='size-4' />}
+      isBusy={isPreparing}
       // Stays focusable while preparing, so focus is never dropped to the page during an export or session.
-      aria-disabled={isPreparing}
-      onClick={() => {
+      isDisabled={isPreparing}
+      onSelect={() => {
         if (!isPreparing) {
           onActivate();
         }
       }}
-    >
-      {isPreparing ? <Loader className='size-4' /> : <ArIcon className='size-4' />}
-    </Button>
+    />
   );
 
   return (
@@ -134,12 +137,14 @@ export function ArControl({
         }
       }}
     >
-      <Tooltip>
-        <PopoverAnchor asChild>
-          <TooltipTrigger asChild>{button}</TooltipTrigger>
-        </PopoverAnchor>
-        <TooltipContent>View in your space</TooltipContent>
-      </Tooltip>
+      {isOverflowed ? (
+        <>
+          <PopoverAnchor virtualRef={anchorRef} />
+          {button}
+        </>
+      ) : (
+        <PopoverAnchor asChild>{button}</PopoverAnchor>
+      )}
       {failure ? (
         <PopoverContent
           role='alertdialog'
@@ -154,9 +159,17 @@ export function ArControl({
             // then, and taking focus from it would dismiss it, so return focus only when nothing holds it.
             const active = document.activeElement;
             if (!active || active === document.body) {
-              localRef.current?.focus();
+              focusControl();
             }
           }}
+          // From the ⋯ drawer, the closing drawer hands focus back to the ⋯: that must not dismiss the alert.
+          onFocusOutside={
+            isOverflowed
+              ? (event) => {
+                  event.preventDefault();
+                }
+              : undefined
+          }
         >
           <div className='space-y-1'>
             <p id={titleId} className='text-sm font-medium'>
@@ -179,7 +192,7 @@ export function ArControl({
             <Button
               size='sm'
               onClick={() => {
-                localRef.current?.focus();
+                focusControl();
                 onActivate();
               }}
             >

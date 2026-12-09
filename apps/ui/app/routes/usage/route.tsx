@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFunction } from 'react-router';
 import { PageHeader } from '#components/layout/page-header.js';
 import { PageContent } from '#components/layout/page-content.js';
-import { Filter, RefreshCw, X } from 'lucide-react';
+import { Funnel, RefreshCw } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { DateRangePicker } from '@taucad/ui-kit/components/date-range-picker';
 import {
   DropdownMenu,
@@ -95,12 +97,12 @@ function UsageFreshness({
   };
   const isFailed = usage.status === 'unable-to-refresh' || usage.status === 'unavailable';
   return (
-    <div className='flex flex-wrap items-center gap-3 text-sm' data-testid='usage-freshness'>
+    <div className='flex flex-wrap items-center touch-gap-3 touch-gap-y-3 text-sm' data-testid='usage-freshness'>
       {usage.status === 'loading' ? <Loader className='size-4' /> : undefined}
       <span className={isFailed ? 'text-warning' : 'text-muted-foreground'}>{labels[usage.status]}</span>
       {isFailed ? (
-        <Button variant='outline' size='sm' className='gap-2' onClick={usage.retry}>
-          <RefreshCw className='size-3.5' />
+        <Button variant='outline' size='sm' glyph='sm' className='gap-2' onClick={usage.retry}>
+          <RefreshCw />
           Retry
         </Button>
       ) : undefined}
@@ -140,12 +142,11 @@ function FilterMenu<Value extends string>({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant='outline' className='gap-2'>
-          <Filter className='size-3.5' />
+          <Funnel className='size-3.5' />
           {label}
           {selected.length > 0 ? (
-            <Badge variant='secondary' className='ml-1 rounded-full px-1.5 py-0.5 text-xs'>
-              {selected.length}
-            </Badge>
+            /* A count badge (OP44–OP46, D18): muted, at the one badge size, right after the label. */
+            <Badge variant='muted'>{selected.length}</Badge>
           ) : undefined}
         </Button>
       </DropdownMenuTrigger>
@@ -232,90 +233,93 @@ function UsageContent(): React.JSX.Element {
   );
 
   return (
-    <PageContent className='space-y-6'>
-      <div className='flex flex-col gap-1'>
-        <PageHeader title='Tau usage' />
-        <p className='text-muted-foreground'>
-          Usage through the Tau LLM provider across your devices. Local and connected external providers are billed by
-          them, not by Tau, and are not shown here.
-        </p>
-      </div>
-
-      <UsageFreshness usage={usage} savedLabel={saved?.label} saveOutcome={saveOutcome} />
-
-      {hidesFilters(usage.status) ? undefined : (
-        <div className='flex flex-wrap items-center gap-2'>
-          <DateRangePicker withPresets value={filters.dateRange} onChange={setDateRange} />
-          <FilterMenu label='Models' options={options.models} selected={filters.models} onToggle={toggleModel} />
-          <FilterMenu
-            label='Activities'
-            options={usageActivityKinds.map((activity) => ({ id: activity, label: activity }))}
-            selected={filters.activities}
-            onToggle={toggleActivity}
-          />
-          <FilterMenu
-            label='Projects'
-            options={options.projects}
-            selected={options.projects
-              .filter((option) => option.ids.some((id) => filters.projects.includes(id)))
-              .map((option) => option.id)}
-            onToggle={(id) => {
-              toggleProjects(options.projects.find((option) => option.id === id)?.ids ?? []);
-            }}
-          />
-          {hasActiveFilters ? (
-            <Button variant='ghost' size='sm' className='gap-2' onClick={clearFilters}>
-              <X className='size-3.5' />
-              Clear filters
-            </Button>
-          ) : undefined}
+    /* The page's controls take the chrome look and the 36px control size at phone width (Mobile UI Policy, Rule 4). */
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-6'>
+        <div className='flex flex-col gap-1'>
+          <PageHeader title='Tau usage' />
+          <p className='text-muted-foreground'>
+            Usage through the Tau LLM provider across your devices. Local and connected external providers are billed by
+            them, not by Tau, and are not shown here.
+          </p>
         </div>
-      )}
 
-      {snapshot ? (
-        <>
-          <p className='text-sm text-muted-foreground'>{appliedRange(snapshot.query)}</p>
+        <UsageFreshness usage={usage} savedLabel={saved?.label} saveOutcome={saveOutcome} />
 
-          {snapshot.availability.state === 'available' ? undefined : (
-            <p className='text-sm text-warning' data-testid='usage-availability'>
-              {snapshot.availability.state === 'unavailable'
-                ? 'Usage is unavailable for this view'
-                : 'Partial usage for this view'}{' '}
-              ({snapshot.availability.reason})
-            </p>
-          )}
-          {snapshot.coverage.complete ? undefined : (
-            <p className='text-sm text-muted-foreground'>
-              Some earlier history is outside this account&apos;s recorded coverage.
-            </p>
-          )}
-
-          <UsageSummaryCards snapshot={snapshot} balance={balance} />
-
-          <div className='grid gap-4 lg:grid-cols-2'>
-            <UsageLineChart days={snapshot.days?.items ?? []} description='Credits per day' />
-            <UsageBarChart models={snapshot.models?.items ?? []} description='Top models by credits' />
-            {snapshot.totals ? (
-              <UsagePieChart
-                activities={snapshot.activities?.items ?? []}
-                totalCreditAtoms={snapshot.totals.netUsedCreditAtoms}
-                description='Credits by activity'
-              />
+        {hidesFilters(usage.status) ? undefined : (
+          <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
+            <DateRangePicker withPresets value={filters.dateRange} onChange={setDateRange} />
+            <FilterMenu label='Models' options={options.models} selected={filters.models} onToggle={toggleModel} />
+            <FilterMenu
+              label='Activities'
+              options={usageActivityKinds.map((activity) => ({ id: activity, label: activity }))}
+              selected={filters.activities}
+              onToggle={toggleActivity}
+            />
+            <FilterMenu
+              label='Projects'
+              options={options.projects}
+              selected={options.projects
+                .filter((option) => option.ids.some((id) => filters.projects.includes(id)))
+                .map((option) => option.id)}
+              onToggle={(id) => {
+                toggleProjects(options.projects.find((option) => option.id === id)?.ids ?? []);
+              }}
+            />
+            {hasActiveFilters ? (
+              <Button variant='ghost' size='sm' glyph='sm' className='gap-2' onClick={clearFilters}>
+                <CloseIcon />
+                Clear filters
+              </Button>
             ) : undefined}
           </div>
+        )}
 
-          <UsageTable
-            rows={snapshot.rows?.items ?? []}
-            hasMore={snapshot.rows?.complete === false}
-            projectNames={projectNames}
-            description='Select an action to see its credit explanation'
-            openEventId={openEventId}
-            onOpenEventChange={setOpenEventId}
-            getChatRecordsForResource={readProjectChatRecords}
-          />
-        </>
-      ) : undefined}
-    </PageContent>
+        {snapshot ? (
+          <>
+            <p className='text-sm text-muted-foreground'>{appliedRange(snapshot.query)}</p>
+
+            {snapshot.availability.state === 'available' ? undefined : (
+              <p className='text-sm text-warning' data-testid='usage-availability'>
+                {snapshot.availability.state === 'unavailable'
+                  ? 'Usage is unavailable for this view'
+                  : 'Partial usage for this view'}{' '}
+                ({snapshot.availability.reason})
+              </p>
+            )}
+            {snapshot.coverage.complete ? undefined : (
+              <p className='text-sm text-muted-foreground'>
+                Some earlier history is outside this account&apos;s recorded coverage.
+              </p>
+            )}
+
+            <UsageSummaryCards snapshot={snapshot} balance={balance} />
+
+            <div className='grid gap-4 lg:grid-cols-2'>
+              <UsageLineChart days={snapshot.days?.items ?? []} description='Credits per day' />
+              <UsageBarChart models={snapshot.models?.items ?? []} description='Top models by credits' />
+              {snapshot.totals ? (
+                <UsagePieChart
+                  activities={snapshot.activities?.items ?? []}
+                  totalCreditAtoms={snapshot.totals.netUsedCreditAtoms}
+                  description='Credits by activity'
+                />
+              ) : undefined}
+            </div>
+
+            <UsageTable
+              rows={snapshot.rows?.items ?? []}
+              hasMore={snapshot.rows?.complete === false}
+              projectNames={projectNames}
+              description='Select an action to see its credit explanation'
+              openEventId={openEventId}
+              onOpenEventChange={setOpenEventId}
+              getChatRecordsForResource={readProjectChatRecords}
+            />
+          </>
+        ) : undefined}
+      </PageContent>
+    </ControlSurface>
   );
 }
 

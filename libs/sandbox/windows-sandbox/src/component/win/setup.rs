@@ -1,4 +1,14 @@
 //! `setup`, `revoke` and `plan`: the component's privileged half (`setup` and `revoke` run elevated).
+//!
+//! One sandbox account per person (charter D8, I6): `setup --for-user <SID>` creates or repairs that person's account,
+//! profile and credential and adds them to the record, and never touches another person's; `revoke --for-user <SID>`
+//! removes that person, and with the last person the component (D13). What every person shares (the group, the
+//! firewall rules and WFP filters that name it, the volume-root grants, the runner) is installed or repaired by any
+//! person's `setup` and removed only with the component.
+//!
+//! On a machine a helper from before the launcher protocol set up (record v1, charter W6), the same `setup` converts it:
+//! the person gets their own account and the v2 record, the rules and filters are re-scoped to the group, the volume
+//! grants carry over, and then the v1 account, profile and folder go (`legacy.rs`).
 
 use std::fs;
 use std::io::Write;
@@ -15,16 +25,18 @@ use super::account;
 use super::dpapi;
 use super::firewall;
 use super::layout::Layout;
+use super::legacy;
+use super::lock;
 use super::pipe::HandleIo;
 use super::profile;
-use super::record::{install_dir, load_record, system_drive_root};
+use super::record::{install_dir, legacy_install, load_record, system_drive_root};
 use super::sid::{ADMINISTRATORS, Sid};
 use super::util::{Error, Local, Owned, Result, check, program_files, random_bytes, wide, wipe};
 use super::volume;
 use super::wfp;
 use crate::install::{
-    self, ACCOUNT, FIREWALL_RULES, Folder, GROUP, InstallRecord, Plan, RECORD_FILE, RECORD_VERSION, RUNNER_FILE,
-    VENDOR_DIR, credential_sddl, password_from, plan_for,
+    self, ACCOUNT_PREFIX, FIREWALL_RULES, Folder, GROUP, InstallRecord, Person, Plan, RECORD_FILE, RECORD_VERSION,
+    RUNNER_FILE, VENDOR_DIR, account_name, credential_sddl, password_from, plan_for,
 };
 use crate::protocol::{OLDEST_SUPPORTED_LAUNCHER, PROTOCOL};
 use crate::version::COMPONENT_VERSION;
@@ -39,7 +51,7 @@ fn is_elevated_admin() -> Result<bool> {
     Ok(member != 0)
 }
 
-fn with_descriptor<T>(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> Result<T>) -> Result<T> {
+pub(super) fn with_descriptor<T>(sddl: &str, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> Result<T>) -> Result<T> {
     let sddl_w = wide(sddl);
     let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     check(
@@ -130,45 +142,87 @@ pub struct SetupOptions {
     pub proxy_ports: Vec<u16>,
 }
 
-pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
+/// Write the record through a staged file and a rename, in the layout's checked state folder.
+fn write_record(layout: &Layout, record: &InstallRecord) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(record).map_err(|err| Error::msg(err.to_string()))?;
+    let state = layout.path(Folder::State);
+    let staged = state.join(format!("{RECORD_FILE}.tmp"));
+    fs::write(&staged, &bytes)?;
+    fs::rename(&staged, state.join(RECORD_FILE))?;
+    Ok(())
+}
+
+/// What `setup` did: the record it wrote and, when it converted a v1 install, what it removed of it.
+pub struct SetupOutcome {
+    pub record: InstallRecord,
+    pub migrated: Option<serde_json::Value>,
+}
+
+pub fn setup(options: &SetupOptions) -> Result<SetupOutcome> {
     if !is_elevated_admin()? {
         return Err(Error::msg("setup must run elevated (as Administrator)"));
     }
+    // From the record read below to the record written at the end: no other setup or revoke in between (`lock.rs`).
+    let _lock = lock::acquire()?;
     let for_user = Sid::parse(&options.for_user)?;
     let for_user_sddl = for_user.to_sddl();
+    let account = account_name(&for_user_sddl);
     // Before anything changes: every folder of the protected layout that exists is a real folder owned by
     // Administrators or SYSTEM, and stays open until setup ends (charter D5, I4; `layout.rs`).
     let program_files = program_files()?;
     let mut layout = Layout::inspect(&program_files)?;
     let credential = PathBuf::from(install::credential_path(&program_files, &for_user_sddl).map_err(Error::msg)?);
     layout.inspect_credential(&credential)?;
+    // The other persons this install serves are kept exactly as they are. A record that cannot be read lists nobody
+    // this setup could keep; it is replaced, and says so.
+    let installed = match load_record() {
+        Ok(record) => record,
+        Err(err) => {
+            eprintln!("tau-windows-sandbox setup: the install record is unreadable and is replaced: {err}");
+            None
+        }
+    };
     // A component is never downgraded (I7): an older payload leaves a newer install as it is.
-    if let Some(installed) = load_record().ok().flatten().and_then(|record| record.component_version)
-        && installed > COMPONENT_VERSION
+    if let Some(version) = installed.as_ref().and_then(|record| record.component_version)
+        && version > COMPONENT_VERSION
     {
         return Err(Error::msg(format!(
-            "component {installed} is installed, newer than this component {COMPONENT_VERSION}; refusing to downgrade it"
+            "component {version} is installed, newer than this component {COMPONENT_VERSION}; refusing to downgrade it"
+        )));
+    }
+    // Eight hex digits can collide: an account another person holds is never reset for this one.
+    if let Some(holder) = installed.as_ref().and_then(|record| {
+        record
+            .persons
+            .iter()
+            .find(|person| person.account == account && !person.sid.eq_ignore_ascii_case(&for_user_sddl))
+    }) {
+        return Err(Error::msg(format!(
+            "the sandbox account {account} already serves {}; nothing was changed",
+            holder.sid
         )));
     }
 
     account::ensure_group(GROUP)?;
+    // This person's account only: created, or its password reset, and the new password goes to this person's
+    // credential file alone. No other account's password changes (charter I6).
     let mut random = random_bytes(32)?;
     let mut password = password_from(&random).into_bytes();
     wipe(&mut random);
-    let created = account::ensure_user(ACCOUNT, std::str::from_utf8(&password).unwrap_or_default());
+    let created = account::ensure_user(&account, std::str::from_utf8(&password).unwrap_or_default());
     let protected = created.and_then(|()| dpapi::protect(&password));
     wipe(&mut password);
     let protected = protected?;
-    account::add_member(GROUP, ACCOUNT)?;
-    if account::is_administrator(ACCOUNT)? {
-        account::delete_user(ACCOUNT)?;
+    account::add_member(GROUP, &account)?;
+    if account::is_administrator(&account)? {
+        account::delete_user(&account)?;
         return Err(Error::msg("the sandbox account is a member of Administrators; it was removed, refusing"));
     }
-    account::hide_from_sign_in(ACCOUNT)?;
-    let account_sid = Sid::lookup(ACCOUNT)?.ok_or_else(|| Error::msg("the sandbox account has no SID"))?;
+    account::hide_from_sign_in(&account)?;
+    let account_sid = Sid::lookup(&account)?.ok_or_else(|| Error::msg("the sandbox account has no SID"))?;
     let group_sid = Sid::lookup(GROUP)?.ok_or_else(|| Error::msg("the sandbox group has no SID"))?;
     // The account's own profile, so its HKCU is its own hive and not `HKU\.DEFAULT` (`profile.rs`).
-    profile::ensure(&account_sid, ACCOUNT)?;
+    profile::ensure(&account_sid, &account)?;
 
     layout.ensure(&group_sid.to_sddl())?;
     let runner = install_runner(&layout.path(Folder::Install))?;
@@ -189,19 +243,18 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
         }
     }
 
-    let rules = firewall::ensure_rules(&account_sid.to_sddl(), &options.proxy_ports)?;
-    let filters = wfp::install(&account_sid.to_sddl(), &options.proxy_ports)?;
+    // The network fence names the group, so it holds for every person's account at once (charter D8).
+    let rules = firewall::ensure_rules(&group_sid.to_sddl(), &options.proxy_ports)?;
+    let filters = wfp::install(&group_sid.to_sddl(), &options.proxy_ports)?;
 
-    let record = InstallRecord {
+    let mut record = InstallRecord {
         version: RECORD_VERSION,
-        account: ACCOUNT.to_owned(),
-        account_sid: account_sid.to_sddl(),
         group: GROUP.to_owned(),
         group_sid: group_sid.to_sddl(),
+        persons: installed.map(|record| record.persons).unwrap_or_default(),
         proxy_ports: options.proxy_ports.clone(),
         firewall_rules: rules,
         wfp_filters: filters,
-        for_user: for_user_sddl,
         runner: runner.to_string_lossy().into_owned(),
         volume_capability_sid: Some(volume_sid.to_sddl()),
         volume_roots,
@@ -209,27 +262,98 @@ pub fn setup(options: &SetupOptions) -> Result<InstallRecord> {
         protocol: Some(PROTOCOL),
         oldest_supported_launcher: Some(OLDEST_SUPPORTED_LAUNCHER),
     };
-    let bytes = serde_json::to_vec_pretty(&record).map_err(|err| Error::msg(err.to_string()))?;
-    let state = layout.path(Folder::State);
-    let record_path = state.join(RECORD_FILE);
-    let staged = state.join(format!("{RECORD_FILE}.tmp"));
-    fs::write(&staged, &bytes)?;
-    fs::rename(&staged, &record_path)?;
-    Ok(record)
+    record.put_person(Person { sid: for_user_sddl, account, account_sid: account_sid.to_sddl() });
+    write_record(&layout, &record)?;
+    // Only now, with the person served from the v2 layout, does a v1 install's state go (charter W6).
+    let migrated = legacy::retire()?;
+    Ok(SetupOutcome { record, migrated })
 }
 
-pub fn revoke() -> Result<()> {
+/// Remove one sandbox account: its profile (with every AppContainer registration in it), the account, and its entry in
+/// the sign-in screen's hidden list. Absent is success.
+fn remove_account(name: &str, note: &mut impl FnMut(Result<()>)) {
+    match Sid::lookup(name) {
+        Ok(Some(sid)) => note(profile::remove(&sid)),
+        Ok(None) => {}
+        Err(err) => note(Err(err)),
+    }
+    note(account::delete_user(name));
+    note(account::unhide(name));
+}
+
+/// `revoke`: with `for_user`, remove that person's account, profile and credential, leaving every other person as they
+/// are, and the component with the last person (charter D13); without it, remove every person and the component.
+/// Returns the record still installed, `None` once the component is gone. Idempotent.
+pub fn revoke(for_user: Option<&str>) -> Result<Option<InstallRecord>> {
     if !is_elevated_admin()? {
         return Err(Error::msg("revoke must run elevated (as Administrator)"));
     }
+    let _lock = lock::acquire()?;
     let mut errors = Vec::new();
     let mut note = |result: Result<()>| {
         if let Err(err) = result {
             errors.push(err.to_string());
         }
     };
-    let record = load_record().ok().flatten();
-    // The volume capability's grants: every recorded root, and every fixed root now, in case a record was lost.
+    let mut record = load_record().ok().flatten();
+    // An account another person holds (eight hex digits can collide; setup refuses the second holder) is never removed
+    // for this one: refused before anything changes.
+    if let (Some(sid), Some(installed)) = (for_user, record.as_ref()) {
+        let sid = Sid::parse(sid)?.to_sddl();
+        let account = account_name(&sid);
+        if let Some(holder) =
+            installed.persons.iter().find(|person| person.account == account && !person.sid.eq_ignore_ascii_case(&sid))
+        {
+            return Err(Error::msg(format!(
+                "the sandbox account {account} serves {}, not {sid}; nothing was revoked",
+                holder.sid
+            )));
+        }
+    }
+    // Every sandbox account in the group, so accounts a lost or unreadable record no longer lists are found too.
+    let members: Vec<String> = match account::members(GROUP) {
+        Ok(members) => members.into_iter().filter(|name| name.starts_with(ACCOUNT_PREFIX)).collect(),
+        Err(err) => {
+            note(Err(err));
+            Vec::new()
+        }
+    };
+    if let Some(sid) = for_user {
+        let sid = Sid::parse(sid)?.to_sddl();
+        remove_account(&account_name(&sid), &mut note);
+        if let Ok(program_files) = program_files()
+            && let Ok(credential) = install::credential_path(&program_files, &sid)
+        {
+            note(remove_if_present(Path::new(&credential)));
+        }
+        if let Some(mut remaining) = record.take() {
+            remaining.remove_person(&sid);
+            if !remaining.persons.is_empty() {
+                // Others remain: the record keeps them, and everything they share stays.
+                let kept = program_files()
+                    .and_then(|program_files| Layout::inspect(&program_files))
+                    .and_then(|layout| write_record(&layout, &remaining));
+                note(kept);
+                return if errors.is_empty() { Ok(Some(remaining)) } else { Err(Error::msg(errors.join("; "))) };
+            }
+            record = Some(remaining);
+        }
+    }
+    // The last person, no person given, or no readable record (which serves nobody: every launch refuses it): every
+    // sandbox account the record lists or the group holds goes, then the component.
+    let mut accounts: Vec<String> =
+        record.as_ref().map(|record| record.persons.iter().map(|p| p.account.clone()).collect()).unwrap_or_default();
+    for member in members {
+        if !accounts.iter().any(|known| known.eq_ignore_ascii_case(&member)) {
+            accounts.push(member);
+        }
+    }
+    for account in &accounts {
+        remove_account(account, &mut note);
+    }
+
+    // The component, with the last person: the volume capability's grants (every recorded root, and every fixed root
+    // now, in case a record was lost), the network fence, the group and the install folder.
     if let Ok(volume_sid) = volume::capability_sid() {
         let mut roots = record.as_ref().map(|r| r.volume_roots.clone()).unwrap_or_default();
         for root in volume::fixed_roots() {
@@ -250,14 +374,7 @@ pub fn revoke() -> Result<()> {
     }
     note(firewall::remove_rules(&names));
     note(wfp::remove());
-    match Sid::lookup(ACCOUNT) {
-        Ok(Some(sid)) => note(profile::remove(&sid)),
-        Ok(None) => {}
-        Err(err) => note(Err(err)),
-    }
-    note(account::delete_user(ACCOUNT));
     note(account::delete_group(GROUP));
-    note(account::unhide(ACCOUNT));
     // The install folder and everything in it, then `Tau` if nothing else is left in it. A junction or symbolic link
     // there is removed itself; what it names is never followed.
     if let Ok(dir) = install_dir() {
@@ -270,7 +387,7 @@ pub fn revoke() -> Result<()> {
             let _ = fs::remove_dir(vendor);
         }
     }
-    if errors.is_empty() { Ok(()) } else { Err(Error::msg(errors.join("; "))) }
+    if errors.is_empty() { Ok(None) } else { Err(Error::msg(errors.join("; "))) }
 }
 
 /// `plan --for-user <SID>`: what this component, as a payload, would do to the installed sandbox for that person.
@@ -283,5 +400,5 @@ pub fn plan(for_user: &str) -> Plan {
             None
         }
     };
-    plan_for(record.as_ref(), for_user, COMPONENT_VERSION)
+    plan_for(record.as_ref(), legacy_install(), for_user, COMPONENT_VERSION)
 }

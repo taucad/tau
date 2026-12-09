@@ -131,6 +131,11 @@ export type CommentPinsHost = Readonly<{
   onPlace: (pick: CommentSurfacePick) => void;
   /** A click that met no surface while the tool is on. */
   onMiss?: () => void;
+  /**
+   * Set while the pins are an earlier message's, shown in place of the draft's: the viewer's bar says so, with how
+   * many there are, and offers to hide them.
+   */
+  earlier?: Readonly<{ count: number; onHide: () => void }>;
 }>;
 
 type CommentPinsValue = CommentPinsHost & Readonly<{ heads: CommentPinHeads }>;

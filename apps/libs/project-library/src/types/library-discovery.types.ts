@@ -1,19 +1,24 @@
 import type { ProjectDiscoveryEntry, ProjectDiscoveryResult } from '@taucad/filesystem';
 
 /**
- * A copy of a shared project id that no route binds. The authority no longer reports it: no discovery status depends on
- * another directory (project identity blueprint I1, W2), so every copy reaches the library as `valid`. The library
- * still derives this status from its route rows, so the conflict card reads the same facts it read before, until the
- * working-copies store registers each copy as a row of its own (W7) and the card goes (W8).
+ * A discovery entry as the library reads it. No status depends on another directory (project identity blueprint I1,
+ * W2): every copy of a shared id reaches the library `valid` and lists as a working copy of its own, the start with no
+ * library database included (W8, audit rows 6 and 30).
  */
-export type UnboundCopyEntry = Omit<Extract<ProjectDiscoveryEntry, { status: 'valid' }>, 'status'> & {
-  readonly status: 'duplicate-id';
-};
-
-/** A discovery entry as the library classifies it against its route rows. */
-export type LibraryDiscoveryEntry = ProjectDiscoveryEntry | UnboundCopyEntry;
+export type LibraryDiscoveryEntry = ProjectDiscoveryEntry;
 
 /** A discovery pass as the library classifies it: the authority's roots, and its entries against the route rows. */
 export type LibraryDiscoveryResult = Omit<ProjectDiscoveryResult, 'entries'> & {
   readonly entries: readonly LibraryDiscoveryEntry[];
+};
+
+/**
+ * A pass entry as one route sees it: the entry for the directory the route's row names carries the route's key, the
+ * working copy's own field, beside the project id the directory holds (project identity W8). No other entry carries it.
+ */
+export type RouteDiscoveryEntry = LibraryDiscoveryEntry & { readonly routeKey?: string };
+
+/** A pass as one route sees it: its entries, with the route's own directory marked by its key. */
+export type RouteDiscoveryResult = Omit<LibraryDiscoveryResult, 'entries'> & {
+  readonly entries: readonly RouteDiscoveryEntry[];
 };

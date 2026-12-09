@@ -151,18 +151,22 @@ export const componentVersionProblems = (
 /**
  * The ledger at a base revision, through `git show`.
  *
+ * The base is read as a tree, so a commit and a bare tree both work: a full release sweep sets `NX_BASE` to Git's
+ * empty tree, which has no ledger. A revision that does not resolve still throws. The path is listed from the tree's
+ * root (`--full-tree`), since `git ls-tree` otherwise reads it relative to the crate directory and finds nothing.
+ *
  * @param crateRoot - The crate, inside a Git work tree.
- * @param base - The revision.
+ * @param base - The revision: a commit, or a tree such as the empty tree.
  * @returns The ledger there, `undefined` when the base has no ledger yet.
  */
 export const ledgerAt = (crateRoot: string, base: string): ComponentLedger | undefined => {
   const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: crateRoot, encoding: 'utf8' }).trim();
   const path = relative(top, join(crateRoot, componentVersionsFile)).split(sep).join('/');
-  const commit = execFileSync('git', ['rev-parse', '--verify', `${base}^{commit}`], {
+  const tree = execFileSync('git', ['rev-parse', '--verify', `${base}^{tree}`], {
     cwd: crateRoot,
     encoding: 'utf8',
   }).trim();
-  const listed = execFileSync('git', ['ls-tree', '--name-only', commit, '--', path], {
+  const listed = execFileSync('git', ['ls-tree', '--full-tree', '--name-only', tree, '--', path], {
     cwd: crateRoot,
     encoding: 'utf8',
   }).trim();
@@ -170,6 +174,6 @@ export const ledgerAt = (crateRoot: string, base: string): ComponentLedger | und
     return undefined;
   }
   return parseComponentLedger(
-    execFileSync('git', ['show', `${commit}:${path}`], { cwd: crateRoot, encoding: 'utf8', maxBuffer: 1024 * 1024 }),
+    execFileSync('git', ['show', `${tree}:${path}`], { cwd: crateRoot, encoding: 'utf8', maxBuffer: 1024 * 1024 }),
   );
 };

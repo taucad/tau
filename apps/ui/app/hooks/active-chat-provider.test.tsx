@@ -1066,7 +1066,7 @@ describe('ActiveChatProvider', () => {
 
   it('reads the chat’s automatic-resume wait from its session machine, and drops it once the run moves on (audit R5)', () => {
     resetAutoResumes();
-    const unpublish = publishChatTurnAdmission('chat_auto_resume', async () => {
+    const unpublish = publishChatTurnAdmission({ routeKey: 'home', chatId: 'chat_auto_resume' }, async () => {
       throw new Error('Refused by the row.');
     });
     const { result } = renderHook(() => ({ waiting: useChatAutoResume(), store: useChatSessionStore() }), {
@@ -1561,7 +1561,8 @@ describe('ActiveChatProvider', () => {
     }
     const view = render(<Surface chatId='chat_current' />);
     await act(async () => {
-      publishLogRows(stores[0]!, 'chat_history', [
+      /* Read for the route's own copy of the chat, before the chat is opened there (audit row 22). */
+      publishLogRows(stores[0]!, { routeKey: 'home', chatId: 'chat_history' }, [
         lifecycleRow(0, 'admitted'),
         logRow(1, {
           type: 'message.appended',

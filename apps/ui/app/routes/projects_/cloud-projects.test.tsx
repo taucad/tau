@@ -68,6 +68,77 @@ const { toLibraryRows } = await import('#routes/projects_/cloud-projects.js');
 const { tauCloudIntent } = await import('#lib/tau-cloud-intent.js');
 
 describe('toLibraryRows', () => {
+  it('should tie two copies of one project by naming each the other, and leave a single copy unmarked', () => {
+    const first = createProjectListItemFixture({
+      projectId: held.projectId,
+      name: 'Gearbox Alpha',
+      locator,
+      slugs: { workspaceSlug: 'home', projectSlug: 'gearbox-alpha' },
+    });
+    const second = createProjectListItemFixture({
+      projectId: held.projectId,
+      name: 'Gearbox Alpha',
+      locator: { ...locator, relativeDirectory: '/gearbox-alpha-2' },
+      slugs: { workspaceSlug: 'drive', projectSlug: 'gearbox-alpha' },
+    });
+
+    const rows = toLibraryRows({ projects: [first, second, heldLocal], held: [], cloud: [], includeCloudOnly: false });
+
+    expect(rows.map((row) => ('otherCopies' in row ? row.otherCopies : undefined))).toEqual([
+      [{ id: second.id, slugs: second.slugs }],
+      [{ id: first.id, slugs: first.slugs }],
+      undefined,
+    ]);
+  });
+
+  /* OQ7: a row's cloud mark is that copy's own connection. Until the device has read it, the catalogue decides, so an
+   * unknown connection never reads as "not connected". */
+  it('should mark each copy by its own cloud remote, and by the catalogue only while that is unknown', () => {
+    const connected = { ...held, id: 'wc_connected00000000000' as ProjectListItem['id'], cloudRemote: true };
+    const unconnected = { ...held, id: 'wc_unconnected000000000' as ProjectListItem['id'], cloudRemote: false };
+    const unknown = { ...held, id: 'wc_unknown0000000000000' as ProjectListItem['id'] };
+    const uncatalogued = { ...heldLocal, cloudRemote: true };
+
+    const rows = toLibraryRows({
+      projects: [connected, unconnected, unknown, uncatalogued],
+      held: [],
+      cloud,
+      includeCloudOnly: false,
+    });
+
+    expect(rows.map((row) => ('onCloud' in row ? row.onCloud : undefined))).toEqual([true, undefined, true, true]);
+    /* The copy without a connection still belongs to the catalogued project: its cloud verbs stay. */
+    expect(rows[1]).toMatchObject({ cloud: cloud[0] });
+  });
+
+  /* OQ5: a project whose only copies are in folders that are not connected keeps its cloud row, which says where they
+   * are. */
+  it('should name where an away copy is on its project’s cloud row', () => {
+    const rows = toLibraryRows({
+      projects: [held],
+      held: [held],
+      cloud,
+      includeCloudOnly: true,
+      away: [
+        {
+          workingCopyId: 'wc_away00000000000000000' as ProjectListItem['id'],
+          projectId: trashed.projectId,
+          place: 'Drive/bracket-beta',
+        },
+        {
+          workingCopyId: 'wc_heldaway0000000000000' as ProjectListItem['id'],
+          projectId: held.projectId,
+          place: 'Drive/gearbox',
+        },
+      ],
+    });
+
+    expect(rows.at(-1)).toMatchObject({ id: trashed.projectId, cloudOnly: true, awayPlaces: ['Drive/bracket-beta'] });
+    expect(rows[0]).not.toHaveProperty('awayPlaces');
+    /* The listed copy's mark names its away sibling by where it is (OQ5). */
+    expect(rows[0]).toMatchObject({ otherCopies: [{ id: 'wc_heldaway0000000000000', place: 'Drive/gearbox' }] });
+  });
+
   it('should list local, both and Tau-Cloud-only projects in one list', () => {
     const rows = toLibraryRows({ projects: [held, heldLocal], held: [held, heldLocal], cloud, includeCloudOnly: true });
 

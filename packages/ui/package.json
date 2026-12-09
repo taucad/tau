@@ -1,6 +1,6 @@
 {
   "name": "@taucad/ui",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "Tau design-system components built on shadcn and Radix",
   "type": "module",
   "sideEffects": [
@@ -55,17 +55,22 @@
     "./components/chart": "./src/components/chart.tsx",
     "./components/checkbox": "./src/components/checkbox.tsx",
     "./components/client-only": "./src/components/client-only.tsx",
+    "./components/close-icon": "./src/components/close-icon.tsx",
     "./components/coach-mark": "./src/components/coach-mark.tsx",
     "./components/collapsible": "./src/components/collapsible.tsx",
     "./components/combobox-responsive": "./src/components/combobox-responsive.tsx",
+    "./components/combobox-search": "./src/components/combobox-search.tsx",
     "./components/command": "./src/components/command.tsx",
     "./components/context-menu": "./src/components/context-menu.tsx",
+    "./components/control-surface": "./src/components/control-surface.tsx",
     "./components/copy-button": "./src/components/copy-button.tsx",
+    "./components/density-context": "./src/components/density-context.tsx",
     "./components/dialog": "./src/components/dialog.tsx",
     "./components/drawer": "./src/components/drawer.tsx",
     "./components/dropdown-menu": "./src/components/dropdown-menu.tsx",
     "./components/field": "./src/components/field.tsx",
     "./components/format-badge": "./src/components/format-badge.tsx",
+    "./components/header-bar": "./src/components/header-bar.tsx",
     "./components/heading": "./src/components/heading.tsx",
     "./components/heading.variants": "./src/components/heading.variants.ts",
     "./components/highlight-text": "./src/components/highlight-text.tsx",
@@ -98,6 +103,8 @@
     "./components/resizable": "./src/components/resizable.tsx",
     "./components/scroll-area": "./src/components/scroll-area.tsx",
     "./components/search-input": "./src/components/search-input.tsx",
+    "./components/search-surface": "./src/components/search-surface.tsx",
+    "./components/segmented.variants": "./src/components/segmented.variants.ts",
     "./components/select": "./src/components/select.tsx",
     "./components/separator": "./src/components/separator.tsx",
     "./components/sheet": "./src/components/sheet.tsx",
@@ -109,14 +116,18 @@
     "./components/string-color-picker": "./src/components/string-color-picker.tsx",
     "./components/switch": "./src/components/switch.tsx",
     "./components/table": "./src/components/table.tsx",
+    "./components/tab-bar.variants": "./src/components/tab-bar.variants.ts",
     "./components/tabs": "./src/components/tabs.tsx",
+    "./components/text-link.variants": "./src/components/text-link.variants.ts",
     "./components/textarea": "./src/components/textarea.tsx",
     "./components/toggle": "./src/components/toggle.tsx",
     "./components/toggle-group": "./src/components/toggle-group.tsx",
     "./components/tooltip": "./src/components/tooltip.tsx",
     "./components/view-stack": "./src/components/view-stack.tsx",
     "./components/wait-indicator": "./src/components/wait-indicator.tsx",
+    "./hooks/dropdown-menu-drawer": "./src/hooks/dropdown-menu-drawer.ts",
     "./hooks/use-mobile": "./src/hooks/use-mobile.ts",
+    "./hooks/use-visual-viewport": "./src/hooks/use-visual-viewport.ts",
     "./hooks/use-platform": "./src/hooks/use-platform.ts",
     "./hooks/use-tick-animation": "./src/hooks/use-tick-animation.ts",
     "./hooks/use-wait-clock": "./src/hooks/use-wait-clock.ts",
@@ -221,6 +232,11 @@
         "import": "./dist/components/client-only.mjs",
         "default": "./dist/components/client-only.mjs"
       },
+      "./components/close-icon": {
+        "types": "./dist/components/close-icon.d.mts",
+        "import": "./dist/components/close-icon.mjs",
+        "default": "./dist/components/close-icon.mjs"
+      },
       "./components/coach-mark": {
         "types": "./dist/components/coach-mark.d.mts",
         "import": "./dist/components/coach-mark.mjs",
@@ -236,6 +252,11 @@
         "import": "./dist/components/combobox-responsive.mjs",
         "default": "./dist/components/combobox-responsive.mjs"
       },
+      "./components/combobox-search": {
+        "types": "./dist/components/combobox-search.d.mts",
+        "import": "./dist/components/combobox-search.mjs",
+        "default": "./dist/components/combobox-search.mjs"
+      },
       "./components/command": {
         "types": "./dist/components/command.d.mts",
         "import": "./dist/components/command.mjs",
@@ -246,10 +267,20 @@
         "import": "./dist/components/context-menu.mjs",
         "default": "./dist/components/context-menu.mjs"
       },
+      "./components/control-surface": {
+        "types": "./dist/components/control-surface.d.mts",
+        "import": "./dist/components/control-surface.mjs",
+        "default": "./dist/components/control-surface.mjs"
+      },
       "./components/copy-button": {
         "types": "./dist/components/copy-button.d.mts",
         "import": "./dist/components/copy-button.mjs",
         "default": "./dist/components/copy-button.mjs"
+      },
+      "./components/density-context": {
+        "types": "./dist/components/density-context.d.mts",
+        "import": "./dist/components/density-context.mjs",
+        "default": "./dist/components/density-context.mjs"
       },
       "./components/dialog": {
         "types": "./dist/components/dialog.d.mts",
@@ -275,6 +306,11 @@
         "types": "./dist/components/format-badge.d.mts",
         "import": "./dist/components/format-badge.mjs",
         "default": "./dist/components/format-badge.mjs"
+      },
+      "./components/header-bar": {
+        "types": "./dist/components/header-bar.d.mts",
+        "import": "./dist/components/header-bar.mjs",
+        "default": "./dist/components/header-bar.mjs"
       },
       "./components/heading": {
         "types": "./dist/components/heading.d.mts",
@@ -436,6 +472,16 @@
         "import": "./dist/components/search-input.mjs",
         "default": "./dist/components/search-input.mjs"
       },
+      "./components/search-surface": {
+        "types": "./dist/components/search-surface.d.mts",
+        "import": "./dist/components/search-surface.mjs",
+        "default": "./dist/components/search-surface.mjs"
+      },
+      "./components/segmented.variants": {
+        "types": "./dist/components/segmented.variants.d.mts",
+        "import": "./dist/components/segmented.variants.mjs",
+        "default": "./dist/components/segmented.variants.mjs"
+      },
       "./components/select": {
         "types": "./dist/components/select.d.mts",
         "import": "./dist/components/select.mjs",
@@ -491,10 +537,20 @@
         "import": "./dist/components/table.mjs",
         "default": "./dist/components/table.mjs"
       },
+      "./components/tab-bar.variants": {
+        "types": "./dist/components/tab-bar.variants.d.mts",
+        "import": "./dist/components/tab-bar.variants.mjs",
+        "default": "./dist/components/tab-bar.variants.mjs"
+      },
       "./components/tabs": {
         "types": "./dist/components/tabs.d.mts",
         "import": "./dist/components/tabs.mjs",
         "default": "./dist/components/tabs.mjs"
+      },
+      "./components/text-link.variants": {
+        "types": "./dist/components/text-link.variants.d.mts",
+        "import": "./dist/components/text-link.variants.mjs",
+        "default": "./dist/components/text-link.variants.mjs"
       },
       "./components/textarea": {
         "types": "./dist/components/textarea.d.mts",
@@ -526,10 +582,20 @@
         "import": "./dist/components/wait-indicator.mjs",
         "default": "./dist/components/wait-indicator.mjs"
       },
+      "./hooks/dropdown-menu-drawer": {
+        "types": "./dist/hooks/dropdown-menu-drawer.d.mts",
+        "import": "./dist/hooks/dropdown-menu-drawer.mjs",
+        "default": "./dist/hooks/dropdown-menu-drawer.mjs"
+      },
       "./hooks/use-mobile": {
         "types": "./dist/hooks/use-mobile.d.mts",
         "import": "./dist/hooks/use-mobile.mjs",
         "default": "./dist/hooks/use-mobile.mjs"
+      },
+      "./hooks/use-visual-viewport": {
+        "types": "./dist/hooks/use-visual-viewport.d.mts",
+        "import": "./dist/hooks/use-visual-viewport.mjs",
+        "default": "./dist/hooks/use-visual-viewport.mjs"
       },
       "./hooks/use-platform": {
         "types": "./dist/hooks/use-platform.d.mts",

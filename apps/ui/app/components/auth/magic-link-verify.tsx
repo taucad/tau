@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
 import { sanitizeVerifyEmailRedirectTo } from '#components/auth/verify-email.js';
 import { cn } from '@taucad/ui/utils/cn';
@@ -86,7 +87,7 @@ export function MagicLinkVerify({ className }: MagicLinkVerifyProps): React.JSX.
   }, [authClient, navigate, redirectTo, token]);
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <div className='mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
           {status === 'verified' ? (
@@ -129,6 +130,6 @@ export function MagicLinkVerify({ className }: MagicLinkVerifyProps): React.JSX.
           </Button>
         </CardContent>
       )}
-    </Card>
+    </AuthCard>
   );
 }

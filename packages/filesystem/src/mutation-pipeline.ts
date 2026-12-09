@@ -1672,13 +1672,11 @@ export class MutationPipeline {
       if (resolution.entry?.storageRootKey === undefined) {
         addAuthorityHierarchy(normalized, resolution.entry?.prefix ?? normalized);
       }
-      /* W7 obligation: a write through a route locks `project:<routeId>`, the project's own lock only while every route
-       * id is its project id's migrated key. Once keys are minted, `verifyAbsent` and the deletes' proofs, which hold
-       * `project:<projectId>` as the lock every writer of the id holds, no longer exclude such a write: W7 must also
-       * claim `project:<projectId>` here, or refuse an identity write through a route. */
-      const projectId = this._projectLockOwner(normalized, resolution);
-      if (projectId !== undefined) {
-        claim(`project:${projectId}`, options?.lifecycle !== true);
+      /* A write through a route locks `project:<routeId>` and, where the route's id is a minted key, also
+       * `project:<projectId>`: the lock every writer of the id holds, which `verifyAbsent` and the deletes' proofs take,
+       * so they still exclude a write through any working copy of the id (W7). */
+      for (const owner of this._projectLockOwners(normalized, resolution)) {
+        claim(`project:${owner}`, options?.lifecycle !== true);
       }
       const { entry } = resolution;
       if (entry?.storageRootKey !== undefined) {
@@ -2580,14 +2578,16 @@ export class MutationPipeline {
    * @param resolution - Mount resolution carrying the physical target.
    * @returns Owning project id, or `undefined` when no project owns the bytes.
    */
-  private _projectLockOwner(logicalPath: string, resolution: MountResolution): string | undefined {
+  private _projectLockOwners(logicalPath: string, resolution: MountResolution): string[] {
+    const owners = (mount: MountResolution['entry']): string[] =>
+      mount?.routeId === undefined ? [] : [...new Set([mount.routeId, mount.projectId ?? mount.routeId])];
     const route = parseRoute(logicalPath);
     if (route.kind === 'project' && route.id !== undefined) {
-      return route.id;
+      return resolution.entry?.routeId === route.id ? owners(resolution.entry) : [route.id];
     }
     const storageRootKey = resolution.entry?.storageRootKey;
     if (storageRootKey === undefined) {
-      return undefined;
+      return [];
     }
     const physicalPath = assertRootedPath(resolution.path);
     // oxlint-disable-next-line capitalized-comments -- Ponytail debt markers intentionally use the lowercase `ponytail:` tag.
@@ -2603,10 +2603,10 @@ export class MutationPipeline {
         continue;
       }
       if (mount.kind === 'project' && mount.routeId !== undefined) {
-        return mount.routeId;
+        return owners(mount);
       }
     }
-    return undefined;
+    return [];
   }
 
   private _assertNoDescendantMounts(path: string, operation: string): void {

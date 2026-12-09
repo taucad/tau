@@ -903,11 +903,17 @@ const layoutFixtures: ReadonlyArray<readonly [string, () => GlbInput]> = [
 
 const sha256 = (bytes: Uint8Array<ArrayBuffer>): string => createHash('sha256').update(bytes).digest('hex');
 
-/** Split a GLB into its JSON (generator redacted, so a version bump never moves the digest) and BIN chunks. */
+/**
+ * Split a GLB into its JSON and BIN chunks. The JSON has its generator redacted and its space padding dropped, so a
+ * version bump never moves the digest, including one that changes the version's length (and so the padding).
+ */
 function splitGlb(glb: Uint8Array<ArrayBuffer>): { json: string; bin: Uint8Array<ArrayBuffer> } {
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   const jsonLength = view.getUint32(12, true);
-  const json = new TextDecoder().decode(glb.subarray(20, 20 + jsonLength)).replace(expectedGenerator, '<generator>');
+  const json = new TextDecoder()
+    .decode(glb.subarray(20, 20 + jsonLength))
+    .trimEnd()
+    .replace(expectedGenerator, '<generator>');
   const binOffset = 20 + jsonLength;
   const binLength = binOffset < glb.byteLength ? view.getUint32(binOffset, true) : 0;
   return { json, bin: glb.subarray(binOffset + 8, binOffset + 8 + binLength) };
@@ -937,10 +943,11 @@ function assembleReferenceGlb(input: GlbInput): Uint8Array<ArrayBuffer> {
 }
 
 describe('writeGlb single-copy layout', () => {
-  // Digests recorded from the three-copy writer this layout replaced (geospec aebaf91c4).
+  // Digests recorded from the three-copy writer this layout replaced (geospec aebaf91c4); the JSON digests were
+  // re-recorded without the chunk padding at 0.1.0-beta.10, from the same bytes.
   const recorded: Record<string, { json: string; bin: string }> = {
     'empty scene': {
-      json: 'fe8baa00555e16c4a945230ce0223b936e6524dc96683d942a925b81bedd099b',
+      json: '877af3ee2c698d270763452c193503dec959a27c66b68b58bd3f4d15752b2b20',
       bin: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     },
     'single triangle': {
@@ -952,15 +959,15 @@ describe('writeGlb single-copy layout', () => {
       bin: '41a06a09fb2081c248fd7e1e4f33b8a707a408fe9857ada2acbf619f5798b776',
     },
     lines: {
-      json: '78bc4a23830a95d528810705606092638717272ed39acf31c75881255821aec7',
+      json: '882b1c4612ffb1201bfd8f2342040d6c2a95b2498ca14931560f326ce2b7e483',
       bin: 'db740eb029986ab3f57670063eb89265b9ea8a3d930614152e77680f1de00fee',
     },
     'manifold topology with sparse merges': {
-      json: 'ff3a2500760d5f699d98a9ebf5a89bb6eef5fe81467935ff5903f5d8c4cc11d4',
+      json: '1e75df1ede8b92f52c1a2e116dfef22b750a3599ce25b74e921621d6bde9b793',
       bin: 'cae69e2f02f3ae1f0dec0df69d3e0d461504c333cadafd1d844cb179fc31f526',
     },
     'padded extra views, images and offset views': {
-      json: '67ab3620d0de739f719a0b9178b87feff697957b2a3dd5237d5b846168bcba50',
+      json: '3291eb9618bb0d4e7f395d613fd8fdeb491500cd043e6332a8b6d58571ae0b83',
       bin: 'd3caee732bdef671ef3bba543ff4d90656991182a565a3699eb9d66d2e042f3f',
     },
   };

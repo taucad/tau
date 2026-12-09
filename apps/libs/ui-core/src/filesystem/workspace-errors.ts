@@ -120,8 +120,9 @@ export const workspaceIdentityConflictCopy =
 export type WorkspaceOverlapTarget = 'home' | 'workspace';
 
 /**
- * A node folder that is Home, or contains or sits inside Home or another workspace's folder, cannot become a
- * workspace: two roots would own the same files (blueprint R6).
+ * A folder that is Home, or contains or sits inside Home or another workspace's folder, cannot become a workspace: two
+ * roots would own the same files (desktop resilient startup blueprint R6, by host path; project identity OQ10, by the
+ * browser's `resolve()` for a picked web folder).
  */
 export class WorkspaceOverlapError extends Error {
   public readonly overlaps: WorkspaceOverlapTarget;

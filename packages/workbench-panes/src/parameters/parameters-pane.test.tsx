@@ -9,6 +9,7 @@ import type { FieldBase } from '@taucad/viewer/parameters/parameter-edit';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost, WorkbenchUnit } from '#host/workbench-host.jsx';
 import { ParametersPane } from '#parameters/parameters-pane.jsx';
+import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
 import type { ParametersEntryState, ParametersSource } from '#parameters/parameters-source.js';
 
 /** A row's edit lineage mints every base a pane receives; a test stands in for it. */
@@ -170,7 +171,40 @@ vi.mock('@taucad/ui/components/tooltip', () => ({
 }));
 
 vi.mock('@taucad/ui/components/combobox-responsive', () => ({
-  ComboBoxResponsive: ({ children }: { children: React.ReactNode }): React.ReactNode => children,
+  /* The unit picker's options as buttons, so a test can choose one; every other list shows its trigger alone. */
+  ComboBoxResponsive: ({
+    children,
+    title,
+    groupedItems,
+    getValue,
+    onSelect,
+  }: {
+    children: React.ReactNode;
+    title: string;
+    groupedItems: Array<{ items: unknown[] }>;
+    getValue: (item: unknown) => string;
+    onSelect?: (value: string) => void;
+  }): React.ReactNode => (
+    <>
+      {children}
+      {title === 'Compilation units'
+        ? groupedItems
+            .flatMap(({ items }) => items)
+            .map((item) => (
+              <button
+                key={getValue(item)}
+                type='button'
+                data-testid='unit-option'
+                onClick={() => {
+                  onSelect?.(getValue(item));
+                }}
+              >
+                {getValue(item)}
+              </button>
+            ))
+        : null}
+    </>
+  ),
 }));
 
 vi.mock('@taucad/ui/components/context-menu', () => ({
@@ -304,6 +338,35 @@ const renderPane = (
   const view = render(
     <WorkbenchPanesHostProvider value={host}>
       <ParametersPane />
+    </WorkbenchPanesHostProvider>,
+  );
+  return { ...view, source };
+};
+
+/** The pane under a host header with both slots, as a phone drawer renders it. */
+const renderHostedPane = (
+  overrides: Partial<ParametersSource> = {},
+  units: readonly WorkbenchUnit[] = [{ entryPath: 'main.ts', graphicsRef: undefined }],
+) => {
+  const source: ParametersSource = {
+    useEntry: (entryPath) => entries.get(entryPath) ?? { manifest: undefined, entry: undefined, failure: undefined },
+    commitValue: vi.fn(async () => committed),
+    editValues: vi.fn(),
+    replaceValues: vi.fn(),
+    ...overrides,
+  };
+  const host: WorkbenchPanesHost = { useUnits: () => units, parameters: source };
+  const view = render(
+    <WorkbenchPanesHostProvider value={host}>
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='title'>
+            <h2>Parameters</h2>
+          </PaneHeaderSlot>
+          <PaneHeaderSlot name='end' />
+        </header>
+        <ParametersPane />
+      </PaneHeaderSlots>
     </WorkbenchPanesHostProvider>,
   );
   return { ...view, source };
@@ -572,7 +635,7 @@ describe('ParametersPane section header', () => {
     const selector = screen.getByLabelText('Parameter groups');
     expect(controls.className).not.toContain('opacity-0');
     expect(actions).toContainElement(selector);
-    expect(selector).toHaveClass('hover:bg-nested-action-hover', 'data-[state=open]:bg-nested-action-hover');
+    expect(selector).toHaveClass('hover:bg-nested-action-hover', 'trigger-open:bg-nested-action-hover');
     expect(actions.className).toContain('opacity-0');
     expect(actions.className).toContain('group-hover/paneview-header:opacity-100');
     expect(actions.className).toContain('group-focus-within/paneview-header:opacity-100');
@@ -620,15 +683,7 @@ describe('ParametersPane section header', () => {
     const openInViewer = vi.fn();
     const openInEditor = vi.fn();
     const closeEntry = vi.fn();
-    renderPane(
-      {
-        openInViewer,
-        openInEditor,
-        closeEntry,
-        QuickExport: ({ entryPath }) => <div data-testid='quick-export'>{entryPath}</div>,
-      },
-      twoUnits,
-    );
+    renderPane({ openInViewer, openInEditor, closeEntry }, twoUnits);
 
     const dropdown = (label: string) =>
       screen.getAllByTestId('dropdown-menu-item').filter((node) => String(node.textContent).includes(label));
@@ -640,12 +695,7 @@ describe('ParametersPane section header', () => {
     expect(openInEditor).toHaveBeenCalledWith('main.ts');
     fireEvent.click(dropdown('Close renderer')[1]!);
     expect(closeEntry).toHaveBeenCalledWith('helper.ts');
-    expect(screen.getAllByTestId('quick-export').map((node) => node.textContent)).toEqual([
-      'main.ts',
-      'main.ts',
-      'helper.ts',
-      'helper.ts',
-    ]);
+    expect(screen.queryByText('Quick export')).toBeNull();
   });
 
   it('disables Close renderer for the last entry', () => {
@@ -658,5 +708,71 @@ describe('ParametersPane section header', () => {
     expect(closeItem).toHaveAttribute('data-disabled', 'true');
     fireEvent.click(closeItem!);
     expect(closeEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe('ParametersPane under a host header', () => {
+  it('should draw no section header and put Reset and More in the host header', () => {
+    renderHostedPane();
+
+    const hostHeader = screen.getByTestId('host-header');
+    expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot=paneview-header]')).toBeNull();
+    const actions = within(hostHeader).getByRole('group', { name: 'Parameter actions' });
+    expect(within(actions).getByRole('button', { name: 'Reset parameters' })).toBeEnabled();
+    expect(within(actions).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
+    expect(within(hostHeader).getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
+  });
+
+  it('should keep Reset rendered but disabled when the active group holds no values', () => {
+    entries.set('main.ts', { manifest, entry: entryOf('default', { default: {} }), failure: undefined });
+    renderHostedPane();
+
+    expect(screen.getByRole('button', { name: 'Reset parameters' })).toBeDisabled();
+  });
+
+  it('should reset the entry to the model defaults from the header Reset', () => {
+    const { source } = renderHostedPane();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset parameters' }));
+
+    expect(source.replaceValues).toHaveBeenCalledWith('main.ts', manifest, {});
+  });
+
+  it('should offer collapse all, the group and the entry actions behind More', () => {
+    const openInViewer = vi.fn();
+    renderHostedPane({ openInViewer, groups: groupOperations() });
+
+    const items = screen.getAllByTestId('dropdown-menu-item').map((node) => node.textContent);
+    expect(items).toEqual(['Collapse all', 'Group: default', 'Open in viewer']);
+    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[0]!);
+    expect(screen.getByTestId('parameters-component')).toBeInTheDocument();
+    expect(screen.getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Expand all');
+  });
+
+  it('should keep the host title when the pane has one unit', () => {
+    renderHostedPane();
+
+    expect(screen.getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Compilation unit/u })).not.toBeInTheDocument();
+  });
+
+  it('should make the host title a unit picker that switches the shown entry when the pane has several units', () => {
+    const { source } = renderHostedPane({}, twoUnits);
+
+    const hostHeader = screen.getByTestId('host-header');
+    expect(within(hostHeader).queryByRole('heading', { name: 'Parameters' })).not.toBeInTheDocument();
+    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: main.ts' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
+
+    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: helper.ts' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('change-params'));
+    expect(source.editValues).toHaveBeenCalledWith(
+      'helper.ts',
+      manifest,
+      expect.objectContaining({ values: { width: 42 } }),
+    );
   });
 });

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { createComputeWorkerTransport } from '#compute-worker-transport.js';
+import type { ComputeTransportReceipt, createComputeWorkerTransport } from '#compute-worker-transport.js';
 import type { DotnetRequest } from '@taucad/dotnet-kernel-core';
 import type { PicogkSession } from '#picogk-session.js';
 import { transformGltfExportBytes } from '@taucad/geometry-core';
@@ -125,6 +125,21 @@ export type PicogkKernelContext = {
   readonly computeTransport?: ReturnType<typeof createComputeWorkerTransport>;
   readonly artifactPath: string;
 };
+
+/**
+ * How the compute budget sized the build, traced beside the working set the worker reported.
+ * @param receipt - The compute job's receipt; it carries the sizing when the limits are sized from the host's memory.
+ * @returns Span attributes, or none when the limits are fixed.
+ */
+const computeMemoryAttributes = ({ memory }: Pick<ComputeTransportReceipt, 'memory'>): Record<string, number> =>
+  memory
+    ? {
+        computeLimitBytes: memory.limitBytes,
+        computeCarriedNativeBytes: memory.nativeBytes,
+        computeAvailableBytes: memory.availableBytes,
+        ...(memory.targetBytes === undefined ? {} : { computeTargetBytes: memory.targetBytes }),
+      }
+    : {};
 
 /**
  * Bind the existing PicoGK behavior to environment-owned initialization.
@@ -372,18 +387,24 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             transformSpan.end();
           }
           services.signal.throwIfAborted();
+          let sizing = {};
           if (computeJob) {
-            const receipt = await computeJob.delivered(result.computeReuseManifest);
+            const receipt = await computeJob.delivered(
+              result.computeReuseManifest,
+              result.metrics.processWorkingSetBytes,
+            );
             if (receipt.omission) {
               services.logger.debug(`PicoGK compute result bypass: ${receipt.omission.reason}`);
             }
             computeJob = undefined;
+            sizing = computeMemoryAttributes(receipt);
           }
           const { processWorkingSetBytes, ...metrics } = result.metrics;
           span.end({
             ...result.timings,
             ...metrics,
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
+            ...sizing,
             ...(servedFrom ? { remeshed: true } : {}),
           });
           // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.

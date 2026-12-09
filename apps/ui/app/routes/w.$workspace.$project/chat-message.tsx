@@ -1,34 +1,22 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { ChatMessageSurface } from '@taucad/chat-ui/components/chat-message-surface';
-import {
-  BookOpen,
-  Box,
-  Camera,
-  Globe,
-  ListChecks,
-  ListTodo,
-  MessageCircle,
-  Pencil,
-  Search,
-  Terminal,
-  Wrench,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-import { messageRole, toolName } from '@taucad/chat/constants';
+import { messageRole } from '@taucad/chat/constants';
 import { providerPermissionResolutionSchema } from '@taucad/agent-host/wire';
-import type { MyMessagePart, ToolInvocation, UsageData } from '@taucad/chat';
-import type { DynamicToolUIPart } from 'ai';
+import type { MyMessagePart, ToolName, UsageData } from '@taucad/chat';
+import { admitToolPart, isToolMessagePart } from '@taucad/chat/schemas/tool-part-admission';
+import type { AdmittedRegisteredToolRendering, AdmittedToolRendering } from '@taucad/chat/schemas/tool-part-admission';
 import { useChatActions, useChatSelector } from '#hooks/use-chat.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { serializeMessage } from '#utils/chat.utils.js';
 import { parseInlineReferences } from '@taucad/chat-ui/utils/at-reference.utils';
-import type { ActivityFamily, ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import type { ActivityGroup, AggregatedGroup } from '@taucad/chat-ui/utils/assistant-message-activity';
+import type { TaskList } from '@taucad/chat-ui/utils/task-list-source';
 import {
+  activityLineText,
   groupAssistantParts,
   findLastMeaningfulPartIndex,
-  isActivityPartActive,
   splitWorkingNarrative,
 } from '@taucad/chat-ui/utils/assistant-message-activity';
 import { AtReferenceChip } from '@taucad/chat-surfaces/components/chat/at-reference-chip';
@@ -46,49 +34,37 @@ import { ChatMessageReasoning } from '#routes/w.$workspace.$project/chat-message
 import { ChatMessageDataUsage } from '#routes/w.$workspace.$project/chat-message-data-usage.js';
 import { ChatMessageContextCompaction } from '#routes/w.$workspace.$project/chat-message-context-compaction.js';
 import { ChatMessageRating } from '#routes/w.$workspace.$project/chat-message-rating.js';
-import { ChatMessageToolUseSkill } from '#routes/w.$workspace.$project/chat-message-tool-use-skill.js';
 import { ChatMessageText } from '#routes/w.$workspace.$project/chat-message-text.js';
-import { ChatMessageMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
-import { Checkbox } from '@taucad/ui/components/checkbox';
+import { ChatMessageMedia, ChatMessageMediaThumbnails } from '#routes/w.$workspace.$project/chat-message-media.js';
+import { activityGroupMedia } from '#routes/w.$workspace.$project/chat-image-carousel.js';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { formatAbsoluteTime, formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { When } from '@taucad/ui-kit/utils/when';
 import { ChatTextarea } from '#components/chat/chat-textarea.js';
 import { formatElapsed } from '#components/chat/chat-activity-status.js';
+import {
+  ChatMessageLiveLine,
+  LiveActivityAnnouncement,
+  LiveActivityLabel,
+  LiveActivityLeading,
+  LiveActivityMeta,
+} from '#routes/w.$workspace.$project/chat-message-planning.js';
+import type { ChatMedia } from '#routes/w.$workspace.$project/chat-message-media.js';
 import { chatInputTextClassName } from '@taucad/chat-ui/components/chat-input-styles';
 import { parseLateAnswerMessage } from '@taucad/chat';
 import { ChatLateAnswer } from '#components/chat/chat-late-answer.js';
-import { ChatMessageToolWebSearch } from '#routes/w.$workspace.$project/chat-message-tool-web-search.js';
-import { ChatMessageToolWebBrowser } from '#routes/w.$workspace.$project/chat-message-tool-web-browser.js';
-import { ChatMessageToolFileEdit } from '#routes/w.$workspace.$project/chat-message-tool-edit-file.js';
-import { ChatMessageToolTestModel } from '#routes/w.$workspace.$project/chat-message-tool-test-model.js';
-import { ChatMessageToolReadFile } from '#routes/w.$workspace.$project/chat-message-tool-read-file.js';
-import { ChatMessageToolListDirectory } from '#routes/w.$workspace.$project/chat-message-tool-list-directory.js';
-import { ChatMessageToolCreateFile } from '#routes/w.$workspace.$project/chat-message-tool-create-file.js';
-import { ChatMessageToolDeleteFile } from '#routes/w.$workspace.$project/chat-message-tool-delete-file.js';
-import { ChatMessageToolGrep } from '#routes/w.$workspace.$project/chat-message-tool-grep.js';
-import { ChatMessageToolGlobSearch } from '#routes/w.$workspace.$project/chat-message-tool-glob-search.js';
-import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/chat-message-tool-get-kernel-result.js';
-import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
-import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
-import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
-import { ChatMessageToolUpdateTodos } from '#routes/w.$workspace.$project/chat-message-tool-update-todos.js';
-import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
-import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
+import { ChatTaskCard } from '#components/chat/chat-task-card.js';
+import { ChatPart } from '#routes/w.$workspace.$project/chat-part.js';
 import {
-  ChatMessageToolAskQuestions,
-  ChatMessageToolExternalOrQuestion,
-} from '#routes/w.$workspace.$project/chat-message-tool-ask-questions.js';
-import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
-import { ChatMessageToolRequestJob } from '#routes/w.$workspace.$project/chat-message-tool-request-job.js';
-import { ChatMessagePartUnknown } from '#routes/w.$workspace.$project/chat-message-tool-unknown.js';
-import {
-  ChatMessageToolExternal,
-  sanitizeAgentPath,
-  sanitizeAgentText,
-} from '#routes/w.$workspace.$project/chat-message-tool-external.js';
+  dynamicToolPartRenderer,
+  toolPartRenderers,
+  unknownPartRenderer,
+} from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
+import type { ToolPartRenderer, ToolPartRenderers } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
+import { sanitizeAgentPath } from '#routes/w.$workspace.$project/chat-message-tool-external.js';
 import { annotationsOf, emptyAnnotations } from '@taucad/chat/annotations';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { ChatMessageFileAttachments } from '#routes/w.$workspace.$project/chat-message-file.js';
@@ -97,6 +73,7 @@ import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { isSafeRelativePath } from '@taucad/utils/path';
 import { isRecord } from '@taucad/utils/schema';
 import { CadReferenceChip } from '@taucad/chat-ui/components/cad-reference-chip';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /* Loaded when a sent message first shows comments: most messages carry none. */
 const MessageCommentList = lazyCode(async () => {
@@ -172,7 +149,8 @@ function ChatMessageAcpPlan({
   readonly data: Extract<MyMessagePart, { type: 'data-acp-session' }>['data'];
 }): React.JSX.Element | undefined {
   const { plan } = data;
-  if (!plan) {
+  /* A list of entries is the agent's task list, drawn as the task card; this section keeps a plan document. */
+  if (!plan || plan.type === 'items') {
     return undefined;
   }
   const filePath = plan.type === 'file' && isSafeRelativePath(plan.uri) ? plan.uri : undefined;
@@ -183,30 +161,7 @@ function ChatMessageAcpPlan({
       <Heading level={3} variant='label'>
         Plan
       </Heading>
-      {plan.type === 'items' ? (
-        <ul className='mt-2 flex flex-col gap-1.5'>
-          {plan.entries.map((entry, index) => (
-            <li
-              key={`${entry.content}-${String(index)}`}
-              className='flex items-start gap-2 text-xs text-muted-foreground'
-            >
-              <Checkbox
-                checked={entry.status === 'completed'}
-                aria-readonly
-                tabIndex={-1}
-                aria-label={`${sanitizeAgentText(entry.content, 500)} (${entry.status.replace('_', ' ')})`}
-                className='mt-0.5 size-3.5 shrink-0 rounded-sm'
-              />
-              <span className='min-w-0 flex-1 wrap-break-word' dir='auto'>
-                {sanitizeAgentText(entry.content, 500)}
-              </span>
-              <span className='shrink-0 text-[10px] uppercase' aria-hidden='true'>
-                {entry.status.replace('_', ' ')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : plan.type === 'markdown' ? (
+      {plan.type === 'markdown' ? (
         <div className='mt-2 max-h-64 overflow-auto text-xs whitespace-pre-wrap text-muted-foreground' dir='auto'>
           {sanitizeAgentPath(plan.content).slice(0, 10_000)}
         </div>
@@ -217,7 +172,7 @@ function ChatMessageAcpPlan({
           </span>
         ) : (
           <a
-            className='mt-2 block truncate text-xs text-primary underline underline-offset-2'
+            className={cn('mt-2 block truncate text-xs', textLinkVariants({ tone: 'primary', underline: 'always' }))}
             href={externalPlanUrl}
             target='_blank'
             rel='noreferrer'
@@ -226,7 +181,7 @@ function ChatMessageAcpPlan({
           </a>
         )
       ) : (
-        <FileLink path={filePath} className='mt-2 block truncate text-xs text-primary underline underline-offset-2'>
+        <FileLink path={filePath} tone='primary' underline='always' className='mt-2 block truncate text-xs'>
           {sanitizeAgentPath(filePath).slice(0, 500)}
         </FileLink>
       )}
@@ -238,86 +193,98 @@ type PartRenderContext = {
   readonly messageId: string;
   readonly isActiveGroup: boolean;
   readonly isMessageActive: boolean;
+  /** The chat's task list, given only to the group whose part carries it. */
+  readonly taskList?: TaskList | undefined;
+  /** Given only to the trailing group of a live turn: that group's line is the chat's one live line. */
+  readonly isLive?: boolean;
 };
 
-/** Tau's own tools without a bespoke card: the generic card shows them under their own name. */
-const genericToolPart = (
-  part:
-    | ToolInvocation<typeof toolName.getParameters>
-    | ToolInvocation<typeof toolName.applyParameterOperation>
-    | ToolInvocation<typeof toolName.listMachines>
-    | ToolInvocation<typeof toolName.getMachine>
-    | ToolInvocation<typeof toolName.machineAction>
-    | ToolInvocation<typeof toolName.stopMachine>
-    | ToolInvocation<typeof toolName.getPrintProfiles>
-    | ToolInvocation<typeof toolName.checkJob>,
-  name:
-    | typeof toolName.getParameters
-    | typeof toolName.applyParameterOperation
-    | typeof toolName.listMachines
-    | typeof toolName.getMachine
-    | typeof toolName.machineAction
-    | typeof toolName.stopMachine
-    | typeof toolName.getPrintProfiles
-    | typeof toolName.checkJob,
-): DynamicToolUIPart => ({
-  ...part,
-  type: 'dynamic-tool',
-  toolName: name,
-});
+/** A part's key within its message: its tool call id, or its place for a part that has none. */
+const partKeyOf = (part: MyMessagePart, index: number): string =>
+  'toolCallId' in part && typeof part.toolCallId === 'string' ? part.toolCallId : `part-${index}`;
 
 /**
- * A tool part from a tool Tau no longer offers (an old chat's `request_print`, `cancel_print`, …): the generic card
- * shows it under its own name rather than as an unknown part.
- *
- * @param part - A part no case of the dispatch names.
- * @returns The part as a dynamic tool part, or `undefined` when it is not a tool part.
+ * One assistant part, rendered inside its own boundary (ring 1, `ChatPart`): a part that throws shows a compact failed
+ * step in its place and leaves its siblings, the other messages and the composer mounted.
  */
-const retiredToolPart = (part: unknown): DynamicToolUIPart | undefined => {
-  if (!isRecord(part) || typeof part['type'] !== 'string' || typeof part['toolCallId'] !== 'string') {
-    return undefined;
-  }
-  const { type } = part;
-  if (!type.startsWith('tool-')) {
-    return undefined;
-  }
-  // SAFETY: a static tool part carries every field a dynamic one does; only the name moves from `type` to `toolName`.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- a persisted part of a retired tool has no static type.
-  return {
-    ...part,
-    type: 'dynamic-tool',
-    toolName: type.slice(5),
-  } as DynamicToolUIPart;
-};
-
-/**
- * A preliminary result is the tool's progress, not its output (`tool-output-update`, projected with
- * `preliminary: true`): the native card shows the call as still running until the final result arrives. Rendered as
- * output, a `test_model` progress object reached `summarizeTestModelOutput` without `failures` or `accounting`, and
- * the thrown `flatMap` took the chat panel down mid-turn.
- */
-const settledToolPart = (part: MyMessagePart): MyMessagePart => {
-  if (
-    !part.type.startsWith('tool-') ||
-    !('state' in part) ||
-    part.state !== 'output-available' ||
-    Reflect.get(part, 'preliminary') !== true
-  ) {
-    return part;
-  }
-  // SAFETY: only the state moves back to running; every tool part type has an `input-available` state.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- the state narrows each tool part's union member.
-  return { ...part, state: 'input-available' } as MyMessagePart;
-};
-
-// oxlint-disable-next-line complexity -- Part type dispatch requires many branches
 function renderAssistantPart(
   receivedPart: MyMessagePart,
   index: number,
   context: PartRenderContext,
 ): React.JSX.Element | undefined {
+  const rendered = renderAssistantPartContent(receivedPart, index, context);
+  if (rendered === undefined) {
+    return undefined;
+  }
+  const partKey = partKeyOf(receivedPart, index);
+  return (
+    <ChatPart
+      key={rendered.key ?? partKey}
+      part={receivedPart}
+      identity={{ messageId: context.messageId, partKey, partIndex: index }}
+    >
+      {rendered}
+    </ChatPart>
+  );
+}
+
+/**
+ * A registered tool's card, found in the renderer map by the name the gate admitted the part under: the part is the
+ * card's own part type, so no cast stands between the registry and the card (TPI-6).
+ */
+function renderRegisteredTool<K extends ToolName>(rendering: AdmittedRegisteredToolRendering<K>): React.JSX.Element {
+  const renderers: ToolPartRenderers = toolPartRenderers;
+  const Renderer: ToolPartRenderer<K> = renderers[rendering.name];
+  return <Renderer key={rendering.part.toolCallId} part={rendering.part} />;
+}
+
+/** A tool part, as the gate admitted it: its registered tool's card, or the dynamic card. */
+function renderToolPart(rendering: AdmittedToolRendering): React.JSX.Element | undefined {
+  if (rendering.kind === 'tool') {
+    return renderRegisteredTool(rendering);
+  }
+  const { part } = rendering;
+  // Pending decisions belong above the composer; their settled record stays inspectable here.
+  if (part.toolName === agentApprovalToolName) {
+    const approval = parseAgentHostApproval(part.input);
+    const resolution = providerPermissionResolutionSchema.safeParse(part.output).data;
+    const outcome = resolution?.outcome ?? (isRecord(part.output) ? part.output['outcome'] : undefined);
+    if (
+      approval === undefined ||
+      approval.login !== undefined ||
+      part.state !== 'output-available' ||
+      typeof outcome !== 'string'
+    ) {
+      return undefined;
+    }
+    return (
+      <ChatPermissionRequest
+        key={part.toolCallId}
+        approval={approval}
+        name={approval.agentId ? externalAgentDisplayName(approval.agentId) : 'Agent'}
+        outcome={outcome}
+        resolution={resolution}
+      />
+    );
+  }
+  const DynamicToolPart = dynamicToolPartRenderer;
+  return <DynamicToolPart key={part.toolCallId} part={part} />;
+}
+
+// oxlint-disable-next-line complexity -- one case per non-tool part type; tool parts are one lookup above the switch
+function renderAssistantPartContent(
+  part: MyMessagePart,
+  index: number,
+  context: PartRenderContext,
+): React.JSX.Element | undefined {
   const { messageId, isMessageActive } = context;
-  const part = settledToolPart(receivedPart);
+
+  /* Every tool part renders as the gate admitted it (TPI-2): the presented message's parts were admitted by
+   * `presentMessages`, so this is a lookup; a part shown from elsewhere is judged here. */
+  if (isToolMessagePart(part)) {
+    const { rendering } = admitToolPart(part);
+    return rendering === undefined ? undefined : renderToolPart(rendering);
+  }
 
   switch (part.type) {
     case 'text': {
@@ -346,7 +313,6 @@ function renderAssistantPart(
             mediaType: part.mediaType,
             ...(part.filename ? { filename: part.filename } : {}),
           }}
-          className='my-2'
         />
       );
     }
@@ -363,109 +329,6 @@ function renderAssistantPart(
 
     case 'data-acp-activity': {
       return <ChatAcpActivity key={`${messageId}-acp-activity-${index}`} data={part.data} />;
-    }
-
-    case 'dynamic-tool': {
-      // Pending decisions belong above the composer; their settled record stays inspectable here.
-      if (part.toolName === agentApprovalToolName) {
-        const approval = parseAgentHostApproval(part.input);
-        const resolution = providerPermissionResolutionSchema.safeParse(part.output).data;
-        const outcome = resolution?.outcome ?? (isRecord(part.output) ? part.output['outcome'] : undefined);
-        if (
-          approval === undefined ||
-          approval.login !== undefined ||
-          part.state !== 'output-available' ||
-          typeof outcome !== 'string'
-        ) {
-          return undefined;
-        }
-        return (
-          <ChatPermissionRequest
-            key={part.toolCallId}
-            approval={approval}
-            name={approval.agentId ? externalAgentDisplayName(approval.agentId) : 'Agent'}
-            outcome={outcome}
-            resolution={resolution}
-          />
-        );
-      }
-      const tau = isRecord(part.toolMetadata?.['tau']) ? part.toolMetadata['tau'] : undefined;
-      const nativeName = typeof tau?.['nativeName'] === 'string' ? tau['nativeName'] : undefined;
-      if (tau?.['presentation'] === 'tau-mcp') {
-        const state = Reflect.get(part, 'preliminary') === true ? 'input-available' : part.state;
-        switch (nativeName) {
-          case 'arrange_workbench': {
-            return (
-              <ChatMessageToolArrangeWorkbench
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-arrange_workbench', state } as Extract<
-                    MyMessagePart,
-                    { type: 'tool-arrange_workbench' }
-                  >
-                }
-              />
-            );
-          }
-          case 'evaluate_model': {
-            return (
-              <ChatMessageToolGetKernelResult
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-evaluate_model', state } as Extract<
-                    MyMessagePart,
-                    { type: 'tool-evaluate_model' }
-                  >
-                }
-              />
-            );
-          }
-          case 'test_model': {
-            return (
-              <ChatMessageToolTestModel
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-test_model', state } as Extract<MyMessagePart, { type: 'tool-test_model' }>
-                }
-              />
-            );
-          }
-          case 'screenshot': {
-            return (
-              <ChatMessageToolScreenshot
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-screenshot', state } as Extract<MyMessagePart, { type: 'tool-screenshot' }>
-                }
-              />
-            );
-          }
-          case 'export_model': {
-            return (
-              <ChatMessageToolExportGeometry
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-export_model', state } as Extract<MyMessagePart, { type: 'tool-export_model' }>
-                }
-              />
-            );
-          }
-          case 'ask_questions': {
-            return (
-              <ChatMessageToolAskQuestions
-                key={part.toolCallId}
-                part={
-                  { ...part, type: 'tool-ask_questions', state } as Extract<
-                    MyMessagePart,
-                    { type: 'tool-ask_questions' }
-                  >
-                }
-              />
-            );
-          }
-        }
-      }
-      return <ChatMessageToolExternalOrQuestion key={part.toolCallId} part={part} />;
     }
 
     case 'source-url': {
@@ -486,7 +349,7 @@ function renderAssistantPart(
           href={part.url}
           target='_blank'
           rel='noreferrer'
-          className='block max-w-full truncate text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground'
+          className={cn('block max-w-full truncate text-xs', textLinkVariants({ tone: 'muted', underline: 'always' }))}
         >
           {part.title ?? part.url}
         </a>
@@ -505,145 +368,17 @@ function renderAssistantPart(
       );
     }
 
-    case 'tool-web_search': {
-      return <ChatMessageToolWebSearch key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-web_browser': {
-      return <ChatMessageToolWebBrowser key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-edit_file': {
-      return <ChatMessageToolFileEdit key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-test_model': {
-      return <ChatMessageToolTestModel key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-read_file': {
-      return <ChatMessageToolReadFile key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-list_directory': {
-      return <ChatMessageToolListDirectory key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-create_file': {
-      return <ChatMessageToolCreateFile key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-delete_file': {
-      return <ChatMessageToolDeleteFile key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-grep': {
-      return <ChatMessageToolGrep key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-glob_search': {
-      return <ChatMessageToolGlobSearch key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-evaluate_model': {
-      return <ChatMessageToolGetKernelResult key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-screenshot': {
-      return <ChatMessageToolScreenshot key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-history': {
-      return <ChatMessageToolRevisions key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-export_model': {
-      return <ChatMessageToolExportGeometry key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-get_parameters': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.getParameters)} />;
-    }
-
-    case 'tool-apply_parameter_operation': {
-      return (
-        <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.applyParameterOperation)} />
-      );
-    }
-
     case 'data-context-compaction': {
       return <ChatMessageContextCompaction key={`${messageId}-compaction-${index}`} data={part.data} />;
     }
 
-    case 'tool-use_skill': {
-      return <ChatMessageToolUseSkill key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-update_todos': {
-      return <ChatMessageToolUpdateTodos key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-ask_questions': {
-      return <ChatMessageToolAskQuestions key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-arrange_workbench': {
-      return <ChatMessageToolArrangeWorkbench key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-install_packages': {
-      return <ChatMessageToolInstallPackages key={part.toolCallId} part={part} />;
-    }
-
-    case 'tool-request_job': {
-      return <ChatMessageToolRequestJob key={part.toolCallId} part={part} />;
-    }
-
-    /* The other machine tools read, check or act on what the job card and the Print pane already show, so the
-     * generic card is enough; the pane's History records every action and stop with how the machine confirmed it. */
-    case 'tool-list_machines': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.listMachines)} />;
-    }
-
-    case 'tool-get_machine': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.getMachine)} />;
-    }
-
-    case 'tool-machine_action': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.machineAction)} />;
-    }
-
-    case 'tool-stop_machine': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.stopMachine)} />;
-    }
-
-    case 'tool-get_print_profiles': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.getPrintProfiles)} />;
-    }
-
-    case 'tool-check_job': {
-      return <ChatMessageToolExternal key={part.toolCallId} part={genericToolPart(part, toolName.checkJob)} />;
-    }
-
-    case 'tool-shell': {
-      return <ChatMessageToolShell key={part.toolCallId} part={part} />;
-    }
-
     default: {
       const unknownPart: never = part;
-      const retired = retiredToolPart(unknownPart);
-      return retired === undefined ? (
-        <ChatMessagePartUnknown key={String(unknownPart)} part={unknownPart} />
-      ) : (
-        <ChatMessageToolExternal key={retired.toolCallId} part={retired} />
-      );
+      const UnknownPart = unknownPartRenderer;
+      return <UnknownPart key={`${messageId}-unknown-part-${index}`} part={unknownPart} />;
     }
   }
 }
-
-/** A trailing thought still open in the active group: its spinner is the group's only motion once collapsed (resting block R3). */
-const isStreamingThought = (part: MyMessagePart | undefined): boolean =>
-  part?.type === 'reasoning' && part.state === 'streaming' && part.text.trim() !== '';
 
 function renderActivityGroup(
   group: ActivityGroup,
@@ -651,6 +386,22 @@ function renderActivityGroup(
   context: PartRenderContext,
 ): React.JSX.Element | undefined {
   if (group.kind === 'singleton') {
+    /* The chat's latest task list, from any agent, is the task card wherever its part sits. */
+    if (context.taskList?.part === group.part) {
+      return (
+        <ChatPart
+          key={`${context.messageId}-task-card`}
+          part={group.part}
+          identity={{
+            messageId: context.messageId,
+            partKey: partKeyOf(group.part, group.partIndex),
+            partIndex: group.partIndex,
+          }}
+        >
+          <ChatTaskCard items={context.taskList.items} />
+        </ChatPart>
+      );
+    }
     return renderAssistantPart(group.part, group.partIndex, context);
   }
 
@@ -663,29 +414,44 @@ function renderActivityGroup(
         key={`${context.messageId}-reasoning-${group.partIndices[0] ?? groupIndex}`}
         parts={reasoningParts}
         isMessageActive={context.isActiveGroup}
+        isLive={context.isLive === true}
       />
     );
   }
 
   const ActivityGroup = group.families.includes('test') ? TestActivityGroup : ChatActivityGroup;
-  const rows = renderActivityRows(group, context);
+  const isLive = context.isLive === true;
+  /* The same element live and settled, so the line keeps its open state, and its rows theirs, as the turn ends; only
+   * the live slots, which read the turn's activity themselves, come and go. */
   return (
     <ActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
-      icon={activityIcons[group.families[0] ?? 'other']}
-      // One row names itself better than a summary of one, and opens straight to its detail.
-      isSole={rows.length === 1}
+      failures={group.failures}
       isSettled={!context.isMessageActive}
-      hasActiveRows={
-        (context.isMessageActive && group.parts.some((part) => isActivityPartActive(part))) ||
-        (context.isActiveGroup && isStreamingThought(group.parts.at(-1)))
-      }
+      {...(isLive
+        ? {
+            label: <LiveActivityLabel fallback={activityLineText(group.summary, group.failures)} />,
+            leading: <LiveActivityLeading />,
+            meta: <LiveActivityMeta />,
+            announcement: <LiveActivityAnnouncement />,
+          }
+        : {})}
+      trailing={<ChatMessageMediaThumbnails media={activityGroupMedia(group.parts)} />}
     >
-      {rows}
+      {renderActivityRows(group, context)}
     </ActivityGroup>
   );
 }
+
+/**
+ * Every image a folded narrative produced, in order: what its "Worked for" line previews.
+ *
+ * @param groups - The narrative's groups.
+ * @returns Their media, oldest first.
+ */
+const narrativeMedia = (groups: readonly ActivityGroup[]): readonly ChatMedia[] =>
+  groups.flatMap((group) => activityGroupMedia(group.kind === 'singleton' ? [group.part] : group.parts));
 
 const reportTestRowOpened = (): void => {
   reportTourAction('verify');
@@ -740,39 +506,34 @@ function renderActivityRows(group: AggregatedGroup, context: PartRenderContext):
   return rows;
 }
 
-const activityIcons: Record<ActivityFamily, LucideIcon> = {
-  skill: Wrench,
-  read: BookOpen,
-  search: Search,
-  'web-search': Search,
-  'web-read': Globe,
-  execute: Terminal,
-  edit: Pencil,
-  render: Box,
-  screenshot: Camera,
-  test: ListChecks,
-  chat: MessageCircle,
-  plan: ListTodo,
-  other: Wrench,
-};
-
 const AssistantActivityGroup = memo(function AssistantActivityGroup({
   group,
   groupIndex,
   messageId,
   isActiveGroup,
   isMessageActive,
+  isLive,
+  taskList,
 }: {
   readonly group: ActivityGroup;
   readonly groupIndex: number;
   readonly messageId: string;
   readonly isActiveGroup: boolean;
   readonly isMessageActive: boolean;
+  readonly isLive: boolean;
+  readonly taskList?: TaskList | undefined;
 }): React.JSX.Element | undefined {
+  /* A phone shows the latest task list in the Tasks sheet the chat title opens, so its transcript draws no card. */
+  const isMobile = useIsMobile();
+  if (isMobile && taskList !== undefined) {
+    return undefined;
+  }
   return renderActivityGroup(group, groupIndex, {
     messageId,
     isActiveGroup,
     isMessageActive,
+    isLive,
+    taskList,
   });
 });
 
@@ -803,7 +564,12 @@ function AssistantParts({
   readonly createdAt: number | undefined;
   readonly endedAt: number | undefined;
 }): React.JSX.Element {
-  const groups = useMemo(() => groupAssistantParts(parts), [parts]);
+  /* The chat shows one task card: its latest task list's, from any agent, wherever in the transcript that list sits. */
+  const latestTaskList = useChatSelector((state) => state.latestTaskList);
+  const groups = useMemo(
+    () => groupAssistantParts(parts, { promotedPart: latestTaskList?.part }),
+    [parts, latestTaskList],
+  );
   const lastGroupIndex = groups.length - 1;
   const isMessageActive = useChatSelector(
     (state) => state.messageOrder.at(-1) === messageId && state.status === 'streaming',
@@ -866,6 +632,9 @@ function AssistantParts({
       ?.focus({ preventScroll: true });
   }, [fold]);
   const groupIndices = useMemo(() => new Map(groups.map((group, index) => [group, index])), [groups]);
+  /* While the turn is live its trailing thought or run of tool calls is the live line itself (never a second line). */
+  const lastGroup = groups.at(-1);
+  const liveGroup = isMessageActive && lastGroup?.kind === 'aggregated' ? lastGroup : undefined;
   const renderGroup = (group: ActivityGroup): React.JSX.Element => {
     const groupIndex = groupIndices.get(group)!;
     return (
@@ -876,6 +645,8 @@ function AssistantParts({
         messageId={messageId}
         isActiveGroup={groupIndex === lastGroupIndex && isMessageActive}
         isMessageActive={isMessageActive}
+        isLive={group === liveGroup}
+        taskList={group.kind === 'singleton' && group.part === latestTaskList?.part ? latestTaskList : undefined}
       />
     );
   };
@@ -891,10 +662,21 @@ function AssistantParts({
       onBlurCapture={noteBlur}
     >
       {fold === undefined
-        ? groups.map((group) => renderGroup(group))
+        ? [
+            ...groups.map((group) => renderGroup(group)),
+            /* Nothing at the tail can hold the live line (a task card, a checkpoint, nothing yet): it stands alone. While the
+             * answer's words stream it draws nothing: the words say the turn is writing. */
+            isMessageActive && liveGroup === undefined ? <ChatMessageLiveLine key='live-line' /> : null,
+          ]
         : [
             ...fold.leading.map((group) => renderGroup(group)),
-            <ChatWorkedFold key='worked-fold' summary={fold.summary} elapsed={elapsed} shortfall={fold.shortfall}>
+            <ChatWorkedFold
+              key='worked-fold'
+              summary={fold.summary}
+              failures={fold.failures}
+              elapsed={elapsed}
+              trailing={<ChatMessageMediaThumbnails media={narrativeMedia(fold.narrative)} />}
+            >
               {fold.narrative.map((group) => renderGroup(group))}
             </ChatWorkedFold>,
             ...fold.kept.map((group) => renderGroup(group)),
@@ -917,15 +699,19 @@ type ChatMessageProperties = {
  * time. ponytail: computed at render, so "just now" ages only when the message
  * re-renders; a shared minute ticker is the upgrade if that ever shows.
  *
+ * A phone leaves it out: beside the copy button it is noise on a narrow row, and
+ * a touch has no hover to reach its exact time.
+ *
  * @param properties - The message's `metadata.createdAt`, epoch milliseconds.
- * @returns The timestamp, or nothing for an unstamped message.
+ * @returns The timestamp, or nothing for an unstamped message or on mobile.
  */
 function ChatMessageTimestamp({
   createdAt,
 }: {
   readonly createdAt: number | undefined;
 }): React.JSX.Element | undefined {
-  if (createdAt === undefined) {
+  const isMobile = useIsMobile();
+  if (createdAt === undefined || isMobile) {
     return undefined;
   }
   const date = new Date(createdAt);
@@ -978,10 +764,20 @@ export const ChatMessage = memo(function ({
 
     return usageDataParts;
   });
-  // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date.
+  // An answer with nothing visible yet (only `step-start`, empty text) has nothing to copy or date, and an answer still
+  // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place. A
+  // phone draws no task card (the Tasks sheet holds the list), so the latest task list alone is nothing visible there.
+  const isMobile = useIsMobile();
   const hasVisibleContent = useChatSelector((state) => {
     const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
-    return message_?.role === messageRole.user || findLastMeaningfulPartIndex(message_?.parts ?? []) >= 0;
+    if (message_?.role === messageRole.user) {
+      return true;
+    }
+    const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
+    const hiddenPart = isMobile ? state.latestTaskList?.part : undefined;
+    const parts = message_?.parts ?? [];
+    const shownParts = hiddenPart === undefined ? parts : parts.filter((part) => part !== hiddenPart);
+    return !isStreaming && findLastMeaningfulPartIndex(shownParts) >= 0;
   });
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();
@@ -1094,6 +890,11 @@ export const ChatMessage = memo(function ({
   };
 
   const handleEditClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+    // React bubbles a press through its own tree, so one on a portalled layer the bubble opened (the image viewer's
+    // backdrop or picture, a menu) arrives here too. Only a press that landed on the bubble in the page edits it.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+      return;
+    }
     const nestedAction =
       event.target instanceof Element
         ? event.target.closest('a, button, input, select, textarea, [role="button"], [role="link"]')
@@ -1222,7 +1023,7 @@ export const ChatMessage = memo(function ({
           {footer}
         </div>
         {/* Both roles get the same row: a request is as worth copying and dating
-            as an answer. Usage only ever exists on an answer, so it self-omits.
+            as an answer (dated on desktop only; a phone's row is the actions). Usage only ever exists on an answer, so it self-omits.
             A request's row mirrors its bubble: right-aligned under it, with the
             time to the left of the buttons — `flex-row-reverse` gives that order
             from the same children, and the extra inset mirrors the answer row's
@@ -1248,7 +1049,8 @@ export const ChatMessage = memo(function ({
             <CopyButton
               tooltipContentProperties={{ side: 'bottom' }}
               size='icon-xs'
-              className='pointer-coarse:size-8'
+              /* Under a coarse pointer the 24 px action reaches 4 px all round, to the 32 px target it drew before. */
+              className='touch-reach-1'
               getText={() => serializeMessage(displayMessage)}
               tooltip='Copy message'
             />

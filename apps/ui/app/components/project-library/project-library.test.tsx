@@ -23,11 +23,12 @@ import {
   projectLocationDescriptor,
   projectLocationFullLabel,
 } from '@taucad/files-ui/utils/project-creation-location.utils';
-import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import type {
+  AwayCopyEntry,
   ProjectDiscoveryConflict,
   WorkspaceBindingRepairGroup,
 } from '@taucad/project-library/runtime/project-library-storage';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const routerContent = createContext<React.ReactNode>(null);
 
@@ -65,6 +66,7 @@ const createUseProjectsResult = () => ({
   conflicts: [] as ProjectDiscoveryConflict[],
   recoveries: [] as PendingProjectRecovery[],
   workspaceBindingRepairs: [] as WorkspaceBindingRepairGroup[],
+  awayCopies: [] as AwayCopyEntry[],
   isLoading: false,
   error: undefined as Error | undefined,
   retry: vi.fn(),
@@ -78,8 +80,6 @@ const createUseProjectsResult = () => ({
   updateName: vi.fn(),
   adoptProject: vi.fn(async () => undefined),
   repairProject: vi.fn(async () => undefined),
-  chooseProjectDirectory: vi.fn(async () => undefined),
-  deleteProjectCopy: vi.fn(async (): Promise<PermanentDeleteOutcome> => ({ status: 'deleted' })),
 });
 let mockUseProjectsResult = createUseProjectsResult();
 /** Projects in this device's Trash: answered only to a listing whose scope holds them. */
@@ -301,6 +301,17 @@ vi.mock('#components/cad-preview.js', () => ({
   CadPreviewViewer: () => <div data-testid='cad-preview-viewer' />,
 }));
 
+/** Opens the Filter control unless it is open, and picks one of its rows by its label, in a group when named. */
+const pickFilterOption = async (label: string, group?: string): Promise<void> => {
+  const filter = screen.getByRole('button', { name: 'Filter' });
+  if (filter.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(filter);
+  }
+  const list = await screen.findByRole('listbox');
+  const scope = group === undefined ? list : within(list).getByRole('group', { name: group });
+  fireEvent.click(within(scope).getByRole('option', { name: new RegExp(`^${label}`, 'u') }));
+};
+
 describe('ProjectLibrary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -496,6 +507,43 @@ describe('ProjectLibrary', () => {
       expect(cloudOnly).toHaveTextContent('Cloud');
       expect(cloudOnly).not.toHaveTextContent('Backed up on');
       expect(within(cloudOnly).getByRole('button', { name: 'Open Hinge Delta' })).toBeInTheDocument();
+    });
+
+    /* OQ7: the mark is each copy's own connection, read from its row, and the catalogue's only while that is unknown. */
+    it('should mark a copy whose own git config names no cloud repository as not in the cloud', () => {
+      mockCookieValues = { [cookieName.projectViewMode]: 'table' };
+      cloudListing.current = [{ id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner' }];
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        projects: [
+          { ...mockProjects[0]!, cloudRemote: false },
+          { ...mockProjects[1]!, cloudRemote: true },
+        ],
+      };
+      renderLibrary();
+
+      expect(screen.getByRole('row', { name: /Gearbox Alpha/u })).not.toHaveTextContent('Also in the cloud');
+      expect(screen.getByRole('row', { name: /Bracket Beta/u })).toHaveTextContent('Also in the cloud');
+    });
+
+    /* OQ5: a project whose only copy is in a folder that is not connected keeps its cloud row, which says where. */
+    it.each(['grid', 'table'])('should say in %s where a cloud row’s away copy is', (viewMode) => {
+      mockCookieValues = { [cookieName.projectViewMode]: viewMode };
+      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      mockUseProjectsResult = {
+        ...createUseProjectsResult(),
+        awayCopies: [
+          {
+            workingCopyId: workingCopyIdSchema.parse('wc_hingeaway000000000000'),
+            projectId: projectIdSchema.parse('proj_ddddddddddddddddddddd'),
+            place: 'Drive/hinge-delta',
+          },
+        ],
+      };
+      renderLibrary();
+
+      expect(screen.getByText('In Drive/hinge-delta · Not connected')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open Hinge Delta' })).toBeInTheDocument();
     });
 
     it.each(['grid', 'table'])('should carry pending cloud rows in %s without any Open action', (viewMode) => {
@@ -875,8 +923,10 @@ describe('ProjectLibrary', () => {
     expect(screen.getByText('No projects yet. Your first project appears here.')).toBeInTheDocument();
     const controls = screen.getByRole('group', { name: 'Project controls' });
     expect(within(controls).getByRole('searchbox', { name: 'Search projects' })).toBeDisabled();
-    expect(within(controls).getByRole('button', { name: 'Sort' })).toBeEnabled();
-    expect(within(controls).getByRole('button', { name: 'View mode' })).toBeInTheDocument();
+    /* OP7: one Filter control holds Sort and View. */
+    expect(within(controls).getByRole('button', { name: 'Filter' })).toBeEnabled();
+    expect(within(controls).queryByRole('button', { name: 'Sort' })).not.toBeInTheDocument();
+    expect(within(controls).queryByRole('button', { name: 'View mode' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('new-project-chat-composer')).not.toBeInTheDocument();
     expect(screen.queryByText('Build from code')).not.toBeInTheDocument();
   });
@@ -1004,8 +1054,8 @@ describe('ProjectLibrary', () => {
     expect(screen.queryByRole('button', { name: 'Go to next page' })).not.toBeInTheDocument();
   });
 
-  /* R13: selection and preview are reached, not resting chrome. */
-  it('keeps card selection and preview controls out of the resting card', () => {
+  /* OP8, OP57: a grid card has no Preview and no selection control; selection is the table view's. */
+  it('draws no selection checkbox and no Preview on a grid card', () => {
     render(
       <TestRouter>
         <TooltipProvider>
@@ -1014,18 +1064,36 @@ describe('ProjectLibrary', () => {
       </TestRouter>,
     );
 
-    const checkbox = screen.getByRole('checkbox', { name: 'Select Gearbox Alpha' });
-    expect(checkbox.parentElement).toHaveClass(
-      'opacity-0',
-      'group-hover/card:opacity-100',
-      'pointer-coarse:opacity-100',
+    expect(screen.getByText('Gearbox Alpha')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview model' })).not.toBeInTheDocument();
+  });
+
+  /* OP57 ruling: switching to the grid clears the selection, so no hidden selection drives bulk actions. */
+  it('clears the table selection when the view switches to the grid', async () => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+    mockCookieValues = { [cookieName.projectViewMode]: 'table' };
+    render(
+      <TestRouter>
+        <TooltipProvider>
+          <ProjectLibrary />
+        </TooltipProvider>
+      </TestRouter>,
     );
-    const preview = screen.getAllByRole('button', { name: 'Preview model' })[0];
-    expect(preview).toHaveClass('opacity-0', 'group-hover/card:opacity-100', 'pointer-coarse:opacity-100');
 
-    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByRole('button', { name: 'Move to Trash 2' })).toBeInTheDocument();
 
-    expect(screen.getByRole('checkbox', { name: 'Select Bracket Beta' }).parentElement).not.toHaveClass('opacity-0');
+    await pickFilterOption('Grid');
+    expect(screen.queryByRole('button', { name: /^Move to Trash/u })).not.toBeInTheDocument();
+
+    await pickFilterOption('Table');
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox).not.toBeChecked();
+    }
+    expect(screen.queryByRole('button', { name: /^Move to Trash/u })).not.toBeInTheDocument();
   });
 
   it('holds the busy grid instead of the empty state while the listing is loading', () => {
@@ -1114,77 +1182,30 @@ describe('ProjectLibrary', () => {
     });
   });
 
-  it('lets a person choose which copied folder a project opens from', async () => {
-    const locator = {
-      backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_alpha',
-      relativeDirectory: 'relief-copy',
-      workspaceId: 'wsp_alpha',
-    } as const;
-    const manifest = createProjectFixture({
-      id: 'proj_ccccccccccccccccccccc',
-      name: 'Relief',
-      description: '',
-      tags: [],
-      assets: { main: { entryPath: 'main.cs' } },
-    });
-    mockUseProjectsResult = {
-      ...createUseProjectsResult(),
-      conflicts: [
-        {
-          status: 'duplicate-id',
-          projectId: projectIdSchema.parse(manifest.id),
-          manifest: projectToManifest(manifest),
-          locator,
-        },
-      ],
+  /* The F7 regression, after W8 (I1, audit rows 6 and 30): a folder copied in the file manager is a second working copy.
+   * It lists as a row of its own, tied to the first by the copies mark, with no conflict card and nothing to choose, and
+   * Trash acts on that copy alone (I6). */
+  it('lists a copy as a second working copy', async () => {
+    mockCookieValues = { [cookieName.projectViewMode]: 'table' };
+    const projectId = 'proj_ccccccccccccccccccccc';
+    const bound = {
+      ...makeProject(projectId, 'Relief', 'relief'),
+      slugs: { workspaceSlug: 'home', projectSlug: 'relief' },
     };
-
-    render(
-      <TestRouter>
-        <TooltipProvider>
-          <ProjectLibrary />
-        </TooltipProvider>
-      </TestRouter>,
-    );
-    screen.getByRole('button', { name: 'Use this folder' }).click();
-
-    await vi.waitFor(() => {
-      expect(mockUseProjectsResult.chooseProjectDirectory).toHaveBeenCalledExactlyOnceWith(locator, manifest.id);
-    });
-  });
-
-  it('names both folders of a copied project with their times, and deletes only the chosen copy once confirmed', async () => {
-    const copyLocator = {
-      backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_alpha',
-      relativeDirectory: 'relief-copy',
-      workspaceId: 'wsp_alpha',
-    } as const;
-    const manifest = createProjectFixture({
-      id: 'proj_ccccccccccccccccccccc',
-      name: 'Relief',
-      description: '',
-      tags: [],
-      assets: { main: { entryPath: 'main.cs' } },
-    });
-    const copyChangedAt = Date.now() - 3 * 24 * 60 * 60 * 1000;
-    const boundChangedAt = Date.now() - 5 * 60 * 1000;
-    const bound: ProjectListItem = { ...makeProject(manifest.id, 'Relief', 'relief'), modifiedAt: boundChangedAt };
-    mockUseProjectsResult = {
-      ...createUseProjectsResult(),
-      projects: [bound],
-      conflicts: [
-        {
-          status: 'duplicate-id',
-          projectId: projectIdSchema.parse(manifest.id),
-          manifest: projectToManifest(manifest),
-          locator: copyLocator,
-          modifiedAt: copyChangedAt,
-          workspaceName: 'Alpha',
+    const copy = {
+      ...createProjectListItemFixture({
+        projectId: projectIdSchema.parse(projectId),
+        name: 'Relief',
+        locator: {
+          backend: 'webaccess',
+          storageRootKey: 'webaccess:wsp_alpha',
+          relativeDirectory: 'relief-copy',
+          workspaceId: 'wsp_alpha',
         },
-      ],
+      }),
+      slugs: { workspaceSlug: 'alpha', projectSlug: 'relief-copy' },
     };
+    mockUseProjectsResult = { ...createUseProjectsResult(), projects: [bound, copy] };
 
     render(
       <TestRouter>
@@ -1194,23 +1215,18 @@ describe('ProjectLibrary', () => {
       </TestRouter>,
     );
 
-    const card = within(screen.getByRole('group', { name: 'Project conflicts' }));
-    const home = projectLocationFullLabel(projectLocationDescriptor({ kind: 'home' }));
-    const alpha = projectLocationFullLabel(projectLocationDescriptor({ kind: 'workspace', workspaceName: 'Alpha' }));
-    expect(card.getByText(`${alpha} · relief-copy · changed ${formatRelativeTime(copyChangedAt)}`)).toBeInTheDocument();
-    expect(card.getByText(`${home} · relief · changed ${formatRelativeTime(boundChangedAt)}`)).toBeInTheDocument();
-    expect(card.getByText('This copy')).toBeInTheDocument();
-    expect(card.getByText('Tau opens')).toBeInTheDocument();
-    expect(card.getByRole('button', { name: 'Use this folder' })).toBeInTheDocument();
-
-    await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
-    const dialog = within(await screen.findByRole('alertdialog'));
-    expect(dialog.getByText(/relief-copy/u)).toBeInTheDocument();
-    expect(mockUseProjectsResult.deleteProjectCopy).not.toHaveBeenCalled();
-    await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
+    expect(screen.queryByRole('group', { name: 'Project conflicts' })).toBeNull();
+    const rows = screen.getAllByRole('row', { name: /Relief/u });
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(within(row).getByText('2 copies')).toBeInTheDocument();
+    }
+    const copyRow = rows.find((row) => within(row).queryByText(/relief-copy/u) !== null);
+    expect(copyRow).toBeDefined();
+    await userEvent.click(within(copyRow!).getByRole('button', { name: 'Trash Relief' }));
 
     await vi.waitFor(() => {
-      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledExactlyOnceWith(manifest.id, copyLocator);
+      expect(mockUseProjectsResult.deleteProject).toHaveBeenCalledExactlyOnceWith(copy.id);
     });
     expect(mockUseProjectsResult.permanentlyDeleteProject).not.toHaveBeenCalled();
   });
@@ -1230,50 +1246,28 @@ describe('ProjectLibrary', () => {
       mockCancelled.deletes.length = 0;
     });
 
-    it('says this copy was not deleted and offers the Trash when a copy delete is cancelled', async () => {
-      const copyLocator = {
-        backend: 'webaccess',
-        storageRootKey: 'webaccess:wsp_alpha',
-        relativeDirectory: 'relief-copy',
-        workspaceId: 'wsp_alpha',
-      } as const;
-      const manifest = createProjectFixture({
-        id: 'proj_ccccccccccccccccccccc',
-        name: 'Relief',
-        description: '',
-        tags: [],
-        assets: { main: { entryPath: 'main.cs' } },
-      });
-      const relief = makeProject(manifest.id, 'Relief', 'relief');
-      mockUseProjectsResult = {
-        ...createUseProjectsResult(),
-        projects: [relief],
-        conflicts: [
-          {
-            status: 'duplicate-id',
-            projectId: projectIdSchema.parse(manifest.id),
-            manifest: projectToManifest(manifest),
-            locator: copyLocator,
-            workspaceName: 'Alpha',
-          },
-        ],
-      };
-      /* A copy delete names the route that binds its project, the listed row, beside the project id (project identity
+    it('says this copy was not deleted and offers the Trash when its permanent delete is cancelled', async () => {
+      const relief = { ...makeProject('proj_ccccccccccccccccccccc', 'Relief', 'relief'), deletedAt: 1 };
+      mockUseProjectsResult = createUseProjectsResult();
+      mockTrashedProjects = [relief];
+      /* A permanent delete names the route it was asked of, the row itself, beside the project id (project identity
        * W2). */
-      const cancelled = { ...cancellation, routeId: relief.id, projectId: manifest.id };
-      mockUseProjectsResult.deleteProjectCopy.mockResolvedValueOnce({ status: 'cancelled', cancellation: cancelled });
+      const cancelled = { ...cancellation, routeId: relief.id, projectId: relief.projectId };
+      mockUseProjectsResult.permanentlyDeleteProject.mockResolvedValueOnce({
+        status: 'cancelled',
+        cancellation: cancelled,
+      });
       render(
-        <TestRouter>
+        <TestRouter initialEntries={['/projects?trash=1']}>
           <TooltipProvider>
             <ProjectLibrary />
           </TooltipProvider>
         </TestRouter>,
       );
 
-      const card = within(screen.getByRole('group', { name: 'Project conflicts' }));
-      await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Delete permanently Relief' }));
       const dialog = within(await screen.findByRole('alertdialog'));
-      await userEvent.click(dialog.getByRole('button', { name: 'Delete this copy' }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Delete permanently' }));
 
       await vi.waitFor(() => {
         expect(mockToastInfo).toHaveBeenCalledWith('Didn’t delete Relief', {
@@ -1281,7 +1275,7 @@ describe('ProjectLibrary', () => {
           action: { label: 'Move to Trash', onClick: expect.any(Function) as unknown },
         });
       });
-      expect(mockToastSuccess).not.toHaveBeenCalledWith('Deleted this copy of Relief');
+      expect(mockToastSuccess).not.toHaveBeenCalledWith('Permanently deleted Relief');
       const [, { action }] = mockToastInfo.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
       action.onClick();
       await vi.waitFor(() => {
@@ -1343,35 +1337,16 @@ describe('ProjectLibrary', () => {
   /* FW8 (Finding 9): a dialog renders from its retained target, takes `open` from the live one, and closes when its
      command settles. */
   describe('a confirmation dialog while it closes', () => {
-    const copyLocator = {
-      backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_alpha',
-      relativeDirectory: 'relief-copy',
-      workspaceId: 'wsp_alpha',
-    } as const;
-    const copyTitle = 'Delete this copy of “Relief”?';
+    /* The per-copy delete these cases drive is the permanent delete of one row, which acts on exactly that working
+     * copy (I6); W8 removed the conflict card's copy delete, whose dialog they drove before. */
+    const dialogTitle = 'Delete this project permanently?';
+    const relief: ProjectListItem = { ...makeProject('proj_ccccccccccccccccccccc', 'Relief', 'relief'), deletedAt: 1 };
+    const lintel: ProjectListItem = { ...makeProject('proj_ddddddddddddddddddddd', 'Lintel', 'lintel'), deletedAt: 1 };
 
+    /** Relief in this device's Trash, where its permanent delete is offered. */
     const withCopy = (): void => {
-      const manifest = createProjectFixture({
-        id: 'proj_ccccccccccccccccccccc',
-        name: 'Relief',
-        description: '',
-        tags: [],
-        assets: { main: { entryPath: 'main.cs' } },
-      });
-      mockUseProjectsResult = {
-        ...createUseProjectsResult(),
-        projects: [makeProject(manifest.id, 'Relief', 'relief')],
-        conflicts: [
-          {
-            status: 'duplicate-id',
-            projectId: projectIdSchema.parse(manifest.id),
-            manifest: projectToManifest(manifest),
-            locator: copyLocator,
-            workspaceName: 'Alpha',
-          },
-        ],
-      };
+      mockUseProjectsResult = createUseProjectsResult();
+      mockTrashedProjects = [relief];
     };
 
     const withRepair = (): void => {
@@ -1383,34 +1358,15 @@ describe('ProjectLibrary', () => {
       };
     };
 
-    /** A second duplicate, of another project, so two copy dialogs have different targets. */
+    /** A second row in Trash, of another project, so two delete dialogs have different targets. */
     const withSecondCopy = (): void => {
-      const manifest = createProjectFixture({
-        id: 'proj_ddddddddddddddddddddd',
-        name: 'Lintel',
-        description: '',
-        tags: [],
-        assets: { main: { entryPath: 'main.cs' } },
-      });
-      mockUseProjectsResult.projects = [
-        ...mockUseProjectsResult.projects,
-        makeProject(manifest.id, 'Lintel', 'lintel'),
-      ];
-      mockUseProjectsResult.conflicts = [
-        ...mockUseProjectsResult.conflicts,
-        {
-          status: 'duplicate-id',
-          projectId: projectIdSchema.parse(manifest.id),
-          manifest: projectToManifest(manifest),
-          locator: { ...copyLocator, relativeDirectory: 'lintel-copy' },
-          workspaceName: 'Alpha',
-        },
-      ];
+      mockTrashedProjects = [...mockTrashedProjects, lintel];
     };
 
+    /* The Trash when a row is in it, so its permanent delete is offered. */
     const renderLibrary = (): ReturnType<typeof render> =>
       render(
-        <TestRouter>
+        <TestRouter initialEntries={mockTrashedProjects.length > 0 ? ['/projects?trash=1'] : undefined}>
           <TooltipProvider>
             <ProjectLibrary />
           </TooltipProvider>
@@ -1425,9 +1381,6 @@ describe('ProjectLibrary', () => {
       return { promise, ...settle };
     };
 
-    const copyFolder = (): string =>
-      `${projectLocationFullLabel(projectLocationDescriptor({ kind: 'workspace', workspaceName: 'Alpha' }))} · relief-copy`;
-
     const expectNoBlankRender = (renders: readonly DialogRender[]): void => {
       for (const { text } of renders) {
         expect(text).not.toContain('“”');
@@ -1435,22 +1388,22 @@ describe('ProjectLibrary', () => {
       }
     };
 
-    const openCopyDialog = async (): Promise<HTMLElement> => {
-      const card = within(screen.getByRole('group', { name: 'Project conflicts' }));
-      await userEvent.click(card.getByRole('button', { name: 'Delete this copy' }));
-      return screen.findByRole('alertdialog', { name: copyTitle });
+    const openCopyDialog = async (project: ProjectListItem = relief): Promise<HTMLElement> => {
+      await userEvent.click(screen.getByRole('button', { name: `Delete permanently ${project.name}` }));
+      return screen.findByRole('alertdialog', { name: dialogTitle });
     };
 
     beforeEach(() => {
       dialogRenders.length = 0;
     });
 
-    const copyAction = (dialog: DialogQueries): HTMLElement => dialog.getByRole('button', { name: 'Delete this copy' });
+    const copyAction = (dialog: DialogQueries): HTMLElement =>
+      dialog.getByRole('button', { name: 'Delete permanently' });
 
     /** Opens the copy dialog and confirms it with a delete that answers only when the test settles it. */
     const confirmPendingCopyDelete = async () => {
       const deletion = deferred<PermanentDeleteOutcome>();
-      mockUseProjectsResult.deleteProjectCopy.mockReturnValueOnce(deletion.promise);
+      mockUseProjectsResult.permanentlyDeleteProject.mockReturnValueOnce(deletion.promise);
       const dialog = within(await openCopyDialog());
       await userEvent.click(copyAction(dialog));
       return { dialog, deletion };
@@ -1470,13 +1423,13 @@ describe('ProjectLibrary', () => {
       expect(dialog.queryByRole('alert')).toBeNull();
     };
 
-    it("keeps the copy's name and folder in every render from confirm until the dialog unmounts", async () => {
+    it("keeps the dialog's words in every render from confirm until the dialog unmounts", async () => {
       withCopy();
       renderLibrary();
       const confirmedAt = dialogRenders.length;
       const { dialog, deletion } = await confirmPendingCopyDelete();
       /* The dialog stays while the delete runs, so the outcome appears where the person looks. */
-      expect(screen.getByRole('alertdialog', { name: copyTitle })).toBeInTheDocument();
+      expect(screen.getByRole('alertdialog', { name: dialogTitle })).toBeInTheDocument();
       const settledAt = dialogRenders.length;
 
       await settle(deletion.promise, () => {
@@ -1487,16 +1440,16 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
       expect(dialog.queryByRole('alert')).toBeNull();
-      expect(mockToastSuccess).toHaveBeenCalledWith('Deleted this copy of Relief');
+      expect(mockToastSuccess).toHaveBeenCalledWith('Permanently deleted Relief');
       expect(dialogRenders.length).toBeGreaterThan(settledAt);
       for (const { title, description } of dialogRenders.slice(confirmedAt)) {
-        expect(title).toBe(copyTitle);
-        expect(description).toContain(`the folder ${copyFolder()}, with every file`);
+        expect(title).toBe(dialogTitle);
+        expect(description).toContain('This removes the exact project directory');
       }
       expectNoBlankRender(dialogRenders);
     });
 
-    it("keeps the copy's name and folder while the dialog closes on Cancel", async () => {
+    it("keeps the dialog's words while the dialog closes on Cancel", async () => {
       withCopy();
       renderLibrary();
       const dialog = within(await openCopyDialog());
@@ -1507,10 +1460,10 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
       for (const { title } of dialogRenders) {
-        expect(title).toBe(copyTitle);
+        expect(title).toBe(dialogTitle);
       }
       expectNoBlankRender(dialogRenders);
-      expect(mockUseProjectsResult.deleteProjectCopy).not.toHaveBeenCalled();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).not.toHaveBeenCalled();
     });
 
     it('marks the action busy, keeps its focus, and runs the delete once while it is pending', async () => {
@@ -1525,7 +1478,7 @@ describe('ProjectLibrary', () => {
       expect(action).toBeEnabled();
       expect(action).toHaveFocus();
       await userEvent.click(action);
-      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).toHaveBeenCalledOnce();
     });
 
     /* Only the words are checked here: the 1 s reveal, the 10 s slow mark and the 500 ms minimum belong to
@@ -1547,8 +1500,8 @@ describe('ProjectLibrary', () => {
       const status = dialog.getByRole('status');
       expect(status).toBe(idle);
       expect(status).toHaveAttribute('data-slot', 'wait-indicator');
-      expect(status).toHaveTextContent('Deleting this copy…');
-      expect(status).toHaveTextContent('Still deleting this copy…');
+      expect(status).toHaveTextContent('Deleting project permanently…');
+      expect(status).toHaveTextContent('Still deleting project permanently…');
     });
 
     it('offers Close, not a disabled Cancel, while the delete runs, and reports its result by toast once closed', async () => {
@@ -1567,7 +1520,7 @@ describe('ProjectLibrary', () => {
         deletion.resolve({ status: 'deleted' });
       });
 
-      expect(mockToastSuccess).toHaveBeenCalledWith('Deleted this copy of Relief');
+      expect(mockToastSuccess).toHaveBeenCalledWith('Permanently deleted Relief');
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expectNoBlankRender(dialogRenders);
     });
@@ -1585,26 +1538,26 @@ describe('ProjectLibrary', () => {
         deletion.reject(new Error('The folder is busy.'));
       });
 
-      expect(mockToastError).toHaveBeenCalledWith('Couldn’t delete this copy of Relief', {
+      expect(mockToastError).toHaveBeenCalledWith('Couldn’t permanently delete Relief', {
         description: 'The folder is busy.',
       });
       expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(screen.queryByText('Couldn’t delete this copy. Try again.')).toBeNull();
+      expect(screen.queryByText('Couldn’t delete this project permanently. Try again.')).toBeNull();
       expectNoBlankRender(dialogRenders);
     });
 
-    it('keeps a failed copy delete open with its reason, and the action ready to try again', async () => {
+    it('keeps a failed delete open with its reason, and the action ready to try again', async () => {
       withCopy();
-      mockUseProjectsResult.deleteProjectCopy.mockRejectedValueOnce(new Error('The folder is busy.'));
+      mockUseProjectsResult.permanentlyDeleteProject.mockRejectedValueOnce(new Error('The folder is busy.'));
       renderLibrary();
       const dialog = within(await openCopyDialog());
 
       await userEvent.click(copyAction(dialog));
 
       const alert = await dialog.findByRole('alert');
-      expect(alert).toHaveTextContent('Couldn’t delete this copy. Try again.');
+      expect(alert).toHaveTextContent('Couldn’t delete this project permanently. Try again.');
       expect(alert).toHaveTextContent('The folder is busy.');
-      expect(screen.getByRole('alertdialog', { name: copyTitle })).toBeInTheDocument();
+      expect(screen.getByRole('alertdialog', { name: dialogTitle })).toBeInTheDocument();
       expect(copyAction(dialog)).not.toHaveAttribute('aria-disabled');
       expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
       expect(mockToastSuccess).not.toHaveBeenCalled();
@@ -1614,7 +1567,7 @@ describe('ProjectLibrary', () => {
 
     it('opens again ready to act, with no alert, after a failed delete was cancelled', async () => {
       withCopy();
-      mockUseProjectsResult.deleteProjectCopy.mockRejectedValueOnce(new Error('The folder is busy.'));
+      mockUseProjectsResult.permanentlyDeleteProject.mockRejectedValueOnce(new Error('The folder is busy.'));
       renderLibrary();
       const failed = within(await openCopyDialog());
       await userEvent.click(copyAction(failed));
@@ -1624,7 +1577,7 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
 
-      expectReady(within(await openCopyDialog()), 'Delete this copy');
+      expectReady(within(await openCopyDialog()), 'Delete permanently');
     });
 
     it('opens again ready to act, with no alert, after a delete succeeded', async () => {
@@ -1638,10 +1591,10 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
 
-      expectReady(within(await openCopyDialog()), 'Delete this copy');
+      expectReady(within(await openCopyDialog()), 'Delete permanently');
     });
 
-    it('reopens a copy whose delete is still running as that running delete, and runs it once', async () => {
+    it('reopens a row whose delete is still running as that running delete, and runs it once', async () => {
       withCopy();
       renderLibrary();
       const { dialog, deletion } = await confirmPendingCopyDelete();
@@ -1655,7 +1608,7 @@ describe('ProjectLibrary', () => {
       expect(copyAction(reopened)).toHaveAttribute('aria-disabled', 'true');
       expect(reopened.getByRole('button', { name: 'Close' })).toBeEnabled();
       await userEvent.click(copyAction(reopened));
-      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).toHaveBeenCalledOnce();
       await settle(deletion.promise, () => {
         deletion.resolve({ status: 'deleted' });
       });
@@ -1663,14 +1616,14 @@ describe('ProjectLibrary', () => {
       await waitFor(() => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
-      expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Deleted this copy of Relief');
+      expect(mockToastSuccess).toHaveBeenCalledExactlyOnceWith('Permanently deleted Relief');
       expect(mockToastError).not.toHaveBeenCalled();
     });
 
-    it('reopens the running delete for an equal copy the listing rebuilt, and runs it once', async () => {
+    it('reopens the running delete for an equal row the listing rebuilt, and runs it once', async () => {
       withCopy();
       const tree = (): React.JSX.Element => (
-        <TestRouter>
+        <TestRouter initialEntries={['/projects?trash=1']}>
           <TooltipProvider>
             <ProjectLibrary />
           </TooltipProvider>
@@ -1683,46 +1636,37 @@ describe('ProjectLibrary', () => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
 
-      /* A later listing pass hands over an equal copy as a new object. */
-      mockUseProjectsResult = {
-        ...mockUseProjectsResult,
-        conflicts: mockUseProjectsResult.conflicts.map((conflict) => ({ ...conflict })),
-      };
+      /* A later listing pass hands over an equal row as a new object. */
+      mockTrashedProjects = mockTrashedProjects.map((project) => ({ ...project }));
       view.rerender(tree());
       const reopened = within(await openCopyDialog());
 
       expect(copyAction(reopened)).toHaveAttribute('aria-busy', 'true');
       await userEvent.click(copyAction(reopened));
-      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).toHaveBeenCalledOnce();
     });
 
     it('leaves a newer dialog open and ready when an earlier, closed delete succeeds', async () => {
       withCopy();
       withSecondCopy();
       const deletion = deferred<PermanentDeleteOutcome>();
-      mockUseProjectsResult.deleteProjectCopy.mockReturnValueOnce(deletion.promise);
+      mockUseProjectsResult.permanentlyDeleteProject.mockReturnValueOnce(deletion.promise);
       renderLibrary();
-      const deleteButtons = (): HTMLElement[] =>
-        within(screen.getByRole('group', { name: 'Project conflicts' })).getAllByRole('button', {
-          name: 'Delete this copy',
-        });
-      await userEvent.click(deleteButtons()[0]!);
-      const first = within(await screen.findByRole('alertdialog', { name: copyTitle }));
+      const first = within(await openCopyDialog(relief));
       await userEvent.click(copyAction(first));
       await userEvent.click(first.getByRole('button', { name: 'Close' }));
       await waitFor(() => {
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       });
-      await userEvent.click(deleteButtons()[1]!);
-      const second = within(await screen.findByRole('alertdialog', { name: 'Delete this copy of “Lintel”?' }));
+      const second = within(await openCopyDialog(lintel));
 
       await settle(deletion.promise, () => {
         deletion.resolve({ status: 'deleted' });
       });
 
-      expect(mockToastSuccess).toHaveBeenCalledWith('Deleted this copy of Relief');
-      expect(screen.getByRole('alertdialog', { name: 'Delete this copy of “Lintel”?' })).toBeInTheDocument();
-      expectReady(second, 'Delete this copy');
+      expect(mockToastSuccess).toHaveBeenCalledWith('Permanently deleted Relief');
+      expect(screen.getByRole('alertdialog', { name: dialogTitle })).toBeInTheDocument();
+      expectReady(second, 'Delete permanently');
     });
 
     it('reports by toast a delete that fails after the library unmounted', async () => {
@@ -1735,25 +1679,19 @@ describe('ProjectLibrary', () => {
         deletion.reject(new Error('The folder is busy.'));
       });
 
-      expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Couldn’t delete this copy of Relief', {
+      expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Couldn’t permanently delete Relief', {
         description: 'The folder is busy.',
       });
     });
 
-    it('opens no second dialog while a copy delete runs, and keeps the running one busy', async () => {
+    it('opens no second dialog while a delete runs, and keeps the running one busy', async () => {
       withCopy();
-      mockTrashedProjects = [{ ...mockProjects[0]!, deletedAt: 1 }];
+      withSecondCopy();
       const verified = deferred<undefined>();
       mockUseProjectsResult.verifyProjectQuiescent.mockReturnValueOnce(verified.promise);
-      render(
-        <TestRouter initialEntries={['/projects?trash=1']}>
-          <TooltipProvider>
-            <ProjectLibrary />
-          </TooltipProvider>
-        </TestRouter>,
-      );
-      /* The permanent delete is asked for first; its check answers only once the copy delete is running. */
-      await userEvent.click(screen.getByRole('button', { name: `Delete permanently ${mockProjects[0]!.name}` }));
+      renderLibrary();
+      /* Lintel's delete is asked for first; its check answers only once Relief's delete is running. */
+      await userEvent.click(screen.getByRole('button', { name: `Delete permanently ${lintel.name}` }));
       const { dialog } = await confirmPendingCopyDelete();
 
       await settle(verified.promise, () => {
@@ -1761,10 +1699,10 @@ describe('ProjectLibrary', () => {
       });
 
       expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
-      expect(screen.queryByRole('alertdialog', { name: 'Delete this project permanently?' })).toBeNull();
       expect(copyAction(dialog)).toHaveAttribute('aria-disabled', 'true');
       await userEvent.click(copyAction(dialog));
-      expect(mockUseProjectsResult.deleteProjectCopy).toHaveBeenCalledOnce();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).toHaveBeenCalledOnce();
+      expect(mockUseProjectsResult.permanentlyDeleteProject).toHaveBeenCalledWith(relief.id);
     });
 
     it("keeps the workspace's name and project count in every render from confirm until the dialog unmounts", async () => {
@@ -1998,6 +1936,29 @@ describe('ProjectLibrary', () => {
 
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
     expect(screen.getAllByLabelText('Location: Home in this browser')).toHaveLength(50);
+  });
+
+  it.each([
+    ['grid', /^1–20 of 60 projects$/u],
+    ['table', /^0 of 60 project\(s\) selected\.$/u],
+  ])('counts what the %s view can act on under its pages', (viewMode, count) => {
+    mockCookieValues = { [cookieName.projectViewMode]: viewMode };
+    mockUseProjectsResult = {
+      ...createUseProjectsResult(),
+      projects: Array.from({ length: 60 }, (_, index) =>
+        makeProject(`proj_${String(index).padStart(21, 'p')}`, `Project ${index}`, `/project-${index}`),
+      ),
+    };
+
+    render(
+      <TestRouter>
+        <TooltipProvider>
+          <ProjectLibrary />
+        </TooltipProvider>
+      </TestRouter>,
+    );
+
+    expect(screen.getByText(count)).toBeInTheDocument();
   });
 
   it('remembers a newly chosen page size', async () => {
@@ -2621,20 +2582,18 @@ describe('ProjectLibrary', () => {
       Element.prototype.scrollIntoView = vi.fn();
       const route = renderAt('/projects?q=Gearbox&sort=name:asc');
       expect(screen.getByRole('searchbox', { name: 'Search projects' })).toHaveValue('Gearbox');
-      expect(screen.queryByRole('button', { name: 'Toggle columns' })).not.toBeInTheDocument();
       const controls = screen.getByRole('group', { name: 'Project controls' });
-      expect(within(controls).getByRole('button', { name: 'Sort' })).toBeInTheDocument();
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Table' }));
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Toggle columns' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Description' }));
-      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Grid' }));
+      /* OP7, ruling 2: one Filter control; the table view's columns are a group in it, not a second button. */
+      expect(
+        within(controls).getAllByRole('button', { name: /^(Filter|Sort|View mode|Toggle columns)$/u }),
+      ).toHaveLength(1);
+      await pickFilterOption('Table');
+      expect(screen.queryByRole('button', { name: 'Toggle columns' })).not.toBeInTheDocument();
+      await pickFilterOption('Description', 'Columns');
+      await pickFilterOption('Grid');
       expect(screen.getByRole('searchbox', { name: 'Search projects' })).toHaveValue('Gearbox');
       expect(route.search()).toContain('sort=name:asc');
-      fireEvent.keyDown(screen.getByRole('button', { name: 'View mode' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Table' }));
+      await pickFilterOption('Table');
       expect(screen.queryByRole('columnheader', { name: 'Description' })).not.toBeInTheDocument();
       fireEvent.change(screen.getByRole('searchbox', { name: 'Search projects' }), { target: { value: 'missing' } });
       expect(screen.getByRole('heading', { name: 'No matching projects' })).toBeInTheDocument();
@@ -2643,6 +2602,30 @@ describe('ProjectLibrary', () => {
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
 
+    it('should list Sort and View groups in the Filter control, each checking the current choice', async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      renderAt('/projects?sort=name:asc');
+      const filter = screen.getByRole('button', { name: 'Filter' });
+      expect(filter).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(filter).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(filter);
+      const list = await screen.findByRole('listbox');
+      // The picker loads on the first press and takes over the trigger, now its popover's.
+      expect(screen.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-expanded', 'true');
+      // The surface it opens is named for the harness without losing its own slot (a drawer's `drawer-content`).
+      expect(list.closest('[data-picker="data-table-filter"]')).toHaveAttribute('data-slot', 'popover-content');
+      const sort = within(list).getByRole('group', { name: 'Sort' });
+      const view = within(list).getByRole('group', { name: 'View' });
+      expect(within(within(sort).getByRole('option', { name: /^Name/u })).getByLabelText('Ascending')).toBeVisible();
+      expect(within(within(view).getByRole('option', { name: /^Grid/u })).getByLabelText('Selected')).toBeVisible();
+      expect(within(view).getByRole('option', { name: /^Table/u })).not.toHaveTextContent('Selected');
+      expect(within(list).queryByRole('group', { name: 'Columns' })).not.toBeInTheDocument();
+
+      /* A second pick of the sorted field reverses it, and the list stays open for it. */
+      fireEvent.click(within(sort).getByRole('option', { name: /^Name/u }));
+      expect(await within(sort).findByLabelText('Descending')).toBeVisible();
+    });
     it('should use busy table rows for table loading without claiming an empty library', () => {
       mockUseProjectsResult = { ...createUseProjectsResult(), projects: [], isLoading: true };
       mockCookieValues[cookieName.projectViewMode] = 'table';
@@ -2684,15 +2667,14 @@ describe('ProjectLibrary', () => {
       expect(useProjectsOptions.at(-1)).toEqual({ scope: 'live' });
     });
 
-    /* R15: the Trash toggle is a filter, so it lives in the sort menu rather than behind a gear. */
-    it('writes and clears the parameter from the sort menu checkbox', async () => {
+    /* R15, OP7: the Trash toggle is a filter, so it lives in the Filter control rather than behind a gear. */
+    it('writes and clears the parameter from the Filter control', async () => {
       Element.prototype.hasPointerCapture = vi.fn(() => false);
       Element.prototype.scrollIntoView = vi.fn();
       useProjectsOptions.length = 0;
       const route = renderAt('/projects?page=2');
 
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Sort' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Show trashed projects' }));
+      await pickFilterOption('Show trashed projects');
 
       await waitFor(() => {
         expect(useProjectsOptions.at(-1)).toEqual({ scope: 'trash' });
@@ -2701,8 +2683,7 @@ describe('ProjectLibrary', () => {
       expect(route.search()).toContain('trash=1');
       expect(route.search()).toContain('page=2');
 
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Sort' }), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Show trashed projects' }));
+      await pickFilterOption('Show trashed projects');
 
       await waitFor(() => {
         expect(useProjectsOptions.at(-1)).toEqual({ scope: 'live' });

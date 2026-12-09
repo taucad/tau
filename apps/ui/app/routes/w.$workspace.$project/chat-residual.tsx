@@ -13,6 +13,7 @@ import { cardOf } from '@taucad/chat-ui/utils/chat-error-card';
 import { errorCategory } from '@taucad/types/constants';
 import { selectVisibleChatErrorEntry } from '#utils/run-auto-resume-plan.js';
 import { useChatSessionStore, useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.js';
+import type { ChatKey } from '#services/chat-session-store.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { useChatComposer } from '#hooks/active-chat-provider.js';
 import { useAgentHostPlacements } from '#hooks/use-cad-agent-config.js';
@@ -46,8 +47,8 @@ const reload = (): void => {
 };
 
 const reloadButton = (
-  <Button variant='outline' size='xs' onClick={reload}>
-    <RefreshCcw className='size-3.5' />
+  <Button variant='outline' size='xs' glyph='sm' onClick={reload}>
+    <RefreshCcw />
     Reload
   </Button>
 );
@@ -57,8 +58,8 @@ const reloadButton = (
  * the network; the surface reads the outcome at render, so online it is Reload again (WP4, O4).
  */
 const offlineRetryButton = (
-  <Button variant='outline' size='xs' disabled onClick={reload}>
-    <RefreshCcw className='size-3.5' />
+  <Button variant='outline' size='xs' glyph='sm' disabled onClick={reload}>
+    <RefreshCcw />
     {offlineRetryLabel}
   </Button>
 );
@@ -260,16 +261,17 @@ type ResidualFacts = Readonly<{
 
 /** The residual with the computer's name, mounted only while there is one, so a healthy chat lists no computers. */
 function NamedResidual({
-  chatId,
+  chat,
   facts,
   className,
 }: {
-  readonly chatId: string;
+  /** This working copy's chat (project identity W8). */
+  readonly chat: ChatKey;
   readonly facts: ResidualFacts;
   readonly className: string | undefined;
 }): React.JSX.Element {
   const store = useChatSessionStore();
-  const actor = useChatSessionSnapshot(chatId, (session) => session?.messageQueueRef);
+  const actor = useChatSessionSnapshot(chat, (session) => session?.messageQueueRef);
   const {
     execution: { execution },
   } = useChatComposer();
@@ -321,10 +323,10 @@ function NamedResidual({
               queued: {
                 reached: head.reached,
                 onRemove: () => {
-                  void store.discardQueuedMessage(chatId, head.id);
+                  void store.discardQueuedMessage(chat, head.id);
                 },
                 onSendHere: () => {
-                  void store.sendQueuedMessageHere(chatId, head.id, withoutHostId(execution));
+                  void store.sendQueuedMessageHere(chat, head.id, withoutHostId(execution));
                 },
               },
             }),
@@ -348,33 +350,33 @@ function NamedResidual({
  * @public
  */
 export function ChatResidual({ className }: { readonly className?: string }): React.JSX.Element | undefined {
-  const { activeChatId: chatId } = useChatContext();
+  const { activeChatKey: chat } = useChatContext();
   const store = useOptionalChatSessionStore();
   const subscribe = useCallback(
-    (listener: () => void) => store?.subscribeProjection(chatId, listener) ?? noSubscription,
-    [chatId, store],
+    (listener: () => void) => store?.subscribeProjection(chat.chatId, listener) ?? noSubscription,
+    [chat, store],
   );
   const read = useCallback((): string => {
     if (store === undefined) {
       return '';
     }
-    const unreachable = store.getUnreachableComputer(chatId);
-    const pinned = store.pinnedElsewhereOf(chatId);
+    const unreachable = store.getUnreachableComputer(chat);
+    const pinned = store.pinnedElsewhereOf(chat);
     const residual =
-      store.getRemoteResidual(chatId) ??
+      store.getRemoteResidual(chat) ??
       (unreachable === undefined && pinned === undefined ? undefined : 'R1') ??
-      store.getOwnResidual(chatId) ??
+      store.getOwnResidual(chat) ??
       /* R4: the ledger read rows a newer Tau wrote (`chat-ledger.ts`); the prefix shows, and Reload reads the rest. */
-      (store.getProjection(chatId)?.ledger.newerHistory === true ? 'R4' : undefined);
+      (store.getProjection(chat)?.ledger.newerHistory === true ? 'R4' : undefined);
     return residual === undefined
       ? ''
       : [
           residual,
           unreachable?.hostId ?? pinned?.hostId ?? '',
-          String(store.readsLocally(chatId)),
+          String(store.readsLocally(chat)),
           pinned?.queueId ?? '',
         ].join('|');
-  }, [chatId, store]);
+  }, [chat, store]);
   const key = useSyncExternalStore(subscribe, read, read);
   /* N1: a chat whose card already asks for pairing shows one Pair, the card's. */
   const pairCardShown = useChatSelector(
@@ -389,7 +391,7 @@ export function ChatResidual({ className }: { readonly className?: string }): Re
   }
   return (
     <NamedResidual
-      chatId={chatId}
+      chat={chat}
       facts={{
         residual,
         hostId: hostId === '' ? undefined : hostId,

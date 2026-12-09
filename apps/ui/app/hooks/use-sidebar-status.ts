@@ -37,7 +37,6 @@ import type { ChatSessionActorRef, chatSessionMachine } from '#machines/chat-ses
 import type { ChatError } from '@taucad/types';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import type { SessionsActorRef } from '#machines/sessions.machine.js';
-import { sessionsCloseSuggestions } from '#machines/sessions.machine.js';
 import { selectProjectLiveness } from '#services/sessions-store.js';
 import type { ProjectLivenessStatus } from '#services/sessions-store.js';
 import { peekRevisionClient } from '@taucad/revisions-ui/services/revision-client-registry';
@@ -47,7 +46,7 @@ import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types'
 import { actorSessionIdOf } from '@taucad/ui-core/lib/xstate.lib';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
 import { chatFailureSentence } from '@taucad/chat-ui/utils/error.utils';
-import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 import {
   selectCaughtUp,
   selectCurrentRun,
@@ -123,19 +122,12 @@ export type ProjectSidebarRow = Readonly<{
   running: number;
   /** Chats that finished while the person was elsewhere. */
   unread: number;
-  /** A policy close's reason, or the closing sentence. */
+  /** The closing sentence, or a policy close's reason (which the row no longer speaks: blueprint Q14). */
   detail: string | undefined;
   /** Why the kernel could not come up, while the project is otherwise live (R4). */
   runtimeFailure?: string;
   /** Runs in flight, for the close dialog's question. */
   runs: number;
-}>;
-
-/** The group label's live count and its *Close idle* set (v2 D5, D19). @public */
-export type LiveNowSummary = Readonly<{
-  projects: number;
-  /** The *Close idle* set, in the registry's own order. */
-  idleProjectIds: readonly string[];
 }>;
 
 /**
@@ -293,7 +285,7 @@ export const selectProjectedChatStatus = (
  */
 export const selectSessionChatStatus = (
   chats: Pick<ChatSessionStore, 'get' | 'getChatPageFacts' | 'isUnread'>,
-  chatId: string,
+  chatId: string | ChatKey,
   withError = true,
 ): ChatSidebarStatus | undefined => {
   const facts = chats.getChatPageFacts(chatId);
@@ -559,9 +551,10 @@ const chatRollup = (row: ProjectSidebarRow): SidebarFacts | undefined => {
  *
  * The session's own facts — failed to open, opening, closing — show whether or
  * not the project is expanded. Its chats' facts roll up only while it is
- * collapsed; expanded, the chat rows carry them (v2 D3). Every sentence says
- * whether the project is live (v2 D12), because its position above *Earlier*
- * is not the only channel (I1).
+ * collapsed; expanded, the chat rows carry them (v2 D3). No sentence says
+ * whether the project is running or closed: the sidebar no longer shows it
+ * anywhere (sidebar hierarchy blueprint Q14, amending v2 D12), so a closed or
+ * quietly running project says nothing and the rest say only their facts.
  *
  * @param row - The project row.
  * @param expanded - Whether its chats are showing.
@@ -571,7 +564,7 @@ const chatRollup = (row: ProjectSidebarRow): SidebarFacts | undefined => {
 export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): SidebarFacts => {
   switch (row.glyph) {
     case 'none': {
-      return { mark: 'none', sentence: row.detail ?? 'Closed' };
+      return { mark: 'none', sentence: undefined };
     }
     case 'failed': {
       return {
@@ -589,7 +582,6 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
   if (row.closing) {
     return { mark: 'running', sentence: row.detail };
   }
-  const liveness = row.glyph === 'busy' ? 'Live, busy' : 'Live';
   const rollup = expanded ? undefined : chatRollup(row);
   /* R4: the kernel can go long after the project opened, and nothing else about
    * the project is wrong. The row says so where a policy close says why. It
@@ -599,8 +591,8 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
   if (row.runtimeFailure !== undefined) {
     const kernel = kernelFailure(row.runtimeFailure);
     return rollup === undefined
-      ? { mark: 'failed', sentence: `${liveness} · ${kernel}` }
-      : { ...rollup, sentence: `${liveness} · ${rollup.sentence ?? ''} · ${kernel}` };
+      ? { mark: 'failed', sentence: kernel }
+      : { ...rollup, sentence: `${rollup.sentence ?? ''} · ${kernel}` };
   }
   if (rollup === undefined) {
     /* An expanded conflict or settings record still names itself: no chat row can carry it. */
@@ -612,11 +604,11 @@ export const selectProjectFacts = (row: ProjectSidebarRow, expanded: boolean): S
       ? {
           mark: 'attention',
           ...(row.settings > 0 ? { count: row.settings + (row.conflicted ? 1 : 0) } : {}),
-          sentence: [liveness, ...clauses].join(' · '),
+          sentence: clauses.join(' · '),
         }
-      : { mark: 'none', sentence: liveness };
+      : { mark: 'none', sentence: undefined };
   }
-  return { ...rollup, sentence: `${liveness} · ${rollup.sentence ?? ''}` };
+  return rollup;
 };
 
 // ---------------------------------------------------------------------------
@@ -903,35 +895,6 @@ export const useChatSidebarStatus = (
     const status = readChatStatus({ chats, chatId, ref, projectId, listedError });
     return keep(cache, `${projectId}${keySeparator}${chatId}${keySeparator}${chatKey(status)}`, status);
   }, [chatId, chats, listedError, projectId, sessions]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-};
-
-/**
- * The group label's live count and its *Close idle* set (v2 D5, D19).
- *
- * Both are registry facts — `sessionsCloseSuggestions` is the one closable
- * policy, in touch order (R9) — so the label wakes on the registry alone.
- *
- * @returns The live count and the *Close idle* set.
- * @public
- */
-export const useLiveNow = (): LiveNowSummary => {
-  const sessions = useSessions();
-  const cache = useRef<{ key: string; value: LiveNowSummary } | undefined>(undefined);
-  const getSnapshot = useCallback(() => {
-    const { context } = sessions.getSnapshot();
-    const summary = { projects: Object.keys(context.refs).length, idleProjectIds: sessionsCloseSuggestions(context) };
-    return keep(cache, [summary.projects, ...summary.idleProjectIds].join(keySeparator), summary);
-  }, [sessions]);
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      const subscription = sessions.subscribe(listener);
-      return () => {
-        subscription.unsubscribe();
-      };
-    },
-    [sessions],
-  );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 };
 

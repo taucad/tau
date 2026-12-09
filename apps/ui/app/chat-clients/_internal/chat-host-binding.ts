@@ -16,27 +16,42 @@ export type ChatTurnAdmit = (
   signal?: AbortSignal,
 ) => Promise<ChatTurn>;
 
-const admissionsByChat = new Map<string, ChatTurnAdmit>();
+/**
+ * One working copy's chat (project identity W8): two copies of one project can hold the same chat id, and each copy's
+ * chat admits its own turns. The chat session store's `ChatKey` is one.
+ *
+ * @public
+ */
+export type ChatTurnKey = Readonly<{ routeKey: string; chatId: string }>;
+
+/* By route key, then chat id. */
+const admissionsByChat = new Map<string, Map<string, ChatTurnAdmit>>();
 
 /**
- * Publish how this chat admits a turn.
+ * Publish how this working copy's chat admits a turn.
  *
- * @param chatId - The chat these services belong to.
+ * @param chat - The copy's chat these services belong to.
  * @param admit - The admission the chat's session actor invokes.
  * @returns The unpublication, for the publisher's effect cleanup.
  * @public
  */
-export const publishChatTurnAdmission = (chatId: string, admit: ChatTurnAdmit): (() => void) => {
-  admissionsByChat.set(chatId, admit);
+export const publishChatTurnAdmission = (chat: ChatTurnKey, admit: ChatTurnAdmit): (() => void) => {
+  let copy = admissionsByChat.get(chat.routeKey);
+  if (copy === undefined) {
+    copy = new Map();
+    admissionsByChat.set(chat.routeKey, copy);
+  }
+  copy.set(chat.chatId, admit);
   return () => {
-    if (admissionsByChat.get(chatId) === admit) {
-      admissionsByChat.delete(chatId);
+    if (chatTurnAdmit(chat) === admit) {
+      clearChatTurnServices(chat);
     }
   };
 };
 
-/** The admission last published for one chat. @public */
-export const chatTurnAdmit = (chatId: string): ChatTurnAdmit | undefined => admissionsByChat.get(chatId);
+/** The admission last published for one working copy's chat. @public */
+export const chatTurnAdmit = (chat: ChatTurnKey): ChatTurnAdmit | undefined =>
+  admissionsByChat.get(chat.routeKey)?.get(chat.chatId);
 
 /**
  * Forget one chat's turn services, when its session is disposed.
@@ -45,11 +60,15 @@ export const chatTurnAdmit = (chatId: string): ChatTurnAdmit | undefined => admi
  * a chat whose route unmounted mid-admission still has to reach a host. The
  * store owns when the chat itself is gone.
  *
- * @param chatId - The chat whose session was disposed.
+ * @param chat - The working copy's chat whose session was disposed.
  * @public
  */
-export const clearChatTurnServices = (chatId: string): void => {
-  admissionsByChat.delete(chatId);
+export const clearChatTurnServices = (chat: ChatTurnKey): void => {
+  const copy = admissionsByChat.get(chat.routeKey);
+  copy?.delete(chat.chatId);
+  if (copy?.size === 0) {
+    admissionsByChat.delete(chat.routeKey);
+  }
 };
 
 /** Test-only reset of the turn-service registries. @internal */
@@ -120,7 +139,7 @@ export class ChatTurnUnpublishedError extends Error {
 }
 
 /** What `chatSessionMachine.run.queued` hands its admission. @public */
-export type ChatTurnAdmissionInput = Readonly<{ chatId: string; gesture: ChatTurnGesture }>;
+export type ChatTurnAdmissionInput = Readonly<{ chatId: string; routeKey: string; gesture: ChatTurnGesture }>;
 
 /** What the admission answers the machine. @public */
 export type ChatTurnAdmitted = Readonly<{ type: 'turnAdmitted'; turn: ChatTurn }>;
@@ -128,14 +147,15 @@ export type ChatTurnAdmitted = Readonly<{ type: 'turnAdmitted'; turn: ChatTurn }
 /**
  * Admit one gesture through the admission the chat's turn host published.
  *
- * @param input - The chat and the gesture.
+ * @param input - The working copy's chat and the gesture.
  * @param signal - Aborted when the admission actor stops.
  * @returns The admitted turn, as the machine takes it.
  * @throws {ChatTurnUnpublishedError} When no turn host published this chat's admission.
  * @public
  */
 export const admitChatTurn = async (input: ChatTurnAdmissionInput, signal: AbortSignal): Promise<ChatTurnAdmitted> => {
-  const admit = admissionsByChat.get(input.chatId);
+  /* The copy's own admission: another copy of the project may hold the same chat id (project identity W8). */
+  const admit = chatTurnAdmit(input);
   if (admit === undefined) {
     throw new ChatTurnUnpublishedError();
   }

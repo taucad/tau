@@ -2,7 +2,8 @@ name: 'Dependency files publish'
 description: >-
   Downloads the dependency files of one name that a tau-plugin.json pins by URL (source `manifest`),
   or the engine assets of the taucad/cadmpeg-ts release a tag names, pinned by the digests GitHub
-  states (source `release`), refuses unless each
+  states (source `release`), or the archive of the immutable taucad/tau `picogk-layer-<16 hex>` release a
+  tag names, pinned by the digest GitHub states (source `layer`), refuses unless each
   matches its pinned integrity and byte length and the tag names their bytes, writes each once under
   `blobs/sha256/<hex>` to one environment's locked dependency bucket, and reads every blob back from
   that environment's public host. It is the one step implementation `dependency-files-publish.yml`
@@ -18,7 +19,9 @@ inputs:
     description: >-
       `manifest` (the default): the files of `name` that `manifest` pins, tagged `dependency@<tag-name>-<16 hex>`.
       `release`: the taucad/cadmpeg-ts release a `dependency@cadmpeg-engines-<version>-<16 hex>` tag names,
-      recovered from the tag; manifest, name and tag-name are then ignored
+      recovered from the tag; manifest, name and tag-name are then ignored.
+      `layer`: the taucad/tau layer release a `dependency@picogk-layer-<16 hex>-<16 hex>` tag names, recovered
+      from the tag; manifest, name and tag-name are then ignored
     required: false
     default: manifest
   manifest:
@@ -72,6 +75,12 @@ runs:
             # key from the release's bytes, so a tag whose key does not match refuses.
             release="$(node scripts/src/mirror-dependency-files.ts release-of --tag "$GITHUB_REF_NAME")"
             node scripts/src/mirror-dependency-files.ts fetch --release "${release#release=}" \
+              --tag "$GITHUB_REF_NAME" --out "$RUNNER_TEMP/dependency-files"
+            ;;
+          layer)
+            # As for `release`: the tag names the layer release, and `fetch --tag` recomputes the key.
+            layer="$(node scripts/src/mirror-dependency-files.ts layer-of --tag "$GITHUB_REF_NAME")"
+            node scripts/src/mirror-dependency-files.ts fetch --layer "${layer#layer=}" \
               --tag "$GITHUB_REF_NAME" --out "$RUNNER_TEMP/dependency-files"
             ;;
           manifest)

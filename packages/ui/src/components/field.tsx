@@ -89,14 +89,19 @@ const fieldVariants = cva('group/field flex w-full gap-3 data-[invalid=true]:tex
   variants: {
     orientation: {
       vertical: ['flex-col [&>*]:w-full [&>.sr-only]:w-auto'],
+      /* Under a coarse pointer a row of a checkbox, radio or switch (shared or native) is 44px tall, and its label
+         fills that height, so a tap above or below the text still reaches the control (Mobile UI Policy, Rule 1). A
+         label inside FieldContent fills the height its description leaves (the auth form's additional fields). */
       horizontal: [
-        'flex-row items-center',
-        '[&>[data-slot=field-label]]:flex-auto',
+        'flex-row items-center pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]]:min-h-touch-row',
+        '[&>[data-slot=field-label]]:flex-auto pointer-coarse:[&>[data-slot=field-label]]:self-stretch',
+        'pointer-coarse:[&>[data-slot=field-content]]:self-stretch pointer-coarse:[&>[data-slot=field-content]>[data-slot=field-label]]:grow pointer-coarse:[&>[data-slot=field-content]>[data-slot=field-label]]:items-start',
         'has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px',
       ],
       responsive: [
         'flex-col @md/field-group:flex-row @md/field-group:items-center [&>*]:w-full @md/field-group:[&>*]:w-auto [&>.sr-only]:w-auto',
-        '@md/field-group:[&>[data-slot=field-label]]:flex-auto',
+        '@md/field-group:[&>[data-slot=field-label]]:flex-auto @md/field-group:pointer-coarse:has-[[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]]:min-h-touch-row @md/field-group:pointer-coarse:[&>[data-slot=field-label]]:self-stretch',
+        '@md/field-group:pointer-coarse:[&>[data-slot=field-content]]:self-stretch @md/field-group:pointer-coarse:[&>[data-slot=field-content]>[data-slot=field-label]]:grow @md/field-group:pointer-coarse:[&>[data-slot=field-content]>[data-slot=field-label]]:items-start',
         '@md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px',
       ],
     },
@@ -227,7 +232,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<'p'>): R
       className={cn(
         'text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance',
         'last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5',
-        '[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary',
+        '[&>a]:underline [&>a]:underline-offset-2',
         className,
       )}
       {...props}

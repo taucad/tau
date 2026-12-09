@@ -67,7 +67,7 @@ it('stops a live writer before purging and invalidates collection and row caches
   );
   const { result } = renderHook(() => useChats(routeKey, { enabled: false }), { wrapper });
   const purge = result.current.purgeChat('chat');
-  expect(store.removeChat).toHaveBeenCalledWith('chat');
+  expect(store.removeChat).toHaveBeenCalledWith(routeKey, 'chat');
   expect(manager.purgeChat).not.toHaveBeenCalled();
   stopped.resolve();
   await purge;
@@ -164,7 +164,13 @@ it('starts at most four history observations and releases each slot after its co
   });
   expect(peak).toBe(4);
   expect(store.observe.mock.calls.filter(([chatId]) => chatId === 'one')).toHaveLength(1);
-  expect(store.getHistoricalUsage.mock.calls.filter(([chatId]) => chatId === 'one')).toHaveLength(1);
+  /* Read as the project's own working copy's chat (project identity W8). */
+  expect(store.getHistoricalUsage.mock.calls.filter(([chat]) => typeof chat === 'string')).toEqual([]);
+  expect(
+    store.getHistoricalUsage.mock.calls.filter(
+      ([chat]) => typeof chat !== 'string' && chat.routeKey === 'project' && chat.chatId === 'one',
+    ),
+  ).toHaveLength(1);
   unmount();
   await waitFor(() => {
     expect(active).toBe(0);

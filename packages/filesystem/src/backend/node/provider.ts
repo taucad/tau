@@ -1023,6 +1023,18 @@ export class NodeFsProvider extends AbstractFileSystemProvider {
     });
   }
 
+  /**
+   * The real path of a path under this root, links followed: what tells one folder reached by two names apart from two
+   * folders (project identity OQ10). A link that leaves the root is refused, as every read refuses it.
+   *
+   * @param path_ - Root-relative path; `''` for the root itself.
+   * @returns The absolute host path.
+   */
+  public async realPath(path_: string): Promise<string> {
+    this._assertRootedPath(path_);
+    return fs.realpath(await this._resolve(path_));
+  }
+
   /** Head metadata from `fs.stat` alone; no content is opened (I3). */
   public async stat(path_: string): Promise<FileStat> {
     this._assertRootedPath(path_);

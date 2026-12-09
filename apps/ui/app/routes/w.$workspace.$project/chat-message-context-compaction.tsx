@@ -227,7 +227,12 @@ export function ChatMessageContextCompaction({ data }: { readonly data: ContextC
           {data.transcriptFilePath ? (
             <p className='mt-1 text-muted-foreground'>
               Transcript{' '}
-              <FileLink path={data.transcriptFilePath} className='font-mono text-[10px] text-muted-foreground'>
+              <FileLink
+                path={data.transcriptFilePath}
+                tone='muted'
+                underline='always'
+                className='font-mono text-[10px]'
+              >
                 {data.transcriptFilePath}
               </FileLink>
             </p>

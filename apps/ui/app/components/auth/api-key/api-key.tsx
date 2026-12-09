@@ -1,6 +1,7 @@
 import { useAuth, useAuthPlugin } from '@better-auth-ui/react';
 import type { ListedApiKey } from '@better-auth-ui/core/plugins/api-key';
-import { Key, X } from 'lucide-react';
+import { Key } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { useState } from 'react';
 
 import { Button } from '@taucad/ui/components/button';
@@ -48,7 +49,7 @@ export function ApiKey({ apiKey }: ApiKeyProps): React.JSX.Element {
           }}
           aria-label={apiKeyLocalization.deleteApiKey}
         >
-          <X />
+          <CloseIcon />
 
           {localization.settings.delete}
         </Button>

@@ -41,6 +41,7 @@ import {
 } from '#components/billing/billing-primitives.js';
 import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { useBillingLegalLinks } from '#providers/billing-legal-links-provider.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const presetsCents = [1000, 2500, 5000, 10_000] as const;
 const minCents = topupPrincipalBoundsMinor.minimum;
@@ -175,11 +176,21 @@ function LegalLine(): React.JSX.Element {
   return (
     <p data-slot='legal-line' className='text-xs text-muted-foreground'>
       By continuing, you agree to Tau’s{' '}
-      <a href={legalUrl('terms')} target='_blank' rel='noopener noreferrer' className='underline'>
+      <a
+        href={legalUrl('terms')}
+        target='_blank'
+        rel='noopener noreferrer'
+        className={textLinkVariants({ underline: 'always' })}
+      >
         Terms
       </a>{' '}
       and{' '}
-      <a href={legalUrl(refundPolicyPage)} target='_blank' rel='noopener noreferrer' className='underline'>
+      <a
+        href={legalUrl(refundPolicyPage)}
+        target='_blank'
+        rel='noopener noreferrer'
+        className={textLinkVariants({ underline: 'always' })}
+      >
         Refund policy
       </a>
       .
@@ -631,7 +642,7 @@ export function TopupModal({
                     }}
                   >
                     {visibleBusy ? (
-                      <LoaderCircle aria-hidden='true' className='size-4 animate-spin motion-reduce:animate-none' />
+                      <LoaderCircle aria-hidden='true' className='animate-spin motion-reduce:animate-none' />
                     ) : undefined}
                     Continue
                   </Button>
@@ -711,6 +722,7 @@ export function TopupModal({
                 Back
               </Button>
               <Button
+                glyph='xs'
                 className='flex-1'
                 disabled={stepDisabled}
                 aria-describedby={offlineDescription}
@@ -723,7 +735,7 @@ export function TopupModal({
                 ) : (
                   <>
                     Continue to payment
-                    <ExternalLink aria-hidden='true' className='size-3' />
+                    <ExternalLink aria-hidden='true' />
                   </>
                 )}
               </Button>
@@ -740,18 +752,20 @@ export function TopupModal({
                 Cancel purchase
               </Button>
               <Button
+                glyph='xs'
                 className='flex-1'
                 disabled={stepDisabled}
                 aria-describedby={offlineDescription}
                 onClick={() => followPaymentRedirect(visibleAction)}
               >
                 Continue to payment
-                <ExternalLink aria-hidden='true' className='size-3' />
+                <ExternalLink aria-hidden='true' />
               </Button>
             </div>
           ) : undefined}
           {canContinueHosted ? (
             <Button
+              glyph='xs'
               disabled={stepDisabled}
               aria-describedby={offlineDescription}
               onClick={async () => {
@@ -759,7 +773,7 @@ export function TopupModal({
               }}
             >
               Continue to payment
-              <ExternalLink aria-hidden='true' className='size-3' />
+              <ExternalLink aria-hidden='true' />
             </Button>
           ) : undefined}
           {/* Waiting states have nothing to press, so they get an explicit way out instead of only the corner X. */}

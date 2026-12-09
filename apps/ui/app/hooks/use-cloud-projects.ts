@@ -26,6 +26,7 @@ import {
   canOpenCloudProject,
   deletionStoragePrefix,
   getCloudDeletionState,
+  intentProjectOf,
   readDeletionReceipts,
   tauCloudIntent,
 } from '#lib/tau-cloud-intent.js';
@@ -191,7 +192,7 @@ const recoverCloudDeletion = async (account: string, receipt: DeletionReceipt): 
       await saveDeletionReceipt(account, { ...receipt, state: status.state });
     }
     if (status.state === 'deleted' && getRevisionSessionUser()?.id === account) {
-      tauCloudIntent.set(receipt.id, undefined);
+      tauCloudIntent.clearProject(receipt.id);
     }
   } catch {
     // Unknown is retained and polled again; absence and network failure are never success.
@@ -249,7 +250,7 @@ export const useDeleteCloudProject = (): UseMutationResult<
               await saveDeletionReceipt(account, { id: project.id, name: project.name, state: status.state });
             }
             if (status.state === 'deleted' && getRevisionSessionUser()?.id === account) {
-              tauCloudIntent.set(project.id, undefined);
+              tauCloudIntent.clearProject(project.id);
             }
             return status.state;
           } catch (error) {
@@ -765,7 +766,7 @@ const runCloudOpen = async (input: CloudOpenContinuation): Promise<boolean> => {
     const owed = (): boolean =>
       signal?.aborted !== true &&
       /* The route's own check, shared by every caller: a gesture's assertion does not outlive a deletion. */
-      getCloudDeletionState(projectId) === undefined &&
+      getCloudDeletionState(intentProjectOf(projectId)) === undefined &&
       getRevisionSessionUser()?.id === account &&
       tauCloudIntent.get(projectId) === 'open' &&
       canOpenCloudProject(projectId) &&
@@ -886,7 +887,7 @@ export const useTauCloudIntentConnection = ({
   );
   useEffect(() => {
     if (
-      getCloudDeletionState(projectId) !== undefined ||
+      getCloudDeletionState(intentProjectOf(projectId)) !== undefined ||
       getRevisionSessionUser()?.id !== account ||
       tauCloudIntent.get(projectId) !== intent
     ) {

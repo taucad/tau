@@ -506,7 +506,7 @@ vi.mock('#hooks/use-revision-status.js', async (importOriginal) => ({
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProjectRootConfigs: async () => ({
-    projects: [{ projectId: 'unused', providerBasePath: 'projects/unused' }],
+    projects: [{ routeId: 'unused', projectId: 'unused', providerBasePath: 'projects/unused' }],
     roots: [],
   }),
   /* The real one answers *whether the set changed*, and the workbench skips the
@@ -550,7 +550,7 @@ vi.mock('#routes/w.$workspace.$project/revision-provider.js', () => ({
 }));
 vi.mock('#routes/w.$workspace.$project/project-command-items.js', () => ({ ProjectCommandPaletteItems: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-export-action.js', () => ({ ProjectExportAction: () => null }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({ ProjectShareRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
   ProjectWorkspaceProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
@@ -1761,7 +1761,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
       {
         name: 'bracket-fillet',
         checkoutId: 'checkout-fillet',
-        checkoutRoot: '/checkouts/checkout-fillet',
+        checkoutRoot: '/checkouts/unused/checkout-fillet',
         leaseChatIds: [],
       },
     ],
@@ -1803,7 +1803,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
     });
 
     /* The selection moves to the branch's own checkout. */
-    revisionProjection.current = projection('checkout-fillet', '/checkouts/checkout-fillet');
+    revisionProjection.current = projection('checkout-fillet', '/checkouts/unused/checkout-fillet');
     revision.publish();
     await settle();
 
@@ -1814,7 +1814,7 @@ describe('sessions composition — the workbench follows the selection (S48(14))
         { type: 'checkoutRoutes', path: 'checkout-fillet' },
         { type: 'syncProjectRoots' },
         { type: 'setRoot', path: '/projects/unused', projectId: 'unused' },
-        { type: 'setRoot', path: '/checkouts/checkout-fillet', projectId: 'unused' },
+        { type: 'setRoot', path: '/checkouts/unused/checkout-fillet', projectId: 'unused' },
       ]);
     });
     stop();

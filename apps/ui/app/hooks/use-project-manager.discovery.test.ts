@@ -10,6 +10,7 @@
  * continuation through the fake clock, which fires nothing: none of these
  * paths owns a timer.
  */
+import { migratedLibraryState } from '@taucad/project-library/runtime/project-library.fixture';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
@@ -27,7 +28,14 @@ import type {
 } from '@taucad/filesystem';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import type { Project } from '@taucad/types';
-import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import type {
+  ProjectFileSystemConfig,
+  WorkingCopyRegistered,
+  WorkingCopyRegistration,
+} from '@taucad/files-ui/filesystem/handle-store';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
+import { generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { ProjectListing } from '@taucad/project-library/runtime/project-library-storage';
@@ -130,6 +138,23 @@ const mockFileManager = {
     listProjectManifests: mockListProjectManifests,
     verifyProjectRoute: mockVerifyProjectRoute,
     verifyAbsent: mockVerifyAbsent,
+    /* W7: a row's vacancy is a probe of its own place (fast-path W7 slot); this suite's disk is what discovery lists. */
+    probeProjectDirectories: vi.fn(async (request: { projectId?: string; locators?: readonly ProjectLocator[] }) => {
+      const listed = await mockListProjectManifests.getMockImplementation()?.();
+      const held = new Set(
+        (listed?.entries ?? []).flatMap((entry) =>
+          'projectId' in entry && entry.projectId === request.projectId
+            ? [`${entry.locator.storageRootKey}\0${entry.locator.relativeDirectory}`]
+            : [],
+        ),
+      );
+      return {
+        locations: (request.locators ?? []).map((locator) => ({
+          locator,
+          status: held.has(`${locator.storageRootKey}\0${locator.relativeDirectory}`) ? 'held' : 'vacant',
+        })),
+      };
+    }),
   },
   workspace: { syncProjectRoots: mockSyncProjectRoots },
   scopedStorage: { readShallowDirectory: vi.fn(async () => []) },
@@ -151,6 +176,57 @@ const mockApplyProjectFileSystemConfigChanges = vi.fn(
 );
 const mockListWorkspaces = vi.fn<() => Promise<Array<{ workspaceId: string }>>>();
 let projectRootConfigurationListener: (() => void) | undefined;
+/*
+ * W7: the store answers working-copy rows. A config a test sets is a migrated row keyed by its project id; the rows a
+ * registration adds are read beside them, reset per test, and every row read is remembered in this realm.
+ */
+const registeredRows = new Map<string, WorkingCopyRow>();
+const rowOf = (config: ProjectFileSystemConfig): WorkingCopyRow => {
+  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
+  const row = fields as WorkingCopyRow;
+  rememberWorkingCopies([row]);
+  return row;
+};
+const samePlaceAs = (left: ProjectFileSystemConfig, right: ProjectFileSystemConfig): boolean =>
+  left.backend === right.backend &&
+  left.providerBasePath === right.providerBasePath &&
+  (left.backend !== 'webaccess' || (right.backend === 'webaccess' && left.workspaceId === right.workspaceId));
+const withRegistered = (configured: readonly WorkingCopyRow[]): WorkingCopyRow[] => [
+  ...configured,
+  ...[...registeredRows.values()].filter(
+    (row) => !configured.some((config) => config.workingCopyId === row.workingCopyId || samePlaceAs(config, row)),
+  ),
+];
+/* A registration reads the locator index in its own transaction, not every row: uncounted. */
+const uncountedRows = async (): Promise<WorkingCopyRow[]> => {
+  const configs = (await mockGetAllProjectFileSystemConfigs.getMockImplementation()?.()) ?? [];
+  return withRegistered(configs.map((config) => rowOf(config)));
+};
+const mockRegisterWorkingCopies = vi.fn(
+  async (registrations: readonly WorkingCopyRegistration[]): Promise<WorkingCopyRegistered[]> => {
+    const existing = await uncountedRows();
+    return registrations.map(({ location, origin, recoveredKey }): WorkingCopyRegistered => {
+      const there = existing.find((row) => samePlaceAs(row, location));
+      if (there !== undefined) {
+        return there.projectId === location.projectId
+          ? { status: 'existing', row: there }
+          : { status: 'skipped', occupant: there };
+      }
+      const workingCopyId =
+        recoveredKey !== undefined && !existing.some((row) => row.workingCopyId === recoveredKey)
+          ? recoveredKey
+          : generateWorkingCopyId();
+      const fields = { ...location, workingCopyId, origin };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- one row of the location's arm.
+      const row = fields as WorkingCopyRow;
+      registeredRows.set(workingCopyId, row);
+      existing.push(row);
+      rememberWorkingCopies([row]);
+      return { status: 'registered', row };
+    });
+  },
+);
 vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   requestHomeStoragePersistence: vi.fn(async () => undefined),
   createWorkspace: vi.fn(),
@@ -160,7 +236,21 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   isNodeWorkspace: (workspace: { path?: string }) => workspace.path !== undefined,
   listWorkspaces: mockListWorkspaces,
   setProjectFileSystemConfig: mockSetProjectFileSystemConfig,
-  getProjectFileSystemConfig: mockGetProjectFileSystemConfig,
+  getProjectFileSystemConfig: async (key: string) => {
+    const config = await mockGetProjectFileSystemConfig(key);
+    const row = config === undefined ? undefined : rowOf(config);
+    /* One store: a key read alone also finds the rows the cursor reads hold. */
+    if (row?.workingCopyId === key) {
+      return row;
+    }
+    const rows = await uncountedRows();
+    return registeredRows.get(key) ?? rows.find((candidate) => candidate.workingCopyId === key);
+  },
+  async getWorkingCopiesOfProject(projectId: string) {
+    const rows = await uncountedRows();
+    return rows.filter((row) => row.projectId === projectId);
+  },
+  registerWorkingCopies: mockRegisterWorkingCopies,
   getHomeStorageBackend: vi.fn(async () => 'opfs'),
   getProjectCreationLocation: vi.fn(async () => ({ location: { kind: 'home' }, repaired: undefined })),
   setProjectCreationLocation: vi.fn(async () => undefined),
@@ -168,7 +258,10 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
   checkHandlePermission: vi.fn(async () => 'granted'),
   requestHandlePermission: vi.fn(async () => true),
   deleteProjectFileSystemConfig: mockDeleteProjectFileSystemConfig,
-  getAllProjectFileSystemConfigs: mockGetAllProjectFileSystemConfigs,
+  async getAllProjectFileSystemConfigs() {
+    const configs = await mockGetAllProjectFileSystemConfigs();
+    return withRegistered(configs.map((config) => rowOf(config)));
+  },
   pinHomeStorageBackend: vi.fn(async (backend: 'indexeddb' | 'opfs') => backend),
   subscribeProjectRootConfigurationChanges: (listener: () => void) => {
     projectRootConfigurationListener = listener;
@@ -245,8 +338,12 @@ vi.mock('xstate', async (importOriginal) => {
           wrappedWorker: {
             getPendingProjectOperations: mockGetPendingProjectOperations,
             getProjectLibraryState: mockGetProjectLibraryState,
-            getProjectLibraryStates: async (projectIds: readonly string[]) =>
-              projectIds.map((projectId): ProjectLibraryState => ({ projectId, lastActivityAt: 10 })),
+            setProjectLibraryLocators: async (updates: readonly unknown[]) => updates.length,
+            /* With no keys, every row's state for key recovery (W7, OQ21): none recorded in this suite. */
+            getProjectLibraryStates: async (projectIds?: readonly string[]) =>
+              (projectIds ?? []).map(
+                (projectId): ProjectLibraryState => migratedLibraryState(projectId, { lastActivityAt: 10 }),
+              ),
             createProjectLibraryState: async (state: ProjectLibraryState) => state,
             createProjectLibraryStates: async (states: readonly ProjectLibraryState[]) => [...states],
             deleteProjectResources: mockDeleteProjectResources,
@@ -346,13 +443,16 @@ describe('useProjectManager discovery (I7, I9)', () => {
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([]);
     mockGetProjectFileSystemConfig.mockResolvedValue(undefined);
     mockGetPendingProjectOperations.mockResolvedValue([]);
-    mockGetProjectLibraryState.mockImplementation(async (projectId) => ({ projectId, lastActivityAt: 10 }));
+    mockGetProjectLibraryState.mockImplementation(async (projectId) =>
+      migratedLibraryState(projectId, { lastActivityAt: 10 }),
+    );
     mockSyncProjectRoots.mockResolvedValue(undefined);
     mockListWorkspaces.mockResolvedValue([]);
     mockDeleteProjectResources.mockResolvedValue(undefined);
     mockSetProjectFileSystemConfig.mockResolvedValue(undefined);
     mockDeleteProjectFileSystemConfig.mockResolvedValue(undefined);
     mockBuildSuperseded = false;
+    registeredRows.clear();
     projectRootConfigurationListener = undefined;
     onWorkerRead = undefined;
   });
@@ -590,7 +690,10 @@ describe('useProjectManager discovery (I7, I9)', () => {
 
       expect(mockListProjectManifests).toHaveBeenCalledTimes(2);
       expect(mockDeleteProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith(orphanProjectId);
-      expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith(projectConfig);
+      /* W7: the directory the stopped pass found with no row is registered by the redo, under a minted key. */
+      expect(mockRegisterWorkingCopies).toHaveBeenCalledExactlyOnceWith([
+        expect.objectContaining({ location: projectConfig, origin: 'discovered' }),
+      ]);
 
       // The redo cleared the skip: a second notice with nothing skipped runs no pass.
       act(() => {
@@ -627,8 +730,11 @@ describe('useProjectManager discovery (I7, I9)', () => {
     });
 
     it('I9: should let a pass still in flight end before redoing the writes it skipped', async () => {
+      /* Each pass reads the rows twice since W7, once to plan and once to list. */
       mockGetAllProjectFileSystemConfigs
         .mockResolvedValueOnce([projectConfig])
+        .mockResolvedValueOnce([projectConfig])
+        .mockResolvedValueOnce([orphanConfig])
         .mockResolvedValueOnce([orphanConfig])
         .mockResolvedValue([]);
       const { result } = createHarness();
@@ -648,8 +754,8 @@ describe('useProjectManager discovery (I7, I9)', () => {
       // A catalog refresh runs one pass and never retries it on an epoch move.
       const refresh = result.current.refreshWorkspaceCatalog();
       await act(async () => rootsSyncStarted.promise);
-      // The pass skipped its upsert and is still applying the deletes when the stop ends.
-      expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
+      // The pass skipped its registration and is still applying the deletes when the stop ends.
+      expect(mockRegisterWorkingCopies).not.toHaveBeenCalled();
       mockBuildSuperseded = false;
       act(() => {
         announceBuildSkew();
@@ -662,7 +768,9 @@ describe('useProjectManager discovery (I7, I9)', () => {
       await settle();
 
       expect(mockListProjectManifests).toHaveBeenCalledTimes(3);
-      expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith(projectConfig);
+      expect(mockRegisterWorkingCopies).toHaveBeenCalledExactlyOnceWith([
+        expect.objectContaining({ location: projectConfig, origin: 'discovered' }),
+      ]);
       expect(mockListProjectManifests.mock.invocationCallOrder[2]).toBeGreaterThan(
         mockSyncProjectRoots.mock.invocationCallOrder[0]!,
       );

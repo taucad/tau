@@ -26,7 +26,7 @@
 
 import { parseProjectManifestBytes } from '@taucad/project-core';
 import { mapConcurrent, ResourceQueue, timestampGranularityMilliseconds, workerTimings } from '@taucad/filesystem';
-import type { FileStatEntry, IndexChanges, MeasuredFile, TrustAnswer, WorkerTimingSpan } from '@taucad/filesystem';
+import type { FileStatEntry, IndexChanges, WorkerTimingSpan } from '@taucad/filesystem';
 import { randomUuid } from '@taucad/utils/id';
 import {
   captureRevisionTree,
@@ -62,18 +62,7 @@ import { checkoutIdOfBranch } from '#checkout-id.js';
 import { createChatEffects, storageRefusalOf } from '#chat-effects.js';
 import { revisionTreeId } from '#git-tree-id.js';
 import { createHandles } from '#handle-table.js';
-import { blobOid as blobOidOf, createTreeIdMemo, hasBlobOid, recordBlobOid } from '#tree-id-memo.js';
-import {
-  answerAfterMeasures,
-  answeredEntriesDigest,
-  answeredHolds,
-  candidateEntries,
-  mergedListing,
-  subtreeIdsOf,
-  treeIdFromEntries,
-} from '#compare-rows.js';
-import type { EntryTreeRules } from '#compare-rows.js';
-import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { createTreeIdMemo, hasBlobOid, recordBlobOid } from '#tree-id-memo.js';
 import type { TreeIdMemo } from '#tree-id-memo.js';
 import {
   conflictLabels,
@@ -167,6 +156,15 @@ import type { RevisionStreamMove } from '#revision-stream.js';
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { createOpsLog, opsRefName, opsRefPrefix, undoCandidates } from '#ops-ref.js';
+import {
+  guardCloudHold,
+  hasCloudHold,
+  readCloudHold,
+  refuseCloudWhileHeld,
+  sameRemoteUrl,
+  writeCloudHold,
+} from '#cloud-hold.js';
+import type { CloudHoldGuard } from '#cloud-hold.js';
 import { restoreMachine } from '#restore.machine.js';
 import { readRevisionLog } from '#revision-verbs.js';
 import type { RevisionRow } from '#revision-verbs.js';
@@ -231,7 +229,6 @@ import type {
   RevisionRecord,
   RevisionRef,
   RevisionTag,
-  RevisionTreeListing,
   UpdateRevisionRefInput,
   UpdateRevisionRefResult,
   WriteRevisionInput,
@@ -1001,6 +998,8 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
 // oxlint-disable-next-line eslint/max-lines-per-function -- one closure over one project's port; splitting it would thread the same six values through every half.
 export const createRevisionActors = (options: RevisionActorsOptions): RevisionActors => {
   const { filesystem, projectId } = options;
+  /* The working copy's key names its route, marks and lease sections; the project id names it to the cloud (I5, I7). */
+  const routeKey: string = options.workingCopyId ?? projectId;
   const transfers = new Set<AbortController>();
   let transfersStopped = false;
   const control: TransferControl = {
@@ -1052,16 +1051,27 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const afterBoth = async (prior: Promise<void>, next: Promise<void>): Promise<void> => {
     await Promise.all([prior, next]);
   };
+  /* Every call to the cloud is refused while the copy is held, on every host (OQ19, I13). */
+  const guarded = guardCloudHold(options.port, {
+    held: async () => held(),
+    cloudUrl: () => cloudUrl(),
+  });
   const port: RevisionPort = Object.freeze({
     ...options.port,
     listRemoteRefs: async (
       remote: Parameters<RevisionPort['listRemoteRefs']>[0],
       input?: Parameters<RevisionPort['listRemoteRefs']>[1],
-    ) => transport(input?.signal, async (signal) => options.port.listRemoteRefs(remote, { ...input, signal })),
+    ) => transport(input?.signal, async (signal) => guarded.listRemoteRefs(remote, { ...input, signal })),
     fetch: async (input: Parameters<RevisionPort['fetch']>[0]) =>
-      transport(input.signal, async (signal) => options.port.fetch({ ...input, signal })),
-    push: async (input: Parameters<RevisionPort['push']>[0]) =>
-      transport(input.signal, async (signal) => options.port.push({ ...input, signal })),
+      transport(input.signal, async (signal) => guarded.fetch({ ...input, signal })),
+    push: async (input: Parameters<RevisionPort['push']>[0]) => {
+      await refuseAnotherProject();
+      return transport(input.signal, async (signal) => guarded.push({ ...input, signal }));
+    },
+    setRemote: async (input: Parameters<RevisionPort['setRemote']>[0]) => guarded.setRemote(input),
+    /* A tree read that may fetch, and a large-object fetch, ask a remote the store picks: held too (I13). */
+    readTree: async (...args: Parameters<RevisionPort['readTree']>) => guarded.readTree(...args),
+    ...(guarded.fetchLargeObjects === undefined ? {} : { fetchLargeObjects: guarded.fetchLargeObjects }),
     /* A revision this host writes with two parents is a merge — a merge, a
      * sync's auto-merge, a conflict decision — which *Undo* never reaches past
      * (D15). A cut's own kind, recorded after this, replaces it. */
@@ -1264,284 +1274,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * captures for one save (B1). A walk whose actor left for any other reason,
    * a moved head, finishes and is the next capture's starting tree.
    */
-  /*
-   * STO-25 E1b-3: a checkout's comparison from the trust table's rows. Taken only where the view has the trust rule
-   * (`trustedEntries`, so trust is on for its realm) and the provider reports no file modes (OPFS): rows carry no mode,
-   * so a provider that reports one would answer a mode change no row records (ruling 26). Everything else runs today's
-   * path unchanged (ruling 1).
-   */
-  const takesRowPath = (rooted: RevisionFileSystem): boolean =>
-    rooted.trustedEntries !== undefined && rooted.getFileMode === undefined;
-  /* Each head's tree listing by path, blob ids and modes only: no blob is read (`listTree`). */
-  const headListings = new Map<string, Promise<ReadonlyMap<string, RevisionTreeListing> | undefined>>();
-  const headListingOf = async (head: string): Promise<ReadonlyMap<string, RevisionTreeListing> | undefined> => {
-    let held = headListings.get(head);
-    if (held === undefined) {
-      held = (async () => {
-        const listing = await port.listTree?.(revisionId(head));
-        return listing === undefined ? undefined : new Map(listing.map((entry) => [entry.path, entry]));
-      })();
-      // oxlint-disable-next-line promise/prefer-await-to-then -- a listing that failed is asked again next time.
-      held.catch(() => headListings.delete(head));
-      headListings.set(head, held);
-      /* ponytail: the head and the one before it are live at once. */
-      if (headListings.size > 2) {
-        headListings.delete(headListings.keys().next().value!);
-      }
-    }
-    return held;
-  };
-  /*
-   * The head's listing for the row path, pruned by subtree id (HL-M, ruling 30): a candidate tree from the trusted rows,
-   * and only the head's trees whose id differs from the candidate's are read. A subtree of equal id holds exactly the
-   * candidate's entries, so the listing is the head's whatever the candidate guessed; a wrong guess only costs reads.
-   * When they match, only the commit is read. A store in another format than `sha1`, or a port without
-   * `listTreeExcept`, lists in full. Never kept in `headListings`: it has no sizes.
-   */
-  const rowListingOf = async (
-    head: string,
-    answer: TrustAnswer,
-    store: Readonly<{ format: ObjectFormat; descriptor: RevisionEngineDescriptor; memo: TreeIdMemo }>,
-  ): Promise<ReadonlyMap<string, RevisionTreeListing> | undefined> => {
-    const candidate =
-      port.listTreeExcept === undefined
-        ? undefined
-        : candidateEntries(answer, {
-            format: store.format,
-            largeObjects: store.descriptor.largeObjects,
-            exclude: (path) => !policy.classify(path).versioned,
-          });
-    if (candidate === undefined) {
-      return headListingOf(head);
-    }
-    const known = subtreeIdsOf(store.memo.treeObjectOfEntries(candidate, store.format));
-    const listed = await port.listTreeExcept!(revisionId(head), known);
-    if (listed === undefined) {
-      return undefined;
-    }
-    workerTimings.count('compare.listing-objects', listed.treesRead);
-    return mergedListing(candidate, listed);
-  };
-  /*
-   * The ignored paths the row path leaves out. A path the head tracks is never ignored (Git's rule, and the port's:
-   * `ignoredPaths` never lists one), so only the paths the head does not track are asked about, by name, which reads
-   * only their own directories' rules. After a fill from the head every path is tracked, and nothing is asked.
-   */
-  const rowIgnoredListing = async (
-    place: Checkout,
-    answer: TrustAnswer,
-    tracked: ReadonlyMap<string, RevisionTreeListing> | undefined,
-  ): Promise<ReadonlySet<string>> => {
-    if (port.ignoredPaths === undefined) {
-      return new Set();
-    }
-    const untracked = [...answer.trusted, ...answer.untrusted]
-      .map(({ path }) => path)
-      .filter((path) => tracked?.has(path) !== true);
-    if (untracked.length === 0) {
-      return new Set();
-    }
-    return new Set((await port.ignoredPaths(place.kind === 'live' ? undefined : place.root, untracked)) ?? []);
-  };
-  /* The checkouts whose comparison record a measured pass removed, by the epoch it ran in (ruling 9). */
-  const recordsRemoved = new Map<string, number>();
-  /* Paths a failed tree write could not verify whose measure was refused: measured again before their ids are trusted. */
-  const voidedIds = new Map<string, Set<string>>();
-  /*
-   * The bytes of the files the row path must read (`mustRead`): an attributes file, or a pointer-sized tracked file.
-   * From the object store where the row's blob id is the head's at that path, which is no content read (ruling 23);
-   * from the checkout otherwise.
-   */
-  const rowReads = async (
-    rooted: RevisionFileSystem,
-    paths: readonly string[],
-    rows: Readonly<{
-      head: string | undefined;
-      listing: ReadonlyMap<string, RevisionTreeListing> | undefined;
-      format: ObjectFormat;
-      ids: (path: string) => string | undefined;
-    }>,
-  ): Promise<Map<string, Uint8Array<ArrayBuffer>>> => {
-    const held = new Map<string, Uint8Array<ArrayBuffer>>();
-    const stored =
-      rows.format === 'sha1' && rows.head !== undefined
-        ? paths.filter((path) => {
-            const oid = rows.ids(path);
-            return oid !== undefined && rows.listing?.get(path)?.oid === oid;
-          })
-        : [];
-    if (stored.length > 0 && rows.head !== undefined) {
-      const tree = await port.readTree(revisionId(rows.head), { paths: stored, largeObjects: 'local' });
-      for (const path of stored) {
-        const content = tree?.get(path);
-        /* Only bytes whose id is the row's: anything else is read from the checkout. */
-        if (content !== undefined && blobOidOf(content, 'sha1') === rows.ids(path)) {
-          held.set(path, content);
-        }
-      }
-    }
-    await mapConcurrent(
-      paths.filter((path) => !held.has(path)),
-      captureModeConcurrency,
-      async (path) => {
-        held.set(path, await rooted.readFile(path));
-      },
-    );
-    return held;
-  };
-  /*
-   * The row path itself: the tree id from the trust rule's answer, or `undefined` for today's capture. The answered
-   * row answers with no tree built when it still holds; otherwise one round of measures and reads, never more (a
-   * clash, a path no capture holds or a recurring untrusted path would only be named again), and the answer kept as
-   * the checkout's answered row once every path in it is trusted.
-   */
-  const compareFromRows = async (
-    place: Checkout,
-    rooted: RevisionFileSystem,
-    signal: AbortSignal,
-  ): Promise<string | undefined> => {
-    const { trustedEntries } = rooted;
-    if (trustedEntries === undefined) {
-      return undefined;
-    }
-    const checkoutId = checkoutIdSchema.parse(place.id);
-    const [head, rules, format, descriptor] = await Promise.all([
-      headOf(place),
-      compareRules(),
-      formatOf(),
-      describePort(),
-    ]);
-    const [ignores, answer] = await Promise.all([
-      port.ignoredPaths === undefined ? '' : port.ignoreContext?.(place.kind === 'live' ? undefined : place.root),
-      trustedEntries.call(rooted, { admits: versionedAdmits, signal }),
-    ]);
-    signal.throwIfAborted();
-    /*
-     * A path whose ids a failed write voided, and whose measure was refused then, is not taken from its row: not by the
-     * answered row either, which then cannot hold (rulings 22 and 27). The table voids those ids durably for every
-     * realm (`voidIds`, E1b-VI); this session-local set still holds if that void failed.
-     */
-    const voided = voidedIds.get(place.id);
-    const distrusted: TrustAnswer =
-      voided === undefined || voided.size === 0
-        ? answer
-        : {
-            ...answer,
-            trusted: answer.trusted.filter(({ path }) => !voided.has(path)),
-            untrusted: [
-              ...answer.untrusted,
-              ...answer.trusted
-                .filter(({ path }) => voided.has(path))
-                .map(({ path }): TrustAnswer['untrusted'][number] => ({ path, reason: 'stat' })),
-            ],
-          };
-    const now = {
-      checkoutId,
-      head: head === undefined ? undefined : revisionId(head),
-      rules: rules ?? '',
-      ignores,
-      answer: distrusted,
-    };
-    const kept = rules === undefined ? undefined : await rooted.answered?.(checkoutId);
-    if (answeredHolds(kept, now)) {
-      workerTimings.count('compare.trusted', answer.trusted.length);
-      checkFill(place);
-      return kept.treeId;
-    }
-    const { treeIds: memo } = memosOf(place.id);
-    /* After the rule's answer, which the pruned listing needs: an answered row that holds lists nothing. */
-    const listing = head === undefined ? undefined : await rowListingOf(head, distrusted, { format, descriptor, memo });
-    signal.throwIfAborted();
-    /* Without the head's listing its modes are unknown here: today's capture takes them from its tree. */
-    if (head !== undefined && listing === undefined) {
-      return undefined;
-    }
-    const ignored = await rowIgnoredListing(place, distrusted, listing);
-    const treeRules: EntryTreeRules = {
-      format,
-      exclude: (path) => !policy.classify(path).versioned || coveredByIgnoreListing(ignored, path),
-      inheritedMode: (path) => listing?.get(path)?.mode,
-      ...(descriptor.largeObjects
-        ? {
-            largeObjects: {
-              /* The head's representation of each path, from the listing already read (`largeObjectBasisFor`'s). */
-              basis: listing === undefined ? undefined : largeObjectBasisOf(format, listing.values()),
-              ignoreCase: descriptor.ignoreCase === true,
-            },
-          }
-        : {}),
-    };
-    const first = treeIdFromEntries({ answer: distrusted }, treeRules, memo);
-    let { treeId } = first;
-    let measured: readonly MeasuredFile[] = [];
-    if (first.treeId === undefined) {
-      if (first.mustMeasure.length > 0) {
-        if (rooted.measure === undefined) {
-          return undefined;
-        }
-        measured = await rooted.measure(first.mustMeasure, { signal });
-        workerTimings.count('compare.measured', measured.length);
-        for (const file of measured) {
-          if (file.recorded) {
-            voided?.delete(file.path);
-          }
-        }
-        /* The first measured pass in each epoch removes what the old comparison record kept (ruling 9). */
-        if (recordsRemoved.get(place.id) !== answer.epoch) {
-          recordsRemoved.set(place.id, answer.epoch);
-          /* Off this comparison's path: the removal waits for any keep still running, which needs the checkout this
-           * comparison holds. Its pending keep is dropped at once. */
-          // oxlint-disable-next-line promise/prefer-await-to-then -- the removal is evidence-keeping, never awaited here.
-          forgetComparison(place.id).catch(() => undefined);
-        }
-      }
-      const idsOf = new Map<string, string | undefined>([
-        ...distrusted.trusted.map(({ path, ids }) => [path, ids.blobOid] as const),
-        ...measured.map(({ path, ids }) => [path, ids?.blobOid] as const),
-      ]);
-      const reads = { head, listing, format, ids: (path: string) => idsOf.get(path) };
-      const held = await rowReads(rooted, first.mustRead, reads);
-      signal.throwIfAborted();
-      let second = treeIdFromEntries({ answer: distrusted, measured, held }, treeRules, memo);
-      /* What a measure told can name a read (a pointer-sized file now known to be tracked): one more, then no more. */
-      if (second.treeId === undefined && second.mustMeasure.length === 0 && second.mustRead.length > 0) {
-        for (const [path, content] of await rowReads(rooted, second.mustRead, reads)) {
-          held.set(path, content);
-        }
-        signal.throwIfAborted();
-        second = treeIdFromEntries({ answer: distrusted, measured, held }, treeRules, memo);
-      }
-      treeId = second.treeId;
-    }
-    if (treeId === undefined) {
-      return undefined;
-    }
-    workerTimings.count('compare.trusted', distrusted.trusted.length);
-    /*
-     * Evidence for the next comparison, kept only over an answer every path of which is now trusted (ruling 25), and
-     * off this comparison's path: the table keeps it only while the root's version is still the answer's.
-     */
-    const completed = distrusted === answer ? answerAfterMeasures(answer, measured) : undefined;
-    if (rules !== undefined && ignores !== undefined && completed !== undefined) {
-      rooted
-        .keepAnswered?.({
-          checkoutId,
-          treeId,
-          epoch: answer.epoch,
-          version: answer.version,
-          head: now.head,
-          rules,
-          ignores,
-          entries: answeredEntriesDigest(completed),
-        })
-        // oxlint-disable-next-line promise/prefer-await-to-then -- evidence for the next comparison, never awaited here.
-        .catch(() => false);
-    }
-    /* The placeholder check, a background task of its own, once the comparison is answered (D4). */
-    checkFill(place);
-    return treeId;
-  };
-
   const compareCheckout = async (input: CheckoutCaptureTreeActorInput): Promise<CheckoutCaptureTreeActorOutput> => {
     const memos = memosOf(input.checkoutId);
     if (memos.comparing !== undefined && memos.comparing.generation !== input.generation) {
@@ -1554,24 +1286,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       try {
         const place = await placeOf(input.checkoutId);
         return await useFileSystem(place, async (rooted) => {
-          if (takesRowPath(rooted)) {
-            /* The row path, then today's capture where it cannot answer: the old record seeds nothing here (ruling 9). */
-            const fromRows = await compareFromRows(place, rooted, signal).catch((error: unknown) => {
-              if (signal.aborted) {
-                throw error;
-              }
-              return undefined;
-            });
-            if (fromRows !== undefined) {
-              return { treeId: fromRows };
-            }
-            const tree = await captureOpened(place, rooted, {
-              bypassMemo: false,
-              changed: { paths: input.changedPaths },
-              signal,
-            });
-            return { treeId: await checkoutTreeId(input.checkoutId, tree), tree };
-          }
           /* A session that has captured nothing yet asks the record an earlier one left first, and once it has
            * answered, the index's changes since (Tau #2013). */
           if (memos.last === undefined) {
@@ -1977,6 +1691,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   let created: Promise<void> | undefined;
+  let copyOpened: Promise<void> | undefined;
   let opened: Promise<void> | undefined;
   /* The store alone, with the ignore file the registry generates: what a
    * background resume needs to ask where the project's files are. It never
@@ -1986,11 +1701,21 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     created ??= port.init({ author: hostAuthor });
     await created;
   };
+  /* The store and the working copy's opening step (OQ12, OQ19): nothing lists this copy's checkouts before the step
+   * has dropped the records a byte copy inherited, and every background listing waits for it, never for the Start
+   * mint. */
+  const openCopy = async (): Promise<void> => {
+    copyOpened ??= (async () => {
+      await createStore();
+      await openWorkingCopy();
+    })();
+    await copyOpened;
+  };
   /* The store is created before the first question is asked of it, and a new
    * project's Start version is minted in it (A6). Idempotent on both legs. */
   const ensureStore = async (): Promise<void> => {
     opened ??= (async () => {
-      await createStore();
+      await openCopy();
       try {
         await mintStart();
       } catch (error) {
@@ -2007,6 +1732,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const settled = async (): Promise<void> => {
     try {
       await created;
+      await copyOpened;
       await opened;
     } catch {
       /* A store that could not be created is reported where it was asked for,
@@ -2128,7 +1854,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     Object.freeze<Checkout>({
       id: 'live',
       projectId,
-      root: `/projects/${projectId}`,
+      root: `/projects/${routeKey}`,
       kind: 'live',
       branch: head?.branch,
       baseRevisionId: head?.head,
@@ -2143,9 +1869,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const listPlaces = async (opening: 'question' | 'background' = 'question'): Promise<readonly Checkout[]> => {
     /* Before any question is asked of the store, including the first sweep:
      * an engine that has no repository yet cannot answer what its object
-     * format is, let alone where its checkouts are. A background resume only
-     * creates it: the Start mint waits for the host's own first question. */
-    await (opening === 'question' ? ensureStore() : createStore());
+     * format is, let alone where its checkouts are. A background resume
+     * creates it and takes the copy's opening step: the Start mint waits for
+     * the host's own first question. */
+    await (opening === 'question' ? ensureStore() : openCopy());
     /* The advertised capability, not the presence of the method: an adapter
      * that has one but was constructed without a checkouts directory refuses
      * the call, and this project still has exactly one place. */
@@ -3029,8 +2756,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return record?.treeId;
   };
 
-  /* The checkouts a tree write began in and has not yet landed verified: those a failed write's unverified paths name. */
-  const applyingPlaces = new Map<string, { readonly place: Checkout; writes: number }>();
   /* Tree writes per checkout: a fill started for an older tree after a newer one began never speaks for the newer one. */
   const treeWrites = new Map<string, number>();
   const {
@@ -3045,21 +2770,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     onApplyingTree: (place, paths, bracket) => {
       /* Where captures stood as the write began: one that begins during it may hold an edit its feed then forgets. */
       writeStarts.set(place.id, captureSequence);
-      /* Held from the write's start until its bracket is released, whatever its end: landed, failed or a no-op fill. */
-      const applying = applyingPlaces.get(place.id) ?? { place, writes: 0 };
-      applying.writes += 1;
-      applyingPlaces.set(place.id, applying);
-      let ended = false;
-      const ending = (): void => {
-        if (ended) {
-          return;
-        }
-        ended = true;
-        applying.writes -= 1;
-        if (applying.writes === 0 && applyingPlaces.get(place.id) === applying) {
-          applyingPlaces.delete(place.id);
-        }
-      };
       if (bracket?.purpose === 'tree') {
         treeWrites.set(place.id, (treeWrites.get(place.id) ?? 0) + 1);
         /* The write owns its generation's word (`fillSoon`): no check meanwhile starts a second fill. */
@@ -3070,7 +2780,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }
       const release = options.onApplyingTree?.(place, paths, bracket);
       return (outcome?: ApplyingTreeOutcome): void => {
-        ending();
         if (typeof release === 'function') {
           release(outcome);
         }
@@ -3083,23 +2792,6 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     unlinkIfPresent,
     attributesReading,
     objectFormat: formatOf,
-    /*
-     * Rulings 22 and 27: the ids a failed write carried for paths it could not verify may name bytes the disk does not
-     * hold. The write never confirmed them and voided them in the table (E1b-VI); in this session the row path also
-     * measures each such path before it trusts it again, and keeps distrusting it while a measure is refused
-     * (`compareFromRows`), so a void that failed costs no wrong id here either. The hook names no checkout, so
-     * every checkout a tree write began in since its last verified landing takes the paths: a measure too many is
-     * harmless. Not measured here: the write still holds its checkout.
-     */
-    unverified: (paths) => {
-      for (const id of applyingPlaces.keys()) {
-        const voided = voidedIds.get(id) ?? new Set<string>();
-        for (const path of paths) {
-          voided.add(path);
-        }
-        voidedIds.set(id, voided);
-      }
-    },
     /* What a write verified it left is the newest observation of those paths, as the capture that closed it said (E1b). */
     landed: (place, { written, removed }) => {
       const memos = memosOf(place.id);
@@ -4153,8 +3845,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const leasePathOf = (runId: string): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
 
   /* The project's own root: `.tau/runs` is a records row inside the project. */
-  const recordsFileSystem = async (): Promise<RevisionFileSystem> => {
-    const places = await listPlaces();
+  const recordsFileSystem = async (opening: 'question' | 'background' = 'question'): Promise<RevisionFileSystem> => {
+    const places = await listPlaces(opening);
     const live = places.find((place) => place.kind === 'live') ?? places[0];
     if (live === undefined) {
       throw new RevisionPortError('INVALID_REPOSITORY', 'This project has no files open to record this run against.');
@@ -4164,6 +3856,170 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   /* The unwrapped store: an ops ref is not a head, and its own writes are not operations. */
   const opsLog = createOpsLog({ port: options.port, recordsFileSystem, now, identity: options.identity });
+
+  /*
+   * The copy's live directory, read without waiting for the store's open: the hold and the identity record are read on
+   * every call to the cloud, and the open's own step reaches the remotes.
+   */
+  const liveFiles = async (): Promise<RevisionFileSystem> => filesystem(liveCheckout(undefined));
+  /* The project's cloud address, as the host names it (never the working copy's key, I5). */
+  const cloudUrl = (): string | undefined => options.remoteUrl?.(projectId);
+
+  /**
+   * Whether the copy is held from the cloud (OQ1, OQ19, I13): its own `.git` holds a hold record, or the device found
+   * it a byte copy and its first-open step has not concluded yet. Read per call, so a hold another client recorded,
+   * or the release that deletes it, is heard at the next call.
+   *
+   * @returns `true` while nothing may be exchanged with the cloud.
+   */
+  const held = async (): Promise<boolean> =>
+    (options.cloudHeld !== undefined && !openConcluded) || hasCloudHold(await liveFiles());
+  let openConcluded = false;
+  const holdGuard: CloudHoldGuard = { held, cloudUrl };
+
+  /**
+   * A push names the project the directory holds now (R6): another client's **Make a separate project** on a shared
+   * folder changes the identity record under this session, and a push started for the old project must never reach
+   * it. A directory with no record says nothing new; a record that cannot be read or parsed refuses, as one naming
+   * another project does.
+   *
+   * @throws RevisionPortError `PROJECT_CHANGED` unless the directory still names the project, or names none.
+   */
+  const refuseAnotherProject = async (): Promise<void> => {
+    let text: string;
+    try {
+      /* `.tau/project.json`: the directory's identity record (`@taucad/project-core`'s `projectIdentityPath`). */
+      const live = await liveFiles();
+      text = await live.readFile('.tau/project.json', 'utf8');
+    } catch (error) {
+      const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+      if (code === 'ENOENT' || name === 'NotFoundError') {
+        return;
+      }
+      throw new RevisionPortError('PROJECT_CHANGED', 'This folder’s project could not be read. Open it again.');
+    }
+    let named: unknown;
+    try {
+      const record: unknown = JSON.parse(text);
+      named = typeof record === 'object' && record !== null ? Reflect.get(record, 'projectId') : undefined;
+    } catch {
+      named = undefined;
+    }
+    if (named !== projectId) {
+      throw new RevisionPortError(
+        'PROJECT_CHANGED',
+        'This folder now holds another project. Open it again to keep working on it.',
+      );
+    }
+  };
+
+  /**
+   * The working copy's opening step, before its first write (OQ12, OQ19), and what it reports (OQ20).
+   *
+   * The step is owed when the device found the copy a byte copy and one of the record devices it saw at detection is
+   * still current here (or both sets are empty, OQ20): a stale flag, for a copy rotated or released since, holds
+   * nothing again. It records the hold first, marked `completing`, then drops the inherited linked-checkout records,
+   * retires every current record device, removes the cloud remote and marks the record complete (see `#cloud-hold.js`);
+   * a `completing` record left by a crash is finished at any open, and is owed there as a flagged step is: a finish that
+   * fails fails the open (I9). A held copy loses any cloud remote put back by an older client. Runs under the copy's
+   * own lock, so two tabs of one copy take the step once. Two profiles on one shared folder each hold their own lock
+   * and can both run the step; W9 owns that case.
+   */
+  const openWorkingCopy = async (): Promise<void> => {
+    /* The open runs inside the store's own open, so it reads its records beside the creation, through a log of its own:
+     * the project's log reads only after the open, and so reads what this step wrote. It reads the live directory
+     * directly: a listing would claim or void linked trees while the copy still holds its source's devices. */
+    const openingRecords = liveFiles;
+    const openingLog = createOpsLog({
+      port: options.port,
+      recordsFileSystem: openingRecords,
+      now,
+      identity: options.identity,
+    });
+    const isCloud = (remote: Readonly<{ kind: string; url: string }>): boolean => {
+      const url = cloudUrlOrNone();
+      return remote.kind === 'tau' || (url !== undefined && sameRemoteUrl(remote.url, url));
+    };
+    const owedHere = async (): Promise<boolean> => {
+      if (options.cloudHeld === undefined) {
+        return false;
+      }
+      const seen = options.cloudHeld.devices;
+      const current = await openingLog.currentDevices();
+      return seen.some((device) => current.has(device)) || (seen.length === 0 && current.size === 0);
+    };
+    /* A `completing` record owes the rest of its step in every client, flagged or not (I9). */
+    let owed = options.cloudHeld !== undefined;
+    const step = async (): Promise<void> => {
+      const files = controlPlaneFiles(await openingRecords());
+      let hold = await readCloudHold(files);
+      owed ||= hold?.completing === true;
+      if (hold === undefined && (await owedHere())) {
+        const remotes = await options.port.listRemotes();
+        const cloud = remotes.find((remote) => isCloud(remote));
+        hold = {
+          version: 1,
+          ...(cloud === undefined ? {} : { remote: { name: cloud.name, url: cloud.url } }),
+          completing: true,
+        };
+        await writeCloudHold(files, hold);
+      }
+      if (hold?.completing === true) {
+        await options.port.forgetCheckouts?.();
+        for (const device of await openingLog.currentDevices()) {
+          // oxlint-disable-next-line no-await-in-loop -- one device file, rewritten per retirement under the log's own chain.
+          await openingLog.retire(device);
+        }
+      }
+      if (hold !== undefined) {
+        for (const remote of await options.port.listRemotes()) {
+          if (isCloud(remote)) {
+            // oxlint-disable-next-line no-await-in-loop -- a store holds one cloud remote.
+            await options.port.removeRemote(remote.name);
+          }
+        }
+        if (hold.completing === true) {
+          const { completing: _done, ...complete } = hold;
+          hold = complete;
+          await writeCloudHold(files, hold);
+        }
+      }
+      if (options.onOpened !== undefined) {
+        const [own, current] = await Promise.all([openingLog.ownDevices(), openingLog.currentDevices()]);
+        options.onOpened({
+          recordDevices: {
+            current: [...current].toSorted(),
+            retired: [...own].filter((device) => !current.has(device)).toSorted(),
+          },
+          held: hold !== undefined,
+        });
+      }
+    };
+    const locked = async (): Promise<void> => {
+      const locks = lockManager();
+      await (locks === undefined ? step() : locks.request(`tau:revisions-open:${routeKey}`, step));
+    };
+    try {
+      await locked();
+    } catch (error) {
+      if (owed) {
+        /* Owed (flagged, or a `completing` record): the copy must not write before its devices are its own (I9), so a
+         * failed step fails the open, and the copy stays held. */
+        throw error;
+      }
+      /* Not owed: a copy whose hold or devices cannot be read still opens; every cloud call reads the hold again. */
+      console.warn('[revisions] the working copy could not be read at open', error);
+    }
+    openConcluded = true;
+  };
+  /* The cloud's address, or none where the host cannot name it. */
+  const cloudUrlOrNone = (): string | undefined => {
+    try {
+      return cloudUrl();
+    } catch {
+      return undefined;
+    }
+  };
 
   const {
     chatContext,
@@ -4532,7 +4388,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * while the holder's mark is free.
    */
   const rootInstanceId = `root_${randomUuid()}`;
-  const markOf = (holder: string): string => `tau:revisions-root:${projectId}:${holder}`;
+  const markOf = (holder: string): string => `tau:revisions-root:${routeKey}:${holder}`;
   const rootStopped = Promise.withResolvers<void>();
   const takeMark = async (): Promise<void> => {
     const name = markOf(rootInstanceId);
@@ -4575,7 +4431,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       : locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
   };
   const inRecordSection = async <T>(runId: string, operation: () => Promise<T>): Promise<T> => {
-    const name = `tau:revisions-lease:${projectId}:${runId}`;
+    const name = `tau:revisions-lease:${routeKey}:${runId}`;
     return recordSections.queueFor(name, async () => {
       const locks = lockManager();
       return locks === undefined ? operation() : locks.request(name, async () => operation());
@@ -4706,6 +4562,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       id: place.id,
       projectId: place.projectId,
       root: place.root,
+      ...(place.tree === undefined ? {} : { tree: place.tree }),
       kind: place.kind,
       branch: place.branch,
       ...(headRevisionId === undefined ? {} : { headRevisionId }),
@@ -6855,6 +6712,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       writeRemote: fromAuthorityPromise<RemoteWriteActorOutput, RemoteWriteActorInput>(async ({ input }) => {
+        /* A held copy records no cloud remote, and its current remote stays as it is (OQ19, I13). */
+        await refuseCloudWhileHeld(options.port, holdGuard, {
+          name: input.kind === 'tau' ? tauRemoteName : 'origin',
+          ...(input.url === undefined ? {} : { url: input.url }),
+        });
         listEarly(input);
         const asked = earlyListing;
         try {

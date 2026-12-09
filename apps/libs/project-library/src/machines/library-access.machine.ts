@@ -27,9 +27,9 @@
  * 3. `superseded` or a moved epoch reads again; `unavailable` answers; `verified` reads `ensureProjectLibraryState`
  *    and answers `ready` or `trashed`;
  * 4. otherwise ask discovery for a pass (a current listing serves without one) and classify its entries: `valid`
- *    reads `ensureProjectLibraryState`; `route-blocked` answers `unavailable`; `duplicate-id` answers `conflict`;
- *    otherwise `getProjectFileSystemConfig` reads the route config and classifies it against the pass as
- *    `unavailable`, `conflict` or `missing`.
+ *    reads `ensureProjectLibraryState`; `route-blocked` answers `unavailable`; otherwise `getProjectFileSystemConfig`
+ *    reads the route config and classifies it against the pass as `unavailable`, `conflict` or `missing`. No status
+ *    names a copy of a shared id (I1): every copy is `valid`, and only the route's own directory answers for it.
  *
  * A port that rejects answers `error{message}`. The fence inputs (the discovery epoch and whether its listing is
  * current, the journal's readiness, the recovery set and each row start) are owned by the discovery and recovery
@@ -40,7 +40,12 @@
  *
  * @module
  */
-import type { LibraryDiscoveryEntry, LibraryDiscoveryResult } from '#types/library-discovery.types.js';
+import type {
+  LibraryDiscoveryEntry,
+  LibraryDiscoveryResult,
+  RouteDiscoveryEntry,
+  RouteDiscoveryResult,
+} from '#types/library-discovery.types.js';
 import { createActor, createAsyncLogic, setup, types } from 'xstate';
 import type { Actor, ActorOptions, AnyActorLogic, AnyActorRef, SnapshotFrom } from 'xstate';
 
@@ -67,7 +72,7 @@ export type RouteVerification =
   | Readonly<{ status: 'superseded' | 'unavailable' | 'discovery-required' }>;
 
 /** What a discovery pass answers: its listing, the epoch it was taken at, and whether a current listing served it. */
-export type AccessPass = Readonly<{ epoch: number; result: LibraryDiscoveryResult; cached: boolean }>;
+export type AccessPass = Readonly<{ epoch: number; result: RouteDiscoveryResult; cached: boolean }>;
 
 /** The journal as route access waits for it. */
 export type AccessJournal =
@@ -359,9 +364,10 @@ const top = (context: QueryContext, io: QueryIo): QueryStep => {
 const fencedAnswer = (context: QueryContext, io: QueryIo, result: AccessAnswer): QueryStep =>
   fenced(context) ? answer(context, io, result) : top(context, io);
 
-const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>): Project => ({
+/** The route's project, named by the route's key: the working copy the question is about. */
+const projectOf = (entry: Extract<LibraryDiscoveryEntry, { status: 'valid' }>, routeKey: string): Project => ({
   ...entry.manifest,
-  id: entry.projectId,
+  id: routeKey,
 });
 
 /** The journal is read, and the bootstrap pass has run when rows were pending: the loop may start. */
@@ -381,7 +387,7 @@ const ensureProjectLibraryState = createAsyncLogic<Readonly<{ deletedAt?: number
     );
   },
 });
-const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number }>>({
+const discoveryPass = createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
   run: async () => {
     throw new Error('libraryAccess: the discoveryPass port was not provided; createLibraryAccess provides it.');
   },
@@ -607,7 +613,7 @@ export const libraryAccessQueryMachine = setup({
         passing: {
           invoke: {
             src: 'discoveryPass',
-            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen }),
+            input: ({ context }) => ({ requestId: context.requestId, gen: context.gen, projectId: context.projectId }),
             onDone: settles('AccessReadDone', ({ context, event, children }: Done<AccessPass>, enq) => {
               const io = ioOf(enq, children);
               const pass = event.output;
@@ -621,22 +627,22 @@ export const libraryAccessQueryMachine = setup({
                 const step = top(read, io);
                 return { ...step, context: { ...step.context, cacheHits: read.cacheHits } };
               }
+              /* The route's own directory, marked by its key: another copy of its project never answers for it. */
               const ofProject = pass.result.entries.filter(
-                (entry) => 'projectId' in entry && entry.projectId === context.projectId,
+                (entry: RouteDiscoveryEntry) => entry.routeKey === context.projectId,
               );
               const valid = ofProject.find(
-                (entry): entry is Extract<LibraryDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
+                (entry): entry is Extract<RouteDiscoveryEntry, { status: 'valid' }> => entry.status === 'valid',
               );
               const patch: QueryPatch = { readEpoch: pass.epoch, cacheHits: read.cacheHits, discovery: pass.result };
               if (valid !== undefined) {
-                return { target: '#library-access-query.ensuring', context: { ...patch, project: projectOf(valid) } };
+                return {
+                  target: '#library-access-query.ensuring',
+                  context: { ...patch, project: projectOf(valid, context.projectId) },
+                };
               }
               if (ofProject.some((entry) => entry.status === 'route-blocked')) {
                 const step = fencedAnswer(read, io, { status: 'unavailable' });
-                return { ...step, context: { ...patch, ...step.context } };
-              }
-              if (ofProject.some((entry) => entry.status === 'duplicate-id')) {
-                const step = fencedAnswer(read, io, { status: 'conflict' });
                 return { ...step, context: { ...patch, ...step.context } };
               }
               return { target: '#library-access-query.classifying', context: patch };
@@ -863,8 +869,13 @@ export type LibraryAccessPorts = Readonly<{
   ensureProjectLibraryState: (
     input: Readonly<{ projectId: string; signal: AbortSignal }>,
   ) => Promise<Readonly<{ deletedAt?: number }>>;
-  /** Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch. */
-  discoveryPass: (input: Readonly<{ requestId: string; gen: number; signal: AbortSignal }>) => Promise<AccessPass>;
+  /**
+   * Ask discovery for a pass (`passRequested` with reuse) and answer with its settled listing and epoch, as the route
+   * `projectId` (its key) sees it: the entry for the directory its row names carries the route's key as `routeKey`.
+   */
+  discoveryPass: (
+    input: Readonly<{ requestId: string; gen: number; projectId: string; signal: AbortSignal }>,
+  ) => Promise<AccessPass>;
   /**
    * Read the project's route config and classify it against the pass that did not find the project: `unavailable`
    * when its root was inaccessible or its identity could not be read, `conflict` for a foreign identity, else `missing`.
@@ -895,8 +906,9 @@ export const createLibraryAccess = (
       ensureProjectLibraryState: createAsyncLogic<Readonly<{ deletedAt?: number }>, Readonly<{ projectId: string }>>({
         run: async ({ input: { projectId }, signal }) => ports.ensureProjectLibraryState({ projectId, signal }),
       }),
-      discoveryPass: createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number }>>({
-        run: async ({ input: { requestId, gen }, signal }) => ports.discoveryPass({ requestId, gen, signal }),
+      discoveryPass: createAsyncLogic<AccessPass, Readonly<{ requestId: string; gen: number; projectId: string }>>({
+        run: async ({ input: { requestId, gen, projectId }, signal }) =>
+          ports.discoveryPass({ requestId, gen, projectId, signal }),
       }),
       getProjectFileSystemConfig: createAsyncLogic<
         'unavailable' | 'conflict' | 'missing',

@@ -8,14 +8,19 @@ import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
 import { useChatSelector, useChatActions } from '#hooks/use-chat.js';
 import type { ChatActions } from '#hooks/use-chat.js';
 import { useCookie } from '#hooks/use-cookie.js';
-import { useChatSnapshot } from '#hooks/use-chat-snapshot.js';
+import { projectSnapshotKernel, useChatSnapshot } from '#hooks/use-chat-snapshot.js';
 import { useContextPayload } from '#hooks/use-context-payload.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { chatTurnAdmit, resetChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
 import type * as CadAgentConfigModuleShape from '#hooks/use-cad-agent-config.js';
 
+import type * as ChatSnapshotModuleShape from '#hooks/use-chat-snapshot.js';
+import type * as FeatureModuleShape from '#flags/use-feature.js';
+
 type CadAgentConfigModule = typeof CadAgentConfigModuleShape;
+type ChatSnapshotModule = typeof ChatSnapshotModuleShape;
+type FeatureModule = typeof FeatureModuleShape;
 
 /* The routing plan the turn reads at admission (adaptive app deployment mode C6): every kernel allowed here. */
 vi.mock('#cloud/kernel-commerce.js', () => ({ useKernelRoutingPlan: () => () => true }));
@@ -24,7 +29,21 @@ vi.mock('#hooks/use-chat.js', () => ({
   useChatActions: vi.fn(),
 }));
 vi.mock('#hooks/use-cookie.js', () => ({ useCookie: vi.fn() }));
-vi.mock('#hooks/use-chat-snapshot.js', () => ({ useChatSnapshot: vi.fn() }));
+/* The hook is stubbed; the projection the turn host rebuilds the kernel object with at admission stays real. */
+vi.mock('#hooks/use-chat-snapshot.js', async (importOriginal) => ({
+  ...(await importOriginal<ChatSnapshotModule>()),
+  useChatSnapshot: vi.fn(),
+}));
+/** What PostHog has said about the `human-prose` flag; every other flag keeps its real reader. */
+const prose = vi.hoisted((): { humanProse: 'on' | 'off' } => ({ humanProse: 'off' }));
+vi.mock('#flags/use-feature.js', async (importOriginal) => {
+  const original = await importOriginal<FeatureModule>();
+  return {
+    ...original,
+    useFeatureState: (flag: Parameters<FeatureModule['useFeatureState']>[0]) =>
+      flag === 'humanProse' ? prose.humanProse : original.useFeatureState(flag),
+  };
+});
 vi.mock('#hooks/use-context-payload.js', () => ({
   useContextPayload: vi.fn(),
   awaitContextPayload: vi.fn(async () => undefined),
@@ -52,7 +71,10 @@ vi.mock('#hooks/use-cad-agent-config.js', async (importOriginal) => ({
 // integration test exercises the real assembler + client wiring.
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useChatComposer: vi.fn(),
-  useActiveChatSession: () => ({ activeChatId: 'chat_integration' }),
+  useActiveChatSession: () => ({
+    activeChatId: 'chat_integration',
+    activeChatKey: { routeKey: 'proj_integration', chatId: 'chat_integration' },
+  }),
 }));
 /** The store's displayed transcript, which the turn host and `useChatSelector` read (T2). */
 const displayed = vi.hoisted(() => ({ messages: [] as readonly MyUIMessage[] }));
@@ -95,7 +117,7 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 
 /** The host command this chat's admission composes for a fresh turn. */
 const admittedCommand = async () => {
-  const admit = chatTurnAdmit('chat_integration');
+  const admit = chatTurnAdmit({ routeKey: 'proj_integration', chatId: 'chat_integration' });
   expect(admit).toBeDefined();
   const turn = await admit!({ kind: 'regenerate' });
   const { command } = turn.request;
@@ -140,6 +162,7 @@ const installActions = (actions: ActionsMock): void => {
 };
 
 beforeEach(() => {
+  prose.humanProse = 'off';
   displayed.messages = [];
   resetChatTurnServices();
   vi.clearAllMocks();
@@ -220,6 +243,48 @@ describe('useCadChatClient host admission integration', () => {
     expect(commandPayloads.start.safeParse(command.payload).success).toBe(true);
     expect(command.payload.config).toMatchObject({ snapshot, contextPayload });
   });
+
+  /* Agent user-facing prose blueprint, C6: the kernel object is rebuilt at admission from the routing set as it is
+   * then, and its text is rendered again for the chat's prose style. */
+  it.each([
+    { humanProse: 'on', proseStyle: 'human' },
+    { humanProse: 'off', proseStyle: undefined },
+  ] as const)(
+    'should rebuild the snapshot kernel text at admission for the $proseStyle prose style',
+    async ({ humanProse, proseStyle }) => {
+      prose.humanProse = humanProse;
+      const kernel = projectSnapshotKernel({
+        preference: 'auto',
+        owner: undefined,
+        profile: { available: ['replicad'] },
+      });
+      vi.mocked(useChatSnapshot).mockReturnValue({ kernel });
+
+      displayed.messages = [...defaultMessages];
+      installActions(buildActions());
+      const { result } = renderClient();
+      await act(async () => {
+        void result.current.submit({ text: 'a bracket' });
+      });
+
+      const command = await admittedCommand();
+      const config = command.payload.config as { systemPrompt: string; snapshot?: ChatSnapshot };
+      const guidance = config.snapshot?.kernel?.guidance ?? '';
+
+      expect(commandPayloads.start.safeParse(command.payload).success).toBe(true);
+      /* Tau's own agent has the style in its prompt, never as a field of the admission. */
+      expect('proseStyle' in config).toBe(false);
+      expect(config.systemPrompt.includes('<user_facing_prose>\n')).toBe(proseStyle === 'human');
+      expect(config.snapshot?.kernel?.preference).toBe('auto');
+      if (proseStyle === 'human') {
+        expect(guidance).toContain('Do not announce the kernel or why you chose it.');
+        expect(guidance).not.toMatch(/say (?:in one sentence )?which kernel|name the trade-off/u);
+      } else {
+        expect(guidance).toContain('say in one sentence which kernel you chose and why');
+        expect(guidance).not.toContain('Do not announce the kernel');
+      }
+    },
+  );
 
   it('should reject a Start payload without its user message', async () => {
     displayed.messages = [...defaultMessages];

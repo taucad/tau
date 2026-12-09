@@ -1,7 +1,7 @@
 import { isObservabilityHarnessDirect } from '#lib/observability-harness-context.js';
 import { ENV } from '#environment.config.js';
 import { drainEarlyErrors } from '@taucad/ui-core/lib/early-error-buffer';
-import { recordErrorDetails } from '#lib/error-details.js';
+import { readErrorDetails, recordErrorDetails } from '#lib/error-details.js';
 import type { ErrorDetails } from '#lib/error-details.js';
 import type * as SentryLibrary from '#lib/sentry.lib.js';
 import { hasPageExited, isPageHidden } from '@taucad/ui-core/lib/page-visibility';
@@ -60,6 +60,35 @@ type Report = { readonly error: unknown };
 
 /** Errors handed over (captured, waiting for the load, or sent without the SDK): a second report is a no-op. */
 const reported = new WeakSet();
+/** Dedupe keys a report has claimed (`ErrorDetails.dedupeKey`): every other error recording one is skipped. */
+const claimedKeys = new Set<string>();
+/** The key each claiming error holds: the one error a key lets through. */
+const keyOwners = new WeakMap<WeakKey, string>();
+
+/**
+ * Whether another error already claimed the dedupe key recorded on this one: one failure seen as many errors
+ * (a chat part that throws on each render and retry, and the root hook's copy of each) is sent once.
+ */
+const isDuplicate = (error: unknown): boolean => {
+  const { dedupeKey } = readErrorDetails(error);
+  return (
+    dedupeKey !== undefined && isWeakKey(error) && keyOwners.get(error) !== dedupeKey && claimedKeys.has(dedupeKey)
+  );
+};
+
+/** Claim the dedupe key recorded on this error, unless another error holds it. @returns Whether the error may go. */
+const claimDedupeKey = (error: unknown): boolean => {
+  if (isDuplicate(error)) {
+    return false;
+  }
+  const { dedupeKey } = readErrorDetails(error);
+  if (dedupeKey !== undefined && isWeakKey(error)) {
+    claimedKeys.add(dedupeKey);
+    keyOwners.set(error, dedupeKey);
+  }
+  return true;
+};
+
 /** Reports waiting for the SDK's load, in the order made. */
 let waitingForLoad: Report[] = [];
 /** Reports whose event without the SDK waits for their tags to settle. */
@@ -80,7 +109,7 @@ let describer: ErrorDescriber = { now: () => ({}), settled: async () => ({}) };
 /** Send one report without the SDK, once. */
 const sendDirectly = (report: Report, tags: Readonly<Record<string, string>>): void => {
   waitingForTags.delete(report);
-  if (sentDirectly.has(report)) {
+  if (sentDirectly.has(report) || !claimDedupeKey(report.error)) {
     return;
   }
   sentDirectly.add(report);
@@ -103,8 +132,14 @@ const logSdkThrow = (error: unknown): void => {
   }
 };
 
-/** Capture one error with the SDK, and say which event took it; a capture that throws costs only that error. */
+/**
+ * Capture one error with the SDK, and say which event took it; a capture that throws costs only that error. One
+ * whose dedupe key another error holds is skipped here, where its details are complete (after the microtask).
+ */
 const capture = (sentry: typeof SentryLibrary, reportedError: unknown): string | undefined => {
+  if (!claimDedupeKey(reportedError)) {
+    return undefined;
+  }
   try {
     return sentry.captureUiError(reportedError);
   } catch (error) {
@@ -161,8 +196,9 @@ const releaseDirect = (): void => {
  */
 export const sendWaitingErrors = (phase: 'hidden' | 'exit'): void => {
   const isExit = phase === 'exit';
-  const forLoad = waitingForLoad.filter((report) => !sentDirectly.has(report));
-  const forTags = [...waitingForTags].filter((report) => !sentDirectly.has(report));
+  // One whose dedupe key another error holds stays behind: it is skipped wherever it would go.
+  const forLoad = waitingForLoad.filter((report) => !sentDirectly.has(report) && !isDuplicate(report.error));
+  const forTags = [...waitingForTags].filter((report) => !sentDirectly.has(report) && !isDuplicate(report.error));
   /* What waited for the load is admitted here, newest first as the budget sends, so the errors the
    * limit leaves room for are the ones that can go; what waited for its tags was admitted already. */
   const admitted = new Set(forLoad.toReversed().filter(() => admitDirect()));
@@ -172,6 +208,9 @@ export const sendWaitingErrors = (phase: 'hidden' | 'exit'): void => {
     { isExit },
   );
   const gone = new Set([...done].map(({ report }) => report));
+  for (const report of gone) {
+    claimDedupeKey(report.error);
+  }
   for (const report of isExit ? [...forLoad, ...forTags] : gone) {
     sentDirectly.add(report);
     waitingForTags.delete(report);
@@ -392,7 +431,9 @@ export const isSdkLoadFailure = (value: unknown): boolean | Promise<boolean> => 
  * An error is marked reported only once it is captured, kept or sent, so one dropped while the SDK
  * loads can be reported again. Never rejects. What the caller knows of the error (`details`: tags such as
  * `worker`, contexts such as React's component stack, a fingerprint) is recorded on it, so its event carries it on
- * either delivery path; a second report of an error already handed over only adds to them.
+ * either delivery path; a second report of an error already handed over only adds to them. An error recording a
+ * `dedupeKey` another error already claimed is skipped, at the call and again where it would be captured or sent
+ * without the SDK, so one failure seen as many errors (each retry, and the root hook's copy) is one event.
  *
  * @param error - The caught value.
  * @param details - Tags, contexts and grouping the caller knows; a primitive cannot carry them.
@@ -407,13 +448,14 @@ export const reportUiError = async (error: unknown, details?: ErrorDetails): Pro
   if (details !== undefined) {
     recordErrorDetails(error, details);
   }
-  if (isWeakKey(error) && reported.has(error)) {
+  if ((isWeakKey(error) && reported.has(error)) || isDuplicate(error)) {
     return undefined;
   }
   const markReported = (): void => {
     if (isWeakKey(error)) {
       reported.add(error);
     }
+    claimDedupeKey(error);
   };
   if (liveSentry !== undefined) {
     markReported();

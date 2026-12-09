@@ -36,17 +36,6 @@ export const editFileOutputSchema = z.object({
 });
 
 /** @public */
-export type DeterministicEditFileInput = z.infer<typeof editFileInputSchema> & { codeEdit?: undefined };
-/** @public */
-export type EditFileInput =
-  | DeterministicEditFileInput
-  | {
-      /** Historical persisted tool parts may still carry the retired Morph input. @deprecated */
-      targetFile: string;
-      codeEdit: string;
-      oldString?: undefined;
-      newString?: undefined;
-      replaceAll?: undefined;
-    };
+export type EditFileInput = z.infer<typeof editFileInputSchema>;
 /** @public */
 export type EditFileOutput = z.infer<typeof editFileOutputSchema>;

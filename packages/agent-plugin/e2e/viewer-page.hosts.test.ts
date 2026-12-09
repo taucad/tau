@@ -379,6 +379,11 @@ const hoverName = async (
  * @param isOpenAtLoad - Whether the lane is open when the page loads (the tab is at least 720 px wide).
  */
 const checkTabChrome = async (root: Frame | Page, isOpenAtLoad: boolean): Promise<void> => {
+  /* A tab under 768 px starts with the viewer bar closed behind its toggle. */
+  const showTools = root.getByRole('button', { name: 'Show viewer tools' });
+  if ((await showTools.count()) > 0) {
+    await showTools.click();
+  }
   const bar = root.getByRole('group', { name: 'Viewer controls' });
   const barSnapshot = await bar.ariaSnapshot();
   expect(barSnapshot.trimEnd()).toMatch(/- button "Viewer settings"$/u);

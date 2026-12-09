@@ -59,7 +59,7 @@ const googleInvalidArgumentByteList = [...new TextEncoder().encode(JSON.stringif
 
 vi.mock('#hooks/use-chat.js', () => ({
   useChatActions: () => ({ continueChat, regenerate }),
-  useChatContext: () => ({ activeChatId: 'chat_1' }),
+  useChatContext: () => ({ activeChatId: 'chat_1', activeChatKey: { routeKey: 'project_1', chatId: 'chat_1' } }),
   useChatSelector: vi.fn(),
 }));
 /* The residual cards name a computer from the placement list and pair it in Settings; this suite lists none. */

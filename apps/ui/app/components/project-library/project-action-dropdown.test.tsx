@@ -63,6 +63,18 @@ describe('ProjectActionDropdown', () => {
     });
   });
 
+  /* OP66: the card's overflow is the shipped horizontal ellipsis (`MoreIcon`, Lucide `Ellipsis`), never ⋮. The lint
+     rule `no-restricted-imports` keeps every other trigger off Lucide's ellipsis glyphs, vertical ones included. */
+  it('draws the horizontal ellipsis on the actions trigger, which names its menu', () => {
+    render(<ProjectActionDropdown project={project} actions={createActions()} />);
+
+    const trigger = screen.getByRole('button', { name: 'Actions for Readable Project' });
+    expect(trigger.querySelector('svg')).toHaveClass('lucide-ellipsis');
+    expect(trigger.querySelector('svg.lucide-ellipsis-vertical')).toBeNull();
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('offers recoverable trash for an active project', async () => {
     const user = userEvent.setup();
     const actions = createActions();

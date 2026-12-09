@@ -295,6 +295,49 @@ describe('PicoGK kernel', () => {
     expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('processWorkingSetBytes');
   });
 
+  it('should pass the worker working set to the compute job and trace the compute sizing beside it', async () => {
+    const value = context();
+    const memory = { limitBytes: 7, nativeBytes: 5, availableBytes: 40, targetBytes: 30 };
+    const delivered = vi
+      .fn()
+      .mockResolvedValueOnce({ omission: undefined, memory })
+      .mockResolvedValueOnce({ omission: undefined, memory: { ...memory, targetBytes: undefined } })
+      .mockResolvedValueOnce({ omission: undefined, memory: undefined });
+    Object.assign(value, {
+      computeTransport: {
+        dispose: vi.fn(),
+        open: vi.fn().mockResolvedValue({ signal: runtime.signal, request: {}, delivered, failed: vi.fn() }),
+      },
+    });
+    const result = buildResult();
+    value.session.request
+      .mockResolvedValueOnce(result)
+      .mockResolvedValueOnce({
+        ...result,
+        metrics: { ...result.metrics, processWorkingSetBytes: null },
+      })
+      .mockResolvedValueOnce(result);
+    await definition.evaluate({ entryPath: 'main.cs', parameters: {}, options: uniform }, runtime, value);
+    expect(delivered).toHaveBeenLastCalledWith(undefined, 20);
+    expect(endedSpanAttributes('picogk.build')).toMatchObject({
+      processWorkingSetBytes: 20,
+      computeLimitBytes: 7,
+      computeCarriedNativeBytes: 5,
+      computeAvailableBytes: 40,
+      computeTargetBytes: 30,
+    });
+    // Before the worker reports a working set, the limit has no target.
+    runtime.tracer.startSpan.mockClear();
+    await definition.evaluate({ entryPath: 'main.cs', parameters: { size: 2 }, options: uniform }, runtime, value);
+    expect(delivered).toHaveBeenLastCalledWith(undefined, null);
+    expect(endedSpanAttributes('picogk.build')).toMatchObject({ computeLimitBytes: 7 });
+    expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('computeTargetBytes');
+    // Under fixed limits nothing is sized and nothing is traced.
+    runtime.tracer.startSpan.mockClear();
+    await definition.evaluate({ entryPath: 'main.cs', parameters: { size: 3 }, options: uniform }, runtime, value);
+    expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('computeLimitBytes');
+  });
+
   it('preserves worker warnings and shared mechanism warnings alongside valid geometry', async () => {
     const value = context();
     value.session.request.mockResolvedValueOnce({

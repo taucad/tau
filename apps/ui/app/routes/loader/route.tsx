@@ -28,6 +28,7 @@ import { ChatActivitySpinner } from '#components/chat/chat-activity-spinner.js';
 import { Loader } from '@taucad/ui/components/loader';
 import { useFeature } from '#flags/use-feature.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const MetalMorphLoaderLazy = lazyCode(async () => {
   const module = await import('#components/geometry/loader/metal-morph-loader.js');
@@ -220,7 +221,7 @@ export default function LoaderShowcase(): React.JSX.Element {
           that never bounces between two of them more than twice, looping forever.
         </p>
         <p className='text-sm text-muted-foreground'>
-          <Link to='/loader/glass' className='underline underline-offset-4'>
+          <Link to='/loader/glass' className={textLinkVariants({ underline: 'always' })}>
             The glass prism loader
           </Link>{' '}
           is the other brand indicator.
@@ -270,7 +271,7 @@ export default function LoaderShowcase(): React.JSX.Element {
                 aria-label={isPaused ? 'Play loader animation' : 'Pause loader animation'}
                 onClick={togglePaused}
               >
-                {isPaused ? <Play className='size-4' /> : <Pause className='size-4' />}
+                {isPaused ? <Play /> : <Pause />}
                 {isPaused ? 'Play' : 'Pause'}
               </Button>
               <ToggleGroup

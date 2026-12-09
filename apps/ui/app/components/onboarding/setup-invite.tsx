@@ -1,6 +1,8 @@
-import { Sparkles, X } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Heading } from '@taucad/ui/components/heading';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useDeviceRecord } from '#preferences/use-device-record.js';
@@ -23,31 +25,34 @@ export function SetupInvite(): React.JSX.Element | undefined {
     return undefined;
   }
   return (
-    <aside
-      className='mx-4 my-4 flex max-w-2xl items-start gap-3 rounded-xl border bg-card p-4 sm:mx-auto'
-      aria-labelledby='setup-invite-title'
-      data-testid='setup-invite'
-    >
-      <Sparkles className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
-      <div className='flex min-w-0 flex-1 flex-col gap-2'>
-        <Heading id='setup-invite-title' level={2} variant='label'>
-          {setupEntryCopy.inviteTitle}
-        </Heading>
-        <p className='text-xs text-muted-foreground'>{setupEntryCopy.inviteBody}</p>
-        <Button asChild size='sm' className='self-start'>
-          <Link to={setupHref('invite')}>{setupEntryCopy.inviteAction}</Link>
-        </Button>
-      </div>
-      <Button
-        variant='ghost'
-        size='icon-sm'
-        aria-label={setupEntryCopy.inviteDismiss}
-        onClick={() => {
-          writeDevice({ inviteDismissed: true });
-        }}
+    /* A card (Mobile UI Policy, Rule 4): its controls are 36px at phone width and filled under a coarse pointer. */
+    <ControlSurface surface='card'>
+      <aside
+        className='mx-4 my-4 flex max-w-2xl items-start gap-3 rounded-xl border bg-card p-4 sm:mx-auto'
+        aria-labelledby='setup-invite-title'
+        data-testid='setup-invite'
       >
-        <X />
-      </Button>
-    </aside>
+        <Sparkles className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
+        <div className='flex min-w-0 flex-1 flex-col gap-2'>
+          <Heading id='setup-invite-title' level={2} variant='label'>
+            {setupEntryCopy.inviteTitle}
+          </Heading>
+          <p className='text-xs text-muted-foreground'>{setupEntryCopy.inviteBody}</p>
+          <Button asChild size='sm' className='self-start'>
+            <Link to={setupHref('invite')}>{setupEntryCopy.inviteAction}</Link>
+          </Button>
+        </div>
+        <Button
+          variant='ghost'
+          size='icon-dense'
+          aria-label={setupEntryCopy.inviteDismiss}
+          onClick={() => {
+            writeDevice({ inviteDismissed: true });
+          }}
+        >
+          <CloseIcon />
+        </Button>
+      </aside>
+    </ControlSurface>
   );
 }

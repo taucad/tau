@@ -6,6 +6,7 @@ import { isRouteErrorResponse, useLocation, useNavigate, useRouteError } from 'r
 import { Button } from '@taucad/ui/components/button';
 import { chatObservationConflict, quarantineChatObservation } from '@taucad/ui-core/lib/chat-observation-guard';
 import { PageNotFound } from '#components/page-not-found.js';
+import { PageActions } from '#components/layout/page-content.js';
 import { reportUiError } from '#lib/error-reporting.js';
 import { isTransientNetworkFailure } from '@taucad/ui-core/lib/network-failure';
 import { isWeakKey } from '@taucad/ui-core/lib/weak-key';
@@ -151,16 +152,16 @@ export function ErrorPage(): React.JSX.Element {
             Our team has been notified and will investigate shortly.
           </p>
         </div>
-        <div className='flex flex-wrap items-center justify-center gap-2'>
+        <PageActions className='flex-wrap items-center justify-center'>
           <Button variant='default' size='sm' className='gap-2' onClick={goBack}>
-            <ArrowLeft className='size-4' />
+            <ArrowLeft />
             Go Back
           </Button>
           <Button variant='outline' size='sm' className='gap-2' onClick={refreshPage}>
-            <RefreshCcw className='size-4' />
+            <RefreshCcw />
             Reload Page
           </Button>
-        </div>
+        </PageActions>
       </div>
     );
   }
@@ -209,7 +210,7 @@ export function ErrorPage(): React.JSX.Element {
           disabled={staleOutcome === 'reloading' && reloadState === 'pending'}
           onClick={refreshPage}
         >
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           Reload
         </Button>
       </div>
@@ -231,16 +232,16 @@ export function ErrorPage(): React.JSX.Element {
             Check your connection, then try again. Tau tries again when this device is back online.
           </p>
         </div>
-        <div className='flex flex-wrap items-center justify-center gap-2'>
+        <PageActions className='flex-wrap items-center justify-center'>
           <Button variant='default' size='sm' className='gap-2' onClick={retryNavigation}>
-            <RefreshCcw className='size-4' />
+            <RefreshCcw />
             Try Again
           </Button>
           <Button variant='outline' size='sm' className='gap-2' onClick={goBack}>
-            <ArrowLeft className='size-4' />
+            <ArrowLeft />
             Go Back
           </Button>
-        </div>
+        </PageActions>
       </div>
     );
   }
@@ -289,16 +290,16 @@ export function ErrorPage(): React.JSX.Element {
           )}
 
           {/* Action Buttons */}
-          <div className='flex flex-wrap items-center justify-center gap-2'>
+          <PageActions className='flex-wrap items-center justify-center'>
             <Button variant='default' size='sm' className='gap-2' onClick={goBack}>
-              <ArrowLeft className='size-4' />
+              <ArrowLeft />
               Go Back
             </Button>
             <Button variant='outline' size='sm' className='gap-2' onClick={refreshPage}>
-              <RefreshCcw className='size-4' />
+              <RefreshCcw />
               Reload Page
             </Button>
-          </div>
+          </PageActions>
         </div>
       </div>
     );

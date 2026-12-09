@@ -10,7 +10,10 @@ import { cn } from '@taucad/ui/utils/cn';
 import type { ModelComponentSecondaryPointerTarget } from '@taucad/viewer/graphics/three/react/gltf-mesh';
 import { RuntimeErrorOverlay } from '@taucad/viewer/model-viewer';
 import { selectCanvasAwaitingFrame } from '@taucad/viewer/machines/canvas.machine';
-import { HoveredModelComponentBadge, placeModelComponentNameBadge } from '#component-menu/component-name-badge.jsx';
+import {
+  createModelComponentNameBadgePlacement,
+  HoveredModelComponentBadge,
+} from '#component-menu/component-name-badge.jsx';
 import type { ViewerPartMenu, ViewerPartMenuDecorator } from '#component-menu/use-viewer-part-menu.jsx';
 import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { ViewerStatusPill } from '#shell/viewer-status.jsx';
@@ -209,8 +212,8 @@ function StageFailure({
 
 /**
  * The canvas stage. Render it inside the host's `GraphicsProvider`, `KeyboardProvider` and `TooltipProvider`. Pointer
- * moves place the hover label by writing custom properties on the stage, so a move never re-renders it; only pointer
- * entry and exit are state.
+ * moves place the hover label outside React, writing to the label alone and nothing while no label is drawn; only pointer
+ * entry and exit are state, and a move with a button held (an orbit, a touch) is a drag that enters nothing.
  *
  * @param props - The graphics actor, the region, the canvas renderer, the part menu, the status and the slots.
  * @returns The stage, filling its parent.
@@ -275,20 +278,28 @@ export function ViewerStage({
   const canvasRef = useSelector(graphicsRef, (state) => state?.context.canvas?.ref);
   const isBusy = useSelector(canvasRef, selectCanvasAwaitingFrame);
 
+  const [placement] = useState(createModelComponentNameBadgePlacement);
+
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
+      // A move with a button held is a drag: an orbit, a pan or a touch, which has no hover. It never places the label
+      // or counts as the pointer coming over the canvas, so a touch stroke renders nothing here.
+      if (event.buttons !== 0) {
+        placement.drag();
+        return;
+      }
       const layout = layoutRef.current;
       if (layout === null) {
         return;
       }
-      // The controls are read at each move: the bar grows and shrinks as tools start and stop.
-      placeModelComponentNameBadge(layout, { clientX: event.clientX, clientY: event.clientY }, controlsRef.current);
+      // The controls are read at each placement: the bar grows and shrinks as tools start and stop.
+      placement.hover(layout, { clientX: event.clientX, clientY: event.clientY }, controlsRef.current);
       // Only entry is state: a repeated update could still render the stage once more on a later move.
       if (!isPointerOver) {
         setIsPointerOver(true);
       }
     },
-    [isPointerOver],
+    [isPointerOver, placement],
   );
   const handlePointerLeave = useCallback(() => {
     setIsPointerOver(false);
@@ -339,6 +350,7 @@ export function ViewerStage({
         <HoveredModelComponentBadge
           unitId={unitId}
           isSuppressed={!isPointerOver || !hasModel || partMenu?.isOpen === true}
+          placement={placement}
         />
       )}
       {controls === undefined ? null : (

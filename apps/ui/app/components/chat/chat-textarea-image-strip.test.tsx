@@ -58,8 +58,13 @@ const pinnedUrl = `attachments/${'2'.repeat(64)}.png`;
 
 describe('ChatTextareaAttachmentRail', () => {
   it('should mark up an image in place from the viewer, with no pencil on its tile', async () => {
-    const renderMarkUp = vi.fn((index: number, onDone: () => void) => (
-      <button type='button' onClick={onDone}>{`Marking up ${index}`}</button>
+    const renderMarkUp = vi.fn((index: number, onDone: () => void, onCancel: () => void) => (
+      <>
+        <button type='button' onClick={onDone}>{`Marking up ${index}`}</button>
+        <button type='button' onClick={onCancel}>
+          Close mark up
+        </button>
+      </>
     ));
     render(
       <ChatTextareaAttachmentRail
@@ -72,15 +77,55 @@ describe('ChatTextareaAttachmentRail', () => {
     );
     expect(screen.queryByRole('button', { name: /^Mark up/u })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 2' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark up this image' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Annotate image' }));
     // The same viewer turns into mark up, on the attachment it showed.
-    const marking = await screen.findByRole('button', { name: 'Marking up 2' });
+    await screen.findByRole('button', { name: 'Marking up 2' });
     expect(screen.getByRole('dialog', { name: 'Mark up image' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Mark up this image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Annotate image' })).not.toBeInTheDocument();
+    // Close returns to the viewer, still open on the same image.
+    fireEvent.click(screen.getByRole('button', { name: 'Close mark up' }));
+    expect(await screen.findByRole('dialog', { name: 'Image preview carousel' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Annotate image' }));
+    const marking = await screen.findByRole('button', { name: 'Marking up 2' });
     fireEvent.click(marking);
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+  });
+
+  it('should open a picture with comments straight in mark up, and one without in the viewer', async () => {
+    const renderMarkUp = vi.fn((index: number) => <button type='button'>{`Marking up ${index}`}</button>);
+    render(
+      <ChatTextareaAttachmentRail
+        attachments={[images[0]!, pdf, images[1]!]}
+        directory={directory}
+        size='desktop'
+        onRemove={vi.fn()}
+        renderMarkUp={renderMarkUp}
+        markupByAttachment={
+          new Map([
+            [
+              pinnedUrl,
+              {
+                image: { id: 'img-1', width: 400, height: 300, attachment: pinnedUrl, marks: [] },
+                comments: [{ number: 1, text: 'Here', image: 'img-1', at: [0.2, 0.2] }],
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 2' }));
+    await screen.findByRole('button', { name: 'Marking up 2' });
+    expect(screen.getByRole('dialog', { name: 'Mark up image' })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open uploaded image 1' }));
+    expect(await screen.findByRole('dialog', { name: 'Image preview carousel' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Marking up/u })).not.toBeInTheDocument();
   });
 
   it('should show the numbers of the comments pinned on an image', () => {
@@ -244,16 +289,8 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(nextButton.className).toContain('fixed');
     expect(nextButton.className).toContain('right-4');
     expect(nextButton.className).toContain('size-10');
-    // The stored image downloads from its shared object URL under its stored name.
-    const downloadLink = await screen.findByRole('link', { name: `Download ${'2'.repeat(64)}.png` });
-    expect(downloadLink.getAttribute('href')).toMatch(/^blob:object-\d+$/);
-    expect(downloadLink).toHaveAttribute('download', `${'2'.repeat(64)}.png`);
-    downloadLink.addEventListener('click', (event) => {
-      event.preventDefault();
-    });
-    fireEvent.pointerDown(downloadLink);
-    fireEvent.click(downloadLink);
-    expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
+    // The viewer offers no download.
+    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close image preview' })).toBeInTheDocument();
     const dialog = screen.getByRole('dialog', { name: 'Image preview carousel' });
     expect(dialog.className).toContain('bg-transparent');
@@ -286,9 +323,7 @@ describe('ChatTextareaAttachmentRail', () => {
     expect(screen.getByRole('region', { name: 'Image preview carousel' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Previous slide' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next slide' })).toBeNull();
-    const downloadLink = await screen.findByRole('link', { name: `Download ${'1'.repeat(64)}.png` });
-    expect(downloadLink.getAttribute('href')).toMatch(/^blob:object-\d+$/);
-    expect(downloadLink).toHaveAttribute('download', `${'1'.repeat(64)}.png`);
+    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
     const closeButton = screen.getByRole('button', { name: 'Close image preview' });
     expect(closeButton).toBeInTheDocument();
     expect(screen.queryByText('1 / 1')).toBeNull();

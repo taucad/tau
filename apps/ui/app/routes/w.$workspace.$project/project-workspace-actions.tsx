@@ -8,12 +8,14 @@ import { RecordIssuesAction } from '#routes/w.$workspace.$project/record-issues-
 import { useProjectWorkspace, useWorkspaceLanes } from '#routes/w.$workspace.$project/project-workspace-context.js';
 
 export const WorkbenchToggleSlot = (): React.JSX.Element => (
-  <span aria-hidden className='size-7 shrink-0' data-testid='workbench-toggle-slot' />
+  /* Under a coarse pointer from `md` the floating toggle stands 2 px further in (`chat-interface-desktop.tsx`). */
+  <span aria-hidden className='size-7 shrink-0 md:pointer-coarse:mr-0.5' data-testid='workbench-toggle-slot' />
 );
 
 // The variant, not `h-4`: the separator's own `data-[orientation=vertical]:h-full` outranks a bare height.
+// In a viewer under 20rem the cluster heads its own row (`dockview-theme.ts`), so no hairline leads it.
 const GroupSeparator = (): React.JSX.Element => (
-  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4' />
+  <Separator orientation='vertical' className='data-[orientation=vertical]:h-4 md:@max-[20rem]/viewer:hidden' />
 );
 
 /**

@@ -393,10 +393,12 @@ describe('useAgentProjections', () => {
       logs.set(chatId, { lifecycle: 'running' });
     }
     const store = {
-      get: (chatId: string) => sessions.get(chatId),
-      getChatPageFacts: (chatId: string) =>
-        sessions.has(chatId)
-          ? { projection: projectionOf(chatId), stopped: false, queued: false, awaiting: false, error: undefined }
+      /* Only the route's own working copy answers (project identity W8): a chat id alone names no copy here. */
+      get: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
+        typeof chat === 'string' || chat.routeKey !== 'project-1' ? undefined : sessions.get(chat.chatId),
+      getChatPageFacts: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
+        typeof chat !== 'string' && chat.routeKey === 'project-1' && sessions.has(chat.chatId)
+          ? { projection: projectionOf(chat.chatId), stopped: false, queued: false, awaiting: false, error: undefined }
           : undefined,
       subscribeChat: (_chatId: string, listener: () => void) => {
         listeners.add(listener);

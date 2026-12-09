@@ -260,6 +260,8 @@ const respondToProjectedApproval = vi.fn(async () => undefined);
 const installActiveSession = (activeChatId: string): void => {
   vi.mocked(useActiveChatSession).mockReturnValue({
     activeChatId,
+    /* The project route's working copy, as `useProject` names it (project identity W8). */
+    activeChatKey: { routeKey: 'proj_test', chatId: activeChatId },
   } as unknown as ActiveChatSessionContextValue);
 };
 
@@ -334,9 +336,12 @@ describe('admission against the placement book a real discovery pass filled', ()
       expect(actions.sendMessage).toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(chatTurnAdmit('chat_test')).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
     });
-    const turn = await chatTurnAdmit('chat_test')!({ kind: 'send', message: { id: 'm', role: 'user', parts: [] } });
+    const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!({
+      kind: 'send',
+      message: { id: 'm', role: 'user', parts: [] },
+    });
     expect(turn.request.command).toMatchObject({
       type: 'start',
       payload: { chatId: 'chat_test', runId: turn.runId, trigger: 'submit' },

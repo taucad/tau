@@ -4,8 +4,8 @@
 //! grants nothing to AppContainers. PowerShell opens `HKCU` during host initialization (policy settings,
 //! console and execution-policy keys) and an `ERROR_ACCESS_DENIED` there is fatal to it ("Requested registry
 //! access is not allowed", WIN-X64 run 44012660365), while a missing key is not. So `setup` (elevated)
-//! creates `TauSandbox`'s profile once with `CreateProfile`, from the Default user template like any account,
-//! `launch` starts the runner with `LOGON_WITH_PROFILE` so the secondary-logon service loads that hive as
+//! creates each person's sandbox account's profile once with `CreateProfile`, from the Default user template like
+//! any account, `launch` starts the runner with `LOGON_WITH_PROFILE` so the secondary-logon service loads that hive as
 //! `HKU\<account SID>` for the launch's logon and unloads it after, and the runner checks, impersonating the
 //! suspended shell's own token, that the AppContainer can open the hive root before it lets the shell run.
 //!

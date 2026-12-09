@@ -209,13 +209,13 @@ export function MachineAlerts({ control }: { readonly control: MachineControl })
                 <p className='flex flex-wrap items-baseline gap-x-2 text-muted-foreground'>
                   <span className='font-mono'>{alert.code}</span>
                   {alert.reference?.startsWith('https://') ? (
-                    <ExternalLink href={alert.reference} className='text-foreground' arrowSize='xs'>
+                    <ExternalLink href={alert.reference} tone='foreground' arrowSize='xs'>
                       Look up<span className='sr-only'> {alert.code}</span>
                     </ExternalLink>
                   ) : null}
                 </p>
                 {alert.remedies === undefined || alert.remedies.length === 0 ? null : (
-                  <div className='flex flex-wrap items-center gap-2'>
+                  <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
                     {alert.remedies.map((remedy) => (
                       <RemedyButton key={remedyKey(remedy)} control={control} remedy={remedy} />
                     ))}
@@ -798,7 +798,7 @@ export function RunBlock({
               .filter((part) => part !== undefined)
               .join(' ')}
           </p>
-          <div className='mt-2 flex flex-wrap gap-2'>
+          <div className='mt-2 flex flex-wrap touch-gap-2 touch-gap-y-2'>
             <ActionButton
               control={control}
               componentId={controllerId}
@@ -824,7 +824,11 @@ export function RunBlock({
       ) : (
         <div className='flex flex-col gap-1.5'>
           <Blocked control={control} componentId={controllerId} action={asking} hasRemedy={false} />
-          <div role='group' aria-label={`Controls for ${entry.name}`} className='flex flex-wrap gap-2'>
+          <div
+            role='group'
+            aria-label={`Controls for ${entry.name}`}
+            className='flex flex-wrap touch-gap-2 touch-gap-y-2'
+          >
             {run.state === 'paused' ? (
               <ActionButton
                 control={control}

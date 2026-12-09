@@ -80,12 +80,11 @@ export function useChatInterfaceState(): ChatInterfaceState {
   const [previousTab, setPreviousTab] = useState(activeTab);
 
   /* Every collapse, whichever action caused it, returns the drawer to half height, so the next panel never reopens
-   * over the whole viewer. A file opens at full height (WB-07). */
+   * over the whole viewer; every surface opens at half, the Editor included (OP48). Switching between open surfaces
+   * keeps the detent the person chose. */
   if (previousTab !== activeTab) {
     setPreviousTab(activeTab);
-    if (activeTab === 'editor') {
-      setSnapPoint(1);
-    } else if (previousTab === 'viewer' || activeTab === 'viewer') {
+    if (previousTab === 'viewer' || activeTab === 'viewer') {
       setSnapPoint(mobileDrawerOpenSnapPoint);
     }
   }

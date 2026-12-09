@@ -8028,8 +8028,8 @@ export class ChatSessionStore {
 
   /**
    * The session's hold against disposal (TD2, TD5): a command in flight; or the machine's turn until its run is let go
-   * (`turnRunLetGo`, set only by a caught-up snapshot while nothing is awaited: a pause, an end, or another run current);
-   * or a gesture held while the seed awaits its dispatch. The turn stays across a pause; only the marker lets it go, as
+   * (`turnRunLetGo`, set only by a caught-up snapshot while nothing is awaited: a pause, an end not above the turn's
+   * attempt, or another run current); or a gesture held while the seed awaits its dispatch. The turn stays across a pause; only the marker lets it go, as
    * the store let go of its watched run only there.
    */
   #holdsRun(session: InternalSession): boolean {

@@ -317,14 +317,18 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     const connection = ++connections;
     try {
       const connected = await input.connect();
-      if (placement !== undefined) {
-        local = await placement;
-      }
       if (closed || connection !== connections) {
         await connected.close();
         return;
       }
+      /* Held as the client while the placement is decided, so a stop or a redial meanwhile closes it. */
       client = connected;
+      if (placement !== undefined) {
+        local = await placement;
+        if (isClosed() || connection !== connections) {
+          return;
+        }
+      }
       offClose = client.onClose?.((info) => {
         const refusal = remoteCloseRefusal(info);
         if (refusal !== undefined && !local && connection === connections) {

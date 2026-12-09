@@ -60,6 +60,7 @@ const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: reado
   const read = vi.fn();
   const catchUp = vi.fn();
   const onSubscribed = vi.fn();
+  const close = vi.fn(async () => undefined);
   const connect = vi.fn(
     async () =>
       ({
@@ -73,7 +74,7 @@ const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: reado
           }
           return vi.fn();
         },
-        close: vi.fn(async () => undefined),
+        close,
       }) as unknown as AgentHostClient,
   );
   const attachment = createActor(hostAttachment, {
@@ -96,6 +97,7 @@ const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: reado
     catchUp,
     onSubscribed,
     connect,
+    close,
     text,
     emit: (event: SourceLiveEvent) => listener?.(chatId, event),
     ready: async () =>
@@ -165,6 +167,25 @@ describe('hostAttachment on a local placement (HA1)', () => {
 
     expect(stream.join('').startsWith(chat.text())).toBe(true);
     chat.attachment.stop();
+  });
+
+  it('should close a dialled connection when stopped before the placement is ever decided', async () => {
+    const chat = attach({
+      local: async () =>
+        new Promise<boolean>(() => {
+          /* Never settles. */
+        }),
+    });
+    await vi.waitFor(() => {
+      expect(chat.connect).toHaveBeenCalledOnce();
+    });
+    await chat.connect.mock.results[0]!.value;
+
+    chat.attachment.stop();
+
+    await vi.waitFor(() => {
+      expect(chat.close).toHaveBeenCalledOnce();
+    });
   });
 
   it("should drop a fenced writer's deltas once the resumed run's newer writer has been seen", async () => {

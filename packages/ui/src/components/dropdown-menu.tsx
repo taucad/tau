@@ -188,7 +188,7 @@ function assignRef<T>(
   }
 }
 
-/** A responsive menu pushed as a page of the floating drawer or page it opens in (OP19): its open state. */
+/** A responsive menu pushed as a page of the drawer or page it opens in (OP19): its open state. */
 type DropdownMenuPageState = { readonly open: boolean; readonly setOpen: (open: boolean) => void };
 
 const DropdownMenuPageContext = React.createContext<DropdownMenuPageState | undefined>(undefined);
@@ -201,9 +201,9 @@ const firstDrawerItemSelector =
   '[data-slot=dropdown-menu-drawer-items] :is(button, a[href]):not(:disabled, [aria-disabled=true], [tabindex="-1"], [data-tooltip-trigger])';
 
 /**
- * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a floating drawer or the
- * Settings page pushes its items as a page there (OP19, OP93); one opened from any other drawer (a docked pane) stacks
- * its own drawer on it (R3-2).
+ * A responsive menu on a phone: the same open state, held by a drawer. One opened from inside a bottom drawer (a
+ * floating sheet or a docked workbench pane) or the Settings page pushes its items as a page there (OP19, OP93); one
+ * opened from a side or top drawer stacks its own drawer on it.
  */
 function DropdownMenuDrawer({
   open: openProperty,

@@ -199,7 +199,7 @@ export const phoneFrameDestination = (tab: MobilePanelId): PhoneFrameDestination
  */
 export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVariables => ({
   '--frame-sheet-display': phone.tab === 'viewer' ? 'none' : 'flex',
-  '--frame-sheet-height': phone.tab === 'viewer' ? '0px' : `calc(${phone.snap} * 100dvh)`,
+  '--frame-sheet-height': phone.tab === 'viewer' ? '0px' : `calc(${phone.snap} * 100dvh - env(safe-area-inset-top))`,
 });
 
 /** The last stored value read, and its parse; `''` before the first read, which no stored record is. */
@@ -392,6 +392,6 @@ export const buildFrameHintScript = (): string =>
   `if(f&&typeof f==='object'&&${JSON.stringify(mobilePanelIds)}.includes(f.tab)&&(f.snap===${mobileDrawerOpenSnapPoint}||f.snap===1)){` +
   `const t=f.tab,v=t==='viewer';` +
   `s.setProperty('--frame-sheet-display',v?'none':'flex');` +
-  `s.setProperty('--frame-sheet-height',v?'0px':'calc('+f.snap+' * 100dvh)');` +
+  `s.setProperty('--frame-sheet-height',v?'0px':'calc('+f.snap+' * 100dvh - env(safe-area-inset-top))');` +
   `h.setAttribute(${JSON.stringify(frameTabAttribute)},v?'model':t==='chat'||t==='parameters'?t:'all')}` +
   `}catch(e){}})()`;

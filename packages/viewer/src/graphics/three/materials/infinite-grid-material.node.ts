@@ -1,7 +1,8 @@
 /* oxlint-disable new-cap -- three/tsl `Fn`/`If`/`ElseIf`/`Else` are shader graph factories */
 
-import { Color, DoubleSide, Vector2 } from 'three';
+import { Color, DoubleSide, SRGBColorSpace, Vector2 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
 import {
   gltfSurfacePolygonOffset,
   logarithmicDepthBehindGltfSurface,
@@ -26,6 +27,8 @@ import {
   mul,
   positionLocal,
   smoothstep,
+  sRGBTransferEOTF,
+  sRGBTransferOETF,
   sub,
   uniform,
   vec2,
@@ -114,6 +117,7 @@ export function createInfiniteGridNodeMaterial(
     largePhase = [0, 0],
     alphaThreshold = 0.01,
     gridCenter = [0, 0],
+    pageColor,
   } = properties ?? {};
 
   if (!['xyz', 'xzy', 'zyx'].includes(axes)) {
@@ -129,6 +133,15 @@ export function createInfiniteGridNodeMaterial(
   const uSmallSize = uniform(smallSize);
   const uLargeSize = uniform(largeSize);
   const uColor = uniform(color);
+  // The opaque page colour behind the viewer (see `page-background.ts`); the grid's overlay scene has no background.
+  const uPage = uniform(new Color().copy(pageColor ?? new Color()));
+  const uHasPage = uniform(pageColor ? 1 : 0);
+  // A target that stores linear colour blends linear-light. The canvas and sRGB-encoded targets blend the stored
+  // sRGB values, which is how the browser composites a transparent canvas and how the SVG grid draws.
+  const uLinearOverPage = uniform(0).onObjectUpdate(({ renderer }) => {
+    const target = renderer?.getRenderTarget();
+    return uHasPage.value === 1 && target && target.texture.colorSpace !== SRGBColorSpace ? 1 : 0;
+  });
   const uSmallThickness = uniform(smallThickness);
   const uLargeThickness = uniform(largeThickness);
   const uLineOpacity = uniform(lineOpacity);
@@ -209,7 +222,15 @@ export function createInfiniteGridNodeMaterial(
 
     finalAlpha.lessThan(uAlphaThreshold).discard();
 
-    return vec4(uColor.rgb, finalAlpha);
+    // Over a page in a linear frame, write the colour whose linear blend lands where the sRGB-space blend would:
+    // the grid then matches the SVG grid and the transparent-canvas composite on every frame path.
+    const tint = uColor.rgb;
+    const page = uPage.rgb;
+    const srgbBlend = sRGBTransferEOTF(
+      mix(sRGBTransferOETF(page) as Node<'vec3'>, sRGBTransferOETF(tint) as Node<'vec3'>, finalAlpha),
+    ) as Node<'vec3'>;
+    const overPage = max(srgbBlend.sub(page.mul(finalAlpha.oneMinus())).div(finalAlpha), vec3(0));
+    return vec4(mix(tint, overPage, uLinearOverPage), finalAlpha);
   })();
 
   // Blend directly into retained linear color; no full-viewport snapshot per overlay.
@@ -249,6 +270,13 @@ export function createInfiniteGridNodeMaterial(
 
     if (overrides.gridCenter !== undefined) {
       uGridCenter.value.set(...overrides.gridCenter);
+    }
+
+    if ('pageColor' in overrides) {
+      uHasPage.value = overrides.pageColor ? 1 : 0;
+      if (overrides.pageColor) {
+        uPage.value.copy(overrides.pageColor);
+      }
     }
   };
 

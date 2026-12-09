@@ -52,9 +52,9 @@ const sidebarMinimumWidth = 192;
 const sidebarMaximumWidth = 480;
 const sidebarKeyboardResizeStep = 16;
 
-const headerOffsetClasses = 'mt-(--header-height) h-[calc(100dvh-var(--header-height)-1px)]';
+const headerOffsetClasses = 'mt-(--header-height) h-[calc(100%-var(--header-height)-1px)]';
 // A phone-only bar offsets the page below `md` only; from `md` up the page keeps the headerless layout.
-const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100dvh-var(--header-height)-1px)]';
+const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100%-var(--header-height)-1px)]';
 /**
  * Without a header, the closed sidebar's titlebar controls overlay the page top from `md` up; a page that draws its
  * own bar (`enablePageHeader: false`) keeps this inset as the shell gives a headerless page.
@@ -836,7 +836,7 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
             <section
               ref={pageScrollRef}
               className={cn(
-                'h-dvh',
+                'h-full',
                 isDocumentScroll && 'overflow-x-auto overflow-y-auto',
                 sectionClass,
                 phoneAction !== undefined && pageActionClearance,

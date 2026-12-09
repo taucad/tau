@@ -40,6 +40,8 @@ import type {
 import { maskAutomationFromAnalytics } from './analytics-bot-mask.ts';
 import { testBaseURL } from './base-url.ts';
 import { classifyWebGpuAdapter, webGpuLaunchArguments } from './webgpu-profile.ts';
+import { styleRecalcTraceCategories, summarizeStyleRecalc } from './style-recalc-trace.ts';
+import type { StyleRecalcSummary, StyleTraceEvent } from './style-recalc-trace.ts';
 import { listTauServeChats, readTauServeFile, startTauServeFixture } from './tau-serve-fixture.ts';
 import type { TauServeFixture, TauServeFixtureOptions } from './tau-serve-fixture.ts';
 import {
@@ -145,6 +147,8 @@ type Session = {
     }
   >;
   readonly pageErrors: string[];
+  /** The DevTools session and collected events of each page whose style recalculations `uiStyleRecalcTrace` records. */
+  readonly styleRecalcTraces: Map<TargetSurface, { readonly cdp: CdpSession; readonly events: StyleTraceEvent[] }>;
   /** Requests the page made that failed or answered 4xx/5xx, as `observePage` saw them. */
   readonly requestFailures: TargetRequestFailure[];
   readonly posthogEvents: Array<{ readonly event: string; readonly decoded: string }>;
@@ -532,6 +536,7 @@ export const uiOpenTarget: BrowserCommand<
     posthogEvents: [],
     posthogRequests: [],
     primary,
+    styleRecalcTraces: new Map(),
     workerIds: new WeakMap(),
     nextWorkerId: 0,
     tracing: false,
@@ -3563,6 +3568,74 @@ export const uiCpuProfile: BrowserCommand<
   return path;
 };
 
+/** Milliseconds `Tracing.end` may take to deliver the trace's last events and `Tracing.tracingComplete`. */
+const styleRecalcTraceCompletion = 30_000;
+
+/**
+ * Record a Chromium `devtools.timeline` trace with invalidation tracking (editor layout performance R6) and summarize
+ * the style recalculations of the page's main document: how many elements each `UpdateLayoutTree` resolved. Chromium
+ * only; another browser has no `Tracing` domain. A trace whose buffer overflowed (`dataLossOccurred`) or that does not
+ * complete in time throws instead of summarizing a partial trace.
+ *
+ * @param commandContext - The Vitest browser command context.
+ * @param action - Whether to begin or end the recording.
+ * @param surface - Which target page to trace.
+ * @returns The summary after `stop`; nothing after `start`.
+ */
+export const uiStyleRecalcTrace: BrowserCommand<
+  [action: 'start' | 'stop', surface?: TargetSurface],
+  StyleRecalcSummary | undefined
+> = async (commandContext, action, surface = 'primary') => {
+  const session = sessionFor(commandContext);
+  if (action === 'start') {
+    if (session.styleRecalcTraces.has(surface)) {
+      throw new Error(`A style recalculation trace of the ${surface} page is already recording.`);
+    }
+    const cdp = await session.context.newCDPSession(pageFor(session, surface));
+    const events: StyleTraceEvent[] = [];
+    cdp.on('Tracing.dataCollected', ({ value }) => {
+      /* The protocol types an event as a string map; its `args` hold numbers and objects. */
+      events.push(...(value as unknown as StyleTraceEvent[]));
+    });
+    try {
+      await cdp.send('Tracing.start', {
+        traceConfig: { includedCategories: [...styleRecalcTraceCategories], recordMode: 'recordAsMuchAsPossible' },
+        transferMode: 'ReportEvents',
+      });
+    } catch (error) {
+      await cdp.detach();
+      throw error;
+    }
+    session.styleRecalcTraces.set(surface, { cdp, events });
+    return undefined;
+  }
+  const recording = session.styleRecalcTraces.get(surface);
+  if (!recording) {
+    throw new Error(`No style recalculation trace of the ${surface} page is recording.`);
+  }
+  session.styleRecalcTraces.delete(surface);
+  const { cdp, events } = recording;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const complete = new Promise<{ dataLossOccurred: boolean }>((resolve, reject) => {
+      cdp.once('Tracing.tracingComplete', resolve);
+      timer = setTimeout(() => {
+        reject(new Error(`The style recalculation trace did not complete within ${styleRecalcTraceCompletion} ms.`));
+      }, styleRecalcTraceCompletion);
+    });
+    await cdp.send('Tracing.end');
+    const { dataLossOccurred } = await complete;
+    if (dataLossOccurred) {
+      throw new Error('The style recalculation trace lost events (its buffer overflowed); its counts would be short.');
+    }
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    return summarizeStyleRecalc(events, frameTree.frame.id);
+  } finally {
+    clearTimeout(timer);
+    await cdp.detach();
+  }
+};
+
 export const uiOpenSecondaryTarget: BrowserCommand<[path: string]> = async (commandContext, path) => {
   const session = sessionFor(commandContext);
   if (session.secondary) {
@@ -4414,6 +4487,7 @@ export const uiBrowserCommands = {
   uiStartHostFixture,
   uiStartLinkedGithubFixture,
   uiStartTauServeFixture,
+  uiStyleRecalcTrace,
   uiTargetWorkers,
   uiAgentHostNestedWorkers,
   uiProjectionImportWork,

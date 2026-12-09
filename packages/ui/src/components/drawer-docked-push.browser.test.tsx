@@ -1,0 +1,205 @@
+import '#components/select.browser.css';
+import * as React from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { ComboBoxResponsive } from '#components/combobox-responsive.js';
+import type { ComboBoxGroup } from '#components/combobox-responsive.js';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, drawerGrabStrip } from '#components/drawer.js';
+import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+beforeEach(async () => {
+  await page.viewport(390, 844);
+});
+
+const modelGroups: readonly ComboBoxGroup[] = [
+  {
+    key: 'models',
+    rows: Array.from({ length: 40 }, (_, index) => ({ value: `model-${index + 1}`, title: `Model ${index + 1}` })),
+  },
+];
+
+function ModelPicker(): React.JSX.Element {
+  const [model, setModel] = React.useState('model-1');
+  return (
+    <ComboBoxResponsive
+      title='Model'
+      description='Choose the model.'
+      groups={modelGroups}
+      value={model}
+      isSearchEnabled={false}
+      onSelect={setModel}
+    >
+      <button type='button' className='h-11 shrink-0'>
+        Model: {model}
+      </button>
+    </ComboBoxResponsive>
+  );
+}
+
+/** A docked pane on its site's [0.5, 1] snaps where only the grabber and the header drag, as the phone workbench is. */
+function DockedPane({ initialSnap }: { readonly initialSnap: number }): React.JSX.Element {
+  const [snap, setSnap] = React.useState<number | string | undefined>(initialSnap);
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <Drawer
+        open
+        handleOnly
+        modal={false}
+        snapPoints={[0.5, 1]}
+        activeSnapPoint={snap}
+        setActiveSnapPoint={(next) => {
+          setSnap(next ?? undefined);
+        }}
+      >
+        <DrawerContent
+          placement='docked'
+          className='data-[vaul-drawer-direction=bottom]:mt-0'
+          style={{ height: '100%' }}
+        >
+          <div data-testid='pane-header' {...drawerGrabStrip} className={`${drawerGrabStrip.className} flex border-b`}>
+            <button type='button' className='size-11'>
+              Close
+            </button>
+          </div>
+          <DrawerTitle>Chat</DrawerTitle>
+          <DrawerDescription className='sr-only'>The thread</DrawerDescription>
+          <div data-testid='thread' className='min-h-0 flex-1 overflow-y-auto'>
+            {Array.from({ length: 30 }, (_, index) => (
+              <p key={index} className='h-11'>
+                Message {index + 1}
+              </p>
+            ))}
+          </div>
+          <ModelPicker />
+        </DrawerContent>
+      </Drawer>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+const content = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=drawer-content]')!;
+const layer = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=push-page-layer]')!;
+
+/** Waits until the sheet has stopped moving. */
+const settle = async (): Promise<void> => {
+  let last = Number.NaN;
+  await expect
+    .poll(
+      () => {
+        const { top } = content().getBoundingClientRect();
+        const isSettled = Math.abs(top - last) < 0.5;
+        last = top;
+        return isSettled;
+      },
+      { interval: 120, timeout: 3000 },
+    )
+    .toBe(true);
+};
+
+describe('a picker opened from a docked workbench pane on a phone (OP19)', () => {
+  it('should push its page over the visible sheet at 50%, inside the same drawer', async () => {
+    render(<DockedPane initialSnap={0.5} />);
+    await settle();
+    const sheetTop = content().getBoundingClientRect().top;
+
+    screen.getByRole('button', { name: 'Model: model-1' }).click();
+    const pushed = await screen.findByRole('region', { name: 'Model' });
+
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(content().contains(pushed)).toBe(true);
+    await settle();
+    /* The sheet did not move, and the page spans it from under the grabber row to the screen's bottom. */
+    expect(content().getBoundingClientRect().top).toBeCloseTo(sheetTop, 0);
+    const box = layer().getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(sheetTop);
+    expect(box.top).toBeLessThan(sheetTop + 12);
+    expect(box.bottom).toBeCloseTo(844, 0);
+    expect(box.left).toBeLessThanOrEqual(1);
+    expect(box.right).toBeGreaterThanOrEqual(389);
+    /* Nothing of the pane shows or takes a pointer under the page. */
+    expect(getComputedStyle(screen.getByTestId('thread')).visibility).toBe('hidden');
+    expect(getComputedStyle(screen.getByTestId('pane-header')).visibility).toBe('hidden');
+    const middle = document.elementFromPoint(195, (box.top + box.bottom) / 2);
+    expect(middle && layer().contains(middle)).toBe(true);
+    /* The page's long list scrolls inside the visible sheet. */
+    expect(layer().scrollHeight).toBeGreaterThan(layer().clientHeight);
+  });
+
+  it('should follow the sheet to full and keep ending at the bottom of the screen', async () => {
+    render(<DockedPane initialSnap={1} />);
+    await settle();
+    screen.getByRole('button', { name: 'Model: model-1' }).click();
+    await screen.findByRole('region', { name: 'Model' });
+    await settle();
+    const box = layer().getBoundingClientRect();
+    expect(box.top - content().getBoundingClientRect().top).toBeLessThan(12);
+    expect(box.bottom).toBeCloseTo(844, 0);
+  });
+
+  it('should make the page header the grab strip, with Back still a button', async () => {
+    render(<DockedPane initialSnap={0.5} />);
+    await settle();
+    screen.getByRole('button', { name: 'Model: model-1' }).click();
+    const pushed = await screen.findByRole('region', { name: 'Model' });
+    await expect.poll(() => pushed.getAnimations().length).toBe(0);
+
+    const header = pushed.querySelector<HTMLElement>('[data-drawer-grab-strip]')!;
+    expect(header).not.toBeNull();
+    const bar = header.getBoundingClientRect();
+    /* Off its controls the header falls through to the grabber's target, which drags the sheet. */
+    const grabbed = document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2);
+    expect(grabbed?.closest('[data-vaul-handle]')).not.toBeNull();
+    const back = screen.getByRole('button', { name: 'Back' }).getBoundingClientRect();
+    const pressed = document.elementFromPoint(back.left + back.width / 2, back.top + back.height / 2);
+    expect(pressed?.closest('button')).toBe(screen.getByRole('button', { name: 'Back' }));
+    /* Below the header the page's rows take their own taps. */
+    const row = screen.getByRole('option', { name: /Model 3$/u }).getBoundingClientRect();
+    const tapped = document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2);
+    expect(tapped?.closest('[data-vaul-handle]') ?? null).toBeNull();
+  });
+
+  it('should bring the pane back as it was on Back and on Escape: scrolled, shown, its trigger focused', async () => {
+    render(<DockedPane initialSnap={0.5} />);
+    await settle();
+    const thread = screen.getByTestId('thread');
+    thread.scrollTop = 400;
+    const trigger = screen.getByRole('button', { name: 'Model: model-1' });
+    trigger.focus();
+    trigger.click();
+    await screen.findByRole('region', { name: 'Model' });
+    expect(trigger).not.toHaveFocus();
+
+    screen.getByRole('button', { name: 'Back' }).click();
+    await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
+    expect(content()).not.toHaveAttribute('data-pushed');
+    expect(thread.scrollTop).toBe(400);
+    expect(getComputedStyle(thread).visibility).toBe('visible');
+    expect(getComputedStyle(layer()).display).toBe('none');
+    await expect.poll(() => document.activeElement).toBe(trigger);
+
+    trigger.click();
+    await screen.findByRole('region', { name: 'Model' });
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
+    expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+    expect(thread.scrollTop).toBe(400);
+    await expect.poll(() => document.activeElement).toBe(trigger);
+  });
+
+  it('should choose an option and step back to the pane', async () => {
+    render(<DockedPane initialSnap={0.5} />);
+    await settle();
+    screen.getByRole('button', { name: 'Model: model-1' }).click();
+    await screen.findByRole('region', { name: 'Model' });
+    screen.getByRole('option', { name: /Model 2$/u }).click();
+    await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Model: model-2' })).toBeVisible();
+    expect(content()).not.toHaveAttribute('data-pushed');
+  });
+});

@@ -51,7 +51,7 @@ GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the gener
 - `apps/ui/public/avatar-circle.png` - circle-safe transparent 512 by 512 avatar raster.
 - `apps/ui/public/avatar-square.svg` - square-optimized avatar vector.
 - `apps/ui/public/avatar-square.png` - square-optimized transparent 512 by 512 avatar raster.
-- `apps/ui/public/apple-touch-icon.png` - 180 by 180 iOS Home Screen icon, mark at 0.6 on opaque white.
+- `apps/ui/public/apple-touch-icon.png` - 180 by 180 iOS Home Screen icon, mark at 0.7 on opaque white (raised from 0.6 after the device check; still inside the iOS corner).
 - `apps/ui/public/android-chrome-192x192.png`, `-512x512.png` - manifest `any` icons, mark at 0.8 on transparency.
 - `apps/ui/public/android-chrome-maskable-192x192.png`, `-512x512.png` - manifest `maskable` icons, mark at 0.6 inside the 80% safe circle, opaque white to every edge.
 - `thumbnail.webp` - 768 by 576 preview rasterized from the runtime's 2D SVG artifact and verified by the thumbnail drift gate.

@@ -351,6 +351,21 @@ describe('cleanLargeObjects over a parent that holds the pointer (X2 O6)', () =>
     expect(sameRecord(blobFirst.tree, merged, 'part.bin')).toBe(true);
     expect(readLfsPointer(pointerFirst.tree.get('part.bin')!)).toStrictEqual(lfsPointerFor(part).pointer);
   });
+
+  it('should keep the blob a parent holds at a tracked path, where its pointer is asked first', () => {
+    const part = new Uint8Array(2 * 1024 * 1024).fill(10);
+    /* Recorded before the attributes tracked it: rule 13 keeps it a blob. */
+    const parent = new ImmutableRevisionTree([['part.bin', part]]);
+    const tree = new ImmutableRevisionTree([
+      ['.gitattributes', attributes],
+      ['part.bin', part],
+    ]);
+
+    const recorded = cleanLargeObjects(tree, { basis: largeObjectBasisOf('sha1', listing(parent)) });
+
+    expect(sameRecord(recorded.tree, tree, 'part.bin')).toBe(true);
+    expect(recorded.objects.size).toBe(0);
+  });
 });
 
 describe('prepareLargeObjectHashes (X2 O7)', () => {
@@ -414,6 +429,26 @@ describe('prepareLargeObjectHashes (X2 O7)', () => {
     expect(digested.every((length) => length <= 1024 * 1024 + 64)).toBe(true);
     expect(digested).toHaveLength(1);
     expect(sha256Inputs).toEqual([part.byteLength]);
+  });
+
+  it('should leave a digest WebCrypto refuses to the JS hasher, to the same answers', async () => {
+    const { part, large, tree } = fresh(7);
+    const expected = { pointer: lfsPointerFor(part).pointer, blob: blobOid(Uint8Array.from(large), 'sha1') };
+    const held = revisionTreeFiles(tree).get('large.txt')!.content;
+    const refused: string[] = [];
+    const subtle: Pick<SubtleCrypto, 'digest'> = {
+      digest: async (algorithm) => {
+        refused.push(typeof algorithm === 'string' ? algorithm : algorithm.name);
+        throw new DOMException('The operation is not supported.', 'NotSupportedError');
+      },
+    };
+
+    await prepareLargeObjectHashes(tree, { format: 'sha1', largeObjects: true, subtle });
+    const recorded = cleanLargeObjects(tree).tree;
+
+    expect(refused.toSorted()).toEqual(['SHA-1', 'SHA-256']);
+    expect(readLfsPointer(recorded.get('part.bin')!)).toStrictEqual(expected.pointer);
+    expect(blobOid(held, 'sha1')).toBe(expected.blob);
   });
 
   it('should keep the pointer a clean took while its digest was running', async () => {

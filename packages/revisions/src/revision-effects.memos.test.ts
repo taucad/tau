@@ -495,6 +495,24 @@ describe('a head the store could not answer for (X2 O2, fix round 1)', () => {
     expect(first).not.toBe(expected);
     expect(second).toBe(expected);
   });
+
+  it('should ask again for a head whose listing failed', async () => {
+    let listed = 0;
+    const { counted, expected } = await blobHead(async (inner, id) => {
+      listed += 1;
+      if (listed === 1) {
+        throw new Error('The store is busy.');
+      }
+      return inner.listTree!(id);
+    });
+
+    await expect(
+      runOrFail<{ treeId: string }>(counted.actors.checkout.captureTree, { checkoutId: 'live' }),
+    ).rejects.toThrow('The store is busy.');
+    const second = await walkTreeId(counted.actors);
+
+    expect(second).toBe(expected);
+  });
 });
 
 describe('the restore plan (E5)', () => {

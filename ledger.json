@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T06:57:20.419Z",
+  "updatedAt": "2026-12-09T06:58:36.514Z",
   "ingested": [
     {
       "run": 45564423092,
@@ -22531,6 +22531,19 @@
       "sha": "e51574ac7f1c43a9ac3c78c752a8d9687531ebfa",
       "at": "2026-12-09T06:49:16Z",
       "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48247193771,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3506",
+      "sha": "b425abd9cc9e13fbb82db1298c58d2e0493d1905",
+      "at": "2026-12-09T06:57:29Z",
+      "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -247853,7 +247866,6 @@
     }
   },
   "shadowTimedRuns": [
-    46329721546,
     46330401762,
     46330431592,
     46330560196,
@@ -248252,6 +248264,7 @@
     48241442347,
     48243454128,
     48244596048,
+    48247193771,
     48247199416
   ],
   "quarantineTracks": {

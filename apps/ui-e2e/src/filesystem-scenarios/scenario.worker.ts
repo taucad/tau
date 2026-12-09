@@ -87,15 +87,8 @@ invalidations.addEventListener('message', () => {
   invalidationsReceived += 1;
 });
 
-/* STO-25 E1b: the `trust` option travels in the worker's name, as the file-manager worker's does (`TAU_FS_TRUST`). */
-const trustSegment = 'trust-from-rows';
-const trust = self.name.split(':').includes(trustSegment) ? 'on' : 'off';
 const providerRegistry = new ProviderRegistry({
-  databasePrefix:
-    self.name
-      .split(':')
-      .filter((segment) => segment !== trustSegment)
-      .join(':') || 'filesystem-scenarios',
+  databasePrefix: self.name || 'filesystem-scenarios',
 });
 const service = new WorkspaceFileService({
   providerRegistry,
@@ -1053,7 +1046,6 @@ const run = async (runner: RunnerName, projectId: string, parameters: Readonly<R
           comparisonViewReads: counting.read?.size ?? 0,
           placeholderCheckReads: counting.placeholderReads?.size ?? 0,
           ...(kSaves === undefined ? {} : { kSaves }),
-          trust: trust === 'on' ? 1 : 0,
         };
       });
       await actors.settled();

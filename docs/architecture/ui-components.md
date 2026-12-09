@@ -154,7 +154,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
 Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered once after the application) and writes nothing at document level: no `<style>`, no `<body>` style or child, no scroll lock. `DropdownMenu` and `ContextMenu` are non-modal by default, and they and `Select` draw a transparent backdrop that only dismisses and returns focus. Keyboard, focus and screen-reader behaviour stays that of the Radix primitive (editor layout performance R1, I4 and I6).
 
 - `@taucad/ui/components/overlay-root`: The application's one overlay root: a persistent, empty element after the application, rendered once by the document.
-  - Exports: `OverlayRoot`
+  - Exports: `OverlayPortal`, `OverlayRoot`
 - `@taucad/ui/components/dialog`: Owns the modal dialog state and focus lifecycle.
   - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - `@taucad/ui/components/alert-dialog`: Owns state and focus for a modal confirmation dialog.

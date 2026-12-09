@@ -15,10 +15,15 @@
  * the opening does once, the repository's watchers. A dashboard someone closed is left closed (the switch to stop it).
  * The REST API cannot pin an issue: pin it once by hand (or with the GraphQL `pinIssue` mutation).
  *
+ * The owner issues and the inbox are read on the private flake tracker (CI flake strategy reset, ruling O4;
+ * `ci-flake-tracker.ts`) when `FLAKE_TRACKER_TOKEN` is set, and on the repository itself otherwise; the ledger state,
+ * the pull requests and the runs stay on the repository. The dashboard issue, if asked for, goes to the tracker too.
+ *
  * Usage: node scripts/src/ci-flake-metrics-cli.ts [--days 7] [--state-branch flake-ledger] [--root .]
  *          [--today YYYY-MM-DD] [--summary <file>] [--max-requests 300] [--dashboard]
  * Env: GITHUB_TOKEN (`contents: read`, `issues: read`, `actions: read`; `issues: write` with `--dashboard`), FLAKE_BOT_LOGIN (default
- * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL.
+ * `tau-flake-bot[bot]`), GITHUB_REPOSITORY (default taucad/tau), GITHUB_API_URL, FLAKE_TRACKER_TOKEN (`issues: read` on
+ * the tracker) and FLAKE_TRACKER_REPOSITORY (default taucad/tau-brain).
  * Exit codes: 0 written; 1 API failure; 2 usage.
  */
 import { appendFile } from 'node:fs/promises';
@@ -45,6 +50,7 @@ import type { InboxInputs, Landing, OwnerIssue, UsageStats, Window } from '#ci-f
 import { inboxLabel, readInbox } from '#ci-flake-metrics-inbox.js';
 import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
 import { automationComments, readPages, readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
+import { trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import { operatorLabel, releasedLabel, returnWindowDays } from '#ci-flake-quarantine-release.js';
 import { reportWindow, runnerMinutesOf } from '#ci-queue-health.js';
 import type { WorkflowJob } from '#ci-queue-health.js';
@@ -286,18 +292,22 @@ const main = async (args: readonly string[]): Promise<number> => {
   }
   const now = new Date();
   const today = values.today || utcDay(now);
-  const github = client({
-    api: process.env['GITHUB_API_URL'] ?? 'https://api.github.com',
-    token,
-    repository: process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau',
-    maxRequests,
-  });
+  const api = process.env['GITHUB_API_URL'] ?? 'https://api.github.com';
+  const github = client({ api, token, repository: process.env['GITHUB_REPOSITORY'] ?? 'taucad/tau', maxRequests });
+  // The owner issues are read where they live (ruling O4): the tracker's lists teach the routing every number read.
+  const tracker = trackerRepository(process.env);
+  const { client: issueClient } = trackerRouting(
+    github,
+    tracker === undefined
+      ? undefined
+      : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
+  );
   const window = reportWindow(now, days);
   const [ledger, workspace, issues, inbox] = await Promise.all([
     branchStore(github, values['state-branch']).read(),
     readWorkspace(resolve(values.root)),
-    readOwnerIssues(github, today),
-    readInboxInputs(github, window),
+    readOwnerIssues(issueClient, today),
+    readInboxInputs(issueClient, window),
   ]);
   const rows = metricRows({
     window,
@@ -308,7 +318,7 @@ const main = async (args: readonly string[]): Promise<number> => {
     inbox,
   });
   const dashboard = values.dashboard
-    ? `\n${await writeDashboard(github, renderDashboard({ rows, inbox, window, repository: github.repository }))}\n`
+    ? `\n${await writeDashboard(issueClient, renderDashboard({ rows, inbox, window, repository: tracker ?? github.repository }))}\n`
     : '';
   const markdown = `${renderMetricsMarkdown(rows, window)}${ledger ? '' : `\nNo ledger state on \`${values['state-branch']}\` yet.\n`}${dashboard}`;
   console.log(markdown);

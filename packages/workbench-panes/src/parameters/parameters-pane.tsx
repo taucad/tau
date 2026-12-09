@@ -917,8 +917,9 @@ export function ParametersPane(): React.JSX.Element | undefined {
       <ParametersPaneContext.Provider value={context}>
         <div
           data-slot='parameters-panel-body'
-          /* OP15: at phone width the groups' cards sit on the darker ground, as a drawer's do. */
-          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-ground)'
+          /* At phone width the pane paints its host drawer's one surface (`--drawer-surface`), the colour of the
+             drawer's header and grabber row, so header and content never differ; the sidebar's outside a drawer. */
+          className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-surface,var(--sidebar-background))'
         >
           <PaneSearchRegion
             data-slot='parameters-filter'

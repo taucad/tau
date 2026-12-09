@@ -394,37 +394,49 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Ctrl+X' }),
 }));
 
-vi.mock('#components/ui/floating-panel.js', () => ({
-  FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
-  FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid='panel-body'>{children}</div>
-  ),
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid='panel-header'>{children}</div>
-  ),
-  FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => (
-    <button type='button' aria-label={label}>
-      Close
-    </button>
-  ),
-  FloatingPanelMenuButton: ({
-    children,
-    onClick,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    onClick?: () => void;
-    'aria-label'?: string;
-  }) => (
-    <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
-      {children}
-    </button>
-  ),
-  FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+vi.mock('#components/ui/floating-panel.js', async () => {
+  const { PaneHeaderSlot } = await import('@taucad/workbench-panes/paneview/pane-header-slots');
+  return {
+    FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
+    FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid='panel-body'>{children}</div>
+    ),
+    FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelMenuButton: ({
+      children,
+      onClick,
+      ...rest
+    }: {
+      children: React.ReactNode;
+      onClick?: () => void;
+      'aria-label'?: string;
+    }) => (
+      <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
+        {children}
+      </button>
+    ),
+    FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    /* As the real header does in a phone drawer: it marks where a pane's title and actions go. */
+    PaneHeader: ({ title }: { readonly title: string }) => (
+      <div data-testid='panel-header'>
+        {docked.isDocked ? (
+          <>
+            <PaneHeaderSlot name='title'>
+              <span>{title}</span>
+            </PaneHeaderSlot>
+            <PaneHeaderSlot name='end' />
+          </>
+        ) : (
+          <span>{title}</span>
+        )}
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      </div>
+    ),
+  };
+});
 
 vi.mock('@taucad/ui/components/key-shortcut', () => ({
   KeyShortcut: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,

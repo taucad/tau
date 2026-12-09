@@ -9,8 +9,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 /*
  * The merge-queue sweep (`merge-queue-sweep.yml`) cancels the runs of queue groups that no longer exist, so a rebuilt
  * group's old run stops holding runners. A group that merged has no queue branch either, but its required gate
- * passed: only non-gating jobs can still be running there, the shadow rows (FQ-13), and a shadow row cancelled after
- * the merge leaves its flake-ledger count as it was. So the sweep leaves a run whose commit landed on `main` to finish.
+ * passed, and since the shadow rows moved to `main-e2e.yml` (CI flake strategy reset WP6) nothing non-gating runs past
+ * the gate. The sweep leaves a run whose commit landed on `main` alone: cancelling it would only make a passed run read
+ * as `cancelled`.
  */
 
 type Step = { readonly name?: string; readonly run?: string; readonly env?: Record<string, string> };
@@ -109,7 +110,7 @@ describe('merge-queue sweep', () => {
     expect(result.cancelled).toEqual([10]);
   });
 
-  it('should leave the run of a group that merged to finish its shadow rows, whether main moved on or not', () => {
+  it('should leave the run of a group that merged alone, whether main moved on or not', () => {
     const result = sweep({
       runs: [
         { id: 11, branch: branch(2, 'bbb'), sha: 'g2' },

@@ -1,6 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the trust table.
 import 'fake-indexeddb/auto';
-import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectIdSchema, projectToManifest, serializeProjectManifest } from '@taucad/types';
@@ -23,8 +22,8 @@ import { planImport, zipImportSource } from '#importer/sources.js';
 import { stageImport } from '#importer/staging.js';
 
 /*
- * STO-25 E1b-5: a placement records its rows with the staging's ids through the writer protocol, and the import facts
- * record stays the path an import's facts are read from (ruling R-3).
+ * STO-25 E1b-5: a placement records its rows through the writer protocol, and the import facts record stays the path
+ * an import's facts are read from (ruling R-3). Rows carry no ids (STO-25 D4).
  */
 
 const projectId = projectIdSchema.parse('proj_iiiiiiiiiiiiiiiiiiiii');
@@ -45,17 +44,6 @@ const encoder = new TextEncoder();
 const rootIdOf = async (provider: FileSystemProvider): Promise<string> => {
   const id = await provider.readFile(`${directory}/.tau/index/root-id`, 'utf8');
   return id.trim();
-};
-
-const idsOf = (content: string): Readonly<{ blobOid: string; sha256: string }> => {
-  const bytes = encoder.encode(content);
-  return {
-    blobOid: createHash('sha1')
-      .update(`blob ${String(bytes.byteLength)}\0`)
-      .update(bytes)
-      .digest('hex'),
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-  };
 };
 
 let sequence = 0;
@@ -159,9 +147,10 @@ describe('an import placement on a root bound to the trust table', () => {
     expect(marks).not.toHaveBeenCalled();
     /* The record stays for its reader (rulings 15 and R-3). */
     expect(await provider.exists(`${directory}/${importFactsPath}`)).toBe(true);
-    /* The writer protocol still records the placement's rows, with the staging's ids. */
+    /* The writer protocol still records the placement's rows: their stat, and no ids. */
     const root = await rootIdOf(provider);
     const row = await table.row(root, `${directory}/src/a.ts`);
-    expect(row?.ids).toEqual(idsOf(imported['src/a.ts']!));
+    expect(row).toMatchObject({ size: encoder.encode(imported['src/a.ts']).byteLength });
+    expect(row).not.toHaveProperty('ids');
   });
 });

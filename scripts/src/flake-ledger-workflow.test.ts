@@ -45,9 +45,24 @@ const stagingName = (
   }
 ).name;
 
+const nightlyName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/e2e-nightly.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
+const ringOneName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/main-e2e.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
 describe('flake ledger workflow', () => {
-  it('should run when a CI or staging gate run completes, daily to catch up, and on dispatch', () => {
-    expect(workflow.on.workflow_run).toEqual({ workflows: [ciName, stagingName], types: ['completed'] });
+  it('should run when a CI, staging gate, nightly or ring 1 run completes, daily to catch up, and on dispatch', () => {
+    expect(workflow.on.workflow_run).toEqual({
+      workflows: [ciName, stagingName, nightlyName, ringOneName],
+      types: ['completed'],
+    });
     expect(workflow.on.schedule).toHaveLength(1);
     expect(workflow.on.workflow_dispatch).toBeDefined();
   });
@@ -59,12 +74,19 @@ describe('flake ledger workflow', () => {
     }
   });
 
-  it('should ingest only the merge queue, pushes to main and the staging gate on main', () => {
+  it('should ingest only the merge queue, pushes to main, and the staging gate and the nightly on main', () => {
     const [job] = Object.values(workflow.jobs);
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/e2e-nightly.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain(
       "github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&\n github.event.workflow_run.head_branch == 'main'",
     );
     expect(job?.if).toContain("github.event.workflow_run.event == 'merge_group'");
+    // Ring 1 (`main-e2e.yml`, CI flake strategy reset WP6): its pushes and its dispatches on `main`.
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/main-e2e.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain(
       "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
     );
@@ -273,8 +295,12 @@ describe('flake ledger workflow', () => {
     expect(inbox?.run).toBe('node scripts/src/ci-flake-inbox-cli.ts');
     for (const step of [metrics, inbox]) {
       expect(step?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
-      expect(Object.keys(step?.env ?? {})).toEqual(['GITHUB_TOKEN']);
       expect(step?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);
     }
+    // The metrics read the owner issues where they live: on the tracker with its token (ruling O4). The inbox names
+    // them by number only, from the state and the files.
+    expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN', 'FLAKE_TRACKER_TOKEN']);
+    expect(metrics?.env?.['FLAKE_TRACKER_TOKEN']).toBe(`\${{ steps.flake-tracker.outputs.token }}`);
+    expect(Object.keys(inbox?.env ?? {})).toEqual(['GITHUB_TOKEN']);
   });
 });

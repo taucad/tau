@@ -10,7 +10,6 @@ import {
 } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronDown, CircleAlert, CircleDashed, Cloud, GitBranch, History, Plus, Undo2 } from 'lucide-react';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Link } from 'react-router';
 import { useSelector } from '@xstate/react';
 import { Button } from '@taucad/ui/components/button';
@@ -31,12 +30,9 @@ import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group
 import { cn } from '@taucad/ui/utils/cn';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -161,18 +157,7 @@ export function ChatRevisions({
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>History</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close History'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} History</div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='History' />
         <FloatingPanelContentBody className='p-0'>
           <RevisionsPanelBody />
         </FloatingPanelContentBody>

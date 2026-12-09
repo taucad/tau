@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '#utils/cn.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /*
  * The phone sidebar as a push-reveal (Mobile UI Policy Rule 11, OP70 with OP80): the sidebar is a fixed layer under the
@@ -237,6 +238,7 @@ function SidebarRevealLayer({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const layer = React.useRef<HTMLDivElement>(null);
+  const container = useOverlayContainer();
   const opener = React.useRef<HTMLElement | undefined>(undefined);
   /* Starts closed, so a layer that mounts open (the viewport narrowing below `md` with the sidebar open) takes focus. */
   const wasOpen = React.useRef(false);
@@ -365,7 +367,10 @@ function SidebarRevealLayer({
         }}
       />
     </div>,
-    document.body,
+    /* In the overlay root with every other overlay, not in <body> after it: overlays stack by the order they mount, so
+       a sheet, drawer or menu opened from the sidebar (the phone search sheet) mounts after this layer and shows above
+       it. In <body>, this layer came after the root and covered whatever opened from it at the same z-index. */
+    container ?? document.body,
   );
 }
 

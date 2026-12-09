@@ -10,13 +10,19 @@ import type { FilesEntry } from '@taucad/workbench-panes/files/files-source';
 import { useOptionalFileServices } from '#hooks/use-file-services.js';
 import {
   Drawer,
+  DrawerAction,
+  DrawerBar,
+  DrawerClose,
   DrawerContent,
   DrawerDescription,
+  DrawerDivider,
   DrawerList,
   DrawerPushPage,
   DrawerTitle,
   DrawerTrigger,
+  drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { usePushPageHost } from '@taucad/ui/components/view-stack';
 import { Slot as SlotPrimitive } from 'radix-ui';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
@@ -281,8 +287,22 @@ export function FileSelector({
     return (
       <Drawer open={open} onOpenChange={handleOpenChange}>
         <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-        <DrawerContent>
-          <DrawerTitle className='sr-only'>{title}</DrawerTitle>
+        {/* One colour from the grabber down: the drawer takes the browser's own surface, so no band parts header from list. */}
+        <DrawerContent className='[--drawer-surface:var(--popover)]'>
+          {/* Mobile UI Policy, Rule 6a: Close at the start, the title centred, a hairline under the bar. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>{title}</DrawerTitle>
+          </DrawerBar>
+          <DrawerDivider />
           <DrawerDescription className='sr-only'>{description}</DrawerDescription>
           <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
         </DrawerContent>

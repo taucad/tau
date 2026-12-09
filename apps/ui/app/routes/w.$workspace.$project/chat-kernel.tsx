@@ -4,12 +4,9 @@ import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
 import { Paneview } from '@taucad/workbench-panes/paneview/paneview';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { SearchInput } from '@taucad/ui/components/search-input';
@@ -31,7 +28,6 @@ import {
   getInitialPanelOptions,
 } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 // ---------------------------------------------------------------------------
 // Paneview panel body: timing for a single geometry unit
@@ -204,18 +200,7 @@ export const ChatKernel = memo(
   }): React.JSX.Element => (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent className={cn('flex h-full flex-col', className)}>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Telemetry</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Telemetry'
-              icon={CloseIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} Telemetry</div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Telemetry' />
 
         <FloatingPanelContentBody className='flex-1 overflow-hidden p-0'>
           <TelemetryPanelContent />

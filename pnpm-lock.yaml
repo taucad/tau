@@ -1452,8 +1452,8 @@ importers:
         specifier: ^0.9.10
         version: 0.9.16(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
       three-viewport-gizmo:
-        specifier: npm:@taulabs/three-viewport-gizmo@3.0.0
-        version: '@taulabs/three-viewport-gizmo@3.0.0(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
+        specifier: npm:@taulabs/three-viewport-gizmo@3.0.1
+        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -8527,8 +8527,8 @@ importers:
         specifier: ^0.9.10
         version: 0.9.16(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))
       three-viewport-gizmo:
-        specifier: npm:@taulabs/three-viewport-gizmo@3.0.0
-        version: '@taulabs/three-viewport-gizmo@3.0.0(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
+        specifier: npm:@taulabs/three-viewport-gizmo@3.0.1
+        version: '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))'
     devDependencies:
       '@react-three/fiber':
         specifier: 9.8.2
@@ -16413,8 +16413,8 @@ packages:
   '@taulabs/replicad@1.2.1-taulabs.0':
     resolution: {integrity: sha512-A1Mz/zwUkwuryv+auVPd3IWiPITcACsME7pVICNkZHUBJclFR6D9QAV/kUm0rA2AX32d7MRte5mS12mhxd7uzg==}
 
-  '@taulabs/three-viewport-gizmo@3.0.0':
-    resolution: {integrity: sha512-auLXaeetjggxyyA7tmTic0QDU2dNWs0YhLIcRT18Efp10qNrBbkC3apA/uaJYnAJj2t1e/vs9l8XBfpqpeCq0Q==}
+  '@taulabs/three-viewport-gizmo@3.0.1':
+    resolution: {integrity: sha512-BKCFB/aNxhdcQ6N0YsIJvAHVd7P8uT8iobKKgEP5+27LWkDHi0WtRssQR3Ut/QEPSsOOgRVMr18LinASdLCnAA==}
     engines: {node: '>=20'}
     peerDependencies:
       camera-controls: ^3.0.0
@@ -36993,7 +36993,7 @@ snapshots:
       flatbush: 4.6.2
       opentype.js: 2.0.0
 
-  '@taulabs/three-viewport-gizmo@3.0.0(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
+  '@taulabs/three-viewport-gizmo@3.0.1(camera-controls@3.1.2(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))':
     dependencies:
       three: 0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)
     optionalDependencies:

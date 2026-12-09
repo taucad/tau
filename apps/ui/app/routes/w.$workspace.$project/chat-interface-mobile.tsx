@@ -31,14 +31,11 @@ import type { ProjectWaitShape } from '#routes/w.$workspace.$project/project-wai
 import { frameHintKey, writePhoneFrameHint } from '#lib/frame-hint.js';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
   SheetHeaderStatusContext,
   SheetTitleContext,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import {
   CoveringSheetFailure,
@@ -50,7 +47,6 @@ import { useProject } from '#hooks/use-project.js';
 import { useProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import { MobileProjectTopBar } from '#routes/w.$workspace.$project/mobile-project-top-bar.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /* B-27, D-UI-16: every panel but the chat is its own chunk, loaded when its surface
  * first opens. Only the active surface is mounted (Terminal survives hiding), so a phone that
@@ -162,12 +158,7 @@ function MobilePane({
   return (
     <FloatingPanel isOpen side='right' onOpenChange={onOpenChange}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>{title}</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose icon={CloseIcon} label={`Close ${title}`} tooltipContent={() => `Close ${title}`} />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title={title} />
         <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>
           <Suspense fallback={<MobileSurfaceWait id={id} />}>{children}</Suspense>
         </FloatingPanelContentBody>
@@ -804,12 +795,10 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           'data-[vaul-drawer-direction=bottom]:mt-0',
                           // With the keyboard open the drawer stands on the keyboard's edge: no safe area under it.
                           'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:pb-0',
-                          /* One colour from the grabber to the composer: the drawer's surface is the pane's own fill
-                             (its `bg-sidebar/50` over `bg-background`, as one solid colour), which the pane's header
-                             and body paint too. Parameters lays its cards on the grouped ground (OP15), so with it
-                             shown the surface is that ground. */
+                          /* One colour from the grabber to the composer, and the same one whichever pane is shown:
+                             the drawer's surface is the pane's own fill (its `bg-sidebar/50` over `bg-background`, as
+                             one solid colour), which every pane's header and body paint too (`PaneHeader`, Rule 6a). */
                           '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
-                          'has-[[data-slot=parameters-panel-body]]:[--drawer-surface:var(--drawer-ground)]',
                         )}
                         style={{
                           height: '100%',
@@ -837,6 +826,10 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           data-slot='mobile-surface'
                           className={cn(
                             'flex flex-col p-0 outline-none',
+                            /* One surface by construction (Rule 6a): inside the drawer a pane's `bg-sidebar` and
+                               `bg-background` both resolve to the drawer's surface, so no pane can paint a band of
+                               another ground under the header, whatever it names. Cards and fields keep their edges. */
+                            '[--background:var(--drawer-surface)] [--sidebar-background:var(--drawer-surface)]',
                             // A pinned surface fills the drawer; its slot's lift keeps the composer on screen (OP83).
                             isPinnedSurface && 'min-h-0 flex-1',
                             // Its top corners follow the sheet's, less the grabber row above them, so the panel stays inside the curve.
@@ -869,16 +862,17 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           </DensityProvider>
                         </section>
                       </DrawerContent>
+                      {/* Rendered inside the drawer, so the Terminal's header is the drawer bar every pane has; its
+                          host node is what moves into the drawer's slot. */}
+                      {terminalHost
+                        ? createPortal(
+                            <MobilePane id='terminal' onOpenChange={closeTerminal}>
+                              <ProjectTerminalPane />
+                            </MobilePane>,
+                            terminalHost,
+                          )
+                        : null}
                     </Drawer>
-
-                    {terminalHost
-                      ? createPortal(
-                          <MobilePane id='terminal' onOpenChange={closeTerminal}>
-                            <ProjectTerminalPane />
-                          </MobilePane>,
-                          terminalHost,
-                        )
-                      : null}
                   </SheetTitleContext.Provider>
                 </SheetHeaderStatusContext.Provider>
               </CoveringSheetProvider>

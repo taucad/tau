@@ -29,7 +29,8 @@ const insetOffset = async (): Promise<number> =>
   target.evaluateLocator(sidebarInset(), (inset) => new DOMMatrixReadOnly(getComputedStyle(inset).transform).m41);
 const navigation = (): Locator => selectors.getByRole('navigation', { name: 'Workbench' });
 /** The phone chat header's title: the chat's name, a capsule only while the chat has tasks (OP36). */
-const chatTitle = (): Locator => selectors.getByCss('[data-slot="chat-header-bar"] [data-slot="header-bar-title"]');
+const chatTitle = (): Locator =>
+  selectors.getByCss('[data-slot="floating-panel-content-header"] [data-slot="header-bar-title"]');
 /** The chat header's ⋯ menu, a drawer on a phone (OP53). */
 const chatOptions = (): Locator => selectors.getByRole('button', { name: 'Options', exact: true });
 const composer = (): Locator => selectors.getByRole('textbox', { name: 'Ask Tau to build anything...', exact: true });

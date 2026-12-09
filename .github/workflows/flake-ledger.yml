@@ -1,15 +1,15 @@
 # Flake ledger v2 ingestion (CI flake quarantine blueprint, FQ-2; Brain research/ci-flake-quarantine-blueprint.md,
 # D2 and D3).
 #
-# When a `ci.yml` run of the merge queue or of a push to `main` completes, this reads the `test-outcomes-*` artifacts
-# FQ-1's test lanes upload and counts every test execution into the ledger state: executions, failures, retried
-# passes and flake events per test identity and variant (a pass and a failure of one test on one Nx task hash, inside
-# one task or across runs; or on the next run of the same unchanged pull request). A row a cache replay restored
-# carries the ids of the run that executed it and is counted once.
+# When a `ci.yml` run of the merge queue or of a push to `main`, or a `main-e2e.yml` run on `main` (ring 1), completes,
+# this reads the `test-outcomes-*` artifacts FQ-1's test lanes upload and counts every test execution into the ledger
+# state: executions, failures, retried passes and flake events per test identity and variant (a pass and a failure of
+# one test on one Nx task hash, inside one task or across runs; or on the next run of the same unchanged pull request).
+# A row a cache replay restored carries the ids of the run that executed it and is counted once.
 #
 # The state is `ledger.json` on the `flake-ledger` branch, which only this workflow writes, through the Git data API:
 # each ingestion is one commit on the state it read, and the ref moves fast-forward only. It is evidence for the
-# weekly report (`ci-queue-health.yml`) and the quarantine entry rule below; nothing gates on it. Renamed tests are
+# daily ejection report (`ci-ejection-report.yml`) and the quarantine entry rule below; nothing gates on it. Renamed tests are
 # joined through `aliases` in `scripts/src/flake-ledger.json` on `main`, and events recorded in error are dropped
 # through its `retractions` (testing policy § 16.3).
 #
@@ -57,20 +57,22 @@
 # rows come from pull-request code in the queue: they are parsed as data, field by field, and never executed; test
 # names and errors reach the issues only as inert text.
 #
-# Shadow rows (FQ-13): the suites a project lists in its `test:e2e:shadow` target are counted from the same outcome
-# rows, so every `project.json` is checked out too. The count against the Q1 bar (100 consecutive passing runs) is kept
-# in the state, and `shadow-row-promotion.yml` proposes the promotion of a row that meets it. A test's flake events in
-# a shadow row never count toward the quarantine entry rule: the row gates nothing.
+# Shadow rows (FQ-13): the suites a project lists in its `test:e2e:shadow` target run in `main-e2e.yml` (ring 1, CI
+# flake strategy reset WP6) and are counted from the same outcome rows, so every `project.json` is checked out too. The
+# count against the Q1 bar (100 consecutive passing runs) is kept in the state, and `shadow-row-promotion.yml` proposes
+# the promotion of a row that meets it. A test's flake events in a shadow row never count toward the quarantine entry
+# rule: the row gates nothing.
 #
 # Last, it writes the flake quarantine metrics table (FQ-11, blueprint D9) to the job summary on every run: the rows
 # the ledger state, the `quarantine.json` files and the owner issues give. The rows that need every merge-group run's
-# jobs are the weekly `ci-queue-health.yml` report's, which shows them all; the nightly watchdog alerts on a red run of
+# jobs are left to a manual `ci-queue-health-cli.ts` run (the daily `ci-ejection-report.yml` replaced its weekly
+# workflow and reports the queue's unrelated ejections); the nightly watchdog alerts on a red run of
 # this job, an expired entry, a full debt, a never-quarantine flake and a stuck inbox issue.
 #
 # The owner issues live on the private tracker `taucad/tau-brain` (CI flake strategy reset, ruling O4;
 # `ci-flake-tracker.ts`): the entry, release and escalation steps open, update and close them there with a second
-# `tau-flake-bot` token, and a new entry records the tracker in its `tracker` field. An entry without one keeps its
-# issue on this repository. Without the App on the tracker the steps fall back to this repository and warn. The last
+# `tau-flake-bot` token, the metrics step reads them there with it, and a new entry records the tracker in its
+# `tracker` field. An entry without one keeps its issue on this repository. Without the App on the tracker the steps fall back to this repository and warn. The last
 # step renders `INBOX.md` on the state branch, which replaces the "Flake inbox" dashboard issue.
 name: Flake ledger
 
@@ -78,7 +80,10 @@ on:
   workflow_run:
     # `Release desktop to staging` (staging CD R5, Brain research/desktop-staging-cd.md): the candidate gate's shell and
     # native rows upload `test-outcomes-*` as the CI lanes do, so their flakes reach the ledger and its owner issues.
-    workflows: [CI, Release desktop to staging]
+    # `E2E nightly` (ring 2 of the CI flake strategy reset, WP5): its suites upload `test-outcomes-nightly-*`, counted as
+    # non-gating rows, so the red and slow suites that left the merge queue keep their counts.
+    # `Main end-to-end` (ring 1, CI flake strategy reset WP6): the shadow rows and the Windows unit rows after the merge.
+    workflows: [CI, Release desktop to staging, E2E nightly, Main end-to-end]
     types: [completed]
   schedule:
     - cron: '41 4 * * *'
@@ -94,13 +99,17 @@ permissions: {}
 jobs:
   ingest:
     name: Ingest test outcomes
-    # Only the merge queue, `main` and the staging candidate gate (which runs only on `main` commits) feed the ledger; a
-    # pull request's run is skipped before a runner starts.
+    # Only the merge queue, `main` (ring 1's dispatches included), the staging candidate gate (which runs only on `main`
+    # commits) and the nightly on `main` feed the ledger; a pull request's run is skipped before a runner starts.
     if: >-
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.event == 'merge_group' ||
       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
       (github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/e2e-nightly.yml' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/main-e2e.yml' &&
        github.event.workflow_run.head_branch == 'main')
     # On the job, not the workflow: a pull request's run, skipped by the condition above, then never takes the place
     # of a pending ingestion in the group.
@@ -255,6 +264,8 @@ jobs:
         if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # The owner issues and the inbox are read on the tracker (ruling O4); without its token, on this repository.
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
         run: node scripts/src/ci-flake-metrics-cli.ts
 
       # `INBOX.md` on the state branch (ruling O4): the quarantined tests, the refusals that wait on a person and the

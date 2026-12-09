@@ -304,10 +304,33 @@ vi.mock('#components/ui/floating-panel.js', () => ({
   FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
   FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => <button type='button' aria-label={label} />,
+  PaneHeader: ({
+    title,
+    titleControl,
+    actions,
+    hasClose = true,
+    lead,
+    className,
+  }: {
+    readonly title: string;
+    readonly titleControl?: React.ReactNode;
+    readonly actions?: React.ReactNode;
+    readonly hasClose?: boolean;
+    readonly lead?: React.ReactNode;
+    readonly className?: string;
+  }) => (
+    <div data-slot='floating-panel-content-header' data-testid='panel-header' className={className}>
+      {lead}
+      {titleControl ?? <span>{title}</span>}
+      {actions}
+      {hasClose ? (
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      ) : null}
+    </div>
+  ),
 }));
 
 vi.mock('@taucad/ui/components/key-shortcut', () => ({

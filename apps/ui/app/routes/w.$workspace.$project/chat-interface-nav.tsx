@@ -229,13 +229,18 @@ export function ChatInterfaceNav({
             }
           }}
         >
-          <DrawerBar>
-            <DrawerTitle className={drawerBarTitleClass}>All surfaces</DrawerTitle>
-            <DrawerClose asChild>
-              <DrawerAction aria-label='Close'>
-                <CloseIcon aria-hidden className='size-4' />
-              </DrawerAction>
-            </DrawerClose>
+          {/* Rule 6a: Close at the start, the title centred, as every drawer header is. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden className='size-4' />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>All surfaces</DrawerTitle>
           </DrawerBar>
           <DrawerDivider />
           <DrawerDescription className='sr-only'>Choose a workbench surface</DrawerDescription>

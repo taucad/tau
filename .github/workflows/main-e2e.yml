@@ -1,0 +1,388 @@
+# Ring 1 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, "Recommended
+# architecture", WP6; operator ruling O1, 2026-12-09): the end-to-end and platform rows that run after a change lands,
+# never before. The merge queue answers one question, "does this change break `main`", and only a check that answers it
+# deterministically may eject a pull request; everything else runs here, where a red row costs an alert, not a landing.
+#
+# What runs (each row's own selector, over the projects `nx affected` finds between the last green run of this workflow
+# and the pushed commit, `nx-set-shas`; a dispatch runs every project's rows):
+# - Shadow rows: the suites a project lists in its `test:e2e:shadow` `dependsOn`, on probation for `test:e2e:queue`
+#   (operator ruling Q1, CI flake quarantine blueprint FQ-13). One job per suite, under the name, command and artifact
+#   names they had as `ci.yml`'s `e2e-shadow` lane, so the flake ledger counts each against the 100-run bar and
+#   `shadow-row-promotion.yml` proposes a promotion from these runs as it did from the queue's.
+# - Ring 1's wide set (WP7): the suites a project lists in its `test:e2e:main` `dependsOn`, which passed the ratchet and
+#   no longer gate (six journey and service-worker rows of `ui-e2e`, and the Firefox half of `non-isolated`), set up as
+#   a shadow row under the name `Main end-to-end (<project> <target>)`.
+# - Shell conformance (`shell-conformance.yml`, semantics tier, WP7): the affected `tag:ci:shell` projects. The merge
+#   queue runs it only for the shell projects an entry itself touches (`ci.yml`, `queue: touched`).
+# - Windows unit rows (`windows-unit.yml`): the `test` target of each `tag:ci:windows-unit` project on `windows-2025`,
+#   one row per `test:shard-<n>` target where a project declares them, as `ci.yml`'s plan deals them. A pull request
+#   still runs them for the projects its diff touches (`ci.yml`), or on the `windows-unit` label; the merge queue never
+#   does: there they ejected seven unrelated pull requests for each regression they caught (blueprint Finding 3).
+#
+# When: every push to `main`, plus `workflow_dispatch`. One run in flight and at most one pending
+# (`cancel-in-progress: false`): GitHub replaces the pending run with the newest push, so a burst of landings is
+# tested at its newest commit and a run is never cancelled mid-flight, the defect that kept `timing-budgets.yml` dark.
+#
+# On red: the run is red (no row continues on error), and the `Report` job writes the red rows, the commit range since
+# the last green run and the bisect hint to the job summary, with one error annotation per red row. Nothing here gates
+# the merge queue. The flake ledger (`flake-ledger.yml`) ingests every completed run of this workflow on `main`.
+name: Main end-to-end
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: main-e2e
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  pnpm_config_verify_deps_before_run: warn
+  # Nx remote cache, read token only (tau-cloud `tau-ci-cache`): the queue's `queue-builds` wrote this commit's UI
+  # bundles, so a row restores them. The server is set only when a token is present.
+  NX_SELF_HOSTED_REMOTE_CACHE_SERVER: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN != '' && vars.NX_SELF_HOSTED_REMOTE_CACHE_SERVER || '' }}
+  NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
+  # The suites' fixture URLs, as in `ci.yml`.
+  TAU_API_URL: http://localhost:4000
+  TAU_WEBSOCKET_URL: ws://localhost:4001
+  TAU_FRONTEND_URL: http://localhost:3000
+
+jobs:
+  plan:
+    name: Plan the ring 1 rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: # Required for nrwl/nx-set-shas (in setup-nx) to find the last green run of this workflow
+      contents: 'read'
+      actions: 'read'
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      e2e-shadow: ${{ steps.plan.outputs.e2e-shadow }}
+      e2e-shadow-suites: ${{ steps.plan.outputs.e2e-shadow-suites }}
+      e2e-main: ${{ steps.plan.outputs.e2e-main }}
+      e2e-main-suites: ${{ steps.plan.outputs.e2e-main-suites }}
+      shell: ${{ steps.plan.outputs.shell }}
+      shell-projects: ${{ steps.plan.outputs.shell-projects }}
+      windows-unit: ${{ steps.plan.outputs.windows-unit }}
+      windows-unit-rows: ${{ steps.plan.outputs.windows-unit-rows }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      # One project list and one graph. A push takes the projects affected since the last green run of this workflow
+      # (`nx-set-shas`), so a commit a pending run was replaced by is still covered; a dispatch takes every project.
+      # The rows are dealt as `ci.yml`'s plan dealt them (scripts/src/main-e2e-workflow.test.ts pins the copies).
+      - name: Select the rows
+        id: plan
+        run: |
+          # `pipefail` so a failing `nx` call fails the step; `tail -1` keeps the JSON array and drops Nx's log lines.
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            projects=$(pnpm nx show projects --json | tail -1)
+          else
+            projects=$(pnpm nx show projects --affected --json | tail -1)
+          fi
+          pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
+          echo "Projects: $projects"
+          # One row per suite a selected project lists in `$list` (`test:e2e:shadow` or `test:e2e:main`), checked as the
+          # ratchet's rows are, and never a suite its project lists in another of the three lists (a suite gates, is on
+          # probation or runs in ring 1). `browsers` is what the row installs: the suite's `metadata.browsers`, else all
+          # three, as an `e2e-queue` row.
+          rows() {
+            jq -c --argjson projects "$projects" --arg list "$1" '
+              .graph.nodes as $nodes
+              | [$projects[] as $project | ($nodes[$project].data.targets // {}) as $targets
+                  | $targets[$list].dependsOn // [] | .[]
+                  | . as $suite
+                  | ([["test:e2e:queue", "test:e2e:shadow", "test:e2e:main"][] | select(. != $list)
+                      | select(($targets[.].dependsOn // []) | index([$suite]) != null)] | first) as $other
+                  | if type != "string" or ($targets[.] == null) then
+                      error("\($project):\($list) depends on \(tojson), which is not a target of \($project)")
+                    elif $other != null then
+                      error("\($project):\(.) is in both \($list) and \($other)")
+                    elif ($targets[.].metadata.shards // 1) > 1 then
+                      error("\($project):\(.) declares shards; a ring 1 row runs a suite as one job")
+                    else {project: $project, target: ., label: "\($project) \(.)", slug: ("\($project)-\(.)" | gsub(":"; "-")),
+                      browsers: ($targets[.].metadata.browsers // ["chromium", "firefox", "webkit"] | join(" "))} end]' \
+              "$RUNNER_TEMP/graph.json"
+          }
+          e2e_shadow_suites=$(rows test:e2e:shadow)
+          e2e_main_suites=$(rows test:e2e:main)
+          # Shell conformance: the selected `tag:ci:shell` projects, as `ci.yml`'s shell lane names them.
+          shell_projects=$(jq -c --argjson projects "$projects" '
+            .graph.nodes as $nodes | [$projects[] | select(($nodes[.].data.tags // []) | index(["ci:shell"]) != null)]' \
+            "$RUNNER_TEMP/graph.json")
+          # Windows unit rows: one per selected `tag:ci:windows-unit` project's `test`, a project with `test:shard-<n>`
+          # targets as one row per shard instead (CI decomposition P-E C, the 240 s rule).
+          windows_projects=$(jq -c --argjson projects "$projects" '
+            .graph.nodes as $nodes | [$projects[] | select(($nodes[.].data.tags // []) | index(["ci:windows-unit"]) != null)]' \
+            "$RUNNER_TEMP/graph.json")
+          windows_unit_rows=$(jq -c --argjson projects "$windows_projects" '
+            .graph.nodes as $nodes
+            | [$projects[] as $project
+               | ([$nodes[$project].data.targets // {} | keys[] | select(test("^test:shard-[1-9][0-9]*$"))]
+                  | sort_by(ltrimstr("test:shard-") | tonumber)) as $shards
+               | if ($shards | length) > 0
+                 then ($shards | length) as $count | $shards[]
+                   | {task: "\($project):\(.)", label: "\($project) \(ltrimstr("test:shard-"))/\($count)"}
+                 else {task: "\($project):test", label: $project} end]' "$RUNNER_TEMP/graph.json")
+          echo "Shadow rows: $e2e_shadow_suites"
+          echo "Ring 1 rows: $e2e_main_suites"
+          echo "Shell projects: $shell_projects"
+          echo "Windows unit rows: $windows_unit_rows"
+          {
+            echo "base=${NX_BASE:-}"
+            echo "e2e-shadow=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_shadow_suites")"
+            echo "e2e-shadow-suites=$e2e_shadow_suites"
+            echo "e2e-main=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$e2e_main_suites")"
+            echo "e2e-main-suites=$e2e_main_suites"
+            echo "shell=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$shell_projects")"
+            echo "shell-projects=$shell_projects"
+            echo "windows-unit=$(jq -r 'if length > 0 then "true" else "false" end' <<< "$windows_unit_rows")"
+            echo "windows-unit-rows=$windows_unit_rows"
+          } >> "$GITHUB_OUTPUT"
+
+  # The shadow rows, set up as an `e2e-queue` row of `ci.yml` is, with only the browsers the suite's `metadata.browsers`
+  # names (global review ruling 5). A failed row fails its job and the run, and cancels no sibling. The job keeps the
+  # name it had in the queue, `Shadow end-to-end (<project> <target>)`, which the ledger's ruling 4 timings read.
+  # The desktop-e2e rows (DC-27) need nothing more than the nightly's desktop-e2e job had: the unpackaged Electron shell
+  # under the same xvfb, the sandbox step's uv for the Build123d wheels, the API env file and the runner's Docker for
+  # the services their command starts; their diagnostics are `out/test-results/desktop-e2e`.
+  e2e-shadow:
+    name: Shadow end-to-end (${{ matrix.suite.label }})
+    needs: [plan]
+    if: ${{ needs.plan.outputs.e2e-shadow == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.e2e-shadow-suites) }}
+    steps: &ring-one-steps
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      # Global review ruling 5: a row installs only the browsers its suite's Vitest instances launch.
+      - name: Install browsers for Vitest Browser (system dependencies)
+        uses: ./.github/actions/apt-install
+        with:
+          playwright-browsers: ${{ matrix.suite.browsers }}
+      - name: Install browsers for Vitest Browser
+        env:
+          BROWSERS: ${{ matrix.suite.browsers }}
+        run: |
+          read -r -a browsers <<< "$BROWSERS"
+          ./.github/actions/apt-install/infra-retry.sh playwright-install pnpm exec playwright install "${browsers[@]}"
+
+      - name: Install Pandoc for reference conversion
+        run: |
+          ./.github/actions/apt-install/download.sh pandoc-download \
+            https://github.com/jgm/pandoc/releases/download/3.12/pandoc-3.12-1-amd64.deb \
+            "$RUNNER_TEMP/pandoc.deb" sha256:91903ff19f1b1d4db4129797c7e18f71212990d7394fcff1787719aebf04e372
+          sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
+
+      - name: Setup Linux sandbox prerequisites
+        uses: ./.github/actions/setup-linux-sandbox
+
+      - name: Install a software Vulkan driver for native rendering
+        uses: ./.github/actions/apt-install
+        with:
+          packages: mesa-vulkan-drivers
+      - name: Select the software Vulkan driver
+        run: echo 'VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json' >> "$GITHUB_ENV"
+
+      - name: Prepare API env file
+        run: cp apps/api/.env.example apps/api/.env
+
+      # The `e2e-queue` row's command, so a promoted suite runs as it ran here.
+      - name: Run the end-to-end suite
+        id: suite
+        timeout-minutes: 60
+        env:
+          TAU_E2E_WEBGPU_PROFILE: software
+          PROJECT: ${{ matrix.suite.project }}
+          TARGET: ${{ matrix.suite.target }}
+        run: xvfb-run --auto-servernum pnpm nx run-many -t "$TARGET" --projects "$PROJECT" --parallel=1 --outputStyle=stream
+
+      # Field trace validation, as an `e2e-queue` row does, over whatever chat logs the suite captured. A suite that
+      # captured none is named in the summary: it joins `SUITES_WITHOUT_CHAT` when it is promoted.
+      - name: Setup formal toolchains
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/setup-formal
+        with:
+          tools: tlc
+
+      - name: Validate captured chat logs
+        id: chat-logs
+        if: ${{ !cancelled() }}
+        env:
+          PROJECT: ${{ matrix.suite.project }}
+        run: |
+          if find "out/test-results/chat-logs/$PROJECT" -name '*.jsonl' -print -quit 2> /dev/null | grep -q .; then
+            pnpm nx run-many -t formal:logs --projects "$PROJECT"
+          else
+            echo "captured=none" >> "$GITHUB_OUTPUT"
+            echo "The suite captured no chat log."
+          fi
+
+      - name: Check workspace root hygiene
+        if: always()
+        run: pnpm nx run scripts:validate-workspace-root
+
+      - name: Upload Vitest Browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-shadow-diagnostics-${{ matrix.suite.slug }}
+          path: |
+            out/test-results/vitest-browser
+            out/test-results/desktop-e2e
+            out/test-results/chat-logs
+            out/reports/formal
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # FQ-1 and FQ-13: the rows `@taucad/vitest-ci` wrote, which the flake ledger counts against the shadow bar for a
+      # shadow row. The `shadow-test-outcomes-` prefix marks every ring 1 row's outcomes non-gating: their flake events
+      # never count toward the quarantine entry rule (FQ-6) or a release bar.
+      - name: Upload test outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shadow-test-outcomes-${{ matrix.suite.slug }}
+          path: out/test-results/*/*.outcomes.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Report the row
+        if: always()
+        env:
+          LABEL: ${{ matrix.suite.label }}
+          SUITE: ${{ steps.suite.outcome }}
+          CHAT_LOGS: ${{ steps.chat-logs.outcome }}
+          CAPTURED: ${{ steps.chat-logs.outputs.captured }}
+        run: |
+          {
+            echo "### Ring 1 row $LABEL: suite $SUITE"
+            echo "Chat log validation: $CHAT_LOGS${CAPTURED:+ (captured none)}. The flake ledger counts a shadow row's runs against the 100-run bar."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Ring 1's wide set (`test:e2e:main`, WP7): suites that passed the ratchet and left the gate, run as a shadow row
+  # runs, under a name of their own.
+  e2e-main:
+    name: Main end-to-end (${{ matrix.suite.label }})
+    needs: [plan]
+    if: ${{ needs.plan.outputs.e2e-main == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.e2e-main-suites) }}
+    steps: *ring-one-steps
+
+  # Shell conformance, semantics tier, for the affected `tag:ci:shell` projects: what the merge queue ran for every
+  # entry that touched any shell project until WP7. A call from here is a fresh run (no reuse, no cache write).
+  shell:
+    name: Shell conformance
+    needs: [plan]
+    if: ${{ needs.plan.outputs.shell == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shell-conformance.yml
+    with:
+      ref: ${{ github.sha }}
+      tier: semantics
+      projects: ${{ needs.plan.outputs.shell-projects }}
+
+  # The Windows unit rows on the pushed commit. Each row uploads `test-outcomes-windows-<row>` for the flake ledger,
+  # which keeps its history under the `win32-x64` variant.
+  windows-unit:
+    name: Windows unit
+    needs: [plan]
+    if: ${{ needs.plan.outputs.windows-unit == 'true' }}
+    permissions: # The called workflow's plan job declares these
+      contents: 'read'
+      actions: 'read'
+      pull-requests: 'read'
+    uses: ./.github/workflows/windows-unit.yml
+    with:
+      ref: ${{ github.sha }}
+      rows: ${{ needs.plan.outputs.windows-unit-rows }}
+    secrets:
+      NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN }}
+
+  # One summary of the run: each lane's result, and on red the commit range since the last green run of this workflow
+  # (`nx-set-shas`' base), which holds the change that turned it red. A red row is a ring 1 alert, never a queue ejection:
+  # fix it, or move the suite to the nightly (`e2e-nightly.yml`) with an owner. To bisect a test, dispatch
+  # `flake-repro.yml` with the test's identity at each commit of the range.
+  report:
+    name: Report
+    needs: [plan, e2e-shadow, e2e-main, shell, windows-unit]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Summarize the run
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SHADOW: ${{ needs.e2e-shadow.result }}
+          MAIN: ${{ needs.e2e-main.result }}
+          SHELL: ${{ needs.shell.result }}
+          WINDOWS_UNIT: ${{ needs.windows-unit.result }}
+          BASE: ${{ needs.plan.outputs.base }}
+          SERVER: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          red=()
+          {
+            echo "## Ring 1 on ${GITHUB_SHA:0:12}"
+            echo
+            echo "| Lane | Result |"
+            echo "| --- | --- |"
+            for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Main end-to-end:$MAIN" "Shell conformance:$SHELL" "Windows unit:$WINDOWS_UNIT"; do
+              echo "| ${lane%%:*} | ${lane#*:} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          for lane in "Plan:$PLAN" "Shadow end-to-end:$SHADOW" "Main end-to-end:$MAIN" "Shell conformance:$SHELL" "Windows unit:$WINDOWS_UNIT"; do
+            case "${lane#*:}" in failure|cancelled) red+=("${lane%%:*}") ;; esac
+          done
+          if [ "${#red[@]}" -eq 0 ]; then
+            echo "Ring 1 is green on $GITHUB_SHA."
+            exit 0
+          fi
+          range="${BASE:+$BASE...}$GITHUB_SHA"
+          {
+            echo
+            echo "**Red:** ${red[*]}. The change is in $SERVER/$REPOSITORY/compare/$range (since the last green run)."
+            echo "Each red row's failing tests are in its job's log and in the flake ledger. To bisect one test, dispatch"
+            echo "\`flake-repro.yml\` with its identity at each commit of the range."
+          } >> "$GITHUB_STEP_SUMMARY"
+          for lane in "${red[@]}"; do
+            echo "::error title=Ring 1 red::$lane is red on $GITHUB_SHA (run $SERVER/$REPOSITORY/actions/runs/$RUN_ID; range $range)"
+          done
+          exit 1

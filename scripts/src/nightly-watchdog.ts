@@ -47,13 +47,26 @@
  *   `flake-release/*`, `flake-expiry/*`) open for more than two hours. It changes only `quarantine.json` files, so its
  *   CI is `validate-quarantine` alone and it should land in minutes; #3258 sat open for a week.
  *
+ * The e2e nightly (`e2e-nightly.yml`, ring 2 of the CI flake strategy reset, WP5) is judged by its suites, not by
+ * its run's conclusion, since it holds the red suites on purpose (`end-to-end-nightly-suites.ts`): it alerts when no
+ * scheduled run was created in 26 hours, when the newest run's machinery failed, when a suite has been red for 14 days
+ * (every day, naming its owner and its fix-or-delete date), past 30 days as an overdue fix-or-delete decision, and for
+ * a suite with no owner. A suite red for less than 14 days is reported as `red`, without an alert.
+ *
  * With `--cadence-only` it judges only the desktop staging cadence row and the stuck quarantine pull requests, and
  * alerts under its own daily id: the 6-hourly crons run it so a stopped staging pipeline or a stuck quarantine pages
  * within hours (staging CD R2).
  *
- * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only]
+ * The owner issues live on the private flake tracker (CI flake strategy reset, ruling O4; `ci-flake-tracker.ts`), whose
+ * token is in the `flake-bot` environment while the alert webhook is in `ci-alerts`. So `--inbox-verdicts <file>`
+ * computes only the never-quarantine and inbox rows and appends them to `<file>` (`$GITHUB_OUTPUT`) as `verdicts=`, and
+ * the alerting run takes them from `INBOX_VERDICTS`. Without `FLAKE_TRACKER_TOKEN` the issues are read on the
+ * repository itself, as before the tracker.
+ *
+ * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only] [--inbox-verdicts <file>]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
- * problem, so the run itself turns red), GITHUB_SERVER_URL, GITHUB_RUN_ID (for the alert's link).
+ * problem, so the run itself turns red), GITHUB_SERVER_URL, GITHUB_RUN_ID (for the alert's link), INBOX_VERDICTS (the
+ * inbox job's rows; unset: read here), FLAKE_TRACKER_TOKEN and FLAKE_TRACKER_REPOSITORY (the tracker).
  * Exit codes: 0 every scheduled workflow is healthy or the alert was delivered; 1 a problem with no delivered alert,
  * or a delivery failure; 2 usage.
  */
@@ -83,7 +96,9 @@ import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, stateBranch } from '#ci-flake-ledger-store.js';
 import { readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import type { WorkspaceProject } from '#ci-flake-quarantine-entry.js';
+import { trackerFollowUp, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import { identityMarker } from '#flake-regression.js';
+import { judgeNightly, nightlyWorkflowFile, readOwners, scheduledHistory } from '#end-to-end-nightly-suites.js';
 
 /** A workflow file with at least one cron schedule. */
 export type ScheduledWorkflow = {
@@ -102,7 +117,8 @@ export type ScheduledRun = {
 
 export type Verdict = {
   readonly workflow: ScheduledWorkflow;
-  readonly state: 'ok' | 'pending' | 'failed' | 'missing';
+  /** `red` reports without alerting (a nightly suite red for less than 14 days). */
+  readonly state: 'ok' | 'pending' | 'red' | 'failed' | 'missing';
   readonly detail: string;
   readonly url?: string;
 };
@@ -210,11 +226,14 @@ export const judgeQuarantine = (
       if (typeof entry !== 'object' || entry === null) {
         return [];
       }
-      const { test, expires, issue, renewal } = entry as Record<string, unknown>;
+      const { test, expires, issue, renewal, tracker } = entry as Record<string, unknown>;
       if (typeof test !== 'string' || typeof expires !== 'string' || expires > today) {
         return [];
       }
-      const owner = typeof issue === 'number' ? ` (owner issue #${issue})` : '';
+      const owner =
+        typeof issue === 'number'
+          ? ` (owner issue ${typeof tracker === 'string' && tracker !== repository ? tracker : ''}#${issue})`
+          : '';
       return [
         {
           workflow: { file: file.path, name: 'Flake quarantine expiry', crons: [] },
@@ -222,7 +241,9 @@ export const judgeQuarantine = (
           detail:
             `${test.replaceAll(/\s+/gu, ' ').slice(0, 200)}${owner} ${expires === today ? 'expires today' : `expired on ${expires}`}: ` +
             `the flake ledger removes the entry and the test gates again${renewal === undefined ? '; the operator may renew it once, to 28 days' : ''}`,
-          ...(typeof issue === 'number' ? { url: `https://github.com/${repository}/issues/${issue}` } : {}),
+          ...(typeof issue === 'number'
+            ? { url: `https://github.com/${typeof tracker === 'string' ? tracker : repository}/issues/${issue}` }
+            : {}),
         },
       ];
     }),
@@ -900,34 +921,151 @@ const neverQuarantineVerdicts = async (options: {
   return judgeNeverQuarantine(state, projects, { now, issues });
 };
 
-/** The open owner issues with their comments and state times, or `undefined` when they cannot be read. */
-const openInbox = async (repository: string, token: string): Promise<InboxIssue[] | undefined> => {
+/**
+ * The open owner issues with their comments and state times, from the flake tracker (ruling O4,
+ * `ci-flake-tracker.ts`) when `env` holds its token and from the repository itself otherwise, or `undefined` when they
+ * cannot be read.
+ */
+const openInbox = async (
+  repository: string,
+  token: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<InboxIssue[] | undefined> => {
   try {
-    const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 300 });
+    const api = 'https://api.github.com';
+    const tracker = trackerRepository(env);
+    const { client: github } = trackerRouting(
+      client({ api, token, repository, maxRequests: 300 }),
+      tracker === undefined
+        ? undefined
+        : client({ api, token: env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests: 300 }),
+    );
     return await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
   } catch {
     return undefined;
   }
 };
 
+/**
+ * The rows that read the owner issues: the never-quarantine flakes and the inbox (W9, W10). The workflow reads them in
+ * its own job, which holds the flake tracker's token, and hands them to the alerting job as `INBOX_VERDICTS`.
+ */
+export const inboxVerdicts = async (options: {
+  readonly repository: string;
+  readonly token: string;
+  readonly root: string;
+  readonly now: Date;
+  readonly env: Readonly<Record<string, string | undefined>>;
+}): Promise<Verdict[]> => {
+  const { repository, token, root, now, env } = options;
+  const inbox = await openInbox(repository, token, env);
+  return [
+    ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
+    ...judgeInbox(inbox, now),
+  ];
+};
+
+/** The workflow names the inbox job's rows are reported under, when the job did not report. */
+const inboxJobWorkflows: readonly ScheduledWorkflow[] = [neverQuarantineWorkflow, ...Object.values(inboxWorkflows)];
+
+const verdictStates = new Set<string>(['ok', 'pending', 'red', 'failed', 'missing']);
+
+const isVerdict = (value: unknown): value is Verdict => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { workflow, state, detail, url } = value as Record<string, unknown>;
+  if (typeof workflow !== 'object' || workflow === null) {
+    return false;
+  }
+  const { file, name, crons } = workflow as Record<string, unknown>;
+  return (
+    typeof file === 'string' &&
+    typeof name === 'string' &&
+    Array.isArray(crons) &&
+    crons.every((cron) => typeof cron === 'string') &&
+    typeof state === 'string' &&
+    verdictStates.has(state) &&
+    typeof detail === 'string' &&
+    (url === undefined || typeof url === 'string')
+  );
+};
+
+/**
+ * The inbox job's rows from its output: a JSON array of verdicts. An empty or malformed output (the job failed, or a
+ * dispatch from another ref was refused its environment) is one problem row per kind, as an unreadable inbox is.
+ */
+export const parseInboxVerdicts = (text: string): Verdict[] => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((verdict) => isVerdict(verdict))) {
+      return parsed;
+    }
+  } catch {
+    // Reported below.
+  }
+  return inboxJobWorkflows.map((workflow) => ({
+    workflow,
+    state: 'failed',
+    detail: 'the flake inbox job did not report: the owner issues could not be read',
+  }));
+};
+
+/** The e2e nightly's rows (WP5), or one failed row when its runs or owners cannot be read. */
+export const nightlyVerdicts = async (
+  workflow: ScheduledWorkflow,
+  read: () => Promise<ReturnType<typeof judgeNightly>>,
+): Promise<Verdict[]> => {
+  try {
+    const rows = await read();
+    return rows.map((row) => ({
+      workflow: { ...workflow, name: row.name },
+      state: row.state,
+      detail: row.detail,
+      ...(row.url ? { url: row.url } : {}),
+    }));
+  } catch (error) {
+    return [
+      {
+        workflow,
+        state: 'failed',
+        detail: `the nightly's runs could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      },
+    ];
+  }
+};
+
 /** Every row of the daily run: scheduled workflows, candidate gates and cadence, and the flake quarantine. */
-const everyVerdict = async (repository: string, token: string, now: Date): Promise<Verdict[]> => {
+const everyVerdict = async (context: {
+  readonly repository: string;
+  readonly token: string;
+  readonly now: Date;
+  /** The never-quarantine and inbox rows. */
+  readonly inbox: () => Promise<Verdict[]>;
+}): Promise<Verdict[]> => {
+  const { repository, token, now, inbox } = context;
   const root = resolve(import.meta.dirname, '../..');
   const workflows = await scheduledWorkflows(resolve(root, '.github/workflows'));
   const quarantineFiles = await readQuarantineFiles(root);
-  const inbox = await openInbox(repository, token);
+  const scheduled = await Promise.all(
+    workflows.map(async (workflow) =>
+      workflow.file === nightlyWorkflowFile
+        ? nightlyVerdicts(workflow, async () => {
+            const github = client({ api: 'https://api.github.com', token, repository, maxRequests: 300 });
+            const history = await scheduledHistory(github, now);
+            const owners = await readOwners(root);
+            return judgeNightly(history, owners, now);
+          })
+        : [judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now)],
+    ),
+  );
   return [
-    ...(await Promise.all(
-      workflows.map(async (workflow) =>
-        judgeRuns(workflow, await recentScheduledRuns(repository, workflow.file, token), now),
-      ),
-    )),
+    ...scheduled.flat(),
     ...(await candidateVerdicts(repository, token, now)),
     ...judgeQuarantine(quarantineFiles, now.toISOString().slice(0, 10), repository),
     await ledgerJobVerdict(async () => recentLedgerRuns(repository, token, now), now),
     judgeDebt(quarantineFiles),
-    ...(await neverQuarantineVerdicts({ repository, token, root, now, issues: inbox })),
-    ...judgeInbox(inbox, now),
+    ...(await inbox()),
     ...judgeQuarantinePulls(await openPulls(repository, token), now),
   ];
 };
@@ -936,9 +1074,12 @@ const main = async (args: readonly string[]): Promise<number> => {
   let summary: string | undefined;
   let testAlert = false;
   let cadenceOnly = false;
+  let inboxOutput: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === '--summary' && args[index + 1]) {
       summary = args[++index];
+    } else if (args[index] === '--inbox-verdicts' && args[index + 1]) {
+      inboxOutput = args[++index];
     } else if (args[index] === '--test-alert') {
       testAlert = true;
     } else if (args[index] === '--cadence-only') {
@@ -951,6 +1092,16 @@ const main = async (args: readonly string[]): Promise<number> => {
   if (!token || !repository) {
     return 2;
   }
+  const root = resolve(import.meta.dirname, '../..');
+  if (inboxOutput !== undefined) {
+    if (trackerRepository(process.env) === undefined) {
+      console.log(`::warning title=Flake tracker::${trackerFollowUp}`);
+    }
+    const rows = await inboxVerdicts({ repository, token, root, now: new Date(), env: process.env });
+    await appendFile(inboxOutput, `verdicts=${JSON.stringify(rows)}\n`);
+    console.log(`${rows.length} inbox row(s) written.`);
+    return 0;
+  }
   const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
   const now = new Date();
 
@@ -959,7 +1110,18 @@ const main = async (args: readonly string[]): Promise<number> => {
         ...cadenceVerdicts(await candidateVerdicts(repository, token, now)),
         ...judgeQuarantinePulls(await openPulls(repository, token), now),
       ]
-    : await everyVerdict(repository, token, now);
+    : await everyVerdict({
+        repository,
+        token,
+        now,
+        inbox: async () => {
+          // The workflow's inbox job reads the owner issues with the tracker's token; a local run reads them itself.
+          const handed = process.env['INBOX_VERDICTS'];
+          return handed === undefined
+            ? inboxVerdicts({ repository, token, root, now, env: process.env })
+            : parseInboxVerdicts(handed);
+        },
+      });
   const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
 
   const table = [

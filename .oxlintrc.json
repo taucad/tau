@@ -119,6 +119,7 @@
     // Storage-policy Rule 0: direct indexedDB access only in allowlisted storage providers.
     "tau-lint/no-bare-random-uuid": "error",
     "tau-lint/no-direct-indexeddb": "error",
+    "tau-lint/no-body-portal": "error",
     "tau-lint/no-raw-set-from-camera": "error",
     // Editor layout performance R3/I2: no inherited custom property written through style.setProperty outside the allowlist.
     "tau-lint/no-style-custom-property-write": "error",

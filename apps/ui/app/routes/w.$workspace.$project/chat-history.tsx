@@ -46,14 +46,7 @@ import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { ChatTitleBar } from '#routes/w.$workspace.$project/chat-title-bar.js';
 import { toggleChatKeyCombination } from '#routes/w.$workspace.$project/chat-lane-toggle.js';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
-import {
-  FloatingPanel,
-  FloatingPanelClose,
-  FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelErrorContent,
-} from '#components/ui/floating-panel.js';
+import { FloatingPanel, FloatingPanelContent, FloatingPanelErrorContent } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
@@ -74,7 +67,6 @@ import type { OpenWait } from '#hooks/use-wait-start.js';
 import { WaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { WaitClock } from '@taucad/ui/hooks/use-wait-clock';
 import { DrawerPinnedBottom, useIsInsideDrawer } from '@taucad/ui/components/drawer';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 /**
  * The composer's place: in the phone's docked chat drawer the drawer's bottom-pinned slot (OP83, A12), which keeps it on
@@ -539,22 +531,7 @@ const ExpandedChatHistory = memo(function ({
                   <div data-chat-drop-zone='' className='relative flex min-h-0 flex-1 flex-col'>
                     {/* Chat-restore time-travel: wire the store seams + surface a fork marker. */}
                     {/* The one header row: name, rename in place, chat menu, close. */}
-                    <FloatingPanelContentHeader className={cn('gap-1', headerClassName)}>
-                      <ChatTitleBar
-                        closeButton={
-                          <FloatingPanelClose
-                            label='Close Chat'
-                            icon={CloseIcon}
-                            tooltipContent={(isOpen) => (
-                              <div className='flex items-center gap-2'>
-                                {isOpen ? 'Close' : 'Open'} Chat
-                                <KeyShortcut variant='tooltip'>{formattedKeyCombination}</KeyShortcut>
-                              </div>
-                            )}
-                          />
-                        }
-                      />
-                    </FloatingPanelContentHeader>
+                    <ChatTitleBar className={cn('gap-1', headerClassName)} closeShortcut={formattedKeyCombination} />
 
                     {/* Main chat content area */}
                     <AtReferenceProvider treeService={treeService} chats={chats} knownTokens={knownTokens}>

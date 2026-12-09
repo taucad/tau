@@ -4,9 +4,8 @@ import { Button, buttonVariants } from '@taucad/ui/components/button';
 import {
   FloatingPanel,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { cn } from '@taucad/ui/utils/cn';
 
@@ -25,9 +24,7 @@ export function ProjectNotFound({ className }: ProjectNotFoundProperties): React
     <div className={cn('absolute inset-0 z-20', className)}>
       <FloatingPanel isOpen side='right' align='start'>
         <FloatingPanelContent>
-          <FloatingPanelContentHeader>
-            <FloatingPanelContentTitle>Project Not Found</FloatingPanelContentTitle>
-          </FloatingPanelContentHeader>
+          <PaneHeader title='Project Not Found' hasClose={false} />
 
           <FloatingPanelContentBody className='flex items-center justify-center p-6'>
             <div className='w-full max-w-sm animate-in duration-300 fade-in'>

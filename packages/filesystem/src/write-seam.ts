@@ -29,7 +29,6 @@ import type { FileSystemProvider, PathPolicy } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
 import { workerTimings } from '#worker-timings.js';
 import {
-  hasId,
   isTombstone,
   keyedPath,
   readRootId,
@@ -44,14 +43,11 @@ import type {
   PathKey,
   RowChange,
   RowFlag,
-  RowIds,
   TrustMark,
   TrustRow,
   TrustTable,
   WriteOrigin,
 } from '#backend/trust-table.js';
-import { entryIdsKey } from '#entry-ids.js';
-import type { EntryIdsCarrier } from '#entry-ids.js';
 import { enterUnmarked, leaveUnmarked, tableAnswered } from '#backend/canary.js';
 import type { CanaryStore } from '#backend/canary.js';
 import { withCrossTabLocks, withCrossTabLocksIfAvailable } from '#cross-tab-coordinator.js';
@@ -75,19 +71,7 @@ export type WriteScope = Readonly<{
    * delete as a removal. A path with none is recovered conservatively.
    */
   operations?: Readonly<Record<string, MarkOperation>>;
-  /**
-   * A checked write's destination (E1b): its result's `sha256`, of the bytes that are on the path once it applied or
-   * found them unchanged, goes into the path's row.
-   */
-  digestOf?: string;
-  /**
-   * The entry ids came with a changeset (a tree write's), whose bytes no one has verified: they go into each row as
-   * its `heldIds`, unverified metadata that no reader uses (E1b-VI, ruling 22).
-   */
-  idsHeld?: true;
-}> &
-  /** By provider path, the raw ids of what the write leaves on each path (a tree write's entries, a placement). */
-  EntryIdsCarrier;
+}>;
 
 /**
  * The slot a provider carries its open scopes in. A registry hands out views that proxy the instance, so a scope
@@ -130,10 +114,6 @@ export type OpenWriteScope = Readonly<{ provider: WriteTarget; scope: WriteScope
   kept?: boolean;
   /** Set once the scope writes unmarked, under its realm's shared hold of the unmarked lock. */
   unmarked?: boolean;
-  /** By provider path, the ids the write's result names (a checked write's `sha256`). */
-  written?: Readonly<Record<string, RowIds>>;
-  /** By root id, the version the scope's record committed, once it committed before its deadline (E1b's notice). */
-  committed?: ReadonlyMap<string, number>;
 };
 
 type ScopeSlot = { [openScopes]?: Set<OpenWriteScope>; [trustSlot]?: Bound };
@@ -354,18 +334,6 @@ export const bindTrust = (provider: BoundProvider, binding: TrustBinding): void 
     refused: new Map(),
   };
 };
-
-/**
- * The binding a provider is bound to the trust table with, and the provider it binds (E1b's trust rule reads its
- * table, key and layout), or `undefined` for a provider not bound.
- *
- * @internal
- * @param provider - Where writes land: the provider or a registry view of it.
- * @returns The binding.
- */
-export const trustBindingOf = (
-  provider: WriteTarget,
-): (TrustBinding & Readonly<{ provider: BoundProvider }>) | undefined => (provider as ScopeSlot)[trustSlot];
 
 /**
  * Whether a provider is bound to the trust table, and if so whether an open scope's mark names a path now.
@@ -1241,23 +1209,6 @@ export const intendedReplace = async (
   });
 
 /**
- * The ids a writer handed the seam for what its write left on a path (E1b): its result's, or its scope's entry ids,
- * held when they came with a changeset (E1b-VI). Never neither id (ruling 20).
- *
- * @param open - The scope.
- * @param path - One of its paths, trimmed, that holds a file.
- * @returns The row's `ids` or `heldIds`, or nothing.
- */
-const handedIds = (open: OpenWriteScope, path: string): Readonly<{ ids?: RowIds; heldIds?: RowIds }> => {
-  const written = open.written?.[path];
-  if (hasId(written)) {
-    return { ids: written };
-  }
-  const ids = open.scope[entryIdsKey]?.[path];
-  return hasId(ids) ? (open.scope.idsHeld === true ? { heldIds: ids } : { ids }) : {};
-};
-
-/**
  * Record a scope's rows once its write succeeded: stat each path it named and write its row, or a tombstone for a
  * path that holds no file; remove the rows under each prefix, so they are measured again; remove the scope's marks. A
  * whole root's removal drops the root's rows and marks. The table's deadline cancels a record not yet committed, so
@@ -1318,23 +1269,19 @@ const recordScope = async (open: OpenWriteScope, table: TrustTable, bound: Bound
           rows.push({
             root: id,
             path: keyedPath(bound.key, path),
-            ...(stat === 'dir' ? { directory: true } : stat === undefined ? {} : { stat, ...handedIds(open, path) }),
+            ...(stat === 'dir' ? { directory: true } : stat === undefined ? {} : { stat }),
           });
         }
       }
     }
     /* With an unsettled path the scope's own marks are not removed: the record takes the recorded paths out of them,
      * as out of any other mark, and what is left stays as unresolved debt. */
-    let committed: ReadonlyMap<string, number> | undefined;
     if (
-      await recordWithinDeadline(async (signal) => {
-        committed = await table.record({ own: whole ? marked.marks : [], rows, prefixes, signal });
-      }, owed)
+      await recordWithinDeadline(
+        async (signal) => table.record({ own: whole ? marked.marks : [], rows, prefixes, signal }),
+        owed,
+      )
     ) {
-      /* Only a record that committed within its deadline tells its version: one that lands later is not waited for. */
-      if (committed !== undefined) {
-        open.committed = committed;
-      }
       if (!whole) {
         owed();
       }
@@ -1526,18 +1473,6 @@ export const withWriteScopes = async <Result>(
     try {
       const result = await write(opened);
       succeeded = true;
-      for (const handle of opened) {
-        const { digestOf } = handle.scope;
-        const checked = result as Readonly<{ status?: unknown; sha256?: unknown }> | undefined;
-        /* A checked write's digest of what is on its destination now: it applied, or found it so (E1b). */
-        if (
-          digestOf !== undefined &&
-          typeof checked?.sha256 === 'string' &&
-          (checked.status === 'applied' || checked.status === 'unchanged')
-        ) {
-          handle.written = { [trimmed(digestOf)]: { sha256: checked.sha256 } };
-        }
-      }
       return result;
     } catch (error) {
       kept = keptStagedCopy(error);

@@ -23,17 +23,19 @@ afterEach(() => {
   }
 });
 
+/** A commit identity for the throwaway repository, as Git's environment names it. */
+const gitIdentity: Record<string, string> = Object.fromEntries(
+  ['GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL'].map((name) => [
+    name,
+    name.endsWith('EMAIL') ? 'ci@example.com' : 'ci',
+  ]),
+);
+
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 't',
-      GIT_AUTHOR_EMAIL: 't@t',
-      GIT_COMMITTER_NAME: 't',
-      GIT_COMMITTER_EMAIL: 't@t',
-    },
+    env: { ...process.env, ...gitIdentity },
   }).trim();
 
 /** A repository with a base commit and a change of `files`; the step's GITHUB_ENV after it ran. */
@@ -56,7 +58,14 @@ const runStep = (files: readonly string[]): { env: string; base: string; head: s
   writeFileSync(envFile, '');
   execFileSync('bash', ['-c', step?.run ?? 'exit 1'], {
     cwd,
-    env: { ...process.env, NX_BASE: base, NX_HEAD: head, GITHUB_ENV: envFile },
+    env: {
+      ...process.env,
+      ...Object.fromEntries([
+        ['NX_BASE', base],
+        ['NX_HEAD', head],
+        ['GITHUB_ENV', envFile],
+      ]),
+    },
   });
   return { env: readFileSync(envFile, 'utf8'), base, head };
 };

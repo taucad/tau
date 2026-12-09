@@ -196,18 +196,23 @@ describe('the broken guard', () => {
   });
 
   it('should read a state written before the count from the executions its events and open failures name', () => {
-    const events = Array.from({ length: 20 }, (_, index) => ({ execution: 31 + index }));
+    const events = Array.from(
+      { length: 20 },
+      (_, index): FlakeEvent => ({
+        kind: 'retry',
+        at: '2026-12-01T00:00:00Z',
+        run: index,
+        attempt: 1,
+        failedRun: index,
+        failedAttempt: 1,
+        variant: 'linux-x64',
+        execution: 31 + index,
+      }),
+    );
+    const before = { executions: 50, events, openFailures: [], passStreak: 0 };
 
-    expect(firstAttemptFailures({ executions: 50, events, openFailures: [], passStreak: 0 } as never)).toBe(20);
-    expect(firstAttemptFailures({ executions: 51, events, openFailures: [], passStreak: 1 } as never)).toBe(0);
-    expect(
-      firstAttemptFailures({
-        executions: 50,
-        events,
-        openFailures: [],
-        passStreak: 0,
-        firstAttemptFailures: 3,
-      } as never),
-    ).toBe(3);
+    expect(firstAttemptFailures(before)).toBe(20);
+    expect(firstAttemptFailures({ ...before, executions: 51, passStreak: 1 })).toBe(0);
+    expect(firstAttemptFailures({ ...before, firstAttemptFailures: 3 })).toBe(3);
   });
 });

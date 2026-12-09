@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from '@testing-library/user-event';
 import { createActor, createAsyncLogic } from 'xstate';
@@ -318,6 +318,46 @@ describe('ViewerControls show and hide toggle', () => {
     );
     // Leave the phone's choice where it started for the tests after this one.
     fireEvent.click(toggle);
+  });
+});
+
+describe('ViewerControls desktop line fitted to its frame', () => {
+  const hostCapture = <ViewerToolButton name='Capture view to chat' icon={<span />} onSelect={vi.fn()} />;
+  const hostAr = <ViewerToolButton name='View in your space' icon={<span />} onSelect={vi.fn()} />;
+
+  /** Lays the desktop bar out in a frame of `width` CSS pixels, where each visible button takes 40 px. */
+  const renderDesktopBar = (width: number): void => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const group = this.querySelector<HTMLElement>('[role=group][aria-label="Viewer controls"]');
+      const buttons = group ? within(group).queryAllByRole('button').length : 0;
+      return new DOMRect(0, 0, buttons * 40, 36);
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(32);
+    renderBar(hostAr, { capture: hostCapture });
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should keep every tool in the line, with no More tools, when the frame holds them', () => {
+    renderDesktopBar(1200);
+    expect(controlNames()).not.toContain('More tools');
+    expect(controlNames()).toContain('Capture view to chat');
+  });
+
+  it('should move the lowest-priority tools into More tools, keeping Viewer settings, when the frame is narrow', () => {
+    renderDesktopBar(1200);
+    const wide = controlNames();
+    cleanup();
+    actor?.stop();
+    renderDesktopBar(wide.length * 40 - 40);
+    const narrow = controlNames();
+    expect(narrow).toContain('More tools');
+    expect(narrow).toContain('Viewer settings');
+    expect(narrow[0]).toBe('Section view');
+    expect(narrow.length * 40).toBeLessThanOrEqual(wide.length * 40 - 40 - 16);
   });
 });
 

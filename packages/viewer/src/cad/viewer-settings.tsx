@@ -747,6 +747,8 @@ export function ViewerSettings({
         // Its width is the placement's `viewerSettingsMenuWidthPx`.
         className='w-72'
         drawerTitle='Viewer settings'
+        // Opened often and costly to mount: kept mounted after the first open, so a reopen mounts nothing (R8).
+        isPrerendered
         drawerHeaderEnd={<ResetViewerSettingsButton isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />}
         onEscapeKeyDown={preventMenuSliderEscapeDismissal}
         onPointerDownOutside={() => {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -309,6 +310,97 @@ describe('ViewerSettings', () => {
 
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Viewer settings' })).not.toHaveFocus();
+    });
+  });
+
+  describe('prerendered (R8)', () => {
+    /** Counts each new instance of the probe, a row of the menu's root view. */
+    const probe = { mounts: 0 };
+    function MountProbe(): React.JSX.Element {
+      useState(() => {
+        probe.mounts += 1;
+        return probe.mounts;
+      });
+      return <span>Probe</span>;
+    }
+
+    const renderWithProbe = (): void => {
+      render(
+        <TooltipProvider>
+          <ViewerSettings
+            kernelSettings={<MountProbe />}
+            operationTimeout={{ value: mocks.operationTimeout, defaultValue: 180_000, onChange: vi.fn() }}
+          />
+        </TooltipProvider>,
+      );
+    };
+
+    beforeEach(() => {
+      probe.mounts = 0;
+    });
+
+    it('should mount nothing before first open', async () => {
+      renderWithProbe();
+      await nextTask();
+      await nextTask();
+
+      expect(probe.mounts).toBe(0);
+      expect(screen.queryByText('Probe')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-slot=dropdown-menu-content]')).toBeNull();
+    });
+
+    it('should mount nothing when the menu opens again', async () => {
+      const user = userEvent.setup();
+      renderWithProbe();
+      const trigger = screen.getByRole('button', { name: 'Viewer settings' });
+      await user.click(trigger);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      });
+      // The next copy renders hidden while the page is idle.
+      await nextTask();
+      await nextTask();
+      const prerendered = probe.mounts;
+
+      await user.click(trigger);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      expect(screen.getByText('Probe')).toBeVisible();
+      expect(probe.mounts).toBe(prerendered);
+    });
+
+    it('should reopen fresh: at the root view, keyboard on the first row', async () => {
+      const user = userEvent.setup();
+      renderWithProbe();
+      const trigger = screen.getByRole('button', { name: 'Viewer settings' });
+      act(() => {
+        trigger.focus();
+      });
+      await user.keyboard('{Enter}');
+      await waitFor(() => {
+        expect(screen.getByRole('menuitem', { name: /^Surfaces/u })).toHaveFocus();
+      });
+      await user.click(screen.getByRole('menuitem', { name: 'Timeout, 1 min' }));
+      expect(screen.getByRole('group', { name: 'Timeout' })).toBeVisible();
+
+      fireEvent.pointerDown(document.body);
+      await nextTask();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      await nextTask();
+
+      act(() => {
+        trigger.focus();
+      });
+      await user.keyboard('{Enter}');
+      const menu = screen.getByRole('menu');
+      expect(within(menu).queryByRole('group', { name: 'Timeout' })).not.toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: 'Timeout, 1 min' })).toBeVisible();
+      await waitFor(() => {
+        expect(within(menu).getByRole('menuitem', { name: /^Surfaces/u })).toHaveFocus();
+      });
+      await user.keyboard('{ArrowDown}');
+      expect(within(menu).getByRole('menuitem', { name: /^Edges/u })).toHaveFocus();
     });
   });
 

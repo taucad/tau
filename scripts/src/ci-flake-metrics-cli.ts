@@ -6,8 +6,7 @@
  * run. It reads the ledger state from the `flake-ledger` branch, the `quarantine.json` files of the checkout and the
  * owner issues the release automation marks (`flake:released`, `flake:needs-operator`) with their automation
  * comments, and the flake inbox (W10): the open owner issues with every comment and when each took its state label,
- * the issues updated in the window, the reviewer's markers on the flake pull requests and the `flake-review.yml` runs
- * that refused. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
+ * and the issues updated in the window. The rows that need every merge-group run's jobs, the merged pull requests' queue events or the stress
  * workflows' jobs (thousands of requests) are left to the weekly report, which shows every row.
  *
  * `--dashboard` also rewrites the body of the one open "Flake inbox" issue (W12; operator decision E3 B: no digest),
@@ -43,15 +42,8 @@ import {
   stressWorkflows,
 } from '#ci-flake-metrics.js';
 import type { InboxInputs, Landing, OwnerIssue, UsageStats, Window } from '#ci-flake-metrics.js';
-import {
-  inboxLabel,
-  parseReviewMarkers,
-  readComments,
-  readInbox,
-  stateLabels,
-  modifierLabels,
-} from '#ci-flake-metrics-inbox.js';
-import type { InboxIssue, ReviewMarker } from '#ci-flake-metrics-inbox.js';
+import { inboxLabel, readInbox } from '#ci-flake-metrics-inbox.js';
+import type { InboxIssue } from '#ci-flake-metrics-inbox.js';
 import { automationComments, readPages, readWorkspace } from '#ci-flake-quarantine-entry-cli.js';
 import { operatorLabel, releasedLabel, returnWindowDays } from '#ci-flake-quarantine-release.js';
 import { reportWindow, runnerMinutesOf } from '#ci-queue-health.js';
@@ -182,27 +174,9 @@ export const readUsage = async (github: Client, window: Window): Promise<UsageSt
   return { runs, runnerMinutes: Math.round(runnerMinutes * 10) / 10 };
 };
 
-/** The flake pull requests the reviewer judges: those that carry either review label. */
-const reviewedPullLabels = [stateLabels.awaitingReview, modifierLabels.reviewed] as const;
-
-type ListedPull = { readonly number: number; readonly pull_request?: unknown };
-
-/** The `flake-review.yml` runs of the window that failed: refusals. `undefined` before the workflow exists. */
-export const readRefusals = async (github: Client, window: Window): Promise<number | undefined> => {
-  try {
-    const runs = await listRuns(github, { workflow: 'flake-review.yml', ...window, status: 'completed' });
-    return runs.filter((run) => run.conclusion === 'failure').length;
-  } catch (error) {
-    if (error instanceof GitHubError && error.status === 404) {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
 /**
  * The flake inbox for the metrics (W10): every open owner issue, with when it took its state label, and every one
- * updated in the window; the reviewer's markers on the flake pull requests updated in the window; and the refusals.
+ * updated in the window.
  */
 export const readInboxInputs = async (github: Client, window: Window): Promise<InboxInputs> => {
   const open = await readInbox(github, { state: 'open', label: inboxLabel, stateSince: true });
@@ -211,26 +185,8 @@ export const readInboxInputs = async (github: Client, window: Window): Promise<I
   for (const issue of open) {
     issues.set(issue.number, issue);
   }
-  const pulls = new Set<number>();
-  for (const label of reviewedPullLabels) {
-    // oxlint-disable-next-line no-await-in-loop -- two labels, read in order
-    const listed = await readPages<ListedPull>(
-      github,
-      `/repos/${github.repository}/issues?state=all&labels=${encodeURIComponent(label)}&since=${window.from}`,
-    );
-    for (const pull of listed.filter((entry) => entry.pull_request !== undefined)) {
-      pulls.add(pull.number);
-    }
-  }
-  const reviews: ReviewMarker[] = [];
-  for (const pull of [...pulls].sort((a, b) => a - b)) {
-    // oxlint-disable-next-line no-await-in-loop -- one pull request's comments at a time
-    reviews.push(...parseReviewMarkers(await readComments(github, pull)));
-  }
   return {
     issues: [...issues.values()].sort((a, b) => a.number - b.number),
-    reviews,
-    refused: await readRefusals(github, window),
     automation: markerAuthors(),
   };
 };

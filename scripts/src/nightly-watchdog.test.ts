@@ -753,7 +753,6 @@ describe('the flake inbox rows (W10)', () => {
   it('should report one healthy row per kind when nothing is stuck', () => {
     expect(judgeInbox([issue(1)], inboxNow).map((verdict) => [verdict.workflow.name, verdict.state])).toEqual([
       ['Flake issue unclaimed', 'ok'],
-      ['Flake fix awaiting review', 'ok'],
       ['Flake claim expired', 'ok'],
     ]);
   });
@@ -783,18 +782,6 @@ describe('the flake inbox rows (W10)', () => {
     expect(failed([issue(4, { createdAt: '2026-11-01T00:00:00Z', labels: ['flake', 'flake:verifying'] })])).toEqual([]);
   });
 
-  it('should flag a fix awaiting review for more than 6 hours since the label was added', () => {
-    const awaiting = (stateSince: string): InboxIssue =>
-      issue(5, { createdAt: '2026-11-20T00:00:00Z', labels: ['flake', 'flake:awaiting-review'], stateSince });
-    expect(failed([awaiting('2026-11-30T05:00:00Z')])).toEqual([
-      [
-        'Flake fix awaiting review',
-        '#5 has waited 7.0 h for the reviewer: the reviewer task is not running or not reviewing',
-      ],
-    ]);
-    expect(failed([awaiting('2026-11-30T07:00:00Z')])).toEqual([]);
-  });
-
   it('should flag an in-progress claim that expired more than 12 hours ago, and not a live one', () => {
     const held = (at: string): InboxIssue =>
       issue(6, { createdAt: '2026-11-28T00:00:00Z', labels: ['flake', 'flake:in-progress'], comments: [claim(at)] });
@@ -813,6 +800,6 @@ describe('the flake inbox rows (W10)', () => {
   });
 
   it('should flag every kind when the inbox cannot be read', () => {
-    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed', 'failed']);
+    expect(judgeInbox(undefined, inboxNow).map((verdict) => verdict.state)).toEqual(['failed', 'failed']);
   });
 });

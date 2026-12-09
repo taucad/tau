@@ -3149,6 +3149,17 @@ export class ChatSessionStore {
     if (session === undefined) {
       return;
     }
+    this.#stopSession(session, origin);
+    if (origin === 'close-chat') {
+      /* Every sidebar Stop, whatever else it did, withdraws an edit, regenerate or continue still being admitted, as
+       * the machine's `close` did (turn reduction TD4, difference 6). The id-less form is taken only in `admitting`,
+       * so after a take-back, or over a turn, it changes nothing. */
+      session.stateActorRef.send({ type: 'withdrawTurn' });
+    }
+  }
+
+  #stopSession(session: InternalSession, origin: StopOrigin): void {
+    const { key } = session;
     /* A take-back already under way finishes as it started: a second Stop, or closing the chat, adds nothing to it. */
     if (session.stop?.withdrawing !== undefined) {
       return;
@@ -3189,10 +3200,6 @@ export class ChatSessionStore {
     this.#chatTopics.get(key.chatId)?.emit();
     if (!session.commandInFlight) {
       void this.#cancelSessionRun(session);
-    }
-    if (origin === 'close-chat') {
-      /* No send was taken back: the sidebar Stop withdraws an edit, regenerate or continue still being admitted. */
-      session.stateActorRef.send({ type: 'withdrawTurn' });
     }
   }
 

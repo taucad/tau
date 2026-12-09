@@ -3,7 +3,7 @@ import * as React from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { OverlayRoot } from '#components/overlay-root.js';
+import { OverlayPortal, OverlayRoot } from '#components/overlay-root.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '#components/dropdown-menu.js';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '#components/context-menu.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#components/dialog.js';
@@ -398,5 +398,52 @@ describe('other overlays in the overlay root', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(onOutside).not.toHaveBeenCalled();
+  });
+});
+
+describe('a persistent layer portalled with OverlayPortal', () => {
+  /** A full-screen layer at the overlays' z-index, mounted for the app's life, as the phone sidebar is. */
+  const Layer = ({ children }: { readonly children: React.ReactNode }) => (
+    <OverlayPortal>
+      <div data-testid='layer' className='fixed inset-0 z-50 bg-background'>
+        {children}
+      </div>
+    </OverlayPortal>
+  );
+
+  it('should mount in the overlay root, so a sheet opened from it shows above it', async () => {
+    const OpensSheet = () => {
+      const [isOpen, setIsOpen] = React.useState(false);
+      return (
+        <Layer>
+          <button
+            type='button'
+            onClick={() => {
+              setIsOpen(true);
+            }}
+          >
+            Search
+          </button>
+          <Sheet open={isOpen} onOpenChange={setIsOpen}>
+            <SheetContent side='bottom'>
+              <SheetTitle>Search sheet</SheetTitle>
+              <SheetDescription>Opened from the layer</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </Layer>
+      );
+    };
+    const root = renderApp(<OpensSheet />);
+    expect(root.contains(screen.getByTestId('layer'))).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Search sheet' });
+    /* Polled, since the sheet slides in: once it settles, the point at its middle is the sheet's, not the layer's. */
+    await expect
+      .poll(() => {
+        const box = sheet.getBoundingClientRect();
+        return sheet.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      })
+      .toBe(true);
   });
 });

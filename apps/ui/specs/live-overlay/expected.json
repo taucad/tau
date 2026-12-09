@@ -89,7 +89,7 @@
       },
       "kind": "defect",
       "ref": "Run G1: a page that joins a relaying worker mid-step never has the block's beginning",
-      "fixedBy": "#W3PR, W3 (chat reconnect charter): the relay's tail sync"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync"
     },
     "LiveResume.message-retire-Converges.cfg": {
       "tier": "pr",
@@ -160,7 +160,7 @@
       },
       "kind": "defect",
       "ref": "Found by W1b: a subscriber registered before the holder was heard asks it on the first heartbeat and discards frames until the lt; when the holder's generation was fenced, or its tail dropped at the cap, the lt holds nothing of a block the page already anchored, and the block's next delta lands at the wrong position. Chat reconnect charter D7 as ruled by programme control on 2026-12-02 (C15): on its lt the subscriber un-anchors every block it anchored from relayed frames that the lt's tail does not hold",
-      "fixedBy": "#W3PR, W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt (UnanchorOnLt, off here)"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt (UnanchorOnLt, off here)"
     },
     "LiveResume.target-relay-drop.cfg": {
       "tier": "pr",

@@ -17,7 +17,10 @@
  *   `FloatingPanelClose`), which is what let a pane compose its own row;
  * - a file other than the reviewed ones naming the header's slot, the sheet's grab strip or the drawer bar's height,
  *   which is what a hand-built pane header in a drawer needs;
- * - a surface override on the workbench drawer that depends on which pane is shown.
+ * - a surface override on the workbench drawer that depends on which pane is shown;
+ * - a sheet header (`DrawerBar`) that holds a Close anywhere but its `start` slot, which is how the project sheet came
+ *   to keep its name at the start and Close at the end after every pane had moved, and a phone sheet listed in
+ *   `closeAtStartSheets` whose header no longer lays out through `DrawerBar`'s slots.
  *
  * Adding a file to a reviewed list is a reviewed change to the policy rule, not a way to quiet the gate.
  */
@@ -69,6 +72,38 @@ const reviewedTokenFiles: ReadonlyMap<string, string> = new Map([
     'the chat lane frame drawn before any pane loads: an empty bar of the same height, no title and no controls',
   ],
 ]);
+
+/**
+ * Phone sheets that are plain drawers, not workbench panes, and draw their header with `DrawerBar`'s `start` and `end`
+ * slots: Close at the start, the title centred. Paths are relative to `apps/ui/app`.
+ */
+const closeAtStartSheets: readonly string[] = [
+  'routes/w.$workspace.$project/mobile-project-top-bar.tsx',
+  'routes/w.$workspace.$project/chat-interface-nav.tsx',
+  'routes/w.$workspace.$project/chat-tasks-sheet.tsx',
+];
+
+/** What marks a Close control in a sheet header's source. */
+const closeMarkers: readonly RegExp[] = [/<CloseIcon\b/, /aria-label=["'`{]*Close\b/];
+
+/** Each `<DrawerBar …>…</DrawerBar>` element in a source file, whole. */
+function drawerBars(source: string): string[] {
+  const bars: string[] = [];
+  let from = source.indexOf('<DrawerBar');
+  while (from !== -1) {
+    const end = source.indexOf('</DrawerBar>', from);
+    expect(end, 'every DrawerBar in the app has children and a closing tag').toBeGreaterThan(from);
+    bars.push(source.slice(from, end));
+    from = source.indexOf('<DrawerBar', end);
+  }
+  return bars;
+}
+
+/** The first index of a Close marker in a sheet header, or -1. */
+function firstClose(bar: string): number {
+  const indices = closeMarkers.map((marker) => bar.search(marker)).filter((index) => index !== -1);
+  return indices.length === 0 ? -1 : Math.min(...indices);
+}
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -157,5 +192,31 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     const surfaceOverrides = hostSource.match(/has-\[[^\]]*]]?:\[--drawer-surface:[^\]]*]/g) ?? [];
     expect(surfaceOverrides, 'no pane swaps the drawer surface for a ground of its own').toEqual([]);
     expect(hostSource).toContain('[--background:var(--drawer-surface)] [--sidebar-background:var(--drawer-surface)]');
+  });
+
+  it('should put a sheet header’s Close in its start slot', () => {
+    const offenders = sourceFiles(appRoot).flatMap((file) => {
+      const path = relative(appRoot, file).replaceAll('\\', '/');
+      return drawerBars(readFileSync(file, 'utf8')).flatMap((bar) => {
+        const close = firstClose(bar);
+        if (close === -1) {
+          return [];
+        }
+        const start = bar.indexOf('start={');
+        const end = bar.indexOf('end={');
+        const isInStart = start !== -1 && start < close && (end === -1 || close < end || end < start);
+        return isInStart ? [] : [path];
+      });
+    });
+    expect(offenders, 'Close is the first control of a sheet header, never in its title or end slot').toEqual([]);
+  });
+
+  it.each(closeAtStartSheets)('should lay out the %s sheet header with Close at the start', (path) => {
+    const bars = drawerBars(readFileSync(join(appRoot, path), 'utf8'));
+    expect(bars.length, `${path} draws its header with DrawerBar`).toBeGreaterThan(0);
+    for (const bar of bars) {
+      expect(bar, 'the header lays out through DrawerBar’s slots').toContain('start={');
+      expect(firstClose(bar), 'its start slot holds Close').toBeGreaterThan(bar.indexOf('start={'));
+    }
   });
 });

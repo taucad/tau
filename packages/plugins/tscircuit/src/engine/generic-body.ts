@@ -189,6 +189,7 @@ export const genericBodyOf = (
   const pads = own
     .filter((element) => element.type === 'pcb_smtpad' || element.type === 'pcb_plated_hole')
     .flatMap((element) => outlineOf(element));
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- circuit JSON field name.
   const extent = placeholder ? outlineOf({ ...component, rotation: undefined, ccw_rotation: undefined }) : [];
   const points = courtyard.length > 0 ? courtyard : pads.length > 0 ? pads : extent;
   if (points.length === 0) {

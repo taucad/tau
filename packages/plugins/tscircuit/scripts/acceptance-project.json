@@ -1,0 +1,204 @@
+{
+  "$comment": "Pins the tscircuit acceptance project by release, commit and file hash. Paths and hashes only: the source embeds vendor-derived footprint geometry and model URLs, so it is fetched at run time into a temporary directory and never committed (blueprint R19). Read by acceptance.mts.",
+  "project": "tscircuit/standard-jst-programmer",
+  "license": "MIT",
+  "version": "0.8.1",
+  "packageReleaseId": "abfa4f06-65e1-49af-9ef6-f50288580cc1",
+  "commit": "27df1221fa2e487ce32f3243551ed71306ae9afe",
+  "entry": "preview.circuit.tsx",
+  "files": {
+    "LICENSE": {
+      "sha256": "6220df8dfc095828d603c125f3c1d434b1df36a2744b44d4e381c7419b8a5301",
+      "bytes": 1079
+    },
+    "circuits/programmer.circuit.tsx": {
+      "sha256": "9d4c7211609fd290d00ae3ce8df958101cb0ba48c7c9afac9a6368bec7bb70f5",
+      "bytes": 59
+    },
+    "circuits/side.circuit.tsx": {
+      "sha256": "89c9de9418d09bcd069a78e5371a981ba2405cc315a7a83e22cfbbe806ca0a7d",
+      "bytes": 2544
+    },
+    "circuits/upward.circuit.tsx": {
+      "sha256": "3cd6c1fed5f6d1ddb8a859c3db224479e5dcba4d3eee1a6147654be23dfd5ae3",
+      "bytes": 2594
+    },
+    "connectors.tsx": {
+      "sha256": "4f862ed6ccfc40d888cd3fe714b39202ecd98c0112b2199a112c8ff3a2d27c47",
+      "bytes": 2928
+    },
+    "footprints/INA219AIDCNR.tsx": {
+      "sha256": "c355d4f9ecebbaaa9938099e18b680df25ae8581becb35053de80f80c22ca8b6",
+      "bytes": 2903
+    },
+    "footprints/JstPowerSide.tsx": {
+      "sha256": "9de4f88215470fd3b94bbf2451c3cc101f44818b6c8ca21e2b06b2815647c2e4",
+      "bytes": 2321
+    },
+    "footprints/JstPowerUpward.tsx": {
+      "sha256": "2ffdfee28910e01a5e006885579c89c30707848bb76797043bf8d8e730de1c5a",
+      "bytes": 2403
+    },
+    "footprints/JstSwdResetSide.tsx": {
+      "sha256": "ba11a22c0b312c2dc839b7b46a6b9c78c224a7fe3a55397e06b3162385363f18",
+      "bytes": 4035
+    },
+    "footprints/JstSwdResetUpward.tsx": {
+      "sha256": "9145441a6c21e81fa959e5fee8c5f847c79dc112f8fc3404d9ffa6ac662ca0fc",
+      "bytes": 2671
+    },
+    "footprints/JstSwdSide.tsx": {
+      "sha256": "8c2d3cb4cb58149cd2890f5cee41bb10aac9442b845ffdbd98e34df9c30a09ff",
+      "bytes": 3121
+    },
+    "footprints/JstSwdUpward.tsx": {
+      "sha256": "f48153f6128653dcddbf9af6a037393520d00dab532436836f5b7e0ef7dd43b6",
+      "bytes": 2859
+    },
+    "footprints/PowerSelector.tsx": {
+      "sha256": "b4af1ec380d17be7d5bbbd74ab12f842f804b6a683e609f3277983fd5c8dbf75",
+      "bytes": 4088
+    },
+    "footprints/SN74AHCT1G125DCKR.tsx": {
+      "sha256": "086bf6cdcbf1d0243a711d7bbdc3d0ed6cd3fe02bdb591f8a8383b20541bf3d8",
+      "bytes": 2485
+    },
+    "footprints/TagConnectIdcHeader.tsx": {
+      "sha256": "6126228fff1b17c7f17a5b1866eafb8a0278c3eb0b1bc425bb16e479ab198651",
+      "bytes": 2198
+    },
+    "footprints/XL_1615RGBC_2812B_S.tsx": {
+      "sha256": "fc9514491a465df5535c2688eb553bfae4b5b8fa4f1b953767495bcb69412019",
+      "bytes": 3719
+    },
+    "footprints/ftsh-103-model.json": {
+      "sha256": "2e1f3cd7da7984c8fbba2be7d1791f071ad9e0b772d5119c85ab10bd9ad190d1",
+      "bytes": 4063
+    },
+    "index.tsx": {
+      "sha256": "f5ca20a584d8389c14f6bbbd1e9d2828766ca375bca2958c4af36a40dab972c0",
+      "bytes": 248
+    },
+    "package.json": {
+      "sha256": "0529e13bbf20263a38fd32437d837867946dd9ab41e0710d90d2753d10f6f3a0",
+      "bytes": 1214
+    },
+    "preview.circuit.tsx": {
+      "sha256": "425f1c0fc0ffaa1d591bd96a7e11502714f2d6f68df95ba011998c8ac90ea9a7",
+      "bytes": 207
+    },
+    "programmer.tsx": {
+      "sha256": "7a85e0250e20d2d036d7b3a27ed812c9df129661e5815363b862b20069f45a21",
+      "bytes": 19132
+    },
+    "routing/ProgrammerFinishingTraces.tsx": {
+      "sha256": "38cc2da07985c586c873a44b89ce7993406a329d593a1529e4caec77c1a09964",
+      "bytes": 1014
+    },
+    "routing/RoutedTrace.tsx": {
+      "sha256": "a16d1ddd526284cac286c2146cbc414d0868de28a08085293380224c6348217a",
+      "bytes": 886
+    },
+    "routing/finishing-paths.json": {
+      "sha256": "aa5fd82017cc95c2a7eed199f80d8f05da04523d718e711a8994d8a1d4d92ec0",
+      "bytes": 273938
+    },
+    "routing/signal-finishing-paths.json": {
+      "sha256": "9324490a4b66ca5934c2ec5d98dbd154804522dae7c533de77774c920e03f5d2",
+      "bytes": 183293
+    },
+    "routing/uart-paths.json": {
+      "sha256": "0e9deaad777367f154728822a9c47eec94ef6bf87beaf679ca94df3a29fa84f2",
+      "bytes": 28623
+    },
+    "rp2040/DiscreteRp2040Support.tsx": {
+      "sha256": "10d2f09991b3d87903fa97b7acb7bb08abf15c992cd7d915bd50a7fde7190d9c",
+      "bytes": 27209
+    },
+    "rp2040/LICENSE": {
+      "sha256": "31fe014f6f8f345aa3a0b7132e9d6e2bac8a72d466b02e7a655452bf9c7af4c7",
+      "bytes": 1066
+    },
+    "rp2040/imports/AP2112K_3_3TRG1.tsx": {
+      "sha256": "d82acd3fb3f3236ab9739c82395a08de0ddbddb3f51e8fcb7f4fc01f1bae3b9d",
+      "bytes": 983
+    },
+    "rp2040/imports/B5819W_SL.tsx": {
+      "sha256": "577327d70f95b1ff5a0f0373c859b777e17e3753c2c90568bb1f4e12bc5d6cb0",
+      "bytes": 917
+    },
+    "rp2040/imports/RP2040.tsx": {
+      "sha256": "e2140329aef92ba86cab200cffa6f1933a9179f8ee20a571ec3163df496e707b",
+      "bytes": 2010
+    },
+    "rp2040/imports/SKRPACE010.tsx": {
+      "sha256": "745f9d1547555301203320a662120eda30b69212d7b0ba9d8b38523583eaffe5",
+      "bytes": 933
+    },
+    "rp2040/imports/TYPE_C_16PIN_2MD_073_.tsx": {
+      "sha256": "a951c62cdfcc51aa544bc43cacb8f8ce99ef2d7a58f45ba089cb66a0a54673fb",
+      "bytes": 1128
+    },
+    "rp2040/imports/W25Q16JVUXIQ.tsx": {
+      "sha256": "2fe08e9a5ca676ada8ff84b1072cf0e66ccb6d599ac01a44aa0b9ee7df60bdbc",
+      "bytes": 898
+    },
+    "rp2040/imports/X322512MSB4SI.tsx": {
+      "sha256": "9a513d384dc3b72a9fcc8de4d161ecee826d9be7d8efcbe5bcada595ec92115b",
+      "bytes": 857
+    },
+    "rp2040/imports/XL_1608SURC_06.tsx": {
+      "sha256": "3c815b61b7f9eae42be0b5446c2282c89ec975389555dcd2ce84524e01a3d161",
+      "bytes": 959
+    },
+    "schematic/signal-labels.ts": {
+      "sha256": "f268b75b525c7388f87a1ab44269cb333e5e83883f06630efa4a1e8d0baf0899",
+      "bytes": 1377
+    },
+    "tag-connect.tsx": {
+      "sha256": "9d2297beba583c7445cd0616d2fc729de7c088bae0ad5974166a5526bb99264b",
+      "bytes": 3067
+    },
+    "tscircuit.config.json": {
+      "sha256": "fda5d40ae1d443005aa92c42eed1dfce37937563b33937e30f2a4f9cc41552c4",
+      "bytes": 292
+    },
+    "tsconfig.json": {
+      "sha256": "2170234296e4286953fef06772a529ae65a9cd261ca45f42c2ef4e47dfd43b51",
+      "bytes": 631
+    }
+  },
+  "expected": {
+    "$comment": "Measurements of earlier runs, for comparison. upstream: @tscircuit/core called directly under bun with Tau's platform object plus placementDrcChecksDisabled (2026-12-09 review, core-route-probe.tsx). tau: Tau's kernel at the named core.",
+    "upstream": {
+      "0.0.2237": {
+        "errors": {},
+        "pcbTrace": 158,
+        "pcbVia": 121,
+        "probeRouteSha256": "46ff221bff4834d74536641fdb1873b74ab4810c3197a5b9fbd0e79b164ccd64",
+        "evidence": "runs/2026-12-09-review/evidence/core2237-gateoff.json"
+      },
+      "0.0.2507": {
+        "errors": {
+          "pcb_pad_pad_clearance_error": 13
+        },
+        "pcbTrace": 158,
+        "pcbVia": 121,
+        "probeRouteSha256": "e26a94b43bccd37abd2b2978bc7eb503777806b91094129cfd9a8b572d1246aa",
+        "evidence": "runs/2026-12-09-review/evidence/core2507-gateoff.json"
+      }
+    },
+    "tau": {
+      "0.0.1844": {
+        "errors": {
+          "pcb_autorouting_error": 1,
+          "pcb_port_not_connected_error": 167,
+          "pcb_trace_missing_error": 46
+        },
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "evidence": "runs/2026-12-08-reproduction/evidence/probe-local.json"
+      }
+    }
+  }
+}

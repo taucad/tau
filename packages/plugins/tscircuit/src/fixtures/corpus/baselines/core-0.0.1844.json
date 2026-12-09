@@ -1,0 +1,32 @@
+{
+  "engine": {
+    "@tscircuit/core": "0.0.1844"
+  },
+  "provenance": "tau-kernel",
+  "note": "Recorded by src/corpus.test.ts with TAU_CORPUS_RECORD=1; review the diff before committing.",
+  "boards": {
+    "edge-programmer": {
+      "settleBudget": 20000,
+      "circuit": {
+        "errors": {
+          "pcb_autorouting_error": 1,
+          "pcb_port_not_connected_error": 14,
+          "pcb_trace_missing_error": 6
+        },
+        "pcbTrace": 0,
+        "pcbVia": 0,
+        "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "schematicSheets": 3,
+        "cadComponents": 6
+      },
+      "board": {
+        "rendered": true,
+        "componentsWithoutBody": [],
+        "issues": {
+          "error": 21,
+          "warning": 18
+        }
+      }
+    }
+  }
+}

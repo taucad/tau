@@ -1,0 +1,76 @@
+[
+  {
+    "from": ".U1 > .CORE",
+    "to": ".R1 > .pin1",
+    "connection": "U1.pin5",
+    "route": [
+      {
+        "route_type": "wire",
+        "x": 4,
+        "y": 3,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "via",
+        "x": 4,
+        "y": 3,
+        "from_layer": "top",
+        "to_layer": "inner1",
+        "via_diameter": 0.55,
+        "via_hole_diameter": 0.3
+      },
+      {
+        "route_type": "wire",
+        "x": 4,
+        "y": 3,
+        "width": 0.15,
+        "layer": "inner1"
+      },
+      {
+        "route_type": "wire",
+        "x": 4,
+        "y": -1,
+        "width": 0.15,
+        "layer": "inner1"
+      },
+      {
+        "route_type": "wire",
+        "x": 2.5,
+        "y": -2.5,
+        "width": 0.15,
+        "layer": "inner1"
+      },
+      {
+        "route_type": "wire",
+        "x": 2.5,
+        "y": -5,
+        "width": 0.15,
+        "layer": "inner1"
+      },
+      {
+        "route_type": "via",
+        "x": 2.5,
+        "y": -5,
+        "from_layer": "inner1",
+        "to_layer": "top",
+        "via_diameter": 0.55,
+        "via_hole_diameter": 0.3
+      },
+      {
+        "route_type": "wire",
+        "x": 2.5,
+        "y": -5,
+        "width": 0.15,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": 3.49,
+        "y": -5,
+        "width": 0.15,
+        "layer": "top"
+      }
+    ]
+  }
+]

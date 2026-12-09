@@ -862,10 +862,13 @@ type InternalSession = ChatSession & {
   transcriptAwaitsForeignScan: boolean;
   commandInFlight: boolean;
   /**
-   * The command `commandInFlight` names, set and cleared with it: the transport of one command, not the turn (TD5). A
-   * Stop pressed after L3 released its turn is aimed at its run, as the store's copy of the command aimed it.
+   * The run of the turn L3 released while its command was still out, cleared with `commandInFlight`: a Stop pressed
+   * meanwhile is aimed at it, as the store's copy of the command aimed it (TD5). A turn an earlier release let go
+   * leaves it unset.
    */
-  inFlightCommand: HostCommand | undefined;
+  runRefusedWithCommandOut: string | undefined;
+  /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD2). */
+  seedAwaitsDispatch: boolean;
   /** The Stop this page is carrying out, until nothing is left to wait for ({@link PendingStop}). */
   stop: PendingStop | undefined;
   /** The gate the outbox last waited on, for its diagnostic (logged once per change). */
@@ -2993,6 +2996,7 @@ export class ChatSessionStore {
     }
     const gesture = session.pendingSeedGesture;
     session.pendingSeedGesture = undefined;
+    session.seedAwaitsDispatch = true;
     /* The seed is a turn request like any other: it clears the chat's saved error in every tab (TQ2 C). */
     session.persistenceActorRef.send({ type: 'turnRequested' });
     this.#stampTurnRequest(session);
@@ -5174,6 +5178,11 @@ export class ChatSessionStore {
       if (wait !== undefined && wait.commandId === turn?.request.command?.commandId) {
         this.#endHostWait(session);
       }
+      /* The turn L3 releases with its command out keeps that command's run as a Stop's target (TD5). */
+      if (session.commandInFlight && selectChatTurn(snapshot) !== undefined) {
+        session.runRefusedWithCommandOut = turnRunOf(session);
+      }
+      session.seedAwaitsDispatch = false;
       machine.send({ type: 'logRefused' });
       return;
     }
@@ -6363,6 +6372,9 @@ export class ChatSessionStore {
         admitting = admits;
         /* Difference 13: an admission that ended with no turn (refused, unpublished, withdrawn) holds nothing unless a
          * command is in flight (TD2). */
+        if (ended && selectChatTurn(session.stateActorRef.getSnapshot()) === undefined) {
+          session.seedAwaitsDispatch = false;
+        }
         if (ended) {
           this.#disposeIfUnreferenced(session);
         }
@@ -6512,6 +6524,8 @@ export class ChatSessionStore {
 
   /** Dispatch one admitted command; its run reaches the transcript through the projection alone (T3). */
   async #dispatchTurn(session: InternalSession, request: ChatRequest): Promise<void> {
+    /* A dispatch ends the seed's wait for one, whatever it then does (TD2). */
+    session.seedAwaitsDispatch = false;
     if (request.queueId !== undefined && session.messageQueueRef.getSnapshot().status !== 'active') {
       return;
     }
@@ -6535,7 +6549,7 @@ export class ChatSessionStore {
       return;
     }
     session.commandInFlight = true;
-    session.inFlightCommand = command;
+    session.runRefusedWithCommandOut = undefined;
     /* A Stop left from an earlier turn ends here; one aimed at this very request is carried out once it is accepted. */
     if (session.stop?.target !== command.payload.runId) {
       this.#releaseStop(session);
@@ -6597,7 +6611,7 @@ export class ChatSessionStore {
         return;
       }
       session.commandInFlight = false;
-      session.inFlightCommand = undefined;
+      session.runRefusedWithCommandOut = undefined;
       this.#refreshStatus(session);
       /* HA-I4: a queued Start's command stays in the outbox on a `wait`, which sends it again by its key: the chat
        * holds the turn meanwhile. */
@@ -6714,7 +6728,7 @@ export class ChatSessionStore {
     } finally {
       if (session.commandAbort === abort) {
         session.commandInFlight = false;
-        session.inFlightCommand = undefined;
+        session.runRefusedWithCommandOut = undefined;
         session.commandAbort = undefined;
         if (this.#observed.get(session.key)?.status === 'refused') {
           /* A command answered after its chat's log read was refused: nothing will fold its run here. */
@@ -7868,7 +7882,8 @@ export class ChatSessionStore {
       transcriptSettled: this.#createdEmpty.has(key),
       transcriptAwaitsForeignScan: false,
       commandInFlight: false,
-      inFlightCommand: undefined,
+      runRefusedWithCommandOut: undefined,
+      seedAwaitsDispatch: false,
       stop: undefined,
       queueHold: undefined,
       refreshDeferred: false,
@@ -8015,35 +8030,20 @@ export class ChatSessionStore {
   }
 
   /**
-   * The run of the command in flight once L3 released its turn: the chat's read was refused for good, so the release
-   * named no command and the Stop stays the command's, owed until the log shows its run (TD5). After a release that
-   * named the command (L1, an outcome) there is none, and the Stop reads the log.
+   * The run of the command in flight whose turn L3 released (TD5): a Stop stays that command's, owed until the log shows
+   * its run. After a release that named the command first (L1, an outcome) there is none, and the Stop reads the log.
    */
   #refusedReadCommandRun(session: InternalSession): string | undefined {
-    const command = session.inFlightCommand;
-    if (
-      !session.commandInFlight ||
-      this.#observed.get(session.key)?.status !== 'refused' ||
-      (command?.type !== 'start' && command?.type !== 'resume')
-    ) {
-      return undefined;
-    }
-    return command.payload.runId;
+    return session.commandInFlight ? session.runRefusedWithCommandOut : undefined;
   }
 
   /**
-   * A seed whose gesture the machine holds in `holding.log`, with no turn yet: it holds the session until L4 admits it
-   * or L3 refuses it, as the seed's start held it as built (TD2). A person's held gesture holds nothing.
+   * A gesture the machine holds in `holding.log`, with no turn yet, while the seed's start awaits its dispatch: the seed's
+   * own, or one that replaced it. It holds the session until L4 admits it or L3 refuses it, as the seed's start held it
+   * as built (TD2). With no seed awaiting, a held gesture holds nothing.
    */
   #holdsSeedGesture(session: InternalSession): boolean {
-    const snapshot = session.stateActorRef.getSnapshot();
-    const gesture = selectChatGesture(snapshot);
-    return (
-      snapshot.matches({ run: { holding: 'log' } }) &&
-      gesture?.kind === 'regenerate' &&
-      gesture.requestId !== undefined &&
-      gesture.requestId === session.seedRequestId
-    );
+    return session.seedAwaitsDispatch && session.stateActorRef.getSnapshot().matches({ run: { holding: 'log' } });
   }
 
   /** Dispose an unviewed session once nothing holds it, after the current step. */

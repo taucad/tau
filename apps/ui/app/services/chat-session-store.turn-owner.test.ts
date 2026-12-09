@@ -38,6 +38,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** A new chat whose durable first message waits to be sent (`Chat.startupRequest`). */
+const seeded = (chatId: string): Device => {
+  const seed: MyUIMessage = {
+    id: 'msg_seed',
+    role: 'user',
+    parts: [{ type: 'text', text: 'Make a cube' }],
+    metadata: { status: 'pending' },
+  };
+  const device = createDevice();
+  device.records.set(chatId, {
+    id: chatId,
+    resourceId: 'project_turn_release',
+    name: '',
+    messages: [seed],
+    createdAt: 0,
+    updatedAt: 0,
+    startupRequest: {
+      id: 'req_seed',
+      kind: 'regenerate-tail',
+      messageId: seed.id,
+      message: seed,
+      source: 'homepage-initial-message',
+      createdAt: 1,
+    },
+  });
+  return device;
+};
+
 describe('a continue reads submitted until its run reopens', () => {
   it.each([
     {
@@ -138,30 +166,7 @@ describe('the session’s hold against disposal', () => {
 
   it('a seed held in holding.log behind another tab’s live run keeps its session when its last view closes, and is sent once that run ends', async () => {
     const chatId = 'chat_w6c_seed_held';
-    const seed: MyUIMessage = {
-      id: 'msg_seed',
-      role: 'user',
-      parts: [{ type: 'text', text: 'Make a cube' }],
-      metadata: { status: 'pending' },
-    };
-    const device: Device = createDevice();
-    device.records.set(chatId, {
-      id: chatId,
-      resourceId: 'project_turn_release',
-      name: '',
-      messages: [seed],
-      createdAt: 0,
-      updatedAt: 0,
-      startupRequest: {
-        id: 'req_seed',
-        kind: 'regenerate-tail',
-        messageId: seed.id,
-        message: seed,
-        source: 'homepage-initial-message',
-        createdAt: 1,
-      },
-    });
-    const tab = await openTab(device, chatId);
+    const tab = await openTab(seeded(chatId), chatId);
     try {
       const log = createLog(tab.store, chatId);
       log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
@@ -178,6 +183,43 @@ describe('the session’s hold against disposal', () => {
     } finally {
       tab.close();
     }
+  });
+
+  it('a gesture that replaces the seed’s held one in holding.log keeps the session too, and is sent once that run ends', async () => {
+    const chatId = 'chat_w6c_seed_replaced';
+    const tab = await openTab(seeded(chatId), chatId);
+    try {
+      const log = createLog(tab.store, chatId);
+      log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+      await vi.waitFor(() => {
+        expect(runState(tab)).toMatch(/^holding\.log/);
+      }, bound);
+      await tab.store.requestTurn(chatId, regenerate('r'));
+      expect(runState(tab)).toMatch(/^holding\.log/);
+      tab.store.release(chatId);
+      await settle();
+      expect(tab.store.get(chatId)).toBeDefined();
+      log.read([lifecycleRow(2, 'cancelled', 'run_b')]);
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toEqual(['req_r']);
+      }, bound);
+    } finally {
+      tab.close();
+    }
+  });
+
+  it('a gesture held in holding.log with no seed awaiting lets an unviewed session go', async () => {
+    await onQuietLog('chat_w6c_held_no_seed', {}, async (tab, log) => {
+      log.read([admitted(0, 'run_b', 'b'), lifecycleRow(1, 'running', 'run_b')]);
+      await tab.store.requestTurn(tab.chatId, regenerate('r'));
+      await vi.waitFor(() => {
+        expect(runState(tab)).toMatch(/^holding\.log/);
+      }, bound);
+      tab.store.release(tab.chatId);
+      await vi.waitFor(() => {
+        expect(tab.store.get(tab.chatId)).toBeUndefined();
+      }, bound);
+    });
   });
 });
 
@@ -227,6 +269,33 @@ describe('a Stop’s target while a command is out', () => {
       await settle();
       expect(cancels(tab)).toEqual([]);
       expect(tab.store.isStopping(tab.chatId)).toBe(true);
+    });
+  });
+
+  it('after L1 released its turn and L3 then refused the read, a Stop has no target: on acceptance its one cancel names the log’s live run, as built', async () => {
+    const answers = createAnswers(['req_r']);
+    await onQuietLog('chat_w6c_stop_l1_l3', { answer: answers.respond, observed: true }, async (tab, log) => {
+      await tab.store.requestTurn(tab.chatId, regenerate('r'));
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toEqual(['req_r']);
+      });
+      log.read([admitted(0, 'req_r', 'r'), lifecycleRow(1, 'running', 'req_r'), lifecycleRow(2, 'completed', 'req_r')]);
+      await vi.waitFor(() => {
+        expect(runState(tab)).toBe('idle');
+      }, bound);
+      log.read([admitted(3, 'run_b', 'b'), lifecycleRow(4, 'running', 'run_b')]);
+      await settle();
+      tab.store.receiveHostReadAnswer(tab.chatId, { status: 'refused', reason: 'unreadable' });
+      await settle();
+      tab.store.stopRun(tab.chatId, 'stop-button');
+      await settle();
+      expect(cancels(tab)).toEqual([]);
+      answers.resolve('req_r', applied({ commandId: 'req_r' } as HostCommand));
+      await vi.waitFor(() => {
+        expect(cancels(tab)).toEqual(['run_b']);
+      }, bound);
+      await settle();
+      expect(cancels(tab)).toEqual(['run_b']);
     });
   });
 

@@ -41,15 +41,6 @@
       "evidence": "11 flake events (retry 11) in its last 68 executions; runs 47858478692, 47965757002, 47968966364, 47974639407, 48021661863, 48043172435, 48049060632, 48181035782, 48210075951, 48215419790, …"
     },
     {
-      "test": "src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.save: the save lands within S7 while grep runs (save latency ≤ 100 ms)",
-      "owner": "rifont",
-      "issue": 3459,
-      "class": "unreproduced",
-      "created": "2026-12-09",
-      "expires": "2026-12-23",
-      "evidence": "4 flake events (same-hash 3, lineage 1) in its last 214 executions; runs 47278181652, 47790656805, 48157397134, 48206285840; ejected #3318, #3407, #3456, #3466 from the merge queue in 7 days, each passing on the same inputs after"
-    },
-    {
       "test": "src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch",
       "owner": "rifont",
       "issue": 3497,

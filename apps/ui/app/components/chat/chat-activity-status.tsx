@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CirclePause } from 'lucide-react';
 import { cn } from '@taucad/ui/utils/cn';
-import { ChatActivityLineContent } from '@taucad/chat-ui/components/chat-activity-group';
+import { ChatActivityLineContent, ChatRow } from '@taucad/chat-ui/components/chat-activity-group';
 import { defaultMorphTiming, metalMorphSpinnerSpeed } from '#components/geometry/loader/metal-morph-sequence.js';
 import '#styles/shiny-text.css';
 import { ChatActivitySpinner } from '#components/chat/chat-activity-spinner.js';
@@ -168,11 +168,13 @@ type ChatActivityStatusProperties = {
 export const ChatActivityStatus = ({ cue, startedAt, className }: ChatActivityStatusProperties): React.JSX.Element => {
   const { leading, label, meta } = chatActivityLiveParts(cue, startedAt);
   return (
-    <div
-      data-slot='activity-live-line'
-      className={cn('flex h-6 min-w-0 items-center gap-1.5 text-sm font-normal text-muted-foreground', className)}
-    >
-      <ChatActivityLineContent leading={leading} label={label} meta={meta} isCollapsible={false} />
-    </div>
+    <ChatRow className={className}>
+      <div
+        data-slot='activity-live-line'
+        className='flex min-w-0 flex-1 items-center gap-1.5 text-sm font-normal text-muted-foreground'
+      >
+        <ChatActivityLineContent leading={leading} label={label} meta={meta} isCollapsible={false} />
+      </div>
+    </ChatRow>
   );
 };

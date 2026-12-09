@@ -6,21 +6,26 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import type { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
   ChatToolCardIcon,
-  ChatToolCardList,
   ChatToolCardListItem,
   ChatToolCardTitle,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import type { ChatToolCardStatus, ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
+import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
 import { formatDisplayLabel } from '@taucad/ui/utils/label';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
+import { useFeature } from '#flags/use-feature.js';
 import {
+  ParameterFileLink,
   formatParameterValue,
   parameterLabel,
+  reasonLine,
 } from '#routes/w.$workspace.$project/chat-message-tool-get-parameters.js';
 
 type Operation = ReturnType<typeof parameterSetOperationSchema.parse>;
@@ -41,9 +46,6 @@ type Phrase = {
   /** The values the operation writes, when it writes more than its header can say. */
   readonly rows: readonly EditRow[];
 };
-
-const plural = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
 
 const setPhrase = (rest: string, rows: readonly EditRow[] = []): Phrase => ({
   base: 'Set',
@@ -83,12 +85,12 @@ const batchPhrase = (operation: Extract<Operation, { kind: 'batch' }>): Phrase =
   const [only] = rows;
   return rows.length === 1 && only !== undefined
     ? setPhrase(`${only.name} to ${only.value}`)
-    : setPhrase(plural(rows.length, 'parameter'), rows);
+    : setPhrase(countOf(rows.length, 'parameter'), rows);
 };
 
 const valuesPhrase = (operation: Extract<Operation, { kind: 'replace-group-values' | 'create-group' }>): Phrase => {
   const rows = valueRows(operation.values);
-  const count = rows.length === 0 ? '' : ` · ${plural(rows.length, 'parameter')}`;
+  const count = rows.length === 0 ? '' : ` · ${countOf(rows.length, 'parameter')}`;
   const phrase =
     operation.kind === 'create-group'
       ? groupPhrase(['Create', 'Creating', 'Created'], `group ${operation.group}${count}`)
@@ -170,22 +172,26 @@ const clauseOf = (phrase: Phrase): string => `${phrase.base.toLowerCase()} ${phr
 
 type Presentation = {
   readonly verb: string;
-  readonly detail: string;
+  readonly target: string;
+  /** The short result after " · ": "no change", or why the change failed. */
+  readonly outcome?: string;
   readonly status: ChatToolCardStatus;
   readonly icon: typeof SlidersHorizontal;
   readonly tone?: ChatToolIconTone;
-  /** Why the operation settled as it did, when it did not apply. */
+  /** Why the operation settled as it did, when it did not apply: the host's message, never its code. */
   readonly reason?: string;
+  /** The host's code for the outcome, for Tau's debug setting only. */
+  readonly code?: string;
   readonly isDefaultOpen?: true;
 };
 
-/** A failure's message, with its code after it when the message does not already carry it. */
-const reasonOf = (outcome: Extract<Outcome, { message: string }>): string => {
+/** Said for a change the host rejected without words. */
+const notApplied = 'The change wasn’t applied.';
+
+/** A failure's message alone; a message that is only its code says nothing to a person. */
+const messageOf = (outcome: Extract<Outcome, { message: string }>): string | undefined => {
   const message = outcome.message.trim();
-  if (message === '') {
-    return outcome.code;
-  }
-  return message.includes(outcome.code) ? message : `${message} (${outcome.code})`;
+  return message === '' || message === outcome.code || reasonLine(message) === undefined ? undefined : message;
 };
 
 /**
@@ -201,7 +207,8 @@ const presentationOf = (outcome: Outcome, phrase: Phrase): Presentation => {
       const isNoOp = outcome.write === 'authority-no-op' || outcome.write === 'durable-no-op';
       return {
         verb: phrase.done,
-        detail: `${phrase.rest}${isNoOp ? ' · no change' : ''}`,
+        target: phrase.rest,
+        ...(isNoOp ? { outcome: 'no change' } : {}),
         status: 'ready',
         icon: SlidersHorizontal,
       };
@@ -209,7 +216,7 @@ const presentationOf = (outcome: Outcome, phrase: Phrase): Presentation => {
     case 'confirmation-required': {
       return {
         verb: 'Awaiting confirmation',
-        detail: `to ${clauseOf(phrase)}`,
+        target: `to ${clauseOf(phrase)}`,
         status: 'warning',
         icon: SlidersHorizontal,
         tone: 'warning',
@@ -218,30 +225,35 @@ const presentationOf = (outcome: Outcome, phrase: Phrase): Presentation => {
     case 'cancelled-before-apply': {
       return {
         verb: 'Cancelled',
-        detail: phrase.base === 'Cancel' ? phrase.rest : `· ${clauseOf(phrase)}`,
+        target: phrase.base === 'Cancel' ? phrase.rest : `· ${clauseOf(phrase)}`,
         status: 'ready',
         icon: SlidersHorizontal,
       };
     }
     case 'rejected':
     case 'known-not-applied-failure': {
+      const message = messageOf(outcome);
       return {
         verb: 'Couldn’t',
-        detail: clauseOf(phrase),
+        target: clauseOf(phrase),
+        outcome: message === undefined ? 'not applied' : (reasonLine(message) ?? 'not applied'),
         status: 'error',
         icon: XCircle,
         tone: 'error',
-        reason: reasonOf(outcome),
+        reason: message ?? notApplied,
+        code: outcome.code,
       };
     }
     case 'indeterminate': {
+      const message = messageOf(outcome);
       return {
         verb: 'Not confirmed',
-        detail: `· ${clauseOf(phrase)}`,
+        target: `· ${clauseOf(phrase)}`,
         status: 'warning',
         icon: AlertTriangle,
         tone: 'warning',
-        reason: reasonOf(outcome),
+        ...(message === undefined ? {} : { reason: message }),
+        code: outcome.code,
         isDefaultOpen: true,
       };
     }
@@ -250,8 +262,9 @@ const presentationOf = (outcome: Outcome, phrase: Phrase): Presentation => {
 
 function EditRows({ rows }: { readonly rows: readonly EditRow[] }): ReactNode {
   return (
-    <ChatToolCardList maxHeight='max-h-48'>
-      {rows.map((row) => (
+    <ChatToolCappedList
+      label='Parameter values'
+      rows={rows.map((row) => (
         <ChatToolCardListItem key={row.key} className='[&>span]:flex-1'>
           <span className='flex min-w-0 items-baseline gap-2'>
             <span className='min-w-0 flex-1 truncate'>{row.name}</span>
@@ -262,33 +275,53 @@ function EditRows({ rows }: { readonly rows: readonly EditRow[] }): ReactNode {
           </span>
         </ChatToolCardListItem>
       ))}
-    </ChatToolCardList>
+    />
+  );
+}
+
+/** The outcome's code, for Tau's debug setting only: a person reads the message. */
+function OutcomeDetails({ code }: { readonly code: string }): React.JSX.Element {
+  return (
+    <details data-slot='tool-error-details' className='text-xs'>
+      <summary className='text-muted-foreground hover:text-foreground'>Details</summary>
+      <code className='mt-1 self-start rounded bg-muted px-1 font-mono text-[0.95em] text-foreground'>{code}</code>
+    </details>
   );
 }
 
 function OperationCard({
   presentation,
   rows,
+  targetFile,
 }: {
   readonly presentation: Presentation;
   readonly rows: readonly EditRow[];
+  /** The file the call changes, linked as the body's first row. */
+  readonly targetFile?: string;
 }): React.JSX.Element {
-  const { verb, detail, status, icon, tone, reason, isDefaultOpen } = presentation;
+  const isDebug = useFeature('tauDebug');
+  const { verb, target, outcome, status, icon, tone, reason, code, isDefaultOpen } = presentation;
   const hasBody = reason !== undefined || rows.length > 0;
   return (
     <ChatToolCard variant='minimal' status={status} isCollapsible={hasBody} isDefaultOpen={isDefaultOpen === true}>
       <ChatToolCardHeader>
         <ChatToolCardIcon icon={icon} {...(tone === undefined ? {} : { tone })} />
         <ChatToolCardTitle>
-          <ChatToolLabel verb={verb}>
-            <ChatToolDescription>{detail}</ChatToolDescription>
-          </ChatToolLabel>
+          <ChatToolHeadline verb={verb} target={target} {...(outcome === undefined ? {} : { outcome })} />
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       {hasBody ? (
         <ChatToolCardContent>
-          {reason === undefined ? undefined : <p className='py-1 text-xs text-muted-foreground'>{reason}</p>}
-          {rows.length > 0 ? <EditRows rows={rows} /> : undefined}
+          <ChatToolCardBody>
+            {targetFile === undefined || targetFile === '' ? undefined : (
+              <p>
+                In <ParameterFileLink targetFile={targetFile} />
+              </p>
+            )}
+            {reason === undefined ? undefined : <ChatToolProse text={reason} />}
+            {isDebug && code !== undefined && reason !== undefined ? <OutcomeDetails code={code} /> : undefined}
+            {rows.length > 0 ? <EditRows rows={rows} /> : undefined}
+          </ChatToolCardBody>
         </ChatToolCardContent>
       ) : undefined}
     </ChatToolCard>
@@ -301,17 +334,17 @@ const pendingPresentation = (state: string, phrase: Phrase): Presentation => {
     case 'approval-requested': {
       return {
         verb: 'Awaiting approval',
-        detail: `to ${clauseOf(phrase)}`,
+        target: `to ${clauseOf(phrase)}`,
         status: 'warning',
         icon: SlidersHorizontal,
         tone: 'warning',
       };
     }
     case 'output-denied': {
-      return { verb: 'Not approved', detail: `· ${clauseOf(phrase)}`, status: 'ready', icon: SlidersHorizontal };
+      return { verb: 'Not approved', target: `· ${clauseOf(phrase)}`, status: 'ready', icon: SlidersHorizontal };
     }
     default: {
-      return { verb: phrase.pending, detail: `${phrase.rest}…`, status: 'loading', icon: SlidersHorizontal };
+      return { verb: phrase.pending, target: `${phrase.rest}…`, status: 'loading', icon: SlidersHorizontal };
     }
   }
 };
@@ -344,11 +377,18 @@ export function ChatMessageToolApplyParameterOperation({
     case 'output-available': {
       const presentation = presentationOf(part.output.outcome, phrase);
       const showsRows = part.output.outcome.status !== 'cancelled-before-apply';
-      return <OperationCard presentation={presentation} rows={showsRows ? phrase.rows : []} />;
+      const { targetFile } = part.input;
+      return (
+        <OperationCard
+          presentation={presentation}
+          rows={showsRows ? phrase.rows : []}
+          {...(typeof targetFile === 'string' ? { targetFile } : {})}
+        />
+      );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={SlidersHorizontal} noun='parameter change' />;
+      return <ChatToolError errorText={part.errorText} action={clauseOf(phrase)} />;
     }
   }
 }

@@ -609,7 +609,8 @@ test.skipIf(!codexAvailable)('uses native Tau skills and tools through the Codex
     const cadActivityGroups = await page
       .getByRole('button', {
         // The group joins its verbs in call order, so any order of the three is one CAD group.
-        name: /^(?:Rendered models|Captured images|Ran tests)(?:, (?:rendered models|captured images|ran tests))*$/u,
+        // A run with failed requirements ends its line with " · N failed".
+        name: /^(?:Rendered models|Captured images|Ran tests)(?:, (?:rendered models|captured images|ran tests))*(?: · \d+ failed)?$/u,
       })
       .all();
     expect(cadActivityGroups.length).toBeGreaterThan(0);

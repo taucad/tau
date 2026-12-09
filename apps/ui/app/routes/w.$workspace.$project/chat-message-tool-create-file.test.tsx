@@ -18,6 +18,7 @@ vi.mock('@taucad/ui-kit/icons/file-extension-icon', () => ({ FileExtensionIcon: 
 vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
   DiffViewer: ({ modifiedContent }: { readonly modifiedContent: string }) => <pre>{modifiedContent}</pre>,
   getFirstChangedLine: () => 1,
+  getDiffLineCount: () => 1,
 }));
 
 type CreateInvocation = ToolInvocation<typeof toolName.createFile>;
@@ -53,7 +54,7 @@ describe('ChatMessageToolCreateFile', () => {
   it('should not count the final newline as a line', () => {
     renderCreate(created(twentyLines));
 
-    expect(screen.getByRole('button', { name: 'Created lid.scad +20' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Created lid.scad · +20' })).toBeVisible();
     expect(createdFileStats(created(twentyLines).output.diffStats)).toMatchObject({ linesAdded: 20, linesRemoved: 0 });
   });
 
@@ -62,7 +63,7 @@ describe('ChatMessageToolCreateFile', () => {
 
     expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: '.keep' })]);
     expect(screen.getByText('Created')).toBeVisible();
-    expect(screen.getByText('(empty)', { exact: false })).toBeVisible();
+    expect(document.body.textContent).toBe('Created .keep · empty');
     expect(screen.queryByText('+1')).not.toBeInTheDocument();
   });
 
@@ -82,15 +83,23 @@ describe('ChatMessageToolCreateFile', () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Created lid.scad +1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Created lid.scad · +1' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('region', { name: 'Created enclosure/lid.scad' })).toBeVisible();
   });
 
   it('should read an overwrite as a replacement, not a creation', () => {
     renderCreate(created('cube(1);\ncube(2);\n', 'sphere(1);\n', 'main.scad'));
 
-    expect(screen.getByRole('button', { name: 'Replaced main.scad +2 -1' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Replaced main.scad · +2 -1' })).toBeVisible();
     expect(screen.queryByText('Created')).not.toBeInTheDocument();
+  });
+
+  it('should carry the same Copy action as an edit, for a creation and a replacement', async () => {
+    const user = userEvent.setup();
+    renderCreate(created('cube(1);\ncube(2);\n', 'sphere(1);\n', 'main.scad'));
+
+    await user.click(screen.getByRole('button', { name: 'Replaced main.scad · +2 -1' }));
+    expect(screen.getByRole('button', { name: 'Copy file contents' })).toHaveTextContent('Copy');
   });
 
   it('should show only the verb until the path is complete', () => {

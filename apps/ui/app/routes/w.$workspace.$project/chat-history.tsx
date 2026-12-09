@@ -83,7 +83,11 @@ import { CloseIcon } from '@taucad/ui/components/close-icon';
  */
 function ComposerSlot({ children }: { readonly children: React.ReactNode }): React.ReactNode {
   const isInsideDrawer = useIsInsideDrawer();
-  return isInsideDrawer ? <DrawerPinnedBottom>{children}</DrawerPinnedBottom> : children;
+  return isInsideDrawer ? (
+    <DrawerPinnedBottom className='flex min-h-0 shrink flex-col'>{children}</DrawerPinnedBottom>
+  ) : (
+    children
+  );
 }
 
 // One conversational turn per virtual row, sized only by its content.
@@ -622,7 +626,9 @@ const ExpandedChatHistory = memo(function ({
                          * writes it. */
                         data-composer-width={laneComposerWidthTier}
                         className={cn(
-                          'relative w-full shrink-0 md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
+                          /* A column that may shrink: the feed gives up its height first, then the composer's draft scrolls inside
+                           * its box, so its bar is whole at any sheet height. */
+                          'relative flex min-h-0 w-full shrink flex-col md:mx-auto md:mb-2 md:w-[calc(100%_-_1rem)] md:max-w-xl',
                           chatComposerDockClassName,
                         )}
                       >

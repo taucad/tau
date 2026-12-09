@@ -1,23 +1,26 @@
 import type { ToolUIPart } from 'ai';
 import type { DiffStatsWithContent } from '@taucad/chat';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { CopyButton } from '@taucad/ui/components/copy-button';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
-import { Pencil, FilePlus, Trash2, ChevronDown } from 'lucide-react';
+import { Pencil, FilePlus, Trash2 } from 'lucide-react';
 import { CodeViewer } from '@taucad/editor-ui/components/code/code-viewer';
-import { DiffViewer, getFirstChangedLine } from '@taucad/editor-ui/components/code/diff-viewer';
+import { DiffViewer, getDiffLineCount, getFirstChangedLine } from '@taucad/editor-ui/components/code/diff-viewer';
 import { FileLink } from '@taucad/files-ui/components/files/file-link';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { cn } from '@taucad/ui/utils/cn';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
 } from '@taucad/chat-ui/components/chat-tool-card';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { formatCount } from '@taucad/chat-ui/utils/count-of';
 import { useResizeObserver } from '#hooks/use-resize-observer.js';
 import { ChangeIndicator } from '@taucad/chat-ui/components/change-indicator';
 import { OpenRenderButton } from '@taucad/files-ui/components/files/open-render-button';
@@ -80,6 +83,20 @@ export function isProjectRoot(path: string | undefined): boolean {
 }
 
 /**
+ * The failure line's reason when a call that names a folder fails with `FILE_NOT_FOUND`: the host uses that one code
+ * for a missing file and a missing folder, so a folder caller says which.
+ */
+export const folderNotFoundReasons: Readonly<Record<string, string>> = {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- error code
+  FILE_NOT_FOUND: 'folder not found',
+};
+
+/** Whether a path's last segment looks like a file (`main.scad`), not a folder (`enclosure`, `.tau`, `lib/`). */
+export function looksLikeFile(path: string): boolean {
+  return !path.endsWith('/') && /[^./]\.[^./]+$/u.test(fileNameOf(path));
+}
+
+/**
  * Lines a person would count in a text: a final newline ends the last line rather than opening a new one, and an
  * empty text has none.
  */
@@ -89,11 +106,6 @@ export function countTextLines(text: string): number {
   }
   const breaks = text.split('\n').length;
   return text.endsWith('\n') ? breaks - 1 : breaks;
-}
-
-/** A count with its noun, pluralized: `1 match`, `340 matches`. */
-export function countOf(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count.toLocaleString('en-US')} ${count === 1 ? singular : plural}`;
 }
 
 /** A line range in the one style the file cards use: `L10–L49`, or `L7` for a single line. */
@@ -157,29 +169,6 @@ export function FilePathRow({
   );
 }
 
-/** "N more …" under a bounded list, outside its scroll area so the count is never scrolled away. */
-export function ChatToolMoreCount({
-  count,
-  singular,
-  plural,
-}: {
-  readonly count: number;
-  readonly singular: string;
-  readonly plural?: string;
-}): React.JSX.Element | undefined {
-  if (count <= 0) {
-    return undefined;
-  }
-  return (
-    <div
-      data-slot='chat-tool-more'
-      className='border-l border-foreground/20 py-0.5 pl-4 text-xs text-muted-foreground/70'
-    >
-      {countOf(count, `more ${singular}`, `more ${plural ?? `${singular}s`}`)}
-    </div>
-  );
-}
-
 /**
  * Get the code language for syntax highlighting based on a filename's extension.
  * Falls back to plaintext if the extension is not recognized.
@@ -190,84 +179,110 @@ function getLanguageFromFilename(filename: string): CodeLanguage {
 
 type FourLineViewportProps = {
   readonly children: React.ReactNode;
+  /** Names the scroll region when it scrolls: `Changes to lid.scad`, `Contents of lid.scad`. */
+  readonly label: string;
+  /** Lines the preview holds, for its "Show all N lines" control. */
+  readonly lineCount: number;
 };
 
+/** What a viewport's box holds beyond what it shows. */
+type ViewportOverflow = Readonly<{
+  /** Lines below the collapsed window: the content is cut. */
+  isCut: boolean;
+  /** Lines wider than the window: it scrolls sideways. */
+  isWide: boolean;
+  /** Taller than the expanded window: it scrolls down. */
+  isTall: boolean;
+  /** Scrolled to its right edge, where the sideways fade would hide the line ends. */
+  isAtEnd: boolean;
+}>;
+
+const noOverflow: ViewportOverflow = { isCut: false, isWide: false, isTall: false, isAtEnd: false };
+
+const isSameOverflow = (a: ViewportOverflow, b: ViewportOverflow): boolean =>
+  a.isCut === b.isCut && a.isWide === b.isWide && a.isTall === b.isTall && a.isAtEnd === b.isAtEnd;
+
 /**
- * Fixed-height preview viewport for the file-operation card. Defaults to a
- * four-line clipped window with no scrolling and a conditional bottom fade
- * indicating "more content below". The expand affordance is a full-width
- * transparent hit-area overlaid on the bottom edge of the viewport; only a
- * small circular chevron badge centred in that hit-area fades in on outer-
- * card hover or keyboard focus, so the bar consumes zero vertical layout
- * and the badge stands out against the dimmed last code line. Expanding
- * grows the viewport up to a bounded height and scrolls inside it.
+ * The file card's preview window: four lines at first, lines never wrapped (wrapping changes the shape of code), and
+ * long lines reached by scrolling sideways, with a fade at the right edge while there is more to the right. When the
+ * content is cut, a text control below the code (never over it) reads "Show all 42 lines" and opens a bounded window
+ * that scrolls inside itself, then "Show less". Whenever the window scrolls it is a named, focusable group, so the
+ * keyboard can scroll it.
  */
-function FourLineViewport({ children }: FourLineViewportProps): React.JSX.Element {
+function FourLineViewport({ children, label, lineCount }: FourLineViewportProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const regionId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  const [hasOverflow, setHasOverflow] = useState(false);
+  const [overflow, setOverflow] = useState<ViewportOverflow>(noOverflow);
 
   const measureOverflow = useCallback(() => {
     const node = viewportRef.current;
     if (!node) {
       return;
     }
-
-    setHasOverflow(node.scrollHeight - node.clientHeight > 1);
-  }, []);
+    const overflowsDown = node.scrollHeight - node.clientHeight > 1;
+    const isWide = node.scrollWidth - node.clientWidth > 1;
+    setOverflow((previous) => {
+      const next: ViewportOverflow = {
+        // An opened window no longer shows whether the four-line window cut the content; that answer holds.
+        isCut: isExpanded ? previous.isCut : overflowsDown,
+        isWide,
+        isTall: isExpanded && overflowsDown,
+        isAtEnd: isWide && node.scrollLeft + node.clientWidth >= node.scrollWidth - 1,
+      };
+      return isSameOverflow(previous, next) ? previous : next;
+    });
+  }, [isExpanded]);
 
   useResizeObserver({
     ref: viewportRef,
     onResize: measureOverflow,
   });
 
-  // Re-measure when expand state flips so the fade is suppressed immediately
-  // on expand and restored immediately on collapse without waiting for the
-  // next ResizeObserver tick.
+  // Re-measure when the window opens or closes, without waiting for the next ResizeObserver tick.
   useEffect(() => {
-    if (isExpanded) {
-      return;
-    }
     const frame = requestAnimationFrame(measureOverflow);
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [isExpanded, measureOverflow]);
+  }, [measureOverflow]);
 
-  const showChevron = hasOverflow || isExpanded;
+  const isScrollable = overflow.isWide || overflow.isTall;
+  const hasControl = overflow.isCut || isExpanded;
 
   return (
-    <div className='relative border-t'>
-      <div
-        ref={viewportRef}
-        className={cn(
-          'w-full',
-          isExpanded
-            ? cn('overflow-auto', expandedViewportClassName)
-            : cn('overflow-hidden', collapsedViewportClassName, hasOverflow && 'scroll-shadow-bottom'),
-        )}
-      >
-        {children}
-      </div>
-      {showChevron ? (
-        <ButtonBase
-          aria-label={isExpanded ? 'Collapse code preview' : 'Expand code preview'}
-          aria-expanded={isExpanded}
-          onClick={() => {
-            setIsExpanded((previous) => !previous);
-          }}
-          className='group/chevron-trigger absolute inset-x-0 bottom-0 flex h-5 w-full items-center justify-center'
+    <div className='border-t'>
+      {/* The bottom fade sits on a wrapper so it composes with the sideways fade on the window itself. */}
+      <div className={cn(!isExpanded && overflow.isCut && 'scroll-shadow-bottom')}>
+        <div
+          ref={viewportRef}
+          id={regionId}
+          onScroll={measureOverflow}
+          className={cn(
+            'w-full',
+            isExpanded
+              ? cn('overflow-auto', expandedViewportClassName)
+              : cn('overflow-x-auto overflow-y-hidden', collapsedViewportClassName),
+            overflow.isWide && !overflow.isAtEnd && 'scroll-shadow-right',
+          )}
+          {...(isScrollable ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}
         >
-          <span
-            className={cn(
-              'flex size-4 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-xs',
-              'opacity-0 transition-opacity duration-150',
-              'group-hover/file-op:opacity-100 group-focus-visible/chevron-trigger:opacity-100',
-            )}
+          {children}
+        </div>
+      </div>
+      {hasControl ? (
+        <div className='flex border-t px-2.5'>
+          <ButtonBase
+            aria-expanded={isExpanded}
+            aria-controls={regionId}
+            onClick={() => {
+              setIsExpanded((previous) => !previous);
+            }}
+            className={cn('touch-target min-h-6 text-xs', textLinkVariants({ tone: 'muted' }))}
           >
-            <ChevronDown className={cn('size-3 transition-transform duration-150', isExpanded && 'rotate-180')} />
-          </span>
-        </ButtonBase>
+            {isExpanded ? 'Show less' : `Show all ${formatCount(lineCount)} lines`}
+          </ButtonBase>
+        </div>
       ) : undefined}
     </div>
   );
@@ -276,12 +291,14 @@ function FourLineViewport({ children }: FourLineViewportProps): React.JSX.Elemen
 type CodePreviewProps = {
   readonly content: string;
   readonly language?: CodeLanguage;
+  /** The file's name, for the window's accessible name. */
+  readonly fileName: string;
 };
 
-function CodePreview({ content, language = 'plaintext' }: CodePreviewProps): React.JSX.Element {
+function CodePreview({ content, language = 'plaintext', fileName }: CodePreviewProps): React.JSX.Element {
   return (
-    <FourLineViewport>
-      <CodeViewer language={language} text={content} className='overflow-x-auto px-2.5 py-1.5 text-xs' />
+    <FourLineViewport label={`Contents of ${fileName}`} lineCount={countTextLines(content)}>
+      <CodeViewer language={language} text={content} className='w-max min-w-full px-2.5 py-1.5 text-xs' />
     </FourLineViewport>
   );
 }
@@ -290,15 +307,18 @@ type DiffPreviewProps = {
   readonly originalContent: string;
   readonly modifiedContent: string;
   readonly language?: CodeLanguage;
+  /** The file's name, for the window's accessible name. */
+  readonly fileName: string;
 };
 
 export function DiffPreview({
   originalContent,
   modifiedContent,
   language = 'plaintext',
+  fileName,
 }: DiffPreviewProps): React.JSX.Element {
   return (
-    <FourLineViewport>
+    <FourLineViewport label={`Changes to ${fileName}`} lineCount={getDiffLineCount(originalContent, modifiedContent)}>
       <DiffViewer originalContent={originalContent} modifiedContent={modifiedContent} language={language} />
     </FourLineViewport>
   );
@@ -318,37 +338,6 @@ export const fileOperationIcons = {
   delete: fileOperations.delete.icon,
 } as const;
 
-/**
- * A deleted file's content, shown only when the reader asks for it: the row
- * says how many lines went, and the lines themselves stay one click away.
- */
-function DeletedContent({
-  content,
-  language,
-}: {
-  readonly content: string;
-  readonly language: CodeLanguage;
-}): React.JSX.Element {
-  const [isShown, setIsShown] = useState(false);
-  const lines = countTextLines(content);
-  return (
-    <>
-      <div className='border-t px-2.5 py-1'>
-        <ButtonBase
-          aria-expanded={isShown}
-          onClick={() => {
-            setIsShown((previous) => !previous);
-          }}
-          className={cn('text-xs', textLinkVariants({ tone: 'muted' }))}
-        >
-          {isShown ? 'Hide the deleted content' : `Show the ${countOf(lines, 'deleted line')}`}
-        </ButtonBase>
-      </div>
-      {isShown ? <CodePreview content={content} language={language} /> : undefined}
-    </>
-  );
-}
-
 type CollapsibleFileOperationProps = {
   readonly operation: keyof typeof fileOperations;
   readonly targetFile: string;
@@ -361,6 +350,8 @@ type CollapsibleFileOperationProps = {
   readonly diffStats?: DiffStatsWithContent;
   /** A word after the file's name on a settled row, such as `empty`. */
   readonly note?: string;
+  /** The file as written, for the card's one Copy action (edit, create and replace; never delete). */
+  readonly copyContent?: string;
 };
 
 // oxlint-disable-next-line complexity -- One disclosure owns streaming, snapshot-less, and expanded file presentation.
@@ -375,6 +366,7 @@ export function CollapsibleFileOperation({
   enableFileLink = false,
   diffStats,
   note,
+  copyContent,
 }: CollapsibleFileOperationProps): React.JSX.Element {
   const isStreaming = toolStatus === 'input-streaming' || toolStatus === 'input-available';
   const [userOpen, setUserOpen] = useState<boolean>();
@@ -398,6 +390,7 @@ export function CollapsibleFileOperation({
   // A single-line row has no opened header to carry the link, so its name is the link.
   const filenameLabel = <FileName path={targetFile} isLink={canOpenFile && !isCollapsible} />;
   const isUnnamed = isStreaming && filename === '';
+  const canCopy = !isStreaming && operation !== 'delete' && copyContent !== undefined;
 
   const renderContent = (): React.ReactNode => {
     if (isStreaming) {
@@ -415,8 +408,9 @@ export function CollapsibleFileOperation({
       );
     }
     if (diffStats && operation === 'delete') {
+      // The deleted content shows on the first open, in the same window as every preview.
       return diffStats.originalContent === '' ? undefined : (
-        <DeletedContent content={diffStats.originalContent} language={language} />
+        <CodePreview content={diffStats.originalContent} language={language} fileName={filename} />
       );
     }
     if (diffStats) {
@@ -425,14 +419,21 @@ export function CollapsibleFileOperation({
           originalContent={diffStats.originalContent}
           modifiedContent={diffStats.modifiedContent}
           language={language}
+          fileName={filename}
         />
       );
     }
     if (content !== undefined) {
-      return <CodePreview content={content} language={language} />;
+      return <CodePreview content={content} language={language} fileName={filename} />;
     }
     return undefined;
   };
+
+  const outcome = showStats ? (
+    <ChangeIndicator linesAdded={diffStats.linesAdded} linesRemoved={diffStats.linesRemoved} colorMode='header-hover' />
+  ) : isStreaming ? undefined : (
+    note
+  );
 
   return (
     <ChatToolCard
@@ -448,66 +449,69 @@ export function CollapsibleFileOperation({
           {isUnnamed ? (
             <ChatToolLabel verb={`${active} ${object}…`} />
           ) : (
-            <ChatToolLabel verb={isStreaming ? active : past}>
-              <ChatToolDescription>
-                {filenameLabel}
-                {isStreaming ? '…' : undefined}
-                {showStats ? (
-                  <>
-                    {' '}
-                    <ChangeIndicator
-                      linesAdded={diffStats.linesAdded}
-                      linesRemoved={diffStats.linesRemoved}
-                      colorMode='header-hover'
-                    />
-                  </>
-                ) : undefined}
-                {!isStreaming && note !== undefined ? (
-                  <span className='text-muted-foreground'> ({note})</span>
-                ) : undefined}
-              </ChatToolDescription>
-            </ChatToolLabel>
+            <ChatToolHeadline
+              verb={isStreaming ? active : past}
+              target={
+                <>
+                  {filenameLabel}
+                  {isStreaming ? '…' : undefined}
+                </>
+              }
+              targetText={`${filename || targetFile}${isStreaming ? '…' : ''}`}
+              outcome={outcome}
+            />
           )}
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       {isCollapsible ? (
-        <ChatToolCardContent className='pl-0'>
-          <section
-            aria-label={`${isStreaming ? active : past} ${targetFile}`}
-            className='group/file-op @container/code my-1 overflow-hidden rounded-md border bg-neutral/10'
-          >
-            <div className='flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground'>
-              <FileExtensionIcon filename={filename} className='size-3 shrink-0' />
-              <span className='min-w-0 truncate'>
-                {canOpenFile ? (
-                  <FileLink path={targetFile} lineNumber={firstChangedLine}>
-                    {filenameLabel}
-                  </FileLink>
-                ) : (
-                  filenameLabel
+        <ChatToolCardContent>
+          <ChatToolCardBody variant='plain'>
+            <section
+              aria-label={`${isStreaming ? active : past} ${targetFile}`}
+              className='group/file-op @container/code overflow-hidden rounded-md border bg-neutral/10'
+            >
+              <div className='flex h-7 items-center gap-1 px-2 text-xs text-muted-foreground'>
+                <FileExtensionIcon filename={filename} className='size-3 shrink-0' />
+                <span className='min-w-0 truncate'>
+                  {canOpenFile ? (
+                    <FileLink path={targetFile} lineNumber={firstChangedLine}>
+                      {filenameLabel}
+                    </FileLink>
+                  ) : (
+                    filenameLabel
+                  )}
+                </span>
+                {showStats ? (
+                  <ChangeIndicator linesAdded={diffStats.linesAdded} linesRemoved={diffStats.linesRemoved} />
+                ) : undefined}
+                {isStreaming ? undefined : (
+                  <div className='ml-auto flex shrink-0 items-center gap-1 opacity-0 group-focus-within/file-op:opacity-100 group-hover/file-op:opacity-100 pointer-coarse:opacity-100'>
+                    {canOpenFile && shouldShowOpenRenderButton(targetFile) ? (
+                      <OpenRenderButton
+                        aria-label='Open in viewer'
+                        path={targetFile}
+                        size='xs'
+                        className={fileOperationActionLabelClassName}
+                      />
+                    ) : undefined}
+                    {canCopy ? (
+                      <CopyButton
+                        aria-label='Copy file contents'
+                        tooltip='Copy file contents'
+                        size='xs'
+                        className={fileOperationActionLabelClassName}
+                        getText={() => copyContent}
+                      />
+                    ) : undefined}
+                    {actions}
+                  </div>
                 )}
-              </span>
-              {showStats ? (
-                <ChangeIndicator linesAdded={diffStats.linesAdded} linesRemoved={diffStats.linesRemoved} />
-              ) : undefined}
-              {isStreaming ? undefined : (
-                <div className='ml-auto flex shrink-0 items-center gap-1 opacity-0 group-focus-within/file-op:opacity-100 group-hover/file-op:opacity-100 pointer-coarse:opacity-100'>
-                  {canOpenFile && shouldShowOpenRenderButton(targetFile) ? (
-                    <OpenRenderButton
-                      aria-label='Open in viewer'
-                      path={targetFile}
-                      size='xs'
-                      className={fileOperationActionLabelClassName}
-                    />
-                  ) : undefined}
-                  {actions}
-                </div>
-              )}
-            </div>
-            {renderContent()}
-            {children}
-            {footer}
-          </section>
+              </div>
+              {renderContent()}
+              {children}
+              {footer}
+            </section>
+          </ChatToolCardBody>
         </ChatToolCardContent>
       ) : undefined}
     </ChatToolCard>

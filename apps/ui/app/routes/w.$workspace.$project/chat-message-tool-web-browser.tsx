@@ -3,20 +3,23 @@ import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission'
 import { toolName } from '@taucad/chat/constants';
 import {
   ChatToolCard,
+  ChatToolCardBody,
   ChatToolCardHeader,
   ChatToolCardIcon,
   ChatToolCardTitle,
   ChatToolCardContent,
 } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
+import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
+import { countOf } from '@taucad/chat-ui/utils/count-of';
+import { browseFailurePrefix } from '@taucad/chat-ui/utils/tool-outcome';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { ExternalLink } from '@taucad/editor-ui/components/external-link';
 import { WebFavicon } from '#routes/w.$workspace.$project/web-favicon.js';
 import { displayAddress, registrableDomain, WebSourceLink } from '#routes/w.$workspace.$project/web-source-link.js';
 
-/** The marker the gateway puts before a page it could not read, and the advice it puts after the reason. */
-const failurePrefix = '[Extraction failed]';
+/** The advice the gateway puts after the reason it could not read a page. */
 const failureAdvice = 'Try a different source via web_search.';
 
 /** Longest page title the card shows before it is cut. */
@@ -53,8 +56,8 @@ export const browsedPagesOf = (
   output: ReadonlyArray<{ readonly url: string; readonly content: string }>,
 ): readonly BrowsedPage[] =>
   output.map(({ url, content }) => {
-    if (content.startsWith(failurePrefix)) {
-      const reason = content.slice(failurePrefix.length).replace(failureAdvice, '').trim().replace(/\.$/u, '');
+    if (content.startsWith(browseFailurePrefix)) {
+      const reason = content.slice(browseFailurePrefix.length).replace(failureAdvice, '').trim().replace(/\.$/u, '');
       return { url, failure: reason === '' ? 'couldn’t read it' : reason };
     }
     const title = titleOf(content);
@@ -75,7 +78,7 @@ export const plainBrowseFailure = (errorText: string): string => {
   const clean = (message: string): string =>
     message
       .replace(noPagesPreamble, '')
-      .replaceAll(failurePrefix, '')
+      .replaceAll(browseFailurePrefix, '')
       .replaceAll(failureAdvice, '')
       .replaceAll(/\s+/gu, ' ')
       .trim();
@@ -116,7 +119,22 @@ function PendingCard({ domains }: { readonly domains: readonly string[] }): Reac
   );
 }
 
-const pagesPhrase = (count: number): string => `${String(count)} ${count === 1 ? 'page' : 'pages'}`;
+const pagesPhrase = (count: number): string => countOf(count, 'page');
+
+/**
+ * What a call set out to read, as a failure line's action: `read 3 pages`, `read example.com`, `read the page`. One
+ * verb, read, for every way a call can fail to (blueprint A2).
+ *
+ * @param urls - The addresses it asked for or ended up at.
+ * @returns The action.
+ */
+const readActionOf = (urls: readonly string[]): string => {
+  if (urls.length > 1) {
+    return `read ${pagesPhrase(urls.length)}`;
+  }
+  const domain = urls[0] === undefined ? undefined : registrableDomain(urls[0]);
+  return domain === undefined ? 'read the page' : `read ${domain}`;
+};
 
 /** The settled card: how many pages were read, each by site and title, a failed one with its reason. */
 function BrowsedCard({ pages }: { readonly pages: readonly BrowsedPage[] }): React.JSX.Element {
@@ -132,12 +150,14 @@ function BrowsedCard({ pages }: { readonly pages: readonly BrowsedPage[] }): Rea
       : (only.title ?? onlyAddress);
   /* One page whose header already says where it is has nothing more to show. */
   const hasBody = only === undefined || only.title !== undefined || only.failure !== undefined;
-  const isAllFailed = read.length === 0;
+  /* No page loaded: a failed step (blueprint R6). Some loaded: a warning, and the line says how many. */
+  const isAllFailed = pages.length > 0 && read.length === 0;
+  const isPartlyRead = !isAllFailed && failed > 0;
 
   return (
     <ChatToolCard
       variant='minimal'
-      status={isAllFailed ? 'error' : 'ready'}
+      status={isAllFailed ? 'error' : isPartlyRead ? 'warning' : 'ready'}
       isDefaultOpen={false}
       isCollapsible={hasBody}
     >
@@ -145,41 +165,48 @@ function BrowsedCard({ pages }: { readonly pages: readonly BrowsedPage[] }): Rea
         {isAllFailed ? (
           <ChatToolCardIcon icon={XCircle} tone='error' />
         ) : only === undefined ? (
-          <ChatToolCardIcon icon={Globe} />
+          <ChatToolCardIcon icon={Globe} {...(isPartlyRead ? ({ tone: 'warning' } as const) : {})} />
         ) : (
           <WebFavicon url={only.url} alt='' className='size-3 shrink-0 rounded-sm' />
         )}
         <ChatToolCardTitle>
-          <ChatToolLabel verb={isAllFailed ? 'Couldn’t read' : 'Read'}>
-            <ChatToolDescription>
-              {hasBody ? (
-                detail
-              ) : (
-                /* No disclosure holds this page's source row, so its address in the header is the link. */
-                <ExternalLink href={only.url} arrowSize='xs' underline='hover'>
-                  {detail}
-                </ExternalLink>
-              )}
-            </ChatToolDescription>
-          </ChatToolLabel>
+          {isAllFailed ? (
+            <ChatToolHeadline
+              verb='Couldn’t'
+              target={readActionOf(pages.map((page) => page.url))}
+              targetFloor={16}
+              outcome={only?.failure}
+            />
+          ) : (
+            <ChatToolLabel verb='Read'>
+              <ChatToolDescription>
+                {hasBody ? (
+                  detail
+                ) : (
+                  /* No disclosure holds this page's source row, so its address in the header is the link. */
+                  <ExternalLink href={only.url} arrowSize='xs' underline='hover'>
+                    {detail}
+                  </ExternalLink>
+                )}
+              </ChatToolDescription>
+            </ChatToolLabel>
+          )}
         </ChatToolCardTitle>
       </ChatToolCardHeader>
       {hasBody ? (
-        <ChatToolCardContent className='border-l-0'>
-          <div className='border-l border-foreground/20 pl-4'>
-            <div className='flex flex-col'>
-              {pages.map((page, index) => (
-                <WebSourceLink
-                  // oxlint-disable-next-line react/no-array-index-key -- two asked URLs may redirect to one page.
-                  key={`${page.url}-${String(index)}`}
-                  url={page.url}
-                  /* A single page's header already carries its title; its row says where it is. */
-                  {...(page.title === undefined || only !== undefined ? {} : { title: page.title })}
-                  {...(page.failure === undefined ? {} : { failure: page.failure })}
-                />
-              ))}
-            </div>
-          </div>
+        <ChatToolCardContent>
+          <ChatToolCardBody className='gap-0'>
+            {pages.map((page, index) => (
+              <WebSourceLink
+                // oxlint-disable-next-line react/no-array-index-key -- two asked URLs may redirect to one page.
+                key={`${page.url}-${String(index)}`}
+                url={page.url}
+                /* A single page's header already carries its title; its row says where it is. */
+                {...(page.title === undefined || only !== undefined ? {} : { title: page.title })}
+                {...(page.failure === undefined ? {} : { failure: page.failure })}
+              />
+            ))}
+          </ChatToolCardBody>
         </ChatToolCardContent>
       ) : undefined}
     </ChatToolCard>
@@ -217,16 +244,7 @@ export function ChatMessageToolWebBrowser({
 
     case 'output-error': {
       const urls = (part.input?.urls ?? []).filter((url): url is string => typeof url === 'string');
-      const domains = [...new Set(urls.flatMap((url) => registrableDomain(url) ?? []))];
-      const action =
-        urls.length > 1
-          ? `open ${pagesPhrase(urls.length)}`
-          : domains[0] === undefined
-            ? 'open the page'
-            : `open ${domains[0]}`;
-      return (
-        <ChatToolError errorText={plainBrowseFailure(part.errorText)} icon={Globe} noun='web visit' action={action} />
-      );
+      return <ChatToolError errorText={plainBrowseFailure(part.errorText)} action={readActionOf(urls)} />;
     }
 
     case 'approval-requested':

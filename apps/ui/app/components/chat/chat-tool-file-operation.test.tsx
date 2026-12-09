@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import * as fileOperation from '#components/chat/chat-tool-file-operation.js';
 import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
@@ -82,6 +83,10 @@ vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
       />
     );
   },
+  // Stand-in: every line of both sides, enough for the "Show all N lines" control.
+  getDiffLineCount(originalContent: string, modifiedContent: string): number {
+    return originalContent.split('\n').length + modifiedContent.split('\n').length;
+  },
   // Real implementation: returns first changed line in the modified content.
   // Inlined so tests do not depend on the diff package and so we keep the
   // file-line-1 exception observable through `FileLink`.
@@ -149,15 +154,19 @@ vi.mock('@taucad/ui-core/contexts/project-context', async () => {
   };
 });
 
-const stubViewportMetrics = (element: HTMLElement, scrollHeight: number, clientHeight: number): void => {
-  Object.defineProperty(element, 'scrollHeight', {
-    configurable: true,
-    get: () => scrollHeight,
-  });
-  Object.defineProperty(element, 'clientHeight', {
-    configurable: true,
-    get: () => clientHeight,
-  });
+type ViewportMetrics = {
+  scrollHeight: number;
+  clientHeight: number;
+  scrollWidth?: number;
+  clientWidth?: number;
+  scrollLeft?: number;
+};
+
+const stubViewportMetrics = (element: HTMLElement, viewport: ViewportMetrics): void => {
+  const metrics = { scrollWidth: 300, clientWidth: 300, scrollLeft: 0, ...viewport };
+  for (const [name, value] of Object.entries(metrics)) {
+    Object.defineProperty(element, name, { configurable: true, get: () => value });
+  }
 };
 
 const triggerResize = (): void => {
@@ -233,136 +242,180 @@ afterEach(() => {
 
 describe('FourLineViewport (via CollapsibleFileOperation)', () => {
   describe('collapsed (default) state', () => {
-    it('should render the inner preview clipped to a 4-line max-height with no scrolling', () => {
+    it('should show four lines that scroll sideways but never down', () => {
       renderDiff();
 
       const viewport = getViewportElement();
 
       expect(viewport.className).toContain('max-h-[5rem]');
-      expect(viewport.className).toContain('overflow-hidden');
-      expect(viewport.className).not.toContain('overflow-auto');
+      expect(viewport.className).toContain('overflow-x-auto');
+      expect(viewport.className).toContain('overflow-y-hidden');
+      expect(viewport.className).not.toMatch(/\boverflow-auto\b/u);
     });
 
-    it('should NOT apply scroll-shadow-bottom while content fits within the 4-line window', () => {
+    it('should NOT fade the bottom edge while content fits within the 4-line window', () => {
       renderDiff();
 
-      const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 60, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 60, clientHeight: 80 });
       triggerResize();
 
+      expect(getViewportElement().parentElement?.className).not.toContain('scroll-shadow-bottom');
+    });
+
+    it('should fade the bottom edge, outside the sideways window, when content overflows the 4-line window', () => {
+      renderDiff();
+
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
+      triggerResize();
+
+      expect(getViewportElement().parentElement?.className).toContain('scroll-shadow-bottom');
       expect(getViewportElement().className).not.toContain('scroll-shadow-bottom');
     });
 
-    it('should apply scroll-shadow-bottom when content overflows the 4-line window', () => {
+    it('should NOT render the control when the content fits in 4 lines', () => {
       renderDiff();
 
-      const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 60, clientHeight: 80 });
       triggerResize();
 
-      expect(getViewportElement().className).toContain('scroll-shadow-bottom');
-    });
-
-    it('should NOT render the chevron when the content fits in 4 lines', () => {
-      renderDiff();
-
-      const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 60, 80);
-      triggerResize();
-
-      expect(screen.queryByRole('button', { name: /expand code preview/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /collapse code preview/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Show all/u })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Show less' })).toBeNull();
     });
   });
 
-  describe('chevron — full-width overlay hit-area contract', () => {
-    it('should render a chrome-free full-width hit-area overlaid on the viewport bottom edge, with a circular chevron badge fading in on outer-card hover or keyboard focus', () => {
+  describe('sideways scrolling (F1)', () => {
+    it('should make a window with long lines a named, focusable group with a right-edge fade', () => {
       renderDiff();
 
       const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 200, 80);
+      expect(viewport).not.toHaveAttribute('tabindex');
+      stubViewportMetrics(viewport, { scrollHeight: 60, clientHeight: 80, scrollWidth: 900, clientWidth: 300 });
       triggerResize();
 
-      const chevron = screen.getByRole('button', { name: /expand code preview/i });
+      const region = screen.getByRole('group', { name: 'Changes to main.scad' });
+      expect(region).toBe(getViewportElement());
+      expect(region).toHaveAttribute('tabindex', '0');
+      expect(region.className).toContain('scroll-shadow-right');
+    });
 
-      // Full-width bar overlaid on the viewport's bottom edge so it never
-      // adds vertical layout — the last line of code dims under the bar
-      // (via scroll-shadow-bottom) instead of being pushed down.
-      expect(chevron.className).toContain('w-full');
-      expect(chevron.className).toContain('absolute');
-      expect(chevron.className).toContain('inset-x-0');
-      expect(chevron.className).toContain('bottom-0');
+    it('should drop the right-edge fade once scrolled to the line ends', () => {
+      renderDiff();
 
-      // The hit-area itself has zero chrome: no background, no border, no
-      // opacity, no hover bg. All visual presence lives on the inner badge.
-      expect(chevron.className).not.toMatch(/\bbg-/);
-      expect(chevron.className).not.toMatch(/\bborder/);
-      // ButtonBase's shared `disabled:opacity-50` is the only opacity it may carry.
-      expect(chevron.className).not.toMatch(/(?<!disabled:)\bopacity-\d/u);
-      expect(chevron.className).not.toMatch(/\bhover:bg-/);
+      const viewport = getViewportElement();
+      stubViewportMetrics(viewport, {
+        scrollHeight: 60,
+        clientHeight: 80,
+        scrollWidth: 900,
+        clientWidth: 300,
+        scrollLeft: 600,
+      });
+      fireEvent.scroll(viewport);
 
-      // Inner badge is a small filled circle that wraps the chevron, fading
-      // in on outer-card hover or keyboard focus (group-focus-visible on
-      // the trigger). The chevron itself only carries size + rotate.
-      const badge = chevron.querySelector('span');
-      const badgeClass = badge?.getAttribute('class') ?? '';
-      expect(badgeClass).toContain('rounded-full');
-      expect(badgeClass).toContain('border');
-      expect(badgeClass).toContain('bg-background');
-      expect(badgeClass).toContain('opacity-0');
-      expect(badgeClass).toContain('group-hover/file-op:opacity-100');
-      expect(badgeClass).toContain('group-focus-visible/chevron-trigger:opacity-100');
+      expect(getViewportElement().className).not.toContain('scroll-shadow-right');
+      expect(getViewportElement()).toHaveAttribute('tabindex', '0');
+    });
 
-      expect(chevron.getAttribute('aria-expanded')).toBe('false');
+    it('should name a file preview by its contents', () => {
+      render(
+        <TooltipProvider>
+          <CollapsibleFileOperation
+            operation='create'
+            targetFile='enclosure/lid.scad'
+            toolStatus='output-available'
+            content='cube(1);'
+          />
+        </TooltipProvider>,
+      );
+      openRow(/^Created/u);
+      stubViewportMetrics(getViewportElement(), {
+        scrollHeight: 20,
+        clientHeight: 80,
+        scrollWidth: 900,
+        clientWidth: 300,
+      });
+      triggerResize();
+
+      expect(screen.getByRole('group', { name: 'Contents of lid.scad' })).toBeVisible();
     });
   });
 
-  describe('expand / collapse transitions', () => {
-    it('should switch to the bounded scroll viewport when the chevron is clicked', async () => {
+  describe('Show all lines control (F4)', () => {
+    it('should sit below the code as an always-visible text button that says how many lines there are', () => {
+      renderDiff();
+
+      const viewport = getViewportElement();
+      stubViewportMetrics(viewport, { scrollHeight: 200, clientHeight: 80 });
+      triggerResize();
+
+      // The stand-in counts 3 + 5 lines.
+      const control = screen.getByRole('button', { name: 'Show all 8 lines' });
+      expect(control).toHaveAttribute('aria-expanded', 'false');
+      expect(control).toHaveAttribute('aria-controls', viewport.id);
+      expect(control.className).toContain('touch-target');
+      expect(control.className).toContain('min-h-6');
+      // Never drawn over the code, and never hidden until hover.
+      expect(viewport).not.toContainElement(control);
+      expect(control.className).not.toMatch(/\babsolute\b/u);
+      expect(control.className).not.toMatch(/\bopacity-0\b/u);
+    });
+
+    it('should open a bounded window that scrolls, then read Show less in the same place', async () => {
       const user = userEvent.setup();
       renderDiff();
 
-      const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
-      await user.click(screen.getByRole('button', { name: /expand code preview/i }));
+      const control = screen.getByRole('button', { name: 'Show all 8 lines' });
+      await user.click(control);
 
       const expandedViewport = getViewportElement();
       expect(expandedViewport.className).toContain('overflow-auto');
       // A long diff scrolls inside a bounded viewport instead of growing the transcript.
       expect(expandedViewport.className).toContain('max-h-80');
       expect(expandedViewport.className).not.toContain('max-h-[5rem]');
-      expect(expandedViewport.className).not.toContain('overflow-hidden');
-      expect(expandedViewport.className).not.toContain('scroll-shadow-bottom');
-
-      const collapse = screen.getByRole('button', { name: /collapse code preview/i });
-      expect(collapse.getAttribute('aria-expanded')).toBe('true');
-      // Down-chevron flipped 180° = pointing up (collapse affordance).
-      const collapseIcon = collapse.querySelector('svg');
-      expect(collapseIcon?.getAttribute('class') ?? '').toContain('rotate-180');
+      expect(expandedViewport.parentElement?.className).not.toContain('scroll-shadow-bottom');
+      expect(control).toHaveAccessibleName('Show less');
+      expect(control).toHaveAttribute('aria-expanded', 'true');
+      expect(control).toHaveFocus();
     });
 
-    it('should restore the 4-line clipped viewport when the collapse chevron is clicked', async () => {
+    it('should restore the 4-line window when Show less is pressed', async () => {
       const user = userEvent.setup();
       renderDiff();
 
-      const viewport = getViewportElement();
-      stubViewportMetrics(viewport, 200, 80);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
       triggerResize();
 
-      await user.click(screen.getByRole('button', { name: /expand code preview/i }));
-      // After expansion, scroll metrics no longer overflow because the
-      // viewport now sizes to content. Re-stub for the collapse tick so the
-      // fade re-applies on the way back down.
-      stubViewportMetrics(getViewportElement(), 200, 80);
-      await user.click(screen.getByRole('button', { name: /collapse code preview/i }));
+      await user.click(screen.getByRole('button', { name: 'Show all 8 lines' }));
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 200, clientHeight: 80 });
+      await user.click(screen.getByRole('button', { name: 'Show less' }));
+      triggerResize();
 
       const collapsedViewport = getViewportElement();
       expect(collapsedViewport.className).toContain('max-h-[5rem]');
-      expect(collapsedViewport.className).toContain('overflow-hidden');
-      expect(collapsedViewport.className).toContain('scroll-shadow-bottom');
-      expect(screen.getByRole('button', { name: /expand code preview/i })).toBeInTheDocument();
+      expect(collapsedViewport.className).toContain('overflow-y-hidden');
+      expect(collapsedViewport.parentElement?.className).toContain('scroll-shadow-bottom');
+      expect(screen.getByRole('button', { name: 'Show all 8 lines' })).toBeInTheDocument();
+    });
+
+    it('should group a long count', () => {
+      const long = `${Array.from({ length: 2400 }, (_, index) => `line ${String(index)}`).join('\n')}\n`;
+      render(
+        <TooltipProvider>
+          <CollapsibleFileOperation
+            operation='create'
+            targetFile='big.txt'
+            toolStatus='output-available'
+            content={long}
+          />
+        </TooltipProvider>,
+      );
+      openRow(/^Created/u);
+      stubViewportMetrics(getViewportElement(), { scrollHeight: 4000, clientHeight: 80 });
+      triggerResize();
+
+      expect(screen.getByRole('button', { name: 'Show all 2,400 lines' })).toBeVisible();
     });
   });
 
@@ -421,7 +474,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
   });
 
   describe('streaming branch', () => {
-    it('should render the streaming preview without a chevron and without a fade', () => {
+    it('should render the streaming preview without a control and without a fade', () => {
       render(
         <CollapsibleFileOperation
           operation='edit'
@@ -435,8 +488,7 @@ describe('FourLineViewport (via CollapsibleFileOperation)', () => {
       // Streaming uses its own fixed-height box (not the FourLineViewport),
       // so the resize harness is never wired up.
       expect(resizeHarness.onResize).toBeUndefined();
-      expect(screen.queryByRole('button', { name: /expand code preview/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /collapse code preview/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Show all/u })).toBeNull();
 
       // Renders the trimmed last-4-lines through CodeViewer.
       const codeViewer = screen.getByTestId('code-viewer');
@@ -487,14 +539,14 @@ describe('File mutation disclosure', () => {
   it('should hide the entire card until the mutation row is opened and keep actions outside the trigger', async () => {
     const user = userEvent.setup();
     render(diffElement());
-    const trigger = screen.getByRole('button', { name: 'Edited main.scad +3 -1' });
+    const trigger = screen.getByRole('button', { name: 'Edited main.scad · +3 -1' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'Edited main.scad' })).not.toBeInTheDocument();
     trigger.focus();
     await user.keyboard('{Enter}');
     const card = screen.getByRole('region', { name: 'Edited main.scad' });
     // Opened, the header still names the file and its counts.
-    expect(trigger).toHaveAccessibleName('Edited main.scad +3 -1');
+    expect(trigger).toHaveAccessibleName('Edited main.scad · +3 -1');
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const open = within(card).getByRole('button', { name: 'Open in viewer' });
     await user.click(open);
@@ -531,7 +583,7 @@ describe('File mutation disclosure', () => {
         diffStats={{ linesAdded: 0, linesRemoved: 1, originalContent: 'old', modifiedContent: '' }}
       />,
     );
-    expect(trigger).toBe(screen.getByRole('button', { name: 'Edited main.scad -1' }));
+    expect(trigger).toBe(screen.getByRole('button', { name: 'Edited main.scad · -1' }));
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     await user.click(trigger);
@@ -560,7 +612,68 @@ describe('File mutation disclosure', () => {
   it('should stay collapsed for a completed edit that carries a full diff', () => {
     render(diffElement());
 
-    expect(screen.getByRole('button', { name: 'Edited main.scad +3 -1' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Edited main.scad · +3 -1' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('diff-viewer')).not.toBeInTheDocument();
+  });
+});
+
+describe('File copy and deletion (F6, F9)', () => {
+  it('should carry one Copy action that copies the file as written', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <CollapsibleFileOperation
+          operation='edit'
+          enableFileLink
+          targetFile='main.scad'
+          toolStatus='output-available'
+          diffStats={{ linesAdded: 1, linesRemoved: 1, originalContent: 'a', modifiedContent: 'b' }}
+          copyContent='b'
+        />
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Edited main.scad · +1 -1' }));
+
+    const copy = screen.getByRole('button', { name: 'Copy file contents' });
+    expect(copy).toHaveTextContent('Copy');
+  });
+
+  it('should carry no Copy action on a deletion', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <CollapsibleFileOperation
+          operation='delete'
+          targetFile='lib/skids.ts'
+          toolStatus='output-available'
+          diffStats={{ linesAdded: 0, linesRemoved: 3, originalContent: 'one\ntwo\nthree\n', modifiedContent: '' }}
+          copyContent='one'
+        />
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts · -3' }));
+
+    expect(screen.queryByRole('button', { name: 'Copy file contents' })).not.toBeInTheDocument();
+  });
+
+  it('should show a deleted file’s content on the first open, with no second toggle', async () => {
+    const user = userEvent.setup();
+    render(
+      <CollapsibleFileOperation
+        operation='delete'
+        targetFile='lib/skids.ts'
+        toolStatus='output-available'
+        diffStats={{ linesAdded: 0, linesRemoved: 3, originalContent: 'one\ntwo\nthree\n', modifiedContent: '' }}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Deleted skids.ts · -3' }));
+
+    const card = screen.getByRole('region', { name: 'Deleted lib/skids.ts' });
+    expect(within(card).getByTestId('code-viewer')).toHaveTextContent('one');
+    expect(within(card).queryByRole('button', { name: /deleted/u })).not.toBeInTheDocument();
+  });
+
+  it('should no longer export the uncontrolled more-count', () => {
+    expect(Object.keys(fileOperation)).not.toContain('ChatToolMoreCount');
   });
 });

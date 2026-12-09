@@ -220,11 +220,11 @@ describe('ChatAgentSheet', () => {
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
     renderSheet();
 
-    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High, recommended' });
+    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High' });
     expect(within(trigger).getByTestId('svg-icon')).toHaveAttribute('data-icon', 'claude');
     expect(trigger).toHaveTextContent('High');
-    /* The model's default level carries the Recommended badge on the trigger too. */
-    expect(within(trigger).getByText('Recommended')).toHaveAttribute('data-slot', 'trigger-recommended');
+    /* Recommended is shown only inside the sheet, never on the closed trigger (OP77). */
+    expect(within(trigger).queryByText('Recommended')).toBeNull();
   });
 
   it('holds a fixed-width placeholder, never the raw id or an empty label, until the catalog names the model', () => {
@@ -847,7 +847,7 @@ describe('ChatAgentSheet', () => {
     renderSheet(vi.fn(), { options: [effort], valueOf: (option) => option.currentValue, select: vi.fn() });
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium, recommended' }),
+      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([

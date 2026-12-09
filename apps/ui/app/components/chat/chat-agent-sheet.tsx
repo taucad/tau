@@ -85,7 +85,6 @@ import { isDefaultChoice, lineupOf, recommendedChoice, withoutRecommended } from
 import type { ModelLineup } from '@taucad/chat-ui/utils/model-lineup';
 import { tauModelReadiness, tauModelRefusal } from '@taucad/chat-ui/utils/new-chat-execution';
 import { modelReasoning, offeredReasoningLevels } from '#utils/model-reasoning.js';
-import { TriggerRecommendedBadge } from '#components/chat/chat-composer-static-bar.js';
 
 /** How a level reads, everywhere a person sees one. @public */
 export const reasoningLevelNames: Readonly<Record<ReasoningLevel, string>> = {
@@ -554,13 +553,12 @@ const useSheetModel = (current: SheetAgent, agentConfig: AgentConfig): SheetMode
 const isLevelRecommended = (model: SheetModel): boolean =>
   model.isLevelShown && model.level !== undefined && model.level.id === model.recommended;
 
-/** The trigger's accessible name: the agent when it is not Tau, the model, the level, Fast mode. */
+/** The trigger's accessible name: the agent when it is not Tau, the model, the level, Fast mode. Recommended is named only inside the sheet (OP77). */
 const triggerName = (current: SheetAgent, model: SheetModel): string =>
   [
     current.kind === 'acp' ? current.name : undefined,
     model.name,
     model.isLevelShown && model.level ? `effort ${model.level.name}` : undefined, // E9: one name, Effort
-    isLevelRecommended(model) ? 'recommended' : undefined,
     model.isFast ? 'Fast mode' : undefined,
   ]
     .filter(Boolean)
@@ -1581,7 +1579,6 @@ export function ChatAgentSheet({
           {sheetModel.level.name}
         </span>
       ) : null}
-      {isLevelRecommended(sheetModel) ? <TriggerRecommendedBadge /> : null}
       {sheetModel.isFast ? <Zap aria-hidden='true' className='size-3 shrink-0 text-muted-foreground' /> : null}
       <ChevronDown aria-hidden='true' className='size-3 shrink-0 text-muted-foreground' />
     </Button>

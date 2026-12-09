@@ -57,6 +57,47 @@ describe('ChatActivityGroup', () => {
     expect(children[1]).not.toHaveClass('opacity-0');
   });
 
+  it('counts failed steps after its words and before the chevron, in a segment that never truncates', async () => {
+    const user = userEvent.setup();
+    render(
+      <ChatActivityGroup summary='Ran commands' failures={3} trailing={<span data-testid='thumbs' />}>
+        <ChatActivityRow>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Ran commands · 3 failed' });
+    const slots = [...trigger.children].map((child) =>
+      child instanceof HTMLElement ? child.dataset['slot'] : child.tagName.toLowerCase(),
+    );
+
+    expect(slots).toEqual(['activity-line-label', 'activity-line-failures', 'svg', 'activity-line-trailing']);
+    expect(trigger.querySelector('[data-slot="activity-line-label"]')?.textContent).toBe('Ran commands');
+    expect(trigger.querySelector('[data-slot="activity-line-failures"]')).toHaveClass('shrink-0', 'whitespace-pre');
+    await user.click(trigger);
+    expect(screen.getByRole('region', { name: 'Ran commands · 3 failed details' })).toBeInTheDocument();
+  });
+
+  it('keeps its name unchanged when no step failed', () => {
+    const { container } = render(
+      <ChatActivityGroup summary='Read files' failures={0}>
+        <ChatActivityRow>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Read files' })).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="activity-line-failures"]')).toBeNull();
+  });
+
+  it('leaves the count to the live line’s own words while the turn runs', () => {
+    const { container } = render(
+      <ChatActivityGroup summary='Ran commands' failures={2} label='Running commands' leading={<span />}>
+        <ChatActivityRow>one</ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Running commands' })).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="activity-line-failures"]')).toBeNull();
+  });
+
   it('as the live line, reads spinner, present-tense words, time, then the chevron', () => {
     render(
       <ChatActivityGroup

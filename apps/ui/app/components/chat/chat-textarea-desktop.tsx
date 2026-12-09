@@ -1,6 +1,7 @@
 import {
   chatComposerPillProps,
   chatComposerBarClassName,
+  chatComposerContextClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
   chatComposerCollapseTransitionClassName,
@@ -1058,19 +1059,21 @@ export const ChatTextareaDesktop = memo(function ({
       >
         {/* Only a session's chat can hold a kernel this runtime cannot run. */}
         <ChatKernelFallbackNotice />
-        {/* Attachments */}
-        <ChatTextareaAttachmentRail
-          attachments={attachments}
-          pendingImages={pendingImages}
-          directory={attachmentDirectory}
-          blockReason={sendBlockReason}
-          blockReasonId={blockReasonId}
-          size='desktop'
-          onRemove={removeAttachment}
-          {...(renderMarkUp ? { renderMarkUp } : {})}
-          markupByAttachment={markupByAttachment}
-        />
-        {comments}
+        {/* Attachments and comments: one region that scrolls where the composer is short (a phone sheet at half). */}
+        <div data-slot='composer-context' className={chatComposerContextClassName}>
+          <ChatTextareaAttachmentRail
+            attachments={attachments}
+            pendingImages={pendingImages}
+            directory={attachmentDirectory}
+            blockReason={sendBlockReason}
+            blockReasonId={blockReasonId}
+            size='desktop'
+            onRemove={removeAttachment}
+            {...(renderMarkUp ? { renderMarkUp } : {})}
+            markupByAttachment={markupByAttachment}
+          />
+          {comments}
+        </div>
 
         {/* Editor */}
         <div

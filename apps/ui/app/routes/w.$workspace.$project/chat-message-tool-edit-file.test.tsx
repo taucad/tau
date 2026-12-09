@@ -17,6 +17,7 @@ vi.mock('@taucad/editor-ui/components/code/diff-viewer', () => ({
     <pre data-testid='diff-viewer'>{modifiedContent}</pre>
   ),
   getFirstChangedLine: () => 2,
+  getDiffLineCount: () => 3,
 }));
 
 type EditFileInvocation = ToolInvocation<typeof toolName.editFile>;
@@ -66,11 +67,11 @@ describe('ChatMessageToolFileEdit', () => {
     const user = userEvent.setup();
     renderEdit(edited({ linesAdded: 1, linesRemoved: 1, originalContent: 'a\nb\nc', modifiedContent: 'a\nx\nc' }));
 
-    const trigger = screen.getByRole('button', { name: 'Edited main.scad +1 -1' });
+    const trigger = screen.getByRole('button', { name: 'Edited main.scad · +1 -1' });
     await user.click(trigger);
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(trigger).toHaveAccessibleName('Edited main.scad +1 -1');
+    expect(trigger).toHaveAccessibleName('Edited main.scad · +1 -1');
     const card = screen.getByRole('region', { name: 'Edited enclosure/main.scad' });
     expect(within(card).getByTestId('diff-viewer')).toHaveTextContent('a x c');
   });
@@ -114,7 +115,7 @@ describe('ChatMessageToolFileEdit', () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Edited main.scad +1 -1' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Edited main.scad · +1 -1' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('region', { name: 'Edited enclosure/main.scad' })).toBeVisible();
   });
 
@@ -130,10 +131,40 @@ describe('ChatMessageToolFileEdit', () => {
       }),
     });
 
-    const trigger = screen.getByRole('button', {
-      name: /^Couldn.t edit main\.scad · the text to replace wasn.t found$/u,
-    });
+    const trigger = screen.getByRole('button', { name: /^Couldn.t edit main\.scad · text not found$/u });
     expect(trigger).not.toHaveTextContent('CONTEXT_NOT_FOUND');
     expect(trigger).not.toHaveTextContent('{');
+  });
+
+  it('should open a failed edit to the reason in Tau’s words, not the host’s message to the model', async () => {
+    const user = userEvent.setup();
+    renderEdit({
+      toolCallId: 'failed-edit',
+      state: 'output-error',
+      input: { targetFile: 'enclosure/main.scad', oldString: 'x', newString: 'y' },
+      errorText: JSON.stringify({
+        success: false,
+        errorCode: 'CONTEXT_NOT_FOUND',
+        message:
+          'oldString was not found in `enclosure/main.scad`. Read the file again and copy a larger exact context.',
+      }),
+    });
+
+    const trigger = screen.getByRole('button', { name: /^Couldn.t edit main\.scad · text not found$/u });
+    await user.click(trigger);
+    expect(screen.getByText(/The text to replace isn.t in the file as written\./u)).toBeVisible();
+    expect(document.body).not.toHaveTextContent('Read the file again');
+    expect(trigger).toHaveAccessibleName(/^Couldn.t edit main\.scad · text not found$/u);
+  });
+
+  it('should carry one Copy action, named for the file as written', async () => {
+    const user = userEvent.setup();
+    renderEdit(edited({ linesAdded: 1, linesRemoved: 1, originalContent: 'a\nb\nc', modifiedContent: 'a\nx\nc' }));
+
+    await user.click(screen.getByRole('button', { name: 'Edited main.scad · +1 -1' }));
+    const card = screen.getByRole('region', { name: 'Edited enclosure/main.scad' });
+    expect(within(card).getAllByRole('button', { name: /^Copy/u })).toEqual([
+      within(card).getByRole('button', { name: 'Copy file contents' }),
+    ]);
   });
 });

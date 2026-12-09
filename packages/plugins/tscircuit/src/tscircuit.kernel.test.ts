@@ -570,6 +570,37 @@ describe('TscircuitKernel', () => {
       expect(body?.getMesh()?.listPrimitives().length).toBeGreaterThan(1);
     });
 
+    it("keeps a kicad: footprint's silkscreen circle, which core drops, as a closed path", async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="20mm">
+              <led name="D1" footprint="kicad:LED_THT/LED_D5.0mm" />
+            </board>
+          );
+        `,
+      });
+
+      const result = await render(client, 'main.tsx');
+      expect(result.success).toBe(true);
+      const circuitJson = await readSettledCircuitJson(client);
+      // KiCad's 5 mm LED outlines its body with a 2.5 mm circle; the mirror writes it as a silkscreen circle.
+      const bodyOutline = circuitJson
+        .flatMap((element) =>
+          element.type === 'pcb_silkscreen_path' && 'route' in element && Array.isArray(element.route)
+            ? [element.route as Array<{ x: number; y: number }>]
+            : [],
+        )
+        .find((route) => {
+          const centre = {
+            x: route.slice(1).reduce((sum, point) => sum + point.x, 0) / (route.length - 1),
+            y: route.slice(1).reduce((sum, point) => sum + point.y, 0) / (route.length - 1),
+          };
+          return route.every((point) => Math.abs(Math.hypot(point.x - centre.x, point.y - centre.y) - 2.5) < 1e-6);
+        });
+      expect(bodyOutline).toBeDefined();
+    }, 20_000);
+
     it('gives every part a body: inline footprints, colour options and 5.08 mm pin rows', async () => {
       const client = createClient({
         'main.tsx': `

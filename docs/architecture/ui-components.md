@@ -115,7 +115,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - Types: `ActionButtonProps`
 - `@taucad/ui/components/nested-action.variants`: Shared interaction styling for actions nested inside a hovered or selected surface.
   - Exports: `nestedActionClass`
-- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
+- `@taucad/ui/components/text-link.variants`: The look of a text link on any element: its tone, a 2 px underline offset in the text's own colour, and the underline on hover and keyboard focus (a standalone link) or always (a link inside a sentence, which must not rely on colour alone).
   - Exports: `textLinkVariants`, `textLinkToneVariants`
   - Types: `TextLinkVariantProps`
   - Variants (`textLinkVariants`): underline `hover`, `always` (default `hover`)

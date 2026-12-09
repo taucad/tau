@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T07:56:52.717Z",
+  "updatedAt": "2026-12-09T07:58:29.346Z",
   "ingested": [
     {
       "run": 45573837038,
@@ -22537,6 +22537,19 @@
       "rejected": 0
     },
     {
+      "run": 48247189486,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3501",
+      "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+      "at": "2026-12-09T07:56:52Z",
+      "conclusion": "success",
+      "artifacts": 10,
+      "counted": 88,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 48247193771,
       "attempt": 1,
       "event": "merge_group",
@@ -23382,36 +23395,36 @@
       }
     },
     "desktop-e2e:test:e2e:chat": {
-      "executions": 339,
-      "tests": 3051,
-      "failures": 664,
+      "executions": 340,
+      "tests": 3060,
+      "failures": 665,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:chat linux-x64": 339
+        "test:e2e:chat linux-x64": 340
       }
     },
     "desktop-e2e:test:e2e:onboarding": {
-      "executions": 382,
-      "tests": 6147,
+      "executions": 383,
+      "tests": 6168,
       "failures": 2,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:onboarding linux-x64": 382
+        "test:e2e:onboarding linux-x64": 383
       }
     },
     "desktop-e2e:test:e2e:print": {
-      "executions": 173,
-      "tests": 865,
-      "failures": 310,
+      "executions": 174,
+      "tests": 870,
+      "failures": 312,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T12:14:55Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:print linux-x64": 173
+        "test:e2e:print linux-x64": 174
       }
     },
     "desktop-e2e:test:e2e:project": {
@@ -23426,47 +23439,47 @@
       }
     },
     "desktop-e2e:test:e2e:project-quit": {
-      "executions": 169,
-      "tests": 676,
+      "executions": 170,
+      "tests": 680,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T22:15:02Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:project-quit linux-x64": 169
+        "test:e2e:project-quit linux-x64": 170
       }
     },
     "desktop-e2e:test:e2e:project-recovery": {
-      "executions": 157,
-      "tests": 314,
+      "executions": 158,
+      "tests": 316,
       "failures": 150,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T22:15:02Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:project-recovery linux-x64": 157
+        "test:e2e:project-recovery linux-x64": 158
       }
     },
     "desktop-e2e:test:e2e:project-workbench": {
-      "executions": 153,
-      "tests": 1224,
-      "failures": 156,
+      "executions": 154,
+      "tests": 1232,
+      "failures": 157,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T22:15:02Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:project-workbench linux-x64": 153
+        "test:e2e:project-workbench linux-x64": 154
       }
     },
     "desktop-e2e:test:e2e:reattach": {
-      "executions": 127,
-      "tests": 254,
-      "failures": 240,
+      "executions": 128,
+      "tests": 256,
+      "failures": 242,
       "otherFailures": 0,
       "firstSeen": "2026-12-01T07:04:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:reattach linux-x64": 127
+        "test:e2e:reattach linux-x64": 128
       }
     },
     "desktop-e2e:test:e2e:sync-refusals": {
@@ -23481,36 +23494,36 @@
       }
     },
     "desktop-e2e:test:e2e:two-client-browser": {
-      "executions": 166,
-      "tests": 2490,
-      "failures": 189,
+      "executions": 167,
+      "tests": 2505,
+      "failures": 199,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T19:50:17Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:two-client-browser linux-x64": 166
+        "test:e2e:two-client-browser linux-x64": 167
       }
     },
     "desktop-e2e:test:e2e:two-client-continue": {
-      "executions": 184,
-      "tests": 1288,
-      "failures": 242,
+      "executions": 185,
+      "tests": 1295,
+      "failures": 248,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T08:07:43Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:two-client-continue linux-x64": 184
+        "test:e2e:two-client-continue linux-x64": 185
       }
     },
     "desktop-e2e:test:e2e:two-client-live": {
-      "executions": 193,
-      "tests": 2895,
-      "failures": 233,
+      "executions": 194,
+      "tests": 2910,
+      "failures": 244,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T08:07:43Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "targets": {
-        "test:e2e:two-client-live linux-x64": 193
+        "test:e2e:two-client-live linux-x64": 194
       }
     },
     "desktop-services-host:test": {
@@ -27281,18 +27294,18 @@
       "targetKey": "test:e2e:onboarding",
       "file": "src/desktop-adaptive-mode.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-07T10:34:48Z",
-      "executions": 24,
+      "executions": 25,
       "failures": 2,
       "retriedPasses": 0,
-      "passStreak": 21,
+      "passStreak": 22,
       "variants": {
         "linux-x64": {
-          "executions": 24,
+          "executions": 25,
           "failures": 2,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 358
         }
       },
@@ -27328,14 +27341,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 4963451368587624867",
         "linux-x64 1139204725898486479",
         "linux-x64 11383750351789572966",
         "linux-x64 14625244943488390166",
         "linux-x64 15638841962755070290",
         "linux-x64 17558268621567968103",
         "linux-x64 2094025579682073721",
-        "linux-x64 6318063706376945952"
+        "linux-x64 6318063706376945952",
+        "linux-x64 14216088019260824809"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -27350,18 +27363,18 @@
       "targetKey": "test:e2e:project-workbench",
       "file": "src/desktop-arrange-workbench.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 144,
+      "executions": 145,
       "failures": 68,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 144,
+          "executions": 145,
           "failures": 68,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 9
         }
       },
@@ -28307,14 +28320,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 12781795585649693211",
         "linux-x64 18350405080908681841",
         "linux-x64 15664236211734893965",
         "linux-x64 6866543961555881049",
         "linux-x64 15297169821927908089",
         "linux-x64 5128298833007348147",
         "linux-x64 10976151305244752369",
-        "linux-x64 3074473773288720855"
+        "linux-x64 3074473773288720855",
+        "linux-x64 6344456145946932754"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -28339,27 +28352,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 40,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-attachments.spec.ts > sends an attached PDF to the provider as a document block with no sentinel left": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-attachments.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 60,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 60,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 202
         }
       },
@@ -29207,14 +29219,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -29239,27 +29251,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-in-project.spec.ts > builds an openrscad model on disk from the project chat": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-in-project.spec.ts",
       "firstSeen": "2026-11-27T19:11:02Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 267,
+      "executions": 268,
       "failures": 60,
       "retriedPasses": 3,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 267,
+          "executions": 268,
           "failures": 60,
           "events": 3,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 72
         }
       },
@@ -30150,14 +30161,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -30182,27 +30193,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-in-project.spec.ts > claims no save when the gateway refuses the turn": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-in-project.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 60,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 60,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 202
         }
       },
@@ -31050,14 +31060,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -31082,27 +31092,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-launcher-2.spec.ts > runs a turn in the services utility through the real Tau gateway": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-launcher-2.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 60,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 60,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 202
         }
       },
@@ -31950,14 +31959,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -31982,27 +31991,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:reattach",
       "file": "src/desktop-chat-reattach.spec.ts",
       "firstSeen": "2026-12-01T07:04:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 127,
-      "failures": 120,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 128,
+      "failures": 121,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 127,
-          "failures": 120,
+          "executions": 128,
+          "failures": 121,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 0
         }
       },
@@ -33687,6 +33695,20 @@
           "variantExecution": 127,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "12062771297172765706",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 128,
+          "variantExecution": 128,
+          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -33699,7 +33721,6 @@
         "linux-x64 17454057584204190826"
       ],
       "failureShas": [
-        "42b15522342818f62f68060f43175e97ae5ff45f",
         "42359462891c952d55d0108c01f276a98c09edbc",
         "ab9c39f7c1464728f8a8bf2d6a12951a7434501f",
         "8f87cc7567a34a300e267175ad1a2704f435e393",
@@ -33718,11 +33739,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 119,
+      "firstAttemptFailures": 120,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload": {
@@ -33730,18 +33752,18 @@
       "targetKey": "test:e2e:reattach",
       "file": "src/desktop-chat-reattach.spec.ts",
       "firstSeen": "2026-12-01T07:04:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 127,
-      "failures": 120,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 128,
+      "failures": 121,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 127,
-          "failures": 120,
+          "executions": 128,
+          "failures": 121,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 0
         }
       },
@@ -35426,6 +35448,20 @@
           "variantExecution": 127,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "12062771297172765706",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 128,
+          "variantExecution": 128,
+          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -35438,7 +35474,6 @@
         "linux-x64 17454057584204190826"
       ],
       "failureShas": [
-        "42b15522342818f62f68060f43175e97ae5ff45f",
         "42359462891c952d55d0108c01f276a98c09edbc",
         "ab9c39f7c1464728f8a8bf2d6a12951a7434501f",
         "8f87cc7567a34a300e267175ad1a2704f435e393",
@@ -35457,11 +35492,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 119,
+      "firstAttemptFailures": 120,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/desktop-chat-replay.spec.ts > builds an openrscad model on disk from the desktop composer": {
@@ -35469,18 +35505,18 @@
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-26T22:44:41Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 333,
+      "executions": 334,
       "failures": 60,
       "retriedPasses": 1,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 333,
+          "executions": 334,
           "failures": 60,
           "events": 1,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 6
         }
       },
@@ -36343,14 +36379,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -36375,27 +36411,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-replay.spec.ts > renders an external write through the native kernel utility": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 60,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 60,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 202
         }
       },
@@ -37243,14 +37278,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -37275,27 +37310,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-replay.spec.ts > renders and replays a legacy log that inlines base64 image bytes": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-27T18:50:38Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 270,
+      "executions": 271,
       "failures": 61,
       "retriedPasses": 1,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 270,
+          "executions": 271,
           "failures": 61,
           "events": 2,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 69
         }
       },
@@ -38172,14 +38206,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -38204,27 +38238,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-chat-replay.spec.ts > signs in and creates a project on real disk from the composer": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-chat-replay.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 137,
+      "executions": 138,
       "failures": 60,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 137,
+          "executions": 138,
           "failures": 60,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 202
         }
       },
@@ -39072,14 +39105,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 13683802800570581084",
         "linux-x64 7952226752280006589",
         "linux-x64 16519818604744540847",
         "linux-x64 10319848540730811805",
         "linux-x64 12001705956860061315",
         "linux-x64 15367447998729629374",
         "linux-x64 16657940796451824974",
-        "linux-x64 711441558440262876"
+        "linux-x64 711441558440262876",
+        "linux-x64 12665957566191708937"
       ],
       "failureShas": [
         "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
@@ -39104,27 +39137,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-kernel-freshness.spec.ts > answers the repaired source after reporting the broken one": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:project-workbench",
       "file": "src/desktop-kernel-freshness.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 144,
+      "executions": 145,
       "failures": 68,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 144,
+          "executions": 145,
           "failures": 68,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 9
         }
       },
@@ -40070,14 +40102,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 12781795585649693211",
         "linux-x64 18350405080908681841",
         "linux-x64 15664236211734893965",
         "linux-x64 6866543961555881049",
         "linux-x64 15297169821927908089",
         "linux-x64 5128298833007348147",
         "linux-x64 10976151305244752369",
-        "linux-x64 3074473773288720855"
+        "linux-x64 3074473773288720855",
+        "linux-x64 6344456145946932754"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -40102,27 +40134,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 40,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:chat",
       "file": "src/desktop-mcp-fixture.spec.ts",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 339,
-      "failures": 183,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 340,
+      "failures": 184,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 339,
-          "failures": 183,
+          "executions": 340,
+          "failures": 184,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 0
         }
       },
@@ -42549,6 +42580,20 @@
           "variantExecution": 339,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "12665957566191708937",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 340,
+          "variantExecution": 340,
+          "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -42562,7 +42607,6 @@
         "linux-x64 711441558440262876"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -42581,11 +42625,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 34,
+      "firstAttemptFailures": 35,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should keep a removed folder chat history on disk and list it again when the folder is added back": {
@@ -42593,18 +42638,18 @@
       "targetKey": "test:e2e:project-recovery",
       "file": "src/desktop-missing-folder-recovery.spec.ts",
       "firstSeen": "2026-11-30T22:27:15Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 155,
+      "executions": 156,
       "failures": 75,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 75,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 3
         }
       },
@@ -43648,14 +43693,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 15462521601528528065",
         "linux-x64 4199859123807763311",
         "linux-x64 16832015445188844561",
         "linux-x64 1457405475911503591",
         "linux-x64 16536325676307984925",
         "linux-x64 13980714892168817378",
         "linux-x64 12432164461863274567",
-        "linux-x64 13361750469810979493"
+        "linux-x64 13361750469810979493",
+        "linux-x64 17055467448181386575"
       ],
       "failureShas": [
         "42359462891c952d55d0108c01f276a98c09edbc",
@@ -43680,27 +43725,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 46,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should start Home over 28 deleted folders with nothing forgotten automatically": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:project-recovery",
       "file": "src/desktop-missing-folder-recovery.spec.ts",
       "firstSeen": "2026-11-30T22:27:15Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 155,
+      "executions": 156,
       "failures": 75,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 155,
+          "executions": 156,
           "failures": 75,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 3
         }
       },
@@ -44744,14 +44788,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 15462521601528528065",
         "linux-x64 4199859123807763311",
         "linux-x64 16832015445188844561",
         "linux-x64 1457405475911503591",
         "linux-x64 16536325676307984925",
         "linux-x64 13980714892168817378",
         "linux-x64 12432164461863274567",
-        "linux-x64 13361750469810979493"
+        "linux-x64 13361750469810979493",
+        "linux-x64 17055467448181386575"
       ],
       "failureShas": [
         "42359462891c952d55d0108c01f276a98c09edbc",
@@ -44776,27 +44820,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 46,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-onboarding-offline.spec.ts > runs setup to the end, preview included, with the network off and no remote request": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:onboarding",
       "file": "src/desktop-onboarding-offline.spec.ts",
       "firstSeen": "2026-11-30T21:10:23Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-11-30T21:10:23Z",
-      "executions": 169,
+      "executions": 170,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 168,
+      "passStreak": 169,
       "variants": {
         "linux-x64": {
-          "executions": 169,
+          "executions": 170,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 213
         }
       },
@@ -44818,14 +44861,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 4963451368587624867",
         "linux-x64 1139204725898486479",
         "linux-x64 11383750351789572966",
         "linux-x64 14625244943488390166",
         "linux-x64 15638841962755070290",
         "linux-x64 17558268621567968103",
         "linux-x64 2094025579682073721",
-        "linux-x64 6318063706376945952"
+        "linux-x64 6318063706376945952",
+        "linux-x64 14216088019260824809"
       ],
       "failureShas": [],
       "aliases": [],
@@ -44837,18 +44880,18 @@
       "targetKey": "test:e2e:print",
       "file": "src/desktop-print-dry-run.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 138,
+      "executions": 139,
       "failures": 62,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 138,
+          "executions": 139,
           "failures": 62,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 35
         }
       },
@@ -45724,14 +45767,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 5986126199164339143",
         "linux-x64 8240157264357567427",
         "linux-x64 6318612204378597014",
         "linux-x64 8367126412359627477",
         "linux-x64 10578305677741494007",
         "linux-x64 10699631944578843349",
         "linux-x64 13565080171868439378",
-        "linux-x64 6117402403504061285"
+        "linux-x64 6117402403504061285",
+        "linux-x64 12187178581974219376"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -45756,27 +45799,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 36,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the chat banner without uploading anything": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:print",
       "file": "src/desktop-print-dry-run.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 138,
+      "executions": 139,
       "failures": 62,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 138,
+          "executions": 139,
           "failures": 62,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 35
         }
       },
@@ -46652,14 +46694,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 5986126199164339143",
         "linux-x64 8240157264357567427",
         "linux-x64 6318612204378597014",
         "linux-x64 8367126412359627477",
         "linux-x64 10578305677741494007",
         "linux-x64 10699631944578843349",
         "linux-x64 13565080171868439378",
-        "linux-x64 6117402403504061285"
+        "linux-x64 6117402403504061285",
+        "linux-x64 12187178581974219376"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -46684,27 +46726,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 36,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:print",
       "file": "src/desktop-print-dry-run.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 138,
-      "failures": 62,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 139,
+      "failures": 63,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 138,
-          "failures": 62,
+          "executions": 139,
+          "failures": 63,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 35
         }
       },
@@ -47577,6 +47618,20 @@
           "variantExecution": 138,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "12187178581974219376",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 139,
+          "variantExecution": 139,
+          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -47590,7 +47645,6 @@
         "linux-x64 6117402403504061285"
       ],
       "failureShas": [
-        "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
         "42359462891c952d55d0108c01f276a98c09edbc",
@@ -47609,11 +47663,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 36,
+      "firstAttemptFailures": 37,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/desktop-print-dry-run.spec.ts > reviews the chat pyramid print from the chat banner and starts it only from the pane": {
@@ -47621,18 +47676,18 @@
       "targetKey": "test:e2e:print",
       "file": "src/desktop-print-dry-run.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 138,
+      "executions": 139,
       "failures": 62,
       "retriedPasses": 0,
-      "passStreak": 0,
+      "passStreak": 1,
       "variants": {
         "linux-x64": {
-          "executions": 138,
+          "executions": 139,
           "failures": 62,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 35
         }
       },
@@ -48508,14 +48563,14 @@
         }
       ],
       "passHashes": [
-        "linux-x64 5986126199164339143",
         "linux-x64 8240157264357567427",
         "linux-x64 6318612204378597014",
         "linux-x64 8367126412359627477",
         "linux-x64 10578305677741494007",
         "linux-x64 10699631944578843349",
         "linux-x64 13565080171868439378",
-        "linux-x64 6117402403504061285"
+        "linux-x64 6117402403504061285",
+        "linux-x64 12187178581974219376"
       ],
       "failureShas": [
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
@@ -48540,27 +48595,26 @@
         "db2d7ddc138b28fb2abf1520a67c133f815decf7"
       ],
       "aliases": [],
-      "lastOutcome": "failed",
-      "firstAttemptFailures": 36,
-      "brokenSince": "2026-12-09T05:14:10Z"
+      "lastOutcome": "passed",
+      "firstAttemptFailures": 0
     },
     "desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:print",
       "file": "src/desktop-print-dry-run.spec.ts",
       "firstSeen": "2026-11-30T23:32:42Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 138,
-      "failures": 62,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 139,
+      "failures": 63,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 138,
-          "failures": 62,
+          "executions": 139,
+          "failures": 63,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 35
         }
       },
@@ -49433,6 +49487,20 @@
           "variantExecution": 138,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "12187178581974219376",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 139,
+          "variantExecution": 139,
+          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -49446,7 +49514,6 @@
         "linux-x64 6117402403504061285"
       ],
       "failureShas": [
-        "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
         "42359462891c952d55d0108c01f276a98c09edbc",
@@ -49465,11 +49532,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 36,
+      "firstAttemptFailures": 37,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/desktop-quit-hold.spec.ts > the desktop quit hold (S48(17), D31, P49) > asks the renderer before it quiesces the services utility": {
@@ -49477,18 +49545,18 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-11-27T11:33:51Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-11-29T22:36:30Z",
-      "executions": 326,
+      "executions": 327,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 245,
+      "passStreak": 246,
       "variants": {
         "linux-x64": {
-          "executions": 326,
+          "executions": 327,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 48
         }
       },
@@ -49552,14 +49620,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 633649741029367831",
         "linux-x64 9697896817503518502",
         "linux-x64 10244674892935597058",
         "linux-x64 12872351908389197948",
         "linux-x64 12150627937147428532",
         "linux-x64 16224151364769496598",
         "linux-x64 3807482194226891354",
-        "linux-x64 7235449513336052818"
+        "linux-x64 7235449513336052818",
+        "linux-x64 17824540873712889761"
       ],
       "failureShas": [],
       "aliases": [],
@@ -49571,32 +49639,32 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-record-recovery.spec.ts",
       "firstSeen": "2026-12-07T06:40:02Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-07T06:40:02Z",
-      "executions": 29,
+      "executions": 30,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 28,
+      "passStreak": 29,
       "variants": {
         "linux-x64": {
-          "executions": 29,
+          "executions": 30,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 140
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 633649741029367831",
         "linux-x64 9697896817503518502",
         "linux-x64 10244674892935597058",
         "linux-x64 12872351908389197948",
         "linux-x64 12150627937147428532",
         "linux-x64 16224151364769496598",
         "linux-x64 3807482194226891354",
-        "linux-x64 7235449513336052818"
+        "linux-x64 7235449513336052818",
+        "linux-x64 17824540873712889761"
       ],
       "failureShas": [
         "334b56a212fb5f8bd5b54adb84a2dbcc96c0bd0a"
@@ -49610,18 +49678,18 @@
       "targetKey": "test:e2e:project-workbench",
       "file": "src/desktop-share-link-copy.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 20,
-      "failures": 20,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 21,
+      "failures": 21,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 20,
-          "failures": 20,
+          "executions": 21,
+          "failures": 21,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 133
         }
       },
@@ -49906,11 +49974,24 @@
           "variantExecution": 20,
           "error": "TimeoutError: locator.waitFor: Timeout 180000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "6344456145946932754",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 21,
+          "variantExecution": 21,
+          "error": "TimeoutError: locator.waitFor: Timeout 180000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
         "42359462891c952d55d0108c01f276a98c09edbc",
@@ -49929,11 +50010,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen": {
@@ -50071,18 +50153,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 174
         }
       },
@@ -50353,6 +50435,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected null not to be null",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected null not to be null",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -50375,29 +50471,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should back up a project that was never published": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -50668,6 +50766,20 @@
           "variantExecution": 19,
           "error": "AssertionError: W11a/W11b (DEF-8): a never-published project must enter a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: W11a/W11b (DEF-8): a never-published project must enter a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -50690,29 +50802,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should carry a restore on the browser to the desktop by fast-forward": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -50983,6 +51097,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -51005,29 +51133,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should merge and render ordered replies from two divergent device logs": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T22:11:03Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 153,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 154,
+      "failures": 20,
       "retriedPasses": 1,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 153,
-          "failures": 19,
+          "executions": 154,
+          "failures": 20,
           "events": 1,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 13
         }
       },
@@ -51313,6 +51443,20 @@
           "variantExecution": 153,
           "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 154,
+          "variantExecution": 154,
+          "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -51344,29 +51488,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -51637,6 +51783,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -51659,29 +51819,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T10:34:48Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 18,
-      "failures": 18,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 19,
+      "failures": 19,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 18,
-          "failures": 18,
+          "executions": 19,
+          "failures": 19,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 148
         }
       },
@@ -51938,6 +52100,20 @@
           "variantExecution": 18,
           "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 19,
+          "variantExecution": 19,
+          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -51959,29 +52135,30 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 18
+      "firstAttemptFailures": 19
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should report a sync state in the Sync region once a remote is connected": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -52252,6 +52429,20 @@
           "variantExecution": 19,
           "error": "AssertionError: W11b/W13 (DEF-8): the connected-session scheduler must expose a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: W11b/W13 (DEF-8): the connected-session scheduler must expose a Sync state: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Checking…|Backed up|Backing up|Not b…/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -52274,29 +52465,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep mine": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -52567,6 +52760,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -52589,29 +52796,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should resolve a divergent branch with Keep theirs": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -52882,6 +53091,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -52904,29 +53127,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should round-trip 5 MiB STEP files on both clients without publishing exports or re-uploading LFS": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -53197,6 +53422,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -53219,29 +53458,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should show a connected Tau Cloud remote in the Sync region": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-browser",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 147
         }
       },
@@ -53512,6 +53753,20 @@
           "variantExecution": 19,
           "error": "AssertionError: W11b (DEF-8): the connected Tau Cloud remote must reach the Sync region: expected false to be true // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "5955436099304856732",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: W11b (DEF-8): the connected Tau Cloud remote must reach the Sync region: expected false to be true // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -53534,29 +53789,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should open the browser’s backed-up project in a terminal with tau clone": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 165
         }
       },
@@ -53827,6 +54084,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -53849,29 +54120,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should show a revision the terminal saved as arrived while a turn holds the browser’s files": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 165
         }
       },
@@ -54142,6 +54415,20 @@
           "variantExecution": 19,
           "error": "AssertionError: [revisions] checkouts could not be listed for their large objects RevisionPortError: Tau cannot record revisions in this repository: .claude/skills is a link or a nested repository, which a revision cannot hold.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: [revisions] checkouts could not be listed for their large objects RevisionPortError: Tau cannot record revisions in this repository: .claude/skills is a link or a nested repository, which a revision cannot hold.",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -54164,29 +54451,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > backup by default and one library > should back up a new browser project from its first revision with no Connect step": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T14:10:29Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-09T06:05:54Z",
-      "executions": 17,
+      "executions": 18,
       "failures": 0,
       "retriedPasses": 7,
-      "passStreak": 2,
+      "passStreak": 3,
       "variants": {
         "linux-x64": {
-          "executions": 17,
+          "executions": 18,
           "failures": 0,
           "events": 7,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 176
         }
       },
@@ -54292,14 +54581,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 17383594699735524147",
         "linux-x64 14140074931914187864",
         "linux-x64 4230102405044210944",
         "linux-x64 7845308373355382281",
         "linux-x64 2715322824624429288",
         "linux-x64 6650433266523573316",
         "linux-x64 6501494527762797401",
-        "linux-x64 2309489858633402856"
+        "linux-x64 2309489858633402856",
+        "linux-x64 16306473114211764968"
       ],
       "failureShas": [],
       "aliases": [],
@@ -54311,18 +54600,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 174
         }
       },
@@ -54593,6 +54882,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected null not to be null",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected null not to be null",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -54615,29 +54918,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > backup by default and one library > should list the browser’s project in the desktop library and open it under the same id": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 174
         }
       },
@@ -54908,6 +55213,20 @@
           "variantExecution": 19,
           "error": "AssertionError: expected undefined to be '97ce3eefb40ddd3da09f845ff834366d8085c…' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: expected undefined to be '0950af999f2d1ddeec7377adeab2eaa5ec5d7…' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -54930,29 +55249,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > chat attachments across two clients > should carry an image and a PDF once and render them on the second device": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 165
         }
       },
@@ -55223,6 +55544,20 @@
           "variantExecution": 19,
           "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "TimeoutError: locator.click: Timeout 120000ms exceeded.",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -55245,29 +55580,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-02T01:21:08Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 83,
-      "failures": 83,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 84,
+      "failures": 84,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 83,
-          "failures": 83,
+          "executions": 84,
+          "failures": 84,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 101
         }
       },
@@ -56434,11 +56771,24 @@
           "variantExecution": 83,
           "error": "TypeError: W13/V18 · S48(15) desktop→browser: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 84,
+          "variantExecution": 84,
+          "error": "TypeError: W13/V18 · S48(15) desktop→browser: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -56457,11 +56807,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 83,
+      "firstAttemptFailures": 84,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat": {
@@ -56469,18 +56820,18 @@
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-02T01:21:08Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 83,
-      "failures": 83,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 84,
+      "failures": 84,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 83,
-          "failures": 83,
+          "executions": 84,
+          "failures": 84,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 101
         }
       },
@@ -57647,11 +57998,24 @@
           "variantExecution": 83,
           "error": "TypeError: W13/V18 · S48(15) browser→desktop: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 84,
+          "variantExecution": 84,
+          "error": "TypeError: W13/V18 · S48(15) browser→desktop: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
+          "shadow": true
         }
       ],
       "passHashes": [],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -57670,11 +58034,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 83,
+      "firstAttemptFailures": 84,
       "brokenSince": "2026-12-09T05:14:10Z"
     },
     "desktop-e2e › src/two-client.spec.ts > close and continue > should hold a desktop quit open until its services have quiesced": {
@@ -57682,18 +58047,18 @@
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T12:14:55Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
+      "lastSeen": "2026-12-09T07:56:52Z",
       "lastFailure": "2026-12-04T13:58:08Z",
-      "executions": 173,
+      "executions": 174,
       "failures": 0,
       "retriedPasses": 12,
-      "passStreak": 42,
+      "passStreak": 43,
       "variants": {
         "linux-x64": {
-          "executions": 173,
+          "executions": 174,
           "failures": 0,
           "events": 12,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 11
         }
       },
@@ -57869,14 +58234,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 18061276397337423368",
         "linux-x64 1860997655878031491",
         "linux-x64 3938573767827304951",
         "linux-x64 3183319350748532394",
         "linux-x64 2786809306863635564",
         "linux-x64 16365494150922554949",
         "linux-x64 2321687484647074957",
-        "linux-x64 5743388313217985439"
+        "linux-x64 5743388313217985439",
+        "linux-x64 1771874530284035900"
       ],
       "failureShas": [],
       "aliases": [],
@@ -57888,18 +58253,18 @@
       "targetKey": "test:e2e:two-client-continue",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-12-07T03:23:04Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 19,
-      "failures": 19,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 20,
+      "failures": 20,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 19,
-          "failures": 19,
+          "executions": 20,
+          "failures": 20,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 165
         }
       },
@@ -58170,6 +58535,20 @@
           "variantExecution": 19,
           "error": "AssertionError: W13/V18 · S48(15) offline: source remote must be connected before the outage: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "1771874530284035900",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 20,
+          "variantExecution": 20,
+          "error": "AssertionError: W13/V18 · S48(15) offline: source remote must be connected before the outage: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [],
@@ -58192,29 +58571,31 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 19
+      "firstAttemptFailures": 20,
+      "brokenSince": "2026-12-09T07:56:52Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles": {
       "project": "desktop-e2e",
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -58527,6 +58908,20 @@
           "variantExecution": 185,
           "error": "Error: Rule 9: the desktop minted nothing.",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "Error: Rule 9: the desktop minted nothing.",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -58540,7 +58935,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -58559,11 +58953,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop": {
@@ -58571,18 +58966,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -58895,6 +59290,20 @@
           "variantExecution": 185,
           "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: expected 'Cloud\\n·\\nBackup unavailable\\nThis pr…' to match /Backed up/u",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -58908,7 +59317,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -58927,11 +59335,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should converge two devices that changed different files": {
@@ -58939,18 +59348,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -59263,6 +59672,20 @@
           "variantExecution": 185,
           "error": "AssertionError: W5b different files: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: W5b different files: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -59276,7 +59699,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -59295,11 +59717,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should merge disjoint keys of one parameter record cleanly": {
@@ -59307,18 +59730,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -59631,6 +60054,20 @@
           "variantExecution": 185,
           "error": "AssertionError: D12: the base record must reach the browser live: expected undefined to be '{\\n  \"activeGroup\": \"default\",\\n  \"gr…' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: D12: the base record must reach the browser live: expected undefined to be '{\\n  \"activeGroup\": \"default\",\\n  \"gr…' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -59644,7 +60081,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -59663,11 +60099,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should refuse to undo past a decision with the merge sentence, writing nothing (D15)": {
@@ -59675,18 +60112,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -59999,6 +60436,20 @@
           "variantExecution": 185,
           "error": "AssertionError: W5b undo past a decision: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: W5b undo past a decision: both devices must settle on Tau Cloud's head without a reload: expected undefined to be defined",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -60012,7 +60463,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -60031,11 +60481,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should settle the desktop on the browser’s pushed head within 5 s, without a reload": {
@@ -60043,18 +60494,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -60367,6 +60818,20 @@
           "variantExecution": 185,
           "error": "AssertionError: B6: the desktop must settle on the browser’s head within 5 s of the push: expected undefined to be '495896b371e1928a3887a45551868cfb0a3ef…' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: B6: the desktop must settle on the browser’s head within 5 s of the push: expected undefined to be '1609e87e37aec7b4faead8d007bd3391053d9…' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -60380,7 +60845,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -60399,11 +60863,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should show a travelling decision on both devices and settle both when either decides (D14)": {
@@ -60411,18 +60876,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -60735,6 +61200,20 @@
           "variantExecution": 185,
           "error": "AssertionError: expected undefined to be 'cube(0); // base\\n' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: expected undefined to be 'cube(0); // base\\n' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -60748,7 +61227,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -60767,11 +61245,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-e2e › src/two-client.spec.ts > live and automatic > should undo only its own change after the other device minted on top (D15)": {
@@ -60779,18 +61258,18 @@
       "targetKey": "test:e2e:two-client-live",
       "file": "src/two-client.spec.ts",
       "firstSeen": "2026-11-30T11:23:06Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "lastFailure": "2026-12-09T07:39:07Z",
-      "executions": 185,
-      "failures": 22,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "lastFailure": "2026-12-09T07:56:52Z",
+      "executions": 186,
+      "failures": 23,
       "retriedPasses": 0,
       "passStreak": 0,
       "variants": {
         "linux-x64": {
-          "executions": 185,
-          "failures": 22,
+          "executions": 186,
+          "failures": 23,
           "events": 0,
-          "lastSeen": "2026-12-09T07:39:07Z",
+          "lastSeen": "2026-12-09T07:56:52Z",
           "stableBefore": 8
         }
       },
@@ -61103,6 +61582,20 @@
           "variantExecution": 185,
           "error": "AssertionError: expected undefined to be 'cube(5); // desktop, to undo\\n' // Object.is equality",
           "shadow": true
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "hash": "16306473114211764968",
+          "variant": "linux-x64",
+          "sha": "411e68d624a7d037c97005c947b14fa96541446d",
+          "lineage": "pr-3501",
+          "base": "6b851fe962b15e912da8afceebc1531dc4f29302",
+          "execution": 186,
+          "variantExecution": 186,
+          "error": "AssertionError: expected undefined to be 'cube(5); // desktop, to undo\\n' // Object.is equality",
+          "shadow": true
         }
       ],
       "passHashes": [
@@ -61116,7 +61609,6 @@
         "linux-x64 13792206437277696402"
       ],
       "failureShas": [
-        "ac565f7ddc9c2e4160a3beb3088afce2fa1b30e7",
         "a694ca38e7466892b5fdeae5325c10ff3a91bae3",
         "83534f1f859578ee13b17d8567b88993d90ac3d3",
         "42b15522342818f62f68060f43175e97ae5ff45f",
@@ -61135,11 +61627,12 @@
         "c08e5cf7253113876a6886b40c98a4f9071aba5c",
         "4bb3a5469e91f141924a990aa06bbcc6f76d6182",
         "9579de595afa8636c1f9934cf03f69088a992447",
-        "db2d7ddc138b28fb2abf1520a67c133f815decf7"
+        "db2d7ddc138b28fb2abf1520a67c133f815decf7",
+        "411e68d624a7d037c97005c947b14fa96541446d"
       ],
       "aliases": [],
       "lastOutcome": "failed",
-      "firstAttemptFailures": 20,
+      "firstAttemptFailures": 21,
       "brokenSince": "2026-12-09T07:39:07Z"
     },
     "desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T01: the shell reads a TTY and starts in the project": {
@@ -199452,26 +199945,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:chat",
       "firstSeen": "2026-11-26T18:58:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 339,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 340,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46566231519,
-          "attempt": 1,
-          "at": "2026-12-01T03:36:26Z",
-          "passed": false,
-          "tests": 9,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/desktop-chat-attachments.spec.ts > sends an attached PDF to the provider as a document block with no sentinel left",
-            "desktop-e2e › src/desktop-chat-in-project.spec.ts > builds an openrscad model on disk from the project chat",
-            "desktop-e2e › src/desktop-chat-in-project.spec.ts > claims no save when the gateway refuses the turn",
-            "desktop-e2e › src/desktop-chat-launcher-2.spec.ts > runs a turn in the services utility through the real Tau gateway",
-            "desktop-e2e › src/desktop-chat-replay.spec.ts > builds an openrscad model on disk from the desktop composer"
-          ]
-        },
         {
           "run": 46570803745,
           "attempt": 1,
@@ -200794,21 +201272,28 @@
             "desktop-e2e › src/desktop-chat-launcher-2.spec.ts > runs a turn in the services utility through the real Tau gateway",
             "desktop-e2e › src/desktop-chat-replay.spec.ts > builds an openrscad model on disk from the desktop composer"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 9,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 9,
         "retried": 0,
         "failed": [
-          "desktop-e2e › src/desktop-chat-attachments.spec.ts > sends an attached PDF to the provider as a document block with no sentinel left",
-          "desktop-e2e › src/desktop-chat-in-project.spec.ts > builds an openrscad model on disk from the project chat",
-          "desktop-e2e › src/desktop-chat-in-project.spec.ts > claims no save when the gateway refuses the turn",
-          "desktop-e2e › src/desktop-chat-launcher-2.spec.ts > runs a turn in the services utility through the real Tau gateway",
-          "desktop-e2e › src/desktop-chat-replay.spec.ts > builds an openrscad model on disk from the desktop composer"
+          "desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned"
         ]
       },
       "timings": [
@@ -201238,20 +201723,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:onboarding",
       "firstSeen": "2026-11-26T17:03:39Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 382,
-      "streak": 21,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 383,
+      "streak": 22,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46604525235,
-          "attempt": 1,
-          "at": "2026-12-01T08:39:28Z",
-          "passed": true,
-          "tests": 21,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46609274535,
           "attempt": 1,
@@ -202326,16 +202802,18 @@
           "tests": 21,
           "retried": 0,
           "failed": []
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": true,
+          "tests": 21,
+          "retried": 0,
+          "failed": []
         }
       ],
       "timings": [
-        {
-          "run": 47223701422,
-          "attempt": 1,
-          "at": "2026-12-03T23:24:16Z",
-          "end": 11.53,
-          "job": 9.23
-        },
         {
           "run": 47222861415,
           "attempt": 1,
@@ -202748,6 +203226,13 @@
           "at": "2026-12-09T07:39:07Z",
           "end": 11.37,
           "job": 7.03
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "end": 9.65,
+          "job": 7.52
         }
       ],
       "lastFailure": {
@@ -202766,26 +203251,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:print",
       "firstSeen": "2026-11-30T12:14:55Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 173,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 174,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46570803745,
-          "attempt": 1,
-          "at": "2026-12-01T04:15:03Z",
-          "passed": false,
-          "tests": 5,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the Print pane without uploading anything",
-            "desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the chat banner without uploading anything",
-            "desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane",
-            "desktop-e2e › src/desktop-print-dry-run.spec.ts > reviews the chat pyramid print from the chat banner and starts it only from the pane",
-            "desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C"
-          ]
-        },
         {
           "run": 46591616168,
           "attempt": 1,
@@ -204114,6 +204584,18 @@
             "desktop-e2e › src/desktop-print-dry-run.spec.ts > reviews the chat pyramid print from the chat banner and starts it only from the pane",
             "desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 5,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane",
+            "desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C"
+          ]
         }
       ],
       "timings": [
@@ -204539,17 +205021,14 @@
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 5,
         "retried": 0,
         "failed": [
-          "desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the Print pane without uploading anything",
-          "desktop-e2e › src/desktop-print-dry-run.spec.ts > denies the chat pyramid print from the chat banner without uploading anything",
           "desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane",
-          "desktop-e2e › src/desktop-print-dry-run.spec.ts > reviews the chat pyramid print from the chat banner and starts it only from the pane",
           "desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C"
         ]
       }
@@ -204558,20 +205037,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:project-recovery",
       "firstSeen": "2026-11-30T23:09:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 152,
-      "streak": 0,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 153,
+      "streak": 1,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46610163335,
-          "attempt": 1,
-          "at": "2026-12-01T09:06:35Z",
-          "passed": true,
-          "tests": 2,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46610772233,
           "attempt": 1,
@@ -205780,16 +206250,18 @@
             "desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should keep a removed folder chat history on disk and list it again when the folder is added back",
             "desktop-e2e › src/desktop-missing-folder-recovery.spec.ts > desktop missing-folder recovery (the operator rehearsal) > should start Home over 28 deleted folders with nothing forgotten automatically"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": true,
+          "tests": 2,
+          "retried": 0,
+          "failed": []
         }
       ],
       "timings": [
-        {
-          "run": 46638792819,
-          "attempt": 1,
-          "at": "2026-12-01T11:57:05Z",
-          "end": 12,
-          "job": 7.27
-        },
         {
           "run": 46676780450,
           "attempt": 1,
@@ -206202,6 +206674,13 @@
           "at": "2026-12-05T00:18:21Z",
           "end": 10.82,
           "job": 6.27
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "end": 8.72,
+          "job": 6.58
         }
       ],
       "lastFailure": {
@@ -206221,23 +206700,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:project-workbench",
       "firstSeen": "2026-11-30T23:09:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 147,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 148,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46602899599,
-          "attempt": 1,
-          "at": "2026-12-01T08:29:26Z",
-          "passed": false,
-          "tests": 8,
-          "retried": 0,
-          "failed": [
-            "desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card",
-            "desktop-e2e › src/desktop-kernel-freshness.spec.ts > answers the repaired source after reporting the broken one"
-          ]
-        },
         {
           "run": 46603166862,
           "attempt": 1,
@@ -207457,6 +207924,17 @@
             "desktop-e2e › src/desktop-kernel-freshness.spec.ts > answers the repaired source after reporting the broken one",
             "desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 8,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard"
+          ]
         }
       ],
       "timings": [
@@ -207882,15 +208360,13 @@
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 8,
         "retried": 0,
         "failed": [
-          "desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card",
-          "desktop-e2e › src/desktop-kernel-freshness.spec.ts > answers the repaired source after reporting the broken one",
           "desktop-e2e › src/desktop-share-link-copy.spec.ts > desktop share links > should put a web-origin invitation link on the system clipboard"
         ]
       }
@@ -207899,20 +208375,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:reattach",
       "firstSeen": "2026-12-01T07:04:53Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 127,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 128,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46604525235,
-          "attempt": 1,
-          "at": "2026-12-01T08:39:28Z",
-          "passed": true,
-          "tests": 2,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46609274535,
           "attempt": 1,
@@ -209340,12 +209807,24 @@
             "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer",
             "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 2,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer",
+            "desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 2,
         "retried": 0,
@@ -210916,20 +211395,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:two-client-browser",
       "firstSeen": "2026-11-30T19:50:17Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 166,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 167,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46598065138,
-          "attempt": 1,
-          "at": "2026-12-01T07:54:43Z",
-          "passed": true,
-          "tests": 15,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46598984485,
           "attempt": 1,
@@ -212114,6 +212584,21 @@
             "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan",
             "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 15,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should back up a project that was never published",
+            "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should carry a restore on the browser to the desktop by fast-forward",
+            "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should merge and render ordered replies from two divergent device logs",
+            "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should name the refused files in the Sync region when a push is over the plan",
+            "desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop"
+          ]
         }
       ],
       "timings": [
@@ -212539,9 +213024,9 @@
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 15,
         "retried": 0,
@@ -212558,20 +213043,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:two-client-continue",
       "firstSeen": "2026-11-30T08:55:24Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 183,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 184,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46552652605,
-          "attempt": 1,
-          "at": "2026-12-01T01:35:52Z",
-          "passed": true,
-          "tests": 7,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46551474690,
           "attempt": 1,
@@ -213948,6 +214424,21 @@
             "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat",
             "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 7,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should open the browser’s backed-up project in a terminal with tau clone",
+            "desktop-e2e › src/two-client.spec.ts > a terminal as the third client > should show a revision the terminal saved as arrived while a turn holds the browser’s files",
+            "desktop-e2e › src/two-client.spec.ts > chat attachments across two clients > should carry an image and a PDF once and render them on the second device",
+            "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat",
+            "desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat"
+          ]
         }
       ],
       "timings": [
@@ -214373,9 +214864,9 @@
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 7,
         "retried": 0,
@@ -214392,20 +214883,11 @@
       "project": "desktop-e2e",
       "target": "test:e2e:two-client-live",
       "firstSeen": "2026-11-30T08:55:24Z",
-      "lastSeen": "2026-12-09T07:39:07Z",
-      "runs": 192,
+      "lastSeen": "2026-12-09T07:56:52Z",
+      "runs": 193,
       "streak": 0,
       "streakRetried": 0,
       "history": [
-        {
-          "run": 46602899599,
-          "attempt": 1,
-          "at": "2026-12-01T08:29:26Z",
-          "passed": true,
-          "tests": 15,
-          "retried": 0,
-          "failed": []
-        },
         {
           "run": 46603166862,
           "attempt": 1,
@@ -215602,12 +216084,27 @@
             "desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles",
             "desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop"
           ]
+        },
+        {
+          "run": 48247189486,
+          "attempt": 1,
+          "at": "2026-12-09T07:56:52Z",
+          "passed": false,
+          "tests": 15,
+          "retried": 0,
+          "failed": [
+            "desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect",
+            "desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload",
+            "desktop-e2e › src/two-client.spec.ts > backup by default and one library > should list the browser’s project in the desktop library and open it under the same id",
+            "desktop-e2e › src/two-client.spec.ts > live and automatic > should apply nothing while a turn holds the files, and merge once the turn settles",
+            "desktop-e2e › src/two-client.spec.ts > live and automatic > should back up one project from the browser and open it live on the desktop"
+          ]
         }
       ],
       "lastFailure": {
-        "run": 48244600790,
+        "run": 48247189486,
         "attempt": 1,
-        "at": "2026-12-09T07:39:07Z",
+        "at": "2026-12-09T07:56:52Z",
         "passed": false,
         "tests": 15,
         "retried": 0,
@@ -249900,7 +250397,6 @@
     }
   },
   "shadowTimedRuns": [
-    46330872130,
     46331574502,
     46333326590,
     46333641252,
@@ -250297,6 +250793,7 @@
     48244596048,
     48244600790,
     48247187560,
+    48247189486,
     48247193771,
     48247199416,
     48248512170

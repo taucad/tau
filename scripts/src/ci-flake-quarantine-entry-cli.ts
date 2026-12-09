@@ -49,6 +49,7 @@ import { dayNumber, parseQuarantine, quarantineBounds, splitTest, utcDay } from 
 
 import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
+import { brokenTests, renderBrokenMarkdown } from '#ci-flake-demotion.js';
 import { ledgerProblems } from '#ci-flake-ledger.js';
 import type { Ledger } from '#ci-flake-ledger.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
@@ -988,7 +989,7 @@ const main = async (args: readonly string[]): Promise<number> => {
       }
     }
   }
-  const markdown = renderPlanMarkdown(plan, [...reconciled, ...outcome]);
+  const markdown = `${renderPlanMarkdown(plan, [...reconciled, ...outcome])}\n${renderBrokenMarkdown(brokenTests(state, new Date()))}`;
   console.log(markdown);
   if (values.summary) {
     await appendFile(values.summary, `${markdown}\n`);

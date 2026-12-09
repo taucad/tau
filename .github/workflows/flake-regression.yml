@@ -1,10 +1,15 @@
 # Flaky-regression detection and bisect under stress.
 #
-# After each flake ledger ingestion this reads the ledger state (`ledger.json` on the `flake-ledger` branch, read
+# A dispatch tool since the CI flake strategy reset (WP4, Brain research/ci-flake-strategy-reset-blueprint.md): the
+# quarantine entry no longer refuses a flaky regression, so nothing waits on this detection, and it no longer runs after
+# each ledger ingestion (it ran over 1,000 times in 15 days and its onset was often a queue commit it could not bisect).
+# The operator dispatches it with an identity, and `good` and `bad` where the onset is not on `main`.
+#
+# On dispatch this reads the ledger state (`ledger.json` on the `flake-ledger` branch, read
 # only) and finds the tests that ran 300 or more times on one variant without a flake event and then met the
 # quarantine entry rule there (two events in 80 executions, or three in 230). Such a test is a regression with a
-# culprit, not an ordinary flake. This workflow changes no ledger or quarantine state; quarantine entry automation
-# refuses such a test once it checks `isFlakyRegression` (`scripts/src/flake-regression.ts`, #2864). The identity's
+# culprit, not an ordinary flake. This workflow changes no ledger or quarantine state; the quarantine entry treats such a
+# test as any flake. The identity's
 # issue joins the flake inbox (`flake`, `flake:regression`; opened if the identity has none) and goes to the flake
 # agent first, the operator only after two failed attempts (autonomous flake blueprint D13), and one candidate per run
 # is bisected between the last push to `main` the CI ran before the onset and the onset's commit. The provisional
@@ -27,9 +32,6 @@
 name: Flake regression
 
 on:
-  workflow_run:
-    workflows: [Flake ledger]
-    types: [completed]
   workflow_dispatch:
     inputs:
       id:
@@ -59,8 +61,7 @@ jobs:
   bisect:
     name: Detect and bisect flaky regressions
     if: >-
-      vars.FLAKE_AGENT_ENABLED != 'false' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+      vars.FLAKE_AGENT_ENABLED != 'false'
     concurrency:
       group: flake-regression
       cancel-in-progress: false
@@ -81,6 +82,7 @@ jobs:
             project.json
             scripts/package.json
             scripts/src/ci-flake-ledger.ts
+            scripts/src/ci-flake-demotion.ts
             scripts/src/ci-flake-ledger-state.ts
             scripts/src/ci-flake-ledger-store.ts
             scripts/src/ci-github-client.ts

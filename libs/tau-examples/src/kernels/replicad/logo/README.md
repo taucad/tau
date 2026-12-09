@@ -26,13 +26,15 @@ The three regions are fused into one disconnected 2D drawing. There are no BRep 
 
 ## Verification
 
-Regenerate the SVG artifacts, then check that they have not drifted:
+Regenerate the SVG and raster artifacts, then check that they have not drifted:
 
 ```bash
-pnpm nx generate-logo tau-examples
-pnpm nx check-logo tau-examples
+pnpm nx generate-tau-logo tau-examples
+pnpm nx check-tau-logo tau-examples
 pnpm nx check-thumbnails tau-examples
 ```
+
+`generate-logo` and `check-logo` belong to the Replicad brandmark in `../replicad-logo`, not this mark. `libs/tau-examples/src/tau-logo-icons.test.ts` checks the installed-app icons' sizes, backgrounds and maskable safe zone.
 
 Regenerating the badge changes `apps/libs/ui-kit/src/icons/raw/tau.svg`, so follow it with `pnpm nx run ui-kit:generate-svg-sprite`.
 
@@ -49,5 +51,8 @@ GeoSpec currently accepts mesh and BRep evidence, not 2D SVG drawings; the gener
 - `apps/ui/public/avatar-circle.png` - circle-safe transparent 512 by 512 avatar raster.
 - `apps/ui/public/avatar-square.svg` - square-optimized avatar vector.
 - `apps/ui/public/avatar-square.png` - square-optimized transparent 512 by 512 avatar raster.
+- `apps/ui/public/apple-touch-icon.png` - 180 by 180 iOS Home Screen icon, mark at 0.6 on opaque white.
+- `apps/ui/public/android-chrome-192x192.png`, `-512x512.png` - manifest `any` icons, mark at 0.8 on transparency.
+- `apps/ui/public/android-chrome-maskable-192x192.png`, `-512x512.png` - manifest `maskable` icons, mark at 0.6 inside the 80% safe circle, opaque white to every edge.
 - `thumbnail.webp` - 768 by 576 preview rasterized from the runtime's 2D SVG artifact and verified by the thumbnail drift gate.
 - `docs/research/tau-logo-reconstruction.md` - source provenance and raster-comparison evidence.

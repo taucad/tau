@@ -69,6 +69,7 @@ const routes: RouteConfigEntry[] = await flatRoutes({
     // why the AV-4 vertical drives the real composer rather than a seed route.
     '../../app/routes/[[]__e2e[]].*/**',
     '../../app/routes/[[]__debug[]].observability/**',
+    '../../app/routes/[[]__debug[]].viewport/**',
 
     // Developer pages (`/loader`, `/loader/glass`): the dev server and `TAU_DEBUG_ROUTES=1` builds only.
     ...debugRouteIgnores(process.env, '../../app/routes'),

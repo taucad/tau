@@ -3,6 +3,7 @@ import * as React from 'react';
 import { ChatTextareaAttachmentRail } from '#components/chat/chat-textarea-image-strip.js';
 import { ImageMarkup } from '#components/comments/image-markup-dialog.js';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
+import type { TileMarkupInput } from '#components/chat/chat-textarea-image-strip.js';
 import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import { createAttachmentStore } from '@taucad/chat-ui/db/attachment-store';
 import { useFileManager } from '#hooks/use-file-manager.js';
@@ -21,6 +22,26 @@ const fixtureImages: readonly FixtureImage[] = [
   { label: 'Uploaded 4', color: '#f4a261' },
   { label: 'Uploaded 5', color: '#7b2cbf' },
 ];
+
+// A document before the images, so a phone-width spec can measure its chip's name against its remove button.
+const fixtureDocument = {
+  filename: 'bracket-mounting-specification-revision-c.pdf',
+  bytes: new TextEncoder().encode('%PDF-1.4\n%fixture\n'),
+} as const;
+
+// The second image carries six comments, so a phone-width spec can measure its pin row against its tile.
+const commentedImageIndex = 1;
+const commentCount = 6;
+
+const commentedMarkup = (url: string): TileMarkupInput => ({
+  image: { id: 'fixture-commented', width: 960, height: 720, attachment: url, marks: [] },
+  comments: Array.from({ length: commentCount }, (_, index) => ({
+    number: index + 1,
+    text: `Comment ${index + 1}`,
+    image: 'fixture-commented',
+    at: [0.12 + 0.14 * index, 0.5] as const,
+  })),
+});
 
 // The rail renders stored attachments, so the fixture draws each image as a PNG and stores it like a paste would.
 const fixtureDirectory = '/.tau/composers/e2e-chat-image-carousel/attachments';
@@ -57,12 +78,12 @@ export const loader = async (): Promise<Response> => {
 
 const ChatImageCarouselDebugRoute = (): React.JSX.Element => {
   const { recordFiles } = useFileManager();
-  const [images, setImages] = React.useState<readonly StoredAttachment[]>();
+  const [attachments, setAttachments] = React.useState<readonly StoredAttachment[]>();
   // The fixture's own mark up record: the viewer turns into mark up in place, as the composer's does.
   const [annotations, setAnnotations] = React.useState<MessageAnnotations>();
   const renderMarkUp = React.useCallback(
     (index: number, onDone: () => void, onCancel: () => void): React.ReactNode => {
-      const image = images?.[index];
+      const image = attachments?.[index];
       if (!image) {
         return undefined;
       }
@@ -79,17 +100,30 @@ const ChatImageCarouselDebugRoute = (): React.JSX.Element => {
         />
       );
     },
-    [annotations, images],
+    [annotations, attachments],
   );
+
+  const markupByAttachment = React.useMemo(() => {
+    const commented = attachments?.filter(({ mediaType }) => mediaType === 'image/png')[commentedImageIndex];
+    if (!commented) {
+      return undefined;
+    }
+    const url = attachmentUrl(commented);
+    return new Map([[url, commentedMarkup(url)]]);
+  }, [attachments]);
 
   React.useEffect(() => {
     const store = createAttachmentStore(recordFiles, fixtureDirectory);
     const storeFixtures = async (): Promise<void> => {
-      setImages(
-        await Promise.all(
-          fixtureImages.map(async (fixtureImage) => store.put(await drawFixtureImage(fixtureImage), 'image/png')),
-        ),
+      const documentAttachment = await store.put(
+        new Uint8Array(fixtureDocument.bytes),
+        'application/pdf',
+        fixtureDocument.filename,
       );
+      const images = await Promise.all(
+        fixtureImages.map(async (fixtureImage) => store.put(await drawFixtureImage(fixtureImage), 'image/png')),
+      );
+      setAttachments([documentAttachment, ...images]);
     };
     // async-iife: bootstrap — the fixture renders nothing until its images are stored.
     void storeFixtures();
@@ -98,14 +132,15 @@ const ChatImageCarouselDebugRoute = (): React.JSX.Element => {
   return (
     <main className='flex min-h-screen items-end justify-center bg-background p-10'>
       <section className='w-80 rounded-xl border bg-background p-4 shadow-sm'>
-        {images ? (
+        {attachments ? (
           <ChatTextareaAttachmentRail
-            attachments={images}
+            attachments={attachments}
             directory={fixtureDirectory}
             size='desktop'
             renderMarkUp={renderMarkUp}
+            markupByAttachment={markupByAttachment}
             onRemove={(index) => {
-              setImages((currentImages) => currentImages?.filter((_, imageIndex) => imageIndex !== index));
+              setAttachments((current) => current?.filter((_, attachmentIndex) => attachmentIndex !== index));
             }}
           />
         ) : undefined}

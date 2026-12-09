@@ -141,9 +141,13 @@ const expectComposerEditorFocused = async (page: Page, timeout = 30_000): Promis
 const composerFrameOf = (page: Page): Locator =>
   page.locator('[class*="group/chat-textarea"]').filter({ visible: true }).first();
 
-/** The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. */
+/**
+ * The composer's + (#2902): it holds attachments and context, and opens the Kernel and, on Home, Location views. It is
+ * named "Add context" since #3333 and "Add" before it. Both names match, because T-REH.2's producer is the newest
+ * published staging release, which can predate #3333 while these helpers drive it.
+ */
 const composerAddButton = (page: Page): Locator =>
-  composerFrameOf(page).getByRole('button', { name: 'Add', exact: true });
+  composerFrameOf(page).getByRole('button', { name: /^Add(?: context)?$/u });
 
 /**
  * Which generation of the composer's kernel and location pickers a build draws.

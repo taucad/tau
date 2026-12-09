@@ -1342,7 +1342,7 @@ export function KinematicsPane(): React.JSX.Element {
             aria-label='Filter joints and parts'
             placeholder='Filter joints and parts…'
             value={filterTerm}
-            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
             onChange={(event) => {
               setFilterTerm(event.target.value);
             }}

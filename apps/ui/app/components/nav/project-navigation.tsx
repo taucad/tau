@@ -445,15 +445,14 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
     <SidebarMenuItem data-slot='project-item' data-expanded={isExpanded}>
       <SidebarRowContextMenu items={menuItems} isDisabled={isEditing} className='w-48'>
         {/* The chevron leads the row, in the column the nav icons occupy, and the name starts on the nav labels'
-            edge, as every name in the sidebar does: 38 px in, 50 on a phone, 44 under a coarse pointer from `md` up
-            (the owner's decision of 2026-12-08, replacing the chevron after the name and the flat 16 px edge). The
-            row's own gap sets the 4 px between the chevron and the name; on a phone the chevron's box ends 1 px
-            before the name, and under a coarse pointer from `md` up the chevron's 36 px box ends where the name
-            starts. */}
+            edge, as every name in the sidebar does: 38 px in, 50 on a phone (the owner's decision of 2026-12-08,
+            replacing the chevron after the name and the flat 16 px edge). The row's own gap sets the 4 px between
+            the chevron and the name, under a coarse pointer from `md` up too; on a phone the chevron's box ends 1 px
+            before the name. */}
         <div
           data-slot='project-trigger'
           data-active={isLit}
-          className={cn(sidebarRowClass(isEditing), 'md:pointer-coarse:gap-0 md:pointer-coarse:pl-0')}
+          className={sidebarRowClass(isEditing)}
           onDoubleClick={isEditing ? undefined : onRename}
         >
           {isEditing ? (
@@ -462,10 +461,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               value={project.name}
               variant='ghost'
               shouldStartEditing
-              className={cn(
-                sidebarRowEditorClass,
-                'pl-7 max-md:pl-9.25 md:pointer-coarse:pl-9 [&_[data-slot=input]]:font-medium!',
-              )}
+              className={cn(sidebarRowEditorClass, 'pl-7 max-md:pl-9.25 [&_[data-slot=input]]:font-medium!')}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
             />
@@ -474,9 +470,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               <SidebarRowAction
                 glyph='xs'
                 /* On a phone the toggle fills the row's 40 px height, so it shares the name's top, and its target
-                   stops 1 px past its box, where the name's link starts (OP25, Rule 1). From `md` up under a coarse
-                   pointer its box ends where the link starts, so it reaches above and below only. */
-                className='group-hover/row:text-foreground max-md:h-full max-md:[--touch-reach-inline:1px] md:pointer-coarse:[--touch-reach-inline:0px]'
+                   stops 1 px past its box, where the name's link starts (OP25, Rule 1). */
+                className='group-hover/row:text-foreground max-md:h-full max-md:[--touch-reach-inline:1px]'
                 aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
                 aria-expanded={isExpanded}
                 aria-controls={chatsId}
@@ -500,8 +495,8 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                   weight heavier, medium against their regular. The link fills the row to its end, so the row opens
                   the project wherever it is clicked but on a control. A long name dissolves at the row's end and never
                   ends in an ellipsis (D15); a name that fits is drawn whole in every engine (`SidebarRowLink` measures
-                  it where scroll-driven animations are missing). Under a coarse pointer from `md` up the link stops
-                  4 px before the actions, where the ⋯ button's reach starts. */}
+                  it where scroll-driven animations are missing). Under a coarse pointer the row's 4 px gap
+                  separates the link from the actions. */}
               <SidebarRowLink
                 to={target}
                 name={project.name}
@@ -511,7 +506,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 isPending={isPending}
                 hasTooltip={false}
                 onClick={onOpen}
-                className='font-medium md:pointer-coarse:mr-1'
+                className='font-medium'
               />
               {/* The actions sit over the dissolved tail of the name, ⋯ then New chat 2 px apart, exactly as a chat
                   row's ⋯ does (D13, D15): at rest under a mouse nothing is reserved for them, so the name runs to the

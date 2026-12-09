@@ -120,6 +120,7 @@
   },
   "dependencies": {
     "@gltf-transform/core": "catalog:",
+    "@gltf-transform/extensions": "catalog:",
     "@taucad/geometry-core": "workspace:*",
     "@tscircuit/manifold-2d": "catalog:"
   },

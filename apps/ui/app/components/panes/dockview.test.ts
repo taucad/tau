@@ -464,8 +464,8 @@ describe('dockviewStyleOverrides', () => {
 
   it('uses the compact 36px tab strip geometry', () => {
     expect(dockviewStyleOverrides).toContain('[--dv-tabs-and-actions-container-height:2.25rem]');
-    // Under a coarse pointer from md the strip is the shell's 44 px top row above its hairline.
-    expect(dockviewStyleOverrides).toContain('md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.8125rem]');
+    // Under a coarse pointer from md the strip is the shell's 40 px top row.
+    expect(dockviewStyleOverrides).toContain('md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.5rem]');
     expect(dockviewStyleOverrides).toContain('[--dv-tabs-and-actions-container-font-size:13px]');
     expect(dockviewStyleOverrides).toContain('[--dv-tab-font-size:13px]');
     expect(dockviewStyleOverrides).toContain('[--dv-tab-margin:0.25rem_0.125rem]');

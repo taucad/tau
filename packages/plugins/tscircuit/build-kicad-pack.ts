@@ -47,7 +47,7 @@ const stepToGlb = async (
     linearUnit: 'millimeter',
     linearDeflectionType: 'bounding_box_ratio',
     linearDeflection: 0.002,
-    angularDeflection: 0.5,
+    angularDeflection: 0.25,
   });
   if (!result.success) {
     throw new Error('occt-import-js could not read the STEP file');
@@ -56,7 +56,9 @@ const stepToGlb = async (
   const buffer = document.createBuffer();
   const mesh = document.createMesh();
   const materials = new Map<string, Material>();
-  // The converter reads `baseColorFactor * 255` as sRGB, as it does STEP colours.
+  // The occt-import-js reader returns STEP colours as linear RGB (OCCT's Quantity_TOC_RGB), which is what glTF stores. The
+  // converter copies the factor through, and the kernel's presentation pass decodes it back to the sRGB of KiCad's
+  // named palette (`presentation-materials.ts`).
   const materialFor = (color: RgbColor | undefined): Material => {
     const key = color ? color.map((value) => value.toFixed(3)).join(',') : 'default';
     let material = materials.get(key);

@@ -171,7 +171,7 @@ export function TelemetryPanelContent(): React.JSX.Element {
             aria-label='Filter telemetry'
             placeholder='Filter telemetry…'
             value={query}
-            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
             onChange={(event) => {
               setQuery(event.target.value);
             }}

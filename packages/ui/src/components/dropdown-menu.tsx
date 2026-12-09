@@ -829,14 +829,37 @@ function DropdownMenuCheckboxItem({
   className,
   children,
   checked,
+  indicator = 'leading',
   ...properties
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>): React.JSX.Element {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
+  /**
+   * Where a menu draws the check: `leading` reserves an inset column before the label, which plain rows line up with
+   * through `isInset`; `trailing` draws it at the row's end, as a drawer always does, so the row starts flush with
+   * plain rows beside it. A drawer ignores it.
+   */
+  readonly indicator?: 'leading' | 'trailing';
+}): React.JSX.Element {
   const drawer = React.useContext(DropdownMenuDrawerContext);
   if (drawer) {
     return (
       <DropdownMenuDrawerCheckboxItem className={className} checked={checked} close={drawer.close} {...properties}>
         {children}
       </DropdownMenuDrawerCheckboxItem>
+    );
+  }
+  if (indicator === 'trailing') {
+    return (
+      <DropdownMenuPrimitive.CheckboxItem
+        data-slot='dropdown-menu-checkbox-item'
+        className={cn(menuItemVariants({}), className)}
+        checked={checked}
+        {...properties}
+      >
+        {children}
+        <DropdownMenuPrimitive.ItemIndicator className='pointer-events-none ml-auto flex items-center'>
+          <CheckIcon className='size-4' />
+        </DropdownMenuPrimitive.ItemIndicator>
+      </DropdownMenuPrimitive.CheckboxItem>
     );
   }
   return (

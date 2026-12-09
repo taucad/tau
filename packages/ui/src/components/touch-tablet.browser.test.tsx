@@ -24,14 +24,18 @@ declare module 'vitest/internal/browser' {
 }
 
 /*
- * A touch tablet is `md` up under a coarse pointer (Mobile UI Policy, Rule 10): desktop layout and drawn sizes, with
- * Rule 1's 44px hit areas, which never overlap. These read what a tap reaches the way the mobile probe does
+ * A touch tablet is `md` up under a coarse pointer (Mobile UI Policy, Rule 10): desktop layout and near-desktop drawn
+ * sizes, with hit areas that fill the room their neighbours leave, up to Rule 1's 44px, and never overlap. These read what a tap reaches the way the mobile probe does
  * (`apps/ui-e2e/src/support/mobile-probe.ts`): `elementsFromPoint` stepping out from each edge of the drawn box, and a
  * point one pixel inside each edge, which must reach the control itself. A desktop is 1440×900 with a fine pointer,
  * where nothing reaches past its drawn box.
  */
 
 const touchTarget = 44;
+/* A touch tablet's list keeps the desktop's density: 32px rows 2px apart, each reaching 1px into the gap, so the
+   targets tile the 34px pitch (Rule 10; WCAG 2.5.8 asks for 24). */
+const tabletRowHeight = 32;
+const tabletRowPitch = 34;
 
 const tablet = async (): Promise<void> => {
   await page.viewport(1024, 768);
@@ -113,7 +117,7 @@ const AppSidebar = (): React.JSX.Element => (
           <SidebarMenu className='gap-0.5'>
             <SidebarMenuItem>
               <SidebarMenuButton>Bracket</SidebarMenuButton>
-              {/* The app's chat list narrows the nested list's gaps; touch restores the pitch. */}
+              {/* The app's chat list narrows the nested list's gaps; touch keeps them. */}
               <SidebarMenuSub className='mt-0.5 gap-0.5 py-0'>
                 <SidebarMenuSubItem>
                   <SidebarMenuButton>First chat</SidebarMenuButton>
@@ -143,12 +147,13 @@ afterEach(async () => {
 });
 
 describe('desktop sidebar on a touch tablet', () => {
-  it('should give every row a 44px tap that only reaches that row', () => {
+  it('should draw 32px rows whose taps fill the 34px pitch and only reach that row', () => {
     render(<AppSidebar />);
 
     for (const name of sidebarRows) {
       const row = screen.getByRole('button', { name });
-      expect.soft(hitBox(row).height, name).toBeGreaterThanOrEqual(touchTarget);
+      expect.soft(row.getBoundingClientRect().height, name).toBe(tabletRowHeight);
+      expect.soft(hitBox(row).height, name).toBe(tabletRowPitch);
       expect.soft(edgesReach(row), name).toEqual([true, true, true, true]);
     }
   });
@@ -178,7 +183,7 @@ describe('desktop sidebar on a touch tablet', () => {
 
 describe('sidebar menu outside a sidebar on a touch tablet', () => {
   /* The Settings dialog's navigation is a sidebar menu in a dialog, not in the app's sidebar. */
-  it('should give each navigation row a 44px tap that only reaches that row', () => {
+  it('should give each 32px navigation row a tap that fills the 34px pitch and only reaches that row', () => {
     render(
       <SidebarProvider>
         {/* The dialog's column pads the menu; at the viewport's edge a tap past the row could not be measured. */}
@@ -194,8 +199,8 @@ describe('sidebar menu outside a sidebar on a touch tablet', () => {
 
     for (const name of ['General', 'Account', 'Security']) {
       const row = screen.getByRole('button', { name });
-      expect.soft(row.getBoundingClientRect().height, name).toBe(36);
-      expect.soft(hitBox(row).height, name).toBeGreaterThanOrEqual(touchTarget);
+      expect.soft(row.getBoundingClientRect().height, name).toBe(tabletRowHeight);
+      expect.soft(hitBox(row).height, name).toBe(tabletRowPitch);
       expect.soft(edgesReach(row), name).toEqual([true, true, true, true]);
     }
   });

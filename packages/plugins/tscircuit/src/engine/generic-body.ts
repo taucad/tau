@@ -13,8 +13,11 @@
 
 import type * as GltfTransform from '@gltf-transform/core';
 
-/** The finish a generic body reads as: moulded power parts, black IC packages, ceramic, or grey plastic. */
-export type GenericBodyKind = 'moulded' | 'package' | 'ceramic' | 'plastic';
+/**
+ * The finish a generic body reads as: moulded power parts, black IC packages, ceramic, grey plastic, or an LED's
+ * white package (whose upper half the presentation pass turns into its lens).
+ */
+export type GenericBodyKind = 'moulded' | 'package' | 'ceramic' | 'plastic' | 'led';
 
 /** A generic body in the component's own frame (before its rotation), in millimetres. */
 export type GenericBody = {
@@ -33,12 +36,16 @@ type Point = { x: number; y: number };
 /** The URL prefix of generic bodies, under the pack's `tau-models:` scheme (`kicad-pack.ts`). @public */
 export const genericBodyPrefix = 'tau-models:generic/';
 
-/** Base colours (sRGB) the presentation materials classify as the kind's finish. */
+/**
+ * Base colours (sRGB): KiCad palette entries (`black body`, `brown body`, `dark grey body`, `white body`), so the
+ * presentation pass gives generic bodies the same finishes as the pack's KiCad models.
+ */
 const kindColors: Readonly<Record<GenericBodyKind, readonly [number, number, number]>> = {
-  moulded: [0.17, 0.17, 0.18],
-  package: [0.09, 0.09, 0.1],
-  ceramic: [0.71, 0.56, 0.42],
-  plastic: [0.36, 0.36, 0.38],
+  moulded: [0.148, 0.145, 0.145],
+  package: [0.148, 0.145, 0.145],
+  ceramic: [0.379, 0.27, 0.215],
+  plastic: [0.25, 0.262, 0.281],
+  led: [0.895, 0.891, 0.813],
 };
 
 /** Height per unit of the body's smaller side, clamped to what parts of the kind are. */
@@ -47,6 +54,7 @@ const kindHeights: Readonly<Record<GenericBodyKind, readonly [ratio: number, min
   package: [0.25, 0.5, 2.5],
   ceramic: [0.5, 0.3, 2.5],
   plastic: [0.35, 0.5, 5],
+  led: [0.45, 0.4, 1.5],
 };
 
 /** Parts that are only copper or a hole: they have no body. */
@@ -61,10 +69,12 @@ const kindOf = (ftype: string | undefined): GenericBodyKind => {
     case 'simple_capacitor': {
       return 'ceramic';
     }
+    case 'simple_led': {
+      return 'led';
+    }
     case 'simple_chip':
     case 'simple_resistor':
     case 'simple_diode':
-    case 'simple_led':
     case 'simple_transistor':
     case 'simple_mosfet': {
       return 'package';
@@ -191,7 +201,7 @@ export const genericBodyOf = (
 export const genericBodyUrl = (body: GenericBody): string =>
   `${genericBodyPrefix}${body.kind}/${body.width}x${body.depth}x${body.height}@${body.x},${body.y}.glb`;
 
-const genericBodyKinds: readonly GenericBodyKind[] = ['moulded', 'package', 'ceramic', 'plastic'];
+const genericBodyKinds: readonly GenericBodyKind[] = ['moulded', 'package', 'ceramic', 'plastic', 'led'];
 
 const genericUrlPattern = /^(\w+)\/([\d.]+)x([\d.]+)x([\d.]+)@(-?[\d.]+),(-?[\d.]+)\.glb$/u;
 
@@ -227,8 +237,13 @@ const faces = [
   [2, -1],
 ] as const;
 
-/** The glTF-Transform classes the GLB builder needs, passed in from the caller's own import. */
-export type GltfTransformClasses = Pick<typeof GltfTransform, 'Document' | 'VertexLayout' | 'WebIO'>;
+/**
+ * What the GLB builder needs from the caller, so the engine bundles no second copy: the glTF-Transform classes and
+ * the shared sRGB-to-linear helper (`@taucad/geometry-core`'s `srgbToLinear`).
+ */
+export type GltfTransformClasses = Pick<typeof GltfTransform, 'Document' | 'VertexLayout' | 'WebIO'> & {
+  readonly srgbToLinear: (channel: number) => number;
+};
 
 /**
  * A generic body as GLB bytes: one box with flat-shaded faces, its bottom on z = 0.
@@ -237,7 +252,7 @@ export type GltfTransformClasses = Pick<typeof GltfTransform, 'Document' | 'Vert
  */
 export const buildGenericBodyGlb = async (
   body: GenericBody,
-  { Document, VertexLayout, WebIO }: GltfTransformClasses,
+  { Document, VertexLayout, WebIO, srgbToLinear }: GltfTransformClasses,
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const half = [body.width / 2, body.depth / 2, body.height / 2];
   const centre = [body.x, body.y, body.height / 2];
@@ -269,11 +284,11 @@ export const buildGenericBodyGlb = async (
   }
   const document = new Document();
   const buffer = document.createBuffer();
-  // The converter reads `baseColorFactor * 255` as sRGB, as the pack's KiCad models carry it.
+  // Linear, as glTF stores colours and as occt-import-js hands the pack's KiCad colours over.
   const [r, g, b] = kindColors[body.kind];
   const material = document
     .createMaterial(`generic-${body.kind}`)
-    .setBaseColorFactor([r, g, b, 1])
+    .setBaseColorFactor([srgbToLinear(r), srgbToLinear(g), srgbToLinear(b), 1])
     .setRoughnessFactor(0.6)
     .setMetallicFactor(0);
   const primitive = document

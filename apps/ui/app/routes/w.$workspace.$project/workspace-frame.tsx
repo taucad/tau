@@ -383,7 +383,7 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
     >
       <div
         data-frame-part='top-bar'
-        className='flex h-12 shrink-0 items-center gap-0.5 border-b bg-background px-1 [[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:invisible'
+        className='absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-0.5 px-1 [[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:invisible'
       >
         <span className='flex size-10 shrink-0 items-center justify-center'>
           <PanelLeft aria-hidden className='size-5' />
@@ -393,8 +393,8 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
           <Share2 aria-hidden className='size-5' />
         </span>
       </div>
-      {/* The live viewer box's inset: the sheet's visible height while it is open, the tab bar's otherwise. */}
-      <div className='relative min-h-0 flex-1 pb-[max(var(--frame-sheet-height,0px),var(--nav-offset))]'>
+      {/* The live viewer box's inset: the sheet's visible height while it is open; the floating tab bar sits over the viewer otherwise. */}
+      <div className='relative min-h-0 flex-1 pb-(--frame-sheet-height,0px)'>
         <div
           data-frame-part='viewer'
           className='flex size-full flex-col [[data-slot=workspace-frame]:has([data-mobile-workspace=ready]_[data-slot=viewer-stage])_&]:hidden'

@@ -739,10 +739,14 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
               {/* Main viewer - always visible. Its box changes size in one step: an animated size
           reallocates the canvas and every render target on each frame of the transition. */}
               <div
-                className='relative min-h-0 flex-1'
+                className={cn(
+                  'relative min-h-0 flex-1',
+                  /* The viewer runs under the floating tab bar; its corner dock stays above the bar. */
+                  isViewerTab && '[&_[data-slot=viewer-controls-dock]]:mb-(--nav-offset)',
+                )}
                 inert={isCovering || undefined}
                 style={{
-                  paddingBottom: isViewerTab ? 'var(--nav-offset)' : `calc(${sheetHeight})`,
+                  paddingBottom: isViewerTab ? '0' : `calc(${sheetHeight})`,
                 }}
               >
                 <ViewerDockview onApiChange={setViewerApi} onFileActionsChange={setViewerFileActions} />
@@ -881,7 +885,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
               <div
                 ref={navigationRef}
                 className={cn(
-                  'pointer-events-auto fixed right-0 bottom-0 left-0 z-40',
+                  'pointer-events-none fixed right-0 bottom-0 left-0 z-40',
                   // Safari pans the page to show a focused field, which would lift the nav over the composer.
                   '[:root:has([data-slot=drawer-content][data-keyboard=open])_&]:hidden',
                 )}

@@ -175,7 +175,7 @@ const openTab = async (
     async () => ({ hostCommand, close: vi.fn(async () => undefined) }) as unknown as AgentHostClient,
   );
   const admit = (): (() => void) =>
-    publishChatTurnAdmission(chatId, async (gesture) => {
+    publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       if (gesture.kind !== 'send' || gesture.requestId === undefined) {
         throw new Error('Expected a queued send');
       }
@@ -304,6 +304,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     return log;
   };
 
+  // Expected-failure: @rifont until 2027-01-06
   it.fails('delivery: a send queued over X is delivered once Z ends (fixed by W6b)', async () => {
     const chatId = 'r1_delivery';
     const tab = await openTab(createDevice(), chatId);
@@ -320,6 +321,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     }
   });
 
+  // Expected-failure: @rifont until 2027-01-06
   it.fails('status: once Z ends the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
     const chatId = 'r1_status';
     const tab = await openTab(createDevice(), chatId);
@@ -365,6 +367,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   };
 
   describe('(a) the replay is refused for good', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: once the person removes X, the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_a_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
@@ -382,6 +385,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_a_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(refusedForGood) });
@@ -399,6 +403,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(b) the replay is answered with nothing applied', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_b_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
@@ -418,6 +423,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_b_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(nothingApplied) });
@@ -435,6 +441,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(c) the replay throws for another reason', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: once the person removes X, the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_c_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
@@ -452,6 +459,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_c_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(throwing) });
@@ -469,6 +477,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(d) the entry is removed', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_d_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
@@ -485,6 +494,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_d_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
@@ -502,6 +512,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(e) the entry is sent here under a new id', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: the entry is delivered under its new command (fixed by W6b)', async () => {
       const chatId = 'h1_e_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
@@ -517,6 +528,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: until it is delivered, the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_e_status';
       const tab = await openTab(createDevice(), chatId, { answer: waitThen(unanswered) });
@@ -538,6 +550,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
   });
 
   describe('(f) a second store over the same outbox ends it', () => {
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_f_delivery';
       const device = createDevice();
@@ -563,6 +576,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_f_status';
       const device = createDevice();
@@ -592,6 +606,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
     const nothingThenNothing = (command: HostCommand): Answer =>
       command.commandId === 'req_x' ? nothingApplied(command) : applied(command);
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('delivery: the next send is delivered (fixed by W6b)', async () => {
       const chatId = 'h1_g_delivery';
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });
@@ -611,6 +626,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
       }
     });
 
+    // Expected-failure: @rifont until 2027-01-06
     it.fails('status: the chat is not submitted and the composer offers Send (fixed by W6b)', async () => {
       const chatId = 'h1_g_status';
       const tab = await openTab(createDevice(), chatId, { answer: nothingThenNothing });

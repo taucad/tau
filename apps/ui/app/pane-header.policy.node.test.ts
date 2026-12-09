@@ -17,7 +17,9 @@
  *   `FloatingPanelClose`), which is what let a pane compose its own row;
  * - a file other than the reviewed ones naming the header's slot, the sheet's grab strip or the drawer bar's height,
  *   which is what a hand-built pane header in a drawer needs;
- * - a surface override on the workbench drawer that depends on which pane is shown.
+ * - a surface override on the workbench drawer that depends on which pane is shown;
+ * - a drawer bar whose sides are not held at one width, which put a title beside a wide end off the centre line;
+ * - Files or Parameters putting more than ⋯ (and the filter toggle) in the drawer bar's end.
  *
  * Adding a file to a reviewed list is a reviewed change to the policy rule, not a way to quiet the gate.
  */
@@ -32,6 +34,17 @@ const appRoot = import.meta.dirname;
 const projectRoute = join(appRoot, 'routes', 'w.$workspace.$project');
 const floatingPanelFile = join(appRoot, 'components', 'ui', 'floating-panel.tsx');
 const mobileHostFile = join(projectRoute, 'chat-interface-mobile.tsx');
+const parametersPaneFile = join(
+  appRoot,
+  '..',
+  '..',
+  '..',
+  'packages',
+  'workbench-panes',
+  'src',
+  'parameters',
+  'parameters-pane.tsx',
+);
 
 /** Surfaces with no pane in the drawer: the viewer behind it is the Model. */
 const headerlessSurfaces: readonly MobilePanelId[] = ['viewer'];
@@ -151,6 +164,27 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
       return headerOnlyTokens.filter((token) => source.includes(token)).map((token) => `${path}: ${token}`);
     });
     expect(offenders).toEqual([]);
+  });
+
+  it('should centre the drawer bar’s title by design: both sides take the wider side’s width', () => {
+    const source = readFileSync(floatingPanelFile, 'utf8');
+    expect(source).toContain('useSymmetricSides(headerRef, isDrawerBar);');
+    expect(source, 'both sides take the shared width').toContain(
+      '[data-slot=header-bar-start], :scope > * > [data-slot=header-bar-end]',
+    );
+  });
+
+  it('should keep a pane’s drawer bar end to ⋯ and the filter toggle: several actions fold behind ⋯', () => {
+    // Files hands its actions over as menu items, which the drawer bar folds behind ⋯.
+    const files = readFileSync(join(projectRoute, 'chat-editor-file-tree.tsx'), 'utf8');
+    expect(files).toMatch(/<PaneHeader[^>]*\smenu=\{/su);
+    // Parameters hands one ⋯ to the header's end slot, with Reset inside it.
+    const parameters = readFileSync(parametersPaneFile, 'utf8');
+    const start = parameters.indexOf('function HostedEntryActions(');
+    const hosted = parameters.slice(start, parameters.indexOf('\n}\n', start));
+    expect(hosted.match(/<(?:Pane)?Button\b/gu) ?? [], 'one control in the end slot').toHaveLength(1);
+    expect(hosted).toContain("aria-label='More parameter actions'");
+    expect(hosted).toMatch(/<DropdownMenuItem[^>]*onSelect=\{handleReset\}/u);
   });
 
   it('should give the workbench drawer one surface, whichever pane it shows', () => {

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,6 +16,7 @@ import {
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
 import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import { PaneHeaderFill, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import {
@@ -33,7 +34,9 @@ vi.mock('@taucad/ui/hooks/use-mobile', () => ({
 }));
 
 const mockUseIsInsideDrawer = vi.fn(() => false);
-vi.mock('@taucad/ui/components/drawer', () => ({
+vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
+  // The real drawer parts, for a menu that opens as a page of a real drawer.
+  ...(await importOriginal<Record<string, unknown>>()),
   useIsInsideDrawer: () => mockUseIsInsideDrawer(),
   drawerActionClass: 'drawer-action',
   drawerGrabStrip: { 'data-drawer-grab-strip': '', className: 'drawer-grab-strip' },
@@ -66,6 +69,18 @@ function renderInPanel(ui: React.ReactNode): ReturnType<typeof render> {
         {ui}
       </FloatingPanel>
     </TooltipProvider>,
+  );
+}
+
+/** In a real docked drawer, where a responsive menu opens as a page of the drawer. */
+function renderInDockedDrawer(ui: React.ReactNode): ReturnType<typeof render> {
+  return renderInPanel(
+    <Drawer open>
+      <DrawerContent placement='docked' aria-describedby={undefined}>
+        <DrawerTitle>Workbench</DrawerTitle>
+        {ui}
+      </DrawerContent>
+    </Drawer>,
   );
 }
 
@@ -122,6 +137,21 @@ describe('PaneHeader on a desktop', () => {
     const close = screen.getByRole('button', { name: 'Close Files' });
     expect(inOrder(title, action, close)).toBe(true);
     expect(header().querySelector('[data-slot=header-bar]')).toBeNull();
+  });
+
+  it('should show the actions and no ⋯ where a pane also gives menu items, which only the phone drawer bar folds', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='Create new folder'>+</FloatingPanelMenuButton>}
+          menu={<DropdownMenuItem>Create new folder</DropdownMenuItem>}
+        />
+      </FloatingPanelContent>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Create new folder' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More Files actions' })).not.toBeInTheDocument();
   });
 
   it('should draw no Close for a panel nothing closes', () => {
@@ -408,6 +438,110 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
 
     const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
     expect(buttons).toEqual(['New file', 'Show filter']);
+  });
+
+  it('should fold the pane’s menu items behind one ⋯ in place of its actions, the filter toggle last (Rule 6a)', async () => {
+    const onCollapse = vi.fn();
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={
+            <>
+              <FloatingPanelMenuButton aria-label='Create new folder'>+</FloatingPanelMenuButton>
+              <FloatingPanelMenuButton aria-label='Collapse all folders'>-</FloatingPanelMenuButton>
+            </>
+          }
+          menu={
+            <>
+              <DropdownMenuItem>Create new folder</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onCollapse}>Collapse all folders</DropdownMenuItem>
+            </>
+          }
+        />
+        <PaneSearchRegion>
+          <input aria-label='Filter files' />
+        </PaneSearchRegion>
+      </FloatingPanelContent>,
+    );
+
+    const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+    expect(buttons).toEqual(['More Files actions', 'Show filter']);
+
+    // A click, not a pointer sequence: vaul's drag handling needs pointer capture, which jsdom has not.
+    fireEvent.click(screen.getByRole('button', { name: 'More Files actions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Collapse all folders' }));
+    expect(onCollapse).toHaveBeenCalledOnce();
+  });
+
+  it('should hand the ⋯ menu’s close to the pane, which may move focus to what an item created', async () => {
+    function CreatingHeader(): React.JSX.Element {
+      const [isPending, setIsPending] = useState(false);
+      return (
+        <>
+          <PaneHeader
+            title='Files'
+            menu={
+              <DropdownMenuItem
+                onSelect={() => {
+                  setIsPending(true);
+                }}
+              >
+                Create new folder
+              </DropdownMenuItem>
+            }
+            onMenuCloseAutoFocus={(event) => {
+              const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder name"]');
+              if (input) {
+                event.preventDefault();
+                input.focus();
+              }
+            }}
+          />
+          {isPending ? <input aria-label='Folder name' /> : null}
+        </>
+      );
+    }
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <CreatingHeader />
+      </FloatingPanelContent>,
+    );
+
+    const more = screen.getByRole('button', { name: 'More Files actions' });
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create new folder' }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Folder name' })).toHaveFocus();
+    });
+  });
+
+  it('should hold both sides at the wider side’s width, so the title column is the bar’s centre (Rule 6a)', async () => {
+    /* A DOM without layout has no range geometry: each side's content measures 44px per button, 8px between. */
+    const prototype = Range.prototype as Partial<Pick<Range, 'getBoundingClientRect'>>;
+    prototype.getBoundingClientRect = function (this: Range): DOMRect {
+      const count = (this.startContainer as Element).querySelectorAll('button').length;
+      return DOMRect.fromRect({ width: count === 0 ? 0 : count * 44 + (count - 1) * 8 });
+    };
+    try {
+      renderInPanel(
+        <FloatingPanelContent>
+          <PaneHeader title='Files' menu={<DropdownMenuItem>Create new folder</DropdownMenuItem>} />
+          <PaneSearchRegion>
+            <input aria-label='Filter files' />
+          </PaneSearchRegion>
+        </FloatingPanelContent>,
+      );
+
+      // Measured again once the filter toggle joins the end: ⋯ and the toggle.
+      await vi.waitFor(() => {
+        expect(slot('end').style.minWidth).toBe('96px');
+      });
+      expect(slot('start').style.minWidth).toBe('96px');
+    } finally {
+      delete prototype.getBoundingClientRect;
+    }
   });
 
   it('should show the covering sheet’s status before the actions', () => {

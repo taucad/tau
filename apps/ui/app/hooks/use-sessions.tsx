@@ -10,12 +10,12 @@
 
 import { createContext, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import type { sessionsMachine } from '#machines/sessions.machine.js';
 import type { ProjectSessionActorRef } from '#machines/project-session.machine.js';
 import { Button } from '@taucad/ui/components/button';
+import { OverlayPortal } from '@taucad/ui/components/overlay-root';
 import { sessionsPendingRevisions } from '#machines/sessions.machine.js';
 import { selectProjectLiveness, selectProjectSession } from '#services/sessions-store.js';
 import { selectQuitHold, selectRuntimeFocus, selectRuntimeSessions } from '#runtime/app-runtime.js';
@@ -100,8 +100,9 @@ function SessionsQuitHold({
 
   // On the shared overlay layer (z-50), portalled as it appears so it covers whatever overlay is already open. App
   // shortcuts stay off while focus is inside it, so none opens a surface (such as the sidebar sheet) under it.
-  return createPortal(
-    <div
+  return (
+    <OverlayPortal>
+      <div
       className='fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm'
       role='status'
       aria-live='polite'
@@ -137,8 +138,8 @@ function SessionsQuitHold({
           Quit anyway
         </Button>
       </div>
-    </div>,
-    document.body,
+    </div>
+    </OverlayPortal>
   );
 }
 

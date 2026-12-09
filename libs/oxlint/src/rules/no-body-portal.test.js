@@ -19,6 +19,11 @@ describe('no-body-portal', () => {
         { name: 'document.body outside a portal', code: 'const isBody = active === document.body;' },
         { name: 'another call with document.body', code: 'observer.observe(document.body);' },
         { name: 'a portal with one argument', code: 'createPortal(child);' },
+        {
+          name: 'a test file simulating a body portal',
+          code: 'createPortal(child, document.body);',
+          filename: 'overlay.test.tsx',
+        },
       ],
       invalid: [
         {

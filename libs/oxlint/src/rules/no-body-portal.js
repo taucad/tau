@@ -68,6 +68,10 @@ export const noBodyPortalRule = {
     schema: [],
   },
   create(context) {
+    // Test harnesses portal into <body> on purpose to simulate a third-party overlay; only product code must use the root.
+    if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(context.filename)) {
+      return {};
+    }
     return {
       CallExpression(node) {
         if (isCreatePortal(node) && isDocumentBody(node.arguments[1])) {

@@ -8026,9 +8026,10 @@ export class ChatSessionStore {
   }
 
   /**
-   * The session's hold against disposal (TD2, TD5): a command in flight, or the machine's turn while its run is awaited
-   * (`#awaitsRun`) or the ledger shows it admitted or running, or a seed held with no turn yet. A pause or an end lets
-   * it go, though the turn stays.
+   * The session's hold against disposal (TD2, TD5): a command in flight; or the machine's turn, unless its run was let go,
+   * while the log has not caught up, its run is awaited (`#awaitsRun`) or the ledger shows it admitted or running; or a
+   * gesture held while the seed awaits its dispatch. A pause or an end read from a caught-up log lets it go, though the
+   * turn stays.
    */
   #holdsRun(session: InternalSession): boolean {
     if (session.commandInFlight) {
@@ -8041,7 +8042,13 @@ export class ChatSessionStore {
     if (session.turnRunLetGo) {
       return false;
     }
-    const lifecycle = this.#projectionContext(session.key)?.ledger.runs[turn.runId]?.lifecycle;
+    const projection = this.#projectionContext(session.key);
+    /* Only a caught-up log lets the turn's run go, as the store let go of its watched run (TD2): a page of a longer
+     * replay may fold a pause the rest of the log has already left. */
+    if (projection === undefined || !selectCaughtUp(projection)) {
+      return true;
+    }
+    const lifecycle = projection.ledger.runs[turn.runId]?.lifecycle;
     return this.#awaitsRun(session) || lifecycle === 'admitted' || lifecycle === 'running';
   }
 

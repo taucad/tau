@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
-import { lifecycleRow } from '#machines/chat-projection.fixture.js';
+import { lifecycleRow, publishLogPage } from '#machines/chat-projection.fixture.js';
 import {
   admitted,
   applied,
@@ -412,17 +412,36 @@ describe('a turn whose run was let go stays let go until the next dispatch', () 
   });
 });
 
+describe('the hold waits for the log to catch up', () => {
+  it('a paged read that folds a pause before the rest of the log is read keeps an unviewed session', async () => {
+    await onQuietLog('chat_w6c_paged_pause', {}, async (tab, log) => {
+      await tab.store.requestTurn(tab.chatId, regenerate('r'));
+      await vi.waitFor(() => {
+        expect(turnsSent(tab)).toEqual(['req_r']);
+      });
+      log.read([admitted(0, 'req_r', 'r'), lifecycleRow(1, 'running', 'req_r')]);
+      await settle();
+      /* One page of a longer replay: the pause is folded, and the run's next row is not read yet. */
+      publishLogPage(tab.store, tab.chatId, [lifecycleRow(2, 'paused', 'req_r')], { cursor: 2, endCursor: 4 });
+      await settle();
+      tab.store.release(tab.chatId);
+      await settle();
+      expect(tab.store.get(tab.chatId)).toBeDefined();
+    });
+  });
+});
+
 describe('listed difference: a continue awaits its run at the attempt its admission read', () => {
   /*
    * A listed difference of turn reduction W6c, accepted by the blueprint's owner: the attempt a continue awaits is the
-   * turn's (taken at admission, charter D8), no longer the ledger's at dispatch. Here the admission read the run before
-   * its attempt 1 ended, and the ledger shows attempt 1 ended at dispatch: the accepted continue does not read
-   * submitted, and L1 releases its turn. As built it read submitted until that run reopened.
+   * turn's (taken at admission, charter D8), no longer the ledger's at dispatch. Here the admission read attempt 2 while
+   * this page's ledger still shows attempt 1 failed at dispatch: the accepted continue keeps its turn (no end above
+   * attempt 2) and does not read submitted. As built it read submitted, awaiting the ledger's attempt 1 to reopen.
    */
-  it('a ledger attempt that moved between admission and dispatch is not awaited', async () => {
+  it('a ledger attempt behind the admission’s is not awaited', async () => {
     const admit: Admit = async (gesture, chatId) => {
       const turn = await defaultAdmit(gesture, chatId);
-      return gesture.kind === 'continue' ? { ...turn, attempt: 0 } : turn;
+      return gesture.kind === 'continue' ? { ...turn, attempt: 2 } : turn;
     };
     await onQuietLog('chat_w6c_continue_attempt', { admit }, async (tab, log) => {
       log.read([
@@ -435,8 +454,7 @@ describe('listed difference: a continue awaits its run at the attempt its admiss
         expect(turnsSent(tab)).toEqual(['req_continue']);
       });
       await settle();
-      /* The ledger's attempt 1 ended above the turn's attempt 0, so L1 lets the turn go too. */
-      expect(turnOf(tab)).toBeUndefined();
+      expect(turnOf(tab)).toMatchObject({ runId: 'run_continued', attempt: 2 });
       expect(tab.store.getChatStatus(tab.chatId)).not.toBe('submitted');
     });
   });

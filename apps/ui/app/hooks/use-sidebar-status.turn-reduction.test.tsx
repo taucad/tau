@@ -786,6 +786,36 @@ describe('a refusal with no run (difference 4, TQ1 c): the row says it while the
     }
   });
 
+  it('a turn with no connector leaves the cached status ready, as its listeners last read it', async () => {
+    const chatId = 'chat_no_connector_status';
+    const device = createDevice();
+    const tab = await openTab(device, chatId);
+    const log = createLog(chatId, tab.store);
+    log.read([]);
+    /* What a `subscribeChat` reader last read: the status when it subscribed, then the one at each emit. */
+    let heard = tab.store.getChatStatus(chatId);
+    const unsubscribe = tab.store.subscribeChat(chatId, () => {
+      heard = tab.store.getChatStatus(chatId);
+    });
+    try {
+      tab.disconnect();
+      await act(async () => {
+        await tab.store.requestTurn(chatId, regenerate);
+      });
+      await vi.waitFor(() => {
+        expect(device.record(chatId).error?.message).toBe('This chat has no admitted host command or live connector.');
+      }, bound);
+      await settle();
+      expect(tab.store.getChatStatus(chatId)).toBe('ready');
+      /* The dispatch's release is sent while the machine is still taking the turn: the status is read once it lands. */
+      expect(heard).toBe('ready');
+      expect(tab.store.getLivenessSnapshot().chats[chatId]?.status).toBe('ready');
+    } finally {
+      unsubscribe();
+      tab.close();
+    }
+  });
+
   it('a refused Stop does not make the row say Failed', async () => {
     const chatId = 'chat_refused_stop';
     const tab = await openTab(createDevice(), chatId, {

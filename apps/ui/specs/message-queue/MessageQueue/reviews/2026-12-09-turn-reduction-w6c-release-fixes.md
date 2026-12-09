@@ -1,0 +1,7 @@
+Turn reduction W6c follow-up: two releases the W6c store missed. First, a dispatch refused for want of a command or a connector sends `turnReleased` while the machine is still taking the turn, so the event queues and the status the release reads still holds the turn (`submitted`); the machine's subscriber now reads the status again after `#releaseTurn`, once the release has committed, and emits only on a change. Second, a queued send admitted after its chat was deleted finds the queue stopped and returns before it is sent; it now releases the turn there with the cause `gone`, as L2 does for a queued send that no page sends any more, so the session holds nothing and is disposed once unviewed, as at W6b, where that return came before the store's hold was set.
+
+Against `MessageQueue.tla`: nothing here is a queued item, a command, an acknowledgement, a barrier, the outbox move or `DropApplied`. The deleted chat's send is never sent and nothing is written for it; the release is the `turnReleased` event with the cause `gone` that L2 already sends, and `CommandInFlight(t)` is unchanged because no command goes out. The status refresh reads state and writes none. The session machine is not edited, so the alphabet, the actions and the version are unchanged. Every verdict is unchanged; the model is unchanged and TLC was not run for this note.
+
+```sha256
+2c9bf0105404a4fa632b20205598d5be65fdd87a7ec450d5e97d0652eb7e5eda  apps/ui/app/services/chat-session-store.ts
+```

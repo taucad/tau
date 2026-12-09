@@ -5907,6 +5907,40 @@ describe('ChatSessionStore', () => {
       store.release(chatId);
     });
 
+    it('should dispose a deleted chat whose queued send is admitted after the deletion, once nothing views it', async () => {
+      const chatId = 'queue_delete_admitted';
+      const projectId = 'queue_project';
+      const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
+      const admitting = Promise.withResolvers<void>();
+      const admitted = Promise.withResolvers<void>();
+      const unadmit = queueAdmission(
+        { routeKey: projectId, chatId },
+        { started: admitting.resolve, release: admitted.promise },
+      );
+      try {
+        publishLogRows(store, chatId, []);
+        const pending = store.requestTurn(chatId, queuedGesture('deleted'));
+        await admitting.promise;
+        /* The log now says it runs past what was read: neither the ledger (L1) nor the outbox (L2) can release a turn. */
+        publishLogPage(store, chatId, [], { cursor: 0, endCursor: 3 });
+        await store.removeChat(projectId, chatId);
+        store.release(chatId);
+        /* The admission answers after the deletion: its dispatch finds the queue stopped and sends nothing. */
+        admitted.resolve();
+        await pending.catch(() => undefined);
+        await settle();
+        expect(hostCommand).not.toHaveBeenCalled();
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toBeUndefined();
+        expect(session.stateActorRef.getSnapshot().status).toBe('stopped');
+        expect(store.get(chatId)).toBeUndefined();
+        expect(store.getLivenessSnapshot().chats).not.toHaveProperty(chatId);
+      } finally {
+        admitted.resolve();
+        unadmit();
+        unpublish();
+      }
+    });
+
     it('should target Steer at the observed run and wait for its durable cancellation', async () => {
       const chatId = 'queue_steer';
       const projectId = 'queue_steer_project';

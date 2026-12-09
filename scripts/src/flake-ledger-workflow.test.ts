@@ -51,9 +51,18 @@ const nightlyName = (
   }
 ).name;
 
+const ringOneName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/main-e2e.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
 describe('flake ledger workflow', () => {
-  it('should run when a CI, staging gate or nightly run completes, daily to catch up, and on dispatch', () => {
-    expect(workflow.on.workflow_run).toEqual({ workflows: [ciName, stagingName, nightlyName], types: ['completed'] });
+  it('should run when a CI, staging gate, nightly or ring 1 run completes, daily to catch up, and on dispatch', () => {
+    expect(workflow.on.workflow_run).toEqual({
+      workflows: [ciName, stagingName, nightlyName, ringOneName],
+      types: ['completed'],
+    });
     expect(workflow.on.schedule).toHaveLength(1);
     expect(workflow.on.workflow_dispatch).toBeDefined();
   });
@@ -74,6 +83,10 @@ describe('flake ledger workflow', () => {
       "github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&\n github.event.workflow_run.head_branch == 'main'",
     );
     expect(job?.if).toContain("github.event.workflow_run.event == 'merge_group'");
+    // Ring 1 (`main-e2e.yml`, CI flake strategy reset WP6): its pushes and its dispatches on `main`.
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/main-e2e.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain(
       "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
     );

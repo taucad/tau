@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { emptyState, ingestRun, parseState, serializeState } from '#ci-flake-ledger-state.js';
 import type { IngestRun, LedgerState, OutcomeRow } from '#ci-flake-ledger-state.js';
-import { runsToTime } from '#ci-flake-ledger-ingest-cli.js';
+import { isRingOneRun, runsToTime } from '#ci-flake-ledger-ingest-cli.js';
 import type { WorkflowJob } from '#ci-queue-health.js';
 import { applyRuling4, promotionBody, proposalsOf } from '#ci-shadow-rows-promote-cli.js';
 import type { ReadyRow } from '#ci-shadow-rows-promote-cli.js';
@@ -262,6 +262,33 @@ describe("the ledger's shadow-row timings (ruling 4)", () => {
     // 6 is not ingested yet, 3 failed, 4 is a push, 2 was timed: 5 then 1.
     expect(runsToTime(state, { listed: runs, limit: 10 }).map((entry) => entry.id)).toEqual([5, 1]);
     expect(runsToTime(state, { listed: runs, limit: 1 }).map((entry) => entry.id)).toEqual([5]);
+  });
+
+  it('should time the ingested ring 1 runs too, red ones included, since the shadow rows run there (WP6)', () => {
+    const state = emptyState(new Date(at(0)));
+    const ringOne = {
+      event: 'push',
+      head_branch: 'main',
+      path: '.github/workflows/main-e2e.yml',
+    };
+    const runs = [
+      run(1, ringOne),
+      run(2, { ...ringOne, conclusion: 'failure' }),
+      run(3, {
+        event: 'push',
+        head_branch: 'main',
+        path: '.github/workflows/ci.yml',
+      }),
+      run(4, { ...ringOne, event: 'workflow_dispatch' }),
+    ];
+    for (const entry of runs) {
+      ingestRun(state, { run: entry, rows: [], artifacts: 0, rejected: 0 });
+    }
+    // A ci.yml push run holds no shadow row: 4, 2 and 1.
+    expect(runsToTime(state, { listed: runs, limit: 10 }).map((entry) => entry.id)).toEqual([4, 2, 1]);
+    expect(isRingOneRun({ path: '.github/workflows/main-e2e.yml@refs/heads/main' })).toBe(true);
+    expect(isRingOneRun({ path: '.github/workflows/ci.yml' })).toBe(false);
+    expect(isRingOneRun({})).toBe(false);
   });
 });
 

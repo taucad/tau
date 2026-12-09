@@ -263,6 +263,7 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/desktop-route-vm-acceptance.yml',
         '.github/workflows/e2e-nightly.yml',
         '.github/workflows/flake-repro.yml',
+        '.github/workflows/main-e2e.yml',
         '.github/workflows/observability-staging.yml',
         '.github/workflows/picogk-browser-archive.yml',
         '.github/workflows/preview-packages.yml',

@@ -144,10 +144,8 @@ describe('chat export geometry row', () => {
     const trigger = screen.getByRole('button', { name: stagingName });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    /* One glyph, the step's own, with no tone; no link and no format in capitals. */
-    const glyphs = trigger.querySelectorAll('svg:not(.lucide-chevron-right)');
-    expect(glyphs).toHaveLength(1);
-    expect(glyphs[0]).not.toHaveAttribute('data-tone');
+    /* No leading glyph: the line starts with "Exported"; no link and no format in capitals. */
+    expect(trigger.querySelectorAll('svg:not(.lucide-chevron-right)')).toHaveLength(0);
     expect(within(trigger).queryByRole('link')).toBeNull();
     expect(document.body.textContent).not.toMatch(/\bTXT\b|NETLIST/u);
     /* Nothing of the warnings until the row is opened. */
@@ -188,7 +186,7 @@ describe('chat export geometry row', () => {
     expect(screen.getByText('Kind xxxxxxxxx')).toBeInTheDocument();
   });
 
-  it('takes the warning triangle and says so only when the mesh is not watertight', async () => {
+  it('says so, with no glyph, only when the mesh is not watertight', async () => {
     const user = userEvent.setup();
     render(
       <ChatMessageToolExportGeometry
@@ -199,7 +197,7 @@ describe('chat export geometry row', () => {
       />,
     );
     const trigger = screen.getByRole('button', { name: 'Exported other.glb · 4 B · not watertight' });
-    expect(trigger.querySelector('svg[data-tone="warning"]')).not.toBeNull();
+    expect(trigger.querySelectorAll('svg:not(.lucide-chevron-right)')).toHaveLength(0);
     await user.click(trigger);
     expect(
       screen.getByText('The mesh isn’t watertight: some edges aren’t shared by exactly two triangles.'),

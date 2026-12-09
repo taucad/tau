@@ -11,12 +11,10 @@ import {
   ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
-  ChatToolCardIcon,
   ChatToolCardListItem,
   ChatToolCardTitle,
   ChatToolRowAction,
 } from '@taucad/chat-ui/components/chat-tool-card';
-import type { ChatToolIconTone } from '@taucad/chat-ui/components/chat-tool-card';
 import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline';
 import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
 import { ChatToolProse } from '@taucad/chat-ui/components/chat-tool-prose';
@@ -245,9 +243,8 @@ function ExportBody({
  * The transcript's record of one `export_model` call: the file it made and what it was made from, its size, and how many
  * warnings the build carries, with a Download control beside the line and the warnings, grouped by kind, on opening.
  *
- * The glyph reports the step (closeout R14): an export that wrote what was asked keeps its own glyph with no tone,
- * whatever the model's warnings; only a mesh that is not closed, the one check the export makes on its own bytes, takes
- * the warning triangle.
+ * The row has no leading glyph: "Exported" and the Download control say what it is. A mesh that is not closed, the one
+ * check the export makes on its own bytes, shows as "not watertight" in the outcome and gives the card its warning status.
  *
  * @param props - The tool part this message carries.
  * @param props.part - The `export_model` invocation, in whatever state it is in.
@@ -271,7 +268,6 @@ export function ChatMessageToolExportGeometry({
       return (
         <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
           <ChatToolCardHeader>
-            <ChatToolCardIcon icon={FileOutput} />
             <ChatToolCardTitle>
               <ChatToolHeadline verb='Exporting' target={target} />
             </ChatToolCardTitle>
@@ -301,10 +297,6 @@ export function ChatMessageToolExportGeometry({
               />
             }
           >
-            <ChatToolCardIcon
-              icon={isLeaky ? AlertTriangle : FileOutput}
-              {...(isLeaky ? ({ tone: 'warning' } satisfies { tone: ChatToolIconTone }) : {})}
-            />
             <ChatToolCardTitle>
               <ChatToolHeadline
                 verb='Exported'

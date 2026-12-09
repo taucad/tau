@@ -633,11 +633,10 @@ describe('ProjectChatList', () => {
     render(<ProjectChatList project={project} isProjectActive />);
     const list = document.querySelector(`#project-chats-${project.id}`);
     expect(list).toHaveClass('mx-0', 'border-l-0', 'p-0');
-    expect(document.querySelector('[data-slot=chat-trigger]')).toHaveClass(
-      'pl-7.5',
-      'max-md:pl-9.5',
-      'md:pointer-coarse:pl-9',
-    );
+    /* One edge from `md` up under every pointer: a touch tablet keeps the desktop's (Rule 10). */
+    const trigger = document.querySelector('[data-slot=chat-trigger]');
+    expect(trigger).toHaveClass('pl-7.5', 'max-md:pl-9.5', 'md:pointer-coarse:h-8');
+    expect(trigger).not.toHaveClass('md:pointer-coarse:pl-9');
   });
 
   /* Q8: the open chat is the lit row whenever its project is expanded, so it is drawn even past the page. */

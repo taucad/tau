@@ -238,7 +238,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const chatLaneInsets = sidebarOpen
     ? /* Under touch the lane's toggle stands 8 px clear of the boundary, room for its reach (Rule 1). */
       { header: 'pl-1 pointer-coarse:pl-2', archive: undefined }
-    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9 md:pointer-coarse:pt-11.25' };
+    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9 md:pointer-coarse:pt-10' };
 
   return (
     <ChatContextInsertionProvider>
@@ -260,9 +260,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
           data-chat-lane={areLanesReady ? (chatVisible ? 'shown' : 'hidden') : undefined}
         >
           {isClient && isEditorReady ? (
-            /* Under a coarse pointer the toggle stands 8 px clear of the top row's top and the window's edge, room
-                for its reach (Rule 1); its slot in the viewer's tab bar moves with it. */
-            <div className='absolute top-1 right-1 z-10 flex gap-1 md:pointer-coarse:top-2 md:pointer-coarse:right-2'>
+            /* Under a coarse pointer from `md` the toggle is centred in the 40 px top row, 6 px clear of its top and
+                the window's edge, room for its reach (Rules 1 and 10); its slot in the viewer's tab bar moves with it. */
+            <div className='absolute top-1 right-1 z-10 flex gap-1 md:pointer-coarse:top-1.5 md:pointer-coarse:right-1.5'>
               <WorkbenchToggle
                 isOpen={workbenchVisible}
                 api={workbenchApi}

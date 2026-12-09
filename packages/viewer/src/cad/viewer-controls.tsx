@@ -419,8 +419,8 @@ function ViewerBarToggle({
             aria-label={label}
             aria-expanded={isOpen}
             aria-controls={barId}
-            // The reach the bar's line gives its tools (Rule 1): 44 px from a phone's 36 px, and from a coarse 28 px.
-            className='text-muted-foreground touch-reach-1 hover:text-foreground md:pointer-coarse:touch-reach-2'
+            // The reach the bar's line gives its tools (Rule 1): 44 px from a phone's 36 px, 36 from a coarse 28 px.
+            className='text-muted-foreground touch-reach-1 hover:text-foreground'
             onClick={onToggle}
           >
             {isOpen ? <CloseIcon /> : <PencilRuler />}
@@ -442,8 +442,7 @@ function ViewerBarToggle({
 function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls: string } {
   return {
     bar: cn(
-      // A touch tablet's line reaches 8 px above its tools, so the tool rows above it sit 8 px away (Rule 1).
-      'pointer-events-auto flex max-w-full flex-col gap-1 border bg-sidebar p-1 shadow-xs md:pointer-coarse:gap-2',
+      'pointer-events-auto flex max-w-full flex-col gap-1 border bg-sidebar p-1 shadow-xs',
       barShape,
       // `max-h-full` is the fallback for a phone bar outside a viewer frame, in a parent of bounded height; inside a
       // frame the measured max height replaces it. Every section may shrink, so the issues list scrolls beside the tool
@@ -460,10 +459,10 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
     ),
     // The tools sit 4 px apart on desktop and 8 px on a phone; the gap gives each its hit area along the line, and
     // `touch-reach-y-1` the 4 px above and below a phone's 36 px tool, inside the bar's padding (44 px, Rule 1). A touch
-    // tablet keeps the 28 px tools and widens the gap to 16 px, with 8 px above and below over the bar's padding and the
-    // viewer, so each tool takes a 44 px tap (Rule 1, Rule 10: a bar widens its gap under a coarse pointer).
+    // tablet keeps the 28 px tools and the bar's desktop height, 8 px apart, with 4 px of reach each way inside the
+    // gap and the bar's padding, so each tool takes a 36 px tap (Rule 10, WCAG 2.5.8).
     controls: cn(
-      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2',
+      'flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-2',
       isMobile && 'max-w-full flex-wrap justify-center',
       !isMobile &&
         'h-7 @max-[20rem]/viewer:h-auto @max-[20rem]/viewer:max-w-full @max-[20rem]/viewer:flex-wrap @max-[20rem]/viewer:justify-center',

@@ -230,9 +230,9 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
             aria-label='Filter parts'
             placeholder='Filter parts…'
             value={query}
-            /* A coarse pointer's tap host: 4px above and below, to 44, over the gap under it (Rule 1). */
+            /* A coarse pointer's tap host: 4px above and below the field (32px from `md` up), over the gap under it (Rule 1). */
             containerClassName='touch-reach-y-1 pointer-coarse:z-1'
-            className='h-7 min-w-0 bg-background md:pointer-coarse:h-10'
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
             onChange={(event) => {
               setQuery(event.target.value);
             }}

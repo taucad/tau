@@ -47,12 +47,13 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
  *
  * Under touch and at phone width the row takes the sidebar's row metrics (Rule
  * 11, OP25, OP40): a 40 px fill with a 12 px radius and the `sheet` row text on
- * a phone, a 36 px fill under a coarse pointer from `md` up.
+ * a phone. Under a coarse pointer from `md` up it is the desktop row, 4 px taller (32 px): the desktop's edges, radius
+ * and gap, with hit areas that fill the 34 px pitch (Rule 10).
  */
 const rowClass = cn(
   'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
   'max-md:h-10 max-md:gap-px max-md:rounded-[calc(var(--spacing)*3)] max-md:pl-px max-md:text-(length:--text-row) max-md:leading-(--text-row--line-height)',
-  'md:pointer-coarse:h-9 md:pointer-coarse:rounded-[calc(var(--spacing)*3)] md:pointer-coarse:pl-1',
+  'md:pointer-coarse:h-8',
 );
 
 /**
@@ -68,11 +69,11 @@ export const sidebarRowClass = (isEditing: boolean): string => cn(rowClass, isEd
 
 /**
  * Where a name starts inside a full-width row of the project list: on the nav labels' edge, 38 px into the sidebar
- * (50 on a phone, 44 under a coarse pointer from `md` up), so the chevron that leads a project row sits in the nav
+ * (50 on a phone), so the chevron that leads a project row sits in the nav
  * icons' column and every name, a project's or a chat's, shares one edge with the nav labels. Chat rows, *No chats
  * yet*, *No projects yet* and the loading bars take it; a project row reaches it through its chevron. @public
  */
-export const sidebarNameInsetClass = 'pl-7.5 max-md:pl-9.5 md:pointer-coarse:pl-9';
+export const sidebarNameInsetClass = 'pl-7.5 max-md:pl-9.5';
 
 /** The inline editor inside a renamed row: no Save button, no outline of its own. @public */
 export const sidebarRowEditorClass =
@@ -81,9 +82,10 @@ export const sidebarRowEditorClass =
 /**
  * A 24 px icon action inside a sidebar row: the nested look (muted until the row or keyboard focus reaches it), its
  * glyph from `glyph`, 12 px by default, 14 px on a `⋯`. At phone width it is a 36 px `control` box that draws nothing at
- * rest, its glyph 4 px larger; from `md` up under a coarse pointer it is the same 36 px box, the row's height. Either
- * way it reaches 4 px all round to a 44 px target (Rule 1, OP25, OP40). The size, look and growth are fixed here, so
- * no class constant carries them to a call site. @public
+ * rest, its glyph 4 px larger, reaching 4 px all round to a 44 px target (Rule 1, OP25). From `md` up under a coarse
+ * pointer it keeps the desktop's 24 px box and reaches the 32 px row's height and half the 4 px gap to its neighbour, a
+ * 28×32 target (Rule 10, WCAG 2.5.8). The size, look and reach are fixed here, so no class constant carries them to a
+ * call site. @public
  *
  * @param props - The button's properties, without its size, look or growth, which this component owns.
  * @returns The action.
@@ -101,8 +103,7 @@ export function SidebarRowAction({
       variant='nested'
       size='icon-xs'
       controlSize='control'
-      grow='touch'
-      className={cn('touch-reach-1', className)}
+      className={cn('touch-reach-1 md:pointer-coarse:[--touch-reach-inline:calc(var(--spacing)*0.5)]', className)}
       {...props}
     />
   );
@@ -337,9 +338,10 @@ export function SidebarRowLink({
       aria-current={isActive ? 'page' : undefined}
       aria-busy={isPending}
       aria-describedby={sentence === undefined ? undefined : descriptionId}
-      /* Under touch the name's link reaches half the row gap above and below, to the 44 px pitch (Rule 1, Rule 11). */
+      /* Under touch the name's link reaches half the row gap above and below, to the row pitch: 44 px on a phone, 34
+         from `md` up (Rule 1, Rule 10, Rule 11). */
       className={cn(
-        'touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*1)]',
+        'touch-target flex h-full min-w-0 flex-1 items-center rounded-sm outline-hidden focus-visible:focus-outline max-md:[--touch-reach-block:calc(var(--spacing)*0.5)] md:pointer-coarse:[--touch-reach-block:calc(var(--spacing)*0.25)]',
         className,
       )}
       /* Warm the project shell on navigation intent; source panes load their editor when mounted. */

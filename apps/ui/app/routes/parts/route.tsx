@@ -174,8 +174,7 @@ function PartsCatalog(): React.JSX.Element {
             />
           }
         />
-        {/* On a touch tablet the bar's block gap is 12px, so the 32px Category picker reaches 6px: 44 (Rule 1). */}
-        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2 md:pointer-coarse:touch-gap-y-3'>
+        <div className='flex flex-wrap items-center touch-gap-2 touch-gap-y-2'>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant='outline' aria-label={`Category: ${categoryLabel(category)}`}>

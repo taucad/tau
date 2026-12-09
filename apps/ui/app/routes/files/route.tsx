@@ -368,8 +368,8 @@ function ColumnShell({
             </div>
           </div>
           {/* The column's header controls stand in its padding: 4px of block reach takes them to a 44px tap at phone width
-              (Rule 1). At a touch tablet they draw 28px, so the bar widens to an 8px reach on both axes. */}
-          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-4 md:pointer-coarse:touch-reach-y-2'>
+              (Rule 1). At a touch tablet they draw 28px, 8px apart, and reach 4px on both axes: a 36px tap (Rule 10). */}
+          <div className='flex items-center touch-gap-1 touch-reach-y-1 max-md:touch-gap-2 md:pointer-coarse:touch-gap-2'>
             {topRight}
             {onRefresh ? (
               <Tooltip>

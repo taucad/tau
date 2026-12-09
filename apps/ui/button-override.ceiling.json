@@ -84,7 +84,7 @@
     "overrides": 1
   },
   "app/components/nav/nav-user.tsx": {
-    "overrides": 4
+    "overrides": 3
   },
   "app/components/nav/update-control.tsx": {
     "overrides": 2,

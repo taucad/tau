@@ -95,7 +95,8 @@ export type MobileSurface = Readonly<{
   /**
    * Rules 2 and 3 (the drawn size and the round shape) are checked under `md` only. Rule 10's device table keeps a
    * touch tablet at desktop width (`md` up, coarse pointer) at desktop sizes and shapes, the composer's controls
-   * aside (OP23), so a surface whose controls follow that row sets it; Rule 1 still holds at every touch viewport.
+   * aside (OP23), so a surface whose controls follow that row sets it; Rule 1 still holds at every touch viewport, to
+   * 44px under `md` and to 24px from it (compact touch).
    */
   phoneOnlySizes?: boolean;
   /** The viewport widths the surface is drawn at as described, where it is not every width (the desktop sidebar). */
@@ -378,9 +379,13 @@ export const unmetExpectations = (
 const isUnchecked = (control: ProbedControl): boolean =>
   control.excluded || control.background || control.scrim || control.clipped;
 
+/* Rule 10 (compact touch): from `md` up a touch tablet keeps desktop density, and a target fills the room its
+   neighbours leave, never under WCAG 2.5.8's 24px; at phone width Rule 1's 44px holds. */
+const minTargetAt = (width: number): number => (width >= 768 ? 24 : 44);
+
 /**
  * Rules 1–3 for a migrated surface at a touch viewport: each control's hit box is at least 44px on both axes or
- * meets its neighbour's, its drawn height (a segment's, its track's) is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
+ * meets its neighbour's (from `md` up, where Rule 10 keeps the desktop's density, at least WCAG 2.5.8's 24px), its drawn height (a segment's, its track's) is one of the phone sizes (44 chrome, 36 control, 24 chip, or a list row's
  * 40 on the 44 pitch), and a round
  * control draws a full radius with `corner-shape: round`. A disabled control takes no tap, so Rules 1 and 2 skip it, and a control behind an open modal layer is not held at all. A
  * field's hit box is its tap host's where it has one (`data-field-host`), as the probe measures it. Rule 4 and Rule 8 read the fill, border and ring the report
@@ -393,10 +398,11 @@ const isUnchecked = (control: ProbedControl): boolean =>
  */
 export const ruleViolations = (report: ProbeReport, { sizes = true }: { readonly sizes?: boolean } = {}): string[] => {
   const problems: string[] = [];
+  const minTarget = minTargetAt(report.viewport.width);
   for (const control of report.controls.filter((candidate) => !isUnchecked(candidate))) {
     const { drawn, hit } = control;
     /* A disabled control takes no tap (E): Rule 1's size and Rule 2 do not hold it to a target it does not offer. */
-    if (!control.disabled && (hit.width < 44 - 0.5 || hit.height < 44 - 0.5)) {
+    if (!control.disabled && (hit.width < minTarget - 0.5 || hit.height < minTarget - 0.5)) {
       const tiled = report.controls.some(
         (other) =>
           other !== control &&

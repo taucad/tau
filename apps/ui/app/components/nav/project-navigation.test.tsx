@@ -626,7 +626,9 @@ describe('ProjectNavigation', () => {
     render(<ProjectNavigation />);
     const link = screen.getByRole('link', { name: 'Two' });
     const row = link.closest<HTMLElement>('[data-slot=project-trigger]');
-    expect(row).toHaveClass('fade-row', 'h-7', 'md:pointer-coarse:pl-0');
+    /* A touch tablet keeps the desktop row's edges and gap, 4 px taller (Rule 10). */
+    expect(row).toHaveClass('fade-row', 'h-7', 'gap-1', 'pl-0.5', 'md:pointer-coarse:h-8');
+    expect(row).not.toHaveClass('md:pointer-coarse:pl-0');
     /* The name takes the row's size and colour, as a chat's does, one weight heavier. */
     expect(link).toHaveClass('font-medium', 'flex-1', 'touch-target');
     expect(link).not.toHaveClass('text-xs', 'max-md:text-sm', 'text-muted-foreground', 'after:absolute');

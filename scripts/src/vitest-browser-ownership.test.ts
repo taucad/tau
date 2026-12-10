@@ -368,6 +368,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/history-lanes.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/use-follow-latest-output.vitest.browser.config.ts',
+        'apps/ui/app/routes/w.$workspace.$project/workspace-frame.vitest.browser.config.ts',
         'apps/ui/app/workers/agent-host.vitest.browser.config.ts',
         'apps/ui/chat-revision-marker.vitest.browser.config.ts',
         'libs/agent-observability/vitest.browser.config.ts',

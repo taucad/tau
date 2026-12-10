@@ -10,6 +10,8 @@ related:
   - docs/research/verified-agent-substrate-charter.md
   - docs/research/agent-substrate-machine-contract-blueprint.md
   - docs/research/graphics-event-driven-state-charter.md
+  - docs/research/app-state-orchestration-charter.md
+  - docs/research/chat-reconnect-charter.md
   - docs/policy/react-policy.md
   - docs/policy/typescript-policy.md
   - docs/research/typescript-overloads.md

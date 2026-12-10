@@ -1,5 +1,153 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`The served composer box at rest in Chromium > under a coarse pointer at phone width, rests, opens on focus and stays open with text 1`] = `
+{
+  "focused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+  "rest": {
+    "bar": "margin-top: -30px; padding-left: 5px; padding-right: 5px; pointer-events: none",
+    "box": "min-height: 0px; border-top-left-radius: 24px; padding-top: 11px; padding-bottom: 5px",
+    "collapsible": "visibility: hidden; opacity: 0; pointer-events: auto",
+    "input": "padding-left: 41px; padding-right: 41px; max-height: 24px; overflow-y: hidden",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 0px; line-height: 24px; overflow-y: hidden; font-size: 16px",
+  },
+  "typed": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+  "typedUnfocused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+}
+`;
+
+exports[`The served composer box at rest in Chromium > under a coarse pointer at wide width, rests, opens on focus and stays open with text 1`] = `
+{
+  "focused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+  "rest": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+  "typed": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+  "typedUnfocused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 24px; overflow-y: auto; font-size: 16px",
+  },
+}
+`;
+
+exports[`The served composer box at rest in Chromium > under a fine pointer at phone width, rests, opens on focus and stays open with text 1`] = `
+{
+  "focused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+  "rest": {
+    "bar": "margin-top: -26px; padding-left: 8px; padding-right: 8px; pointer-events: none",
+    "box": "min-height: 0px; border-top-left-radius: 23px; padding-top: 10px; padding-bottom: 8px",
+    "collapsible": "visibility: hidden; opacity: 0; pointer-events: auto",
+    "input": "padding-left: 28px; padding-right: 28px; max-height: 24px; overflow-y: hidden",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 0px; line-height: 24px; overflow-y: hidden; font-size: 14px",
+  },
+  "typed": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+  "typedUnfocused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+}
+`;
+
+exports[`The served composer box at rest in Chromium > under a fine pointer at wide width, rests, opens on focus and stays open with text 1`] = `
+{
+  "focused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+  "rest": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+  "typed": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+  "typedUnfocused": {
+    "bar": "margin-top: 0px; padding-left: 8px; padding-right: 8px; pointer-events: auto",
+    "box": "min-height: 82px; border-top-left-radius: 28.5px; padding-top: 12px; padding-bottom: 8px",
+    "collapsible": "visibility: visible; opacity: 1; pointer-events: auto",
+    "input": "padding-left: 0px; padding-right: 0px; max-height: 192px; overflow-y: auto",
+    "send": "pointer-events: auto",
+    "textarea": "padding-left: 12px; padding-bottom: 12px; line-height: 20px; overflow-y: auto; font-size: 14px",
+  },
+}
+`;
+
 exports[`WorkspaceFrame hand-overs in Chromium > phone on the chat sheet, with a failure as the frame's own child, each part computes the same style 1`] = `
 {
   "composer": "none visible unseen",

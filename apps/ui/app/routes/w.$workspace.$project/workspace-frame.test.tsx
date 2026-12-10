@@ -8,6 +8,7 @@ import {
   chatComposerCollapsedBoxClassName,
   chatComposerCollapsedEditorAreaClassName,
   chatComposerCollapsedEditorTextClassName,
+  chatComposerRestBoxClassName,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
@@ -627,6 +628,8 @@ describe('WorkspaceFrame', () => {
     expect(box).toHaveAttribute('data-composer-rest');
     expect(box.className).toContain('composer-collapsed:min-h-0');
     expect(box.className).toContain(chatComposerCollapsedBoxClassName);
+    /* At rest the box sets the values its parts read (app styling performance, S1). */
+    expect(box.className).toContain(chatComposerRestBoxClassName);
     /* The phone frame's transcript ends at this box's top, so a draft that grows it moves the bars, as live. */
     expect(box.className).toContain('[anchor-name:--frame-composer]');
     /* Its row is drawn from the live composer's shared classes, so the placeholder lands where the live one does. */

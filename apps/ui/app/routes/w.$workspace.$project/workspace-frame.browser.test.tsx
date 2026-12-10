@@ -2,7 +2,7 @@ import '#styles/global.css';
 import { act, cleanup, render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { commands, page } from 'vitest/browser';
 import { resetHandOffStoreForTest } from '#components/hand-off/hand-off-store.js';
 import { frameTabAttribute, writePhoneFrameHint, writeWideFrameHint } from '#lib/frame-hint.js';
 import { WorkspaceFrame } from '#routes/w.$workspace.$project/workspace-frame.js';
@@ -246,10 +246,13 @@ describe('WorkspaceFrame hand-overs in Chromium', () => {
     });
   }
 
-  /* S1, I7: no frame rule anchors a `:has()` on the frame, a lane or the phone frame and styles another element. */
-  it('compiles no non-subject `:has()` for the frame', () => {
+  /* S1, I7: no frame rule anchors a `:has()` on the frame, a lane, the phone frame or the served composer box and
+   * styles another element. */
+  it('compiles no non-subject `:has()` for the frame or its composer box', () => {
     const selectors = documentSelectors();
-    const frameSelectors = selectors.filter((selector) => /workspace-frame|frame-part|frame-phone/u.test(selector));
+    const frameSelectors = selectors.filter((selector) =>
+      /workspace-frame|frame-part|frame-phone|data-composer-rest/u.test(selector),
+    );
 
     expect(selectors.length).toBeGreaterThan(1000);
     expect(frameSelectors.filter((selector) => selector.includes(':has('))).not.toEqual([]);
@@ -295,4 +298,114 @@ describe('WorkspaceFrame hand-overs in Chromium', () => {
     });
     expect(readParts()).toEqual(resting);
   });
+});
+
+declare module 'vitest/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    workspaceFrameCoarsePointer: (coarse: boolean) => Promise<void>;
+  }
+}
+
+/*
+ * S1 characterization of the served composer's one-row rest on a phone (`composer-collapsed:` and
+ * `in-composer-collapsed:` in `@taucad/ui/styles/tokens.css`): the box, its input and its bar compute the same styles at
+ * rest (empty and unfocused), focused and with text, under a fine and a coarse pointer, whichever element tests the
+ * input.
+ */
+describe('The served composer box at rest in Chromium', () => {
+  const composerParts = {
+    box: ['[data-composer-rest]', ['min-height', 'border-top-left-radius', 'padding-top', 'padding-bottom']],
+    input: ['[data-composer-rest] [data-hand-off]', ['padding-left', 'padding-right', 'max-height', 'overflow-y']],
+    textarea: [
+      '[data-composer-rest] textarea',
+      ['padding-left', 'padding-bottom', 'line-height', 'overflow-y', 'font-size'],
+    ],
+    bar: [
+      '[data-composer-rest] [data-slot=composer-bar]',
+      ['margin-top', 'padding-left', 'padding-right', 'pointer-events'],
+    ],
+    collapsible: ['[data-composer-rest] [data-slot=composer-collapsible]', ['visibility', 'opacity', 'pointer-events']],
+    send: ['[data-composer-rest] [data-slot=composer-right]', ['pointer-events']],
+  } as const;
+
+  /**
+   * The composer parts' styles once their collapse transitions have ended.
+   *
+   * @returns Each part's listed properties.
+   */
+  const readComposer = (): Record<string, string> => {
+    for (const animation of document.getAnimations()) {
+      if (animation instanceof CSSTransition) {
+        animation.finish();
+      }
+    }
+    return Object.fromEntries(
+      Object.entries(composerParts).map(([name, [selector, properties]]) => {
+        const style = getComputedStyle(document.querySelector(selector)!);
+        return [name, properties.map((property) => `${property}: ${style.getPropertyValue(property)}`).join('; ')];
+      }),
+    );
+  };
+
+  const typeInto = (textarea: HTMLTextAreaElement, text: string): void => {
+    textarea.value = text;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  beforeEach(() => {
+    globalThis.localStorage.clear();
+    resetHandOffStoreForTest();
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.history.replaceState(null, '', '/');
+    document.documentElement.removeAttribute('style');
+    document.documentElement.removeAttribute(frameTabAttribute);
+  });
+
+  /* The fine pointer's rows first: Chromium keeps no fine pointer once touch emulation is turned off. */
+  for (const pointer of ['fine', 'coarse'] as const) {
+    it.each([
+      ['wide', [1280, 800]],
+      ['phone', [390, 844]],
+    ] as const)(
+      `under a ${pointer} pointer at %s width, rests, opens on focus and stays open with text`,
+      async (_name, [width, height]) => {
+        if (pointer === 'coarse') {
+          await commands.workspaceFrameCoarsePointer(true);
+        }
+        await page.viewport(width, height);
+        drawFrame(<p>content</p>);
+        await nextFrame();
+        const textarea = document.querySelector<HTMLTextAreaElement>('[data-composer-rest] textarea')!;
+        const rest = readComposer();
+
+        await act(async () => {
+          textarea.focus();
+          await nextFrame();
+        });
+        const focused = readComposer();
+        await act(async () => {
+          typeInto(textarea, 'a cube');
+          await nextFrame();
+        });
+        const typed = readComposer();
+        await act(async () => {
+          textarea.blur();
+          await nextFrame();
+        });
+        const typedUnfocused = readComposer();
+        await act(async () => {
+          typeInto(textarea, '');
+          await nextFrame();
+        });
+
+        expect(matchMedia('(pointer: coarse)').matches).toBe(pointer === 'coarse');
+        expect({ rest, focused, typed, typedUnfocused }).toMatchSnapshot();
+        expect(readComposer()).toEqual(rest);
+      },
+    );
+  }
 });

@@ -1,9 +1,12 @@
 import { fileURLToPath } from 'node:url';
+import type { CDPSession, Page } from 'playwright';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
 import { tauRuntime } from '@taucad/runtime/vite';
+
+const emulationSessions = new WeakMap<Page, CDPSession>();
 
 /**
  * Real-browser computed-style characterization of the workspace frame's hand-overs (S1 of
@@ -28,6 +31,20 @@ export default defineConfig({
       enabled: true,
       headless: true,
       provider: playwright({ launchOptions: { channel: 'chromium' } }),
+      commands: {
+        /**
+         * A phone's coarse pointer, so `pointer-coarse:` styles apply. Chromium keeps no fine pointer once it is turned
+         * off, so the suite's coarse rows run last.
+         */
+        async workspaceFrameCoarsePointer({ page, context }, coarse: boolean) {
+          let session = emulationSessions.get(page);
+          if (!session) {
+            session = await context.newCDPSession(page);
+            emulationSessions.set(page, session);
+          }
+          await session.send('Emulation.setTouchEmulationEnabled', { enabled: coarse, maxTouchPoints: 1 });
+        },
+      },
       instances: [{ browser: 'chromium' }],
       // A mismatch's screenshot would land in the tree; the snapshot diff says what changed.
       screenshotFailures: false,

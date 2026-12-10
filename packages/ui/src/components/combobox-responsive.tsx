@@ -493,8 +493,6 @@ function ComboBoxList<T>({
           <DrawerPushPage
             {...pageMarks}
             data-slot='combobox-page'
-            /* The list's cards sit on the page's ground, as they do on a drawer's. */
-            className='[&_[data-slot=command]]:bg-transparent'
             title={levelTitle}
             backLabel={backLabel}
             onBack={stepBack}

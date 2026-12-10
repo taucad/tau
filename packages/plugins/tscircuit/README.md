@@ -53,7 +53,11 @@ const outcome = await pcb.rendering();
 ```
 
 Rendering is offline by default: local autorouter, no parts engine. `fetch` is disabled while the board
-evaluates and while the GLB is built, and each attempted URL becomes a `warning` issue naming it. Tau's
+evaluates and while the GLB is built, and each attempted URL becomes a `warning` issue naming it. A part
+whose `cadModel` cannot be loaded (a remote OBJ, STL, glTF, GLB or STEP model while offline, a model on a
+host other than tscircuit's part hosts, a VRML-only model, or a model that fails to load) renders as a
+placeholder body inside its courtyard with one `warning` naming the part, the host and the reason; the
+board view never fails because of a model. `data:` URL models load from their own bytes. Tau's
 bundled KiCad pack (about a hundred footprints: passives, LEDs, diodes, SOT/TO packages, SOIC, TSSOP, QFN,
 QFP and DIP ICs, headers, connectors, crystals, switches and modules) gives common parts real 3D bodies
 offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching

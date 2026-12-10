@@ -503,6 +503,13 @@ function DropdownMenuContent({
         }}
         end={drawerHeaderEnd}
         initialFocus={(element) => element.querySelector<HTMLElement>(firstDrawerItemSelector) ?? undefined}
+        onClosed={() => {
+          /* The page's close is the menu's close: a caller that moves focus on it (its item opened what takes focus
+             next, now shown again) does so here as in the popover and the drawer. The page then returns focus to the
+             trigger only if it is lost. */
+          properties.onCloseAutoFocus?.(new Event('dropdown-menu-close-auto-focus', { cancelable: true }));
+          return false;
+        }}
       >
         <DropdownMenuDrawerItems title={drawerTitle}>
           <DropdownMenuViews stack={stack} rootTitle={drawerTitle}>

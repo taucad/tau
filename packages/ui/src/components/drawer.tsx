@@ -1999,7 +1999,9 @@ function DrawerPushPage({
       tabIndex={-1}
       hidden={!isTop}
       className={cn(
-        'flex min-h-0 flex-1 flex-col bg-(--drawer-ground) outline-none',
+        /* A page is the ground: a list shared with a popover (a command) paints no surface of its own here, so its
+           rows' cards sit on the ground as a drawer's do (Rule 5). */
+        'flex min-h-0 flex-1 flex-col bg-(--drawer-ground) outline-none [&_[data-slot=command]]:bg-transparent',
         viewStackEnterClass('forward'),
         className,
       )}

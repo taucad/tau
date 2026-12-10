@@ -73,6 +73,9 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { useProject } from '#hooks/use-project.js';
 import { mountFileOperationParticipants } from '@taucad/files-ui/filesystem/file-operation-participants';
@@ -664,6 +667,7 @@ export const ChatEditorFileTree = memo(function ({
   const [pendingFolder, setPendingFolder] = useState<PendingFolder | undefined>(undefined);
   const [pendingFile, setPendingFile] = useState<PendingFile | undefined>(undefined);
   const pendingFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingFolderInputRef = useRef<HTMLInputElement>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [itemsToDelete, setItemsToDelete] = useState<string[]>([]);
   const focusedItemRef = useRef<string | undefined>(undefined);
@@ -1896,6 +1900,28 @@ export const ChatEditorFileTree = memo(function ({
     </FloatingPanelButtonGroup>
   );
 
+  /* The same actions as menu items, for the phone drawer bar's ⋯ (Rule 6a): there the title keeps the centre line. */
+  const fileMenu = (
+    <FileActionMenuItems
+      isReadOnly={readOnly}
+      isListingReady={rootListing.kind === 'ready'}
+      onCreateFile={handleCreateFile}
+      onCreateFolder={handleCreateFolder}
+      onCollapseAll={() => {
+        tree.collapseAll();
+      }}
+    />
+  );
+
+  /** As the ⋯ menu closes: a new file's or folder's name field takes focus, not ⋯ (its blur would cancel it). */
+  const focusCreatedName = (event: Event): void => {
+    const input = pendingFileInputRef.current ?? pendingFolderInputRef.current;
+    if (input) {
+      event.preventDefault();
+      input.focus();
+    }
+  };
+
   return (
     <>
       {actionsContainer ? createPortal(fileActions, actionsContainer) : null}
@@ -1956,6 +1982,8 @@ export const ChatEditorFileTree = memo(function ({
             title='Files'
             closeShortcut={closeShortcut}
             actions={actionsContainer ? undefined : fileActions}
+            menu={actionsContainer ? undefined : fileMenu}
+            onMenuCloseAutoFocus={focusCreatedName}
             className={cn(borderless && 'border-0 bg-transparent px-2')}
           />
         ) : null}
@@ -2014,6 +2042,7 @@ export const ChatEditorFileTree = memo(function ({
               {/* Pending folder at root level */}
               {pendingFolder?.parentPath === '' ? (
                 <PendingFolderInput
+                  inputRef={pendingFolderInputRef}
                   parentPath=''
                   isReadOnlyPath={isReadOnlyPath}
                   error={pendingFolder.error}
@@ -2143,6 +2172,7 @@ export const ChatEditorFileTree = memo(function ({
                           {/* Pending folder inside this folder */}
                           {pendingFolder?.parentPath === itemId && item.isFolder() ? (
                             <PendingFolderInput
+                              inputRef={pendingFolderInputRef}
                               parentPath={pendingFolder.parentPath}
                               isReadOnlyPath={isReadOnlyPath}
                               error={pendingFolder.error}
@@ -2648,7 +2678,82 @@ function TreeItem({
   );
 }
 
+/**
+ * The file tree's actions as menu items, for the pane's ⋯ in a phone drawer bar (Rule 6a): create a file (blank or from
+ * a kernel's template) or a folder, and collapse every folder. A create renders its name field at once, so the menu's
+ * close can focus it.
+ *
+ * @param props - Whether the tree is read-only and listed, and the actions.
+ * @returns The menu items.
+ */
+function FileActionMenuItems({
+  isReadOnly,
+  isListingReady,
+  onCreateFile,
+  onCreateFolder,
+  onCollapseAll,
+}: {
+  readonly isReadOnly: boolean;
+  readonly isListingReady: boolean;
+  readonly onCreateFile: (template: KernelConfiguration | undefined) => void;
+  readonly onCreateFolder: () => void;
+  readonly onCollapseAll: () => void;
+}): React.JSX.Element {
+  return (
+    <>
+      {isReadOnly || !isListingReady ? null : (
+        <>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <FilePlus />
+              <span>Create new file</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem
+                onSelect={() => {
+                  flushSync(() => {
+                    onCreateFile(undefined);
+                  });
+                }}
+              >
+                Blank
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {availableKernelConfigurations().map((kernel) => (
+                <DropdownMenuItem
+                  key={kernel.id}
+                  onSelect={() => {
+                    flushSync(() => {
+                      onCreateFile(kernel);
+                    });
+                  }}
+                >
+                  {kernel.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem
+            onSelect={() => {
+              flushSync(onCreateFolder);
+            }}
+          >
+            <FolderPlus />
+            <span>Create new folder</span>
+          </DropdownMenuItem>
+        </>
+      )}
+      <DropdownMenuItem onSelect={onCollapseAll}>
+        <CopyMinus />
+        <span>Collapse all folders</span>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
 type PendingFolderInputProps = {
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
+  readonly inputRef?: React.RefObject<HTMLInputElement | null>;
   readonly parentPath: string;
   readonly isReadOnlyPath: (path: string) => boolean;
   readonly error: string | undefined;
@@ -2660,6 +2765,7 @@ type PendingFolderInputProps = {
 };
 
 function PendingFolderInput({
+  inputRef,
   parentPath,
   isReadOnlyPath,
   error,
@@ -2729,6 +2835,7 @@ function PendingFolderInput({
         <div className='flex min-w-0 flex-1 items-center gap-2'>
           <Folder className='size-3.5 shrink-0 text-muted-foreground' />
           <Input
+            ref={inputRef}
             autoFocus
             variant='inline'
             value={value}

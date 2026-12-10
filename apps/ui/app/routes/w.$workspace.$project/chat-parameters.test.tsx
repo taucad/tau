@@ -584,7 +584,7 @@ describe('ChatParameters', () => {
     expect(screen.getByRole('button', { name: 'Close Parameters' })).toBeInTheDocument();
   });
 
-  it('should draw one header in a phone drawer: the pane hands Reset and More to the panel header (Rule 6, OP17)', () => {
+  it('should draw one header in a phone drawer: the pane hands its More, Reset first, to the panel header (Rule 6, OP17)', () => {
     docked.isDocked = true;
     mockGeometryUnits.set('main.ts', mockCadRef);
 
@@ -593,7 +593,9 @@ describe('ChatParameters', () => {
     const header = screen.getByTestId('panel-header');
     expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
     expect(within(header).getByText('Parameters')).toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'Reset parameters' })).toBeInTheDocument();
+    // Rule 6a: Reset folds behind the pane's ⋯, so the drawer bar's end stays ⋯ and the filter toggle.
+    const menu = within(header).getByTestId('dropdown-menu-content');
+    expect(within(menu).getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Reset parameters');
     expect(within(header).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
   });
 

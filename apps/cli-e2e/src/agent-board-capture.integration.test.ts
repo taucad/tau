@@ -163,7 +163,7 @@ it('captures named schematic and PCB SVG views as one PNG each, then reads the p
     const textResult = await invoke('read_file', { targetFile: file.artifactPath });
     const text = readText.parse(textResult.content).content;
     expect(text).toContain('"R1","1k","1k","res0402"');
-    expect(text).toContain('"LED1","","","0603"');
+    expect(text).toContain('"LED1","","","diode0603"');
   } finally {
     try {
       await client.shutdown();

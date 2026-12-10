@@ -270,7 +270,7 @@ Under `md`, every bottom drawer takes one of two placements, owned by `DrawerCon
   | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
   | Start  | Close, always, and nothing else. Its name is "Close" and the pane's title                                                                      |
   | Centre | The pane's title: plain text, or a chrome capsule only where it opens options (the All switcher, the chat's tasks, the Parameters unit picker) |
-  | End    | The pane's contextual actions (reset, new file, ⋯), then the filter toggle last. Never Close                                                   |
+  | End    | At most one contextual action or ⋯, then the filter toggle last; a pane with more folds them into ⋯ (`menu`). Never Close                      |
 
   The row is 60 px over a full-width hairline (`--drawer-ruled-bar-height`), inset 16 px on both sides, and is the sheet's grab strip: the row drags the sheet, its controls stay ordinary controls. Header and content are one surface: the workbench drawer sets `--drawer-surface` once, the header and the pane's content paint it, and inside the drawer a pane's `bg-sidebar` and `bg-background` resolve to it, so no pane can lay a band of another ground under its header. No pane swaps the drawer's surface for a ground of its own. The header's parts (the row, the title, Close) are not exported, so a pane cannot compose its own. From `md` up the same component draws the desktop row: the title at the start, the actions and Close at the end. A menu, switcher or picker drawer in the workbench (All, Options, Open file) and a sheet a phone title opens (the project sheet, the chat's Tasks) take the same order through `DrawerBar`'s `start` and `end` slots: Close at the start, the title centred, the end slot kept so the title is truly centred.
 
@@ -279,7 +279,7 @@ Under `md`, every bottom drawer takes one of two placements, owned by `DrawerCon
 
 **Why**: Tau's phone headers had five layouts across three size systems; one layout puts the way out and the title in the same place on every screen.
 
-**Check (6a)**: in every workbench drawer at 390 px wide, the first control in the header is Close with its left edge 16 px from the drawer's edge, the title's box is between Close and the actions, no Close is in the end slot, the header is 61 px high with its hairline, and the header's background equals the content's.
+**Check (6a)**: in every workbench drawer at 320 and 390 px wide, the first control in the header is Close with its left edge 16 px from the drawer's edge, the title's centre is within 1 px of the header's (both sides take the wider side's width), no Close is in the end slot, the header is 61 px high with its hairline, and the header's background equals the content's.
 
 **Check**: at 390 px wide, the start control's left edge and the end control's right edge are 16 px from the bar's edges, the title's centre is within 1 px of the bar's centre, a page header is 52 px high and its circles 44. At 320 px wide the title truncates before its status and nothing overflows. The project title capsule holds the title alone in every state, an unconfirmed save and a conflict included, and each of those raises its existing toast (OP75). No chrome capsule draws a chevron. In the Parameters and All drawers, exactly one element above the body carries chrome controls, each 44 px.
 

@@ -128,7 +128,7 @@ import {
   getMachineOutputSchema,
 } from '@taucad/chat/schemas/tools/machine';
 import { exportModelInputSchema, exportModelOutputSchema } from '@taucad/chat/schemas/tools/export-model';
-import { sendFilesInputSchema, sendFilesOutputSchema } from '@taucad/chat';
+import { sendFilesInputSchema, sendFilesOutputSchema } from '@taucad/chat/schemas/tools/send-files';
 import { evaluateModelInputSchema, evaluateModelOutputSchema } from '@taucad/chat/schemas/tools/evaluate-model';
 import { screenshotInputSchema, screenshotMcpOutputSchema } from '@taucad/chat/schemas/tools/screenshot';
 import { testModelInputSchema, testModelOutputSchema } from '@taucad/chat/schemas/tools/test-model';

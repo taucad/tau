@@ -1,4 +1,4 @@
-import { lookupMimeType } from '@taucad/types/constants';
+import { lookupMimeType } from '@taucad/types/constants/mime-types';
 import type { SendFilesRpcInput, SendFilesRpcResult } from '#schemas/rpc.schema.js';
 import { rpcClientErrorCode } from '#schemas/rpc.schema.js';
 import type { SentCapture, SentProjectFile } from '#schemas/tools/send-files.tool.schema.js';

@@ -20,7 +20,8 @@
  *   the block's end, a delta stating offset 0, or a start. What the page shows of the block stays: it is an in-order
  *   prefix, and no wire change can tell the page otherwise (D16). A tool call whose input start it was sent, and whose
  *   input has not ended, has its input deltas withheld from then on, as the calls the `lt` lists do: its end carries
- *   the whole input. What the subscriber was sent from this worker's own tail, before the gate, counts as sent.
+ *   the whole input. What the subscriber was sent from this worker's own tail, before the gate, counts as sent. A
+ *   block or call is forgotten once its end is sent: no delta of it follows, so no `lt` can leave a gap in it.
  *
  * Pure per chat: the binding hears the holder, posts the asks and routes the answers.
  */
@@ -64,6 +65,8 @@ export type LiveRelay = Readonly<{
   answered: (answer: LiveRelayAnswer) => void;
   /** Subscribers attached. */
   readonly size: number;
+  /** The blocks and calls kept across its subscribers, for what a later `lt` may leave a gap in. */
+  readonly retained: number;
 }>;
 
 type Subscriber = {
@@ -112,6 +115,10 @@ const track = (subscriber: Subscriber, event: SourceLiveEvent): void => {
   if (isBlockEvent(event)) {
     if (isStart(event)) {
       subscriber.relayed.add(blockOf(event));
+    } else if (!isDelta(event)) {
+      /* An ended block has no delta to come: nothing a later `lt` leaves out of it can be a gap. */
+      subscriber.relayed.delete(blockOf(event));
+      subscriber.muted.delete(blockOf(event));
     }
     return;
   }
@@ -241,6 +248,12 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
     },
     get size() {
       return subscribers.size;
+    },
+    get retained() {
+      return [...subscribers].reduce(
+        (kept, { relayed, openCalls, muted }) => kept + relayed.size + openCalls.size + muted.size,
+        0,
+      );
     },
   };
 };

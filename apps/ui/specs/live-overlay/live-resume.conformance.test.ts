@@ -5,9 +5,9 @@
  * live fan-out (`createFanOut`), the per-subscriber conflation buffer, the page's live projection
  * (`projectAgentHostLiveEvent`) and its fold of an assistant row (`assistantChunks`, which folds a checkpoint row:
  * `FoldDurable`), the host's tail (`live-tail.ts`, W2: what a subscriber is sent first, and when a block leaves it) and
- * the relaying worker's tail sync (`live-relay.ts`, W3: what a subscriber of a worker that does not hold the writer is
- * sent, and when). Each is a reviewed source: a change to one adds a file under `LiveResume/reviews/`. W4 adds the
- * page's filter (`live-anchor.ts`).
+ * the relaying worker's tail sync (`live-relay.ts`, its binding in `browser/leadership.ts` and the holder's `liveTail`
+ * answer, W3: what a subscriber of a worker that does not hold the writer is sent, and when). Each is a reviewed
+ * source: a change to one adds a file under `LiveResume/reviews/`. W4 adds the page's filter (`live-anchor.ts`).
  *
  * The committed traces are the covering suites of two labelled graph exports, each with every rule on and the
  * checkpoint fold under programme control's ruling: `LiveResume` (`LiveResume.export.cfg`: one block of two units on
@@ -94,8 +94,13 @@ describe('LiveResume.tla implementation correspondence', () => {
             'packages/agent-host/src/launchers/live-conflater.ts',
             'packages/agent-host/src/launchers/live-tail.ts',
           ]),
-          // The relaying worker's tail sync (`Answer`, `RelayFrame`, `UnanchorOnLt`): ask, discard until lt, un-anchor.
-          ...hashFiles(workspace, ['packages/agent-host/src/browser/live-relay.ts']),
+          // The relaying worker's tail sync (`Answer`, `RelayFrame`, `UnanchorOnLt`): ask, discard until lt, un-anchor;
+          // the binding that hears the holder, answers an `ls` and routes an `lt`; and the holder's tail it answers with.
+          ...hashFiles(workspace, [
+            'packages/agent-host/src/browser/leadership.ts',
+            'packages/agent-host/src/browser/live-relay.ts',
+          ]),
+          [`${fanOut}#liveTail`]: sliceHash(fanOut, '    liveTail: (chatId) => {', '\n    },'),
           // The rule Deliver applies behind the filter: an offset placed or dropped, an offset-less delta appended.
           [`${projection}#projectAgentHostLiveEvent`]: sliceHash(
             projection,

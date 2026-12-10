@@ -271,6 +271,55 @@ describe('the relay across holders (D7)', () => {
     ]);
   });
 
+  it('should give each of two subscribers waiting on one holder only the answer under its own id', () => {
+    const asks: string[] = [];
+    const relay = createLiveRelay({
+      ask: (_holder, corr) => {
+        asks.push(corr);
+      },
+      correlation: () => `corr-${String(asks.length + 1)}`,
+    });
+    const replayed: Array<{ who: string; messages: string[] }> = [];
+    const sinkOf = (who: string) => ({
+      replay: (events: readonly SourceLiveEvent[]) => {
+        replayed.push({ who, messages: events.map((event) => ('messageId' in event ? event.messageId : '')) });
+      },
+    });
+    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 1, foreign: false });
+    relay.attach(sinkOf('first'));
+    relay.attach(sinkOf('second'));
+    const tail = (messageId: string): SourceLiveEvent =>
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a spread of the payload union cannot narrow to one event shape.
+      ({
+        ...start(messageId),
+        chatId: 'relay-two',
+        runId: 'run-1',
+        sourceGeneration: 'generation-a',
+      }) as SourceLiveEvent;
+
+    /* The second subscriber's answer comes first, from the very holder both asked. */
+    relay.answered({
+      corr: asks[1]!,
+      sender: 'tab-a',
+      epoch: 1,
+      events: [tail('msg-second')],
+      withheldInputs: new Set(),
+    });
+    relay.answered({
+      corr: asks[0]!,
+      sender: 'tab-a',
+      epoch: 1,
+      events: [tail('msg-first')],
+      withheldInputs: new Set(),
+    });
+
+    expect(asks).toHaveLength(2);
+    expect(replayed).toEqual([
+      { who: 'second', messages: ['msg-second'] },
+      { who: 'first', messages: ['msg-first'] },
+    ]);
+  });
+
   it('should register a waiting subscriber at once when this worker claims the writer, and show its run from its start', async () => {
     const fileSystem = memoryFileSystem();
     const relaying = relayTab(fileSystem, 'tab-b');
@@ -401,6 +450,33 @@ describe('the relay withholds what an lt leaves a gap in (D7, C15)', () => {
 });
 
 describe('what the relay keeps and claims', () => {
+  it("should keep nothing of a subscriber's block or call once it ended, muted or not", () => {
+    const asks: string[] = [];
+    const relay = createLiveRelay({
+      ask: (_holder, corr) => {
+        asks.push(corr);
+      },
+      correlation: () => `corr-${String(asks.length + 1)}`,
+    });
+    const own = (event: AgentLiveEventPayload): SourceLiveEvent =>
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a spread of the payload union cannot narrow to one event shape.
+      ({ ...event, chatId: 'relay-keeps-ended', runId: 'run-1', sourceGeneration: 'generation-a' }) as SourceLiveEvent;
+    relay.heard({ kind: 'self' });
+    const gate = relay.attach({ replay: () => undefined }, [own(start('msg-1'))]);
+    gate.admit(own(inputStart()));
+    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
+    /* The tail holds neither: the block is muted and the call's input withheld. */
+    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
+    const kept = relay.retained;
+
+    expect(gate.admit(own(end('msg-1', 'All of it')))).toBe(true);
+    expect(gate.admit(own(inputEnd({ a: 1 })))).toBe(true);
+    expect(gate.admit(own(start('msg-2')))).toBe(true);
+    expect(gate.admit(own(end('msg-2', 'Next')))).toBe(true);
+    expect(kept).toBeGreaterThan(0);
+    expect(relay.retained).toBe(0);
+  });
+
   it('should yield no live event and ask nothing of a holder of another build; its rows are read when durable', async () => {
     const fileSystem = memoryFileSystem();
     const relaying = relayTab(fileSystem, 'tab-b');

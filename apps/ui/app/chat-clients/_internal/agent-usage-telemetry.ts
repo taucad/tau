@@ -680,6 +680,13 @@ const foldChunk = (facts: TurnFacts, chunk: Readonly<Record<string, unknown>>): 
  * Calls that reached a terminal chunk; one a Stop interrupted has neither status, so a cancelled turn counts none.
  * Tau's own tools are named only with usage-metrics consent.
  */
+/**
+ * A binary export with no successful hand-over: the person was left to find the file. It is read from which of Tau's
+ * own tools ran, so it is carried only under the consent that names them in `toolCalls`.
+ */
+const undeliveredExportOf = (facts: TurnFacts, named: boolean): Pick<AgentTurnDetail, 'undeliveredExport'> =>
+  named && facts.handOver.binaryExport && !facts.handOver.delivered ? { undeliveredExport: true } : {};
+
 const toolCallsOf = (facts: TurnFacts, named: boolean): Pick<AgentTurnDetail, 'toolCalls'> => {
   const counts = new Map<string, NonNullable<AgentTurnDetail['toolCalls']>[number]>();
   for (const { kind, tool, status } of facts.toolResults.values()) {
@@ -952,8 +959,7 @@ export const trackAgentTurn = (
         ...outcomeOf(run?.lifecycle, run?.failure?.code),
         ...(timeToFirstUpdate === undefined ? {} : { timeToFirstUpdate }),
         ...toolCallsOf(facts, usageMetrics !== undefined),
-        /* A binary export with no successful hand-over: the person was left to find the file. */
-        ...(facts.handOver.binaryExport && !facts.handOver.delivered ? { undeliveredExport: true } : {}),
+        ...undeliveredExportOf(facts, usageMetrics !== undefined),
         ...delivery,
         ...tokensOf(facts),
         ...loopOf(run, initialRun),

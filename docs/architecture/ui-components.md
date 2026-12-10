@@ -200,7 +200,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui/components/tabs`: Provide the ARIA tabs pattern.
   - Exports: `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `TabsContents`
   - Types: `TabsProps`, `TabsListProps`, `TabsTriggerProps`, `TabsContentProps`, `TabsContentsProps`
-- `@taucad/ui/components/tab-bar.variants`: Classes for the bar: a grid of equal columns, 8px apart (`touch-gap-2`, so each item reaches 4px along the bar), that gives each item 4px of block reach and puts the home-indicator inset below the row.
+- `@taucad/ui/components/tab-bar.variants`: Classes for the bar: a capsule of equal columns 2px apart inside a 3px inset, in the floating chrome surface (the floating chrome surface above), with its own margins for the side inset and `--nav-gap`.
   - Exports: `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
 - `@taucad/ui-kit/components/responsive-tabs`: Responsive tabs component that switches between:
   - Exports: `ResponsiveTabs`

@@ -1,0 +1,46 @@
+# Scratch measurement for the PicoGK desktop worker recycle (P6-RECYCLE). Lives only on a claude/* branch; never merged.
+# Runs the P6 PicoGK harness on main and on the recycle PR head, interleaved. B = main, A = head reuse on, O = head reuse off.
+name: p6-recycle-darwin
+on:
+  push:
+    branches: [claude/project-thread-5ftz7s-p6recycle-darwin]
+    paths: ['.github/workflows/p6-recycle-darwin.yml', 'scratch/p6-recycle/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: tree
+          fetch-depth: 1
+      - name: Check out the head (recycle PR) and main trees
+        run: |
+          git -C tree fetch --depth=1 origin 0ef8f10ff0384efb59cfeea3c4db054f15b8dc1d afb05313366dea501d7aedbfb5aaa06b8adbe0d4
+          cp -R tree/scratch/p6-recycle "$RUNNER_TEMP/scripts"
+          git -C tree switch -q --detach 0ef8f10ff0384efb59cfeea3c4db054f15b8dc1d
+          git -C tree worktree add -q --detach "$GITHUB_WORKSPACE/main" afb05313366dea501d7aedbfb5aaa06b8adbe0d4
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.22.0'
+      - name: Install pnpm
+        run: npm install -g pnpm@11.7.0
+      - name: Install
+        run: |
+          (cd tree && pnpm install --frozen-lockfile --ignore-scripts)
+          (cd main && pnpm install --frozen-lockfile --ignore-scripts)
+      - name: Host
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; node -v; vm_stat; sysctl vm.swapusage
+      - name: Measure
+        run: |
+          "$RUNNER_TEMP/scripts/darwin-run.sh" tree main out "$RUNNER_TEMP/scripts/plan-darwin.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: p6-recycle-darwin
+          path: out
+          include-hidden-files: false

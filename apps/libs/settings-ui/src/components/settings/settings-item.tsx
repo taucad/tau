@@ -201,11 +201,18 @@ export function SettingsAbout({
  * Under a coarse pointer, a row line that holds a switch is the switch's target: it positions the switch's row-wide
  * strip, and lifts the line's other links and buttons (the About line, the info glyph, a description link) above it so
  * each keeps its own tap. A fine pointer and a row without a switch are unchanged.
+ *
+ * The line tests for its switch itself and sets the lift as two custom properties its links and buttons read, so no
+ * `:has()` styles a descendant: a non-subject `:has()` turns every mutation under a large ancestor into a restyle of
+ * its whole subtree (app-styling-performance, S1 and I7). The readers are `:where()` rules: without the properties
+ * they fall back to the initial value, and any class on the link or button still wins. A kit control is skipped for
+ * `position`: its `touch-target` already positions it under a coarse pointer, and `static` would release its hit area.
  */
 const switchRowClassName = cn(
   'pointer-coarse:has-[[data-slot=switch]]:relative',
-  'pointer-coarse:has-[[data-slot=switch]]:[&_a]:relative pointer-coarse:has-[[data-slot=switch]]:[&_a]:z-10',
-  'pointer-coarse:has-[[data-slot=switch]]:[&_button:not([data-slot=switch])]:z-10',
+  'pointer-coarse:has-[[data-slot=switch]]:[--settings-switch-row-position:relative] pointer-coarse:has-[[data-slot=switch]]:[--settings-switch-row-lift:10]',
+  'pointer-coarse:[:where(&_a:not(.touch-target))]:[position:var(--settings-switch-row-position,static)]',
+  'pointer-coarse:[:where(&_a,&_button:not([data-slot=switch]))]:[z-index:var(--settings-switch-row-lift,auto)]',
 );
 
 /*

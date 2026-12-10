@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T23:33:07.146Z",
+  "updatedAt": "2026-12-10T23:36:03.422Z",
   "ingested": [
     {
       "run": 45910859132,
@@ -9,19 +9,6 @@
       "lineage": "push:main",
       "sha": "70fb0d8933d4a3b0b811d657831b36f8e58c6658",
       "at": "2026-11-26T23:39:46Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45911077289,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "9d1231f9b568d40aaeaf9c062210ac99e282d1e4",
-      "at": "2026-11-26T23:33:09Z",
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
@@ -24313,6 +24300,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48672316408,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3608",
+      "sha": "fc0de6856937049bec3ccc683961cb81d921702e",
+      "at": "2026-12-10T23:34:36Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1159,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24971,14 +24971,14 @@
       }
     },
     "desktop-e2e:test:e2e:project-quit": {
-      "executions": 203,
-      "tests": 812,
+      "executions": 204,
+      "tests": 816,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T22:15:02Z",
-      "lastSeen": "2026-12-10T23:20:13Z",
+      "lastSeen": "2026-12-10T23:34:36Z",
       "targets": {
-        "test:e2e:project-quit linux-x64": 203
+        "test:e2e:project-quit linux-x64": 204
       }
     },
     "desktop-e2e:test:e2e:project-recovery": {
@@ -25105,14 +25105,14 @@
       }
     },
     "desktop:test": {
-      "executions": 540,
-      "tests": 612442,
+      "executions": 541,
+      "tests": 613597,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T23:09:49Z",
+      "lastSeen": "2026-12-10T23:34:36Z",
       "targets": {
-        "test linux-x64": 350,
+        "test linux-x64": 351,
         "test win32-x64": 175
       }
     },
@@ -51460,18 +51460,18 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-11-27T11:33:51Z",
-      "lastSeen": "2026-12-10T23:20:13Z",
+      "lastSeen": "2026-12-10T23:34:36Z",
       "lastFailure": "2026-11-29T22:36:30Z",
-      "executions": 360,
+      "executions": 361,
       "failures": 0,
       "retriedPasses": 4,
-      "passStreak": 279,
+      "passStreak": 280,
       "variants": {
         "linux-x64": {
-          "executions": 360,
+          "executions": 361,
           "failures": 0,
           "events": 4,
-          "lastSeen": "2026-12-10T23:20:13Z",
+          "lastSeen": "2026-12-10T23:34:36Z",
           "stableBefore": 48
         }
       },
@@ -51535,14 +51535,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12309473859055406422",
         "linux-x64 13792176366846065083",
         "linux-x64 6506875751601108630",
         "linux-x64 17418864422248744037",
         "linux-x64 8652796448407795769",
         "linux-x64 16170875268268129736",
         "linux-x64 4640003520084960895",
-        "linux-x64 11006215962827362391"
+        "linux-x64 11006215962827362391",
+        "linux-x64 10780214138021919377"
       ],
       "failureShas": [],
       "aliases": [],
@@ -51554,32 +51554,32 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-record-recovery.spec.ts",
       "firstSeen": "2026-12-07T06:40:02Z",
-      "lastSeen": "2026-12-10T23:20:13Z",
+      "lastSeen": "2026-12-10T23:34:36Z",
       "lastFailure": "2026-12-07T06:40:02Z",
-      "executions": 63,
+      "executions": 64,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 62,
+      "passStreak": 63,
       "variants": {
         "linux-x64": {
-          "executions": 63,
+          "executions": 64,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-10T23:20:13Z",
+          "lastSeen": "2026-12-10T23:34:36Z",
           "stableBefore": 140
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 12309473859055406422",
         "linux-x64 13792176366846065083",
         "linux-x64 6506875751601108630",
         "linux-x64 17418864422248744037",
         "linux-x64 8652796448407795769",
         "linux-x64 16170875268268129736",
         "linux-x64 4640003520084960895",
-        "linux-x64 11006215962827362391"
+        "linux-x64 11006215962827362391",
+        "linux-x64 10780214138021919377"
       ],
       "failureShas": [
         "334b56a212fb5f8bd5b54adb84a2dbcc96c0bd0a"
@@ -229305,7 +229305,6 @@
     }
   },
   "shadowTimedRuns": [
-    46800000578,
     46812539512,
     46817364067,
     46827861374,
@@ -229704,7 +229703,8 @@
     48665841658,
     48668296285,
     48669480961,
-    48670580233
+    48670580233,
+    48672316408
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-03": {

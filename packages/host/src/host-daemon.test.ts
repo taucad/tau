@@ -15,6 +15,7 @@ import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend'
 import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
 import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
 import { parseProjectIdentityBytes } from '@taucad/project-core/identity';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { tauRemoteUrl } from '@taucad/revisions';
 import workbenchBundles from '@taucad/workbench/agent/resources.js';
 import { defineConfiguration } from '@taucad/runtime/schema';
@@ -2489,7 +2490,7 @@ describe('startHostDaemon', () => {
       process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
       process.chdir(fileURLToPath(new URL('../../..', import.meta.url)));
       const relay = await startRelay();
-      const projectId = 'proj-cloud';
+      const projectId = projectIdSchema.parse('proj_Cl0udCl0udCl0udCl0udC');
       const pushCredential = 'taugit_push-credential-for-proj-cloud';
       const workspaceRoot = join(temporaryDirectory, projectId);
       await mkdir(workspaceRoot);

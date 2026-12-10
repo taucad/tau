@@ -20,6 +20,7 @@ import {
 } from '#components/sidebar-reveal.js';
 import type { SidebarRevealValue } from '#components/sidebar-reveal.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
+import { keyHintRowClassName } from '#components/key-shortcut.js';
 
 const sidebarDefaultOpen = true;
 const sidebarDefaultKeyboardShortcutKey = 'b';
@@ -713,8 +714,8 @@ function SidebarMenuItem({ className, ...properties }: React.ComponentProps<'li'
     <li
       data-slot='sidebar-menu-item'
       data-sidebar='menu-item'
-      /* `group/key-hint`: a row's shortcut hint shows while the row is hovered or holds keyboard focus (Rule 9). */
-      className={cn('group/menu-item group/key-hint relative', className)}
+      /* A row's shortcut hint shows while the row is hovered or holds keyboard focus (Rule 9). */
+      className={cn('group/menu-item relative', keyHintRowClassName, className)}
       {...properties}
     />
   );
@@ -734,7 +735,7 @@ const sidebarRowTouchClass = cn(
 );
 
 const sidebarMenuButtonVariants = cva(
-  'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md py-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:focus-outline active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground trigger-open:bg-sidebar-accent trigger-open:text-sidebar-accent-foreground trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) group-data-[collapsible=icon]:size-7! px-1.5 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
+  'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md py-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:focus-outline active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 has-[~[data-sidebar=menu-action]]:pr-8 [[data-sidebar=menu-action]~&]:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground trigger-open:bg-sidebar-accent trigger-open:text-sidebar-accent-foreground trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) group-data-[collapsible=icon]:size-7! px-1.5 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
   {
     variants: {
       variant: {

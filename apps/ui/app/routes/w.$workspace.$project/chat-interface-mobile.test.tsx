@@ -504,6 +504,32 @@ describe('ChatInterfaceMobile', () => {
     expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
   });
 
+  /* OP11 and S1 of `docs/research/app-styling-performance.md`: the nav's own owner reads the soft keyboard and hides the
+   * nav under it, so no rule on `:root` tests the drawers (I7). The keyboard covers the bar wherever the field is. */
+  it('should hide the nav while a soft keyboard is up, whatever field has it, and bring it back once it goes', () => {
+    const viewport = Object.assign(new EventTarget(), { height: globalThis.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    state.drawerOpen = false;
+    state.activeTab = 'viewer';
+    renderShell();
+
+    const dock = document.querySelector('[data-slot="mobile-navigation-dock"]');
+    expect(dock).not.toBeNull();
+    expect(dock).toHaveClass('data-[keyboard=open]:hidden');
+    expect(dock).not.toHaveAttribute('data-keyboard');
+    act(() => {
+      viewport.height = globalThis.innerHeight - 300;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).toHaveAttribute('data-keyboard', 'open');
+    expect(dock?.className).not.toContain(':has(');
+    act(() => {
+      viewport.height = globalThis.innerHeight;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).not.toHaveAttribute('data-keyboard');
+  });
+
   it('should run the model under the floating nav, lifting the viewer dock above it, while no surface is open', () => {
     state.drawerOpen = false;
     state.activeTab = 'viewer';

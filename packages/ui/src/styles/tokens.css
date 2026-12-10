@@ -643,10 +643,13 @@
    layout performance, I3). The nearest publisher decides. `composer-compact:` was `@max-[768px]/composer:`. */
 @custom-variant composer-compact (&:where([data-composer-width='compact'] *):not(:where([data-composer-width='compact'] [data-composer-width='wide'] *)));
 
-/* COMPOSER COLLAPSED — a composer resting as one row, and anything inside it (`in-composer-collapsed:`): the rich
-   composer's box while it marks itself `data-collapsed` in a compact layout, or, on a phone, a served composer box
-   (`data-composer-rest`, the workspace frame's) while it is empty and unfocused. Both draw the one row from the same
-   classes (`@taucad/chat-ui/components/chat-input-styles`), so the frame's row is the live row. */
+/* COMPOSER COLLAPSED — a composer resting as one row (`composer-collapsed:`): the rich composer's box while it marks
+   itself `data-collapsed` in a compact layout, or, on a phone, a served composer box (`data-composer-rest`, the
+   workspace frame's) while it is empty and unfocused. Anything inside the rich one (`in-composer-collapsed:`) follows
+   its attribute. The served box tests its own input, a subject `:has()`, and sets custom properties its parts read
+   (`chatComposerRestBoxClassName` in `@taucad/chat-ui/components/chat-input-styles`): a `:has()` on the box that
+   styled its parts would restyle the box's subtree on every mutation inside it in Chromium (app styling performance,
+   S1 and I7). Both draw the one row from the same values, so the frame's row is the live row. */
 @custom-variant composer-collapsed {
   &:where([data-composer-width='compact'] [data-collapsed]) {
     @slot;
@@ -659,17 +662,7 @@
   }
 }
 
-@custom-variant in-composer-collapsed {
-  &:where([data-composer-width='compact'] [data-collapsed] *) {
-    @slot;
-  }
-
-  @media (width < 48rem) {
-    &:where([data-composer-rest]:not(:focus-within):has(textarea:placeholder-shown) *) {
-      @slot;
-    }
-  }
-}
+@custom-variant in-composer-collapsed (&:where([data-composer-width='compact'] [data-collapsed] *));
 
 /* EDGE NEEDED (Rule 4) — where a fill one step off its surface cannot mark a control's or a card's edge: the
    Black and High contrast themes, `prefers-contrast: more` and forced colours. A control or card that relies
@@ -856,11 +849,30 @@
   }
 
   & [data-slot='dropdown-menu-drawer-card'] > * + *::before,
-  & :is([data-slot='command-item'], [data-drawer-row]) + :is([data-slot='command-item'], [data-drawer-row])::before,
-  & [data-item-index]:has(> [data-slot='command-item']) + [data-item-index] > [data-slot='command-item']::before {
+  & :is([data-slot='command-item'], [data-drawer-row]) + :is([data-slot='command-item'], [data-drawer-row])::before {
     content: '';
     position: absolute;
     top: -1px;
+    right: var(--drawer-row-inset, 0.75rem);
+    left: var(--drawer-row-text-start, var(--drawer-row-divider-start));
+    border-top: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  /* A virtualized list wraps each row in its own `[data-item-index]` element, so a row has no row sibling. The wrapper
+     before a pair is the one that decides: it tests its own row, the next wrapper's row and whether either is lit, and
+     its row draws the hairline at the foot of the list's row gap, where the next row would have drawn it. The test
+     stays on the wrapper, so a change in the list restyles one wrapper (no non-subject `:has()`: app styling
+     performance, I7). */
+  & [data-item-index]:has(> [data-slot='command-item']):has(+ [data-item-index] > [data-slot='command-item']) {
+    --drawer-row-next-divider: '';
+  }
+
+  & [data-item-index] > [data-slot='command-item']::before {
+    content: var(--drawer-row-next-divider, none);
+    position: absolute;
+    /* The list parts its rows by `gap-0.5` (`combobox-virtual-list`). */
+    bottom: calc(var(--spacing) * -0.5);
     right: var(--drawer-row-inset, 0.75rem);
     left: var(--drawer-row-text-start, var(--drawer-row-divider-start));
     border-top: 1px solid var(--border);
@@ -918,14 +930,17 @@
       :focus-visible,
       :active
     )
-    + :is([data-slot='command-item'], [data-drawer-row])::before,
+    + :is([data-slot='command-item'], [data-drawer-row])::before {
+    content: none;
+  }
+
   &
     [data-item-index]:has(
-      > [data-slot='command-item']:is([data-selected='true'], [data-highlighted], :focus-visible, :active)
-    )
-    + [data-item-index]
-    > [data-slot='command-item']::before {
-    content: none;
+      > [data-slot='command-item']:is([data-selected='true'], [data-highlighted], :focus-visible, :active),
+      + [data-item-index]
+        > [data-slot='command-item']:is([data-selected='true'], [data-highlighted], :focus-visible, :active)
+    ) {
+    --drawer-row-next-divider: none;
   }
 
   /* A touch leaves `:hover` on the row it tapped, so only a pointer that hovers lights a row by hovering. */
@@ -942,12 +957,16 @@
     & :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover::before,
     &
       :is([data-slot='command-item'], [data-drawer-row]):not([data-drawer-row-static]):hover
-      + :is([data-slot='command-item'], [data-drawer-row])::before,
-    &
-      [data-item-index]:has(> [data-slot='command-item']:hover)
-      + [data-item-index]
-      > [data-slot='command-item']::before {
+      + :is([data-slot='command-item'], [data-drawer-row])::before {
       content: none;
+    }
+
+    &
+      [data-item-index]:has(
+        > [data-slot='command-item']:hover,
+        + [data-item-index] > [data-slot='command-item']:hover
+      ) {
+      --drawer-row-next-divider: none;
     }
   }
 }

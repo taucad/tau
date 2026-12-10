@@ -20,6 +20,7 @@ import {
   chatComposerModelPillProps,
   chatComposerPaddingClassName,
   chatComposerPlaceholder,
+  chatComposerRestBoxClassName,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ServedSendButton } from '#components/chat/chat-textarea-submit-button.js';
 import { HandOffSlot } from '#components/hand-off/hand-off-slot.js';
@@ -44,11 +45,15 @@ export const projectComposerBox = { [handOffBoxAttribute]: '', [draftHintAttribu
  */
 export const servedComposerBox = { 'data-composer-rest': '' } as const;
 
-/** The served composer box's insets and collapsed rest; the caller adds its border, fill and corners. */
+/**
+ * The served composer box's insets and collapsed rest, including the values its parts read at rest; the caller adds its
+ * border, fill and corners.
+ */
 export const servedComposerBoxClassName = cn(
   chatComposerPaddingClassName,
   chatComposerCollapsedBoxClassName,
   'composer-collapsed:min-h-0',
+  chatComposerRestBoxClassName,
 );
 
 /**

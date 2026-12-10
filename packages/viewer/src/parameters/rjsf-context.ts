@@ -82,6 +82,12 @@ export type RJSFContext = {
   /** The stored group, whose authored units refine each field's admitted binding. */
   parameterGroup?: ParameterGroup;
   parameterEdit: ParameterEdit;
+  /**
+   * How a nested group and a choice open. `disclosure` (the default) expands a group in place and drops a choice's
+   * list down. `push`, on a phone inside a push host (a docked workbench drawer), makes every group and every choice a
+   * card row that pushes its own page, to any depth, as viewer settings do (OP19, OP93); elsewhere it is `disclosure`.
+   */
+  groupNesting?: 'disclosure' | 'push';
 };
 
 /**

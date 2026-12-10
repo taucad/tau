@@ -1,9 +1,15 @@
+import { useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
+import { DrawerPushPage, drawerGroupCardClass } from '@taucad/ui/components/drawer';
+import { usePushPageHost } from '@taucad/ui/components/view-stack';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { cn } from '@taucad/ui/utils/cn';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
 import { disclosureMotion } from '@taucad/ui/components/actions';
+import { parameterFieldSurfaceClass } from '#parameters/parameter-select.jsx';
 
 /*
  * OP15, OP16 at phone width: a top-level group is the shared group card on the pane's darker ground (Mobile UI
@@ -111,5 +117,96 @@ export function ParameterGroupCard({
         </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/**
+ * Whether a surface can push pages in place of opening things inline: a phone inside a push host (a docked workbench
+ * drawer, a responsive menu's drawer or the Settings page; Mobile UI Policy, Rule 5, OP19, OP93).
+ *
+ * @returns Whether a group or a choice opened here pushes a page.
+ * @public
+ */
+export function useCanPushParameterPages(): boolean {
+  const isMobile = useIsMobile();
+  const host = usePushPageHost();
+  return isMobile && host !== undefined;
+}
+
+/**
+ * The body of a page a parameter group or a pane pushes: its fields' density and colours (a pushed page portals out of
+ * the pane that sets them) and the space above and below its cards.
+ *
+ * @public
+ */
+export const parameterPushPageBodyClass = cn('flex flex-col gap-4 py-4', parameterFieldSurfaceClass);
+
+/**
+ * A parameter group as a phone drawer row that pushes a page (the viewer settings and Settings pages' push, OP19,
+ * OP93): the title, a trailing status such as a count and a chevron; its fields are the page's card rows, and its
+ * description the muted note under the card. Back steps out and focus returns to the row. The row sits in the card of
+ * the level that holds it, so a group inside a group pushes again, to any depth.
+ *
+ * @param props - The title, the trailing status, the controls beside the row, the description and the fields.
+ * @returns The row and, while open, its page.
+ * @public
+ */
+export function ParameterPushGroup({
+  title,
+  trailing,
+  headerActions,
+  description,
+  footer,
+  children,
+}: {
+  readonly title: string;
+  /** Status between the title and the chevron, such as `(12)`. */
+  readonly trailing?: ReactNode;
+  /** Controls beside the row, outside it, such as an array item's remove button. */
+  readonly headerActions?: ReactNode;
+  /** The muted note under the page's card. */
+  readonly description?: ReactNode;
+  /** Content under the page's card, such as an array's Add. */
+  readonly footer?: ReactNode;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerReference = useRef<HTMLButtonElement>(null);
+  return (
+    <div data-slot='parameter-push-group' className='flex min-w-0 items-center gap-2'>
+      <ButtonBase
+        ref={triggerReference}
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        /* The whole card row opens the page (Rule 1: a full-width row is its own target). */
+        className="flex min-h-9 min-w-0 flex-1 cursor-action items-center gap-2 text-left text-sm after:absolute after:inset-0 after:content-['']"
+        onClick={() => {
+          setIsOpen(true);
+        }}
+      >
+        <span className='min-w-0 flex-1 truncate text-foreground'>{title}</span>
+        {trailing}
+        <ChevronRight aria-hidden='true' className='size-4 shrink-0 text-muted-foreground' />
+      </ButtonBase>
+      {headerActions ? <span className='relative z-10 shrink-0'>{headerActions}</span> : null}
+      {isOpen ? (
+        <DrawerPushPage
+          data-slot='parameter-push-page'
+          title={title}
+          returnFocus={() => triggerReference.current ?? undefined}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div className={parameterPushPageBodyClass}>
+            <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
+              {children}
+            </div>
+            {description ? <div className='px-8 text-xs text-muted-foreground'>{description}</div> : null}
+            {footer ? <div className='px-4'>{footer}</div> : null}
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </div>
   );
 }

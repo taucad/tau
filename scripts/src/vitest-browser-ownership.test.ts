@@ -353,6 +353,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/chat/chat-textarea.vitest.browser.config.ts',
         'apps/ui/app/components/code/code-editor.vitest.browser.config.ts',
         'apps/ui/app/components/geometry/viewer-resize.vitest.browser.config.ts',
+        'apps/ui/app/components/icons/svg-sprite.vitest.browser.config.ts',
         'apps/ui/app/components/panes/editor-layout.vitest.browser.config.ts',
         'apps/ui/app/components/panes/pane-resize.vitest.browser.config.ts',
         'apps/ui/app/components/printer/printer.vitest.browser.config.ts',
@@ -384,6 +385,8 @@ describe('Vitest Browser test-runner ownership', () => {
         'packages/viewer/src/graphics/three/utils/gltf-batches.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-resize.vitest.browser.config.ts',
+        'packages/viewer/src/parameters/rjsf-theme.vitest.browser.config.ts',
+        'packages/workbench-panes/src/styles/panes.vitest.browser.config.ts',
       ].sort(),
     );
 

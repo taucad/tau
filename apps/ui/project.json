@@ -535,6 +535,7 @@
       "dependsOn": [
         "test:e2e:chat-viewer",
         "test:e2e:agent-host",
+        "test:e2e:svg-sprite",
         "test:e2e:editor-layout",
         "test:e2e:chat-message-queue",
         "test:e2e:viewer-resize",
@@ -574,6 +575,19 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/workers/agent-host.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:svg-sprite": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "The icon sprite suite with the shipped styles: single-colour symbols stay out of style passes and still paint, logos keep their paint servers (svg-sprite.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/components/icons/svg-sprite.vitest.browser.config.ts"
       }
     },
     "test:e2e:editor-layout": {

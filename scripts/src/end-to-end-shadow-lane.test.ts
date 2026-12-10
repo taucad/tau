@@ -550,7 +550,11 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     const [, chromium = '', ...others] = commandsOf(browserHost);
     expect(chromium).toContain('--project chromium');
     const files = specsOf(browserHostRow);
-    expect(files).toEqual(['src/chat-questions.spec.ts', 'src/chat-todo-list.spec.ts']);
+    expect(files).toEqual([
+      'src/chat-questions.spec.ts',
+      'src/chat-todo-list.spec.ts',
+      'src/chat-file-delivery.spec.ts',
+    ]);
     // Each is in the Chromium command and in neither the Firefox nor the WebKit one, so the row's one command is all.
     expect(files.filter((file) => !chromium.includes(file))).toEqual([]);
     expect(others.filter((command) => files.some((file) => command.includes(file)))).toEqual([]);

@@ -13,6 +13,7 @@ describe('public surface', () => {
       'lockMatchesManifest',
       'materializePackages',
       'normalizeAssetImportAttributes',
+      'packageWarningCodes',
       'parsePackageLock',
       'projectFileReference',
       'projectReferenceExtensions',

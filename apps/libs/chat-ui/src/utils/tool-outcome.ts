@@ -118,8 +118,11 @@ export const isPartlyReadBrowse = (output: unknown): boolean => {
   return pages?.some((page) => isUnreadPage(page)) === true && pages.some((page) => !isUnreadPage(page));
 };
 
-/** Issues the resolver reports beside a lock it still wrote (`@taucad/bundler-core` `resolveDependencyTree`). */
-const warningIssueCodes: ReadonlySet<unknown> = new Set(['install-script-skipped']);
+/**
+ * Issues the resolver reports beside a lock it still wrote: `@taucad/bundler-core`'s `packageWarningCodes`, repeated
+ * here because chat-ui does not depend on the bundler.
+ */
+const warningIssueCodes: ReadonlySet<unknown> = new Set(['install-script-skipped', 'peer-override']);
 
 /**
  * Whether an `install_packages` call was refused: a blocking issue left `package.json` as it was (an add or remove), or

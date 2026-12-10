@@ -11,6 +11,7 @@ export const packageIssueCodes = [
   'registry-unavailable',
   'no-matching-version',
   'peer-conflict',
+  'peer-override',
   'unsupported-dependency-protocol',
   'package-unavailable-in-host',
   'install-script-skipped',

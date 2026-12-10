@@ -108,8 +108,14 @@ const { lock, issues } = await installPackages({
 
 Every refusal is an issue with a stable `code` and a message naming the fix, and no file is written:
 `registry-unavailable`, `no-matching-version`, `peer-conflict`, `unsupported-dependency-protocol`
-(git, file, link, workspace and URL specifiers) and `manifest-conflict`. `install-script-skipped` is a
-warning: the package is locked, but its install script is never run.
+(git, file, link, workspace and URL specifiers) and `manifest-conflict`. `packageWarningCodes` lists the
+codes that come beside a written lock: `install-script-skipped` (the package is locked, but its install
+script is never run) and `peer-override`. Peers follow npm (arborist without `--strict-peer-deps`): an
+unmet peer is a `peer-conflict` only when a dependency the project lists declares it, since only then can
+package.json fix it. Between two packages the project does not list, the version already there is kept and
+`peer-override` names both, as npm's "ERESOLVE overriding peer dependency" warning does. Placement never
+puts a copy in a package's own `node_modules` that would change what that package already resolves, a
+peer included, because Node resolves every import from the importing package's folder upward.
 
 ### Materialise
 

@@ -490,6 +490,26 @@ describe('SettingsDialog', () => {
       });
     });
 
+    it('should draw the phone list as a menu drawer: Close at the start and each group a card of drawer rows', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface url='/home/project' />);
+      await user.click(screen.getByRole('button', { name: 'Open settings' }));
+
+      const close = screen.getByRole('button', { name: 'Close settings' });
+      expect(close.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Search settings' }).closest('[data-slot=header-bar-end]'),
+      ).not.toBeNull();
+      const personal = screen.getByRole('group', { name: 'Personal' });
+      const card = personal.querySelector('[data-slot=settings-list-group]');
+      expect(card).toHaveClass('bg-(--drawer-card)', 'drawer-row-dividers');
+      expect(card).not.toHaveClass('border', 'bg-card');
+      /* A drawer row lights only while pressed or keyboard-focused, so a row handed focus back is never lit (Rule 5). */
+      const general = screen.getByRole('button', { name: 'General' });
+      expect(general).toHaveAttribute('data-drawer-row');
+      expect(general.parentElement).toBe(card);
+    });
+
     it('should return from a section to the list with Escape and close from the list', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface url='/home/project' />);

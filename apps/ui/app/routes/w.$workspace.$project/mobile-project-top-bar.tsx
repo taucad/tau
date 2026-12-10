@@ -28,6 +28,8 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerDivider,
+  drawerGroupCardClass,
+  DrawerList,
   drawerListItemClass,
   drawerRowAttributes,
   drawerRowClass,
@@ -267,11 +269,14 @@ function focusSurfaceWhenOpen(title: string): void {
 }
 
 /**
- * A group of sheet rows: hairlines between its rows, and above it, unless it is the first group, a divider inset like a
- * responsive menu's separator (the header's own divider sits above the first).
+ * A group of sheet rows: one card on the drawer's ground, parted from the next by spacing alone (Rule 5, OP2), as every
+ * drawer menu's groups are. Its rows draw their own hairlines from their text (`DrawerList`), and take a responsive
+ * menu card's 20px icon and gap, so the project sheet reads exactly as a menu drawer does.
  */
-const sheetGroupClass =
-  'drawer-row-dividers relative py-1 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-4 not-first-of-type:before:left-11 not-first-of-type:before:h-px not-first-of-type:before:bg-border';
+const sheetGroupClass = cn(
+  drawerGroupCardClass,
+  'flex flex-col [--drawer-row-gap:0.75rem] [--drawer-row-icon:1.25rem] [--drawer-row-inset:1rem]',
+);
 
 /** A destination row in the project sheet: its workbench title is its label and its name (I6). */
 function SheetRow({
@@ -291,7 +296,7 @@ function SheetRow({
   const labelId = useId();
   const metaId = useId();
   return (
-    <li {...drawerRowAttributes} className={drawerListItemClass}>
+    <li {...drawerRowAttributes} className={cn(drawerListItemClass, '[--drawer-row-icon:1.25rem]')}>
       {/* Named by its label alone; the meta describes it (I6). */}
       <Button
         variant='ghost'
@@ -302,11 +307,11 @@ function SheetRow({
         // A drawer row (I3's 40px touch row); the row, not the button, draws the inset highlight, so no full-width band.
         className={cn(
           drawerRowClass,
-          'h-touch-row justify-start font-normal hover:bg-transparent! dark:hover:bg-transparent!',
+          'h-touch-row justify-start gap-(--drawer-row-gap) font-normal hover:bg-transparent! dark:hover:bg-transparent!',
         )}
         onClick={onSelect}
       >
-        <Icon aria-hidden className={cn('size-4 shrink-0', tone)} />
+        <Icon aria-hidden className={cn('size-5 shrink-0', tone)} />
         <span id={labelId} className='shrink-0'>
           {label}
         </span>
@@ -419,7 +424,8 @@ function ProjectSheet({
           </span>
         </DrawerBar>
         <DrawerDivider />
-        <div className='min-h-0 overflow-y-auto pb-3'>
+        {/* Every group is a card on the drawer's ground, 16px apart, as a responsive menu's drawer draws its groups. */}
+        <DrawerList data-slot='project-sheet-groups' className='flex min-h-0 flex-col gap-4 overflow-y-auto pt-2 pb-4'>
           {/* I5: a conflict is a decision, so its Revisions row comes first and says so; it opens where it is made. */}
           {status.conflict === undefined ? null : (
             <ul aria-label='Decision' className={sheetGroupClass}>
@@ -439,7 +445,7 @@ function ProjectSheet({
               />
             </ul>
           )}
-          <div data-slot='project-sheet-records'>
+          <div data-slot='project-sheet-records' className='empty:hidden'>
             <RecordIssuesAction
               variant='inline'
               fallbackFocus={() => {
@@ -465,7 +471,7 @@ function ProjectSheet({
               }}
             />
           </ul>
-        </div>
+        </DrawerList>
       </DrawerContent>
     </Drawer>
   );

@@ -44,11 +44,20 @@ import {
   CommandItem,
   CommandList,
 } from '@taucad/ui/components/command';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
   Drawer,
+  DrawerAction,
+  DrawerBar,
+  drawerBarTitleClass,
+  DrawerClose,
   DrawerContent,
   DrawerDescription,
+  DrawerDivider,
+  drawerGroupCardClass,
   DrawerPushPage,
+  drawerRowAttributes,
+  drawerRowClass,
   DrawerTitle,
   DrawerTrigger,
   useIsInsideDrawer,
@@ -1094,8 +1103,16 @@ function ModelList({
         {hasMore ? <MoreModelsRow onOpen={onMore} /> : null}
       </CommandList>
       {agent.kind === 'tau' && !isMore ? (
-        <div className={menuViewFooterClass}>
+        /* In a drawer, Add models is a card of its own under the lists' cards, as every drawer menu's group is. */
+        <div className={isInsideDrawer ? cn(drawerGroupCardClass, 'mb-4') : menuViewFooterClass}>
           <MenuItemButton
+            {...(isInsideDrawer
+              ? ({
+                  ...drawerRowAttributes,
+                  highlight: 'focusVisible',
+                  className: cn(drawerRowClass, 'flex items-center'),
+                } as const)
+              : {})}
             onClick={() => {
               openSettings('models');
             }}
@@ -1203,6 +1220,18 @@ const focusOnOpen = (surface: HTMLElement | undefined): void => {
 
 /** E2: effort is a page of its own, as the agents and the models are. */
 type SheetView = 'settings' | 'agents' | 'models' | 'more-models' | 'effort' | 'options'; // E7: 'options' is the Settings page
+
+/** A view's title in a drawer header. */
+const viewTitles: Readonly<Record<SheetView, string>> = {
+  settings: 'Agent and model',
+  agents: 'Agents',
+  models: 'Models',
+  'more-models': 'More models',
+  effort: 'Effort',
+  options: 'Settings',
+};
+
+const noop = (): void => undefined;
 
 /** Where a page's back row returns to. */
 const backLabels: Readonly<Record<SheetView, string>> = {
@@ -1312,6 +1341,16 @@ function Sheet({
   }, [isRootView, onRootChange]);
   const isInsideDrawer = useIsInsideDrawer();
   const isModelView = view === 'models' || view === 'more-models';
+  /* In a phone drawer (its own, or a page pushed in the chat's) the rows are a menu drawer's: grouped cards on the
+     drawer's ground, each row a drawer row that lights only while pressed or keyboard-focused, never for the focus the
+     drawer moves to it as it opens (Rule 5, OP2). A desktop popover keeps the menu's rows. */
+  const rowProperties = isInsideDrawer
+    ? ({
+        ...drawerRowAttributes,
+        highlight: 'focusVisible',
+        className: cn(drawerRowClass, 'flex items-center'),
+      } as const)
+    : ({ highlight: 'focus', className: 'gap-2' } as const);
 
   const choose = (agent: SheetAgent, modelId: string | undefined): void => {
     if (agent.kind === 'tau') {
@@ -1352,18 +1391,24 @@ function Sheet({
       {view === 'settings' ? (
         <div
           data-slot='sheet-settings'
-          /* Opening is instant; only a return from a sub-view slides. */
-          className={cn('flex flex-col', hasNavigated && viewStackEnterClass('back'))}
+          /* Opening is instant; only a return from a sub-view slides. In a drawer its cards part by spacing alone. */
+          className={cn(
+            'flex flex-col',
+            isInsideDrawer && 'gap-4 pt-2 pb-4',
+            hasNavigated && viewStackEnterClass('back'),
+          )}
         >
           {/* The Agent and Model rows are as tall as a list row: label left, value right. */}
-          <div className='flex flex-col gap-0.5 p-1'>
+          <div
+            data-slot='sheet-rows'
+            className={cn('flex flex-col', isInsideDrawer ? drawerGroupCardClass : 'gap-0.5 p-1')}
+          >
             {hasChoice ? (
               <MenuItemButton
                 ref={agentRowRef}
                 data-slot='sheet-agent'
                 aria-label={`Agent: ${current.name}. Change`}
-                highlight='focus'
-                className='gap-2'
+                {...rowProperties}
                 onClick={() => {
                   returnTo.current = 'agent';
                   go('agents');
@@ -1381,8 +1426,7 @@ function Sheet({
               ref={modelRowRef}
               data-slot='sheet-model'
               aria-label={`Model: ${current.kind === 'acp' ? `${current.name}, ` : ''}${sheetModel.name}. Change`}
-              highlight='focus'
-              className='gap-2'
+              {...rowProperties}
               onClick={() => {
                 returnTo.current = 'model';
                 setBrowseKey(current.key);
@@ -1403,8 +1447,7 @@ function Sheet({
                 ref={effortRowRef}
                 data-slot='sheet-effort'
                 aria-label={`Effort for ${current.kind === 'acp' ? `${current.name} ` : ''}${sheetModel.name}: ${sheetModel.level?.name ?? 'not set'}${isEffortRecommended ? ', recommended' : ''}. Change`}
-                highlight='focus'
-                className='gap-2'
+                {...rowProperties}
                 onClick={() => {
                   returnTo.current = 'effort';
                   go('effort');
@@ -1427,13 +1470,12 @@ function Sheet({
           {runsOn.notice ? <Notice text={runsOn.notice} /> : null}
           {/* E7: Settings is a row like the others, naming what is not at its default, and opens its page. */}
           {settings.length > 0 ? (
-            <div className={cn('flex flex-col', menuViewFooterClass)}>
+            <div className={cn('flex flex-col', isInsideDrawer ? drawerGroupCardClass : menuViewFooterClass)}>
               <MenuItemButton
                 ref={optionsRowRef}
                 data-slot='sheet-options'
                 aria-label={['Settings', changedSettings(settings)].filter(Boolean).join(': ') + '. Change'}
-                highlight='focus'
-                className='gap-2'
+                {...rowProperties}
                 onClick={() => {
                   returnTo.current = 'options';
                   go('options');
@@ -1456,7 +1498,26 @@ function Sheet({
         >
           {/* A full-width back row as tall as the list rows below it; in a sheet the models views carry Back in their
               header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row. */}
-          {isInsideDrawer && isModelView && !(browsed.kind === 'acp' && browsed.refusal !== undefined) ? null : (
+          {isInsideDrawer &&
+          isModelView &&
+          !(browsed.kind === 'acp' && browsed.refusal !== undefined) ? null : isInsideDrawer ? (
+            /* Every other view's header is a drawer header too: Back at the start, its title centred (Rule 6a). */
+            <ComboBoxSearchHeader
+              title={viewTitles[view]}
+              start={
+                <ComboBoxBackAction
+                  label={`Back to ${view === 'models' && isFromAgents ? 'agents' : backLabels[view]}`}
+                  onBack={back}
+                />
+              }
+              isSearchEnabled={false}
+              isSearchOpen={false}
+              search=''
+              placeholder=''
+              onSearchOpenChange={noop}
+              onSearchChange={noop}
+            />
+          ) : (
             <div className={cn('flex', menuViewHeaderClass)}>
               <ViewStackBack
                 parentLabel={view === 'models' && isFromAgents ? 'agents' : backLabels[view]}
@@ -1523,6 +1584,13 @@ function TriggerModelPlaceholder(): React.JSX.Element {
     </span>
   );
 }
+
+/**
+ * The sheet in a phone drawer or a page pushed in one: shared with a desktop popover, so here its hairlines are inset,
+ * its lists take the drawer's row geometry and every group is a card on the drawer's ground, as a responsive
+ * combobox's are (`drawer-command-cards`).
+ */
+const sheetDrawerClass = 'drawer-row-dividers drawer-command-rows drawer-command-cards min-h-0 drawer-inset-hairlines';
 
 /**
  * The trigger, beside Send, and the sheet it opens — a popover on desktop, a
@@ -1667,7 +1735,7 @@ export function ChatAgentSheet({
             }}
           >
             <span className='sr-only'>Choose who runs the next turn, on which model, and how hard it thinks.</span>
-            <div className='drawer-row-dividers drawer-command-rows min-h-0 drawer-inset-hairlines'>{sheet}</div>
+            <div className={sheetDrawerClass}>{sheet}</div>
           </DrawerPushPage>
         ) : null}
       </>
@@ -1683,13 +1751,33 @@ export function ChatAgentSheet({
           onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={onEscapeKeyDown}
         >
-          <DrawerTitle className='sr-only'>Agent and model</DrawerTitle>
+          {/* The first view's header is every menu drawer's: Close at the start, the title centred (Rule 6a); a view
+              under it brings its own Back header. */}
+          {isRootView ? (
+            <>
+              <DrawerBar
+                start={
+                  <DrawerClose asChild>
+                    <DrawerAction aria-label='Close'>
+                      <CloseIcon aria-hidden />
+                    </DrawerAction>
+                  </DrawerClose>
+                }
+                end={<span aria-hidden className='size-11' />}
+              >
+                <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>Agent and model</DrawerTitle>
+              </DrawerBar>
+              <DrawerDivider />
+            </>
+          ) : (
+            <DrawerTitle className='sr-only'>Agent and model</DrawerTitle>
+          )}
           <DrawerDescription className='sr-only'>
             Choose who runs the next turn, on which model, and how hard it thinks.
           </DrawerDescription>
           {/* The sheet is shared with a desktop popover; in a drawer its hairlines are inset and its lists take the
               drawer's row geometry, like a responsive combobox's. */}
-          <div className='drawer-row-dividers drawer-command-rows min-h-0 drawer-inset-hairlines'>{sheet}</div>
+          <div className={sheetDrawerClass}>{sheet}</div>
         </DrawerContent>
       </Drawer>
     );

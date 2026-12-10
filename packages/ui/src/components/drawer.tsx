@@ -436,7 +436,8 @@ const exposeGrabStrip = (node: HTMLDivElement | null): void => {
  * out with `data-vaul-no-drag`.
  *
  * It is vaul's handle laid out as `display: contents`, so the header keeps its own box and its pointer events bubble
- * to the handle's press and move. Outside a drawer it renders its children alone.
+ * to the handle's press and move. The header takes no touch pan, so the browser never claims a touch that starts on it
+ * for a scroll and cancels the drag. Outside a drawer it renders its children alone.
  *
  * @public
  * @example <caption>Make a sheet's header its grab strip.</caption>
@@ -462,7 +463,9 @@ function DrawerGrabStrip({ children }: { readonly children: React.ReactNode }): 
       /* Vaul names its handle decoration; this one holds the header, which stays in the accessibility tree. */
       aria-hidden={undefined}
       ref={exposeGrabStrip}
-      className='contents! [&>[data-vaul-handle-hitarea]]:contents!'
+      /* The header takes no pan (`touch-none`): under a page that scrolls, a touch on it would otherwise start the
+         browser's pan, which cancels the pointer after its first move and leaves the sheet where it was. */
+      className='contents! [&>[data-vaul-handle-hitarea]]:contents! [&>[data-vaul-handle-hitarea]>*]:touch-none'
       onPointerDownCapture={(event) => {
         /* A surface a control opened is portaled out of the strip and reaches it only through React's tree. */
         pressedAt.current = isInStrip(event) ? { x: event.clientX, y: event.clientY } : undefined;

@@ -166,6 +166,8 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
     const backButton = screen.getByRole('button', { name: 'Back' });
     expect(header.contains(backButton)).toBe(true);
     expect(backButton.closest('[data-vaul-no-drag]')).toBeNull();
+    /* Under the page's own scroll a touch on the header never becomes the browser's pan, which cancels the drag. */
+    expect(getComputedStyle(header.querySelector('[data-slot=push-page-header]')!).touchAction).toBe('none');
     const back = backButton.getBoundingClientRect();
     const pressed = document.elementFromPoint(back.left + back.width / 2, back.top + back.height / 2);
     expect(pressed?.closest('button')).toBe(backButton);

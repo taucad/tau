@@ -532,6 +532,8 @@ describe('the primitive owns a bottom drawer snaps', () => {
     const close = screen.getByRole('button', { name: 'Close' });
     /* No header control opts out of the drag. */
     expect(screen.getByTestId('pane-header').querySelector('[data-vaul-no-drag]')).toBeNull();
+    /* A touch on the header is never the browser's pan, which would cancel the pointer and the drag. */
+    expect(getComputedStyle(screen.getByTestId('pane-header')).touchAction).toBe('none');
 
     /* A press on Close that travels up takes the sheet to full, and its click, as a browser would fire it, is swallowed. */
     const at = (element: HTMLElement) => {

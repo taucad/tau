@@ -17,6 +17,9 @@
  * - a hand-built navigation row: a `MenuItemButton` with a chevron that is not a drawer row of a card, which a phone
  *   drawer draws as a bare line outside its cards (the export pane's "More formats" did). A row that opens more items
  *   in a picker is its sub-view (`subViews`) or a chevron row, which the shared list draws as a card row of its own;
+ * - a hand-built picker footer: a row, band or button a picker draws below its list (`ComboBoxResponsive`'s old
+ *   `footer`), which a phone drawer drew as bare lines under the card ("Add models", "Connect a folder…"). A picker's
+ *   closing row is one of its `actions`, which the shared list draws as a drawer card of standard rows;
  * - a composer that renders its own model selector: every composer renders `ChatTextarea`, whose one selector is
  *   `ChatAgentSheet` (`chat-textarea-desktop.tsx`), so the home, project chat and hand-off composers open the same
  *   drawer.
@@ -112,6 +115,28 @@ describe('navigation rows (Rule 5)', () => {
       }),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('picker footers (Rule 5)', () => {
+  it('should draw a picker’s closing rows as its actions, never a footer or menu row of its own', () => {
+    const offenders = rowSourceRoots.flatMap((root) =>
+      sourceFiles(root).flatMap((path) => {
+        const pickers = readFileSync(path, 'utf8').match(/<ComboBoxResponsive\b[\s\S]*?<\/ComboBoxResponsive>/gu) ?? [];
+        // A picker's rows are the list's: a `footer` or a `MenuItemButton` handed to it is a row it draws itself.
+        return pickers.some((picker) => /\bfooter=|<MenuItemButton\b/u.test(picker))
+          ? [relative(join(appRoot, '../../..'), path)]
+          : [];
+      }),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('should give the shared list no slot for content below its rows', () => {
+    const list = readFileSync(join(appRoot, '../../../packages/ui/src/components/combobox-responsive.tsx'), 'utf8');
+    const properties = /export type ComboBoxResponsiveProperties<T>[\s\S]*?\n\};/u.exec(list)?.[0] ?? '';
+    expect(properties).toContain('readonly actions?:');
+    expect(properties).not.toMatch(/\breadonly footer\??:/u);
   });
 });
 

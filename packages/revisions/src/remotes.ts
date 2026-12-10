@@ -80,8 +80,8 @@ export const tauRemoteUrl = (apiBaseUrl: string, projectId: ProjectId): string =
  * ```typescript
  * import { tauCatalogueUrl } from '@taucad/revisions';
  *
- * tauCatalogueUrl('https://api.tau.new', 'https://api.tau.new/v1/git/proj_….git');
- * // 'https://api.tau.new/v1/projects/proj_…/git/catalogue'
+ * tauCatalogueUrl('https://api.tau.new', 'https://api.tau.new/v1/git/proj_V1StGXR8Z5jdHi6BmyT2k.git');
+ * // 'https://api.tau.new/v1/projects/proj_V1StGXR8Z5jdHi6BmyT2k/git/catalogue'
  * ```
  */
 export const tauCatalogueUrl = (apiBaseUrl: string | undefined, remoteUrl: string): string | undefined => {
@@ -105,7 +105,8 @@ export const tauCatalogueUrl = (apiBaseUrl: string | undefined, remoteUrl: strin
  * ```typescript
  * import { tauRemoteProjectId } from '@taucad/revisions';
  *
- * tauRemoteProjectId('https://api.tau.new', 'https://api.tau.new/v1/git/proj_….git'); // 'proj_…'
+ * tauRemoteProjectId('https://api.tau.new', 'https://api.tau.new/v1/git/proj_V1StGXR8Z5jdHi6BmyT2k.git');
+ * // 'proj_V1StGXR8Z5jdHi6BmyT2k'
  * ```
  */
 export const tauRemoteProjectId = (apiBaseUrl: string | undefined, remoteUrl: string): ProjectId | undefined => {

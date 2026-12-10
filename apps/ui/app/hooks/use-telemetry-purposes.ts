@@ -117,7 +117,7 @@ export function useTelemetryPurposes(
 
   const queryKey = subjectKey(userId ?? '', projectId);
   const {
-    data: effective,
+    data: cached,
     isLoading,
     error,
   } = useQuery({
@@ -132,6 +132,10 @@ export function useTelemetryPurposes(
     retry: 1,
     retryDelay: 1000,
   });
+
+  /* A disabled caller's key can name an answer another caller cached, such as the account's while a scoped caller's
+   * project is not known yet: it must not read that answer as its own, so it stays unknown and can decide nothing. */
+  const effective = enabled ? cached : undefined;
 
   const mutation = useMutation({
     mutationKey: [...queryKey, 'decide'],

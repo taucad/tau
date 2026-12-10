@@ -260,4 +260,22 @@ describe('useTelemetryPurposes', () => {
     expect(url).not.toContain(copy.routeKey);
     copy.forget();
   });
+
+  /* A disabled scoped caller shares the account's key while its project is unknown: the account's cached answer is not its. */
+  it("keeps a disabled caller's answer unknown even when the account's answer is cached", () => {
+    const fetchMock = respond();
+    queryClient.setQueryData(
+      ['telemetry-purposes', 'user-a', null],
+      answer({
+        purposes: answer().purposes.map((state) => ({ ...state, allowed: true, decided: true, granted: true })),
+      }),
+    );
+
+    const { result } = renderHook(() => useTelemetryPurposes({ projectId: undefined, enabled: false }), { wrapper });
+
+    expect(result.current.effective).toBeUndefined();
+    expect(telemetryPurposes.every((purpose) => !result.current.isAllowed(purpose))).toBe(true);
+    expect(result.current.canDecide).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -14,7 +14,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { SearchInput } from '@taucad/ui/components/search-input';
-import { searchSurfaceFrame } from '@taucad/ui/components/search-surface';
+import { searchSurfaceFrame, useSearchSurface } from '@taucad/ui/components/search-surface';
 import {
   DrawerGroupLabel,
   DrawerList,
@@ -134,6 +134,8 @@ export function SettingsSurface({
 }): React.JSX.Element {
   const { Content, Title, Description } = isEmbedded ? embeddedParts : dialogParts;
   const isMobile = useIsMobile();
+  // The phone sheet publishes the visual viewport on itself while it is open (Mobile UI Policy, Rule 5).
+  const surfaceReference = useSearchSurface<HTMLDivElement>();
   // A picker in a section pushes a page over it on a phone, never a drawer, and stays open on a choice (OP93).
   const {
     host: pageHost,
@@ -334,6 +336,7 @@ export function SettingsSurface({
 
   return (
     <Content
+      ref={isMobile ? surfaceReference : undefined}
       scroll='contained'
       className={cn(
         'h-[90dvh] max-w-[calc(100%-2rem)] grid-rows-[1fr] gap-0 overflow-hidden p-0 sm:max-w-6xl [&_[data-slot=input-group]]:bg-card [&_[data-slot=input]]:bg-card [&_[data-slot=select-trigger]]:bg-card [&_[data-slot=slider-input]]:bg-card [&_[data-slot=textarea]]:bg-card',
@@ -655,6 +658,7 @@ const sheetTitleClassName = 'min-w-0 truncate text-base font-medium';
 
 /** Embedded hosts already own their focus boundary; Escape that clears search stays inside. */
 function EmbeddedSettingsContent({
+  ref,
   children,
   className,
   onEscapeKeyDown,
@@ -662,6 +666,7 @@ function EmbeddedSettingsContent({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- delegates Escape from the focused search field.
     <div
+      ref={ref}
       className={cn(className, 'grid h-full w-full max-w-none sm:max-w-none')}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') {

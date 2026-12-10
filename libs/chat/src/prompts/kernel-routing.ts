@@ -6,7 +6,6 @@ import {
   resolveKernel,
 } from '@taucad/types/constants';
 import { snapshotKernelUnavailableReason } from '#constants/message.constants.js';
-import type { ProseStyle } from '#constants/prose-style.constants.js';
 import type { SnapshotKernel } from '#types/message-metadata.types.js';
 import type { KernelId, KernelPreference, KernelRepresentation, KernelRouting } from '@taucad/types/constants';
 
@@ -51,9 +50,16 @@ export type KernelGuidanceInput = {
   /** Absent while the project is entry-less. */
   readonly owner?: KernelOwner;
   readonly profile: KernelRoutingProfile;
-  /** How the chat's person is written to. Absent renders the `standard` text. */
-  readonly proseStyle?: ProseStyle;
 };
+
+/**
+ * Who reads the routing text: `chat` is an agent answering a person in a Tau chat, which reports what the choice means
+ * for them and never announces the kernel; `reference` is the plugin skill and `llms.md`, read by an agent outside Tau,
+ * which names the kernel and the trade-off it weighed.
+ *
+ * @public
+ */
+export type KernelRoutingAudience = 'chat' | 'reference';
 
 /**
  * A selector group: one representation and its kernels in input order.
@@ -169,25 +175,23 @@ const zoneRow = (zone: (typeof kernelRoutingZones)[number], profile: KernelRouti
 };
 
 /*
- * The routing sentences that decide what the person reads, per prose style (agent user-facing prose blueprint, C6).
- * `standard` is the text of a chat with no style and of every surface outside a Tau chat (the plugin skill and
- * `llms.md`), kept byte for byte. `human` drops the kernel announcement at its source and reports a limit or a refusal
- * as what it means for the person.
+ * The routing sentences that decide what the person reads, per audience (agent user-facing prose blueprint, C6).
+ * `reference` is the text of every surface outside a Tau chat (the plugin skill and `llms.md`). `chat` drops the kernel
+ * announcement at its source and reports a limit or a refusal as what it means for the person.
  * The changelog entry is `EVAL(user-facing-prose-kernel)` in `cad-agent.prompt.ts`.
  */
 const routingProse = {
-  standard: {
+  reference: {
     broadZone:
       'In a broad zone every listed kernel is correct: weigh the signals against the request, choose, and name the trade-off you weighed. Do not ask. A request that fits no row is read against the nearest one.',
     announce:
       '- Before modelling, say in one sentence which kernel you chose and why; in a broad zone the reason is the trade-off.',
     limit:
       '- When a kernel reaches a limit (`RESOURCE_LIMIT`), state the limit and stop; do not offer to move the model to another kernel.',
-    unmet: 'say so.',
     digest:
       'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose, and say which kernel and why in one sentence before modelling.',
   },
-  human: {
+  chat: {
     broadZone:
       'In a broad zone every listed kernel is correct: weigh the signals against the request and choose. Do not ask. A request that fits no row is read against the nearest one.',
     announce:
@@ -198,10 +202,7 @@ const routingProse = {
     digest:
       'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose. Do not announce the kernel or why you chose it; name one only when the person named one or asks.',
   },
-} as const satisfies Record<ProseStyle, Readonly<Record<string, string>>>;
-
-const routingProseOf = (proseStyle: ProseStyle | undefined): (typeof routingProse)[ProseStyle] =>
-  routingProse[proseStyle ?? 'standard'];
+} as const satisfies Record<KernelRoutingAudience, Readonly<Record<string, string>>>;
 
 /**
  * The routing card: the available kernels' facts, the narrow rules, the use-case zones and when to ask or announce.
@@ -209,12 +210,15 @@ const routingProseOf = (proseStyle: ProseStyle | undefined): (typeof routingPros
  * entry-less (D4).
  *
  * @param profile - The host's available kernels.
- * @param proseStyle - How the chat's person is written to; absent renders the `standard` card.
+ * @param audience - Who reads it; a Tau chat by default.
  * @returns Markdown with no surrounding tag; the caller places it.
  * @public
  */
-export const renderKernelRoutingCard = (profile: KernelRoutingProfile, proseStyle?: ProseStyle): string => {
-  const prose = routingProseOf(proseStyle);
+export const renderKernelRoutingCard = (
+  profile: KernelRoutingProfile,
+  audience: KernelRoutingAudience = 'chat',
+): string => {
+  const prose = routingProse[audience];
   return [
     `${bindingSentence} Before writing it, choose the kernel with these rules.`,
     '### Kernels available here',
@@ -243,19 +247,19 @@ export const renderKernelRoutingCard = (profile: KernelRoutingProfile, proseStyl
  * The per-turn kernel text (the prompt's `kernel_skill` section, and the snapshot's rendered text): one of D2's four
  * states. A manual pick that matches the owner, or a project with no entry, keeps today's sentence byte for byte.
  *
- * @param input - Preference, owner, the host's profile and the chat's prose style.
+ * @param input - Preference, owner and the host's profile.
  * @returns The text for the current state.
  * @public
  */
-export const renderKernelGuidance = ({ preference, owner, profile, proseStyle }: KernelGuidanceInput): string => {
+export const renderKernelGuidance = ({ preference, owner, profile }: KernelGuidanceInput): string => {
   if (preference === 'auto') {
     if (owner) {
       const name = nameOf(owner.kernel);
-      return `This project's model is written for ${name} (\`${owner.entryPath}\`). Activate \`cad-${owner.kernel}\`. Keep this kernel; if the request cannot be met in it, ${routingProseOf(proseStyle).unmet}`;
+      return `This project's model is written for ${name} (\`${owner.entryPath}\`). Activate \`cad-${owner.kernel}\`. Keep this kernel; if the request cannot be met in it, ${routingProse.chat.unmet}`;
     }
     return [
       kernelChoiceCondition,
-      renderKernelRoutingCard(profile, proseStyle),
+      renderKernelRoutingCard(profile),
       `After choosing, activate that kernel's \`cad-\` skill before writing. ${entryAdoptionSentence}`,
     ].join('\n\n');
   }
@@ -273,15 +277,18 @@ export const renderKernelGuidance = ({ preference, owner, profile, proseStyle }:
  * ACP client cannot reach (D4).
  *
  * @param profile - The host's available kernels.
- * @param proseStyle - How the chat's person is written to; absent renders the `standard` digest.
+ * @param audience - Who reads it; a Tau chat by default.
  * @returns Plain text lines joined by newlines.
  * @public
  */
-export const renderKernelRoutingDigest = (profile: KernelRoutingProfile, proseStyle?: ProseStyle): string =>
+export const renderKernelRoutingDigest = (
+  profile: KernelRoutingProfile,
+  audience: KernelRoutingAudience = 'chat',
+): string =>
   [
     `${kernelChoiceCondition} ${bindingSentence}`,
     `Rules, in order: ${kernelRoutingRules.map((rule, index) => `(${index + 1}) ${ruleLine(rule, profile)}`).join(' ')}`,
-    routingProseOf(proseStyle).digest,
+    routingProse[audience].digest,
     `Kernels: ${profile.available
       .map((id) => {
         const { name, mainFile } = resolveKernel(id);
@@ -315,7 +322,7 @@ export const groupKernelsByRepresentation = (kernels: readonly KernelId[]): Kern
  * The snapshot's `kernel` object (D4, AKS-7) for one state: the same preference, owner and profile the per-turn text
  * renders from, every other catalog kernel with the neutral reason, and that text. It names no plan.
  *
- * @param input - Preference, owner, the host's profile and the chat's prose style, which only the text follows.
+ * @param input - Preference, owner and the host's profile.
  * @returns The object `tau://snapshot` carries.
  * @public
  */

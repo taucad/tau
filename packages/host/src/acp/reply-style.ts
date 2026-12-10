@@ -1,6 +1,6 @@
 /**
- * The reply-style block an external agent is sent under the `human` prose style (agent user-facing prose blueprint,
- * C9), and the mark that says which vendor session has it.
+ * The reply-style block an external agent is sent (agent user-facing prose blueprint, C9), and the mark that says
+ * which vendor session has it.
  *
  * Codex, Claude and Grok run their own harness, so none of Tau's system prompt reaches them. What tells them who reads
  * their replies is one block, `tau://reply-style`, the last of Tau's blocks in a prompt. It costs about 900 tokens of

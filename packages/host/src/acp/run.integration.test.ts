@@ -38,7 +38,7 @@ import type { AgentChannelAdmissionConfig } from '@taucad/agent-host/wire';
 import type { AgentLogEvent, ExternalAgentTurn, JsonValue, ProviderMessage, ToolRegistry } from '@taucad/agent-host';
 import { parseLogEvent, reduceEventLog } from '@taucad/agent-host';
 import { parseQuestionsFile, serializeAnswersFile } from '@taucad/chat';
-import { tauMcpKernelDigest, tauMcpKernelDigestHuman } from '@taucad/chat/prompts/kernel-routing-digest';
+import { tauMcpKernelDigest } from '@taucad/chat/prompts/kernel-routing-digest';
 import { externalReplyStyleBlock } from '@taucad/chat/prompts/user-facing-prose';
 import { tauMcpInstructions } from '@taucad/mcp';
 
@@ -3124,33 +3124,29 @@ describe('authentication, initialize and prompt content', () => {
   }, 60_000);
 
   /*
-   * The reply style of an external agent (agent user-facing prose blueprint, C9). Under `proseStyle: 'human'` a vendor
+   * The reply style of an external agent (agent user-facing prose blueprint, C9). A vendor
    * session is told once who reads its replies: `tau://reply-style` is the last of Tau's blocks, and the guidance beside
    * it carries the digest that asks for no kernel announcement. The chat's session record marks the session, so no
    * later prompt of it pays for the block again.
    */
-  describe('the reply style under the human prose style', () => {
+  describe('the reply style of an external agent', () => {
     const context = {
       contextPayload: { skills: [{ name: 'brep-design', description: 'Design manufacture-ready parts.' }] },
       snapshot: { files: ['main.scad'] },
     };
-    const human = { ...context, proseStyle: 'human' } as const;
-    const guidance = {
-      standard: `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`,
-      human: `${tauMcpInstructions}\n\n${tauMcpKernelDigestHuman}`,
-    };
+    const guidance = `${tauMcpInstructions}\n\n${tauMcpKernelDigest}`;
     const replyStyle = {
       type: 'resource',
       resource: { uri: 'tau://reply-style', mimeType: 'text/markdown', text: externalReplyStyleBlock },
     };
 
-    it('should send the block last and the human digest on the first prompt of a fresh session, and never again', async () => {
+    it('should send the block last and the digest on the first prompt of a fresh session, and never again', async () => {
       const harness = await startHarness();
       const chatId = 'chat-style-fresh';
 
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-1', text: 'noask', config: human });
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-2', text: 'second noask', config: human });
-      await runTurn(harness, { chatId, runId: 'run-style-fresh-3', text: 'third noask', config: human });
+      await runTurn(harness, { chatId, runId: 'run-style-fresh-1', text: 'noask', config: context });
+      await runTurn(harness, { chatId, runId: 'run-style-fresh-2', text: 'second noask', config: context });
+      await runTurn(harness, { chatId, runId: 'run-style-fresh-3', text: 'third noask', config: context });
 
       const [first, second, third] = promptFrames(harness.frames);
       expect(resourcesOf(first)).toEqual([
@@ -3160,8 +3156,7 @@ describe('authentication, initialize and prompt content', () => {
         'tau://reply-style',
       ]);
       expect(blocksOf(first).at(-1)).toEqual(replyStyle);
-      expect(resourceText(first, 'tau://agent-guidance')).toBe(guidance.human);
-      expect(resourceText(first, 'tau://agent-guidance')).not.toContain(tauMcpKernelDigest);
+      expect(resourceText(first, 'tau://agent-guidance')).toBe(guidance);
       /* The same vendor session: it has the block, so only the current project facts travel. */
       expect(sent(harness.frames, 'session/new')).toBe(1);
       expect(resourcesOf(second)).toEqual(['tau://skills', 'tau://snapshot']);
@@ -3171,48 +3166,64 @@ describe('authentication, initialize and prompt content', () => {
       expect(record?.[replyStyleSessionField]).toBe(record?.['acpSessionId']);
     }, 90_000);
 
-    it('should send the block and the human digest once to a session that began without them', async () => {
-      const harness = await startHarness();
+    /* A session that began before the block existed has a record with no mark: its next prompt carries the guidance
+     * and the block once, and the mark then keeps them out of the rest of that session. */
+    it('should send the guidance and the block once to a session that began without them', async () => {
+      const frames: AcpWireFrame[] = [];
+      const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-acp-style-later-'));
+      roots.push(workspaceRoot);
+      const port = createAcpExternalAgentPort({
+        agents: [fakeAgent],
+        workspaceRoot,
+        createId: () => randomUUID(),
+        onFrame: (frame) => frames.push(frame),
+      });
       const chatId = 'chat-style-later';
+      let record: Record<string, JsonValue> = { agentId: 'codex' };
+      const turn = async (runId: string, text: string, state: Record<string, JsonValue>) =>
+        port.run({
+          agentId: fakeAgent.id,
+          agent: { kind: 'acp', id: fakeAgent.id },
+          chatId,
+          runId,
+          attempt: 1,
+          message: { id: `user-${runId}`, role: 'user', content: text },
+          config: { systemPrompt: '', toolChoice: 'auto' },
+          state,
+          history: [],
+          signal: new AbortController().signal,
+          append: async () => undefined,
+          remember: async (next) => {
+            record = { ...next };
+          },
+          approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        });
 
-      await runTurn(harness, { chatId, runId: 'run-style-later-1', text: 'noask', config: context });
-      const before = await sessionRecordIn(harness, chatId);
-      await runTurn(harness, { chatId, runId: 'run-style-later-2', text: 'second noask', config: human });
-      await runTurn(harness, { chatId, runId: 'run-style-later-3', text: 'third noask', config: human });
-      await runTurn(harness, { chatId, runId: 'run-style-later-4', text: 'fourth noask', config: context });
-      await runTurn(harness, { chatId, runId: 'run-style-later-5', text: 'fifth noask', config: human });
+      try {
+        await turn('run-style-later-1', 'noask', record);
+        const { [replyStyleSessionField]: _mark, ...unmarked } = record;
+        await turn('run-style-later-2', 'second noask', unmarked);
+        await turn('run-style-later-3', 'third noask', record);
+      } finally {
+        await port.closeChat?.(chatId);
+      }
 
-      const [first, second, third, fourth, fifth] = promptFrames(harness.frames);
-      expect(sent(harness.frames, 'session/new')).toBe(1);
-      /* The chat began before the style was on: today's blocks, and no mark. */
-      expect(resourcesOf(first)).toEqual(['tau://agent-guidance', 'tau://skills', 'tau://snapshot']);
-      expect(resourceText(first, 'tau://agent-guidance')).toBe(guidance.standard);
-      expect(before).toBeDefined();
-      expect(before).not.toHaveProperty(replyStyleSessionField);
-      /* Its first `human` prompt carries the guidance again, with the digest that asks for no announcement. */
-      expect(resourcesOf(second)).toEqual([
-        'tau://agent-guidance',
-        'tau://skills',
-        'tau://snapshot',
-        'tau://reply-style',
-      ]);
+      const [, second, third] = promptFrames(frames);
+      expect(sent(frames, 'session/new')).toBe(1);
+      expect(resourcesOf(second)).toContain('tau://agent-guidance');
       expect(blocksOf(second).at(-1)).toEqual(replyStyle);
-      expect(resourceText(second, 'tau://agent-guidance')).toBe(guidance.human);
-      /* Never twice in one vendor session, whatever style the turns between name. */
-      expect(resourcesOf(third)).toEqual(['tau://skills', 'tau://snapshot']);
-      expect(resourcesOf(fourth)).toEqual(['tau://skills', 'tau://snapshot']);
-      expect(resourcesOf(fifth)).toEqual(['tau://skills', 'tau://snapshot']);
-      const record = await sessionRecordIn(harness, chatId);
-      expect(record?.[replyStyleSessionField]).toBe(before?.['acpSessionId']);
-    }, 120_000);
+      expect(resourcesOf(third)).not.toContain('tau://agent-guidance');
+      expect(resourcesOf(third)).not.toContain('tau://reply-style');
+      expect(record[replyStyleSessionField]).toBe(record['acpSessionId']);
+    }, 90_000);
 
     it('should not send the block again to a session resumed after an idle eviction', async () => {
       const harness = await startHarness({ idleTimeout: 50 });
       const chatId = 'chat-style-resumed';
 
-      await runTurn(harness, { chatId, runId: 'run-style-resumed-1', text: 'noask', config: human });
+      await runTurn(harness, { chatId, runId: 'run-style-resumed-1', text: 'noask', config: context });
       await until(async () => sent(harness.frames, 'session/close') === 1, 'the idle eviction');
-      await runTurn(harness, { chatId, runId: 'run-style-resumed-2', text: 'second noask', config: human });
+      await runTurn(harness, { chatId, runId: 'run-style-resumed-2', text: 'second noask', config: context });
 
       expect(sent(harness.frames, 'session/resume')).toBe(1);
       expect(sent(harness.frames, 'session/new')).toBe(1);
@@ -3248,7 +3259,7 @@ describe('authentication, initialize and prompt content', () => {
         runId: 'run-style-lost',
         attempt: 1,
         message: { id: 'user-1', role: 'user', content: 'noask' },
-        config: { systemPrompt: '', toolChoice: 'auto', proseStyle: 'human' },
+        config: { systemPrompt: '', toolChoice: 'auto' },
         state: { agentId: 'codex', acpSessionId: forgotten, [replyStyleSessionField]: forgotten },
         history: [],
         signal: new AbortController().signal,
@@ -3274,8 +3285,8 @@ describe('authentication, initialize and prompt content', () => {
       const harness = await startHarness({ agents: [textOnly] });
       const chatId = 'chat-style-text';
 
-      await runTurn(harness, { chatId, runId: 'run-style-text-1', text: 'noask', config: human });
-      await runTurn(harness, { chatId, runId: 'run-style-text-2', text: 'second noask', config: human });
+      await runTurn(harness, { chatId, runId: 'run-style-text-1', text: 'noask', config: context });
+      await runTurn(harness, { chatId, runId: 'run-style-text-2', text: 'second noask', config: context });
 
       const [first, second] = promptFrames(harness.frames);
       expect(first).not.toContain('"type":"resource"');
@@ -3284,50 +3295,6 @@ describe('authentication, initialize and prompt content', () => {
       expect(second).not.toContain('tau://reply-style');
       expect(second).not.toContain('tau://agent-guidance');
     }, 90_000);
-
-    it.each([
-      { name: 'no prose style', config: context },
-      { name: 'the standard prose style', config: { ...context, proseStyle: 'standard' } as const },
-    ])(
-      'should send every block as it always was on a turn that names $name',
-      async ({ config }) => {
-        const harness = await startHarness();
-        const chatId = 'chat-style-unchanged';
-
-        await runTurn(harness, { chatId, runId: 'run-style-unchanged-1', text: 'noask', config });
-        await runTurn(harness, { chatId, runId: 'run-style-unchanged-2', text: 'second noask', config });
-
-        const skills = {
-          type: 'resource',
-          resource: {
-            uri: 'tau://skills',
-            mimeType: 'text/markdown',
-            text: '- brep-design: Design manufacture-ready parts.',
-          },
-        };
-        const snapshot = {
-          type: 'resource',
-          resource: { uri: 'tau://snapshot', mimeType: 'application/json', text: '{"files":["main.scad"]}' },
-        };
-        const [first, second] = promptFrames(harness.frames);
-        expect(blocksOf(first)).toEqual([
-          { type: 'text', text: 'noask' },
-          {
-            type: 'resource',
-            resource: { uri: 'tau://agent-guidance', mimeType: 'text/markdown', text: guidance.standard },
-          },
-          skills,
-          snapshot,
-        ]);
-        expect(blocksOf(second)).toEqual([{ type: 'text', text: 'second noask' }, skills, snapshot]);
-        expect(harness.frames.some((frame) => frame.frame.includes('tau://reply-style'))).toBe(false);
-        /* No mark either: the session's record has the fields it always had. */
-        const record = await sessionRecordIn(harness, chatId);
-        expect(record).toBeDefined();
-        expect(record).not.toHaveProperty(replyStyleSessionField);
-      },
-      90_000,
-    );
   });
 
   /*
@@ -3431,9 +3398,10 @@ describe('authentication, initialize and prompt content', () => {
     await runTurn(harness, { chatId: 'chat-memory-only', runId: 'run-memory-only-2', text: 'second noask', config });
 
     const [first, second] = promptFrames(harness.frames);
-    /* The first prompt carries the session's guidance and nothing for the record. */
-    expect(first?.match(/"type":"resource"/g)).toHaveLength(1);
+    /* The first prompt carries the session's guidance and reply style, and nothing for the record. */
+    expect(first?.match(/"type":"resource"/g)).toHaveLength(2);
     expect(first).toContain('tau://agent-guidance');
+    expect(first).toContain('tau://reply-style');
     expect(first).not.toContain('tau://memory');
     expect(first).not.toContain(instructions);
     /* A later prompt has no guidance left to send, so the record alone yields no block at all. */

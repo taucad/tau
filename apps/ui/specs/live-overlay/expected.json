@@ -34,7 +34,7 @@
     "LiveResume.target.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence, one subscription (two in target-wide)"
+      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, with fences (AllowHandover, W3: the un-anchoring on lt, UnanchorOnLt), one subscription (two in target-wide)"
     },
     "LiveResume.target-wide.cfg": {
       "tier": "nightly",
@@ -89,7 +89,7 @@
       },
       "kind": "defect",
       "ref": "Run G1: a page that joins a relaying worker mid-step never has the block's beginning",
-      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync"
     },
     "LiveResume.message-retire-Converges.cfg": {
       "tier": "pr",
@@ -160,7 +160,20 @@
       },
       "kind": "defect",
       "ref": "Found by W1b: a subscriber registered before the holder was heard asks it on the first heartbeat and discards frames until the lt; when the holder's generation was fenced, or its tail dropped at the cap, the lt holds nothing of a block the page already anchored, and the block's next delta lands at the wrong position. Chat reconnect charter D7 as ruled by programme control on 2026-12-02 (C15): on its lt the subscriber un-anchors every block it anchored from relayed frames that the lt's tail does not hold",
-      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt (UnanchorOnLt, off here)"
+    },
+    "LiveResume.target-relay-drop.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The relaying target past its cap (TailCap 1, three units): every rule on, the checkpoint fold under the ruling, no fence; the holder drops the block's tail at its second unit and the lt that answers the subscriber's ask holds nothing of a block it anchored from relayed frames, which the lt un-anchors (charter D7, C15; W3; #3540's owed drop)"
+    },
+    "LiveResume.relay-drop-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "target-relay-drop without the un-anchoring on lt (UnanchorOnLt = FALSE): the drop is reached, the block anchored from relayed frames before the ask stays anchored after an lt that no longer holds it, and its next relayed delta lands past the frames discarded while the subscriber waited"
     },
     "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": {
       "tier": "pr",

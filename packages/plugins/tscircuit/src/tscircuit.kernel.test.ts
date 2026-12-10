@@ -994,7 +994,7 @@ describe('TscircuitKernel', () => {
         host: 'parts.example.com',
         reason: 'host-not-allowed',
       },
-      { part: 'M_PATH', cadModel: `{ objUrl: './part.obj' }`, host: './part.obj', reason: 'unsupported-reference' },
+      { part: 'M_PATH', cadModel: `{ objUrl: './part.obj' }`, host: './part.obj', reason: 'missing-file' },
     ];
     const courtyard = { width: 4, height: 3 };
     /** The issues about a part that are not core's own circuit diagnostics (which name parts too). */

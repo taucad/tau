@@ -132,6 +132,13 @@ export type AgentHostLiveBlocks = Map<
       resting?: boolean;
       phase?: string | undefined;
       reasoningSummary?: string | undefined;
+      /**
+       * The block's start, or a delta stating offset 0, was applied on the current live subscription, so what it shows
+       * is an in-order prefix of what the host produced (live presentation D6). A checkpoint fold leaves it alone.
+       */
+      anchored?: boolean;
+      /** A checkpoint row of the block was folded. While it is not anchored it shows that row's content (D6). */
+      checkpointed?: boolean;
     }
   | {
       readonly type: 'tool';
@@ -210,6 +217,47 @@ const reasoningMetadata = (
           },
         },
       };
+
+/**
+ * The chunks that show a live text or reasoning block afresh from its record: its start and `content`, each carrying the
+ * block's presentation (a text block's phase and rest; a reasoning block's summary and start time), so a part rebuilt from them
+ * keeps the title and phase the activity cue reads (live presentation D6, a replaced or kept block).
+ *
+ * @param block - The block's record.
+ * @param part - The block's part id.
+ * @param content - What the part shows; none when empty.
+ * @returns The start chunk, then a delta with `content` when there is any.
+ * @public
+ */
+export const liveBlockChunks = (
+  block: Readonly<{
+    type: 'text' | 'thinking';
+    phase?: string | undefined;
+    resting?: boolean | undefined;
+    reasoningSummary?: string | undefined;
+    startedAtMs?: number | undefined;
+  }>,
+  part: string,
+  content: string,
+): UIMessageChunk[] => {
+  const presentation =
+    block.type === 'text'
+      ? textStreamState(block.resting === true ? 'checkpoint' : undefined, block.phase)
+      : reasoningMetadata(block.reasoningSummary, block.startedAtMs);
+  return [
+    { type: block.type === 'text' ? 'text-start' : 'reasoning-start', id: part, ...presentation },
+    ...(content === ''
+      ? []
+      : [
+          {
+            type: block.type === 'text' ? 'text-delta' : 'reasoning-delta',
+            id: part,
+            delta: content,
+            ...presentation,
+          } as const,
+        ]),
+  ];
+};
 
 const reasoningTiming = (
   metadata: ProviderMessageMetadata | undefined,
@@ -326,9 +374,17 @@ const assistantChunks = (
       );
       if (streamed?.type === 'text') {
         if (!streamed.closed) {
-          streamed = { ...streamed, ...(phase === undefined ? {} : { phase }) };
+          streamed = {
+            ...streamed,
+            ...(phase === undefined ? {} : { phase }),
+            ...(streamCheckpoint ? { checkpointed: true } : {}),
+          };
           streamedBlocks?.set(key, streamed);
-          const suffix = value['text'].startsWith(streamed.content) ? value['text'].slice(streamed.content.length) : '';
+          // A checkpoint never changes an anchored block: its live prefix is in order, and a delta the row holds may
+          // still be on the wire (D6, `FoldSparesAnchored`). A final row closes it at its whole content.
+          const spared = streamCheckpoint && streamed.anchored === true;
+          const suffix =
+            !spared && value['text'].startsWith(streamed.content) ? value['text'].slice(streamed.content.length) : '';
           if (streamCheckpoint) {
             // An empty delta still carries the rest fact: the reducer appends '' and assigns the metadata.
             chunks.push({ type: 'text-delta', id, delta: suffix, ...metadata });
@@ -336,7 +392,7 @@ const assistantChunks = (
           } else if (suffix) {
             chunks.push({ type: 'text-delta', id, delta: suffix, ...metadata });
           }
-          if (value['text'].startsWith(streamed.content)) {
+          if (!spared && value['text'].startsWith(streamed.content)) {
             streamed.content = value['text'];
           }
           if (!streamCheckpoint) {
@@ -350,7 +406,14 @@ const assistantChunks = (
           { type: 'text-start', id, ...textStreamState(undefined, phase) },
           { type: 'text-delta', id, delta: value['text'], ...metadata },
         );
-        streamedBlocks?.set(key, { type: 'text', content: value['text'], closed: !streamCheckpoint, resting, phase });
+        streamedBlocks?.set(key, {
+          type: 'text',
+          content: value['text'],
+          closed: !streamCheckpoint,
+          resting,
+          phase,
+          ...(streamCheckpoint ? { checkpointed: true } : {}),
+        });
         if (!resting) {
           chunks.push({ type: 'text-end', id, ...metadata });
         }
@@ -365,11 +428,12 @@ const assistantChunks = (
       const summary = message.metadata?.reasoningSummary;
       if (streamed?.type === 'thinking') {
         if (!streamed.closed) {
-          streamed = { ...streamed };
+          streamed = { ...streamed, ...(streamCheckpoint ? { checkpointed: true } : {}) };
           streamedBlocks?.set(key, streamed);
-          // A checkpoint behind the live stream must not rewind its summary.
-          if (value['thinking'].startsWith(streamed.content)) {
-            const suffix = value['thinking'].slice(streamed.content.length);
+          // A checkpoint never changes an anchored block's text (D6); it must not rewind its summary either.
+          const spared = streamCheckpoint && streamed.anchored === true;
+          if (value['thinking'].startsWith(streamed.content) || spared) {
+            const suffix = spared ? '' : value['thinking'].slice(streamed.content.length);
             const summaryChanged = summary !== undefined && summary !== streamed.reasoningSummary;
             streamed.reasoningSummary = summary ?? streamed.reasoningSummary;
             if (suffix || summaryChanged) {
@@ -380,7 +444,9 @@ const assistantChunks = (
                 ...reasoningMetadata(streamed.reasoningSummary),
               });
             }
-            streamed.content = value['thinking'];
+            if (!spared) {
+              streamed.content = value['thinking'];
+            }
           }
           if (!streamCheckpoint) {
             chunks.push({
@@ -405,6 +471,7 @@ const assistantChunks = (
           type: 'thinking',
           content: value['thinking'],
           closed: !streamCheckpoint,
+          ...(streamCheckpoint ? { checkpointed: true } : {}),
           ...(timing === undefined ? {} : { startedAtMs: timing.startedAt }),
           ...(summary === undefined ? {} : { reasoningSummary: summary }),
         });

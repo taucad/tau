@@ -1,0 +1,10 @@
+/* Browser-suite styles: Tailwind with the design-system tokens, Dockview's own sheet and the panes' CSS, scanning the
+   panes, the viewer and the design system. */
+@import 'tailwindcss' source(none);
+@import '@taucad/ui/styles/tokens.css';
+@import 'dockview-react/dist/styles/dockview.css';
+@import './panes.css';
+
+@source '..';
+@source '../../../viewer/src';
+@source '../../../ui/src';

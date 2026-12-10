@@ -306,7 +306,9 @@ export type KernelDefinitionV2<
    * Declare `'bundle'` only when `resolve` answers from `runtime.bundler.resolveDependencies` and
    * every hook reads the model's sources only through `runtime.bundler.bundle` output: the code it
    * executes, and the source map for error locations only. A kernel that reads a source file itself
-   * (a header comment, a JSDoc annotation, raw text for any purpose) keeps `'files'`.
+   * (a header comment, a JSDoc annotation, raw text for any purpose) keeps `'files'`. A file the bundle names by
+   * reference instead of embedding (`BundleResult.referencedPaths`, such as an imported 3D model) is keyed by its
+   * content either way, so a kernel may read that file itself.
    */
   readonly sourceIdentity?: 'files' | 'bundle';
   readonly implementationAssets?: readonly RuntimeImplementationAsset[];

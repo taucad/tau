@@ -355,16 +355,20 @@ export function ViewerWaitStatus({
     timing.state === 'waiting' ? { '--wait-slow-delay': timing.revealDelay } : undefined;
   return (
     <div className='relative'>
-      <div className='group/viewer-wait grid justify-items-center *:[grid-area:1/1]'>
+      {/* A holding pill sets `--viewer-wait-held` on this cell, a few elements, and the stage's other status reads it: the
+          cell tests its own subtree, so no rule below it tests an ancestor (I7, S1 of
+          `docs/research/app-styling-performance.md`). */}
+      <div className='grid justify-items-center *:[grid-area:1/1] has-[[data-slot=wait-indicator][data-state=holding]]:[--viewer-wait-held:hidden]'>
         <div data-slot='viewer-wait-status' className='flex items-center justify-center gap-1.5'>
           {isPillShown ? <WaitIndicator {...indicator} variant='pill' live={!isOpen} /> : null}
           {isSlowCheck ? <ModelFilesRetry /> : null}
         </div>
         {children === undefined ? null : (
-          /* `wait-until-slow` conceals at its delay, set here to the pill's reveal. */
+          /* `wait-until-slow` conceals at its delay, set here to the pill's reveal. With no hold the property is unset,
+             so the declaration is invalid at computed-value time and `visibility` inherits, as with none. */
           <div
             className={cn(
-              'group-has-[[data-slot=wait-indicator][data-state=holding]]/viewer-wait:invisible',
+              '[visibility:var(--viewer-wait-held)]',
               concealStyle === undefined ? undefined : 'wait-until-slow',
             )}
             style={concealStyle}

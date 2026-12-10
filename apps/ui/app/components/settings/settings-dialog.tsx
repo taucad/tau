@@ -329,7 +329,12 @@ export function SettingsSurface({
           /* A phone's cards are the drawer's group cards (Rule 5): the card fill on the ground, an edge only where the
              fill cannot carry it; a wider window keeps the bordered card. */
           isMobile
-            ? '[&_[data-settings-section]>[data-slot=card-content]]:bg-(--drawer-card) [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border-(--control-edge)'
+            ? cn(
+                '[&_[data-settings-section]>[data-slot=card-content]]:bg-(--drawer-card) [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border [&_[data-settings-section]>[data-slot=card-content]]:edge-needed:border-(--control-edge)',
+                '[&_[data-slot=settings-group]]:border-0 [&_[data-slot=settings-group]]:bg-(--drawer-card) [&_[data-slot=settings-group]]:edge-needed:border [&_[data-slot=settings-group]]:edge-needed:border-(--control-edge)',
+                // A group's label is the drawer's muted group label (`DrawerGroupLabel`).
+                '[&_h2]:text-muted-foreground',
+              )
             : '[&_[data-settings-section]>[data-slot=card-content]]:border [&_[data-settings-section]>[data-slot=card-content]]:bg-card',
         )}
       >

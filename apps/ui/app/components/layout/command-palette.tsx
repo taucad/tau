@@ -35,7 +35,7 @@ import {
   DrawerTrigger,
 } from '@taucad/ui/components/drawer';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
-import { searchSurfaceFrame } from '@taucad/ui/components/search-surface';
+import { searchSurfaceFrame, useSearchSurface } from '@taucad/ui/components/search-surface';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
@@ -548,6 +548,7 @@ function CommandPaletteTrigger({ isOpen, onOpenChange }: CommandPalettePropertie
  */
 function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties): React.JSX.Element {
   const runCommand = useRunCommand(onOpenChange);
+  const surfaceReference = useSearchSurface<HTMLDivElement>();
 
   return (
     <Drawer autoFocus open={isOpen} snapPoints={[1]} onOpenChange={onOpenChange}>
@@ -557,10 +558,11 @@ function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties
         </Button>
       </DrawerTrigger>
       <DrawerContent
+        ref={surfaceReference}
         placement='docked'
         data-slot='command-palette-sheet'
         /* The sheet fills the visual viewport below the status bar, so its field stays at the top of the visible screen
-           while the keyboard is open (Mobile UI Policy, Rule 5). */
+           while the keyboard is open (Mobile UI Policy, Rule 5). It publishes the viewport on itself while open. */
         className={cn('data-[vaul-drawer-direction=bottom]:mt-0', searchSurfaceFrame('safe-area'))}
       >
         <DrawerTitle className='sr-only'>Search</DrawerTitle>

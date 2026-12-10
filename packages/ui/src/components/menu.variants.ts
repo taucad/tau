@@ -5,6 +5,10 @@ import { popoverSurfaceVariants } from '#components/popover.variants.js';
  * Shared item styling for all menu-like components (dropdown-menu, context-menu, command, select).
  * Compact macOS-inspired design with a neutral focus highlight.
  *
+ * Under a coarse pointer a row is the 44px touch row at phone width (Mobile UI Policy, Rule 2) and, from `md` up, the
+ * compact touch row (Rule 10): 32px, the desktop row a few px taller on its 2px gap, with the desktop's text and
+ * insets. A fine pointer keeps the desktop row at every width.
+ *
  * @public
  *
  * @example <caption>Style a destructive menu item</caption>
@@ -15,7 +19,7 @@ import { popoverSurfaceVariants } from '#components/popover.variants.js';
  * ```
  */
 export const menuItemVariants = cva(
-  "relative flex items-center gap-2 rounded-sm px-3 py-1 text-[13px] outline-hidden pointer-coarse:min-h-touch-row select-none hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-disabled:pointer-events-none data-disabled:text-muted-foreground/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-translate-y-[0.5px] [&_svg:not([class*='size-'])]:size-3.5 [&_svg:not([class*='text-'])]:text-muted-foreground",
+  "relative flex items-center gap-2 rounded-sm px-3 py-1 text-[13px] outline-hidden pointer-coarse:min-h-touch-row md:pointer-coarse:min-h-8 select-none hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-disabled:pointer-events-none data-disabled:text-muted-foreground/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-translate-y-[0.5px] [&_svg:not([class*='size-'])]:size-3.5 [&_svg:not([class*='text-'])]:text-muted-foreground",
   {
     variants: {
       variant: {
@@ -226,7 +230,8 @@ export const menuItemIconClass =
  * export const className = menuGroupHeadingClass;
  * ```
  */
-export const menuGroupHeadingClass = 'px-2 py-0.5 text-xs font-medium text-muted-foreground pointer-coarse:py-1.5';
+export const menuGroupHeadingClass =
+  'px-2 py-0.5 text-xs font-medium text-muted-foreground pointer-coarse:py-1.5 md:pointer-coarse:py-0.5';
 
 /**
  * {@link menuGroupHeadingClass} expressed as child selectors for `[cmdk-group-heading]`,

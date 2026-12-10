@@ -3,6 +3,8 @@ import { Loader } from '@taucad/ui/components/loader';
 import { MachinesDisabled } from '#components/machines/machines-disabled.js';
 import { memo, useCallback, useMemo } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { cn } from '@taucad/ui/utils/cn';
+import { parameterFieldDensityClass } from '@taucad/viewer/parameters/parameter-select';
 import { Link, useSearchParams } from 'react-router';
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -179,8 +181,8 @@ function ConnectedPrintPanel({
   return (
     <div
       data-slot='print-panel-body'
-      /* Parameter fields take the 40px touch row under a coarse pointer, as in Parameters (I3). */
-      className='flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base'
+      /* Parameter fields take the parameter field density, as in Parameters (I3, Rule 10). */
+      className={cn('flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar', parameterFieldDensityClass)}
       style={
         {
           '--param-field-radius': 'var(--radius-md)',

@@ -386,7 +386,9 @@ export const SliderInput = ({
       data-slot={dataSlot}
       data-disabled={disabled ? true : undefined}
       className={cn(
-        'group/slider-input relative flex items-center overflow-hidden',
+        /* A sideways drag scrubs the value, so the browser takes only vertical pans from it: a page or sheet still
+           scrolls under a vertical swipe, and a sideways drag never starts a pan that cancels the scrub. */
+        'group/slider-input relative flex touch-pan-y items-center overflow-hidden',
         className,
         /* A clean, crisp edge: the field's own fill and its value's fill, with no ring or rim around them. Keyboard
            focus still draws the focus outline. */

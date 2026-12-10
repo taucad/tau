@@ -1286,6 +1286,15 @@ function DrawerContent({
              `DrawerBar` followed by a `DrawerDivider` and every drawer's hairline sits at the same height. */
           '[--drawer-ruled-bar-height:calc(var(--drawer-bar-height)+1px)]',
           'select-none',
+          /* A drawer scrolls vertically only, by design (Mobile UI Policy, Rule 5). `overflow-y: auto` alone turns
+             `overflow-x` to `auto`, so a subpixel of overflow made the sheet a horizontal scroller that a sideways drag
+             on a slider or a row panned, and iOS's rubber band slid the whole page sideways. The sheet, and every
+             region inside it that scrolls vertically (a list, a page, a pane's body), clips its inline axis instead:
+             `clip` stays `clip` beside a visible block axis and becomes `hidden` beside a scrolling one, so no touch,
+             wheel or trackpad gesture moves it sideways. A region that scrolls sideways on purpose (a tab strip, a
+             gallery) declares `overflow-x-auto` or `overflow-auto` and keeps it. */
+          'overflow-x-clip',
+          '[&_:is([data-drawer-scroll],[data-slot=drawer-list],[data-slot=command-list],.overflow-y-auto,.overflow-y-scroll):not(.overflow-auto,.overflow-scroll,.overflow-x-auto,.overflow-x-scroll)]:overflow-x-clip',
           /* A field is editable text even inside an unselectable drawer: WebKit inherits
              user-select, and iOS will not place a caret in an editor under user-select: none. */
           '[&_:is(input,textarea,[contenteditable=true])]:select-text',
@@ -1375,7 +1384,7 @@ function DrawerContent({
                         /* Over the visible sheet: from under the grabber row to the screen's bottom (its `bottom` is
                            the sheet's translate, written by the motion loop), above the safe area or on the keyboard.
                            It scrolls its page, whose header sticks to its top, and follows the sheet's top corners. */
-                        'absolute inset-x-0 top-(--drawer-handle-height) hidden overflow-y-auto overscroll-contain bg-(--drawer-ground) group-data-pushed/drawer-content:block',
+                        'absolute inset-x-0 top-(--drawer-handle-height) hidden overflow-x-clip overflow-y-auto overscroll-contain bg-(--drawer-ground) group-data-pushed/drawer-content:block',
                         'rounded-t-[calc(var(--drawer-top-radius)-var(--drawer-handle-height))] pb-[env(safe-area-inset-bottom)] group-data-[keyboard=open]/drawer-content:pb-0',
                         '[&>*]:min-h-full [&>*]:[--drawer-handle-height:0px]',
                       )

@@ -166,6 +166,13 @@ describe.each(phoneViewports)('phone pages at $width×$height', (viewport) => {
   test('PG-PROJ-5: a copied project folder lists as a working copy of its own, and opens its own folder', async () => {
     await openTouchPhone(viewport);
     await seedProjects();
+    // Leave the project's route first, so no worker of its writes into the folder while it is copied.
+    await target.navigate('/projects');
+    await target.expectCount(
+      selectors.getByRole('link', { name: `Open ${seededProjects[0]}`, exact: true }),
+      1,
+      60_000,
+    );
     // A copy of a project folder keeps its identity, on this device's OPFS. Since working copies (W7) it is a second
     // working copy under a key of its own, held from Tau Cloud as a byte copy, never a conflict.
     await target.evaluate(async () => {

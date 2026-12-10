@@ -857,6 +857,31 @@ describe('PicoGK kernel', () => {
     expect(value.session.recycle).toHaveBeenCalledOnce();
   });
 
+  it('keeps the mark through a later report under the threshold, which moves with the memory available', async () => {
+    const recycleWorkingSet = vi.fn((workingSetBytes: number) => workingSetBytes > 20);
+    const base = context();
+    let revision = 1;
+    const value = { ...base, recycleWorkingSet, mirror: { ...base.mirror, revision: () => revision } };
+    const workingSets = [21, 19, 12];
+    value.session.request.mockImplementation(async () => ({
+      ...buildResult(),
+      sceneToken: 'c'.repeat(32),
+      metrics: { managedHeapBytes: 10, picoGkNativeBytes: 0, processWorkingSetBytes: workingSets.shift() ?? 12 },
+    }));
+    const evaluate = async () =>
+      definition.evaluate({ entryPath: 'main.cs', parameters: {}, options: uniform }, runtime, value);
+    await evaluate();
+    // The export's remesh reports a working set just under the threshold; the worker stays marked.
+    await evaluate();
+    expect(endedSpansAttributes('picogk.build')[1]).toMatchObject({ remeshed: true });
+    expect(endedSpansAttributes('picogk.build')[1]).not.toHaveProperty('recyclePending');
+    revision = 2;
+    await evaluate();
+    expect(requestedMethods(value.session.request)).toEqual(['build', 'remesh', 'build']);
+    expect(value.session.recycle).toHaveBeenCalledOnce();
+    expect(endedSpansAttributes('picogk.build')[2]).toMatchObject({ recycled: true });
+  });
+
   it('recycles at once when the worker itself asks, and drops a pending mark with it', async () => {
     const recycleWorkingSet = vi.fn((workingSetBytes: number) => workingSetBytes > 20);
     const base = context();

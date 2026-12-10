@@ -47,6 +47,11 @@ export type ComputeMemoryBudget = {
   readonly observe: (observation: ComputeMemoryObservation) => void;
   /** The latest sizing, its inputs and the native bytes carried. */
   readonly state: () => ComputeMemoryState;
+  /**
+   * The worker process was replaced. The working set it last reported belonged to the old process, whose memory is
+   * returned, so the next build's limits do not answer it: the limit holds until the new worker reports its own.
+   */
+  readonly recycled: () => void;
 };
 
 /**
@@ -343,5 +348,8 @@ export const createComputeMemoryBudget = (memory: HostMemory = hostMemory): Comp
       }
     },
     state: () => ({ limitBytes: current, nativeBytes: carried, ...sized }),
+    recycled: () => {
+      pending = false;
+    },
   };
 };

@@ -111,8 +111,9 @@ const pendingRecycles = new WeakSet<PicogkKernelContext>();
 
 /**
  * D14: mark the worker for a recycle before the next build that runs the model when the working set it reported is over
- * the host's threshold; until then it keeps serving its kept scene. A report under the threshold, or a worker that asked
- * to be recycled after this response, clears the mark; no report leaves it as it was.
+ * the host's threshold; until then it keeps serving its kept scene. The mark holds until the worker is recycled: the
+ * threshold moves with the host's available memory, so a later report just under it does not mean the worker shrank. A
+ * worker that asked to be recycled after this response clears it.
  * @param context - The context whose worker delivered the build.
  * @param result - The delivered build or remesh.
  * @returns Whether the worker is now marked because of this report.
@@ -127,7 +128,7 @@ const markPendingRecycle = (
     context.recycleWorkingSet?.(processWorkingSetBytes) === true;
   if (overThreshold) {
     pendingRecycles.add(context);
-  } else if (recycleAfterResponse || processWorkingSetBytes !== null) {
+  } else if (recycleAfterResponse) {
     pendingRecycles.delete(context);
   }
   return overThreshold;

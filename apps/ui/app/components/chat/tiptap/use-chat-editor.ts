@@ -346,6 +346,7 @@ export function useChatEditor({
   const editor = useEditor({
     // The base rules live in app/styles/tiptap-base.css: an injected <style> added on mount and removed on unmount
     // re-resolves every element's style on WebKit.
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- tiptap's option name.
     injectCSS: false,
     content: initialText === undefined ? undefined : buildEditorContentJson([{ type: 'text', value: initialText }]),
     extensions: [

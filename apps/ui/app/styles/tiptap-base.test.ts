@@ -28,6 +28,7 @@ const normalizeRules = (css: string): string =>
 const readInjectedRules = (): string => {
   const element = document.createElement('div');
   document.body.append(element);
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- tiptap's option name.
   const editor = new Editor({ element, extensions: [Document, Paragraph, Text], injectCSS: true });
   try {
     const injected = document.head.querySelector('style[data-tiptap-style]');

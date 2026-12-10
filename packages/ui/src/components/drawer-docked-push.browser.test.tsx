@@ -15,6 +15,7 @@ import {
   DrawerTitle,
   drawerGrabStrip,
 } from '#components/drawer.js';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#components/tooltip.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
 
 afterEach(() => {
@@ -33,9 +34,14 @@ const modelGroups: readonly ComboBoxGroup[] = [
   },
 ];
 
-function ModelPicker(): React.JSX.Element {
+function ModelPicker({ hasTooltip = false }: { readonly hasTooltip?: boolean }): React.JSX.Element {
   const [model, setModel] = React.useState('model-1');
-  return (
+  const trigger = (
+    <button type='button' className='h-11 shrink-0'>
+      Model: {model}
+    </button>
+  );
+  const picker = (
     <ComboBoxResponsive
       title='Model'
       description='Choose the model.'
@@ -44,15 +50,29 @@ function ModelPicker(): React.JSX.Element {
       isSearchEnabled={false}
       onSelect={setModel}
     >
-      <button type='button' className='h-11 shrink-0'>
-        Model: {model}
-      </button>
+      {hasTooltip ? <TooltipTrigger asChild>{trigger}</TooltipTrigger> : trigger}
     </ComboBoxResponsive>
+  );
+  return hasTooltip ? (
+    <TooltipProvider>
+      <Tooltip>
+        {picker}
+        <TooltipContent>Choose the model</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : (
+    picker
   );
 }
 
 /** A docked pane on its site's [0.5, 1] snaps where only the grabber and the header drag, as the phone workbench is. */
-function DockedPane({ initialSnap }: { readonly initialSnap: number }): React.JSX.Element {
+function DockedPane({
+  initialSnap,
+  hasTooltip,
+}: {
+  readonly initialSnap: number;
+  readonly hasTooltip?: boolean;
+}): React.JSX.Element {
   const [snap, setSnap] = React.useState<number | string | undefined>(initialSnap);
   return (
     <ResponsiveSurfaceProvider isMobile container={undefined}>
@@ -85,7 +105,10 @@ function DockedPane({ initialSnap }: { readonly initialSnap: number }): React.JS
               </p>
             ))}
           </div>
-          <ModelPicker />
+          {/* A composer: its box transitions its visibility, as the chat composer's collapse does. */}
+          <div data-testid='composer' className='transition-[padding,visibility] duration-200 ease-out'>
+            <ModelPicker hasTooltip={hasTooltip} />
+          </div>
         </DrawerContent>
       </Drawer>
     </ResponsiveSurfaceProvider>
@@ -131,9 +154,13 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
     expect(box.bottom).toBeCloseTo(844, 0);
     expect(box.left).toBeLessThanOrEqual(1);
     expect(box.right).toBeGreaterThanOrEqual(389);
-    /* Nothing of the pane shows or takes a pointer under the page. */
-    expect(getComputedStyle(screen.getByTestId('thread')).visibility).toBe('hidden');
-    expect(getComputedStyle(screen.getByTestId('pane-header')).visibility).toBe('hidden');
+    /* Nothing of the pane shows, takes a pointer or takes focus under the page; never by `visibility`, which its
+       descendants would inherit (and a descendant's visibility transition would keep for a frame after). */
+    for (const covered of [screen.getByTestId('thread'), screen.getByTestId('pane-header')]) {
+      expect(covered.inert).toBe(true);
+      expect(getComputedStyle(covered).opacity).toBe('0');
+      expect(getComputedStyle(covered).visibility).toBe('visible');
+    }
     const middle = document.elementFromPoint(195, (box.top + box.bottom) / 2);
     expect(middle && layer().contains(middle)).toBe(true);
     /* The page's long list scrolls inside the visible sheet. */
@@ -188,7 +215,8 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
     await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
     expect(content()).not.toHaveAttribute('data-pushed');
     expect(thread.scrollTop).toBe(400);
-    expect(getComputedStyle(thread).visibility).toBe('visible');
+    expect(thread.inert).toBe(false);
+    expect(getComputedStyle(thread).opacity).toBe('1');
     expect(getComputedStyle(layer()).display).toBe('none');
     await expect.poll(() => document.activeElement).toBe(trigger);
 
@@ -210,6 +238,38 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
     await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Model: model-2' })).toBeVisible();
     expect(content()).not.toHaveAttribute('data-pushed');
+  });
+
+  it('should hand focus back to a trigger whose box transitions its visibility, opening no tooltip after a tap', async () => {
+    /* A phone's coarse pointer, for the tooltip's touch rule; the rest of the page reads its media as it is. */
+    const matchMedia = globalThis.matchMedia.bind(globalThis);
+    vi.spyOn(globalThis, 'matchMedia').mockImplementation((query: string) => {
+      const list = matchMedia(query);
+      if (query !== '(pointer: coarse)') {
+        return list;
+      }
+      return Object.create(list, {
+        matches: { value: true },
+        addEventListener: { value: list.addEventListener.bind(list) },
+        removeEventListener: { value: list.removeEventListener.bind(list) },
+      }) as MediaQueryList;
+    });
+    render(<DockedPane initialSnap={1} hasTooltip />);
+    await settle();
+    const trigger = page.getByRole('button', { name: 'Model: model-1' });
+    for (const close of ['back', 'choice'] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- each close starts from the pane the last one returned to.
+      await page.getByRole('button', { name: /^Model: / }).click();
+      // oxlint-disable-next-line no-await-in-loop -- the page must show before it is closed.
+      await screen.findByRole('region', { name: 'Model' });
+      // oxlint-disable-next-line no-await-in-loop -- a real press, so the returned focus is not a keyboard's.
+      await (close === 'back'
+        ? page.getByRole('button', { name: 'Back' }).click()
+        : page.getByRole('option', { name: /Model 1$/u }).click());
+      // oxlint-disable-next-line no-await-in-loop -- focus returns once the page has gone.
+      await expect.poll(() => document.activeElement).toBe(trigger.element());
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    }
   });
 });
 

@@ -302,3 +302,59 @@ describe('resolveModels', () => {
     expect(onlineResult.issues).toEqual([]);
   });
 });
+
+describe('project-file models', () => {
+  const triangle = new TextEncoder().encode('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+  const reader = (files: Record<string, Uint8Array<ArrayBuffer>>) =>
+    vi.fn(async (path: string) => files[path] as Uint8Array<ArrayBuffer> | undefined);
+
+  it('should read a relative or root-relative model from the project and hand the converter a data: URL', async () => {
+    const readProjectFile = reader({ 'models/part.obj': triangle });
+    const circuit = [
+      ...partOf('A', { model_obj_url: './models/part.obj' }),
+      ...partOf('B', { model_obj_url: '/models/part.obj?v=2' }),
+    ];
+
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile });
+
+    expect(issues).toEqual([]);
+    expect(readProjectFile.mock.calls.map(([path]) => path)).toEqual(['models/part.obj', 'models/part.obj']);
+    for (const name of ['A', 'B']) {
+      const url = String(cadOf(input, name)['model_obj_url']);
+      expect(url.startsWith('data:'), name).toBe(true);
+      expect(decodeDataUrl(url)?.bytes, name).toEqual(triangle);
+    }
+    // The handle keeps the reference as authored: only the converter input carries bytes.
+    expect(circuit.find((element) => element['cad_component_id'] === 'cad_A')?.['model_obj_url']).toBe(
+      './models/part.obj',
+    );
+  });
+
+  it('should read a footprinter string that names a project model', async () => {
+    const readProjectFile = reader({ 'part.stl': triangle });
+    const circuit = partOf('A', { footprinter_string: './part.stl' });
+
+    expect(modelReferenceOf(circuit[3]!)).toEqual({ format: 'stl', url: './part.stl' });
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile });
+
+    expect(issues).toEqual([]);
+    expect(String(cadOf(input, 'A')['model_stl_url']).startsWith('data:')).toBe(true);
+  });
+
+  it('should replace a missing project model with a placeholder and a missing-file warning', async () => {
+    const circuit = partOf('A', { model_step_url: '/models/absent.step' });
+
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile: reader({}) });
+
+    expect(issues.map((issue) => reasonOf(issue))).toEqual(['missing-file']);
+    expect(issues[0]?.message).toContain('/models/absent.step');
+    expect(parseGenericBodyUrl(String(cadOf(input, 'A')['model_glb_url']))).toBeDefined();
+    expect(cadOf(input, 'A')).not.toHaveProperty('model_step_url');
+  });
+
+  it('should leave a project path unsupported without a project reader', async () => {
+    const { issues } = await resolveModels(partOf('A', { model_obj_url: './part.obj' }), offline);
+
+    expect(issues.map((issue) => reasonOf(issue))).toEqual(['unsupported-reference']);
+  });
+});

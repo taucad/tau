@@ -53,6 +53,9 @@ const observation = session.complete();
 | `createPackageManifestCommit`    | publish through the existing filesystem checked-write authority          |
 | `normalizeAssetImportAttributes` | length-preserving normalization for supported asset imports              |
 | `resolveAssetIntent`             | compiler-neutral query/attribute loader intent                           |
+| `projectReferenceExtensions`     | extensions imported as a project path (`url` intent), not as bytes       |
+| `isProjectReferencePath`         | whether a path imports as a project-file reference                       |
+| `projectFileReference`           | the root-relative path a `url` import evaluates to                       |
 
 ## Project packages
 

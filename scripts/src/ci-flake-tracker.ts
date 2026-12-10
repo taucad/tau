@@ -7,7 +7,8 @@
  * issue list, a new issue and a label go to the tracker, and `/issues/<n>/...` goes to whichever repository holds
  * issue `n`. A number is known from the quarantine entries (an entry's `tracker` names its repository; an entry
  * without one is an older issue on the repository itself), from `flake-ledger.json` notes that name
- * `<owner>/<repo>#<n>`, and from the issues the tracker listed or created this run. An unknown number, or one both
+ * `<owner>/<repo>#<n>`, from the issues the tracker listed or created this run, and from the {@link movedFromMarker} of
+ * a tracker issue moved from the repository (the number it was moved from). An unknown number, or one both
  * repositories claim, throws rather than touch an issue of the same number in the wrong repository.
  *
  * Without a tracker token (`FLAKE_TRACKER_TOKEN`) the routing is the repository's own client and every issue stays
@@ -41,10 +42,23 @@ export type TrackerRouting = {
   readonly learnEntries: (entries: Iterable<unknown>) => void;
 };
 
+const escapeRepository = (repository: string): string => repository.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+
 /** The issue numbers `<repository>#<n>` names in a text. */
-const namedIssues = (text: string, repository: string): number[] => {
-  const escaped = repository.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
-  return [...text.matchAll(new RegExp(`\\b${escaped}#(\\d+)\\b`, 'gu'))].map((match) => Number(match[1]));
+const namedIssues = (text: string, repository: string): number[] =>
+  [...text.matchAll(new RegExp(`\\b${escapeRepository(repository)}#(\\d+)\\b`, 'gu'))].map((match) => Number(match[1]));
+
+/**
+ * The marker a tracker issue moved from the repository carries in its body (`ci-flake-tracker-migration-cli.ts`): the
+ * issue it was moved from, so a rerun neither copies it again nor loses the fixes linked to the old number.
+ */
+export const movedFromMarker = (repository: string, issue: number): string =>
+  `<!-- flake-moved-from: ${repository}#${issue} -->`;
+
+/** The issue of `repository` a tracker issue's body says it was moved from ({@link movedFromMarker}). */
+export const movedFrom = (body: string, repository: string): number | undefined => {
+  const match = new RegExp(`<!-- flake-moved-from: ${escapeRepository(repository)}#(\\d+) -->`, 'u').exec(body);
+  return match ? Number(match[1]) : undefined;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -153,12 +167,31 @@ export const trackerRouting = (
       }
     }
   };
+  /** A tracker issue moved from the repository names the issue it came from, which is the repository's. */
+  const learnMoves = (answer: unknown): void => {
+    for (const item of Array.isArray(answer) ? answer : [answer]) {
+      if (
+        isRecord(item) &&
+        typeof item['number'] === 'number' &&
+        item['pull_request'] === undefined &&
+        typeof item['body'] === 'string'
+      ) {
+        const source = movedFrom(item['body'], homeName);
+        if (source !== undefined) {
+          learn(source, homeName);
+        }
+      }
+    }
+  };
   const client: Client = {
     repository: homeName,
     get: async <T>(path: string): Promise<T> => {
       const target = route(path);
       const answer = await target.to.get<T>(target.path);
       learnAnswer(answer, target.learns);
+      if (target.to === tracker) {
+        learnMoves(answer);
+      }
       return answer;
     },
     getText: async (path, accept) => {

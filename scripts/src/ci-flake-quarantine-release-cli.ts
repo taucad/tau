@@ -57,7 +57,7 @@ import { client, GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-c
 import type { Client } from '#ci-github-client.js';
 import type { LedgerState } from '#ci-flake-ledger-state.js';
 import { branchStore, fileStore, stateBranch } from '#ci-flake-ledger-store.js';
-import { trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
+import { movedFrom, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 import {
   addDays,
   flakeLabel,
@@ -276,9 +276,18 @@ export const readRemovalBranches = async (
 /**
  * The fixes linked to an owner issue: merged pull requests from `flake/<issue>`, and merged pull requests labelled
  * `flake` that reference the issue (its timeline's cross-references) — the two ways `validate-flake-fix` recognises
- * a fix.
+ * a fix. A tracker issue moved from this repository (`movedFromMarker`) keeps the fixes linked to the issue it was
+ * moved from, so a moved entry releases after the fix that landed before the move.
  */
 export const readLinkedFixes = async (github: Client, issue: number): Promise<LinkedFix[]> => {
+  const fixes = await readIssueLinks(github, issue);
+  const { body } = await github.get<{ readonly body?: string }>(`/repos/${github.repository}/issues/${issue}`);
+  const source = movedFrom(body ?? '', github.repository);
+  return source === undefined || source === issue ? fixes : [...fixes, ...(await readIssueLinks(github, source))];
+};
+
+/** The fixes linked to one issue number of the repository's: see {@link readLinkedFixes}. */
+const readIssueLinks = async (github: Client, issue: number): Promise<LinkedFix[]> => {
   const repo = `/repos/${github.repository}`;
   const owner = github.repository.split('/')[0] ?? '';
   const fixes: LinkedFix[] = [];

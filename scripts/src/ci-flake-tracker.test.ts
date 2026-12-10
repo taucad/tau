@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Client } from '#ci-github-client.js';
 import { withIssue } from '#ci-flake-quarantine-entry-cli.js';
-import { issueRef, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
+import { issueRef, movedFrom, movedFromMarker, trackerRepository, trackerRouting } from '#ci-flake-tracker.js';
 
 type Request = { readonly repository: string; readonly method: string; readonly path: string };
 
@@ -90,6 +90,26 @@ describe('the flake tracker (ruling O4)', () => {
       routing.learnEntries([{ issue: 21 }]);
     }).toThrow('claimed by both');
     expect(routing.ref(3173)).toBe('#3173');
+  });
+
+  it("should know the issue a tracker issue was moved from as the repository's", async () => {
+    const requests: Request[] = [];
+    const home = fake('taucad/tau', requests);
+    const tracker = fake('taucad/tau-brain', requests, (path) =>
+      path.endsWith('/issues/40') ? { number: 40, body: `${movedFromMarker('taucad/tau', 3234)}\nMoved` } : [],
+    );
+    const routing = trackerRouting(home, tracker, { entries: [{ issue: 40, tracker: 'taucad/tau-brain' }] });
+
+    await expect(routing.client.get('/repos/taucad/tau/issues/3234/timeline')).rejects.toThrow('refusing to guess');
+    await routing.client.get('/repos/taucad/tau/issues/40');
+    await routing.client.get('/repos/taucad/tau/issues/3234/timeline');
+
+    expect(requests.map(({ repository, path }) => `${repository} ${path}`)).toEqual([
+      'taucad/tau-brain /repos/taucad/tau-brain/issues/40',
+      'taucad/tau /repos/taucad/tau/issues/3234/timeline',
+    ]);
+    expect(routing.locate(3234)).toBe('taucad/tau');
+    expect(movedFrom(movedFromMarker('taucad/tau', 3234), 'taucad/tau-brain')).toBeUndefined();
   });
 
   it('should leave every request on the repository without a tracker token', async () => {

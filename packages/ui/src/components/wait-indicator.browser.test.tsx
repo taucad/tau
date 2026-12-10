@@ -717,15 +717,12 @@ it('should hide the label at the slow mark when its step ends a hair short of pr
 });
 
 describe('a hold that has ended', () => {
-  /** The viewer stage's status line: hidden while an indicator in its group holds (`viewer-wait-status.tsx`). */
+  /** The viewer stage's status line: hidden while an indicator in its cell holds (`viewer-wait-status.tsx`). */
   function ViewerStage({ isWaiting }: { readonly isWaiting: boolean }): React.JSX.Element {
     return (
-      <div className='group/viewer-wait grid'>
+      <div className='grid has-[[data-slot=wait-indicator][data-state=holding]]:[--viewer-wait-held:hidden]'>
         <WaitIndicator active={isWaiting} label='Loading model' startedAt={0} variant='pill' />
-        <div
-          data-slot='viewer-status-line'
-          className='group-has-[[data-slot=wait-indicator][data-state=holding]]/viewer-wait:invisible'
-        >
+        <div data-slot='viewer-status-line' className='[visibility:var(--viewer-wait-held)]'>
           Status
         </div>
       </div>

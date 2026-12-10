@@ -23,7 +23,16 @@ export const loadSvgSprite = async (id: string, urls: readonly string[]): Promis
     return;
   }
   try {
-    const parts = await Promise.all(urls.map(async (url) => fetch(url).then(async (r) => (r.ok ? r.text() : ''))));
+    // A failed response appends nothing, so the other load in flight, or the next mount, can still append the symbols.
+    const parts = await Promise.all(
+      urls.map(async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`Sprite ${url} answered ${response.status}`);
+        }
+        return response.text();
+      }),
+    );
     if (document.querySelector(selector)) {
       return;
     }

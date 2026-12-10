@@ -72,4 +72,18 @@ describe('buildSvgSpriteScript (B2)', () => {
       expect(document.querySelector(`#${svgSpriteElementId} symbol#kcl`)).not.toBeNull();
     });
   });
+  /* The inline script and the mount effect can load at once; a failed one must not leave an empty container that stops
+   * the other, or a later load, from appending the symbols. */
+  it('should append nothing on a failed response, so a later load still appends the sprite', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 503 })),
+    );
+    await loadSvgSprite(svgSpriteElementId, ['/assets/sprite-A.svg']);
+    expect(document.querySelector(`#${svgSpriteElementId}`)).toBeNull();
+
+    stubSpriteFetch();
+    await loadSvgSprite(svgSpriteElementId, ['/assets/sprite-A.svg']);
+    expect(document.querySelectorAll('symbol#kcl')).toHaveLength(1);
+  });
 });

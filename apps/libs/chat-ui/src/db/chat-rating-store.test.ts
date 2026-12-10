@@ -168,7 +168,10 @@ describe('chat rating store', () => {
 
     expect(record).toEqual({
       version: 1,
-      chats: { chat: { run1: { value: 'positive', at: 10, delivered: true } }, other: { run3: { value: 'negative', at: 12 } } },
+      chats: {
+        chat: { run1: { value: 'positive', at: 10, delivered: true } },
+        other: { run3: { value: 'negative', at: 12 } },
+      },
     });
   });
 

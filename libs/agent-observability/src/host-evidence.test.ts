@@ -400,13 +400,11 @@ describe('createHostEvidence', () => {
         observe: async () => ({ runs: [run], ownsEpoch: () => true }),
       });
       const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: Date.now() + 1000 } as const;
-      let first: string | undefined;
-      void evidence.rate(rating).then((answer) => {
-        first = answer;
-      });
+      const first = evidence.rate(rating);
 
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(first).toBe('pending');
+      /* Answered by now: a rating still waiting on the read loses the race to the settled marker. */
+      await expect(Promise.race([first, Promise.resolve('unanswered')])).resolves.toBe('pending');
 
       answering = true;
       await expect(evidence.rate(rating)).resolves.toBe('held');

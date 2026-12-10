@@ -487,7 +487,14 @@ describe('createServicesBroker', () => {
    * host answers `pending`, and so does a utility that exits before answering; asking never forks one. */
   it('should relay a rating to the running utility and answer with its host’s answer, else pending', async () => {
     const { broker, spawns } = brokerHarness();
-    const rating = { projectId: 'proj_a', routeKey: 'wc_a', chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 };
+    const rating = {
+      projectId: 'proj_a',
+      routeKey: 'wc_a',
+      chatId: 'chat-1',
+      runId: 'run-1',
+      value: 'positive',
+      at: 1,
+    };
     await expect(broker.rateRun(rating)).resolves.toBe('pending');
     expect(spawns).toHaveLength(0);
 
@@ -501,7 +508,8 @@ describe('createServicesBroker', () => {
           message['type'] === 'agent-host-rated',
       );
     const held = broker.rateRun(rating);
-    expect(question()).toMatchObject({ type: 'agent-host-rated', ...rating, requestId: expect.any(String) });
+    expect(question()).toMatchObject({ type: 'agent-host-rated', ...rating });
+    expect(typeof question()?.['requestId']).toBe('string');
     spawns[0]?.message({ type: 'agent-host-rating-answered', requestId: question()?.['requestId'], answer: 'held' });
     await expect(held).resolves.toBe('held');
 

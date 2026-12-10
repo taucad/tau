@@ -87,6 +87,7 @@ export const tauToolNames = [
   'test_model',
   'export_model',
   'screenshot',
+  'send_files',
   'history',
   'use_skill',
   'update_todos',

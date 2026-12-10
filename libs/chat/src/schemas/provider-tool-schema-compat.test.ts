@@ -114,6 +114,7 @@ describe('provider-facing tool schema compatibility', () => {
       toolName.getParameters,
       toolName.applyParameterOperation,
       toolName.screenshot,
+      toolName.sendFiles,
       toolName.editFile,
       toolName.arrangeWorkbench,
       toolName.useSkill,
@@ -162,6 +163,25 @@ describe('provider-facing tool schema compatibility', () => {
     expect(collectKeywordPaths(schema)).toEqual(emptyKeywordPaths());
     expect(arrayItemsPaths(schema)).toEqual([]);
     expect(Buffer.byteLength(JSON.stringify(schema), 'utf8')).toBeLessThanOrEqual(14_336);
+  });
+
+  it('keeps send_files provider-safe, its description at most 150 words and export_model shorter than before', () => {
+    const schema = providerSchemaFor(toolName.sendFiles) as ProviderToolSchema & { additionalProperties?: unknown };
+    const words = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+    expect(Object.keys(schema.properties ?? {})).toEqual(['caption', 'files', 'views']);
+    expect(schema.required).toEqual(['caption', 'files']);
+    expect(schema.additionalProperties).toBe(false);
+    expect(collectKeywordPaths(schema)).toEqual(emptyKeywordPaths());
+    expect(arrayItemsPaths(schema)).toEqual([]);
+    expect(anthropicProjection(schema).required).toEqual(['caption', 'files']);
+    expect(words(toolDescriptions[toolName.sendFiles])).toBeLessThanOrEqual(150);
+    expect(toolDescriptions[toolName.sendFiles]).not.toContain('When NOT to use');
+    /* 217 words before the hand-over sentence; it must not grow (context engineering policy, Part 9). */
+    expect(words(toolDescriptions[toolName.exportModel])).toBeLessThan(217);
+    expect(toolDescriptions[toolName.exportModel]).toContain(
+      "A binary or mixed export requires the person's request; hand it over with `send_files`.",
+    );
   });
 
   it('keeps install_packages provider-safe with a typeless add record', () => {

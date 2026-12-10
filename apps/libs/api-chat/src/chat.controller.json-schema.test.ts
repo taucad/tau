@@ -1192,6 +1192,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                       "get_parameters",
                       "apply_parameter_operation",
                       "screenshot",
+                      "send_files",
                       "history",
                       "update_todos",
                       "ask_questions",

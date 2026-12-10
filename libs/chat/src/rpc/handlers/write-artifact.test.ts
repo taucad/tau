@@ -2,12 +2,50 @@ import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ExportFile } from '@taucad/types';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
-import { slugifyTargetFile, writeArtifactSet } from '#rpc/handlers/write-artifact.js';
+import {
+  artifactSourceKey,
+  exportFileName,
+  modelRenderPath,
+  slugifyTargetFile,
+  writeArtifactSet,
+} from '#rpc/handlers/write-artifact.js';
 
 const file = (name: string, bytes: number[]): ExportFile => ({
   name,
   mimeType: 'application/octet-stream',
   bytes: new Uint8Array(bytes),
+});
+
+describe('export naming and the source key', () => {
+  it('should name a one-file export after its source and keep a set of several files under the producer names', () => {
+    expect(exportFileName('models/card-holder.ts', ['model.stl'], 'model.stl')).toBe('card-holder.stl');
+    expect(exportFileName('main.scad', ['assembly.step'], 'assembly.step')).toBe('main.step');
+    expect(exportFileName('models/bin.ts', ['model.gcode.3mf'], 'model.gcode.3mf')).toBe('bin.gcode.3mf');
+    expect(exportFileName('models/bin.ts', ['report'], 'report')).toBe('bin');
+    expect(exportFileName('models/bin.ts', ['model.obj', 'model.mtl'], 'model.mtl')).toBe('model.mtl');
+  });
+
+  it('should give two exports of one source one key, and exports of two sources two keys', () => {
+    const stl = artifactSourceKey('.tau/artifacts/call_1__models_card-holder.ts-stl/card-holder.stl');
+    const step = artifactSourceKey('.tau/artifacts/call_2__models_card-holder.ts-step-ap214/card-holder.step');
+    const bin = artifactSourceKey('.tau/artifacts/call_3__models_bin.ts-stl/bin.stl');
+
+    expect(stl).toBe('models_card-holder.ts');
+    expect(step).toBe(stl);
+    expect(bin).toBe('models_bin.ts');
+  });
+
+  it('should give no key to a path that is not an export artifact', () => {
+    expect(artifactSourceKey('models/card-holder.stl')).toBeUndefined();
+    expect(artifactSourceKey('.tau/artifacts/call_1__send/1-plate.step.render.webp')).toBeUndefined();
+    expect(artifactSourceKey('.tau/artifacts/card-holder.stl')).toBeUndefined();
+  });
+
+  it('should place a render beside its primary file under the primary name', () => {
+    expect(modelRenderPath('.tau/artifacts/call_1__main.ts-stl/main.stl')).toBe(
+      '.tau/artifacts/call_1__main.ts-stl/main.stl.render.webp',
+    );
+  });
 });
 
 describe('writeArtifactSet helpers', () => {

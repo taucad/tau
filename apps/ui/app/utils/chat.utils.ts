@@ -364,6 +364,15 @@ const toolSerializers: { [Name in keyof MyTools]: ToolSerializer<Name> } = {
     input: (input) => `mode: ${input.mode}`,
     output: (output) => `Captured ${output.images.length} image(s)`,
   },
+  [toolName.sendFiles]: {
+    input: (input) =>
+      joinLines(
+        `caption: ${input.caption ?? ''}`,
+        ...(input.files ?? []).map((file) => `file: ${file?.path ?? ''}`),
+        ...(input.views ?? []).map((view) => `view: ${view?.path ?? ''} (${view?.label ?? ''})`),
+      ),
+    output: (output) => output.files.map((file) => `${file.name}: ${file.path} (${file.mimeType})`).join('\n'),
+  },
   [toolName.updateTodos]: {
     input: (input) => (input.items ?? []).map((item) => `- [${item?.status ?? '?'}] ${item?.title ?? ''}`).join('\n'),
     output: (output) =>

@@ -9,7 +9,7 @@
 - `test_model` delegates to the browser GeoSpec runner and its worker-owned runtime. Missing source files remain test failures.
 - Preserve exact previously invoked skill content during replay; metadata-only skill history requires a fresh `use_skill` call before applying the skill.
 - Text the host puts in front of a person (run-state, stop and error lines) and reminders it injects follow `docs/policy/agent-prose-policy.md`; a wire field that carries the prose style is optional and sent only to override the host's default.
-- The CAD agent invokes `export_model` only for an explicit export request. Agent-authored visible labels use Title Case words with spaces; source identifiers preserve their native casing.
+- The CAD agent invokes `export_model` for a binary or mixed file only on the person's request; a text or JSON export may serve as evidence for a design question. A file is handed to the person only by `send_files`. Agent-authored visible labels use Title Case words with spaces; source identifiers preserve their native casing.
 
 ## Scripted model tests
 

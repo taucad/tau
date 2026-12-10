@@ -92,6 +92,9 @@ const rpcForTool: Readonly<
   /* Writes the export and its artifact record outside the workspace. */
   [toolName.exportModel]: { rpc: rpcName.exportModel, needs: 'graphics', executionMode: 'sequential' },
   [toolName.screenshot]: { rpc: rpcName.captureImages, needs: 'images', executionMode: 'shared' },
+  /* Puts files in front of the person, so it never starts while its response is still arriving. It needs only the
+   * filesystem; the `graphics` client, when present, renders a delivered model that has no render. */
+  [toolName.sendFiles]: { rpc: rpcName.sendFiles, executionMode: 'sequential' },
   [toolName.testModel]: { rpc: rpcName.runGeoSpecTests, needs: 'geospec', executionMode: 'shared' },
   [toolName.useSkill]: { rpc: rpcName.resolveSkill, needs: 'skillResolver', executionMode: 'shared' },
   [toolName.history]: { rpc: rpcName.readHistory, needs: 'revisions', executionMode: 'shared' },
@@ -130,6 +133,8 @@ const geospecAuthoringRecipe =
  */
 const recordRpcNames = new Set<RpcName>([
   rpcName.exportModel,
+  /* Checks what the person can open, and writes a render on send under `.tau/artifacts`. */
+  rpcName.sendFiles,
   rpcName.writeTodos,
   rpcName.askQuestions,
   rpcName.arrangeWorkbench,
@@ -486,7 +491,9 @@ export const createChatToolRegistry = (options: ChatToolRegistryOptions): ToolRe
           }
           /* The trusted ID joins after parsing; model input cannot choose it. */
           const args =
-            mapped.rpc === rpcName.exportModel || mapped.rpc === rpcName.askQuestions
+            mapped.rpc === rpcName.exportModel ||
+            mapped.rpc === rpcName.askQuestions ||
+            mapped.rpc === rpcName.sendFiles
               ? {
                   ...parsed.data,
                   toolCallId: invocation.toolCallId,

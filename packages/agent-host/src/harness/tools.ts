@@ -63,6 +63,7 @@ export const tauToolKinds = new Map<string, string>([
   ['test_model', 'execute'],
   ['export_model', 'execute'],
   ['screenshot', 'other'],
+  ['send_files', 'other'],
   ['history', 'read'],
   ['use_skill', 'other'],
   ['update_todos', 'edit'],

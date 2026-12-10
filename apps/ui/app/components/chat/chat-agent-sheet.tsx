@@ -83,6 +83,7 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
 import { daemonPlacementOf, localAgentHostId } from '#lib/agent-host-placement.js';
 import { isDesktopTarget } from '#lib/build-target.js';
+import { modelPinRowClass } from '@taucad/chat-ui/components/model-pin-button';
 import { externalAgentRefusalReasons } from '@taucad/chat-ui/utils/external-agent';
 import { ariaKeyShortcuts, formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
@@ -1044,7 +1045,7 @@ function ModelList({
                     key={entry.id}
                     value={entry.id}
                     data-value={entry.id}
-                    className='group/row'
+                    className={modelPinRowClass}
                     keywords={[entry.name, entry.provider.name, group.name ?? '']}
                     onSelect={() => {
                       onChoose(agent, entry.id);

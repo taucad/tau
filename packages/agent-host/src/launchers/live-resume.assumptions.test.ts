@@ -9,6 +9,12 @@
  * holds its preconditions (the run started, the step parked inside the block, the checkpoint row was written before
  * the late subscriber joined), so a row that fails for another reason shows as a failing sibling. W2's other rows are
  * in `agent-launcher.live-tail.test.ts`.
+ *
+ * The relaying worker's half (D7, W3: `Answer`, `RelayFrame` with `FlushFirst` and `UnanchorOnLt`) runs on two browser
+ * launchers in this process, over Node's Web Locks and `BroadcastChannel` (`browser/live-relay.fixture.ts`): a delta
+ * still in the holder's broadcast window when the `ls` arrives is posted before the `lt`, and the `relay-fence` trace,
+ * whose `lt` holds nothing of a block the subscriber anchored from relayed frames. W3's other rows are in
+ * `browser/live-relay.test.ts`.
  */
 
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -17,12 +23,21 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { memoryFileSystem, until } from '#browser/leadership.fixture.js';
+import {
+  closeRelayFixture,
+  playHolder,
+  readUntil as readRelayed,
+  relayTab,
+  startTurn,
+  subscribe as subscribeRelayed,
+} from '#browser/live-relay.fixture.js';
 import { sharedRead } from '#harness/harness.fixture.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { createNodeLauncher } from '#launchers/node-launcher.fixture.js';
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
-import type { ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
+import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -413,5 +428,106 @@ describe('LiveResume host assumption: a late subscriber', () => {
       { type: 'tool-output-update' },
     ]);
     expect(received.find((event) => event.type === 'tool-output-update')).toMatchObject({ output: 'reading' });
+  }, 30_000);
+});
+
+describe('LiveResume host assumption: a relaying worker (W3)', () => {
+  afterEach(closeRelayFixture);
+
+  const textStart = (messageId: string): AgentLiveEventPayload => ({ type: 'text-start', messageId, contentIndex: 0 });
+  const textDelta = (messageId: string, delta: string): AgentLiveEventPayload => ({
+    type: 'text-delta',
+    messageId,
+    contentIndex: 0,
+    delta,
+  });
+  const textEnd = (messageId: string, content: string): AgentLiveEventPayload => ({
+    type: 'text-end',
+    messageId,
+    contentIndex: 0,
+    content,
+  });
+  const atZero = (event: SourceLiveEvent): boolean => event.type === 'text-delta' && event.offset === 0;
+  const ended = (event: SourceLiveEvent): boolean => event.type === 'text-end';
+  const relayedShape = (event: SourceLiveEvent): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(event).filter(([key]) => ['type', 'delta', 'offset', 'content'].includes(key)));
+  /** The text a page that applies each delta at its stated offset, or appends one that states none, shows. */
+  const textOf = (events: readonly SourceLiveEvent[]): string => {
+    let text = '';
+    for (const event of events) {
+      if (event.type === 'text-delta') {
+        text = event.offset === undefined ? text + event.delta : text.slice(0, event.offset) + event.delta;
+      } else if (event.type === 'text-end') {
+        text = event.content;
+      }
+    }
+    return text;
+  };
+
+  it("should post a delta still in the holder's broadcast window before the tail it answers an ls with (FlushFirst)", async () => {
+    const chat = 'relay-window';
+    const fileSystem = memoryFileSystem();
+    const holder = relayTab(fileSystem, 'tab-a');
+    const relaying = relayTab(fileSystem, 'tab-b');
+    const { turn } = await startTurn(holder, chat, 'run-1');
+    await turn.publishLive!(textStart('msg-1'));
+    await turn.publishLive!(textDelta('msg-1', 'Held'));
+    const first = subscribeRelayed(relaying.launcher, chat);
+    await readRelayed(first, atZero);
+
+    /* The holder's broadcast window does not end on its own while the timers are held: the deltas wait in it. */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let late: ReturnType<typeof subscribeRelayed>;
+    try {
+      await turn.publishLive!(textDelta('msg-1', ' on'));
+      await turn.publishLive!(textDelta('msg-1', ' hold'));
+      late = subscribeRelayed(relaying.launcher, chat);
+      await readRelayed(late, atZero);
+      /* What the relaying worker's own buffers hold goes out before the timers run free again. */
+      vi.runOnlyPendingTimers();
+    } finally {
+      vi.useRealTimers();
+    }
+    await turn.publishLive!(textDelta('msg-1', '!'));
+    await turn.publishLive!(textEnd('msg-1', 'Held on hold!'));
+    await readRelayed(late, ended);
+    await readRelayed(first, ended);
+
+    expect(late.read.map(relayedShape)).toEqual([
+      { type: 'text-start' },
+      { type: 'text-delta', delta: 'Held on hold', offset: 0 },
+      { type: 'text-delta', delta: '!' },
+      { type: 'text-end', content: 'Held on hold!' },
+    ]);
+    // The subscriber already relayed is sent the held deltas once, before the later ones.
+    expect(textOf(first.read.filter((event) => event.type !== 'text-end'))).toBe('Held on hold!');
+  }, 30_000);
+
+  it('should withhold the next delta of a block an lt holding nothing of it un-anchors, until its end (relay-fence)', async () => {
+    const chat = 'relay-fence';
+    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const holder = playHolder(chat, { sender: 'tab-a', epoch: 1 });
+    /* Registered before any holder is heard; it anchors the block from relayed frames. */
+    const subscription = subscribeRelayed(relaying.launcher, chat);
+    holder.live(textStart('msg-1'));
+    holder.live(textDelta('msg-1', 'A'));
+    await readRelayed(subscription, (event) => event.type === 'text-delta');
+    /* The first heartbeat: the worker asks and discards this subscriber's frames until the lt. */
+    holder.heartbeat();
+    holder.live(textDelta('msg-1', 'B'));
+    await until(() => holder.asks.length === 1);
+    /* The holder's generation was fenced: its tail holds nothing of the block. */
+    holder.answer(holder.asks[0]!, []);
+    holder.live(textDelta('msg-1', 'C'));
+    holder.live(textEnd('msg-1', 'ABC'));
+    await readRelayed(subscription, ended);
+
+    expect(subscription.read.map(relayedShape)).toEqual([
+      { type: 'text-start' },
+      { type: 'text-delta', delta: 'A' },
+      { type: 'text-end', content: 'ABC' },
+    ]);
+    // What the page shows stays a prefix of what the host produced until the block's end.
+    expect(['A', 'ABC']).toContain(textOf(subscription.read.slice(0, 2)));
   }, 30_000);
 });

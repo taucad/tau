@@ -37,6 +37,7 @@ import {
   SheetTitleContext,
   PaneHeader,
 } from '#components/ui/floating-panel.js';
+import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import {
   CoveringSheetFailure,
   CoveringSheetProvider,
@@ -144,7 +145,10 @@ function MobileSurfaceWait({ id }: { readonly id: MobilePanelId }): React.ReactN
   return shape === undefined ? null : <PaneWaitSkeleton shape={shape} label={surfaceTitle(id)} />;
 }
 
-/** A Workbench pane in the sheet: its title, a named Close, then the body the desktop pane renders (D4). */
+/**
+ * A Workbench pane in the sheet: its title, a named Close, then the body the desktop pane renders (D4). The body's
+ * contextual actions go to the header's ⋯ through the header slots, never a row of their own.
+ */
 function MobilePane({
   id,
   children,
@@ -158,10 +162,14 @@ function MobilePane({
   return (
     <FloatingPanel isOpen side='right' onOpenChange={onOpenChange}>
       <FloatingPanelContent>
-        <PaneHeader title={title} />
-        <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>
-          <Suspense fallback={<MobileSurfaceWait id={id} />}>{children}</Suspense>
-        </FloatingPanelContentBody>
+        {/* The header hosts the body's contextual actions: a body hands them to the bar's ⋯ (`PaneHeaderMenuFill`)
+            instead of drawing a toolbar of its own under the header (Rule 6a). */}
+        <PaneHeaderSlots>
+          <PaneHeader title={title} />
+          <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>
+            <Suspense fallback={<MobileSurfaceWait id={id} />}>{children}</Suspense>
+          </FloatingPanelContentBody>
+        </PaneHeaderSlots>
       </FloatingPanelContent>
     </FloatingPanel>
   );

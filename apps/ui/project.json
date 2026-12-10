@@ -535,12 +535,15 @@
       "dependsOn": [
         "test:e2e:chat-viewer",
         "test:e2e:agent-host",
+        "test:e2e:svg-sprite",
         "test:e2e:editor-layout",
         "test:e2e:chat-message-queue",
         "test:e2e:viewer-resize",
+        "test:e2e:subject-has",
         "test:e2e:chat-print",
         "test:e2e:follow-latest-output",
         "test:e2e:terminal-renderer",
+        "test:e2e:workspace-frame",
         "test:e2e:history-lanes",
         "test:e2e:precache-cache-lock"
       ],
@@ -572,6 +575,19 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/workers/agent-host.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:svg-sprite": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "The icon sprite suite with the shipped styles: single-colour symbols stay out of style passes and still paint, logos keep their paint servers (svg-sprite.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/components/icons/svg-sprite.vitest.browser.config.ts"
       }
     },
     "test:e2e:editor-layout": {
@@ -610,6 +626,19 @@
         "command": "vitest run --config app/components/geometry/viewer-resize.vitest.browser.config.ts"
       }
     },
+    "test:e2e:subject-has": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "Computed-style characterization of the app's :has() sites: sidebar rows (coarse pointer in its own browser), model settings, settings header, cookie banner and viewer wait status (subject-has.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/components/subject-has.vitest.browser.config.ts"
+      }
+    },
     "test:e2e:chat-print": {
       "executor": "nx:run-commands",
       "parallelism": false,
@@ -644,6 +673,19 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/components/terminal/terminal-renderer.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:workspace-frame": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "Computed-style characterization of the workspace frame's hand-overs, coarse-pointer rows last (workspace-frame.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
+        "command": "vitest run --config workspace-frame.vitest.browser.config.ts"
       }
     },
     "test:e2e:history-lanes": {

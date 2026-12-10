@@ -62,11 +62,12 @@ function InputGroup({
         'max-md:not-has-[>textarea]:not-has-[>[data-align^=block]]:shape-round',
         'max-md:[&>[data-align=inline-start]:has(>svg)]:pl-[calc((--spacing(9)-1rem)/2-1px)]',
 
-        // Variants based on alignment.
-        'has-[>[data-align=inline-start]]:[&>input]:pl-2',
-        'has-[>[data-align=inline-end]]:[&>input]:pr-2',
-        'has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:[&>input]:pb-3',
-        'has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3',
+        /* Variants based on alignment. The input reads the addon beside it from either side, never through a
+           `:has()` on the group (no non-subject `:has()`: app styling performance, I7). */
+        '[&>input:has(~[data-align=inline-start])]:pl-2 [&>[data-align=inline-start]~input]:pl-2',
+        '[&>input:has(~[data-align=inline-end])]:pr-2 [&>[data-align=inline-end]~input]:pr-2',
+        'has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col [&>input:has(~[data-align=block-start])]:pb-3 [&>[data-align=block-start]~input]:pb-3',
+        'has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col [&>input:has(~[data-align=block-end])]:pt-3 [&>[data-align=block-end]~input]:pt-3',
 
         // Focus state.
         'has-[[data-slot=input-group-control]:focus-visible]:focus-outline',
@@ -94,8 +95,8 @@ const inputGroupAddonVariants = cva(
         'inline-start': 'order-first pl-3 has-[>button]:ml-[-0.45rem] has-[>kbd]:ml-[-0.35rem]',
         'inline-end': 'order-last pr-3 has-[>button]:mr-[-0.45rem] has-[>kbd]:mr-[-0.35rem]',
         'block-start':
-          'order-first w-full justify-start px-3 pt-3 group-has-[>input]/input-group:pt-2.5 [.border-b]:pb-3',
-        'block-end': 'order-last w-full justify-start px-3 pb-3 group-has-[>input]/input-group:pb-2.5 [.border-t]:pt-3',
+          'order-first w-full justify-start px-3 pt-3 has-[~input]:pt-2.5 [input~&]:pt-2.5 [.border-b]:pb-3',
+        'block-end': 'order-last w-full justify-start px-3 pb-3 has-[~input]:pb-2.5 [input~&]:pb-2.5 [.border-t]:pt-3',
       },
     },
     defaultVariants: {

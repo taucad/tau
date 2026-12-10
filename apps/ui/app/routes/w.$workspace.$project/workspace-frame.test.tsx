@@ -8,6 +8,7 @@ import {
   chatComposerCollapsedBoxClassName,
   chatComposerCollapsedEditorAreaClassName,
   chatComposerCollapsedEditorTextClassName,
+  chatComposerRestBoxClassName,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
@@ -61,6 +62,54 @@ const renderFrame = (url: string): HTMLElement => {
 
 const lane = (frame: HTMLElement, name: string): HTMLElement =>
   frame.querySelector<HTMLElement>(`[data-slot=workspace-lane][data-lane=${name}]`)!;
+
+/**
+ * A frame rule written as a Tailwind arbitrary variant: `[selector]:hidden`, `[selector]:invisible`, or
+ * `[selector]:[--name:none]` (or `:hidden`), which sets a property a part's `display` or `visibility` reads, optionally
+ * only on a phone (`max-md:`).
+ */
+const frameRule =
+  /^(?<phone>max-md:)?\[(?<selector>.+)\]:(?:hidden|invisible|\[(?<property>--[\w-]+):(?:none|hidden)\])$/u;
+
+/**
+ * Whether a frame rule takes the element out of view, read from the classes on it and its ancestors with jsdom's own
+ * selector engine, so it holds whatever element a rule is written on: the frame testing its child, or the element
+ * testing its later siblings. jsdom applies no Tailwind, so each rule's selector is matched against the tree as it is.
+ *
+ * @param target - The frame part.
+ * @param options - Whether the viewport is a phone's, where `max-md:` rules apply.
+ * @returns Whether a rule hides it.
+ */
+const givesWay = (target: HTMLElement, { isPhone = false }: { readonly isPhone?: boolean } = {}): boolean => {
+  for (let owner: HTMLElement | undefined = target; owner !== undefined; owner = owner.parentElement ?? undefined) {
+    for (const token of owner.classList) {
+      const groups = frameRule.exec(token)?.groups;
+      /* Only the hand-overs, which test the content (`:has()`); not the tab's or the pending route's own rules. */
+      if (
+        groups === undefined ||
+        !groups['selector']!.includes(':has(') ||
+        (groups['phone'] !== undefined && !isPhone)
+      ) {
+        continue;
+      }
+      owner.dataset['ruleOwner'] = '';
+      const selector = groups['selector']!.replaceAll('_', ' ').replaceAll('&', '[data-rule-owner]');
+      const { property } = groups;
+      /* `matches` on the target and its ancestors, not a document-wide `querySelectorAll`: jsdom's `:has()` over the
+       * whole document took about 2 s a row here and timed out under CI load. */
+      const isHidden =
+        property === undefined
+          ? target.matches(selector)
+          : [...target.classList].some((name) => name.includes(`:var(${property},`)) &&
+            target.closest(selector) !== null;
+      delete owner.dataset['ruleOwner'];
+      if (isHidden) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
 
 describe('WorkspaceFrame', () => {
   beforeEach(() => {
@@ -133,10 +182,17 @@ describe('WorkspaceFrame', () => {
 
   it("draws no lanes under a failure that stands in the workspace's place, and keeps them under a live workspace alert", () => {
     const frame = renderFrame('/w/home/one');
+    const lanes = frame.querySelector<HTMLElement>('[data-slot=workspace-frame-lanes]')!;
+    const alert = document.createElement('div');
+    alert.setAttribute('role', 'alert');
+    frame.append(alert);
 
-    expect(frame.className).toContain(
-      '[&:not([data-workspace-pending]):has([role=alert]:not([data-project-workspace]_*))>[data-slot=workspace-frame-lanes]]:hidden',
-    );
+    expect(givesWay(lanes)).toBe(true);
+    const workspace = document.createElement('section');
+    workspace.dataset['projectWorkspace'] = '';
+    workspace.append(alert);
+    frame.append(workspace);
+    expect(givesWay(lanes)).toBe(false);
   });
 
   /* Review round 2: the lanes follow the live layout's compact rule (under 1120 px), and the query container is the
@@ -316,16 +372,18 @@ describe('WorkspaceFrame', () => {
    * failure in the workspace's place, or the chat lane closed in the live layout. */
   it('hides the composer box, keeping its text, under a failure or while the live chat lane is closed', () => {
     const frame = renderFrame('/w/home/one');
+    const layer = frame.querySelector<HTMLElement>('[data-slot=workspace-frame-composer]')!;
+    const content = document.createElement('section');
+    frame.append(content);
 
-    expect(frame.className).toContain(
-      '[&:not([data-workspace-pending]):has([role=alert]:not([data-project-workspace]_*):not([data-mobile-workspace]_*))>[data-slot=workspace-frame-composer]]:hidden',
-    );
+    content.innerHTML = '<div role="alert"></div>';
+    expect(givesWay(layer)).toBe(true);
     /* The phone workspace's own regions (its docks' assertive live region) are not a failure in its place: the box stays
      * (seen in the production build: the box hid and the typed input lost focus as the phone dock mounted). */
-    expect(frame.className).not.toContain(
-      '[&:not([data-workspace-pending]):has([role=alert]:not([data-project-workspace]_*))>[data-slot=workspace-frame-composer]]:hidden',
-    );
-    expect(frame.className).toContain('[&:has([data-chat-lane=hidden])>[data-slot=workspace-frame-composer]]:hidden');
+    content.innerHTML = '<div data-mobile-workspace="pending"><div role="alert"></div></div>';
+    expect(givesWay(layer)).toBe(false);
+    content.innerHTML = '<div data-chat-lane="hidden"></div>';
+    expect(givesWay(layer)).toBe(true);
     expect(handOffStore.holds({ surface: 'project-composer', scope: 'home/one' })).toBe(true);
   });
 
@@ -522,7 +580,7 @@ describe('WorkspaceFrame', () => {
     expect(shapes[0]!.className).toContain('supports-[anchor-name:--a]:top-[anchor(--frame-chat-header_bottom)]');
     expect(phone!.innerHTML).not.toMatch(/fade-in|slide-in|animate-in/u);
     const sheet = phone!.querySelector<HTMLElement>('[data-frame-part=sheet]')!;
-    expect(sheet.className).toContain('[display:var(--frame-sheet-display,none)]');
+    expect(sheet.className).toContain('var(--frame-sheet-display,none)');
     expect(sheet.className).toContain('top-[calc(100dvh_-_var(--frame-sheet-height,0px))]');
     /* The tab bar names every destination, so a phone's first paint is contentful. */
     expect(phone!.querySelector('[data-frame-part=tab-bar]')).toHaveTextContent('ChatParametersModelAll');
@@ -570,6 +628,8 @@ describe('WorkspaceFrame', () => {
     expect(box).toHaveAttribute('data-composer-rest');
     expect(box.className).toContain('composer-collapsed:min-h-0');
     expect(box.className).toContain(chatComposerCollapsedBoxClassName);
+    /* At rest the box sets the values its parts read (app styling performance, S1). */
+    expect(box.className).toContain(chatComposerRestBoxClassName);
     /* The phone frame's transcript ends at this box's top, so a draft that grows it moves the bars, as live. */
     expect(box.className).toContain('[anchor-name:--frame-composer]');
     /* Its row is drawn from the live composer's shared classes, so the placeholder lands where the live one does. */
@@ -580,9 +640,13 @@ describe('WorkspaceFrame', () => {
     expect(column.className).toContain('max-md:fixed');
     expect(column.className).toContain('max-md:bottom-(--nav-gap)');
     /* Once the live phone workspace shows another surface, the box hides and its text waits in the store. */
-    expect(frame.className).toContain(
-      'max-md:[&:has([data-mobile-workspace=ready]:not([data-mobile-tab=chat]))>[data-slot=workspace-frame-composer]]:hidden',
-    );
+    const workspace = document.createElement('section');
+    workspace.dataset['mobileWorkspace'] = 'ready';
+    workspace.dataset['mobileTab'] = 'parameters';
+    frame.append(workspace);
+    expect(givesWay(layer, { isPhone: true })).toBe(true);
+    workspace.dataset['mobileTab'] = 'chat';
+    expect(givesWay(layer, { isPhone: true })).toBe(false);
   });
 
   /* Operator decision 2026-12-02: on a phone return is a line break, so the placeholder's Send is how an early message
@@ -626,17 +690,207 @@ describe('WorkspaceFrame', () => {
     const phone = frame.querySelector<HTMLElement>('[data-slot=workspace-frame-phone]')!;
     const part = (name: string): string => phone.querySelector<HTMLElement>(`[data-frame-part=${name}]`)!.className;
 
-    /* Every part waits for the workspace's restored layout; the top bar keeps its box in the column, so the viewer's
-     * box below it never moves, and the viewer's box also waits for the live stage. */
-    expect(part('top-bar')).toContain('[[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:invisible');
-    expect(part('viewer')).toContain(
-      '[[data-slot=workspace-frame]:has([data-mobile-workspace=ready]_[data-slot=viewer-stage])_&]:hidden',
-    );
-    expect(part('sheet')).toContain('[[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:hidden');
-    expect(part('tab-bar')).toContain('[[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:hidden');
-    expect(phone.className).toContain(
-      '[[data-slot=workspace-frame]:not([data-workspace-pending]):has([data-slot=project-route-notice])_&]:hidden',
-    );
+    /* Every part waits for the workspace's restored layout, and the viewer's box also waits for the live stage: each
+     * reads the phone frame's hand-over property in its `display`, and the top bar in its `visibility`, so it keeps its
+     * box. The computed styles are held in `workspace-frame.browser.test.tsx`. */
+    expect(part('top-bar')).toContain('[visibility:var(--frame-phone-live-visibility,');
+    expect(part('viewer')).toContain('[display:var(--frame-phone-stage-display,');
+    expect(part('sheet')).toContain('[display:var(--frame-phone-live-display,');
+    expect(part('tab-bar')).toContain(':[display:var(--frame-phone-live-display,');
+    const notice = document.createElement('div');
+    notice.dataset['slot'] = 'project-route-notice';
+    frame.append(notice);
+    expect(givesWay(phone)).toBe(true);
     expect(phone.className).toContain('md:hidden');
+  });
+});
+
+/*
+ * S1 characterization (app styling performance): which frame part gives way to which state of the content under it.
+ * The rules are read from the parts' own classes and matched by a selector engine, so the hand-overs stay the same
+ * whichever element a rule is written on.
+ */
+describe('WorkspaceFrame hand-overs', () => {
+  beforeEach(() => {
+    globalThis.localStorage.clear();
+    resetHandOffStoreForTest();
+  });
+
+  afterEach(() => {
+    globalThis.history.replaceState(null, '', '/');
+    document.documentElement.removeAttribute('style');
+    document.documentElement.removeAttribute(frameTabAttribute);
+  });
+
+  type Parts = Readonly<Record<'lanes' | 'composer' | 'phone' | 'top-bar' | 'viewer' | 'sheet' | 'tab-bar', boolean>>;
+
+  const drawFrame = (content: React.ReactNode, { isPending = false } = {}): Record<keyof Parts, HTMLElement> => {
+    writePhoneFrameHint('home/one', 'chat');
+    globalThis.history.replaceState(null, '', '/w/home/one');
+    render(
+      <MemoryRouter initialEntries={['/w/home/one']}>
+        <Routes>
+          <Route
+            path='/w/:workspace/:project'
+            element={<WorkspaceFrame isPending={isPending}>{content}</WorkspaceFrame>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const frame = document.querySelector('[data-slot=workspace-frame]')!;
+    const slot = (name: string): HTMLElement =>
+      frame.querySelector<HTMLElement>(`[data-slot=workspace-frame-${name}]`)!;
+    const part = (name: string): HTMLElement => frame.querySelector<HTMLElement>(`[data-frame-part=${name}]`)!;
+    return {
+      lanes: slot('lanes'),
+      composer: slot('composer'),
+      phone: slot('phone'),
+      'top-bar': part('top-bar'),
+      viewer: part('viewer'),
+      sheet: part('sheet'),
+      'tab-bar': part('tab-bar'),
+    };
+  };
+
+  const shown = (parts: Record<keyof Parts, HTMLElement>, isPhone: boolean): Parts =>
+    Object.fromEntries(
+      Object.entries(parts).map(([name, element]) => [name, !givesWay(element, { isPhone })]),
+    ) as unknown as Parts;
+
+  const all = (value: boolean): Parts => ({
+    lanes: value,
+    composer: value,
+    phone: value,
+    'top-bar': value,
+    viewer: value,
+    sheet: value,
+    'tab-bar': value,
+  });
+
+  it.each<[string, React.ReactNode, { isPending?: boolean }, { wide: Partial<Parts>; phone: Partial<Parts> }]>([
+    ['nothing ready yet', <p key='p'>content</p>, {}, { wide: {}, phone: {} }],
+    [
+      'the split view sized its panes',
+      <main key='m'>
+        <section data-workspace-lanes='ready' />
+      </main>,
+      {},
+      { wide: { lanes: false }, phone: { lanes: false } },
+    ],
+    [
+      "the split view sized its panes, as the frame's own child",
+      <section key='s' data-workspace-lanes='ready' />,
+      {},
+      { wide: { lanes: false }, phone: { lanes: false } },
+    ],
+    [
+      'the live layout closed the chat lane',
+      <main key='m'>
+        <section data-chat-lane='hidden' />
+      </main>,
+      {},
+      { wide: { composer: false }, phone: { composer: false } },
+    ],
+    [
+      "a failure in the workspace's place",
+      <main key='m'>
+        <div role='alert' />
+      </main>,
+      {},
+      {
+        wide: { lanes: false, composer: false, phone: false },
+        phone: { lanes: false, composer: false, phone: false },
+      },
+    ],
+    [
+      "a failure as the frame's own child",
+      <div key='a' role='alert' />,
+      {},
+      {
+        wide: { lanes: false, composer: false, phone: false },
+        phone: { lanes: false, composer: false, phone: false },
+      },
+    ],
+    [
+      'an alert inside the live desktop workspace',
+      <section key='s' data-project-workspace=''>
+        <div role='alert' />
+      </section>,
+      {},
+      /* The phone frame's own rule spares only the phone workspace's alerts; it is not drawn at desktop width. */
+      { wide: { phone: false }, phone: { phone: false } },
+    ],
+    [
+      'an alert inside the live phone workspace',
+      <section key='s' data-mobile-workspace='pending'>
+        <div role='alert' />
+      </section>,
+      {},
+      { wide: { lanes: false }, phone: { lanes: false } },
+    ],
+    [
+      'a failure while the route is pending',
+      <div key='a' role='alert' />,
+      { isPending: true },
+      { wide: {}, phone: {} },
+    ],
+    [
+      "a notice in the workspace's place",
+      <div key='n' data-slot='project-route-notice' />,
+      {},
+      { wide: { phone: false }, phone: { phone: false } },
+    ],
+    [
+      'a notice while the route is pending',
+      <div key='n' data-slot='project-route-notice' />,
+      { isPending: true },
+      { wide: {}, phone: {} },
+    ],
+    [
+      'the phone workspace restored its layout on the chat sheet',
+      <section key='s' data-mobile-workspace='ready' data-mobile-tab='chat' />,
+      {},
+      {
+        wide: { 'top-bar': false, sheet: false, 'tab-bar': false },
+        phone: { 'top-bar': false, sheet: false, 'tab-bar': false },
+      },
+    ],
+    [
+      'the phone workspace restored its layout on another surface',
+      <div key='d'>
+        <section data-mobile-workspace='ready' data-mobile-tab='parameters' />
+      </div>,
+      {},
+      {
+        wide: { 'top-bar': false, sheet: false, 'tab-bar': false },
+        phone: { composer: false, 'top-bar': false, sheet: false, 'tab-bar': false },
+      },
+    ],
+    [
+      'the phone workspace drew its viewer stage',
+      <section key='s' data-mobile-workspace='ready' data-mobile-tab='chat'>
+        <div>
+          <div data-slot='viewer-stage' />
+        </div>
+      </section>,
+      {},
+      {
+        wide: { 'top-bar': false, viewer: false, sheet: false, 'tab-bar': false },
+        phone: { 'top-bar': false, viewer: false, sheet: false, 'tab-bar': false },
+      },
+    ],
+    [
+      'a viewer stage before the phone workspace is ready',
+      <section key='s' data-mobile-workspace='pending'>
+        <div data-slot='viewer-stage' />
+      </section>,
+      {},
+      { wide: {}, phone: {} },
+    ],
+  ])('with %s, the frame parts give way as before', (...[, content, options, expected]) => {
+    const parts = drawFrame(content, options);
+
+    expect(shown(parts, false)).toEqual({ ...all(true), ...expected.wide });
+    expect(shown(parts, true)).toEqual({ ...all(true), ...expected.phone });
   });
 });

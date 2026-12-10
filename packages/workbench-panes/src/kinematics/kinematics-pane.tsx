@@ -457,15 +457,16 @@ function DriverGroup({
   const shown = isPaged ? matching.slice(0, followerPageSize) : matching;
 
   return (
-    // The header lights while its control row is pointed at, as the viewer shows the same parts.
-    <div data-slot='kinematics-driver-group' className='group/kinematics-driver'>
+    // The header lights while its control row is pointed at, as the viewer shows the same parts. The row sits in the
+    // card's content, after the header, so the header tests its own later sibling (I7).
+    <div data-slot='kinematics-driver-group'>
       <ParameterGroupCard
         title={title}
         searchTerm={term}
         isOpen={isOpen}
         trailing={isOpen ? null : <CollapsedValue dof={driver} />}
         headerProps={headerHandlers}
-        headerClassName='group-has-[[data-driver-control]:hover]/kinematics-driver:bg-sidebar-accent group-has-[[data-driver-control]:focus-within]/kinematics-driver:bg-sidebar-accent'
+        headerClassName='[&:has(~*_[data-driver-control]:hover)]:bg-sidebar-accent [&:has(~*_[data-driver-control]:focus-within)]:bg-sidebar-accent'
         onOpenChange={(next) => {
           onDisclosureChange((current) => ({
             ...current,

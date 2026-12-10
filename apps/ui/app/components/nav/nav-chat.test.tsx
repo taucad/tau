@@ -105,6 +105,6 @@ describe('NavChat', () => {
     const hint = screen.getByRole('link', { name: 'New project' }).querySelector('[data-slot=key-shortcut]');
 
     expect(hint).toHaveAttribute('aria-hidden', 'true');
-    expect(hint).toHaveClass('opacity-0', 'group-hover/key-hint:opacity-100');
+    expect(hint).toHaveClass('opacity-[var(--key-hint-opacity,0)]', 'group-hover/key-hint:opacity-100');
   });
 });

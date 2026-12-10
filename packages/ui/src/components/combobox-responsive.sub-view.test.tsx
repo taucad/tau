@@ -189,3 +189,39 @@ describe.each([
     expect(onSelect).toHaveBeenCalledWith('OpenSCAD');
   });
 });
+
+describe('ComboBoxResponsive sub-view search setting', () => {
+  it('should give a sub-view its own search under a level that has none', async () => {
+    const user = userEvent.setup();
+    render(
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <ComboBoxResponsive
+          title='Export format'
+          description='Choose the format to export.'
+          groupedItems={[{ name: '', items: ['STEP', 'STL'] }]}
+          subViews={[
+            {
+              id: 'more',
+              label: <span>More formats</span>,
+              title: 'More formats',
+              groupedItems: [{ name: '', items: ['PLY', 'OFF'] }],
+              isSearchEnabled: true,
+            },
+          ]}
+          getValue={(item) => item}
+          renderLabel={(item) => item}
+          searchPlaceHolder='Filter formats…'
+          isSearchEnabled={false}
+        >
+          <button type='button'>Format</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Format' }));
+    expect(screen.queryByPlaceholderText('Filter formats…')).toBeNull();
+
+    await user.click(screen.getByRole('option', { name: 'More formats' }));
+    await user.type(screen.getByPlaceholderText('Filter formats…'), 'ply');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['PLY']);
+  });
+});

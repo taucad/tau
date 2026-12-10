@@ -14,6 +14,7 @@ import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Checkbox } from '@taucad/ui/components/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import type { ComboBoxSubView } from '@taucad/ui/components/combobox-responsive';
 import {
   DrawerGroup,
   DrawerGroupLabel,
@@ -24,7 +25,6 @@ import {
 } from '@taucad/ui/components/drawer';
 import { FormatFileIcon } from '@taucad/ui/components/format-badge';
 import { Label } from '@taucad/ui/components/label';
-import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { cn } from '@taucad/ui/utils/cn';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
@@ -627,7 +627,6 @@ function FormatSelector({
   readonly isRow?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const { commonGroups, moreGroups } = useMemo(() => {
     const hasCommonFormat = formats.some(({ format }) => commonExportFormats.has(format));
@@ -651,43 +650,36 @@ function FormatSelector({
 
   const handleSelect = useCallback(
     (value: string) => {
-      setIsMoreOpen(false);
       setIsOpen(false);
       onSelect(value as FileExtension);
     },
     [onSelect],
   );
 
-  const moreFormats =
-    moreGroups.length > 0 ? (
-      <>
-        <div className='border-t' />
-        <div className='p-1'>
-          <ComboBoxResponsive<ExportFormatEntry>
-            groupedItems={moreGroups}
-            renderLabel={renderLabel}
-            getValue={getFormatValue}
-            getKeywords={getFormatKeywords}
-            value={selectedEntry}
-            isOpen={isMoreOpen}
-            title='More formats'
-            description='Choose a less common export format.'
-            searchPlaceHolder='Filter formats…'
-            popoverProperties={{ side: 'right', align: 'end', className: 'w-64' }}
-            onOpenChange={setIsMoreOpen}
-            onSelect={handleSelect}
-          >
-            <MenuItemButton>
-              <span className='flex-1 text-left'>More formats</span>
-              {isMoreSelected ? (
-                <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
-              ) : null}
-              <ChevronRight className='size-3.5 shrink-0 text-muted-foreground' />
-            </MenuItemButton>
-          </ComboBoxResponsive>
-        </div>
-      </>
-    ) : undefined;
+  /* The less common formats are a view of the same list, opened from its own row in its own card: the list draws
+     the row, so it is a drawer row on a phone and a menu row on a desktop, never one of this pane's own. */
+  const moreFormatsView: ReadonlyArray<ComboBoxSubView<ExportFormatEntry>> = useMemo(
+    () =>
+      moreGroups.length > 0
+        ? [
+            {
+              id: 'more-formats',
+              title: 'More formats',
+              label: (
+                <>
+                  <span className='flex-1 text-left'>More formats</span>
+                  {isMoreSelected && selectedFormat ? (
+                    <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
+                  ) : null}
+                </>
+              ),
+              groupedItems: moreGroups,
+              isSearchEnabled: 'auto',
+            },
+          ]
+        : [],
+    [moreGroups, isMoreSelected, selectedFormat],
+  );
 
   return (
     <ComboBoxResponsive<ExportFormatEntry>
@@ -699,9 +691,10 @@ function FormatSelector({
       isOpen={isOpen}
       title='Export format'
       description='Choose the format to export.'
+      searchPlaceHolder='Filter formats…'
       isSearchEnabled={false}
       popoverProperties={{ align: 'start', className: 'w-(--radix-popover-trigger-width) min-w-56' }}
-      footer={moreFormats}
+      subViews={moreFormatsView}
       onOpenChange={setIsOpen}
       onSelect={handleSelect}
     >

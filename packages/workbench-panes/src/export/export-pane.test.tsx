@@ -112,7 +112,13 @@ describe('ExportPane', () => {
     expect(screen.getByRole('region', { name: 'Source' })).toHaveTextContent('Main');
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.dataset['value'])).toEqual(['step', 'glb', 'stl']);
+    // The formats, then the row that opens the rest.
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringMatching(/^step/iu),
+      expect.stringMatching(/^glb/iu),
+      expect.stringMatching(/^stl/iu),
+      'More formats',
+    ]);
     expect(screen.getAllByText(/^(BREP|Mesh)$/u).map((group) => group.textContent)).toEqual(['BREP', 'Mesh']);
   });
 
@@ -131,7 +137,7 @@ describe('ExportPane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     expect(screen.queryByRole('option', { name: /ply/iu })).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: /More formats/u }));
+    fireEvent.click(await screen.findByRole('option', { name: /More formats/u }));
     fireEvent.click(await screen.findByRole('option', { name: /ply/iu }));
     expect(screen.getByRole('button', { name: 'Export format' })).toMatchTextContent(/ply/iu);
 
@@ -139,6 +145,25 @@ describe('ExportPane', () => {
     await waitFor(() => {
       expect(exported).toHaveBeenCalledWith(expect.objectContaining({ formats: ['ply'], zipMultiple: false }));
     });
+  });
+
+  it('should open More formats from a row of its own group, below the formats, naming a format chosen there', async () => {
+    const { source } = createSource();
+    renderPane(source);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
+    const moreRow = await screen.findByRole('option', { name: /More formats/u });
+    const formatRow = screen.getByRole('option', { name: /step/iu });
+    // Its own section: a group of the list, not a row of the formats' groups nor a control outside the list.
+    const moreGroup = moreRow.closest('[data-slot="command-group"]');
+    expect(moreGroup).not.toBeNull();
+    expect(moreGroup).not.toBe(formatRow.closest('[data-slot="command-group"]'));
+    expect(moreRow.closest('[data-slot="command-list"]')).toBe(formatRow.closest('[data-slot="command-list"]'));
+
+    fireEvent.click(moreRow);
+    fireEvent.click(await screen.findByRole('option', { name: /ply/iu }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
+    expect(await screen.findByRole('option', { name: /More formats/u })).toMatchTextContent(/More formats\s*ply/iu);
   });
 
   it('should list every format in the first list when none of them is common', async () => {
@@ -149,7 +174,7 @@ describe('ExportPane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     expect(await screen.findByRole('option', { name: /ply/iu })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /More formats/u })).toBeNull();
+    expect(screen.queryByRole('option', { name: /More formats/u })).toBeNull();
   });
 
   it('should replace the selection rather than add to it', async () => {

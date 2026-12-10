@@ -82,10 +82,11 @@ export type ComboBoxSubView<T> = {
   /** Sub-views pushed from this one, in the same popover or drawer. */
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
   /**
-   * `false` hides this view's own search control while it is open (OP89). Its items still count toward the levels
-   * above and a search typed there lists them (OP94).
+   * This view's own search setting while it is open, in place of the list's: `false` hides its search control (OP89),
+   * `'auto'` or `true` gives a long view a search under a level that has none (a short list's "More formats"). Its
+   * items still count toward the levels above and a search typed there lists them (OP94).
    */
-  readonly isSearchEnabled?: false;
+  readonly isSearchEnabled?: ComboBoxSearchSetting;
 };
 
 /** A sub-view a row opens itself (a rich row's chevron, value or ⋯), with no trigger row of its own. */
@@ -270,12 +271,11 @@ function ComboBoxList<T>({
     () => (getSubViewOf === undefined ? undefined : (item: T): boolean => getSubViewOf(item) !== undefined),
     [getSubViewOf],
   );
-  const isLevelSearchEnabled =
-    resolveSearchEnabled(
-      isSearchEnabled,
-      searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
-      { isPaged: onLoadMore !== undefined },
-    ) && openSubView?.isSearchEnabled !== false;
+  const isLevelSearchEnabled = resolveSearchEnabled(
+    openSubView?.isSearchEnabled ?? isSearchEnabled,
+    searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
+    { isPaged: onLoadMore !== undefined },
+  );
   const [ownSearch, setOwnSearch] = React.useState('');
   const currentSearch = search ?? ownSearch;
   const setCurrentSearch = React.useCallback(

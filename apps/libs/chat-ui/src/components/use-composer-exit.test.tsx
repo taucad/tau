@@ -71,6 +71,20 @@ const pressAsWebKit = (element: HTMLElement): void => {
 };
 
 describe('useComposerExit', () => {
+  /* Phone QA 2026-12-10: a tap put the caret in the editor, then the keyboard's Done dismissed it with no press, and
+   * the composer stayed unfolded because the old press still counted as one inside. */
+  it('should report leaving when the editor blurs with no press after the one that focused it', async () => {
+    const onExit = vi.fn();
+    render(<Composer onExit={onExit} isSurfaceOpen={false} />);
+    const field = screen.getByRole('textbox', { name: 'Edit your message' });
+    fireEvent.pointerDown(field);
+    field.focus();
+    field.blur();
+    await nextFrame();
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
   it('should report leaving when focus moves to a field outside the composer', async () => {
     const { onExit } = renderComposer();
     screen.getByRole('textbox', { name: 'Other field' }).focus();

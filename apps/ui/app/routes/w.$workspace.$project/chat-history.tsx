@@ -91,7 +91,8 @@ const TurnGroup = memo(function ({
   readonly isLast: boolean;
 }) {
   return (
-    <div className='mx-auto flex w-[calc(100%_-_1rem)] max-w-xl flex-col gap-1 py-1'>
+    /* On a phone turns sit 4 px closer, so an answer's actions and the next request read as one compact run. */
+    <div className='mx-auto flex w-[calc(100%_-_1rem)] max-w-xl flex-col gap-1 py-1 max-md:py-0.5'>
       {messageIds.map((id, index) => (
         // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
         <ChatMessageBoundary key={id} messageId={id}>

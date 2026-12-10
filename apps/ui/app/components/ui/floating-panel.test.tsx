@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FloatingPanel,
   PaneHeader,
+  PaneHeaderMenuFill,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,
   FloatingPanelContent,
@@ -485,6 +486,44 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More Files actions' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Collapse all folders' }));
     expect(onCollapse).toHaveBeenCalledOnce();
+  });
+
+  it('should fold a hosted body’s actions behind the bar’s ⋯, before the filter toggle (Rule 6a)', async () => {
+    const onClear = vi.fn();
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <PaneHeaderSlots>
+          <PaneHeader title='Console' />
+          <PaneHeaderMenuFill title='Console'>
+            <DropdownMenuItem onSelect={onClear}>Clear logs</DropdownMenuItem>
+          </PaneHeaderMenuFill>
+          <PaneSearchRegion>
+            <input aria-label='Filter logs' />
+          </PaneSearchRegion>
+        </PaneHeaderSlots>
+      </FloatingPanelContent>,
+    );
+
+    await vi.waitFor(() => {
+      const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+      expect(buttons).toEqual(['More Console actions', 'Show filter']);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More Console actions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear logs' }));
+    expect(onClear).toHaveBeenCalledOnce();
+  });
+
+  it('should render nothing for a body’s menu where no drawer bar hosts it', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeaderMenuFill title='Console'>
+          <DropdownMenuItem>Clear logs</DropdownMenuItem>
+        </PaneHeaderMenuFill>
+      </FloatingPanelContent>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'More Console actions' })).not.toBeInTheDocument();
   });
 
   it('should hand the ⋯ menu’s close to the pane, which may move focus to what an item created', async () => {

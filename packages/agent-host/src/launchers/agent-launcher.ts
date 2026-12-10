@@ -209,6 +209,16 @@ type FanOutTail<Event> = (chatId: string) => Readonly<{
 }>;
 
 /**
+ * The relay of one subscriber of a chat another worker may hold (D7): it gates what the subscriber is sent and puts the
+ * holder's tail on its stream when the holder answers.
+ */
+type FanOutRelay<Event extends { readonly chatId: string }> = (
+  chatId: Event['chatId'],
+  sink: Readonly<{ replay: (events: readonly Event[], withheldInputs: ReadonlySet<string>) => void }>,
+  sent: readonly Event[],
+) => Readonly<{ admit: (event: Event) => boolean; close: () => void }> | undefined;
+
+/**
  * The call a `tool-input-*` event belongs to.
  *
  * @param event - A live event.
@@ -230,18 +240,27 @@ const inputCallOf = (event: { readonly type: string }): string | undefined =>
  * While its tail is sent (within `liveTailSubscriberBytes`, 49,152 bytes), a call whose input was streaming when it
  * joined is sent none of that call's input deltas, only its end; a subscriber sent no tail is sent the input deltas as
  * before the tail existed.
+ *
+ * On a worker that relays another's run (D7) each subscriber also has a relay, which says which published events it is
+ * sent and puts the holder's tail on its stream, behind what it was already sent, with the calls whose input deltas
+ * that tail withholds.
  */
 const createFanOut = <Event extends { readonly chatId: string; readonly type: string }>(
   own: (chatId: string) => () => void,
-  options: Readonly<{ now?: (() => number) | undefined; tail?: FanOutTail<Event> | undefined }> = {},
+  options: Readonly<{
+    now?: (() => number) | undefined;
+    tail?: FanOutTail<Event> | undefined;
+    relay?: FanOutRelay<Event> | undefined;
+  }> = {},
 ) => {
-  const { now, tail } = options;
+  const { now, tail, relay } = options;
   const subscribers = new Map<
     ReadableStreamDefaultController<Event>,
     {
       chatId: string;
       conflater: LiveConflater<Event>;
       withheldInputs: Set<string>;
+      gate: ReturnType<FanOutRelay<Event>>;
       close: (reason?: Error) => void;
     }
   >();
@@ -249,10 +268,23 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
   const drop = (controller: ReadableStreamDefaultController<Event>, reason?: Error): void => {
     subscribers.get(controller)?.close(reason);
   };
+  /* An unbounded buffer would grow this process's heap for every boundary of a run nobody consumes. */
+  const offer = (
+    controller: ReadableStreamDefaultController<Event>,
+    conflater: LiveConflater<Event>,
+    event: Event,
+  ): boolean => {
+    conflater.push(event);
+    if (conflater.size <= fanOutQueueLimit) {
+      return true;
+    }
+    drop(controller, new Error('This subscriber fell too far behind; reattach from its cursor.'));
+    return false;
+  };
   return {
     publish: (event: Event): void => {
-      for (const [controller, { chatId, conflater, withheldInputs }] of subscribers) {
-        if (chatId !== event.chatId) {
+      for (const [controller, { chatId, conflater, withheldInputs, gate }] of subscribers) {
+        if (chatId !== event.chatId || gate?.admit(event) === false) {
           continue;
         }
         const call = withheldInputs.size === 0 ? undefined : inputCallOf(event);
@@ -262,11 +294,7 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
           }
           withheldInputs.delete(call);
         }
-        conflater.push(event);
-        /* An unbounded buffer would grow this process's heap for every boundary of a run nobody consumes. */
-        if (conflater.size > fanOutQueueLimit) {
-          drop(controller, new Error('This subscriber fell too far behind; reattach from its cursor.'));
-        }
+        offer(controller, conflater, event);
       }
     },
     subscribe: (signal: AbortSignal, chatId: string): AsyncIterable<Event> => {
@@ -309,6 +337,7 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
               }
               active = false;
               conflater.close();
+              gate?.close();
               subscribers.delete(controller);
               try {
                 if (reason === undefined) {
@@ -329,12 +358,27 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
             wake = () => {
               conflater.ready();
             };
-            subscribers.set(controller, {
+            const withheldInputs = new Set(replayed?.withheldInputs);
+            /* The holder's answer follows what this subscriber was relayed before it, through the same buffer. */
+            /* This worker's own tail, sent above, counts as relayed: a later answer that lacks it leaves a gap. */
+            const gate = relay?.(
               chatId,
-              conflater,
-              withheldInputs: new Set(replayed?.withheldInputs),
-              close,
-            });
+              {
+                replay: (events, withheld) => {
+                  for (const call of withheld) {
+                    withheldInputs.add(call);
+                  }
+                  /* Behind what it was already buffered, and bounded as a published event is. */
+                  for (const event of events) {
+                    if (!offer(controller, conflater, event)) {
+                      return;
+                    }
+                  }
+                },
+              },
+              replayed?.events ?? [],
+            );
+            subscribers.set(controller, { chatId, conflater, withheldInputs, gate, close });
             signal.addEventListener('abort', abort, { once: true });
           },
           pull: () => {
@@ -478,6 +522,7 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     {
       now: options.monotonicNow,
       tail: (chatId) => liveTail.snapshot(chatId),
+      relay: (chatId, sink, sent) => leading.port?.relayLive?.(chatId, sink, sent),
     },
   );
   /** Chats whose writer this process holds open: their reads are the host's long poll. */
@@ -1003,6 +1048,11 @@ export const createAgentLauncher = (options: AgentLauncherOptions): AgentLaunche
     },
     publishLive: (event) => {
       live.publish(event);
+    },
+    liveTail: (chatId) => {
+      /* D7: what this process buffered for other tabs is posted before the tail it is read behind. */
+      broadcast.flush();
+      return liveTail.snapshot(chatId);
     },
   });
   leading.port = port;

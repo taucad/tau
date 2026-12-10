@@ -14,7 +14,7 @@ import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
-import { PaneHeaderSlot } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { PaneHeaderFill, PaneHeaderSlot } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
@@ -548,6 +548,29 @@ function PaneHeaderMenu({
   );
 }
 
+/**
+ * A hosted pane body's contextual actions, as menu items behind its drawer bar's ⋯ (Mobile UI Policy, Rule 6a). A pane
+ * whose header the host draws (a phone drawer's `MobilePane`) cannot hand `menu` to that header, so its body hands the
+ * items over here instead: they go to the bar's end before the filter toggle, the same ⋯ a pane's own `menu` makes.
+ * Renders nothing where no drawer bar hosts the pane (`useIsPaneHeaderHosted`), where the body keeps its own buttons.
+ *
+ * @param props - The pane's title, which names the ⋯ ("More Console actions"), and its items.
+ * @returns The ⋯ in the host's drawer bar, or nothing.
+ */
+function PaneHeaderMenuFill({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}): React.ReactNode {
+  return (
+    <PaneHeaderFill name='end'>
+      <PaneHeaderMenu title={title}>{children}</PaneHeaderMenu>
+    </PaneHeaderFill>
+  );
+}
+
 type PaneHeaderProps = {
   /** The pane's name: its title, and what its Close names ("Close Files"). */
   readonly title: string;
@@ -925,6 +948,7 @@ export {
   FloatingPanelTrigger,
   FloatingPanelContent,
   PaneHeader,
+  PaneHeaderMenuFill,
   FloatingPanelContentHeaderActions,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,

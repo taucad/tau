@@ -1,0 +1,13 @@
+Review round 1 on #3543 found gaps the model does not reach, because each sits outside what `LiveResume.tla` represents. This note adds them to `2026-12-09-relay-tail-sync.md` and changes none of its correspondence; `LiveResume.tla`, its configurations and every verdict are unchanged.
+
+Programme control accepted that note's ruling: the un-anchoring on `lt` is done in the relaying worker's per-subscriber state, and the page keeps the block's in-order prefix instead of discarding it.
+
+- **Tool calls (left out of the model, which has no tool parts).** A subscriber that was sent a call's `tool-input-start` and some input deltas, then asked, had the deltas posted during the wait discarded; an `lt` past the subscriber budget lists no withheld calls, so the call's later deltas were relayed past that gap. `live-relay.ts` now keeps, per subscriber, the calls whose input start it was sent and whose input has not ended, and on every `lt` adds those still open after the tail to the calls whose input deltas `createFanOut` withholds, as `UnanchorOnLt` mutes a block; the call's `tool-input-end` carries the whole input. The relayed input deltas stay an in-order prefix.
+- **This worker's own tail (out of the model's scope).** A subscriber that joined while this worker held the chat was sent this worker's own tail by `createFanOut`, ahead of the gate, so those blocks were not counted as sent; when this worker then lost the chat and the new holder's `lt` did not hold them, its fenced writer's later offset-less deltas passed the gap. `createFanOut` now hands the relay what it sent (`relayLive`'s `sent`), and `live-relay.ts` counts those starts as relayed. The model has one writer at a time, and a holder that leaves this worker is the old writer still publishing on this worker beside a new holder on another, which needs a second writer; a row in `browser/live-relay.test.ts` covers it instead.
+- **Which worker answers (out of the model's scope).** The model has one holder and one ordered channel. In the code a stale leader inside a steal window also hears an `ls`. The holder now answers only an `ls` whose epoch is its own, and the relay takes an `lt` only from the sender and epoch it asked, under its latest id.
+- **`frames.ts`.** An `lt` is read for its address first; only one addressed to this worker is parsed further. `frames.ts` is not in this manifest.
+
+```sha256
+dcb00969622dc9248b66c5d5b94f9c9f633e21d08d62ff50169e7aab03381fb1  packages/agent-host/src/launchers/agent-launcher.ts#createFanOut
+ed2e440279d19a1e1a4d7331fe74b0ba33224536243c8c843ce2ebae87103972  packages/agent-host/src/browser/live-relay.ts
+```

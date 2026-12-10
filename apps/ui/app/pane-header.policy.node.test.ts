@@ -20,6 +20,9 @@
  * - a surface override on the workbench drawer that depends on which pane is shown;
  * - a drawer bar whose sides are not held at one width, which put a title beside a wide end off the centre line;
  * - Files or Parameters putting more than ⋯ (and the filter toggle) in the drawer bar’s end;
+ * - a flagged or debug pane (Telemetry, Console, Print, Browser, Jobs, Terminal) drawn other than through
+ *   `MobilePane`, or a body under `MobilePane` handing actions to the header other than through `PaneHeaderMenuFill`
+ *   behind `useIsPaneHeaderHosted`, which is how Console came to keep a toolbar of its own under the header;
  * - a sheet header (`DrawerBar`) that holds a Close anywhere but its `start` slot, which is how the project sheet came
  *   to keep its name at the start and Close at the end after every pane had moved, and a phone sheet listed in
  *   `closeAtStartSheets` whose header no longer lays out through `DrawerBar`'s slots.
@@ -65,6 +68,26 @@ const ownHeaderPanels: Readonly<Partial<Record<MobilePanelId, string>>> = {
   converter: 'chat-converter.tsx',
   revisions: 'chat-revisions.tsx',
 };
+
+/**
+ * The panes a person reaches only behind a feature flag, debug mode or the desktop app, each with the file that draws
+ * its body. Each is drawn on a phone through `MobilePane`, whose `PaneHeader` they share with every other surface.
+ * Paths are relative to `apps/ui/app`.
+ */
+const flaggedPaneBodies: ReadonlyArray<readonly [MobilePanelId, string]> = [
+  ['kernel', 'routes/w.$workspace.$project/chat-kernel.tsx'],
+  ['console', 'routes/w.$workspace.$project/chat-console.tsx'],
+  ['print', 'routes/w.$workspace.$project/chat-print.tsx'],
+  ['browser', 'components/browser/browser-pane.tsx'],
+  ['jobs', 'routes/w.$workspace.$project/chat-jobs.tsx'],
+  ['terminal', 'components/terminal/terminal-pane.tsx'],
+];
+
+/**
+ * Bodies under `MobilePane` that have pane actions, which they hand to the drawer bar's ⋯ (`PaneHeaderMenuFill`) while
+ * the header hosts them, in place of a toolbar under the header. Paths are relative to `apps/ui/app`.
+ */
+const hostedMenuBodies: readonly string[] = ['routes/w.$workspace.$project/chat-console.tsx'];
 
 /** What only the pane header itself may name; a hand-built header in a drawer needs at least one. */
 const headerOnlyTokens: readonly string[] = [
@@ -178,6 +201,33 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     const start = hostSource.indexOf('function MobilePane(');
     const wrapper = hostSource.slice(start, hostSource.indexOf('\n}\n', start));
     expect(wrapper).toContain('<PaneHeader title={title} />');
+    // The header and the body share the header's slots, so a body can hand its actions to the bar's ⋯.
+    const slots = wrapper.indexOf('<PaneHeaderSlots>');
+    expect(slots, 'MobilePane scopes its header and body in PaneHeaderSlots').toBeGreaterThan(-1);
+    expect(slots).toBeLessThan(wrapper.indexOf('<PaneHeader title={title} />'));
+    expect(wrapper.indexOf('</PaneHeaderSlots>')).toBeGreaterThan(wrapper.indexOf('</FloatingPanelContentBody>'));
+  });
+
+  it.each(flaggedPaneBodies)('should draw the flagged %s pane’s header through MobilePane', (id, path) => {
+    const surface = cases.get(id) ?? '';
+    const wrapped = surface.includes('<MobilePane id={id}>') || hostSource.includes(`<MobilePane id='${id}'`);
+    expect(wrapped, `'${id}' is wrapped in MobilePane`).toBe(true);
+    expect(ownHeaderPanels[id], `'${id}' draws no header of its own on a phone`).toBeUndefined();
+    expect(statSync(join(appRoot, path)).isFile(), `${path} draws the pane's body`).toBe(true);
+  });
+
+  it.each(hostedMenuBodies)('should fold the %s pane actions behind the drawer bar’s ⋯ while hosted', (path) => {
+    const source = readFileSync(join(appRoot, path), 'utf8');
+    expect(source).toContain('useIsPaneHeaderHosted()');
+    expect(source).toContain('<PaneHeaderMenuFill');
+  });
+
+  it('should hand a hosted body’s actions to the header only from the reviewed bodies', () => {
+    const users = sourceFiles(appRoot)
+      .map((file) => relative(appRoot, file).replaceAll('\\', '/'))
+      .filter((path) => path !== 'components/ui/floating-panel.tsx')
+      .filter((path) => readFileSync(join(appRoot, path), 'utf8').includes('<PaneHeaderMenuFill'));
+    expect(users).toEqual([...hostedMenuBodies]);
   });
 
   it('should export the header whole, never its parts', () => {

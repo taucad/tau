@@ -4,7 +4,8 @@
     {
       "test": "e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it",
       "owner": "rifont",
-      "issue": 3533,
+      "issue": 354,
+      "tracker": "taucad/tau-brain",
       "class": "timing-budget",
       "created": "2026-12-09",
       "expires": "2026-12-23",

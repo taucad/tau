@@ -4,7 +4,8 @@
     {
       "test": "app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
       "owner": "rifont",
-      "issue": 3173,
+      "issue": 353,
+      "tracker": "taucad/tau-brain",
       "class": "unreproduced",
       "created": "2026-11-30",
       "expires": "2026-12-14",

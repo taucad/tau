@@ -45,6 +45,7 @@ import {
 import {
   canonicalModelReferences,
   decodeDataUrl,
+  modelReferenceOf,
   noStoredModels,
   normalizeModelUrl,
   resolveModels,
@@ -340,6 +341,95 @@ type ComponentProps = {
   componentName?: unknown;
   props?: unknown;
   _parsedProps?: unknown;
+  /** `{ zodProps }`: the props schema core parsed `props` with. */
+  config?: unknown;
+};
+
+const isThunk = (value: unknown): value is () => unknown => typeof value === 'function';
+
+/** Zod (v3) wrappers whose input keys are their inner schema's, by the `_def` field that holds it. */
+const innerSchemaFields: ReadonlyMap<unknown, string> = new Map([
+  ['ZodEffects', 'schema'],
+  ['ZodPipeline', 'in'],
+  ['ZodOptional', 'innerType'],
+  ['ZodNullable', 'innerType'],
+  ['ZodDefault', 'innerType'],
+  ['ZodCatch', 'innerType'],
+  ['ZodReadonly', 'innerType'],
+  ['ZodBranded', 'type'],
+]);
+
+/**
+ * The object keys a props schema accepts as input, before any transform renames them (`<cadmodel model>` reaches
+ * `_parsedProps` as `modelUrl`): every key of every object it wraps, through effects, pipelines, unions and
+ * intersections. `undefined` when it accepts any key (a passthrough or catch-all object) or is not a readable schema.
+ */
+const inputKeysOf = (schema: unknown, seen = new Set<unknown>()): Set<string> | undefined => {
+  if (!isRecordObject(schema) || seen.has(schema)) {
+    return new Set();
+  }
+  seen.add(schema);
+  const { _def: definition } = schema;
+  if (!isRecordObject(definition)) {
+    return undefined;
+  }
+  const { typeName } = definition;
+  const inner = innerSchemaFields.get(typeName);
+  if (inner !== undefined) {
+    return inputKeysOf(definition[inner], seen);
+  }
+  const union = (schemas: readonly unknown[]): Set<string> | undefined => {
+    const keys = new Set<string>();
+    for (const member of schemas) {
+      const memberKeys = inputKeysOf(member, seen);
+      if (memberKeys === undefined) {
+        return undefined;
+      }
+      for (const key of memberKeys) {
+        keys.add(key);
+      }
+    }
+    return keys;
+  };
+  switch (typeName) {
+    case 'ZodObject': {
+      const { catchall, shape: declared } = definition;
+      const catchallName =
+        isRecordObject(catchall) && isRecordObject(catchall['_def']) ? catchall['_def']['typeName'] : undefined;
+      const shape = isThunk(declared) ? declared() : declared;
+      return definition['unknownKeys'] === 'passthrough' || catchallName !== 'ZodNever' || !isRecordObject(shape)
+        ? undefined
+        : new Set(Object.keys(shape));
+    }
+    case 'ZodUnion':
+    case 'ZodDiscriminatedUnion': {
+      const options: unknown = definition['options'];
+      return Array.isArray(options) ? union(options) : undefined;
+    }
+    case 'ZodIntersection': {
+      return union([definition['left'], definition['right']]);
+    }
+    case 'ZodLazy': {
+      const { getter } = definition;
+      return isThunk(getter) ? inputKeysOf(getter(), seen) : undefined;
+    }
+    default: {
+      // A string, number or other non-object schema accepts no keys.
+      return new Set();
+    }
+  }
+};
+
+const inputKeysBySchema = new WeakMap<Record<string, unknown>, Set<string> | undefined>();
+
+const cachedInputKeysOf = (schema: unknown): Set<string> | undefined => {
+  if (!isRecordObject(schema)) {
+    return undefined;
+  }
+  if (!inputKeysBySchema.has(schema)) {
+    inputKeysBySchema.set(schema, inputKeysOf(schema));
+  }
+  return inputKeysBySchema.get(schema);
 };
 
 /**
@@ -357,8 +447,10 @@ const countIgnoredProps = (components: Iterable<ComponentProps>): Map<string, nu
       continue;
     }
     const element = component.lowercaseComponentName ?? component.componentName;
+    const { config } = component;
+    const accepted = isRecordObject(config) ? cachedInputKeysOf(config['zodProps']) : undefined;
     for (const [key, value] of Object.entries(raw)) {
-      if (value === undefined || reactPropertyKeys.has(key) || key in parsed) {
+      if (value === undefined || reactPropertyKeys.has(key) || key in parsed || accepted?.has(key) === true) {
         continue;
       }
       const id = `${String(element)}\0${key}`;
@@ -871,11 +963,47 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
 // reuses it. Keyed weakly by the handle's circuit JSON, so it lives as long as that evaluation.
 const converterOutputs = new WeakMap<CircuitElement[], Map<boolean, Promise<ConverterOutput>>>();
 
+// The passed-on references whose model fails to convert on its own. A model can fetch and still not parse (a
+// malformed glTF), which rejects the whole board without the guard seeing a failure; converting each passed-on
+// model alone names the ones to replace, so the others keep their authored models.
+const failingModels = async (
+  { input, passThrough }: { readonly input: readonly CircuitElement[]; readonly passThrough: ReadonlySet<string> },
+  online: boolean,
+): Promise<string[]> => {
+  const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
+  const probes = new Map<string, CircuitElement>();
+  for (const element of input) {
+    const reference = element.type === 'cad_component' ? modelReferenceOf(element) : undefined;
+    const url = reference === undefined ? undefined : normalizeModelUrl(reference.url);
+    if (url !== undefined && passThrough.has(url) && !probes.has(url)) {
+      probes.set(url, element);
+    }
+  }
+  const failing = await Promise.all(
+    [...probes].map(async ([url, element]) => {
+      const probe = await withOfflineFetch(
+        async () => {
+          try {
+            await convertCircuitJsonToGltf(asCircuitJson([element]), { format: 'glb', boardTextureResolution: 0 });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { online },
+      );
+      return probe.value && !probe.failures.has(url) ? [] : [url];
+    }),
+  );
+  return failing.flat();
+};
+
 // Convert with every model reference made local by the resolver. A reference the resolver passed on (a `data:`
 // URL, a part host when online) can still fail: the converter drops a failed GLB or STEP silently and rejects the
 // whole board on a failed OBJ, STL or glTF. So a conversion in which one failed runs again with the failed
-// references (all passed-on ones, when the converter rejected without the guard seeing a failure) as placeholder
-// bodies; each retry has strictly fewer passed-on references, so the recursion ends.
+// references as placeholder bodies. When the converter rejected without the guard seeing a failure, each passed-on
+// model is converted alone to find the failing ones (all of them, if none fails alone); each retry has strictly
+// fewer passed-on references, so the recursion ends.
 const convert = async (
   circuitJson: CircuitElement[],
   {
@@ -910,7 +1038,11 @@ const convert = async (
   );
   const { resolved, glb, error } = attempt.value;
   const failures = [...resolved.passThrough].filter((url) => attempt.failures.has(url));
-  const retry = failures.length > 0 ? failures : error === undefined ? [] : [...resolved.passThrough];
+  let retry = failures;
+  if (failures.length === 0 && error !== undefined && resolved.passThrough.size > 0) {
+    const failing = await failingModels(resolved, online);
+    retry = failing.length > 0 ? failing : [...resolved.passThrough];
+  }
   if (retry.length > 0) {
     return convert(circuitJson, { online, readProjectFile, failed: new Set([...failed, ...retry]) });
   }
@@ -1042,7 +1174,7 @@ export const tscircuitKernel = defineKernel({
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
   name: 'TscircuitKernel',
-  // 1.6: project-file models and `.kicad_mod` footprints (static asset imports evaluate to project references).
+  // 1.6: CodeRabbit placeholder fixes (1.5.1) plus project-file models and `.kicad_mod` footprints (static asset imports evaluate to project references).
   version: `1.6.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {

@@ -196,6 +196,10 @@ const readProjectFiles = async (directory: string): Promise<Record<string, strin
 // Measurement
 // =============================================================================
 
+/** A view that did not render fails the run (exit 1), naming its issues. */
+const renderFailure = (view: string, issues: ReadonlyArray<{ readonly message: string }>): ExitError =>
+  new ExitError(`The ${view} view failed to render: ${issues.map((issue) => issue.message).join('; ')}`, 1);
+
 const isElementArray = (value: unknown): value is CorpusElement[] =>
   Array.isArray(value) && value.every((element) => isRecordObject(element) && typeof element['type'] === 'string');
 
@@ -227,6 +231,9 @@ const measureThroughKernel = async (directory: string, entry: string): Promise<M
     if (pcb.superseded) {
       throw new ExitError('The pcb render was superseded.', 1);
     }
+    if (!pcb.rendering.success) {
+      throw renderFailure('pcb', pcb.rendering.issues);
+    }
 
     const exported = await document.export('circuit');
     if (!exported.success) {
@@ -246,7 +253,10 @@ const measureThroughKernel = async (directory: string, entry: string): Promise<M
     if (board.superseded) {
       throw new ExitError('The board render was superseded.', 1);
     }
-    const artifact = board.rendering.success ? asKnownArtifact(board.rendering.artifact) : undefined;
+    if (!board.rendering.success) {
+      throw renderFailure('board', board.rendering.issues);
+    }
+    const artifact = asKnownArtifact(board.rendering.artifact);
     const meshNodeNames = new Set<string>();
     if (artifact?.mimeType === 'model/gltf-binary') {
       const io = await createNodeIo();

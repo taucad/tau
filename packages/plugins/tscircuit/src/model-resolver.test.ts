@@ -126,6 +126,10 @@ describe('model references', () => {
     const binary = decodeDataUrl('data:model/gltf-binary;base64,Z2xURg==');
     expect(binary?.mediaType).toBe('model/gltf-binary');
     expect([...(binary?.bytes ?? [])]).toEqual([0x67, 0x6c, 0x54, 0x46]);
+    // Percent escapes are bytes, not UTF-8: %80 is byte 128 as in its base64 form, and a stray % stays as it is.
+    expect([...(decodeDataUrl('data:application/octet-stream,%80%ff%')?.bytes ?? [])]).toEqual([0x80, 0xff, 0x25]);
+    expect([...(decodeDataUrl('data:application/octet-stream;base64,gA==')?.bytes ?? [])]).toEqual([0x80]);
+    expect(new TextDecoder().decode(decodeDataUrl('data:text/plain,caf%C3%A9 é')?.bytes)).toBe('café é');
     expect(decodeDataUrl('data:;base64,@@')).toBeUndefined();
     expect(decodeDataUrl('data:no-comma')).toBeUndefined();
   });
@@ -175,19 +179,51 @@ describe('resolveModels', () => {
     expect(fetchAsset).not.toHaveBeenCalled();
   });
 
-  it('should place the body in the model frame of a part turned by its authored rotation offset', async () => {
-    const circuit = partOf('U1', {
-      model_glb_url: 'https://parts.example.com/u1.glb',
-      rotation: { x: 0, y: 0, z: 90 },
-    });
+  it('should give a placeholder the footprint frame, whatever the authored model offset and turn', async () => {
+    const circuit = [
+      ...partOf('U1', {
+        model_glb_url: 'https://parts.example.com/u1.glb',
+        position: { x: 6, y: 2, z: 0.8 },
+        rotation: { x: 90, y: 0, z: 45 },
+      }),
+    ];
 
     const { input, issues } = await resolveModels(circuit, offline);
 
-    // A 4 x 3 courtyard turned a quarter in the model frame: 2.5 wide and 3.5 deep.
-    expect(parseGenericBodyUrl(String(cadOf(input, 'U1')['model_glb_url']))).toMatchObject({ width: 2.5, depth: 3.5 });
+    // The 4 x 3 courtyard less its excess, square to the footprint and centred on it: no 6.29 mm envelope.
+    const cad = cadOf(input, 'U1');
+    expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
+    expect(cad).toMatchObject({ position: { x: 5, y: 2, z: 0.8 }, rotation: { x: 0, y: 0, z: 0 } });
     expect(issues.map((issue) => issue.message)).toEqual([
       'U1 shows a placeholder body: its 3D model is on parts.example.com, which is not a tscircuit part host, so it is not downloaded.',
     ]);
+  });
+
+  it('should place a bottom-layer placeholder at its courtyard, flipped but not mirrored off it', async () => {
+    const circuit = partOf('U1', {
+      model_glb_url: 'https://parts.example.com/u1.glb',
+      layer: 'bottom',
+      position: { x: 6, y: 2, z: -0.8 },
+      rotation: { x: 0, y: 180, z: 0 },
+    }).map((element) =>
+      element.type === 'pcb_component'
+        ? { ...element, layer: 'bottom', rotation: 30 }
+        : element.type === 'pcb_courtyard_rect'
+          ? { ...element, center: { x: 5 + Math.cos(Math.PI / 6), y: 2 + Math.sin(Math.PI / 6) }, ccw_rotation: 30 }
+          : element,
+    );
+
+    const { input } = await resolveModels(circuit, offline);
+
+    // The courtyard sits 1 mm along the footprint's turned X: the body's centre is there, not reflected about the model.
+    const cad = cadOf(input, 'U1');
+    expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
+    const position = cad['position'] as { x: number; y: number; z: number };
+    expect(position.x).toBeCloseTo(5 + Math.cos(Math.PI / 6), 2);
+    expect(position.y).toBeCloseTo(2 + Math.sin(Math.PI / 6), 2);
+    expect(position.z).toBe(-0.8);
+    // Core's bottom-layer convention: flipped about Y with the board-plane angle negated.
+    expect(cad['rotation']).toEqual({ x: 0, y: 180, z: -30 });
   });
 
   it('should report each form with its reason, one warning per part, in circuit order', async () => {

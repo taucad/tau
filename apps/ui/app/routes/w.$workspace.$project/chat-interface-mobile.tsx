@@ -312,16 +312,18 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
 const coveringSheetStatus = <CoveringSheetStatus />;
 
 /**
- * A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. Full ends below the
- * status bar (C2); every lower detent is that fraction of the whole viewport, so half is a true 50% (operator,
- * 2026-12-10), which vaul reaches through {@link useVaulSnapPoints}.
+ * A snap point's visible height as a CSS length: a fraction of the screen, or a fixed height. Full ends below the
+ * status bar (C2); every lower detent is that fraction of the phone's whole screen height (`--screen-height`, set
+ * pre-paint by the frame hint; operator, 2026-12-11), which vaul reaches through {@link useVaulSnapPoints}.
  */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
 function snapPointLength(point: number | string | null): string {
   if (typeof point === 'string') {
     return point;
   }
-  return Number(point) === 1 ? '100dvh - env(safe-area-inset-top)' : `${Number(point)} * 100dvh`;
+  return Number(point) === 1
+    ? '100dvh - env(safe-area-inset-top)'
+    : `min(${Number(point)} * var(--screen-height, 100dvh), 100dvh - env(safe-area-inset-top))`;
 }
 
 /** The top safe area in CSS pixels, read once per viewport change; 0 on the server and before a measure. */
@@ -338,9 +340,16 @@ const readTopInset = (): number => {
   return measuredTopInset;
 };
 
-/** The half detent in vaul's terms: vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which
- * starts below the top safe area, so a true 50% is 0.5 plus that inset's share of the viewport. */
-const readVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint + readTopInset() / window.innerHeight;
+/** The half detent in vaul's terms. The sheet shows half the phone's whole screen height, not the viewport's
+ * (operator, 2026-12-11): vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which starts
+ * below the top safe area, so the snap is that height plus the inset over the viewport, kept short of full. */
+const readVaulHalfSnapPoint = (): number => {
+  const viewport = window.innerHeight;
+  const screenHeight = Math.max(window.screen.height || viewport, viewport);
+  return Math.min((mobileDrawerOpenSnapPoint * screenHeight + readTopInset()) / viewport, maxVaulHalfSnapPoint);
+};
+/** The highest the half detent goes, so it stays a detent apart from full on a short viewport. */
+const maxVaulHalfSnapPoint = 0.9;
 const readServerVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint;
 const subscribeViewportResize = (onChange: () => void): (() => void) => {
   const handleResize = (): void => {

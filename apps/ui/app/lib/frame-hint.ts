@@ -204,7 +204,7 @@ export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVa
       ? '0px'
       : phone.snap === 1
         ? 'calc(100dvh - env(safe-area-inset-top))'
-        : `calc(${phone.snap} * 100dvh)`,
+        : `min(calc(${phone.snap} * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))`,
 });
 
 /** The last stored value read, and its parse; `''` before the first read, which no stored record is. */
@@ -380,6 +380,7 @@ export const writePhoneFrameHint = (key: string, tab: MobilePanelId, now: number
 export const buildFrameHintScript = (): string =>
   `(()=>{const h=document.documentElement,s=h.style;` +
   `try{s.setProperty('--wait-offset',-Math.round(performance.now())+'ms')}catch(e){}` +
+  `try{s.setProperty('--screen-height',screen.height+'px')}catch(e){}` +
   `try{const m=/^\\/w\\/([^/]+)\\/([^/]+)/.exec(location.pathname);if(!m)return;` +
   `const r=JSON.parse(localStorage.getItem(${JSON.stringify(frameHintStorageKey)})||'null');` +
   `const e=r&&r.v===1&&r.projects&&r.projects[m[1]+'/'+m[2]];if(!e||typeof e!=='object')return;` +
@@ -397,6 +398,6 @@ export const buildFrameHintScript = (): string =>
   `if(f&&typeof f==='object'&&${JSON.stringify(mobilePanelIds)}.includes(f.tab)&&(f.snap===${mobileDrawerOpenSnapPoint}||f.snap===1)){` +
   `const t=f.tab,v=t==='viewer';` +
   `s.setProperty('--frame-sheet-display',v?'none':'flex');` +
-  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'calc('+f.snap+' * 100dvh)');` +
+  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'min(calc('+f.snap+' * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))');` +
   `h.setAttribute(${JSON.stringify(frameTabAttribute)},v?'model':t==='chat'||t==='parameters'?t:'all')}` +
   `}catch(e){}})()`;

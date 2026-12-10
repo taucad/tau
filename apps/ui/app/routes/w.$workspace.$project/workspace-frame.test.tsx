@@ -593,7 +593,9 @@ describe('WorkspaceFrame', () => {
     const frame = renderFrame('/w/home/one');
 
     expect(frame.style.getPropertyValue('--frame-sheet-display')).toBe('flex');
-    expect(frame.style.getPropertyValue('--frame-sheet-height')).toBe('calc(0.5 * 100dvh)');
+    expect(frame.style.getPropertyValue('--frame-sheet-height')).toBe(
+      'min(calc(0.5 * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))',
+    );
     expect(document.documentElement.getAttribute(frameTabAttribute)).toBe('parameters');
   });
 

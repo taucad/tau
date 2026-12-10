@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T09:32:40.092Z",
+  "updatedAt": "2026-12-10T09:34:14.713Z",
   "ingested": [
     {
       "run": 45796036699,
@@ -24134,6 +24134,32 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48514748440,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "2e057f3495babad87e73c1d32cf1e898ba149e4a",
+      "at": "2026-12-10T09:32:55Z",
+      "conclusion": "failure",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48515106509,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3572",
+      "sha": "cadbe50ff25e321716bb2a231d8eca88ac8213cb",
+      "at": "2026-12-10T09:33:59Z",
+      "conclusion": "cancelled",
+      "artifacts": 6,
+      "counted": 123,
+      "replayed": 4922,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24315,14 +24341,14 @@
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 417,
-      "tests": 834,
+      "executions": 418,
+      "tests": 836,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T09:28:21Z",
+      "lastSeen": "2026-12-10T09:33:59Z",
       "targets": {
-        "test:server-modes linux-x64": 397
+        "test:server-modes linux-x64": 398
       }
     },
     "api-email:test": {
@@ -24480,14 +24506,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 512,
-      "tests": 512,
+      "executions": 513,
+      "tests": 513,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-10T08:52:48Z",
+      "lastSeen": "2026-12-10T09:32:55Z",
       "targets": {
-        "vitest linux-x64 project=suites": 479
+        "vitest linux-x64 project=suites": 480
       }
     },
     "archive-core:test": {
@@ -25906,14 +25932,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 849,
-      "tests": 89074,
+      "executions": 850,
+      "tests": 89195,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-10T09:29:39Z",
+      "lastSeen": "2026-12-10T09:33:59Z",
       "targets": {
-        "test linux-x64": 849
+        "test linux-x64": 850
       }
     },
     "ui-e2e:test:e2e:adaptive": {

@@ -9,7 +9,6 @@ import { useCommentPins } from '#cad/comment-pins.jsx';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { Separator } from '@taucad/ui/components/separator';
 import { Button } from '@taucad/ui/components/button';
-import { floatingChromeClass } from '@taucad/ui/components/tab-bar.variants';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -388,6 +387,12 @@ function useViewerBarOpen(
   }, [isPhoneOpen]);
   return [!isMobile || isPhoneOpen, toggle];
 }
+
+/**
+ * The phone's floating chrome surface (`floatingChromeClass` in `@taucad/ui/components/tab-bar.variants`, which the
+ * top bar's circles and the tab bar draw): repeated literally, so the viewer adds no request to a page's critical tier.
+ */
+const floatingChromeClass = 'border bg-background shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
 
 /**
  * The phone's always-present toggle in the stage's bottom-right corner that shows and hides the bar: a one-tool capsule the

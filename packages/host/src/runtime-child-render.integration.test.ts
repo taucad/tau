@@ -509,7 +509,25 @@ describe('daemon runtime child per agent root (from source)', () => {
          * must render. */
         const first = await sendStep('send-1');
         const firstOutcome = outcomes.at(-1);
-        expect(['send_files:made', 'send_files:timeout']).toContain(firstOutcome);
+        /* A render that failed for another reason names it: the STEP opened on the root's runtime child, as the send did. */
+        const reason =
+          firstOutcome === 'send_files:made' || firstOutcome === 'send_files:timeout'
+            ? ''
+            : await (async () => {
+                const client = await daemon.clientFor(daemon.workspaceRoot);
+                const document = client.open({
+                  source: { path: 'plate.step' },
+                  watch: false,
+                });
+                try {
+                  return await withTimeout(render(document), 60_000, 'plate.step render');
+                } catch (error) {
+                  return error instanceof Error ? error.message : String(error);
+                } finally {
+                  document.close();
+                }
+              })();
+        expect(['send_files:made', 'send_files:timeout'], reason).toContain(firstOutcome);
         const sentId = firstOutcome === 'send_files:made' ? 'send-1' : 'send-2';
         const sent = sentId === 'send-1' ? first : await sendStep(sentId);
         const [plate] = (sent.content as { files: Array<{ render?: { path: string } }> }).files;

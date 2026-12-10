@@ -128,3 +128,46 @@ test('should open and close the account menu with no document-level write and no
     expect(submissions).toBe(0);
   }
 });
+
+/*
+ * App styling performance B1: a dialog that is open in the first render (a settings deep link) hydrates in place. When
+ * it portalled during hydration, React threw the server's document away and rendered it again on the client: the
+ * inline script that appends the icon sprite never ran again, so every `<use>` on the page pointed at nothing.
+ */
+test('should hydrate a settings deep link with every icon resolved', async () => {
+  await target.setViewport({ width: 1440, height: 900 });
+  await target.navigate('/?settings=general');
+  const dialog = selectors.getByRole('dialog');
+  await target.expectVisible(dialog, 60_000);
+  await target.expectVisible(selectors.getByRole('navigation', { name: 'Settings navigation' }), 30_000);
+  /* The sprite arrives after the stylesheets; give it the time a slow runner needs. */
+  await target
+    .waitFor(() => document.querySelector('#tau-svg-sprite') !== null, undefined, { timeout: 15_000 })
+    .catch(() => undefined);
+  const icons = await target.evaluate(() => {
+    const references = [...document.querySelectorAll('use')].map((use) => use.getAttribute('href') ?? '');
+    return {
+      sprite: document.querySelector('#tau-svg-sprite') !== null,
+      references: references.length,
+      unresolved: references.filter(
+        (href) => href.startsWith('#') && document.querySelector(`#${CSS.escape(href.slice(1))}`) === null,
+      ),
+      inOverlayRoot: document.querySelector('[role="dialog"]')?.closest('[data-slot="overlay-root"]') !== null,
+    };
+  });
+  const { consoleMessages, pageErrors } = await target.events();
+  /*
+   * B1 is the failure that makes React render the document again, not an attribute it leaves as the server wrote it
+   * (development servers also report a script whose source the two transforms print differently).
+   */
+  const hydration = [
+    ...consoleMessages.map((message) => message.text),
+    ...pageErrors.map((error) => JSON.stringify(error)),
+  ]
+    .filter((text) => /hydration failed|error while hydrating|regenerated on the client/iu.test(text))
+    .map((text) => text.slice(0, 200));
+
+  expect(hydration, 'no hydration failure').toEqual([]);
+  expect(icons.references, 'the page draws icons').toBeGreaterThan(0);
+  expect(icons, `icons: ${JSON.stringify(icons)}`).toMatchObject({ sprite: true, unresolved: [], inOverlayRoot: true });
+});

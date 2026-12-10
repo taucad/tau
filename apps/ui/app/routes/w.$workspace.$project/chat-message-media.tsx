@@ -26,7 +26,7 @@ import { attachmentUrlPrefix, isAttachmentUrl } from '@taucad/chat-ui/utils/atta
 /**
  * One piece of media: an `attachments/…` reference, a project path or a `data:` URL, and what its bytes are.
  *
- * `url` is what is shown. `id` is what the media is, when that differs: a presented capture shows its card picture but
+ * `url` is what is shown. `identity` is what the media is, when that differs: a presented capture shows its card picture but
  * is still that capture, so the chat's carousel holds the two as one slide. `downloadName` is the name the carousel's
  * Download saves it under.
  */
@@ -34,7 +34,7 @@ export type ChatMedia = {
   readonly url: string;
   readonly mediaType: string;
   readonly filename?: string;
-  readonly id?: string;
+  readonly identity?: string;
   readonly downloadName?: string;
 };
 

@@ -267,7 +267,7 @@ export const deliveredFileMedia = (file: DeliveredFile): ChatMedia => ({
   url: file.url,
   mediaType: file.urlType,
   filename: file.name,
-  id: file.isCapture ? file.path : file.url,
+  identity: file.isCapture ? file.path : file.url,
   downloadName: file.name,
 });
 
@@ -281,7 +281,7 @@ export const deliveredViewMedia = (view: DeliveredView): ChatMedia => ({
   url: view.url,
   mediaType: view.urlType,
   filename: view.label,
-  id: view.isCapture ? view.path : view.url,
+  identity: view.isCapture ? view.path : view.url,
   downloadName: view.downloadName,
 });
 
@@ -331,7 +331,7 @@ export const transcriptImages = (
       if (!media.mediaType.startsWith('image/')) {
         continue;
       }
-      const key = media.id ?? media.url;
+      const key = media.identity ?? media.url;
       const at = placed.get(key);
       if (at === undefined) {
         placed.set(key, images.length);
@@ -348,7 +348,7 @@ export const transcriptImages = (
 const carouselItem = (media: ChatMedia, index: number): ImageCarouselDialogItem => {
   const downloadName = media.downloadName ?? media.filename;
   return {
-    id: media.id ?? media.url,
+    id: media.identity ?? media.url,
     src: media.url,
     mediaType: media.mediaType,
     alt: media.filename ?? `Agent image ${String(index + 1)}`,

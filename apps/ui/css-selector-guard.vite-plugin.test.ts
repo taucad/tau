@@ -42,6 +42,7 @@ describe('findNonSubjectHas', () => {
     expect(findNonSubjectHas(css)).toEqual([
       expect.objectContaining({
         selector: String.raw`.group-has-\[\:focus-visible\]\/row\:opacity-100:is(:where(.group\/row):has(:focus-visible) *)`,
+        // oxlint-disable-next-line tau-lint/no-non-subject-has -- The guard's own fixture: the class it must report.
         classes: ['group-has-[:focus-visible]/row:opacity-100', 'group/row'],
       }),
     ]);

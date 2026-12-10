@@ -484,8 +484,9 @@ function SidebarFooter({ className, ...properties }: React.ComponentProps<'div'>
         'flex flex-col gap-2 p-0.5',
         /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges. Its bottom gap is the
            floating tab bar's (`--nav-gap`): the home-indicator inset less 14px, never less than 12px, so a Safari tab's
-           controls sit 12px above the toolbar and an installed app's as low as the tab bar (operator, 2026-12-10). */
-        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-(--sidebar-content-inset) in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[max(12px,calc(env(safe-area-inset-bottom)-14px))]',
+           controls sit 12px above the toolbar and an installed app's as low as the tab bar. In a browser tab the side
+           inset is 16px, the header Search circle's, rather than the content inset (operator, 2026-12-10). */
+        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-[var(--sidebar-bar-inset,var(--sidebar-content-inset))] [@media(display-mode:browser)]:[--sidebar-bar-inset:16px] in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[max(12px,calc(env(safe-area-inset-bottom)-14px))]',
         className,
       )}
       {...properties}

@@ -84,3 +84,68 @@ export const buildCardLookOptions = (input: CardLookInput): CardLookOptions => c
  */
 export const buildModelRenderOptions = (): CardLookOptions =>
   buildCardLookOptions({ camera: createIsometricCaptureCamera(), width: 192, height: 144, displayWidth: 64 });
+
+/**
+ * One triangle in the XY plane and its three edges as a line primitive: the smallest GLB that draws what a card does,
+ * a surface and its edges, so the warm-up starts the line pipeline as well as the surface one.
+ */
+const warmupGlb = (): Uint8Array<ArrayBuffer> => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const edges = new Uint16Array([0, 1, 1, 2, 2, 0]);
+  const binary = new Uint8Array(positions.byteLength + edges.byteLength);
+  binary.set(new Uint8Array(positions.buffer), 0);
+  binary.set(new Uint8Array(edges.buffer), positions.byteLength);
+  const json = new TextEncoder().encode(
+    JSON.stringify({
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [
+        {
+          primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 0 }, indices: 1, mode: 1 }],
+        },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 1, componentType: 5123, count: 6, type: 'SCALAR' },
+      ],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: positions.byteLength },
+        { buffer: 0, byteOffset: positions.byteLength, byteLength: edges.byteLength },
+      ],
+      buffers: [{ byteLength: binary.byteLength }],
+    }),
+  );
+  const jsonLength = Math.ceil(json.byteLength / 4) * 4;
+  const bytes = new Uint8Array(12 + 8 + jsonLength + 8 + binary.byteLength);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46_54_6c_67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.byteLength, true);
+  view.setUint32(12, jsonLength, true);
+  view.setUint32(16, 0x4e_4f_53_4a, true);
+  bytes.fill(0x20, 20, 20 + jsonLength);
+  bytes.set(json, 20);
+  const bin = 20 + jsonLength;
+  view.setUint32(bin, binary.byteLength, true);
+  view.setUint32(bin + 4, 0x00_4e_49_42, true);
+  bytes.set(binary, bin + 8);
+  return bytes;
+};
+
+/**
+ * A warm-up render: a triangle and its edges, drawn exactly as a model render ({@link buildModelRenderOptions}). Sent
+ * through a host's image exporter as an export or `send_files` starts, it starts the image runtime's renderer while the
+ * model is still being built or checked: the worker, its GPU device and what it allocates for that size and look,
+ * which on a 4-core lavapipe host is about 2.3 s. The model render that follows then takes tens of milliseconds, not
+ * that start inside its 2 s budget. A smaller warm-up does not do: it leaves about 1.5 s of the start to the first
+ * render at the card's size (measured 2026-12-10, `runtime-child-render.integration.test.ts`, R9).
+ *
+ * @returns The GLB and its options, fresh on each call.
+ * @public
+ */
+export const buildImageWarmup = (): Readonly<{ content: Uint8Array<ArrayBuffer>; exportOptions: CardLookOptions }> => ({
+  content: warmupGlb(),
+  exportOptions: buildModelRenderOptions(),
+});

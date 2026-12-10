@@ -393,6 +393,27 @@ describe('handleSendFiles', () => {
       ]);
     });
 
+    it('should start the renderer before it checks a delivered model, and not for a delivery with no model', async () => {
+      const fileSystem = fileSystemOf({ 'cad/plate.step': fileStat(200_000), 'notes.txt': fileStat(10) });
+      const warmModelRender = vi.fn();
+      const graphics = { ...graphicsWith(vi.fn(madeRender)), warmModelRender };
+
+      await handleSendFiles(
+        { toolCallId: 'call_w', caption: 'Plate', files: [{ path: 'cad/plate.step' }] },
+        { fileSystem, graphics },
+      );
+      expect(warmModelRender).toHaveBeenCalledOnce();
+      expect(warmModelRender.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(fileSystem.stat).mock.invocationCallOrder[0]!,
+      );
+
+      await handleSendFiles(
+        { toolCallId: 'call_n', caption: 'Notes', files: [{ path: 'notes.txt' }] },
+        { fileSystem, graphics },
+      );
+      expect(warmModelRender).toHaveBeenCalledOnce();
+    });
+
     it('should never open a file past its size gate, and record it as too large', async () => {
       const fileSystem = fileSystemOf({
         'big.step': fileStat(modelRenderSizeGate.brep + 1),

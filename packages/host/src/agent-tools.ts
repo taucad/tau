@@ -992,6 +992,8 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
     const { kernelClient, graphics, images } = createRuntimeAgentClients({
       runtime: async () => requireRuntime(),
       ...(options.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: options.recordRenderOutcome }),
+      /* A cold image runtime starts in about 2.4 s; started with the export, the export's render fits its budget. */
+      warmImageRuntime: true,
       mapRuntimeError: runtimeFailure,
       admissionLimits: async () => {
         if (!runsNativeGeoSpec(options)) {

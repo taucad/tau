@@ -318,6 +318,12 @@ export type RpcGraphicsClient = {
     file: Readonly<{ path: string }>,
     signal: AbortSignal,
   ): Promise<Readonly<{ render?: ExportFile; outcome: RpcRenderOutcome }>>;
+  /**
+   * Start the host's image runtime now, without waiting: `send_files` calls it as it starts when it delivers a model,
+   * so a cold renderer starts while the call checks its files and a render on send does not pay that start inside
+   * `modelRenderBudget`. Never throws. A host that leaves it out starts the renderer at its first render.
+   */
+  warmModelRender?(): void;
   /** Records one render outcome, for `export_model` and for each model `send_files` renders or gates. Optional. */
   recordRenderOutcome?(event: RpcRenderOutcomeEvent): void;
 };

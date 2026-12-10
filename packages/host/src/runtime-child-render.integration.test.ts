@@ -31,6 +31,7 @@ import { createNodeVmFileSystem } from 'geospec/runner/node';
 import { Engine, initialize } from 'geospec-engine/wasm';
 import { createNativeGeoSpecRunner } from 'geospec/runner/native';
 import type { RuntimeClient } from '@taucad/runtime/client';
+import { buildImageWarmup } from '@taucad/agent-tools/runtime';
 
 import { createHostToolRegistry } from '#agent-tools.js';
 import type { HostRuntimeClient } from '#agent-tools.js';
@@ -421,6 +422,8 @@ describe('daemon runtime child per agent root (from source)', () => {
         }
         /* Every render goes through the image runtime; the root's runtime child is never asked to transcode. */
         const transcodes: string[] = [];
+        const warmups: number[] = [];
+        const renders: number[] = [];
         const outcomes: string[] = [];
         const registry = createHostToolRegistry({
           workspaceRoot: daemon.workspaceRoot,
@@ -439,8 +442,17 @@ describe('daemon runtime child per agent root (from source)', () => {
             const client = await imageClient();
             return {
               transcode: async (input) => {
-                transcodes.push(`${input.from}->${input.to}`);
-                return client.transcode(input);
+                /* A warm-up render starts the renderer and is never shown. */
+                const warmup = input.files[0]?.bytes.byteLength === buildImageWarmup().content.byteLength;
+                const started = performance.now();
+                const result = await client.transcode(input);
+                if (warmup) {
+                  warmups.push(Math.round(performance.now() - started));
+                } else {
+                  transcodes.push(`${input.from}->${input.to}`);
+                  renders.push(Math.round(performance.now() - started));
+                }
+                return result;
               },
             };
           },
@@ -461,11 +473,12 @@ describe('daemon runtime child per agent root (from source)', () => {
           return `${bytes.subarray(0, 4).toString('latin1')}${bytes.subarray(8, 12).toString('latin1')}`;
         };
 
-        /* The first transcode starts the image runtime's renderer: 1.2 to 2.4 s on this 4-core lavapipe host, which a
-         * cold export's 2 s budget may miss (the export then has no render and records `timeout`). Measured, then warm. */
+        /* The first transcode starts the image runtime's renderer: 1.2 to 2.4 s on this 4-core lavapipe host, more than
+         * a cold export's 2 s render budget. The export starts it with a warm-up render while the model builds, so even
+         * the cold export's render is made. */
         const cold = await call('export-cold', 'export_model', { targetFile: 'main.ts', to: 'stl' });
         expect(cold.isError, JSON.stringify(cold.content)).toBe(false);
-        expect(['export_model:made', 'export_model:timeout']).toContain(outcomes[0]);
+        expect(outcomes[0]).toBe('export_model:made');
         const exported = await call('export-stl', 'export_model', { targetFile: 'main.ts', to: 'stl' });
         expect(exported.isError, JSON.stringify(exported.content)).toBe(false);
         const stlRender = (exported.content as { render?: { path: string } }).render;
@@ -489,8 +502,11 @@ describe('daemon runtime child per agent root (from source)', () => {
         expect(sent.ms).toBeLessThan(2500);
         expect(outcomes.slice(1)).toEqual(['export_model:made', 'export_model:made', 'send_files:made']);
         expect(transcodes).toEqual(['glb->webp', 'glb->webp', 'glb->webp', 'glb->webp']);
+        /* One warm-up as each export and the send start, never two at once. */
+        expect(warmups.length).toBeGreaterThanOrEqual(1);
+        expect(warmups.length).toBeLessThanOrEqual(4);
         console.log(
-          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}), warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(sent.ms)} ms`,
+          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}, render ${String(renders[0])} ms), warm-ups ${warmups.join('/')} ms, warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(sent.ms)} ms`,
         );
       } finally {
         await daemon.close();

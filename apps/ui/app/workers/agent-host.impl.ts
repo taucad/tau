@@ -716,6 +716,8 @@ const createRuntimeRpcClients = (options: {
         exportOptions: materializeImageOptions(job.exportOptions),
       });
     },
+    /* The image worker starts with the export or send_files call, not inside its render budget. */
+    warmImageRuntime: true,
     mapRuntimeError: (error) => toRpcError(error),
   });
 };

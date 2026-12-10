@@ -26,6 +26,7 @@ export {
 } from '#runtime/entry-adoption.js';
 export {
   buildCardLookOptions,
+  buildImageWarmup,
   buildModelRenderOptions,
   type CardLookCamera,
   type CardLookInput,

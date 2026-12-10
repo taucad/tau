@@ -23,6 +23,10 @@ export const sendFilesViewImageLimit = 4 * 1024 * 1024;
 /**
  * One wall-clock budget for every render `send_files` makes on send in one call: the same budget as an export's
  * render. A model the budget does not reach, or a render that finishes late, has no render. Milliseconds.
+ *
+ * A cold image runtime takes about 2.3 s to start, more than this budget, so the hosts start it with a warm-up render
+ * as an export or `send_files` starts (`RpcGraphicsClient.warmModelRender`). Measured on a 4-core lavapipe daemon on
+ * 2026-12-10, a cold export's render then took 24 to 25 ms in 3 of 3 runs, so the budget stays at 2 s.
  * @public
  */
 export const modelRenderBudget = 2000;
@@ -296,6 +300,10 @@ export async function handleSendFiles(
 ): Promise<SendFilesRpcResult> {
   context?.signal?.throwIfAborted();
   const { fileSystem, graphics } = dependencies;
+  /* A model may need a render on send: start the renderer while the paths are checked, not inside the budget. */
+  if (input.files.some(({ path }) => importFamilies.has(extensionOf(path)))) {
+    graphics?.warmModelRender?.();
+  }
   const checked = await checkDelivery(input, fileSystem);
   context?.signal?.throwIfAborted();
   if (!('found' in checked)) {

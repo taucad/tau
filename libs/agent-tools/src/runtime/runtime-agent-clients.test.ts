@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CheckedFileWriteResult } from '@taucad/types';
 
 import { createRuntimeAgentClients, createRuntimeParameterAgentClient } from '#runtime/runtime-agent-clients.js';
+import { buildImageWarmup } from '#runtime/card-look.js';
 import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/runtime-agent-clients.js';
 import { glbChunks } from '#runtime/glb-chunks.js';
 import { planetaryGlb } from '#runtime/planetary-glb.fixture.js';
@@ -1519,6 +1520,74 @@ describe('createRuntimeAgentClients model render', () => {
     });
     return { fixture, inline };
   };
+
+  it('should start the image runtime with one warm-up render as an export starts, before the export settles', async () => {
+    let finishExport: (() => void) | undefined;
+    const { fixture } = renderFixture({
+      export: async () => {
+        await new Promise<void>((resolve) => {
+          finishExport = resolve;
+        });
+        return defaultExport;
+      },
+    });
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async () => [webp]);
+    const clients = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      warmImageRuntime: true,
+    });
+
+    const exported = clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+    /* A second call while the first warm-up is under way sends none of its own. */
+    clients.graphics.warmModelRender?.();
+    await vi.waitFor(() => {
+      expect(finishExport).toBeDefined();
+    });
+    expect(exporter).toHaveBeenCalledOnce();
+    const warmup = buildImageWarmup();
+    expect(exporter.mock.calls[0]![0]).toMatchObject({
+      kind: 'card',
+      sourceFormat: 'glb',
+      content: warmup.content,
+      exportOptions: warmup.exportOptions,
+    });
+    finishExport!();
+
+    await expect(exported).resolves.toMatchObject({ success: true, renderOutcome: 'made' });
+    expect(exporter).toHaveBeenCalledTimes(2);
+  });
+
+  it('should ignore a warm-up that fails, and warm nothing unless the host asks', async () => {
+    const { fixture } = renderFixture();
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async (job) => {
+      if (job.sourcePath === 'image-warmup.glb') {
+        throw new Error('adapter unavailable');
+      }
+      return [webp];
+    });
+    const warmed = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      warmImageRuntime: true,
+    });
+    await expect(warmed.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' })).resolves.toMatchObject({
+      success: true,
+      renderOutcome: 'made',
+    });
+
+    const cold = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+    });
+    expect(cold.graphics.warmModelRender).toBeUndefined();
+    exporter.mockClear();
+    await cold.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+    expect(exporter.mock.calls.map(([job]) => job.sourcePath)).toEqual(['main.ts']);
+  });
 
   it('should render the display GLB with edges in the card look after an export of the default view', async () => {
     const { fixture } = renderFixture();

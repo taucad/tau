@@ -36,7 +36,7 @@ import { summarizeRenderedModel } from '#runtime/model-summary.js';
 import { validateExport } from '#runtime/export-validation.js';
 import type { ModelAdmissionLimits } from '#runtime/model-summary.js';
 import { poseModelGlb } from '#runtime/model-pose.js';
-import { buildModelRenderOptions } from '#runtime/card-look.js';
+import { buildImageWarmup, buildModelRenderOptions } from '#runtime/card-look.js';
 import type { CardLookOptions } from '#runtime/card-look.js';
 
 import {
@@ -224,6 +224,12 @@ export type CreateRuntimeAgentClientsInput = Readonly<{
   admissionLimits?: () => Promise<ModelAdmissionLimits | undefined>;
   /** Records what became of each model render; the graphics client's `recordRenderOutcome`. Omitted, none is kept. */
   recordRenderOutcome?: (event: RpcRenderOutcomeEvent) => void;
+  /**
+   * Start the image runtime as an export or a `send_files` call starts, in parallel with it: one warm-up render
+   * ({@link buildImageWarmup}) through `exportImage`, at most one at a time, its outcome ignored. A cold renderer then
+   * starts while the model is built, not inside the render budget. Omitted or `false`, the first render starts it.
+   */
+  warmImageRuntime?: boolean;
 }>;
 
 /** Inputs for adapting one host-owned parameter actor per source target. @public */
@@ -639,6 +645,40 @@ export const createRuntimeAgentClients = (
   const runtimeFor = async (): Promise<RuntimeAgentClient> =>
     typeof input.runtime === 'function' ? input.runtime() : input.runtime;
 
+  let warming: Promise<void> | undefined;
+  let warmups = 0;
+  /**
+   * Send one warm-up render unless one is under way. Its identity is new each time, so a host that caches images by
+   * identity still reaches its runtime, which may have been released since the last render. Never throws.
+   */
+  const warmImageRuntime = (): void => {
+    if (input.warmImageRuntime !== true || warming !== undefined) {
+      return;
+    }
+    warmups += 1;
+    const warmup = buildImageWarmup();
+    warming = Promise.resolve()
+      .then(async () =>
+        input.exportImage({
+          kind: 'card',
+          identity: `agent-host:image-warmup:${String(warmups)}`,
+          sourceFormat: 'glb',
+          sourcePath: 'image-warmup.glb',
+          geometryHash: 'image-warmup',
+          content: warmup.content,
+          format: 'webp',
+          exportOptions: warmup.exportOptions,
+        }),
+      )
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        warming = undefined;
+      });
+  };
+
   /**
    * Whether a kernel of this host's runtime opens the file, read from its capability manifest: what makes a file a
    * model whose render a card shows.
@@ -904,6 +944,8 @@ export const createRuntimeAgentClients = (
       context,
     ): Promise<RpcGraphicsExportModelResult> {
       const rooted = assertRootedPath(targetFile);
+      /* The export's render comes after the build and the export: start the renderer alongside them. */
+      warmImageRuntime();
       let document: ReturnType<RuntimeAgentClient['open']> | undefined;
       try {
         const runtime = await runtimeFor();
@@ -977,6 +1019,7 @@ export const createRuntimeAgentClients = (
       }
       return renderModelSource({ path }, path, signal);
     },
+    ...(input.warmImageRuntime === true ? { warmModelRender: warmImageRuntime } : {}),
     ...(input.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: input.recordRenderOutcome }),
   };
 

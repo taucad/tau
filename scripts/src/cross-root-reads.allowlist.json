@@ -585,6 +585,11 @@
     "reason": "reads another project's source text to assert on or extract from it"
   },
   {
+    "file": "apps/ui/app/pane-header.policy.node.test.ts",
+    "target": "packages/workbench-panes/src/parameters/parameters-pane.tsx",
+    "reason": "reads another project's source text to assert on or extract from it: the hosted Parameters pane's drawer bar end (Mobile UI Policy, Rule 6a)"
+  },
+  {
     "file": "apps/ui/app/routes/w.$workspace.$project/chat-print.test.tsx",
     "target": "packages/plugins/slicer/src/__fixtures__/two-colour-cubes.gcode",
     "reason": "test fixture read from another project"

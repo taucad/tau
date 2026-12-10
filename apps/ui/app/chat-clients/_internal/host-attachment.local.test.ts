@@ -54,9 +54,18 @@ const tailDelta = (text: string): SourceLiveEvent => ({
   sourceGeneration: 'host-a',
 });
 
-const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: readonly SourceLiveEvent[] }> = {}) => {
+const attach = (
+  options: Readonly<{
+    local?: () => Promise<boolean>;
+    tail?: readonly SourceLiveEvent[];
+    /** The tail of the n-th subscription, from 1, in place of `tail`. */
+    tailOf?: (subscription: number) => readonly SourceLiveEvent[];
+  }> = {},
+) => {
   const projection = createActor(chatProjectionLogic).start();
   let listener: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
+  let subscriptions = 0;
+  const released: Array<ReturnType<typeof vi.fn>> = [];
   const read = vi.fn();
   const catchUp = vi.fn();
   const onSubscribed = vi.fn();
@@ -69,10 +78,13 @@ const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: reado
         subscribe: vi.fn(),
         subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
           listener = next;
-          for (const event of options.tail ?? []) {
+          subscriptions += 1;
+          for (const event of options.tailOf?.(subscriptions) ?? options.tail ?? []) {
             next(chatId, event);
           }
-          return vi.fn();
+          const release = vi.fn();
+          released.push(release);
+          return release;
         },
         close,
       }) as unknown as AgentHostClient,
@@ -99,6 +111,8 @@ const attach = (options: Readonly<{ local?: () => Promise<boolean>; tail?: reado
     connect,
     close,
     text,
+    subscriptions: (): number => subscriptions,
+    released,
     emit: (event: SourceLiveEvent) => listener?.(chatId, event),
     ready: async () =>
       vi.waitFor(() => {
@@ -138,6 +152,7 @@ describe('hostAttachment on a local placement (HA1)', () => {
   it('should hold deltas that arrive before the own read admits their run, then show them', async () => {
     const chat = attach();
     await chat.ready();
+    chat.emit(openBlock);
     chat.emit(delta('Hel', 'host-a'));
     chat.emit(delta('lo', 'host-a'));
     expect(chat.text()).toBe('');
@@ -172,7 +187,35 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.attachment.stop();
   });
 
-  it('should keep the shown text a prefix of the stream when the early events are larger than the local hold (I5)', async () => {
+  // D6 (AR3-7 amended): a first step larger than the hold is discarded whole, not kept as a beginning, and is shown after
+  // one resubscription when the own read admits its run.
+  it('should discard a first step larger than the local hold whole and show it after one resubscription on the fold', async () => {
+    const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
+    const chat = attach({
+      tailOf: (subscription) => (subscription === 1 ? [] : [openBlock, tailDelta(stream.join(''))]),
+    });
+    await chat.ready();
+    chat.emit(openBlock);
+    for (const text of stream) {
+      chat.emit(delta(text, 'host-a'));
+    }
+    expect(chat.subscriptions()).toBe(1);
+    chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+    chat.attachment.send({ type: 'own-read' });
+
+    /* Nothing of the discarded beginning is shown; the resubscription's tail shows the step whole, once. */
+    expect(chat.subscriptions()).toBe(2);
+    expect(chat.released[0]).toHaveBeenCalledOnce();
+    expect(chat.text()).toBe(stream.join(''));
+
+    chat.emit(delta('d', 'host-a'));
+    expect(chat.text()).toBe(`${stream.join('')}d`);
+    expect(chat.subscriptions()).toBe(2);
+    expect(chat.onSubscribed).toHaveBeenCalledOnce();
+    chat.attachment.stop();
+  });
+
+  it('should keep the shown text a prefix of the stream when a step larger than the local hold meets a host with no tail (I5)', async () => {
     const chat = attach();
     await chat.ready();
     const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
@@ -183,15 +226,17 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
     chat.attachment.send({ type: 'own-read' });
 
-    /* The hold dropped the second delta at its bound, so the block stops at the first: the third is not appended. */
-    expect(chat.text()).toBe(stream[0]);
-
+    /* The hold was discarded whole and the host has no tail: nothing is shown, and no later delta lands past a hole. */
+    expect(chat.subscriptions()).toBe(2);
+    expect(chat.text()).toBe('');
     chat.emit(delta('d', 'host-a'));
-    expect(chat.text()).toBe(stream[0]);
+    chat.emit(delta('e', 'host-a'));
+    expect(chat.text()).toBe('');
+    expect(chat.subscriptions()).toBe(3);
 
-    /* The block's end carries its whole content: the page shows it, the dropped middle included. */
-    chat.emit({ ...openBlock, type: 'text-end', content: `${stream.join('')}d` });
-    expect(chat.text()).toBe(`${stream.join('')}d`);
+    /* The block's end carries its whole content: the page shows it, the discarded beginning included. */
+    chat.emit({ ...openBlock, type: 'text-end', content: `${stream.join('')}de` });
+    expect(chat.text()).toBe(`${stream.join('')}de`);
     chat.attachment.stop();
   });
 
@@ -218,6 +263,7 @@ describe('hostAttachment on a local placement (HA1)', () => {
     const chat = attach();
     await chat.ready();
     chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
+    chat.emit({ ...openBlock, sourceGeneration: 'writer-old' });
     chat.emit(delta('A', 'writer-old'));
     chat.emit(delta('B', 'writer-new'));
     chat.emit(delta('zombie', 'writer-old'));
@@ -233,6 +279,7 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.emit(delta('stale', 'host-a', 'run_gone'));
     chat.projection.send({ type: 'facts', answer: facts([admitted, running]) });
     chat.attachment.send({ type: 'own-read' });
+    chat.emit(openBlock);
     chat.emit(delta('fresh', 'host-a'));
 
     expect(chat.text()).toBe('fresh');

@@ -357,6 +357,14 @@ describe('host attachment regression harness (HA2 rows)', () => {
         expect(chat.store.getAttachedHostId(chatId)).toBe('desktop');
       }, coldBound);
       seen.length = 0;
+      host.push({
+        type: 'text-start',
+        chatId,
+        runId: 'run_1',
+        messageId: 'assistant_1',
+        contentIndex: 0,
+        sourceGeneration: 'writer-a',
+      });
       host.push(delta('before ', 'writer-a'));
       host.push(delta('after', 'writer-b'));
       await vi.waitFor(() => {
@@ -452,6 +460,68 @@ describe('host attachment regression harness (HA2 rows)', () => {
       /* The loss landed: the store let the overlay go. */
       expect(host.released()).toBe(true);
       expect(chat.store.isReconnecting(chatId)).toBe(cue);
+    } finally {
+      chat.close();
+    }
+  });
+
+  /* D6, D7: a change of holder on a relaying worker re-sends the new holder's tail on the stream that is already open,
+   * and the attachment's own resubscription follows no loss. Neither ends the stream, so neither starts the cue. */
+  const block = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'writer-a' };
+
+  it('should show a holder change on the open stream once, with no loss and no "Reconnecting…"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
+    try {
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+        expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      }, coldBound);
+      const dials = host.connect.mock.calls.length;
+      host.push({ type: 'text-start', ...block });
+      host.push({ type: 'text-delta', ...block, delta: 'Relayed ' });
+      // The holder changes: the relay asks the new holder and delivers its tail before relaying again.
+      host.push({ type: 'text-start', ...block, sourceGeneration: 'writer-b' });
+      host.push({ type: 'text-delta', ...block, sourceGeneration: 'writer-b', delta: 'Relayed text', offset: 0 });
+      host.push({ type: 'text-delta', ...block, sourceGeneration: 'writer-b', delta: ' continues' });
+      await vi.waitFor(() => {
+        expect(chat.text()).toContain('Relayed text continues');
+      }, coldBound);
+      expect(chat.text()).not.toContain('Relayed Relayed');
+      await vi.advanceTimersByTimeAsync(reconnectingCueMilliseconds + 100);
+      expect(chat.store.isReconnecting(chatId)).toBe(false);
+      expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      expect(host.connect).toHaveBeenCalledTimes(dials);
+      expect(host.released()).toBe(false);
+    } finally {
+      chat.close();
+    }
+  });
+
+  it('should resubscribe for an unanchored block with no loss and no "Reconnecting…"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
+    try {
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+        expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      }, coldBound);
+      const dials = host.connect.mock.calls.length;
+      host.push({ type: 'text-delta', ...block, delta: 'middle of a block' });
+      expect(host.released()).toBe(true);
+      expect(chat.text()).not.toContain('middle of a block');
+      await vi.advanceTimersByTimeAsync(reconnectingCueMilliseconds + 100);
+      expect(chat.store.isReconnecting(chatId)).toBe(false);
+      expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      expect(host.connect).toHaveBeenCalledTimes(dials);
+      // The new subscription's tail shows the block once.
+      host.push({ type: 'text-start', ...block });
+      host.push({ type: 'text-delta', ...block, delta: 'the middle of a block', offset: 0 });
+      await vi.waitFor(() => {
+        expect(chat.text()).toContain('the middle of a block');
+      }, coldBound);
     } finally {
       chat.close();
     }

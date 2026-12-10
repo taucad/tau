@@ -1826,6 +1826,10 @@ it.each(['live delta', 'durable checkpoint'] as const)(
         offset: 0,
       },
     }).state;
+    if (delivery === 'durable checkpoint') {
+      // A checkpoint never changes an anchored block (D6): the subscription that anchored it is replaced first.
+      state = reduceChatProjection(state, { type: 'unanchor-live' }).state;
+    }
     const previous = state;
     const previousLive = previous.live!;
     const tailKey = JSON.stringify(['run_1', 'active-tail', 0]);

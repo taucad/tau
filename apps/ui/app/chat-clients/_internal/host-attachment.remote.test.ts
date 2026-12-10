@@ -397,6 +397,7 @@ describe('hostAttachment remote live before the placement is known', () => {
     rows: readonly unknown[],
     delivery: 'in the subscribing step' | 'a microtask later',
   ) => {
+    let subscriptions = 0;
     const connect = vi.fn(async () => ({
       read: vi.fn(async () => emptyBatch),
       catchUp: writerOwnedCatchUp,
@@ -416,6 +417,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         return vi.fn();
       }),
       subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
+        subscriptions += 1;
         const send = (): void => {
           for (const event of tail) {
             next(chatId, event);
@@ -442,6 +444,7 @@ describe('hostAttachment remote live before the placement is known', () => {
     return {
       projection,
       losses: () => statuses.filter((status) => status.type === 'attachment.lost'),
+      subscriptions: (): number => subscriptions,
       live: () => shown(projection.getSnapshot().context.live?.chunks),
       durable: () => shown(projection.getSnapshot().context.views['run_1']?.chunks),
       stop: () => {
@@ -522,11 +525,12 @@ describe('hostAttachment remote live before the placement is known', () => {
 
   /*
    * The residual of the host's tail budget (W2, #3540): its 49,152 bytes leave 16 KiB of the early staging's 65,536 for
-   * live events staged before the read admits the run, where `main`, which sends no tail, leaves all of it. W4's
-   * discard-and-resubscribe on the fold lifts it.
+   * live events staged before the read admits the run, where a host with no tail leaves all of it. The page's
+   * discard-and-resubscribe on the fold (D6) lifts it.
    */
-  // Expected-failure: @rifont until 2027-01-06
-  it.fails('should stage 30 KB of live deltas after a 40,000-character tail on a fresh remote attach with no loss (fixed by W4)', async () => {
+  // D6 (U17 amended): the tail and the live deltas after it pass the staging's bound before the read admits the run, so
+  // what was staged is discarded with no loss and the run is read again on one resubscription when the read admits it.
+  it('should stage 30 KB of live deltas after a 40,000-character tail on a fresh remote attach with no loss', async () => {
     const block = 'x'.repeat(40_000);
     const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
     const attach = freshAttach(
@@ -543,28 +547,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         expect(attach.live()).toHaveLength(block.length + 30_000);
       });
       expect(attach.losses()).toEqual([]);
-    } finally {
-      attach.stop();
-    }
-  });
-
-  // The expected failure above fails for this reason and no other: the staging overflows behind the tail.
-  it('should lose early live staging past 65,536 bytes when 30 KB of live deltas follow a 40,000-character tail (until W4)', async () => {
-    const block = 'x'.repeat(40_000);
-    const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
-    const attach = freshAttach(
-      [
-        { type: 'text-start', ...live },
-        { type: 'text-delta', ...live, delta: block, offset: 0 },
-        ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
-      ],
-      [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
-      'in the subscribing step',
-    );
-    try {
-      await vi.waitFor(() => {
-        expect(attach.losses().map((loss) => loss.reason)).toEqual(['early live staging exceeded 65536 bytes']);
-      });
+      expect(attach.subscriptions()).toBe(2);
     } finally {
       attach.stop();
     }

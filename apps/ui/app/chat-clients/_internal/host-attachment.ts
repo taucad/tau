@@ -10,9 +10,11 @@ import {
   initialChatProjection,
   reduceChatProjection,
   selectCaughtUp,
+  selectLiveAnchor,
   selectPosition,
 } from '#machines/chat-projection.logic.js';
 import type { ChatProjection, ChatProjectionEvent } from '#machines/chat-projection.logic.js';
+import { createLiveAnchor } from '#chat-clients/_internal/live-anchor.js';
 
 /**
  * Where the attachment stands. A loss carries the error that ended the read when one did, so the chat can tell a host
@@ -76,7 +78,9 @@ export type HostAttachmentInput = Readonly<{
   >;
   projection: Readonly<{
     getSnapshot: () => Readonly<{ context: ChatProjection }>;
-    send: (event: Extract<ChatProjectionEvent, { type: 'batch' | 'catch-up' | 'live' | 'clear-live' }>) => void;
+    send: (
+      event: Extract<ChatProjectionEvent, { type: 'batch' | 'catch-up' | 'live' | 'clear-live' | 'unanchor-live' }>,
+    ) => void;
   }>;
   onStatus?: (event: HostAttachmentStatus) => void;
   /**
@@ -102,6 +106,9 @@ const fallsBehind = (answer: ReadAnswer): boolean =>
 
 /** A local attachment's held deltas are bounded as early staging was (UTF-8 bytes). */
 const heldLiveBytes = 65_536;
+/** A remote attachment's early staging of a run the read has not admitted yet (UTF-8 bytes). */
+const stagedLiveBytes = 65_536;
+const byteLength = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 const isEnded = (lifecycle: string | undefined): boolean =>
   lifecycle === 'completed' || lifecycle === 'failed' || lifecycle === 'cancelled';
 
@@ -115,7 +122,21 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
   let readerFenced = false;
   let readerVersion = 0;
   let liveUnavailable = false;
-  let pending: { sourceGeneration: string; runId: string; bytes: number; events: SourceLiveEvent[] } | undefined;
+  /*
+   * The remote early staging (U17, amended by D6): one run and generation at a time. Past its bound, or when another
+   * run or generation arrives, what it staged is discarded and `owed` is set: the attachment subscribes once more when
+   * the read admits the run, instead of reporting a loss.
+   */
+  let pending:
+    | {
+        sourceGeneration: string;
+        runId: string;
+        bytes: number;
+        events: SourceLiveEvent[];
+        owed: boolean;
+        full: boolean;
+      }
+    | undefined;
   let observedSource = input.projection.getSnapshot().context.ledger.position.sourceGeneration;
   let unsubscribe: (() => void) | undefined;
   let unsubscribeLive: (() => void) | undefined;
@@ -129,7 +150,22 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
   };
   /* WP-00: the first live event of each run, for the chat timing marks; bounded by the runs this attachment sees. */
   const liveRuns = new Set<string>();
+  /* D6: the live filter ahead of the projection, and the token of the current live subscription. */
+  const anchor = createLiveAnchor();
+  let liveToken = 0;
+  let resubscribeLive = (): void => undefined;
   const publishLive = (event: SourceLiveEvent): void => {
+    const block = 'contentIndex' in event ? event : undefined;
+    const verdict = anchor.verdict(
+      event,
+      block === undefined ? undefined : selectLiveAnchor(input.projection.getSnapshot().context, block),
+    );
+    if (verdict === 'resubscribe') {
+      resubscribeLive();
+    }
+    if (verdict !== 'pass') {
+      return;
+    }
     if (!liveRuns.has(event.runId)) {
       liveRuns.add(event.runId);
       markChatTiming('first-live-event', { type: event.type });
@@ -167,6 +203,24 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     }
   };
 
+  /**
+   * Publish what a subscription left held or staged, in order, until a resubscription made meanwhile discards the rest;
+   * staging that lost events is read again on one resubscription instead.
+   */
+  const releaseStaged = (staged: Readonly<{ events: readonly SourceLiveEvent[]; owed: boolean }>): void => {
+    if (staged.owed) {
+      resubscribeLive();
+      return;
+    }
+    const token = liveToken;
+    for (const event of staged.events) {
+      if (token !== liveToken) {
+        return;
+      }
+      publishLive(event);
+    }
+  };
+
   const onAnswer: NonNullable<Parameters<AgentHostClient['subscribe']>[3]> = (answer) => {
     if (closed) {
       return;
@@ -191,18 +245,12 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
         } else if (source === pending.sourceGeneration && run !== undefined) {
           const staged = pending;
           pending = undefined;
-          if (
-            !liveUnavailable &&
-            run.lifecycle !== 'completed' &&
-            run.lifecycle !== 'failed' &&
-            run.lifecycle !== 'cancelled'
-          ) {
-            for (const event of staged.events) {
-              publishLive(event);
-            }
+          if (!liveUnavailable && !isEnded(run.lifecycle)) {
+            releaseStaged(staged);
           }
         }
       }
+      anchor.prune((runId) => isEnded(projection.ledger.runs[runId]?.lifecycle));
       const runId = projection.live?.runId;
       const retiringLive = projection.live;
       const lifecycle = runId === undefined ? undefined : projection.ledger.runs[runId]?.lifecycle;
@@ -251,16 +299,13 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
   let liveConnected = false;
   const latestGeneration = new Map<string, string>();
   const superseded = new Set<string>();
-  let held = new Map<string, { current: string | undefined; events: SourceLiveEvent[] }>();
+  let held = new Map<string, { current: string | undefined; bytes: number; events: SourceLiveEvent[] }>();
   /*
-   * Blocks the local hold dropped a delta of (I5): a later delta without an offset would be appended past the gap, so
-   * none is shown until the block's end, which carries its whole content, or a delta that states its offset.
+   * Runs whose hold passed its bound (AR3-7, amended by D6): their held events were discarded whole, since a kept
+   * beginning followed by live deltas would leave a hole, and the attachment subscribes once more when an own read
+   * admits the run.
    */
-  const gapped = new Set<string>();
-  const blockOf = (event: SourceLiveEvent): string | undefined =>
-    (event.type.startsWith('text-') || event.type.startsWith('thinking-')) && 'contentIndex' in event
-      ? JSON.stringify([event.runId, event.messageId, event.contentIndex])
-      : undefined;
+  const overflowed = new Map<string, string | undefined>();
   let heldBytes = 0;
   const receiveLocalLive = (event: SourceLiveEvent): void => {
     input.onLive?.();
@@ -272,13 +317,6 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       superseded.add(latest);
     }
     latestGeneration.set(event.runId, event.sourceGeneration);
-    const block = blockOf(event);
-    if (block !== undefined && gapped.has(block)) {
-      if ((event.type === 'text-delta' || event.type === 'thinking-delta') && event.offset === undefined) {
-        return;
-      }
-      gapped.delete(block);
-    }
     const { ledger } = input.projection.getSnapshot().context;
     const run = ledger.runs[event.runId];
     if (run !== undefined) {
@@ -287,47 +325,189 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       }
       return;
     }
-    const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
+    if (overflowed.has(event.runId)) {
+      return;
+    }
+    const bytes = byteLength(event);
     if (heldBytes + bytes > heldLiveBytes) {
-      /* Past the bound a delta is dropped; the durable rows still carry the run. */
-      if (block !== undefined) {
-        gapped.add(block);
-      }
+      /* Past the bound the run's hold is discarded whole; the durable rows still carry the run. */
+      heldBytes -= held.get(event.runId)?.bytes ?? 0;
+      held.delete(event.runId);
+      overflowed.set(event.runId, ledger.currentRunId);
       return;
     }
     heldBytes += bytes;
-    const hold = held.get(event.runId) ?? { current: ledger.currentRunId, events: [] };
+    const hold = held.get(event.runId) ?? { current: ledger.currentRunId, bytes: 0, events: [] };
+    hold.bytes += bytes;
     hold.events.push(event);
     held.set(event.runId, hold);
   };
   /** After an own read: release holds the read admitted, drop those it ended or passed, retire an ended overlay. */
   const releaseHeld = (): void => {
-    const { ledger, live } = input.projection.getSnapshot().context;
-    const kept = new Map<string, { current: string | undefined; events: SourceLiveEvent[] }>();
+    const { ledger } = input.projection.getSnapshot().context;
+    const kept = new Map<string, { current: string | undefined; bytes: number; events: SourceLiveEvent[] }>();
+    const releasing = held;
+    held = kept;
     heldBytes = 0;
-    for (const [runId, hold] of held) {
+    const token = liveToken;
+    let owed = false;
+    for (const [runId, current] of overflowed) {
       const run = ledger.runs[runId];
-      if (run !== undefined) {
-        if (!isEnded(run.lifecycle)) {
-          for (const event of hold.events) {
-            if (!superseded.has(event.sourceGeneration)) {
-              publishLive(event);
-            }
-          }
-        }
-      } else if (ledger.currentRunId === hold.current) {
-        kept.set(runId, hold);
-        heldBytes += new TextEncoder().encode(JSON.stringify(hold.events)).byteLength;
+      if (run !== undefined || ledger.currentRunId !== current) {
+        overflowed.delete(runId);
+        owed ||= run !== undefined && !isEnded(run.lifecycle);
       }
     }
-    held = kept;
+    for (const [runId, hold] of releasing) {
+      const run = ledger.runs[runId];
+      if (run !== undefined) {
+        if (!isEnded(run.lifecycle) && token === liveToken) {
+          releaseStaged({
+            events: hold.events.filter((event) => !superseded.has(event.sourceGeneration)),
+            owed: false,
+          });
+        }
+      } else if (ledger.currentRunId === hold.current && token === liveToken) {
+        kept.set(runId, hold);
+        heldBytes += hold.bytes;
+      }
+    }
+    if (owed && token === liveToken) {
+      resubscribeLive();
+    }
+    anchor.prune((runId) => isEnded(ledger.runs[runId]?.lifecycle));
+    const { live } = input.projection.getSnapshot().context;
     const lifecycle = live === undefined ? undefined : ledger.runs[live.runId]?.lifecycle;
     if (live !== undefined && (lifecycle === undefined || isEnded(lifecycle))) {
       input.projection.send({ type: 'clear-live', runId: live.runId });
     }
   };
 
+  /** Stage one remote event of a run the read has not admitted yet (U17, amended by D6). */
+  const stageRemote = (event: SourceLiveEvent): void => {
+    if (
+      pending !== undefined &&
+      (pending.sourceGeneration !== event.sourceGeneration || pending.runId !== event.runId)
+    ) {
+      /* Another run or generation replaces the staged one: what was staged goes, and the newer one is staged. */
+      pending = {
+        sourceGeneration: event.sourceGeneration,
+        runId: event.runId,
+        bytes: 0,
+        events: [],
+        owed: true,
+        full: false,
+      };
+    }
+    if (pending?.full === true) {
+      return;
+    }
+    const bytes = byteLength(event);
+    if ((pending?.bytes ?? 0) + bytes > stagedLiveBytes) {
+      /* Past the bound the staged events are discarded; the run is read again on one resubscription. */
+      pending = {
+        sourceGeneration: event.sourceGeneration,
+        runId: event.runId,
+        bytes: 0,
+        events: [],
+        owed: true,
+        full: true,
+      };
+      return;
+    }
+    pending ??= {
+      sourceGeneration: event.sourceGeneration,
+      runId: event.runId,
+      bytes: 0,
+      events: [],
+      owed: false,
+      full: false,
+    };
+    pending.bytes += bytes;
+    pending.events.push(event);
+  };
   let connections = 0;
+  type LiveClient = NonNullable<typeof client>;
+  /**
+   * Subscribe to the chat's live events under a new token (D6). The token gates everything the listener receives, so an
+   * event or an end the superseded subscription delivers late is dropped and anchors nothing. The anchored set is
+   * emptied first: a host with a tail sends it in the step that registers the subscription.
+   */
+  const subscribeLiveOn = (target: LiveClient, connection: number): void => {
+    const token = ++liveToken;
+    input.projection.send({ type: 'unanchor-live' });
+    const handle = target.subscribeLive?.(
+      input.chatId,
+      (_chatId, event) => {
+        if (
+          token !== liveToken ||
+          closed ||
+          liveUnavailable ||
+          _chatId !== input.chatId ||
+          event.chatId !== input.chatId
+        ) {
+          return;
+        }
+        if (local) {
+          receiveLocalLive(event);
+          return;
+        }
+        const projection = input.projection.getSnapshot().context;
+        if (projection.ledger.position.sourceGeneration !== observedSource) {
+          pending = undefined;
+          observedSource = projection.ledger.position.sourceGeneration;
+        }
+        const run = projection.ledger.runs[event.runId];
+        if (projection.ledger.position.sourceGeneration === event.sourceGeneration && run !== undefined) {
+          if (!isEnded(run.lifecycle)) {
+            publishLive(event);
+          }
+          return;
+        }
+        stageRemote(event);
+      },
+      (error) => {
+        if (token === liveToken && !closed && !terminalRefusal && connection === connections) {
+          pending = undefined;
+          liveUnavailable = true;
+          clearLive();
+          report({ type: 'attachment.lost', reason: 'live subscriber ended', error });
+        }
+      },
+    );
+    if (token === liveToken) {
+      unsubscribeLive = handle;
+    } else {
+      /* A resubscription made while this one delivered its tail superseded it. */
+      handle?.();
+    }
+  };
+  /**
+   * D6's resubscription, on the client the attachment holds: the old handle is unsubscribed (which fires no end), what
+   * it left held or staged is discarded, and a new subscription is made. It reports nothing; a call that throws is a
+   * loss.
+   */
+  resubscribeLive = (): void => {
+    const current = client;
+    if (current?.subscribeLive === undefined || closed || liveUnavailable || liveToken === 0) {
+      return;
+    }
+    /* Undefined while the subscription being replaced still delivers its tail: it unsubscribes when that returns. */
+    unsubscribeLive?.();
+    unsubscribeLive = undefined;
+    held = new Map();
+    heldBytes = 0;
+    overflowed.clear();
+    pending = undefined;
+    try {
+      subscribeLiveOn(current, connections);
+    } catch (error) {
+      liveToken += 1;
+      liveUnavailable = true;
+      clearLive();
+      report({ type: 'attachment.lost', reason: error instanceof Error ? error.message : String(error), error });
+    }
+  };
   /**
    * Dial and subscribe to the chat's live events. A first dial passes the placement decision, which is awaited before
    * the subscription: a host with a tail (D5) sends it in the step that registers the subscription, and each event must
@@ -355,58 +535,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
           report({ type: 'attachment.lost', reason: refusal, residual: 'R6' });
         }
       });
-      unsubscribeLive = client.subscribeLive?.(
-        input.chatId,
-        (_chatId, event) => {
-          if (closed || liveUnavailable || _chatId !== input.chatId || event.chatId !== input.chatId) {
-            return;
-          }
-          if (local) {
-            receiveLocalLive(event);
-            return;
-          }
-          const projection = input.projection.getSnapshot().context;
-          if (projection.ledger.position.sourceGeneration !== observedSource) {
-            pending = undefined;
-            observedSource = projection.ledger.position.sourceGeneration;
-          }
-          const run = projection.ledger.runs[event.runId];
-          if (projection.ledger.position.sourceGeneration === event.sourceGeneration && run !== undefined) {
-            if (run.lifecycle !== 'completed' && run.lifecycle !== 'failed' && run.lifecycle !== 'cancelled') {
-              publishLive(event);
-            }
-            return;
-          }
-          if (
-            pending !== undefined &&
-            (pending.sourceGeneration !== event.sourceGeneration || pending.runId !== event.runId)
-          ) {
-            pending = undefined;
-            liveUnavailable = true;
-            report({ type: 'attachment.lost', reason: 'early live staging identity changed' });
-            return;
-          }
-          const bytes = new TextEncoder().encode(JSON.stringify(event)).byteLength;
-          if ((pending?.bytes ?? 0) + bytes > 65_536) {
-            pending = undefined;
-            liveUnavailable = true;
-            clearLive();
-            report({ type: 'attachment.lost', reason: 'early live staging exceeded 65536 bytes' });
-            return;
-          }
-          pending ??= { sourceGeneration: event.sourceGeneration, runId: event.runId, bytes: 0, events: [] };
-          pending.bytes += bytes;
-          pending.events.push(event);
-        },
-        (error) => {
-          if (!closed && !terminalRefusal && connection === connections) {
-            pending = undefined;
-            liveUnavailable = true;
-            clearLive();
-            report({ type: 'attachment.lost', reason: 'live subscriber ended', error });
-          }
-        },
-      );
+      subscribeLiveOn(client, connection);
       liveConnected = true;
     } catch (error) {
       if (connection === connections) {
@@ -655,6 +784,8 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     liveUnavailable = false;
     readerFenced = false;
     clearLive();
+    /* A loss ends the attachment's resubscription counts, as a new attachment's (`Lost`). */
+    anchor.clear();
     await connectLive();
     await beginRead();
   };
@@ -742,7 +873,8 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     capture.abort();
     pending = undefined;
     held.clear();
-    gapped.clear();
+    overflowed.clear();
+    anchor.clear();
     clearLive();
     unsubscribe?.();
     unsubscribeLive?.();

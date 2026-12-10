@@ -681,6 +681,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       messageId: 'assistant-live',
       contentIndex: 0,
       delta: 'Preview',
+      offset: 0,
     });
     expect(chunksOf(store.getProjection(chatId)?.live?.chunks)).toContainEqual(
       expect.objectContaining({ delta: 'Preview' }),

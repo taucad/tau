@@ -69,36 +69,14 @@ describe('the wire module (SC-R1, SC-R2)', () => {
     expect(wire.commandPayloads.start.safeParse({ ...base, runId: 'r'.repeat(94) }).success).toBe(true);
   });
 
-  /* Agent user-facing prose blueprint, C9: the admission is strict, so a host built before the field refuses a turn
-   * that carries it. The field is therefore optional and a client sends it only to override the host's default. */
-  it('should take an optional prose style on an admission, and only the styles it names', () => {
+  /* The prose style field was removed when the person-facing style became the only one: the admission is strict,
+   * so a turn that still carries the field is refused. */
+  it('should refuse a prose style on an admission', () => {
     const base = { systemPrompt: '', toolChoice: 'auto', agent: { kind: 'acp', id: 'codex' } };
     const parse = (config: Record<string, unknown>) => wire.agentChannelAdmissionConfigSchema.safeParse(config);
 
-    expect(parse(base).success).toBe(true);
     expect(parse(base).data).toEqual(base);
-    expect(parse({ ...base, proseStyle: 'human' }).data).toEqual({ ...base, proseStyle: 'human' });
-    expect(parse({ ...base, proseStyle: 'standard' }).success).toBe(true);
-    expect(parse({ ...base, proseStyle: 'plain' }).success).toBe(false);
-    expect(parse({ ...base, proseStyle: null }).success).toBe(false);
-    expect(wire.agentChannelProseStyleSchema.options).toEqual(['standard', 'human']);
-  });
-
-  it('should refuse the prose style where the admission was strict before it: a turn without it is all an older host takes', () => {
-    const before = wire.agentChannelAdmissionConfigSchema.omit({ proseStyle: true });
-    const base = { systemPrompt: '', toolChoice: 'auto', agent: { kind: 'acp', id: 'codex' } };
-
-    expect(before.safeParse(base).success).toBe(true);
-    expect(before.safeParse({ ...base, proseStyle: 'human' }).success).toBe(false);
-    expect(
-      wire.commandPayloads.start.safeParse({
-        chatId: 'c',
-        runId: 'r',
-        message: { id: 'm', role: 'user', content: 'hi' },
-        trigger: 'submit',
-        config: { ...base, proseStyle: 'human' },
-      }).success,
-    ).toBe(true);
+    expect(parse({ ...base, proseStyle: 'human' }).success).toBe(false);
   });
 
   it('should name only a positive generation in a fenced read (generation 0 is no leader yet)', () => {

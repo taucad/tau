@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -178,6 +178,15 @@ describe('SidebarTrigger', () => {
     fireEvent.keyDown(sheet, { key: 'Escape' });
     await waitForClosed();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('names the open phone sidebar sheet by a heading inside it', async () => {
+    mobile.value = true;
+    renderPhoneSidebar();
+    const { sheet } = await openByKeyboard();
+
+    // With the page behind it hidden, the sheet still offers a heading to navigate by (WCAG 2.4.1).
+    expect(within(sheet).getByRole('heading', { level: 2, name: 'Sidebar' })).toBeInTheDocument();
   });
 
   it('wraps Shift+Tab from the phone sidebar panel, focused on open, to its last control', async () => {

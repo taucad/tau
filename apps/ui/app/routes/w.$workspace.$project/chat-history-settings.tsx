@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { Archive, Download, Pencil, SquarePen } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { FloatingPanelMenuButton } from '#components/ui/floating-panel.js';
@@ -65,6 +65,7 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
   const [, setArchivedChats] = useSearchParameter(searchParameterName.archivedChats, flagParameter, {
     history: 'push',
   });
+  const isRenamePending = useRef(false);
 
   return (
     <DropdownMenu modal={false}>
@@ -80,6 +81,12 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
         className='w-56'
         onCloseAutoFocus={(event) => {
           event.preventDefault();
+          /* Rename starts once the menu has gone: on a phone the menu is a page pushed in the chat's drawer, and an
+             editor mounted while it shows could not take focus, which the closing page then returned to ⋯. */
+          if (isRenamePending.current) {
+            isRenamePending.current = false;
+            onRename();
+          }
         }}
       >
         <DropdownMenuItem
@@ -91,7 +98,11 @@ export function ChatHistorySettings({ onRename }: { readonly onRename: () => voi
           <SquarePen />
           New chat
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onRename}>
+        <DropdownMenuItem
+          onSelect={() => {
+            isRenamePending.current = true;
+          }}
+        >
           <Pencil />
           Rename
         </DropdownMenuItem>

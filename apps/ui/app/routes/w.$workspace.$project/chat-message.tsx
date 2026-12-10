@@ -1044,6 +1044,8 @@ export const ChatMessage = memo(function ({
               // indicator's margin and the turn-group gap already separate the
               // request from the answer.
               isUser ? 'mx-2 -mb-1 flex-row-reverse' : '-mt-2',
+              /* On a phone an answer's row sits 6 px closer to what follows it (operator, 2026-12-10). */
+              !isUser && 'max-md:-mb-1.5',
             )}
           >
             <CopyButton

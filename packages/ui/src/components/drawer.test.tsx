@@ -163,7 +163,7 @@ describe('drawer fit', () => {
     expect(content).not.toHaveAttribute('data-snap');
     expect(content).toHaveClass('data-[vaul-drawer-direction=bottom]:mt-0');
     expect(content).toHaveClass(
-      'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+      'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,0px))]',
     );
     expect(content).not.toHaveClass('data-[vaul-drawer-direction=bottom]:max-h-[80vh]');
     /* No full snap, so no Expand button on the grabber. */

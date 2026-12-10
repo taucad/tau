@@ -88,6 +88,7 @@ An earlier ruling the same day had the fold un-anchor the block and take its one
 | `Subscribe`                               | `createFanOut` `subscribe`                                                                                |
 | `Post`, `Answer`, `RelayFrame`, holders   | `browser/live-relay.ts` (`relayed`, `muted`), `browser/leadership.ts`, `createFanOut`'s `relay` gate (W3) |
 | `Deliver` (`Apply`)                       | `live-anchor.ts` (W4) ahead of `projectAgentHostLiveEvent`                                                |
+| `anchored`, `DurableView`                 | the projection's blocks: `anchored`, `checkpointed`, `isDurableView` (`chat-projection.logic.ts`)         |
 | `Resubscribe`, `Lost`                     | `apps/ui/app/chat-clients/_internal/host-attachment.ts`                                                   |
 | `FoldDurable`                             | `assistantChunks`, the projection's fold of an assistant row (`agent-host-event-projection.ts`)           |
 

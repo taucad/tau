@@ -414,7 +414,10 @@ describe('ChatInterfaceMobile', () => {
        * `(1 - snapPoint) × innerHeight`. Its 1px top border and the grabber row come first, then the surface. */
       const maxHeight = /data-\[vaul-drawer-direction=bottom\]:max-h-\[(\S+)\]/u.exec(drawer.className)?.[1];
       const box = Math.min(viewportHeight, resolveLength(maxHeight!, drawer.className, environment));
-      const sheetTop = viewportHeight - box + (1 - snapPoint) * viewportHeight;
+      /* Vaul takes the half detent moved up by the top inset's share (`useVaulSnapPoints`), which jsdom cannot measure,
+       * so the test applies it here as the browser does. */
+      const vaulSnapPoint = snapPoint === 1 ? 1 : snapPoint + safeAreaTop / viewportHeight;
+      const sheetTop = viewportHeight - box + (1 - vaulSnapPoint) * viewportHeight;
       const topBorder = drawer.classList.contains('data-[vaul-drawer-direction=bottom]:border-t') ? 1 : 0;
       const grabber = resolveLength('var(--drawer-handle-height)', drawer.className, environment);
       const surfaceBottom =
@@ -427,8 +430,8 @@ describe('ChatInterfaceMobile', () => {
       expect(topBorder).toBe(1);
       expect(surfaceBottom).toBeCloseTo(safeAreaLine);
       expect(safeAreaLine).toBe(viewportHeight - safeAreaBottom);
-      // C2: the sheet's top is the detent's line plus the top inset, so at full its grabber is below the status bar.
-      expect(sheetTop).toBeCloseTo((1 - snapPoint) * viewportHeight + safeAreaTop);
+      // C2: at full the grabber is below the status bar; a lower detent is that share of the whole viewport (a true 50%).
+      expect(sheetTop).toBeCloseTo(snapPoint === 1 ? safeAreaTop : (1 - snapPoint) * viewportHeight);
       // The viewer's padding is the sheet's visible height, so the two stay in step.
       const viewer = [...document.querySelectorAll<HTMLElement>('div')].find((element) =>
         element.style.paddingBottom.includes('dvh'),
@@ -502,6 +505,32 @@ describe('ChatInterfaceMobile', () => {
 
     const sheet = screen.getByTestId('dockview-styles');
     expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
+  });
+
+  /* OP11 and S1 of `docs/research/app-styling-performance.md`: the nav's own owner reads the soft keyboard and hides the
+   * nav under it, so no rule on `:root` tests the drawers (I7). The keyboard covers the bar wherever the field is. */
+  it('should hide the nav while a soft keyboard is up, whatever field has it, and bring it back once it goes', () => {
+    const viewport = Object.assign(new EventTarget(), { height: globalThis.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    state.drawerOpen = false;
+    state.activeTab = 'viewer';
+    renderShell();
+
+    const dock = document.querySelector('[data-slot="mobile-navigation-dock"]');
+    expect(dock).not.toBeNull();
+    expect(dock).toHaveClass('data-[keyboard=open]:hidden');
+    expect(dock).not.toHaveAttribute('data-keyboard');
+    act(() => {
+      viewport.height = globalThis.innerHeight - 300;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).toHaveAttribute('data-keyboard', 'open');
+    expect(dock?.className).not.toContain(':has(');
+    act(() => {
+      viewport.height = globalThis.innerHeight;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).not.toHaveAttribute('data-keyboard');
   });
 
   it('should run the model under the floating nav, lifting the viewer dock above it, while no surface is open', () => {

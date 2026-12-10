@@ -13,7 +13,7 @@ export const projectPhoneFloors = {
   topBarControl: 44,
   /** Each nav destination's least height: the 36px item of the shared tab bar (WP9, OP14). */
   navDestination: 36,
-  /** The grabber's least target height. */
+  /** The least height of the sheet's drag target: the grabber row and the header's grab strip under it. */
   grabber: 40,
   /** Each project sheet row's least height. */
   projectSheetRow: 40,

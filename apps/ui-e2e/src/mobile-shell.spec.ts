@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { composerSelector, prepareComposerPage } from '#support/chat-attachments.js';
+import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 import { waitForStageReady } from '#support/viewer-stage.js';
 
 /**
@@ -66,7 +67,8 @@ test.each([
     for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
       // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
       const button = await boxOf(navButton(name), `The ${name} destination`);
-      expect(button.height).toBeGreaterThanOrEqual(40);
+      // The shared tab bar's 36px item (WP9, OP14); its touch target grows to 44.
+      expect(button.height).toBeGreaterThanOrEqual(projectPhoneFloors.navDestination);
       expect(button.y).toBeGreaterThanOrEqual(nav.y);
       expect(button.y + button.height).toBeLessThanOrEqual(nav.y + nav.height + 0.5);
     }
@@ -184,9 +186,10 @@ test.each([
       surface.getByCss('[data-slot=floating-panel-content-header]').first(),
       'The pane header',
     );
-    /* The bar sits a gap above the header with no row of space below it; the target reaches from 8px above the
-     * sheet's edge down over the header strip, so it is 44px or more (D4) without a pixel of its own. */
-    expect(handle.height).toBeGreaterThanOrEqual(44);
+    /* The sheet drags from its grabber row and its whole header, the grab strip (Rule 5): the two meet with no
+     * gap, so together they are one target of 44px or more (D4) that never reaches the surface's body. */
+    expect(header.y + header.height - handle.y).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(header.y - (handle.y + handle.height))).toBeLessThanOrEqual(1);
     const indicator = await boxOf(selectors.getByCss('[data-slot=drawer-handle-indicator]').first(), 'The bar');
     // The space between the bar and the header actions equals the space below them.
     const action = await boxOf(surface.getByRole('button', { name: /^Close/u }).first(), 'The header Close');
@@ -194,23 +197,45 @@ test.each([
       Math.abs(action.y - (indicator.y + indicator.height) - (header.y + header.height - (action.y + action.height))),
     ).toBeLessThanOrEqual(1);
     expect(handle.width).toBeGreaterThanOrEqual(viewport.width - 2);
-    // The target ends where the header strip does, and never reaches the surface's body.
-    expect(Math.abs(handle.y + handle.height - (header.y + header.height))).toBeLessThanOrEqual(0.5);
+    /* The strip is probed in its widest blank run, clear of Close at the start, the centred title (Rule 6a) and the
+     * actions at the end. */
+    const blankX = await target.evaluateLocator(
+      surface.getByCss('[data-slot=floating-panel-content-header]').first(),
+      (strip) => {
+        const box = strip.getBoundingClientRect();
+        const parts = [...strip.querySelectorAll('button, a[href], [role=button], [data-slot=header-bar-title]')]
+          .map((part) => part.getBoundingClientRect())
+          .filter((part) => part.width > 0 && part.height > 0)
+          .toSorted((first, second) => first.left - second.left);
+        let x = box.left + box.width / 2;
+        let widest = 0;
+        let cursor = box.left;
+        for (const part of [...parts, { left: box.right, right: box.right }]) {
+          if (part.left - cursor > widest) {
+            widest = part.left - cursor;
+            x = (cursor + part.left) / 2;
+          }
+          cursor = Math.max(cursor, part.right);
+        }
+        return x;
+      },
+    );
     const hits = await target.evaluate(
-      ({ x, top, bottom, strip }) => ({
+      ({ x, stripX, top, bottom, strip }) => ({
         above: Boolean(document.elementFromPoint(x, top + 2)?.closest('[data-vaul-handle]')),
-        strip: Boolean(document.elementFromPoint(x, strip)?.closest('[data-vaul-handle]')),
+        strip: Boolean(document.elementFromPoint(stripX, strip)?.closest('[data-vaul-handle]')),
         below: Boolean(document.elementFromPoint(x, bottom + 2)?.closest('[data-vaul-handle]')),
       }),
       {
         x: handle.x + handle.width / 2,
+        stripX: blankX,
         top: handle.y,
-        bottom: handle.y + handle.height,
+        bottom: header.y + header.height,
         strip: header.y + header.height / 2,
       },
     );
     expect(hits).toEqual({ above: true, strip: true, below: false });
-    // It covers no header control (I3): each is still what a tap at its centre reaches, on top of the target.
+    // Every header control still takes its own tap (I3): each is what a tap at its centre reaches.
     const covered = await target.evaluateLocator(
       surface.getByCss('[data-slot=floating-panel-content-header]').first(),
       (strip) =>
@@ -459,30 +484,26 @@ describe('the installed root height and the page section at 390×844 with 59px a
     await target.screenshot(undefined, 'mobile-shell-inset-projects-end.png');
   });
 
-  test('puts the workbench tab bar on the viewport bottom with its items 34px above it', async () => {
+  test('floats the workbench tab bar as a 48px capsule 20px above the bottom of a 34px home indicator', async () => {
     await openInsetPhone();
     await prepareComposerPage();
     await target.navigate('/__e2e/chat-attachments');
     await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?/u, 60_000);
     await waitForStageReady();
     await target.expectVisible(navigation(), 60_000);
+    /* Floating chrome (2026-12-10): a 48px capsule inset 20px from the sides and max(inset − 14px, 12px) from the
+     * bottom (`--nav-gap`), as iOS 26's floating tab bar; every item sits inside it. */
+    const gap = Math.max(insets.bottom - 14, 12);
     const nav = await boxOf(navigation(), 'The workbench nav');
-    expect(Math.abs(nav.y + nav.height - viewport.height)).toBeLessThanOrEqual(0.5);
-    // The bar's item band ends 34px above its bottom, and every item sits inside that band.
-    const band = await target.evaluateLocator(navigation(), (element) => {
-      const style = getComputedStyle(element);
-      return {
-        paddingBottom: Number.parseFloat(style.paddingBottom),
-        bandBottom: element.getBoundingClientRect().bottom - Number.parseFloat(style.paddingBottom),
-      };
-    });
-    expect(band.paddingBottom).toBe(insets.bottom);
-    expect(Math.abs(band.bandBottom - (viewport.height - insets.bottom))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nav.y + nav.height - (viewport.height - gap))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nav.height - 48)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nav.x - 20)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nav.width - (viewport.width - 40))).toBeLessThanOrEqual(0.5);
     for (const name of ['Chat', 'Parameters', 'Model', 'All']) {
       // oxlint-disable-next-line no-await-in-loop -- one destination at a time.
       const button = await boxOf(navButton(name), `The ${name} destination`);
-      expect(button.y + button.height).toBeLessThanOrEqual(band.bandBottom + 0.5);
-      expect(button.y).toBeGreaterThanOrEqual(nav.y);
+      expect(button.y + button.height).toBeLessThanOrEqual(nav.y + nav.height + 0.5);
+      expect(button.y).toBeGreaterThanOrEqual(nav.y - 0.5);
     }
     await target.screenshot(undefined, 'mobile-shell-inset-model.png');
   });

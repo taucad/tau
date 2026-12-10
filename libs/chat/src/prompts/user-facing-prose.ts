@@ -91,8 +91,8 @@ const renderUserFacingProse = (audience: ProseAudience): string =>
   ].join('\n');
 
 /**
- * The `<user_facing_prose>` section of Tau's own agent under the `human` prose style: the last text of the per-chat
- * block, so no later instruction contradicts it.
+ * The `<user_facing_prose>` section of Tau's own agent: the last text of the per-chat block, so no later instruction
+ * contradicts it.
  *
  * @public
  */

@@ -43,7 +43,9 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
  * menu keeps the row lit (Rule 8): the actions menu through its trigger
  * (`has-trigger-open:`), the context menu through the row itself
  * (`trigger-open:`), which also draws the open ring, as every open trigger
- * does, a selected row included (the ⋯ draws its own).
+ * does, a selected row included (the ⋯ draws its own). Under a fine pointer an open actions menu also sets
+ * `--sidebar-row-status-display`, which a status that gives way to the actions reads (`hideOnReach`): the row tests its
+ * own subtree, so no rule below it tests an ancestor (I7 of `docs/research/app-styling-performance.md`, S1).
  *
  * Under touch and at phone width the row takes the sidebar's row metrics (Rule
  * 11, OP25, OP40): a 40 px fill with a 12 px radius and the `sheet` row text on
@@ -51,7 +53,7 @@ import { warmProjectWorkspace } from '#lib/project-workspace-warmup.js';
  * and gap, with hit areas that fill the 34 px pitch (Rule 10).
  */
 const rowClass = cn(
-  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)]',
+  'group/row fade-row flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-0.5 pl-0.5 text-sm text-sidebar-foreground [--fade-scrim-into:var(--sidebar-background)] focus-within:bg-sidebar-accent focus-within:[--fade-scrim-into:var(--sidebar-accent)] hover:bg-sidebar-accent hover:[--fade-scrim-into:var(--sidebar-accent)] data-[active=true]:bg-sidebar-accent data-[active=true]:[--fade-scrim-into:var(--sidebar-accent)] has-trigger-open:bg-sidebar-accent has-trigger-open:[--fade-scrim-into:var(--sidebar-accent)] trigger-open:bg-sidebar-accent trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring) trigger-open:[--fade-scrim-into:var(--sidebar-accent)] pointer-coarse:[--fade-label-size:var(--fade-label-size-actions)] pointer-fine:has-trigger-open:[--sidebar-row-status-display:none]',
   'max-md:h-10 max-md:gap-px max-md:rounded-[calc(var(--spacing)*3)] max-md:pl-px max-md:text-(length:--text-row) max-md:leading-(--text-row--line-height)',
   'md:pointer-coarse:h-8',
 );
@@ -114,11 +116,12 @@ const revealOnReach =
   'hidden group-focus-within/row:flex group-hover/row:flex has-trigger-open:flex pointer-coarse:flex';
 
 /**
- * The classes that hide a row's resting status once the row is reached, so its actions take the same place.
+ * The classes that hide a row's resting status once the row is reached, so its actions take the same place: on focus
+ * or hover, and while the row's actions menu is open, which the row says through `--sidebar-row-status-display`.
  * Coarse pointers show the actions at rest, so they keep the status beside them.
  */
 const hideOnReach =
-  'flex pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden pointer-fine:group-has-trigger-open/row:hidden';
+  '[display:var(--sidebar-row-status-display,flex)] pointer-fine:group-focus-within/row:hidden pointer-fine:group-hover/row:hidden';
 
 /**
  * The actions slot, over the dissolved tail of the name (D13, D15).

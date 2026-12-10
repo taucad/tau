@@ -95,7 +95,7 @@ const buildResult = (id = 'component:picogk-1') => ({
 });
 
 const contextData = () => ({
-  computeTransport: { dispose: vi.fn(), start: vi.fn() },
+  computeTransport: { dispose: vi.fn(), start: vi.fn(), recycled: vi.fn() },
   mirror: {
     sync: vi.fn().mockResolvedValue(['helper.cs', 'main.cs', 'asset.txt', 'tau.json', 'thumbnail.webp']),
     cleanup: vi.fn(),
@@ -745,6 +745,75 @@ describe('PicoGK kernel', () => {
     ).rejects.toMatchObject({
       issues: [expect.objectContaining({ type: 'runtime' })],
     });
+  });
+
+  it('recycles an idle worker whose reported working set is over the host threshold, after delivery', async () => {
+    const order: string[] = [];
+    const recycleWorkingSet = vi.fn((workingSetBytes: number) => workingSetBytes > 20);
+    const base = context();
+    const value = {
+      ...base,
+      recycleWorkingSet,
+      mirror: { ...base.mirror, revision: () => 1 },
+    };
+    value.session.request.mockImplementation(async ({ method }: { readonly method: string }) => {
+      order.push(method);
+      return {
+        ...buildResult(),
+        sceneToken: 'c'.repeat(32),
+        metrics: { managedHeapBytes: 10, picoGkNativeBytes: 0, processWorkingSetBytes: 21 },
+      };
+    });
+    value.session.readArtifact.mockImplementation(async () => {
+      order.push('readArtifact');
+      return triangle;
+    });
+    value.session.recycle.mockImplementation(async () => {
+      order.push('recycle');
+    });
+    value.computeTransport.recycled.mockImplementation(() => {
+      order.push('recycled');
+    });
+    const evaluate = async () =>
+      definition.evaluate({ entryPath: 'main.cs', parameters: {}, options: uniform }, runtime, value);
+    const result = await evaluate();
+    expect(result.handle.glb.byteLength).toBeGreaterThan(0);
+    expect(recycleWorkingSet).toHaveBeenCalledWith(21);
+    // Never mid-build: the build's response and its artifact are delivered first, and the held records are forgotten.
+    expect(order).toEqual(['build', 'readArtifact', 'recycled', 'recycle']);
+    expect(endedSpanAttributes('picogk.build')).toMatchObject({ processWorkingSetBytes: 21, recycled: true });
+    // The recycled worker kept no scene, so the same inputs build again rather than remesh.
+    order.length = 0;
+    await evaluate();
+    expect(order).toEqual(['build', 'readArtifact', 'recycled', 'recycle']);
+  });
+
+  it('keeps a worker at or under the threshold, one without a policy and one that reports no working set', async () => {
+    const recycleWorkingSet = vi.fn((workingSetBytes: number) => workingSetBytes > 20);
+    const evaluate = async (value: ReturnType<typeof context>) =>
+      definition.evaluate({ entryPath: 'main.cs', parameters: {}, options: uniform }, runtime, value);
+    const at = { ...context(), recycleWorkingSet };
+    at.session.request.mockResolvedValueOnce(buildResult());
+    await evaluate(at);
+    expect(recycleWorkingSet).toHaveBeenLastCalledWith(20);
+    const unreported = { ...context(), recycleWorkingSet };
+    unreported.session.request.mockResolvedValueOnce({
+      ...buildResult(),
+      metrics: { managedHeapBytes: 10, picoGkNativeBytes: 0, processWorkingSetBytes: null },
+    });
+    await evaluate(unreported);
+    expect(recycleWorkingSet).toHaveBeenCalledOnce();
+    const unpoliced = context();
+    unpoliced.session.request.mockResolvedValueOnce({
+      ...buildResult(),
+      metrics: { managedHeapBytes: 10, picoGkNativeBytes: 0, processWorkingSetBytes: 2 ** 40 },
+    });
+    await evaluate(unpoliced);
+    for (const value of [at, unreported, unpoliced]) {
+      expect(value.session.recycle).not.toHaveBeenCalled();
+      expect(value.computeTransport.recycled).not.toHaveBeenCalled();
+    }
+    expect(endedSpanAttributes('picogk.build')).not.toHaveProperty('recycled');
   });
 
   it('releases the native session and mirror when compute disposal fails', async () => {

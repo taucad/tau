@@ -68,6 +68,8 @@ describe('viewport submission FPS output', () => {
     const observer = renderLoopObservers.get(canvas);
     expect(output).toHaveClass('top-2', 'left-2', 'bg-background', 'text-foreground');
     expect(output).not.toHaveClass('top-28', 'right-2');
+    // Below `md` it sits under the phone's floating top controls, never behind them.
+    expect(output).toHaveClass('max-md:top-16');
     expect(output).toHaveAttribute('aria-live', 'off');
 
     act(() => {

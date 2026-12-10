@@ -19,6 +19,7 @@ type SessionAnswer = Readonly<{
   // oxlint-disable-next-line typescript/no-restricted-types -- better-auth answers `null` for a signed-out session, which is the whole of F2.
   data: Readonly<{ user: Readonly<{ id: string; email: string }> }> | undefined | null;
   isPending: boolean;
+  errorUpdateCount?: number;
 }>;
 type ProjectsAnswer = Readonly<{ projects: ReadonlyArray<Readonly<{ id: string }>> }>;
 
@@ -235,10 +236,20 @@ describe('AcceptInvitation', () => {
 
   /* N6: a spinner with no name is a spinner a screen reader cannot report. */
   it('names the loader it shows while the session is still resolving', () => {
-    mockSession.mockReturnValue({ data: undefined, isPending: true });
+    mockSession.mockReturnValue({ data: undefined, isPending: true, errorUpdateCount: 0 });
     mountRoute();
 
     expect(screen.getByRole('status', { name: 'Checking your account' })).toBeDefined();
+  });
+
+  /* An unreachable API never answers `null`: the query is back to pending on each retry cycle, so a check that has
+     failed is what settles the page. */
+  it('asks to sign in once the session check has failed, while it is still retrying', async () => {
+    mockSession.mockReturnValue({ data: undefined, isPending: true, errorUpdateCount: 1 });
+    mountRoute();
+
+    expect(await screen.findByText('Sign in to accept this invitation')).toBeDefined();
+    expect(screen.queryByRole('status', { name: 'Checking your account' })).toBeNull();
   });
 
   /* The token waits where `/invitations/<token>` held it, not in the address:

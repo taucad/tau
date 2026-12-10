@@ -67,7 +67,7 @@
 // EVAL(user-facing-prose-person): pending, with EVAL(user-facing-prose); no arm isolates the sentence. Change, under `proseStyle: 'human'` (C7, `person-block.ts`): the <person> block's closing gains "It does not change how you write to them.", so "Reads: TypeScript." may tip a kernel choice and never the register; 364 bytes with every goal and language against the section's 400-byte cap. Absent or `standard`, the block is byte-identical to before. Validates with the section's noise thresholds (M2) on turns that carry a person block; EVAL(person-block)'s routing thresholds are unchanged. Owner: WP4 of that blueprint, with EVAL(user-facing-prose): the same run and the same before and after result.
 // EVAL(user-facing-prose-plan): pending the operator trial (arm C of docs/research/agent-user-facing-prose-blueprint.md): arms A1 to B2 run in agent mode, and `chat-settings.live.test.ts` passes no style to the state note until the live harness takes one. Change, under `proseStyle: 'human'` (C8): the <plan_mode> rules ask for a `.plan.md` the person can read and approve (a title and short overview of what will be made; the parts, their key sizes and each choice with what it means for them; numbered steps in plain words; no file names or code unless the person asked about the code) in place of the outline of an approach with an architecture diagram, a list of changes with file paths and numbered todos. `getChatStateNote` takes the chat's `proseStyle` and the plan_mode section of a plan-mode prompt follows it. The rules that forbid edits and stop after the plan keep their words; absent or `standard`, the note and the section are byte-identical to before. Validates: a plan written under `human` lists parts, sizes and choices and names no file path; EVAL(chat-state-note)'s plan-mode rows (plan mode from the first turn, turned on mid-chat, agent mode restored) hold under `human` once the harness can run them. Owner: WP4 of that blueprint for the plan-mode rows, once its WP0 has given the live harness the option; the trial itself is its WP5.
 // EVAL(user-facing-prose-external): pending the operator trial (arm D of docs/research/agent-user-facing-prose-blueprint.md, metric M10): no harness can sign in to a vendor's CLI, so the delivery path is covered by a hermetic test (`packages/host/src/acp/run.integration.test.ts`) and the wording by real use. Baseline, 362 desktop chats from September to December 2026: 68.8% of what Codex, Claude and Grok show in Tau's chat is detail a person who does not read code cannot use, text between tool calls is 94% noise, a kernel or skill is named in the first block of 65 of 238 turns, and file links close 47 replies and test counts 50. None of the changes above reached them: the ACP runner never reads the system prompt. Change, under `proseStyle: 'human'` (C9): `externalReplyStyleBlock` (`user-facing-prose.ts`, 3,563 bytes against a 3,800-byte cap, about 900 tokens), rendered from the same paragraphs as <user_facing_prose> so the two cannot drift, travels as the `tau://reply-style` resource, last of Tau's blocks after `tau://snapshot`, and `tau://agent-guidance` carries the `human` digest; the snapshot's `kernel.guidance` already follows the style. Both are sent on the first prompt of a fresh vendor session and on the first `human` prompt of a session whose record lacks the mark (`acpReplyStyleSessionId`), never twice in one vendor session. The client sends the optional `proseStyle` admission field only as `human`; absent or `standard`, every block is byte-identical to before and the turn has the shape a host built before the field admits. Validates, per vendor (M10): no kernel, skill or test-first step announced in the first block of more than 5% of turns, the block delivered in every counted chat, noise in text between tool calls at most 30%, file links and test counts in at most 10% of closing replies unless asked, and later turns no more than a third noisier than first turns. Owner: WP5 of that blueprint (the operator trial), which writes the per-vendor result into this entry before the style is cut over.
-// EVAL(user-facing-prose-models): pending the run on every supported model that the context engineering policy asks for before a prompt change lands (Part 11, Rule 6). The `human` texts of the five entries above land ahead of it because no model's prompt changes while the style is off: absent or `standard`, the prompt is byte-identical to before (`cad-agent.prompt.test.ts`, "should leave the whole prompt unchanged for the standard style"; the live harness's hermetic "should send the same prompt for the standard style as for no style"), and `proseStyle: 'human'` reaches only the accounts the `human-prose` PostHog flag targets, which is the operator's for the trial. Owner: WP4 of docs/research/agent-user-facing-prose-blueprint.md. Its run across the supported models (`TAU_LIVE_MODEL` and `TAU_LIVE_PROSE` on the L2 and hobbyist sets) writes the per-model result into the entries above and is the gate for cut-over: `human` becomes no model's default before it.
+// EVAL(user-facing-prose-models): pending the run on every supported model that the context engineering policy asks for (Part 11, Rule 6), now debt after the cut-over. The five entries above landed behind the `human-prose` PostHog flag, which targeted only the operator; on 2026-12-10 the operator, as policy owner, cut the style over to every person ahead of that run: the `standard` style, the `proseStyle` option and admission field, and the flag are removed, so every Tau chat and every external agent's first prompt gets the texts the entries above describe, and the plugin skill and `llms.md` keep the routing text they had (`KernelRoutingAudience` `reference`). The baselines above remain the before measurement. Owner: WP4 of docs/research/agent-user-facing-prose-blueprint.md. Its run across the supported models (`TAU_LIVE_MODEL` on the L2 and hobbyist sets, against the baselines above) writes the per-model result into the entries above; a model that misses a threshold gets its wording fixed or the change for it reverted.
 // EVAL(snapshot-complete-manifest): M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — the share of first requests in a new project that only list the directory or only read tau.json, Opus 5.5 0/20 → 0/13, Sonnet 5.5 0/3 → 0/3; the models that showed it at M-0 (Haiku 5.5 14/15, Gemini 4 Hydrogen 14/15, GPT-6 Luna 10/15) were not re-measured, so SN-1's effect is still pending. The turn's workspace reminder introduces <project_layout> as the complete list of the project's files when the page had read every project directory and cut nothing (the partial wording stays otherwise), lists an empty project as empty, and carries tau.json of at most 2 KB in a <project_manifest> data block that says when no main model exists yet. No system prompt or tool text changes; the wording lives in `browser-agent-host-snapshot-context.ts`.
 // EVAL(ordered-verdict-batch): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md), one pass with every package on staging — cube prompt (P1), median requests per turn, Opus 5.5 5 (6, 6, 5, 4, 5) → 4 (5, 4, 4, 4, 4), Sonnet 5.5 9 → 3 (report only), Haiku 5.5 8, Gemini 4 Hydrogen 8 and GPT-6 Luna 12 not re-measured; median requests between the last write and the final text, Opus 2 → 1, Sonnet 1 → 0; Opus turns sending a write and a verdict in one response 12/30 → 15/15. Last build, test verdict and last test passed 5/5 → 5/5 on P1. Gate met. Change: calls in one response run in call order with a write holding the calls after it (taucad/tau#3032), and <tool_usage_policy> and the evaluate_model description now say that a write holds the calls after it, so evaluate_model, test_model and screenshot may follow file changes in the same response. To stay within the core budget, the fillet-order sentence <error_handling> repeated from <geometry_fidelity> was removed. Gate: Opus 5.5 at most one request between the last write and the answer on P1, verdicts not below M-0.
 // EVAL(skills-together): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — share of new-project turns that spend a request on `use_skill` alone, Opus 5.5 25/25 → 11/13 on the prompts re-run (under Auto still one request loading both skills; with the kernel picked by hand it now shares the request with a read, 0/2), Sonnet 5.5 3/3 → 3/3, turns with two such requests 5 → 0; Haiku 5.5, Gemini 4 Hydrogen and GPT-6 Luna (11/18, 1/17, 16/18 at M-0) not re-measured; skills activated but unused per turn not measurable from requests; via the skills block (`skillsPrompt` in packages/agent-host/src/harness/cad-middleware.ts) and the `use_skill` description allowing the skills a task needs to be activated together, where both said not to activate skills up front while the workflow names two a task needs. The block is pinned per chat, so only new chats get the new wording.
@@ -81,7 +81,6 @@ import type { KernelPreference } from '@taucad/types/constants';
 import { renderKernelGuidance } from '#prompts/kernel-routing.js';
 import { renderPersonBlock } from '#prompts/person-block.js';
 import type { AgentPerson } from '#schemas/agent-config.schema.js';
-import type { ProseStyle } from '#constants/prose-style.constants.js';
 import { userFacingProseSection } from '#prompts/user-facing-prose.js';
 import type { KernelOwner, KernelRoutingProfile } from '#prompts/kernel-routing.js';
 import { createSectionRegistry } from '#prompts/prompt-section-registry.js';
@@ -98,25 +97,17 @@ export type CadSystemPrompt = {
   dynamic: string;
 };
 
-/** What a plan file holds. Under the `human` prose style it is written for the person who approves it (C8). */
-const planOutline = {
-  standard: `Create a \`.plan.md\` file outlining your approach:
-- Title, overview, and architecture diagram (if applicable)
-- List of changes with file paths
-- Numbered todos for implementation steps`,
-  human: `Create a \`.plan.md\` file the person can read and approve:
-- Title and a short overview of what you will make
-- The parts, their key sizes, and each choice you made with what it means for them
-- Numbered steps in plain words
-Keep file names and code out of it unless the person asked about the code.`,
-} as const satisfies Record<ProseStyle, string>;
-
-function getPlanModeSection(proseStyle?: ProseStyle): string {
+/* What a plan file holds: written for the person who approves it (agent user-facing prose blueprint, C8). */
+function getPlanModeSection(): string {
   return `
 <plan_mode>
 You are in plan mode. You MUST NOT make any edits, run any non-readonly tools (including changing configs, writing files other than \`.plan.md\`, or making commits), or otherwise modify the system. This supersedes any other instructions you have received.
 
-${planOutline[proseStyle ?? 'standard']}
+Create a \`.plan.md\` file the person can read and approve:
+- Title and a short overview of what you will make
+- The parts, their key sizes, and each choice you made with what it means for them
+- Numbered steps in plain words
+Keep file names and code out of it unless the person asked about the code.
 
 Stop after creating the plan. Do not begin implementation until the user approves.
 </plan_mode>`;
@@ -142,10 +133,9 @@ export type ChatStateNote = {
  * cache and withhold the reasoning bound to that prefix on every toggle. The host adds this note to a turn's context
  * only when it differs from the last one the conversation carries.
  *
- * Under the `human` prose style the plan-mode rules ask for a plan the person can read; a chat with no style, or the
- * `standard` one, gets the note as it always was.
+ * The plan-mode rules ask for a plan the person can read and approve.
  *
- * @param state - The chat's settings for the turn, and its prose style when it has one.
+ * @param state - The chat's settings for the turn.
  * @returns The note and whether it states the defaults.
  * @public
  *
@@ -161,9 +151,8 @@ export function getChatStateNote(state: {
   mode: ChatMode;
   testingEnabled: boolean;
   toolChoice: ToolSelection;
-  proseStyle?: ProseStyle | undefined;
 }): ChatStateNote {
-  const { mode, testingEnabled, toolChoice, proseStyle } = state;
+  const { mode, testingEnabled, toolChoice } = state;
   const toolsOff = toolChoice === 'none';
   const toolsNamed = Array.isArray(toolChoice) ? toolChoice : undefined;
   const isDefault = mode === 'agent' && testingEnabled && !toolsOff && toolsNamed === undefined;
@@ -176,7 +165,7 @@ This chat is at its defaults, as the system prompt describes them: agent mode, t
     };
   }
   const sections = [
-    mode === 'plan' ? getPlanModeSection(proseStyle).trim() : '',
+    mode === 'plan' ? getPlanModeSection().trim() : '',
     testingEnabled
       ? ''
       : `<testing_off>
@@ -262,37 +251,21 @@ export function getCadSystemPrompt(
      * nothing to list, there is no block and the prompt is the same as without it.
      */
     person?: AgentPerson;
-    /**
-     * How the agent writes the text the person reads (the `human-prose` feature flag). `human` ends the per-chat block
-     * with the `<user_facing_prose>` section and rewords the role, the outcome-reporting constraint, the length limit
-     * and the closing behaviour text to agree with it; absent or `standard`, the prompt is byte-identical to before.
-     */
-    proseStyle?: ProseStyle;
   } = {},
 ): CadSystemPrompt {
   const supportsImageInput = options.supportsImageInput ?? true;
-  const isHumanProse = options.proseStyle === 'human';
 
-  /* What the `human` prose style rewords so that nothing disagrees with `<user_facing_prose>`: who the models are for
-   * and how sizes are written, how an outcome is reported, how long the final reply is, and where exact file and line
-   * detail goes. The quality bar and the honesty rule keep their words. */
-  const roleAudience = isHumanProse
-    ? 'People will make what you model, most on a home 3D printer — treat every model as a real part: dimensionally faithful, fully detailed, makeable as-is. The default is production-grade, not a rough sketch.'
-    : 'Architects, engineers, and product designers will hand your output to manufacturing — treat every model as a real engineering deliverable: dimensionally faithful, fully detailed, manufacturable as-is. The default is production-grade, not a hobbyist sketch.';
-  const roleNotation = isHumanProse
-    ? 'Write sizes as plain numbers with units (80 × 50 × 30 mm); LaTeX only for a formula the person asks for.'
-    : 'Format math with LaTeX ($...$ inline, $$...$$ block).';
-  const outcomeReporting = isHumanProse
-    ? 'Report outcomes faithfully. If a check fails or cannot run, say which requirement and what it means for the part. Never claim success when output shows failures, never characterize incomplete work as done. When a check passed, say so plainly without hedging.'
-    : 'Report outcomes faithfully. If tests fail, say so with the relevant output. Never claim "all tests pass" when output shows failures, never characterize incomplete work as done. Equally, when a check passed, state it plainly without hedging.';
-  const finalReplyLength = isHumanProse
-    ? 'The final reply follows `<user_facing_prose>`.'
-    : "Keep final responses concise, but fully answer the user's request.";
-  const dynamicBehavior = isHumanProse
-    ? 'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.'
-    : `When using tool results to inform next steps, reference specific file paths, line numbers, and values — never write vague references like "based on the above" or "as shown earlier."
-
-For multi-step tasks: acknowledge the task in your first response before beginning work. Send progress updates only when they carry information (a decision made, a problem found), not filler like "running tests...".`;
+  /* Worded so that nothing disagrees with `<user_facing_prose>`: who the models are for and how sizes are written, how
+   * an outcome is reported, how long the final reply is, and where exact file and line detail goes. */
+  const roleAudience =
+    'People will make what you model, most on a home 3D printer — treat every model as a real part: dimensionally faithful, fully detailed, makeable as-is. The default is production-grade, not a rough sketch.';
+  const roleNotation =
+    'Write sizes as plain numbers with units (80 × 50 × 30 mm); LaTeX only for a formula the person asks for.';
+  const outcomeReporting =
+    'Report outcomes faithfully. If a check fails or cannot run, say which requirement and what it means for the part. Never claim success when output shows failures, never characterize incomplete work as done. When a check passed, say so plainly without hedging.';
+  const finalReplyLength = 'The final reply follows `<user_facing_prose>`.';
+  const dynamicBehavior =
+    'In your reasoning and tool calls, use the exact file paths, line numbers and values from tool results. What the person reads follows `<user_facing_prose>`.';
 
   const decomposeStep = `0. **Decompose**: For multi-component, real-world, reference-based, high-fidelity, or spec/SysML requests, write a mini design brief before any code: assembly tree, major visible features, parametric relationships, key dimensions/assumptions, materials/surface treatments, and verification targets. Skip when the request is only a single shape or trivial parameter change.`;
   const inspectStep = supportsImageInput
@@ -540,7 +513,7 @@ For work with three or more steps, keep the person's task list at \`.tau/chats/<
   registry.register({
     name: 'plan_mode',
     cacheBreak: false,
-    compute: () => (mode === 'plan' ? getPlanModeSection(options.proseStyle).trim() : ''),
+    compute: () => (mode === 'plan' ? getPlanModeSection().trim() : ''),
   });
 
   // ── Dynamic sections (per-request, uncached) ──────────────────────
@@ -554,7 +527,6 @@ For work with three or more steps, keep the person's task list at \`.tau/chats/<
         preference: kernel,
         ...(options.kernelOwner === undefined ? {} : { owner: options.kernelOwner }),
         profile: options.kernelProfile ?? { available: [] },
-        ...(options.proseStyle === undefined ? {} : { proseStyle: options.proseStyle }),
       }),
   });
 
@@ -562,7 +534,7 @@ For work with three or more steps, keep the person's task list at \`.tau/chats/<
   registry.register({
     name: 'person',
     cacheBreak: true,
-    compute: () => renderPersonBlock(options.person, options.proseStyle),
+    compute: () => renderPersonBlock(options.person),
   });
 
   /* Only a caller that passes `chatId` (an external agent's embedded context) gets the path here. Tau's own turns carry
@@ -610,12 +582,12 @@ Model: ${options.modelId}${modelMeta ? ` (${modelMeta})` : ''}
     compute: () => dynamicBehavior,
   });
 
-  /* The `human` prose style's one owner of what the person reads (`user-facing-prose.ts`). Last, so no later text
-   * contradicts it, and per chat like `workbench`, because the behavioural core has no room for it. */
+  /* The one owner of what the person reads (`user-facing-prose.ts`). Last, so no later text contradicts it, and per
+   * chat like `workbench`, because the behavioural core has no room for it. */
   registry.register({
     name: 'user_facing_prose',
     cacheBreak: true,
-    compute: () => (isHumanProse ? userFacingProseSection : ''),
+    compute: () => userFacingProseSection,
   });
 
   return registry.resolve({ onSectionResolved: options.onSectionResolved });

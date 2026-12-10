@@ -652,8 +652,8 @@ describe('ViewerIssues — in-place (shift not held) path', () => {
     expect(submitArgs.text).toContain(second.message);
   });
 
-  /* The message is Tau's copy in the person's voice (agent user-facing prose blueprint, U4): under the human prose
-   * style it asks for a plain answer, so a person who pressed a button is not given a code lesson. */
+  /* The message is Tau's copy in the person's voice (agent user-facing prose blueprint, U4): it asks for a plain
+   * answer, so a person who pressed a button is not given a code lesson. */
   const firstParagraphOfFix = async (): Promise<string | undefined> => {
     renderOpen();
     fireEvent.click(await screen.findByRole('button', { name: fixLabel() }));
@@ -664,29 +664,15 @@ describe('ViewerIssues — in-place (shift not held) path', () => {
     return submitArgs.text.split('\n\n')[0];
   };
 
-  it('should ask for a plain-words answer in the first paragraph under the human prose style', async () => {
-    mockAgent = { ...mockAgent, proseStyle: 'human' };
-
+  it('should ask for a plain-words answer in the first paragraph', async () => {
     await expect(firstParagraphOfFix()).resolves.toBe(
       "I'm getting an error in my manifold code and need help fixing it. Fix it and tell me in plain words what was wrong.",
     );
   });
 
-  it.each([undefined, 'standard'] as const)(
-    'should keep the message as it was for the %s prose style',
-    async (proseStyle) => {
-      mockAgent = { ...mockAgent, ...(proseStyle === undefined ? {} : { proseStyle }) };
-
-      await expect(firstParagraphOfFix()).resolves.toBe(
-        "I'm getting an error in my manifold code and need help fixing it.",
-      );
-    },
-  );
-
-  it('should ask for every issue to be fixed and explained in plain words under the human prose style', async () => {
+  it('should ask for every issue to be fixed and explained in plain words', async () => {
     const second: KernelIssue = { ...issue, message: 'Second failure', location: undefined };
     mockKernelIssues = new Map([['main.scad', [issue, second]]]);
-    mockAgent = { ...mockAgent, proseStyle: 'human' };
     renderOpen();
 
     fireEvent.click(screen.getByRole('button', { name: /Fix all 2 in chat/ }));

@@ -73,6 +73,9 @@ const measureTitleOffset = (region: Element): number => {
 const measurePane = (region: Element): Measurement => {
   const floor = 24;
   const touchRow = 40;
+  /* A parameter's value field is a pane field, drawn at the control size at phone width (Rule 2: 36, `--control-size`),
+   * its hit area the touch target. */
+  const controlRow = 36;
   const isShown = (element: Element): boolean => {
     const box = element.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) {
@@ -111,13 +114,15 @@ const measurePane = (region: Element): Measurement => {
   // A number field is a slider input: its text input stays transparent until it is edited, and the person sees and
   // taps the slider's own box, so that box is the field.
   const fieldOf = (input: Element): Element => input.closest('[data-slot=slider-input]') ?? input;
+  const leastOf = (input: Element): number =>
+    input.closest('[data-slot=parameters]') !== null && input.getAttribute('type') !== 'search' ? controlRow : touchRow;
   const shortFields: string[] = [];
-  // The fields the pass moved to the touch row: pane filters, and parameter and joint values.
+  // The fields the pass moved to the touch row: pane filters and joint values; parameter values take the control size.
   for (const input of region.querySelectorAll(
     'input[type=search], [data-slot=parameters] input:not([type=hidden]), [data-slot=kinematics-joint] input',
   )) {
     const field = fieldOf(input);
-    if (isShown(field) && field.getBoundingClientRect().height < touchRow - 0.5) {
+    if (isShown(field) && field.getBoundingClientRect().height < leastOf(input) - 0.5) {
       shortFields.push(nameOf(input));
     }
   }
@@ -231,7 +236,8 @@ const probeHeaderStrip = (region: Element): Readonly<{ covered: readonly string[
   const covered: string[] = [];
   for (const control of header.querySelectorAll<HTMLElement>('button, a[href], [role=button], [tabindex]')) {
     const box = control.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) {
+    /* A hidden focus anchor (aria-hidden, as the Parameters group list's, which hands focus back to ⋯) is no target. */
+    if (box.width === 0 || box.height === 0 || control.closest('[aria-hidden=true]')) {
       continue;
     }
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);

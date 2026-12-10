@@ -8,6 +8,7 @@
 import { useContext, useSyncExternalStore } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { ParameterManifest } from '@taucad/parameters';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { WorkbenchEntries, WorkbenchView } from '@taucad/workbench';
 import { findEntryGraphics } from '@taucad/workbench-panes/units/geometry-units';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -27,7 +28,16 @@ export type ProjectContextType = {
   manifestObservationError: string | undefined;
   retryManifestObservation: () => void;
   readonly profile: 'editor' | 'shared';
+  /**
+   * The open project's route key: the `$project` route segment, a working copy's device-local key (`wc_…`), or a
+   * migrated copy's own project id. It keys this device's stores, channels and routes, and is never sent to Tau Cloud.
+   */
   projectId: string;
+  /**
+   * The Tau Cloud project the open copy holds (route-key cloud identity D3): every cloud call names it. `undefined` while
+   * the copy's row is not read; a cloud query is then disabled and sends nothing.
+   */
+  cloudProjectId: ProjectId | undefined;
   projectRef: ActorRefFrom<typeof projectMachine>;
   editorRef: ActorRefFrom<typeof editorMachine>;
   /** Per-viewer-panel graphics machines, keyed by Dockview panel ID */

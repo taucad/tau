@@ -176,7 +176,7 @@ describe('useOpenCloudProject', () => {
     fetchMock.mockImplementation(async () =>
       Response.json([
         { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta' },
-        { id: 'partial-project', name: 'Partial' },
+        { id: 'proj_partialproject0000000', name: 'Partial' },
         shared,
       ]),
     );
@@ -744,7 +744,7 @@ describe('useOpenCloudProject', () => {
   });
 
   it('keeps a journaled partial stub pending on its minted key after creation fails', async () => {
-    const entry: CloudProject = { id: 'partial-project', name: 'Partial', role: 'owner' };
+    const entry: CloudProject = { id: 'proj_partialproject0000000', name: 'Partial', role: 'owner' };
     mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
       journalCreate(options);
       throw new Error('quota');

@@ -15,7 +15,7 @@ const { tauCloudIntent } = await import('#lib/tau-cloud-intent.js');
 const { cloudOpenContinuationTestApi, continueCloudOpen } = await import('#hooks/use-cloud-projects.js');
 const { revisionClientTestApi } = await import('#hooks/use-revision-status.js');
 
-const projectId = 'prj_continue000000000000000';
+const projectId = 'proj_continue0000000000000';
 const worker = { name: 'shared-worker' } as unknown as Worker;
 
 /** The project's client as the open's hold reads it: open, with the root's first answer, and a projection a row moves. */

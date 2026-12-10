@@ -94,7 +94,7 @@ const answerWith = (accept: { status: number; body: unknown }): void => {
     vi.fn(async (url: string) =>
       url.includes('/v1/invitations/')
         ? reply(accept.status, accept.body)
-        : reply(200, [{ id: 'proj_shared00000000000000', name: 'Shared Housing', role: 'write' }]),
+        : reply(200, [{ id: 'proj_shared000000000000000', name: 'Shared Housing', role: 'write' }]),
     ),
   );
 };
@@ -113,10 +113,10 @@ describe('AcceptInvitation', () => {
     device.listed = [];
     device.rows = [];
     mockCreateProject.mockResolvedValue({
-      id: 'proj_shared00000000000000',
+      id: 'proj_shared000000000000000',
       slugs: { workspaceSlug: 'home', projectSlug: 'shared-housing' },
     });
-    answerWith({ status: 201, body: { projectId: 'proj_shared00000000000000', role: 'write' } });
+    answerWith({ status: 201, body: { projectId: 'proj_shared000000000000000', role: 'write' } });
   });
 
   it('posts the token and opens the project it grants', async () => {
@@ -130,7 +130,7 @@ describe('AcceptInvitation', () => {
        ask again from scratch, which is a frame with no role at all. */
     expect(queryClient.getQueryData(['cloud-projects', 'user_1'])).toStrictEqual([
       {
-        id: 'proj_shared00000000000000',
+        id: 'proj_shared000000000000000',
         name: 'Shared Housing',
         role: 'write',
         canDeleteCloud: false,
@@ -151,7 +151,7 @@ describe('AcceptInvitation', () => {
       expect(address).not.toContain('tok_abcdef');
     }
     expect(mockCreateProject).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'proj_shared00000000000000', files: {} }),
+      expect.objectContaining({ id: 'proj_shared000000000000000', files: {} }),
     );
   });
 
@@ -162,15 +162,15 @@ describe('AcceptInvitation', () => {
     const workingCopyId = 'wc_homecopy0000000000000';
     device.listed = [
       {
-        projectId: 'proj_shared00000000000000',
+        projectId: 'proj_shared000000000000000',
         slugs: { workspaceSlug: 'home', projectSlug: 'housing' },
-        library: { workingCopyId, projectId: 'proj_shared00000000000000', lastActivityAt: 3 },
+        library: { workingCopyId, projectId: 'proj_shared000000000000000', lastActivityAt: 3 },
       },
     ];
     device.rows = [
       {
         workingCopyId,
-        projectId: 'proj_shared00000000000000',
+        projectId: 'proj_shared000000000000000',
         origin: 'cloned',
         backend: 'opfs',
         providerBasePath: '/housing',

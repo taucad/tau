@@ -165,6 +165,30 @@ export type WorkingCopyKeys = Readonly<{ workingCopyId: WorkingCopyId; projectId
 
 const knownCopies = new Map<string, WorkingCopyKeys>();
 
+/* Who re-reads when the remembered rows change: a hook that resolved a route key before its row was read. */
+const workingCopyListeners = new Set<() => void>();
+
+const notifyWorkingCopies = (): void => {
+  for (const listener of workingCopyListeners) {
+    listener();
+  }
+};
+
+/**
+ * Be told when the rows this realm remembers change, so a surface that resolved a route key with
+ * {@link cloudProjectOf} before its row was read resolves it again.
+ *
+ * @param listener - Called after each remember or forget.
+ * @returns Unsubscribe.
+ * @public
+ */
+export const subscribeWorkingCopies = (listener: () => void): (() => void) => {
+  workingCopyListeners.add(listener);
+  return () => {
+    workingCopyListeners.delete(listener);
+  };
+};
+
 /**
  * Remember the keys of rows this realm read or wrote, so a surface that holds only a route's key (the app's project
  * route, its chat sessions) can name the project the copy holds without a store read. With `complete`, the rows are
@@ -181,6 +205,7 @@ export const rememberWorkingCopies = (rows: Iterable<WorkingCopyRow>, complete =
   for (const { workingCopyId, projectId, cloudHeld } of rows) {
     knownCopies.set(workingCopyId, { workingCopyId, projectId, ...(cloudHeld === undefined ? {} : { cloudHeld }) });
   }
+  notifyWorkingCopies();
 };
 
 /**
@@ -193,6 +218,7 @@ export const forgetWorkingCopies = (workingCopyIds: Iterable<string>): void => {
   for (const key of workingCopyIds) {
     knownCopies.delete(key);
   }
+  notifyWorkingCopies();
 };
 
 /**
@@ -203,6 +229,27 @@ export const forgetWorkingCopies = (workingCopyIds: Iterable<string>): void => {
  * @public
  */
 export const knownWorkingCopy = (routeKey: string): WorkingCopyKeys | undefined => knownCopies.get(routeKey);
+
+/**
+ * The cloud project a route's key names (route-key cloud identity D2): the one way a route key becomes a `ProjectId`.
+ *
+ * - A row this realm has read names its project.
+ * - Else a key that `workingCopyKeysSchema` reads as a migrated row's own key is its own project id.
+ * - Else nothing is known: a minted `wc_` key whose row is not read yet names no project, and is never sent to the
+ *   cloud in place of one. A surface that asked re-reads when {@link subscribeWorkingCopies} tells it rows arrived.
+ *
+ * @param routeKey - A route's key.
+ * @returns The project, or `undefined` while it is not known.
+ * @public
+ */
+export const cloudProjectOf = (routeKey: string): ProjectId | undefined => {
+  const known = knownCopies.get(routeKey);
+  if (known !== undefined) {
+    return known.projectId;
+  }
+  const migrated = workingCopyKeysSchema.safeParse({ workingCopyId: routeKey, projectId: routeKey });
+  return migrated.success ? migrated.data.projectId : undefined;
+};
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* What an open established, told from the worker that ran it to the page that keeps the rows. */

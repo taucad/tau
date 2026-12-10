@@ -40,6 +40,7 @@ beforeEach(() => {
 
 const project: ProjectContextValue = {
   projectId: 'project-1',
+  cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: mocks.send },
   modelInteractionRef: mock<ProjectContextValue['modelInteractionRef']>(),

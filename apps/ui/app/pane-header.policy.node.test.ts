@@ -119,6 +119,7 @@ const closeAtStartSheets: readonly string[] = [
   'routes/w.$workspace.$project/mobile-project-top-bar.tsx',
   'routes/w.$workspace.$project/chat-interface-nav.tsx',
   'routes/w.$workspace.$project/chat-tasks-sheet.tsx',
+  'components/chat/chat-agent-sheet.tsx',
 ];
 
 /** What marks a Close control in a sheet header's source. */

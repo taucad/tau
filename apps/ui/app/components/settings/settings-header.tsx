@@ -130,6 +130,18 @@ export function SettingsSheetHeader({
     [report, endSlotRef],
   );
   const isSearchOpen = held.searchOpen > 0;
+  /* Hidden under an open search, and behind a page's control in its place (Account's Save). */
+  const closeAction = (
+    <DrawerAction
+      type='button'
+      aria-label='Close settings'
+      data-settings-close=''
+      className={cn((isSearchOpen || held.replacesClose > 0) && 'hidden')}
+      onClick={close}
+    >
+      <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
+    </DrawerAction>
+  );
   return (
     <header data-slot='settings-sheet-header' className='shrink-0 border-b'>
       <HeaderBar
@@ -145,23 +157,16 @@ export function SettingsSheetHeader({
               <ChevronLeft aria-hidden className='size-6 -translate-x-[0.5px]' strokeWidth={1.25} />
             </DrawerAction>
           ) : (
-            <span aria-hidden className='size-11' />
+            /* The root is a sheet's first level: Close at the start, as every sheet and pane header has it (Rule 6a). */
+            closeAction
           )
         }
         end={
           <HeaderEndReportContext.Provider value={report}>
             {end}
             <div ref={attachEndSlot} data-slot='settings-header-end-slot' className='contents' />
-            {/* Hidden under an open search, and behind a page's control in its place (Account's Save). */}
-            <DrawerAction
-              type='button'
-              aria-label='Close settings'
-              data-settings-close=''
-              className={cn((isSearchOpen || held.replacesClose > 0) && 'hidden')}
-              onClick={close}
-            >
-              <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
-            </DrawerAction>
+            {/* A page under the root keeps Close at the end, beside Back (an iOS pushed page's Done). */}
+            {back ? closeAction : null}
           </HeaderEndReportContext.Provider>
         }
       >

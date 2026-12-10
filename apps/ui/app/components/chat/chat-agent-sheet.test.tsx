@@ -375,6 +375,35 @@ describe('ChatAgentSheet', () => {
     }
   });
 
+  it('draws a phone drawer as every menu drawer: a Close header, cards of drawer rows, no row lit as it opens', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex()];
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      const drawer = document.querySelector<HTMLElement>('[data-slot=drawer-content]')!;
+      // Rule 6a: Close at the header's start and the title centred.
+      const close = within(drawer).getByRole('button', { name: 'Close' });
+      expect(close.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(within(drawer).getByRole('heading', { name: 'Agent and model' })).toHaveClass('text-center');
+      expect(document.querySelector('[data-slot=agent-sheet]')?.parentElement).toHaveClass('drawer-command-cards');
+      // Rule 5: the rows are drawer rows in a card on the drawer's ground, lit only while pressed or keyboard-focused.
+      const model = screen.getByRole('button', { name: /^Model: .*Change$/u });
+      expect(model).toHaveAttribute('data-drawer-row');
+      expect(model.closest('[data-slot=sheet-rows]')).toHaveClass('bg-(--drawer-card)');
+      expect(model).not.toHaveClass('focus:bg-menu-highlight');
+      expect(model).toHaveClass('focus-visible:bg-menu-highlight');
+
+      // A view under the root brings a drawer header with Back, and the root's Close header leaves.
+      fireEvent.click(screen.getByRole('button', { name: /^Effort for .*Change$/u }));
+      const back = screen.getByRole('button', { name: 'Back to settings' });
+      expect(back.closest('[data-slot=header-bar-start]')).not.toBeNull();
+      expect(within(drawer).queryByRole('button', { name: 'Close' })).toBeNull();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
   it('pushes the sheet as a page of the docked chat drawer on a phone, never a second drawer', async () => {
     viewport.isMobile = true;
     state.placements = [codex()];

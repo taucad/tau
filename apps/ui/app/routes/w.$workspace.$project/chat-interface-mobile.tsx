@@ -1,10 +1,21 @@
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { DockviewApi } from 'dockview-react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
 import { ProjectManifestIssueBanner } from '#routes/w.$workspace.$project/project-manifest-issue-banner.js';
 import { cn } from '@taucad/ui/utils/cn';
+import { readSoftKeyboardFrame, subscribeVisualViewport } from '@taucad/ui/hooks/use-visual-viewport';
 import { DensityProvider } from '@taucad/ui/components/density-context';
 import { useAdmissionCommitRef } from '#hooks/use-admission.js';
 import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
@@ -537,6 +548,38 @@ function useChatCue(): MobileWorkbenchDestinationCue | undefined {
   return undefined;
 }
 
+const readIsSoftKeyboardOpen = (): boolean => readSoftKeyboardFrame() !== undefined;
+const readNoSoftKeyboard = (): boolean => false;
+
+/**
+ * The bottom navigation's fixed dock, hidden while a software keyboard is up (OP11): Safari pans the page to show a
+ * focused field, which would lift the nav over the composer, and the keyboard covers the bar wherever the field is.
+ * The dock reads the soft-keyboard store itself and says it as `data-keyboard`, so a keyboard re-renders the dock only
+ * and no rule on `:root` tests the drawers (I7, S1 of `docs/research/app-styling-performance.md`).
+ *
+ * @param props - The dock's ref and the navigation.
+ * @returns The dock.
+ */
+function NavigationDock({
+  ref,
+  children,
+}: {
+  readonly ref: React.Ref<HTMLDivElement>;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const isKeyboardOpen = useSyncExternalStore(subscribeVisualViewport, readIsSoftKeyboardOpen, readNoSoftKeyboard);
+  return (
+    <div
+      ref={ref}
+      data-slot='mobile-navigation-dock'
+      data-keyboard={isKeyboardOpen ? 'open' : undefined}
+      className='pointer-events-none fixed right-0 bottom-0 left-0 z-40 data-[keyboard=open]:hidden'
+    >
+      {children}
+    </div>
+  );
+}
+
 export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
   const {
     isEditorReady,
@@ -890,14 +933,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
               </CoveringSheetProvider>
 
               {/* Navigation tabs: sticky to the bottom, hidden under an open drawer (OP50) and under the keyboard (OP11). */}
-              <div
-                ref={navigationRef}
-                className={cn(
-                  'pointer-events-none fixed right-0 bottom-0 left-0 z-40',
-                  // Safari pans the page to show a focused field, which would lift the nav over the composer.
-                  '[:root:has([data-slot=drawer-content][data-keyboard=open])_&]:hidden',
-                )}
-              >
+              <NavigationDock ref={navigationRef}>
                 <ChatInterfaceNav
                   activeTab={activeTab}
                   isSheetOpen={drawerOpen}
@@ -909,7 +945,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                   onAllOpenChange={setIsAllOpen}
                   onTabChange={chooseSurface}
                 />
-              </div>
+              </NavigationDock>
             </div>
           </ChatInterfaceSessionGate>
         </handOffRevealContext.Provider>

@@ -300,10 +300,10 @@ describe('WorkspaceFrame hand-overs in Chromium', () => {
   });
 });
 
-declare module 'vitest/browser' {
+declare module 'vitest/internal/browser' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
   interface BrowserCommands {
-    workspaceFrameCoarsePointer: (coarse: boolean) => Promise<void>;
+    workspaceFrameCoarsePointer(coarse: boolean): Promise<void>;
   }
 }
 

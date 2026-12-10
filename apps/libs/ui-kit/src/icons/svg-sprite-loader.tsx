@@ -70,6 +70,8 @@ export const buildSvgSpriteScript = (urls: readonly string[]): string =>
 export function SvgSpriteLoader({ urls }: { readonly urls: readonly string[] }): React.JSX.Element {
   return (
     <script
+      // The page runs the server's copy; the client bundle prints the embedded loader's source differently.
+      suppressHydrationWarning
       // oxlint-disable-next-line react/no-danger -- build-time asset URLs serialised as JSON.
       dangerouslySetInnerHTML={{ __html: buildSvgSpriteScript(urls) }}
     />

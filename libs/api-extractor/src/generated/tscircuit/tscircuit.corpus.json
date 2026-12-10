@@ -4,7 +4,7 @@
     "packageName": "@tscircuit/core",
     "packageVersion": "0.0.2509",
     "extractor": "TypeScript 5.9.3 over @tscircuit/props 0.0.751 and @tscircuit/footprinter 0.0.451",
-    "extractionDate": "2026-12-09T07:41:06.266Z",
+    "extractionDate": "2026-12-10T04:16:18.797Z",
     "totalEntries": 1917,
     "breakdown": {
       "interface": 177,
@@ -6808,7 +6808,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"rect\""
+            "text": "\"rect\" | \"circle\" | \"rotated_rect\" | \"pill\" | \"rotated_pill\" | \"polygon\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -6832,6 +6832,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\"|\"pill\"|\"rotated_pill\""
+          },
           "id": "typescript:<smtpad>.width"
         },
         {
@@ -6847,6 +6850,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\"|\"pill\"|\"rotated_pill\""
+          },
           "id": "typescript:<smtpad>.height"
         },
         {
@@ -6855,13 +6861,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178089
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\""
           },
           "id": "typescript:<smtpad>.rectBorderRadius"
         },
@@ -6871,13 +6880,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178090
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\""
           },
           "id": "typescript:<smtpad>.cornerRadius"
         },
@@ -6935,13 +6947,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178094
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\""
           },
           "id": "typescript:<smtpad>.solderMaskMarginLeft"
         },
@@ -6951,13 +6966,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178095
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\""
           },
           "id": "typescript:<smtpad>.solderMaskMarginRight"
         },
@@ -6967,13 +6985,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178096
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\""
           },
           "id": "typescript:<smtpad>.solderMaskMarginTop"
         },
@@ -6983,13 +7004,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 178097
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"rotated_rect\""
           },
           "id": "typescript:<smtpad>.solderMaskMarginBottom"
         },
@@ -7038,6 +7062,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"circle\"|\"pill\"|\"rotated_pill\""
+          },
           "id": "typescript:<smtpad>.radius"
         },
         {
@@ -7053,6 +7080,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rotated_rect\"|\"rotated_pill\""
+          },
           "id": "typescript:<smtpad>.ccwRotation"
         },
         {
@@ -7067,6 +7097,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"polygon\""
           },
           "id": "typescript:<smtpad>.points"
         }
@@ -7095,7 +7128,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"rect\""
+            "text": "\"rect\" | \"circle\" | \"pill\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -7119,6 +7152,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"pill\""
+          },
           "id": "typescript:<solderpaste>.width"
         },
         {
@@ -7134,6 +7170,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\"|\"pill\""
+          },
           "id": "typescript:<solderpaste>.height"
         },
         {
@@ -7142,13 +7181,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 180193
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"rect\""
           },
           "id": "typescript:<solderpaste>.cornerRadius"
         },
@@ -7164,6 +7206,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"circle\"|\"pill\""
           },
           "id": "typescript:<solderpaste>.radius"
         }
@@ -7224,7 +7269,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"circle\""
+            "text": "\"circle\" | \"oval\" | \"pill\" | \"circular_hole_with_rect_pad\" | \"pill_hole_with_rect_pad\" | \"hole_with_polygon_pad\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -7248,6 +7293,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circle\"|\"circular_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"circle\"|\"circular_hole_with_rect_pad\""
+          },
           "id": "typescript:<platedhole>.holeDiameter"
         },
         {
@@ -7263,6 +7312,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"circle\""
+          },
           "id": "typescript:<platedhole>.outerDiameter"
         },
         {
@@ -7271,13 +7323,16 @@
           "type": {
             "text": "number | string"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140337
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circle\""
           },
           "id": "typescript:<platedhole>.padDiameter"
         },
@@ -7342,6 +7397,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"oval\"|\"pill\""
+          },
           "id": "typescript:<platedhole>.outerWidth"
         },
         {
@@ -7356,6 +7414,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"oval\"|\"pill\""
           },
           "id": "typescript:<platedhole>.outerHeight"
         },
@@ -7372,6 +7433,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"oval\"|\"pill\"|\"pill_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"oval\"|\"pill\"|\"pill_hole_with_rect_pad\""
+          },
           "id": "typescript:<platedhole>.holeWidth"
         },
         {
@@ -7387,6 +7452,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"oval\"|\"pill\"|\"pill_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"oval\"|\"pill\"|\"pill_hole_with_rect_pad\""
+          },
           "id": "typescript:<platedhole>.holeHeight"
         },
         {
@@ -7395,13 +7464,16 @@
           "type": {
             "text": "boolean"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140360
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"pill\""
           },
           "id": "typescript:<platedhole>.rectPad"
         },
@@ -7411,13 +7483,16 @@
           "type": {
             "text": "number | string"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140367
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"pill\"|\"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"hole_with_polygon_pad\""
           },
           "id": "typescript:<platedhole>.holeOffsetX"
         },
@@ -7427,13 +7502,16 @@
           "type": {
             "text": "number | string"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140368
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"pill\"|\"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"hole_with_polygon_pad\""
           },
           "id": "typescript:<platedhole>.holeOffsetY"
         },
@@ -7450,6 +7528,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\""
+          },
           "id": "typescript:<platedhole>.rectPadWidth"
         },
         {
@@ -7465,6 +7546,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\""
+          },
           "id": "typescript:<platedhole>.rectPadHeight"
         },
         {
@@ -7473,13 +7557,16 @@
           "type": {
             "text": "number | string"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140384
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\""
           },
           "id": "typescript:<platedhole>.rectBorderRadius"
         },
@@ -7489,13 +7576,16 @@
           "type": {
             "text": "\"circle\""
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140385
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\"|\"hole_with_polygon_pad\", required with shape \"hole_with_polygon_pad\""
           },
           "id": "typescript:<platedhole>.holeShape"
         },
@@ -7505,13 +7595,16 @@
           "type": {
             "text": "\"rect\""
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 140386
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circular_hole_with_rect_pad\"|\"pill_hole_with_rect_pad\""
           },
           "id": "typescript:<platedhole>.padShape"
         },
@@ -7527,6 +7620,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"hole_with_polygon_pad\""
           },
           "id": "typescript:<platedhole>.padOutline"
         }
@@ -7555,7 +7651,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"circle\""
+            "text": "\"circle\" | \"rect\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -7578,6 +7674,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"circle\""
           },
           "id": "typescript:<keepout>.radius"
         },
@@ -7674,6 +7773,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\""
+          },
           "id": "typescript:<keepout>.width"
         },
         {
@@ -7688,6 +7790,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"rect\""
           },
           "id": "typescript:<keepout>.height"
         }
@@ -7732,15 +7837,18 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"circle\""
+            "text": "\"circle\" | \"pill\" | \"oval\" | \"rect\""
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 181074
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"pill\"|\"oval\"|\"rect\""
           },
           "id": "typescript:<hole>.shape"
         },
@@ -7750,13 +7858,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 181075
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circle\""
           },
           "id": "typescript:<hole>.diameter"
         },
@@ -7766,13 +7877,16 @@
           "type": {
             "text": "Distance"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 181076
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Only with shape \"circle\""
           },
           "id": "typescript:<hole>.radius"
         },
@@ -7821,6 +7935,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"pill\"|\"oval\"|\"rect\""
+          },
           "id": "typescript:<hole>.width"
         },
         {
@@ -7835,6 +7952,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"pill\"|\"oval\"|\"rect\""
           },
           "id": "typescript:<hole>.height"
         }
@@ -8455,6 +8575,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Exactly one of model or modelUrl is required"
+          },
           "id": "typescript:<cadmodel>.model"
         },
         {
@@ -8598,6 +8721,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Exactly one of model or modelUrl is required"
           },
           "id": "typescript:<cadmodel>.modelUrl"
         },
@@ -9282,7 +9408,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Match these trace/port/bus/pair selectors as well as this element's members. maxLengthSkew applies to the combined members; no tolerance is inferred."
+            "summary": "Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as this element's members. maxLengthSkew applies to the combined members; no tolerance is inferred."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -9336,7 +9462,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Nominal member length, absolute or relative to selected endpoints. Requires an explicit lengthTolerance, including zero for exact matching."
+            "summary": "Requires lengthTolerance — Nominal member length, absolute or relative to selected endpoints. Requires an explicit lengthTolerance, including zero for exact matching."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -9355,7 +9481,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Allowed deviation above/below targetLength, in mm."
+            "summary": "Requires targetLength — Allowed deviation above/below targetLength, in mm."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -9635,7 +9761,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Match these trace/port/bus/pair selectors as well as this element's members. maxLengthSkew applies to the combined members; no tolerance is inferred."
+            "summary": "Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as this element's members. maxLengthSkew applies to the combined members; no tolerance is inferred."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -9689,7 +9815,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Nominal member length, absolute or relative to selected endpoints. Requires an explicit lengthTolerance, including zero for exact matching."
+            "summary": "Requires lengthTolerance — Nominal member length, absolute or relative to selected endpoints. Requires an explicit lengthTolerance, including zero for exact matching."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -9708,7 +9834,7 @@
           },
           "optional": true,
           "docs": {
-            "summary": "Allowed deviation above/below targetLength, in mm."
+            "summary": "Requires targetLength — Allowed deviation above/below targetLength, in mm."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -11326,7 +11452,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"rect\""
+            "text": "\"rect\" | \"circle\" | \"polygon\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -11350,6 +11476,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"rect\""
+          },
           "id": "typescript:<cutout>.width"
         },
         {
@@ -11364,6 +11493,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"rect\""
           },
           "id": "typescript:<cutout>.height"
         },
@@ -11380,6 +11512,9 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "docs": {
+            "summary": "Only with shape \"circle\""
+          },
           "id": "typescript:<cutout>.radius"
         },
         {
@@ -11394,6 +11529,9 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "docs": {
+            "summary": "Only with shape \"polygon\""
           },
           "id": "typescript:<cutout>.points"
         }
@@ -13261,7 +13399,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"rect\""
+            "text": "\"rect\" | \"polygon\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -13285,6 +13423,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"rect\""
+          },
           "id": "typescript:<pcbstiffener>.width"
         },
         {
@@ -13299,6 +13441,10 @@
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"rect\""
           },
           "id": "typescript:<pcbstiffener>.height"
         },
@@ -13354,13 +13500,16 @@
           "type": {
             "text": "undefined"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 83602
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"polygon\""
           },
           "id": "typescript:<pcbstiffener>.outline"
         },
@@ -13405,7 +13554,7 @@
           "name": "shape",
           "kind": "property",
           "type": {
-            "text": "\"rect\""
+            "text": "\"rect\" | \"circle\" | \"polygon\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -13429,6 +13578,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"rect\""
+          },
           "id": "typescript:<pcbsoldermaskopening>.width"
         },
         {
@@ -13444,6 +13597,10 @@
           "languageSpecific": {
             "language": "typescript"
           },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"rect\""
+          },
           "id": "typescript:<pcbsoldermaskopening>.height"
         },
         {
@@ -13452,13 +13609,16 @@
           "type": {
             "text": "undefined"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 83072
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"circle\""
           },
           "id": "typescript:<pcbsoldermaskopening>.radius"
         },
@@ -13484,13 +13644,16 @@
           "type": {
             "text": "undefined"
           },
-          "optional": true,
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
             "line": 83105
           },
           "languageSpecific": {
             "language": "typescript"
+          },
+          "optional": true,
+          "docs": {
+            "summary": "Required with shape \"polygon\""
           },
           "id": "typescript:<pcbsoldermaskopening>.points"
         }
@@ -19962,7 +20125,7 @@
           "name": "parameterType",
           "kind": "property",
           "type": {
-            "text": "\"resistance\""
+            "text": "\"resistance\" | \"capacitance\" | \"inductance\" | \"voltage\" | \"current\""
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -19980,7 +20143,7 @@
             "text": "string"
           },
           "docs": {
-            "summary": "Selector for the resistor whose simulation-only resistance is swept."
+            "summary": "Only with parameterType \"resistance\" — Selector for the resistor whose simulation-only resistance is swept."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -20093,7 +20256,7 @@
             "text": "string"
           },
           "docs": {
-            "summary": "Selector for the capacitor whose simulation-only capacitance is swept."
+            "summary": "Only with parameterType \"capacitance\" — Selector for the capacitor whose simulation-only capacitance is swept."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -20111,7 +20274,7 @@
             "text": "string"
           },
           "docs": {
-            "summary": "Selector for the inductor whose simulation-only inductance is swept."
+            "summary": "Only with parameterType \"inductance\" — Selector for the inductor whose simulation-only inductance is swept."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -20129,7 +20292,7 @@
             "text": "string"
           },
           "docs": {
-            "summary": "Net whose simulation-only voltage is swept."
+            "summary": "Only with parameterType \"voltage\" — Net whose simulation-only voltage is swept."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",
@@ -20147,7 +20310,7 @@
             "text": "string"
           },
           "docs": {
-            "summary": "Selector for the current source whose simulation-only current is swept."
+            "summary": "Only with parameterType \"current\" — Selector for the current source whose simulation-only current is swept."
           },
           "source": {
             "file": "@tscircuit/props/dist/index.d.ts",

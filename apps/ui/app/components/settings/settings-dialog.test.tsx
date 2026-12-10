@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SidebarProvider } from '@taucad/ui/components/sidebar';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import {
@@ -347,6 +347,18 @@ describe('SettingsDialog', () => {
     expect(screen.queryByRole('button', { name: 'Back to Settings' })).not.toBeInTheDocument();
   });
 
+  it('should publish no viewport variables from the desktop dialog', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+    render(<SettingsTestSurface />);
+    const dialog = await screen.findByRole('dialog');
+
+    expect(dialog.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
+  });
+
   it('should keep the open section mounted when the viewport crosses the phone breakpoint', () => {
     const surface = (isMobile: boolean): React.JSX.Element => (
       <MemoryRouter initialEntries={['/settings/security']}>
@@ -377,6 +389,16 @@ describe('SettingsDialog', () => {
 
     afterEach(() => {
       vi.unstubAllGlobals();
+    });
+
+    it('should publish the visual viewport on the full-screen sheet, never on the document (Rule 5)', async () => {
+      vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+      render(<SettingsTestSurface />);
+      const sheet = await screen.findByRole('dialog');
+
+      expect(sheet.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
+      expect(sheet.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+      expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
     });
 
     it('should push a picker as a page of the section, never a drawer, and drop it on a section change (OP93)', async () => {

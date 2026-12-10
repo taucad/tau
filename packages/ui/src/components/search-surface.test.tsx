@@ -4,12 +4,30 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command, CommandInput } from '#components/command.js';
 import { SearchInput } from '#components/search-input.js';
-import { focusSearchField, searchSurfaceFrame } from '#components/search-surface.js';
+import { focusSearchField, searchSurfaceFrame, useSearchSurface } from '#components/search-surface.js';
 
 /*
  * A search surface's shared behaviour (Mobile UI Policy, Rule 5): its field focuses without a reveal scroll, and the
- * surface reads the visual viewport through the variables the field publishes.
+ * surface publishes the visual viewport on itself, so a viewport change restyles the surface and nothing else.
  */
+
+function Surface({ isFieldShown = true }: { readonly isFieldShown?: boolean }): React.JSX.Element {
+  const surfaceReference = useSearchSurface<HTMLDivElement>();
+  return (
+    <div ref={surfaceReference} data-testid='surface' className={searchSurfaceFrame()}>
+      {isFieldShown ? <SearchInput aria-label='Search' onClear={() => undefined} /> : null}
+    </div>
+  );
+}
+
+/** Every element in the document that carries an inline viewport variable. */
+const viewportWriters = (): Element[] =>
+  [document.documentElement, ...document.querySelectorAll('*')].filter(
+    (element) =>
+      element instanceof HTMLElement &&
+      (element.style.getPropertyValue('--visual-viewport-height') !== '' ||
+        element.style.getPropertyValue('--visual-viewport-top') !== ''),
+  );
 
 const spyOnFocus = () => vi.spyOn(HTMLElement.prototype, 'focus');
 
@@ -69,15 +87,27 @@ describe('search surface', () => {
     expect(focus.mock.calls.every(([options]) => options?.preventScroll === true)).toBe(true);
   });
 
-  it('should publish the visual viewport while a search field is mounted', () => {
+  it('should write nothing for a search field outside a surface', () => {
     const { unmount } = render(<SearchInput aria-label='Search' onClear={() => undefined} />);
 
-    expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
-    expect(document.documentElement.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+    expect(viewportWriters()).toEqual([]);
+    expect(document.documentElement.getAttribute('style')).toBeNull();
+
+    unmount();
+  });
+
+  it('should publish the visual viewport on the surface while it is mounted, and nowhere else', () => {
+    const { unmount } = render(<Surface />);
+    const surface = screen.getByTestId('surface');
+
+    expect(surface.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
+    expect(surface.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+    expect(viewportWriters()).toEqual([surface]);
 
     unmount();
 
-    expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(surface.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(surface.style.getPropertyValue('--visual-viewport-top')).toBe('');
   });
 
   it('should focus with preventScroll from the helper and ignore a missing field', () => {

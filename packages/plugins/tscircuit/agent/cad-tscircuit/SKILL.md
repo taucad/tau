@@ -322,42 +322,31 @@ CapacitorPinLabels: "pin1" | "pin2" | "pos" | "neg" | "anode" | "cathode"
 // JSX element <hole> with HoleProps
 <hole>: HoleProps extends PcbLayoutProps
   name?: string
-  shape?: "circle"
+  // Required with shape "pill"|"oval"|"rect"
+  shape?: "circle" | "pill" | "oval" | "rect"
+  // Only with shape "circle"
   diameter?: Distance
+  // Only with shape "circle"
   radius?: Distance
   solderMaskMargin?: Distance
   coveredWithSolderMask?: boolean
+  // Only with shape "pill"|"oval"|"rect"
   width: Distance
+  // Only with shape "pill"|"oval"|"rect"
   height: Distance
 
 // JSX element <platedhole> with PlatedHoleProps, required shape
 <platedhole>: PlatedHoleProps extends Omit<PcbLayoutProps, "layer">
   name?: string
-  connectsTo?: string | string[]
-  shape: "circle"
-  holeDiameter: number | string
+  shape: "circle" | "oval" | "pill" | "circular_hole_with_rect_pad" | "pill_hole_with_rect_pad" | "hole_with_polygon_pad"
+  // Only with shape "circle"|"circular_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "circle"|"circular_hole_with_rect_pad"
+  holeDiameter?: number | string
+  // Only with shape "circle"
   outerDiameter: number | string
-  padDiameter?: number | string
   portHints?: PortHints
-  solderMaskMargin?: Distance
-  coveredWithSolderMask?: boolean
-  outerWidth: number | string
-  outerHeight: number | string
-  holeWidth: number | string
-  holeHeight: number | string
-  rectPad?: boolean
-  holeOffsetX?: number | string
-  holeOffsetY?: number | string
-  rectPadWidth: number | string
-  rectPadHeight: number | string
-  rectBorderRadius?: number | string
-  holeShape?: "circle"
-  padShape?: "rect"
-  padOutline: Point[]
+  // … 17 more members in the API reference: connectsTo, padDiameter, solderMaskMargin, coveredWithSolderMask, outerWidth, outerHeight, holeWidth, holeHeight, rectPad, holeOffsetX, holeOffsetY, rectPadWidth, rectPadHeight, rectBorderRadius, holeShape, padShape, padOutline
 
 PortHints: (string | number)[]
-
-Point: {x: number | string; y: number | string; }
 
 // JSX element <courtyardrect> with CourtyardRectProps, required width, height
 <courtyardrect>: CourtyardRectProps extends PcbLayoutProps
@@ -391,13 +380,6 @@ Point: {x: number | string; y: number | string; }
   knockoutPaddingRight?: string | number
   knockoutPaddingTop?: string | number
   knockoutPaddingBottom?: string | number
-
-// JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
-<silkscreencircle>: SilkscreenCircleProps extends Omit<PcbLayoutProps, "pcbRotation">
-  radius: string | number
-  strokeWidth?: string | number
-  isFilled?: boolean
-  isOutline?: boolean
 ```
 
 ## API reference

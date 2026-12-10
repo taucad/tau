@@ -110,7 +110,7 @@ export function SettingsNumberRow({
       data-drawer-row=''
       data-drawer-row-static=''
       className={cn(
-        'flex min-h-9 w-full min-w-0 items-center gap-3 px-2 py-1 text-sm pointer-coarse:min-h-11',
+        'flex min-h-9 w-full min-w-0 items-center gap-3 px-2 py-1 text-sm pointer-coarse:min-h-11 md:pointer-coarse:min-h-9',
         'in-[[data-slot=dropdown-menu-drawer-items]]:relative in-[[data-slot=dropdown-menu-drawer-items]]:px-4 in-[[data-slot=dropdown-menu-drawer-items]]:[--drawer-row-gap:0.75rem] in-[[data-slot=dropdown-menu-drawer-items]]:[--drawer-row-inset:1rem]',
         isInset && 'pl-8',
       )}

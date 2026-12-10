@@ -287,8 +287,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   /* A boolean drawn as a switch makes its whole row the switch's hit target, not only the 17px
    * switch (canvas review R2): the name is the switch's label, and the label's ::after covers the
    * row, so a tap anywhere in it toggles; the reset and hint buttons sit above it as their own
-   * targets. Under a coarse pointer the row is a 44px touch row, as every switch row is (Mobile UI
-   * Policy, Rule 1), and the switch itself hosts the row-wide target (`data-switch-row`, the shared
+   * targets. Under a coarse pointer the row is a 44px touch row at phone width, as every switch row is (Mobile UI
+   * Policy, Rule 1), and the 32px compact touch row from `md` up (Rule 10); and the switch itself hosts the row-wide target (`data-switch-row`, the shared
    * switch's row host), so the tap lands on the switch; the switch keeps its own box. Under a coarse pointer the boolean
    * widget goes further and makes the row the control (`ParametersBoolean`'s `isRowControl`): one `switch` filling this
    * `relative` row, drawn as the 44px touch row with the track at its end (Rules 1 and 2). The overlay and cursor attach
@@ -327,7 +327,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
           isSwitchRow &&
             /* The label's ::after spreads the switch's hit area across the row while the row holds the switch (a
              * coarse pointer's row control covers the row itself). The row tests that and its label reads it (I7). */
-            "relative min-h-(--param-field-h) pointer-coarse:min-h-touch-row has-[[data-slot=switch]]:[--param-switch-hit:''] [&_label]:after:absolute [&_label]:after:inset-0 [&_label]:after:content-(--param-switch-hit)",
+            "relative min-h-(--param-field-h) pointer-coarse:min-h-touch-row md:pointer-coarse:min-h-8 has-[[data-slot=switch]]:[--param-switch-hit:''] [&_label]:after:absolute [&_label]:after:inset-0 [&_label]:after:content-(--param-switch-hit)",
           isSwitchRow && !isSwitchDisabled && '[&_[data-slot=switch]]:cursor-action',
         )}
       >

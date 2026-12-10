@@ -1317,8 +1317,11 @@ describe('PicoGK resident records across a desktop worker recycle (D14)', () => 
       expect(result.issues).toEqual([]);
       glbs.push(result.handle.glb);
     }
-    // The first build was over the threshold and recycled the worker after it was delivered; the later ones were not.
+    /* The first build left the worker over the threshold, so the second recycled it before it started, never mid-build.
+     * The restarted worker stayed under it, so the third build ran on it. */
     expect(recycle).toHaveBeenCalledOnce();
+    expect(recycle.mock.invocationCallOrder[0]).toBeGreaterThan(request.mock.invocationCallOrder[0]!);
+    expect(recycle.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[1]!);
     // The restarted worker named no session and read the record from its file: a hit. Then it held it by session.
     expect(worker.hits).toEqual([0, 1, 1]);
     expect(worker.unresolved).toEqual([[], [], []]);

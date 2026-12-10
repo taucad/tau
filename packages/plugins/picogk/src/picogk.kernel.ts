@@ -66,7 +66,8 @@ const picogkKernelDefinition = createPicogkKernelDefinition({
       },
       session,
       computeTransport,
-      // D14: the worker is recycled at the compute budget's own target, which scales with the host's memory.
+      /* D14: a worker over the compute budget's own target, which scales with the host's memory, is recycled before the
+       * next build that runs the model. */
       recycleWorkingSet: createWorkerRecyclePolicy(),
       artifactPath: mirror.artifactPath,
     };

@@ -33,12 +33,23 @@ export type ParameterSelectGroup = Readonly<{
 }>;
 
 /**
- * A parameter field's height (`--param-field-h`: 1.5rem, and 2.5rem under a coarse pointer), shared by the trigger
- * and its options so the selected option still lands on the trigger. The options are portaled outside the pane, so
- * they read the fallback and take the coarse-pointer height themselves.
+ * The parameter field density a pane body sets once for every field inside it (Mobile UI Policy, Rules 2 and 10):
+ * `--param-field-h` is 24px under a fine pointer, 36px (`--control-size`) on a phone under a coarse pointer, and 28px
+ * on a touch tablet (`md` up under a coarse pointer, compact touch: the desktop field 4px taller). Typed values take
+ * 16px text under a coarse pointer so iOS does not zoom on focus. Parameters, Kinematics and Print compose it.
+ *
+ * @public
+ */
+export const parameterFieldDensityClass =
+  '[--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] md:pointer-coarse:[--param-field-h:1.75rem] pointer-coarse:[&_input]:text-base';
+
+/**
+ * A parameter field's height (`--param-field-h`, {@link parameterFieldDensityClass}), shared by the trigger and its
+ * options so the selected option still lands on the trigger. The options are portaled outside the pane, so they read
+ * the fallback and take the coarse-pointer height themselves: 40px on a phone, 28px on a touch tablet.
  */
 const parameterFieldHeight = 'h-[var(--param-field-h,1.5rem)] py-0';
-const parameterOptionHeight = `${parameterFieldHeight} pointer-coarse:h-10`;
+const parameterOptionHeight = `${parameterFieldHeight} pointer-coarse:h-10 md:pointer-coarse:h-7`;
 
 /**
  * The class names of the Parameters select trigger, sized to the parameter field height.

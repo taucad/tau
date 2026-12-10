@@ -256,30 +256,30 @@ describe('All surfaces', () => {
 });
 
 describe('mobile navigation height', () => {
-  it('should draw 36px destinations with 44px targets in the 48px bar, above the home indicator (OP14)', () => {
+  it('should draw full-height destinations with 44px targets in the 48px floating capsule, above the home indicator (OP14)', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
 
-    // The 48px --nav-height row holds the 36px items with room for their 4px block reach; the inset goes below.
+    // The 48px --nav-height capsule floats --nav-gap above the screen bottom, inset from the sides.
     expect(navigation).toHaveClass(
       '[--nav-height:calc(var(--spacing)*12)]',
-      'h-(--nav-offset)',
-      'border-t',
-      'touch-reach-y-1',
-      'pb-[env(safe-area-inset-bottom)]',
+      'h-(--nav-height)',
+      'mb-(--nav-gap)',
+      'mx-5',
+      'rounded-full',
     );
     for (const button of within(navigation).getAllByRole('button')) {
-      expect(button).toHaveClass('h-(--control-size)', 'touch-target');
+      expect(button).toHaveClass('h-full', 'touch-target');
     }
   });
 });
 
-// The flat edge from current main, and the selected destination filled rather than framed (Rule 4).
+// The floating capsule's edge, and the selected destination filled rather than framed (Rule 4).
 describe('mobile navigation frame', () => {
-  it('should render a flat bar and fill the active destination with no border', () => {
+  it('should render a bordered floating capsule and fill the active destination with no border', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
-    expect(navigation).toHaveClass('rounded-none', 'border-t', 'border-x-0', 'border-b-0');
+    expect(navigation).toHaveClass('rounded-full', 'border');
     const selected = within(navigation).getByRole('button', { name: 'Chat' });
     expect(selected).toHaveAttribute('aria-current', 'page');
     expect(selected).toHaveClass('[&:is([aria-current=page],[data-state=active])]:bg-accent', 'border-0');

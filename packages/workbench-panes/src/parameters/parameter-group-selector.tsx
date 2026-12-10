@@ -156,7 +156,7 @@ export function ParameterGroupSelector({
                 autoFocus
                 autoComplete='off'
                 value={createValue}
-                className='h-6 text-xs pointer-coarse:h-10'
+                className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
                 onChange={(event) => {
                   setCreateValue(event.target.value);
                 }}
@@ -208,7 +208,7 @@ export function ParameterGroupSelector({
               autoFocus
               autoComplete='off'
               value={renameValue}
-              className='h-6 text-xs pointer-coarse:h-10'
+              className='h-6 text-xs pointer-coarse:h-10 md:pointer-coarse:h-7'
               onChange={(event) => {
                 setRenameValue(event.target.value);
               }}

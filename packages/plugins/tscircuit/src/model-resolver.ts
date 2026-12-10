@@ -3,7 +3,8 @@
  *
  * The converter fetches whatever URL a `cad_component` names and, for OBJ, STL and glTF, lets one failed
  * load abort the whole GLB. So the converter only ever sees references that cannot fail on the network:
- * a `tau-models:` URL from Tau's KiCad pack, a stored local copy (a seam that always misses until the
+ * a `tau-models:` URL from Tau's KiCad pack, a project file (`/models/part.step` or `./part.obj`, read from the
+ * project filesystem and handed over as a `data:` URL), a stored local copy (a seam that always misses until the
  * asset store lands), a `data:` URL (local bytes, which the fetch guard decodes itself), or, when the
  * host lets parts load online, a URL on a tscircuit part host that the kernel watches and replaces if it
  * fails. Everything else becomes a generic body inside the part's courtyard and exactly one `warning`
@@ -17,6 +18,8 @@ import type { KernelIssue } from '@taucad/runtime/types';
 
 import { kicadNameOfModelUrl, loadKicadPack, loadPackPadCentre, packModelScheme, packModelUrl } from '#kicad-pack.js';
 import type { KicadPackEntry } from '#kicad-pack.js';
+import { projectPathOfReference } from '#project-files.js';
+import type { ReadProjectFile } from '#project-files.js';
 
 // =============================================================================
 // Types
@@ -37,7 +40,8 @@ export type ModelFormat = ConverterModelFormat | 'wrl';
  * - `offline`: the model is on a tscircuit part host, and this render does not download parts.
  * - `host-not-allowed`: the model is on a host that is not a tscircuit part host.
  * - `unsupported-format`: the part names only a VRML (`.wrl`) model, which the converter does not read.
- * - `unsupported-reference`: the reference is not a URL the kernel can read (a project path, `file:`, `blob:`).
+ * - `unsupported-reference`: the reference is not a URL the kernel can read (`file:`, `blob:`).
+ * - `missing-file`: the reference names a project file (`/models/part.step`, `./part.obj`) the project does not have.
  * - `load-failed`: the model was requested or decoded and did not load.
  */
 export type ModelPlaceholderReason =
@@ -45,6 +49,7 @@ export type ModelPlaceholderReason =
   | 'host-not-allowed'
   | 'unsupported-format'
   | 'unsupported-reference'
+  | 'missing-file'
   | 'load-failed';
 
 /** `details` of the warning a placeholder body reports. */
@@ -82,6 +87,8 @@ export type ResolveModelsOptions = {
   /** Fetches the pack's bundled assets. */
   readonly fetchAsset: typeof globalThis.fetch;
   readonly storedModel?: StoredModelLookup;
+  /** Reads project files; without it a project-file reference is an `unsupported-reference` placeholder. */
+  readonly readProjectFile?: ReadProjectFile;
   /** References that failed to load in an earlier conversion, as {@link normalizeModelUrl} spells them. */
   readonly failed?: ReadonlySet<string>;
 };
@@ -144,7 +151,17 @@ const without = (element: ResolverElement, drop: (key: string) => boolean): Reso
 const isModelUrlField = (key: string): boolean =>
   key === wrlField || converterModelFields.some(([, field]) => field === key);
 
-/** The reference the converter loads for a `cad_component`, else its VRML reference; `undefined` when it names none. */
+/** The format a project file's extension names, if the converter reads it. */
+const projectModelFormat = (path: string): ConverterModelFormat | undefined => {
+  const extension = /\.([a-z]+)$/iu.exec(path)?.[1]?.toLowerCase();
+  return extension === 'stp' ? 'step' : converterModelFields.find(([format]) => format === extension)?.[0];
+};
+
+/**
+ * The reference the converter loads for a `cad_component`, else its VRML reference; `undefined` when it names none.
+ * A `cadModel` string that names a project model (`cadModel="./part.obj"`, or an imported model's reference) reaches
+ * the circuit as a footprinter string, and is read as that model.
+ */
 export const modelReferenceOf = (element: ResolverElement): { format: ModelFormat; url: string } | undefined => {
   for (const [format, field] of converterModelFields) {
     const url = stringField(element, field);
@@ -153,7 +170,23 @@ export const modelReferenceOf = (element: ResolverElement): { format: ModelForma
     }
   }
   const wrl = stringField(element, wrlField);
-  return wrl ? { format: 'wrl', url: wrl } : undefined;
+  if (wrl) {
+    return { format: 'wrl', url: wrl };
+  }
+  const footprinter = stringField(element, 'footprinter_string');
+  const path = footprinter === undefined ? undefined : projectPathOfReference(footprinter);
+  const format = path === undefined ? undefined : projectModelFormat(path);
+  return footprinter && format ? { format, url: footprinter } : undefined;
+};
+
+/** A media type the converter's loaders accept for a project model. */
+const modelMediaTypes: Record<ConverterModelFormat, string> = {
+  stl: 'model/stl',
+  // eslint-disable-next-line id-denylist -- OBJ file format identifier
+  obj: 'model/obj',
+  glb: 'model/gltf-binary',
+  gltf: 'model/gltf+json',
+  step: 'model/step',
 };
 
 /** A URL as the converter and fetch guard spell it, so a failure seen by the guard maps back to its reference. */
@@ -204,6 +237,30 @@ export const canonicalModelReferences = <T extends ResolverElement>(circuitJson:
 // data: URLs
 // =============================================================================
 
+const isHexDigit = (byte: number | undefined): boolean =>
+  byte !== undefined &&
+  ((byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x46) || (byte >= 0x61 && byte <= 0x66));
+
+/**
+ * The WHATWG URL percent-decode: the text as UTF-8 bytes with each `%XX` replaced by its byte, so `%80` is byte
+ * 128 rather than invalid UTF-8. A `%` not followed by two hex digits stays as it is.
+ */
+const percentDecode = (text: string): Uint8Array<ArrayBuffer> => {
+  const input = new TextEncoder().encode(text);
+  const output = new Uint8Array(input.length);
+  let length = 0;
+  for (let index = 0; index < input.length; index++) {
+    const byte = input[index] ?? 0;
+    if (byte === 0x25 && isHexDigit(input[index + 1]) && isHexDigit(input[index + 2])) {
+      output[length++] = Number.parseInt(String.fromCodePoint(input[index + 1] ?? 0, input[index + 2] ?? 0), 16);
+      index += 2;
+    } else {
+      output[length++] = byte;
+    }
+  }
+  return output.slice(0, length);
+};
+
 /** The bytes and media type of a `data:` URL, or `undefined` when it is malformed. */
 export const decodeDataUrl = (url: string): { bytes: Uint8Array<ArrayBuffer>; mediaType: string } | undefined => {
   const match = /^data:([^,]*),(.*)$/isu.exec(url);
@@ -214,23 +271,31 @@ export const decodeDataUrl = (url: string): { bytes: Uint8Array<ArrayBuffer>; me
   const parameters = header.split(';');
   const isBase64 = parameters.at(-1)?.toLowerCase() === 'base64';
   const mediaType = (isBase64 ? parameters.slice(0, -1) : parameters).join(';') || 'text/plain;charset=US-ASCII';
+  const decoded = percentDecode(payload);
+  if (!isBase64) {
+    return { bytes: decoded, mediaType };
+  }
   try {
-    if (isBase64) {
-      // oxlint-disable-next-line no-restricted-globals -- the kernel has no base64 dependency; atob exists in every host it targets
-      const binary = atob(decodeURIComponent(payload));
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index++) {
-        bytes[index] = binary.codePointAt(index) ?? 0;
-      }
-      return { bytes, mediaType };
+    // oxlint-disable-next-line no-restricted-globals -- the kernel has no base64 dependency; atob exists in every host it targets
+    const binary = atob(Array.from(decoded, (byte) => String.fromCodePoint(byte)).join(''));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.codePointAt(index) ?? 0;
     }
-    const encoded = new TextEncoder().encode(decodeURIComponent(payload));
-    const bytes = new Uint8Array(encoded.byteLength);
-    bytes.set(encoded);
     return { bytes, mediaType };
   } catch {
     return undefined;
   }
+};
+
+/** A base64 `data:` URL of some bytes. */
+const encodeDataUrl = (bytes: Uint8Array<ArrayBuffer>, mediaType: string): string => {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 0x80_00) {
+    binary += String.fromCodePoint(...bytes.subarray(index, index + 0x80_00));
+  }
+  // oxlint-disable-next-line no-restricted-globals -- the kernel has no base64 dependency; btoa exists in every host it targets
+  return `data:${mediaType};base64,${btoa(binary)}`;
 };
 
 // =============================================================================
@@ -266,6 +331,9 @@ const reasonText = (reason: ModelPlaceholderReason, host: string, url: string): 
     case 'unsupported-reference': {
       return `its 3D model ${url} is not a URL Tau can read yet`;
     }
+    case 'missing-file': {
+      return `its 3D model ${url} is not in the project`;
+    }
     case 'load-failed': {
       return host === 'data:'
         ? 'its inline data: 3D model could not be loaded'
@@ -296,6 +364,53 @@ const placeholderIssue = (
     type: 'runtime',
     severity: 'warning',
     details,
+  };
+};
+
+// =============================================================================
+// Generic body placement
+// =============================================================================
+
+const pointOf = (value: unknown): { x: number; y: number } | undefined =>
+  isRecord(value) && typeof value['x'] === 'number' && typeof value['y'] === 'number'
+    ? { x: value['x'], y: value['y'] }
+    : undefined;
+
+const isFolded = (element: ResolverElement): boolean => Reflect.get(element, 'is_on_folded_board') === true;
+
+/** A folded-board part's `cad_component` placement (position and Z turn), which the converter refolds from. */
+const foldedFrame = (element: ResolverElement): { center: { x: number; y: number }; rotation: number } | undefined => {
+  const center = isFolded(element) ? pointOf(Reflect.get(element, 'position')) : undefined;
+  const rotation: unknown = Reflect.get(element, 'rotation');
+  return center && { center, rotation: isRecord(rotation) && typeof rotation['z'] === 'number' ? rotation['z'] : 0 };
+};
+
+/**
+ * The footprint-owned transform of a generic body built about its own centre: at the body's centre, turned as the
+ * footprint, flipped only for the bottom layer. The converter turns a model by its `cad_component`'s rotation, which
+ * carries any authored model offset and, on the bottom layer, a flip about Y that mirrors an off-centre body, so the
+ * part's own placement would misplace the body. `undefined` for a part on a folded board, which keeps the placement
+ * the converter refolds from, or a part without a board surface height.
+ */
+const ownPlacement = (
+  element: ResolverElement,
+  pcbComponent: ResolverElement,
+  body: { readonly x: number; readonly y: number },
+): { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number } } | undefined => {
+  const position: unknown = Reflect.get(element, 'position');
+  const surface = isRecord(position) && typeof position['z'] === 'number' ? position['z'] : undefined;
+  const centre = pointOf(pcbComponent['center']);
+  if (isFolded(element) || surface === undefined || !centre) {
+    return undefined;
+  }
+  const turn = typeof pcbComponent['rotation'] === 'number' ? pcbComponent['rotation'] : 0;
+  const angle = (turn * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const bottom = (stringField(element, 'layer') ?? stringField(pcbComponent, 'layer')) === 'bottom';
+  return {
+    position: { x: centre.x + body.x * cos - body.y * sin, y: centre.y + body.x * sin + body.y * cos, z: surface },
+    // As core composes a footprint's own CAD turn: the bottom-layer flip negates the board-plane angle.
+    rotation: { x: 0, y: bottom ? 180 : 0, z: bottom && turn !== 0 ? -turn : turn },
   };
 };
 
@@ -336,6 +451,18 @@ const resolveReference = async (
   }
   if (url.startsWith('data:')) {
     return { kind: 'local', field, url, passThrough: true };
+  }
+  const projectPath = projectPathOfReference(url);
+  if (projectPath !== undefined && options.readProjectFile) {
+    // The bytes go to the converter as a `data:` URL, never into the handle, which keeps the reference.
+    const bytes = await options.readProjectFile(projectPath);
+    if (!bytes) {
+      return { kind: 'placeholder', reason: 'missing-file' };
+    }
+    const local = encodeDataUrl(bytes, modelMediaTypes[format]);
+    return failed?.has(normalizeModelUrl(local))
+      ? { kind: 'placeholder', reason: 'load-failed' }
+      : { kind: 'local', field, url: local, passThrough: true };
   }
   if (!isHttpUrl(url)) {
     return { kind: 'placeholder', reason: 'unsupported-reference' };
@@ -394,18 +521,17 @@ export const resolveModels = async (
   const passThrough = new Set<string>();
   const reported = new Set<string>();
 
-  // A generic body about the component centre (or, for a placeholder, the model's own position and turn).
+  const pcbComponents = new Map(
+    circuitJson
+      .filter((element) => element.type === 'pcb_component')
+      .map((element) => [stringField(element, 'pcb_component_id'), element] as const),
+  );
+
+  // A generic body, sized in its footprint's frame and placed by a footprint-owned transform ({@link ownPlacement}).
   const withBody = (element: ResolverElement, placeholder: boolean): ResolverElement | undefined => {
     const pcbComponentId = stringField(element, 'pcb_component_id');
-    const position: unknown = Reflect.get(element, 'position');
-    const rotation: unknown = Reflect.get(element, 'rotation');
-    const frame =
-      placeholder && isRecord(position) && typeof position['x'] === 'number' && typeof position['y'] === 'number'
-        ? {
-            center: { x: position['x'], y: position['y'] },
-            rotation: isRecord(rotation) && typeof rotation['z'] === 'number' ? rotation['z'] : 0,
-          }
-        : undefined;
+    const pcbComponent = pcbComponents.get(pcbComponentId);
+    const frame = placeholder ? foldedFrame(element) : undefined;
     const body =
       pcbComponentId === undefined
         ? undefined
@@ -418,11 +544,12 @@ export const resolveModels = async (
       return undefined;
     }
     const rest = placeholder ? without(element, (key) => authoredModelFields.has(key)) : element;
-    // The body is built about its frame's centre, so its own origin places it.
+    const placement = pcbComponent === undefined ? undefined : ownPlacement(element, pcbComponent, body);
     return {
       ...rest,
+      ...placement,
       type: element.type,
-      model_glb_url: genericBodyUrl(body),
+      model_glb_url: genericBodyUrl(placement ? { ...body, x: 0, y: 0 } : body),
       model_origin_position: { x: 0, y: 0, z: 0 },
     };
   };
@@ -469,7 +596,14 @@ export const resolveModels = async (
         issues[index] = placeholderIssue(part, outcome.reason, reference);
         reported.add(normalizeModelUrl(reference.url));
         // With nothing to size a body from, the part keeps no model source rather than one the converter would fetch.
-        return withBody(element, true) ?? without(element, (key) => authoredModelFields.has(key));
+        // A footprinter string that named the model would otherwise draw as a footprinter body.
+        return (
+          withBody(element, true) ??
+          without(
+            element,
+            (key) => authoredModelFields.has(key) || (key === 'footprinter_string' && element[key] === reference.url),
+          )
+        );
       }
     }
   });

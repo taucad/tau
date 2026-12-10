@@ -13,6 +13,8 @@
  * also lets the trap pass requests to tscircuit's own part hosts. Before conversion the
  * model resolver (`model-resolver.ts`) makes every 3D model reference local, so a model
  * that cannot be loaded becomes a placeholder body and one warning, never a failed board.
+ * Models and `.kicad_mod` footprints in the project (`import url from './part.glb'`, `'./part.obj'`,
+ * `'/models/part.step'`) are read from the runtime filesystem (`project-files.ts`) and are build dependencies.
  */
 
 import { Mesh, Primitive, WebIO } from '@gltf-transform/core';
@@ -43,10 +45,13 @@ import {
 import {
   canonicalModelReferences,
   decodeDataUrl,
+  modelReferenceOf,
   noStoredModels,
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
+import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
+import type { ReadProjectFile } from '#project-files.js';
 
 import type { KernelIssue } from '@taucad/runtime/types';
 import { cadEdgeOverlayMaterialDefaults, createExportFile } from '@taucad/runtime/types';
@@ -182,10 +187,11 @@ type TscircuitNativeHandle = {
 type TscircuitContext = {
   /** Whether the fetch guard may pass requests to {@link onlinePartHosts}; off when absent. */
   online?: boolean;
-  /** Evaluate an entry module's board component to settled circuit JSON. */
+  /** Evaluate an entry module's board component to settled circuit JSON, reading project footprints through `readProjectFile`. */
   renderCircuit: (
     module: unknown,
     parameters: Record<string, unknown>,
+    readProjectFile: ReadProjectFile,
   ) => Promise<{
     circuitJson: CircuitElement[];
     authoredSheets: ReadonlyMap<string, string>;
@@ -335,6 +341,95 @@ type ComponentProps = {
   componentName?: unknown;
   props?: unknown;
   _parsedProps?: unknown;
+  /** `{ zodProps }`: the props schema core parsed `props` with. */
+  config?: unknown;
+};
+
+const isThunk = (value: unknown): value is () => unknown => typeof value === 'function';
+
+/** Zod (v3) wrappers whose input keys are their inner schema's, by the `_def` field that holds it. */
+const innerSchemaFields: ReadonlyMap<unknown, string> = new Map([
+  ['ZodEffects', 'schema'],
+  ['ZodPipeline', 'in'],
+  ['ZodOptional', 'innerType'],
+  ['ZodNullable', 'innerType'],
+  ['ZodDefault', 'innerType'],
+  ['ZodCatch', 'innerType'],
+  ['ZodReadonly', 'innerType'],
+  ['ZodBranded', 'type'],
+]);
+
+/**
+ * The object keys a props schema accepts as input, before any transform renames them (`<cadmodel model>` reaches
+ * `_parsedProps` as `modelUrl`): every key of every object it wraps, through effects, pipelines, unions and
+ * intersections. `undefined` when it accepts any key (a passthrough or catch-all object) or is not a readable schema.
+ */
+const inputKeysOf = (schema: unknown, seen = new Set<unknown>()): Set<string> | undefined => {
+  if (!isRecordObject(schema) || seen.has(schema)) {
+    return new Set();
+  }
+  seen.add(schema);
+  const { _def: definition } = schema;
+  if (!isRecordObject(definition)) {
+    return undefined;
+  }
+  const { typeName } = definition;
+  const inner = innerSchemaFields.get(typeName);
+  if (inner !== undefined) {
+    return inputKeysOf(definition[inner], seen);
+  }
+  const union = (schemas: readonly unknown[]): Set<string> | undefined => {
+    const keys = new Set<string>();
+    for (const member of schemas) {
+      const memberKeys = inputKeysOf(member, seen);
+      if (memberKeys === undefined) {
+        return undefined;
+      }
+      for (const key of memberKeys) {
+        keys.add(key);
+      }
+    }
+    return keys;
+  };
+  switch (typeName) {
+    case 'ZodObject': {
+      const { catchall, shape: declared } = definition;
+      const catchallName =
+        isRecordObject(catchall) && isRecordObject(catchall['_def']) ? catchall['_def']['typeName'] : undefined;
+      const shape = isThunk(declared) ? declared() : declared;
+      return definition['unknownKeys'] === 'passthrough' || catchallName !== 'ZodNever' || !isRecordObject(shape)
+        ? undefined
+        : new Set(Object.keys(shape));
+    }
+    case 'ZodUnion':
+    case 'ZodDiscriminatedUnion': {
+      const options: unknown = definition['options'];
+      return Array.isArray(options) ? union(options) : undefined;
+    }
+    case 'ZodIntersection': {
+      return union([definition['left'], definition['right']]);
+    }
+    case 'ZodLazy': {
+      const { getter } = definition;
+      return isThunk(getter) ? inputKeysOf(getter(), seen) : undefined;
+    }
+    default: {
+      // A string, number or other non-object schema accepts no keys.
+      return new Set();
+    }
+  }
+};
+
+const inputKeysBySchema = new WeakMap<Record<string, unknown>, Set<string> | undefined>();
+
+const cachedInputKeysOf = (schema: unknown): Set<string> | undefined => {
+  if (!isRecordObject(schema)) {
+    return undefined;
+  }
+  if (!inputKeysBySchema.has(schema)) {
+    inputKeysBySchema.set(schema, inputKeysOf(schema));
+  }
+  return inputKeysBySchema.get(schema);
 };
 
 /**
@@ -352,8 +447,10 @@ const countIgnoredProps = (components: Iterable<ComponentProps>): Map<string, nu
       continue;
     }
     const element = component.lowercaseComponentName ?? component.componentName;
+    const { config } = component;
+    const accepted = isRecordObject(config) ? cachedInputKeysOf(config['zodProps']) : undefined;
     for (const [key, value] of Object.entries(raw)) {
-      if (value === undefined || reactPropertyKeys.has(key) || key in parsed) {
+      if (value === undefined || reactPropertyKeys.has(key) || key in parsed || accepted?.has(key) === true) {
         continue;
       }
       const id = `${String(element)}\0${key}`;
@@ -557,6 +654,31 @@ const resolveKicadFootprint = async (reference: string, online: boolean): Promis
     footprintCircuitJson: packFootprintElements(elements),
     cadModel,
   };
+};
+
+// `footprintFileParserMap.kicad_mod`: core hands a `.kicad_mod` footprint string here, a project reference as
+// `/path` (it strips a leading `.`), else the URL as authored, which the offline guard serves or refuses.
+const loadKicadFootprintFile = async (
+  url: string,
+  readProjectFile: ReadProjectFile,
+): Promise<FootprintLibraryResult> => {
+  const path = projectPathOfReference(url);
+  let text: string;
+  if (path === undefined) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to load the KiCad footprint ${url} (HTTP ${response.status}).`);
+    }
+    text = await response.text();
+  } else {
+    const bytes = await readProjectFile(path);
+    if (!bytes) {
+      throw new Error(`The KiCad footprint ${url} is not in the project.`);
+    }
+    text = new TextDecoder().decode(bytes);
+  }
+  const { parseKicadFootprint } = await import('#engine/kicad-footprint.js');
+  return { footprintCircuitJson: parseKicadFootprint(text) };
 };
 
 // Transports may deliver the snapshot as any view or buffer; TextDecoder accepts either.
@@ -841,15 +963,54 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
 // reuses it. Keyed weakly by the handle's circuit JSON, so it lives as long as that evaluation.
 const converterOutputs = new WeakMap<CircuitElement[], Map<boolean, Promise<ConverterOutput>>>();
 
+// The passed-on references whose model fails to convert on its own. A model can fetch and still not parse (a
+// malformed glTF), which rejects the whole board without the guard seeing a failure; converting each passed-on
+// model alone names the ones to replace, so the others keep their authored models.
+const failingModels = async (
+  { input, passThrough }: { readonly input: readonly CircuitElement[]; readonly passThrough: ReadonlySet<string> },
+  online: boolean,
+): Promise<string[]> => {
+  const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
+  const probes = new Map<string, CircuitElement>();
+  for (const element of input) {
+    const reference = element.type === 'cad_component' ? modelReferenceOf(element) : undefined;
+    const url = reference === undefined ? undefined : normalizeModelUrl(reference.url);
+    if (url !== undefined && passThrough.has(url) && !probes.has(url)) {
+      probes.set(url, element);
+    }
+  }
+  const failing = await Promise.all(
+    [...probes].map(async ([url, element]) => {
+      const probe = await withOfflineFetch(
+        async () => {
+          try {
+            await convertCircuitJsonToGltf(asCircuitJson([element]), { format: 'glb', boardTextureResolution: 0 });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { online },
+      );
+      return probe.value && !probe.failures.has(url) ? [] : [url];
+    }),
+  );
+  return failing.flat();
+};
+
 // Convert with every model reference made local by the resolver. A reference the resolver passed on (a `data:`
 // URL, a part host when online) can still fail: the converter drops a failed GLB or STEP silently and rejects the
 // whole board on a failed OBJ, STL or glTF. So a conversion in which one failed runs again with the failed
-// references (all passed-on ones, when the converter rejected without the guard seeing a failure) as placeholder
-// bodies; each retry has strictly fewer passed-on references, so the recursion ends.
+// references as placeholder bodies. When the converter rejected without the guard seeing a failure, each passed-on
+// model is converted alone to find the failing ones (all of them, if none fails alone); each retry has strictly
+// fewer passed-on references, so the recursion ends.
 const convert = async (
   circuitJson: CircuitElement[],
-  online: boolean,
-  failed: ReadonlySet<string> = new Set(),
+  {
+    online,
+    readProjectFile,
+    failed = new Set(),
+  }: { online: boolean; readProjectFile: ReadProjectFile | undefined; failed?: ReadonlySet<string> },
 ): Promise<ConverterOutput> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
   const attempt = await withOfflineFetch(
@@ -859,6 +1020,7 @@ const convert = async (
         isPartHostUrl: isOnlinePartUrl,
         fetchAsset: hostFetch,
         storedModel: noStoredModels,
+        ...(readProjectFile ? { readProjectFile } : {}),
         failed,
       });
       try {
@@ -876,9 +1038,13 @@ const convert = async (
   );
   const { resolved, glb, error } = attempt.value;
   const failures = [...resolved.passThrough].filter((url) => attempt.failures.has(url));
-  const retry = failures.length > 0 ? failures : error === undefined ? [] : [...resolved.passThrough];
+  let retry = failures;
+  if (failures.length === 0 && error !== undefined && resolved.passThrough.size > 0) {
+    const failing = await failingModels(resolved, online);
+    retry = failing.length > 0 ? failing : [...resolved.passThrough];
+  }
   if (retry.length > 0) {
-    return convert(circuitJson, online, new Set([...failed, ...retry]));
+    return convert(circuitJson, { online, readProjectFile, failed: new Set([...failed, ...retry]) });
   }
   if (error !== undefined) {
     throw error instanceof Error ? error : new Error('circuit-json-to-gltf failed without an error object.');
@@ -898,10 +1064,16 @@ const convert = async (
   };
 };
 
-const convertedGlb = async (circuitJson: CircuitElement[], online: boolean): Promise<ConverterOutput> => {
+// A project model's bytes are part of the evaluation's build key, so a changed model is a new handle: the outputs of
+// one circuit JSON never go stale.
+const convertedGlb = async (
+  circuitJson: CircuitElement[],
+  online: boolean,
+  readProjectFile: ReadProjectFile | undefined,
+): Promise<ConverterOutput> => {
   const byMode = converterOutputs.get(circuitJson) ?? new Map<boolean, Promise<ConverterOutput>>();
   converterOutputs.set(circuitJson, byMode);
-  const output = byMode.get(online) ?? convert(circuitJson, online);
+  const output = byMode.get(online) ?? convert(circuitJson, { online, readProjectFile });
   byMode.set(online, output);
   try {
     return await output;
@@ -921,10 +1093,15 @@ const circuitJsonToGlb = async (
   {
     online = false,
     includeEdges = false,
+    readProjectFile,
     ...options
-  }: BoardViewOptions & { online?: boolean | undefined; includeEdges?: boolean | undefined } = {},
+  }: BoardViewOptions & {
+    online?: boolean | undefined;
+    includeEdges?: boolean | undefined;
+    readProjectFile?: ReadProjectFile | undefined;
+  } = {},
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
-  const converted = await convertedGlb(circuitJson, online);
+  const converted = await convertedGlb(circuitJson, online, readProjectFile);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
   const { value: content, issues } = await withOfflineFetch(
     async () =>
@@ -997,8 +1174,8 @@ export const tscircuitKernel = defineKernel({
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
   name: 'TscircuitKernel',
-  // 1.5: @tscircuit/core 0.0.2509 and circuit-json-to-gltf 0.0.169; routing never gated by placement checks.
-  version: `1.5.0+kicad.${kicadPackVersion}`,
+  // 1.6: CodeRabbit placeholder fixes (1.5.1) plus project-file models and `.kicad_mod` footprints (static asset imports evaluate to project references).
+  version: `1.6.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1064,7 +1241,7 @@ export const tscircuitKernel = defineKernel({
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
     return {
       online,
-      async renderCircuit(module, parameters) {
+      async renderCircuit(module, parameters, readProjectFile) {
         const component = resolveCircuitComponent(module);
         if (!component) {
           throw new Error(
@@ -1081,6 +1258,11 @@ export const tscircuitKernel = defineKernel({
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
             footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name, online) },
+            // Project `.kicad_mod` files and imports. Tau sets no `projectBaseUrl`, so references stay as authored.
+            footprintFileParserMap: {
+              // eslint-disable-next-line @typescript-eslint/naming-convention -- core keys parsers by file extension.
+              kicad_mod: { loadFromUrl: async (url: string) => loadKicadFootprintFile(url, readProjectFile) },
+            },
           },
         });
         circuit.add(react.createElement(component, parameters));
@@ -1105,8 +1287,21 @@ export const tscircuitKernel = defineKernel({
     };
   },
 
+  // The bundle's sources, plus the project models and footprints its code names as string literals: the kernel reads
+  // those itself, so they are keyed by content (an imported one is already a bundle dependency the code only names).
   async resolve({ entryPath }, runtime) {
-    return runtime.bundler.resolveDependencies(entryPath);
+    const dependencies = await runtime.bundler.resolveDependencies(entryPath);
+    const bundle = await runtime.bundler.bundle(entryPath);
+    const known = new Set([...dependencies.resolved, ...dependencies.unresolved]);
+    const referenced = bundle.success ? projectReferencesIn(bundle.code).filter((path) => !known.has(path)) : [];
+    if (referenced.length === 0) {
+      return dependencies;
+    }
+    const present = await Promise.all(referenced.map(async (path) => runtime.filesystem.exists(path)));
+    return {
+      resolved: [...dependencies.resolved, ...referenced.filter((_path, index) => present[index])],
+      unresolved: [...dependencies.unresolved, ...referenced.filter((_path, index) => !present[index])],
+    };
   },
 
   async describe({ entryPath }, runtime) {
@@ -1162,9 +1357,10 @@ export const tscircuitKernel = defineKernel({
       ({
         value: { circuitJson, authoredSheets, ignoredProps },
         issues: networkIssues,
-      } = await withOfflineFetch(async () => context.renderCircuit(executeResult.value, parameters), {
-        online: context.online,
-      }));
+      } = await withOfflineFetch(
+        async () => context.renderCircuit(executeResult.value, parameters, projectFileReader(runtime.filesystem)),
+        { online: context.online },
+      ));
       runtime.signal.throwIfAborted();
     } catch (error) {
       const stackFrames = parseStackTrace(error, {
@@ -1207,7 +1403,7 @@ export const tscircuitKernel = defineKernel({
     };
   },
 
-  async render(request, _runtime, context) {
+  async render(request, runtime, context) {
     const { handle, view } = request;
     const { circuitJson } = handle;
     switch (view) {
@@ -1247,6 +1443,7 @@ export const tscircuitKernel = defineKernel({
           ...request.options,
           includeEdges: request.content?.includeEdges === true,
           online: context.online,
+          readProjectFile: projectFileReader(runtime.filesystem),
         });
         return { content, issues };
       }
@@ -1287,7 +1484,7 @@ export const tscircuitKernel = defineKernel({
     return { circuitJson: parsed['circuitJson'], sheets: mappings };
   },
 
-  async export(input, _runtime, context) {
+  async export(input, runtime, context) {
     const { circuitJson } = input.handle;
     const issues = collectCircuitIssues(circuitJson);
     switch (input.exportId) {
@@ -1297,7 +1494,12 @@ export const tscircuitKernel = defineKernel({
         const { content, issues: glbIssues } = await circuitJsonToGlb(
           circuitJson,
           { coordinateSystem, unit },
-          { finish, includeEdges: exportContent?.includeEdges === true, online: context.online },
+          {
+            finish,
+            includeEdges: exportContent?.includeEdges === true,
+            online: context.online,
+            readProjectFile: projectFileReader(runtime.filesystem),
+          },
         );
         return { files: [createExportFile('glb', 'model.glb', content)], issues: [...issues, ...glbIssues] };
       }

@@ -126,6 +126,10 @@ describe('model references', () => {
     const binary = decodeDataUrl('data:model/gltf-binary;base64,Z2xURg==');
     expect(binary?.mediaType).toBe('model/gltf-binary');
     expect([...(binary?.bytes ?? [])]).toEqual([0x67, 0x6c, 0x54, 0x46]);
+    // Percent escapes are bytes, not UTF-8: %80 is byte 128 as in its base64 form, and a stray % stays as it is.
+    expect([...(decodeDataUrl('data:application/octet-stream,%80%ff%')?.bytes ?? [])]).toEqual([0x80, 0xff, 0x25]);
+    expect([...(decodeDataUrl('data:application/octet-stream;base64,gA==')?.bytes ?? [])]).toEqual([0x80]);
+    expect(new TextDecoder().decode(decodeDataUrl('data:text/plain,caf%C3%A9 é')?.bytes)).toBe('café é');
     expect(decodeDataUrl('data:;base64,@@')).toBeUndefined();
     expect(decodeDataUrl('data:no-comma')).toBeUndefined();
   });
@@ -175,19 +179,51 @@ describe('resolveModels', () => {
     expect(fetchAsset).not.toHaveBeenCalled();
   });
 
-  it('should place the body in the model frame of a part turned by its authored rotation offset', async () => {
-    const circuit = partOf('U1', {
-      model_glb_url: 'https://parts.example.com/u1.glb',
-      rotation: { x: 0, y: 0, z: 90 },
-    });
+  it('should give a placeholder the footprint frame, whatever the authored model offset and turn', async () => {
+    const circuit = [
+      ...partOf('U1', {
+        model_glb_url: 'https://parts.example.com/u1.glb',
+        position: { x: 6, y: 2, z: 0.8 },
+        rotation: { x: 90, y: 0, z: 45 },
+      }),
+    ];
 
     const { input, issues } = await resolveModels(circuit, offline);
 
-    // A 4 x 3 courtyard turned a quarter in the model frame: 2.5 wide and 3.5 deep.
-    expect(parseGenericBodyUrl(String(cadOf(input, 'U1')['model_glb_url']))).toMatchObject({ width: 2.5, depth: 3.5 });
+    // The 4 x 3 courtyard less its excess, square to the footprint and centred on it: no 6.29 mm envelope.
+    const cad = cadOf(input, 'U1');
+    expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
+    expect(cad).toMatchObject({ position: { x: 5, y: 2, z: 0.8 }, rotation: { x: 0, y: 0, z: 0 } });
     expect(issues.map((issue) => issue.message)).toEqual([
       'U1 shows a placeholder body: its 3D model is on parts.example.com, which is not a tscircuit part host, so it is not downloaded.',
     ]);
+  });
+
+  it('should place a bottom-layer placeholder at its courtyard, flipped but not mirrored off it', async () => {
+    const circuit = partOf('U1', {
+      model_glb_url: 'https://parts.example.com/u1.glb',
+      layer: 'bottom',
+      position: { x: 6, y: 2, z: -0.8 },
+      rotation: { x: 0, y: 180, z: 0 },
+    }).map((element) =>
+      element.type === 'pcb_component'
+        ? { ...element, layer: 'bottom', rotation: 30 }
+        : element.type === 'pcb_courtyard_rect'
+          ? { ...element, center: { x: 5 + Math.cos(Math.PI / 6), y: 2 + Math.sin(Math.PI / 6) }, ccw_rotation: 30 }
+          : element,
+    );
+
+    const { input } = await resolveModels(circuit, offline);
+
+    // The courtyard sits 1 mm along the footprint's turned X: the body's centre is there, not reflected about the model.
+    const cad = cadOf(input, 'U1');
+    expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
+    const position = cad['position'] as { x: number; y: number; z: number };
+    expect(position.x).toBeCloseTo(5 + Math.cos(Math.PI / 6), 2);
+    expect(position.y).toBeCloseTo(2 + Math.sin(Math.PI / 6), 2);
+    expect(position.z).toBe(-0.8);
+    // Core's bottom-layer convention: flipped about Y with the board-plane angle negated.
+    expect(cad['rotation']).toEqual({ x: 0, y: 180, z: -30 });
   });
 
   it('should report each form with its reason, one warning per part, in circuit order', async () => {
@@ -300,5 +336,61 @@ describe('resolveModels', () => {
     });
     expect(cadOf(onlineResult.input, 'J1')).not.toHaveProperty('model_wrl_url');
     expect(onlineResult.issues).toEqual([]);
+  });
+});
+
+describe('project-file models', () => {
+  const triangle = new TextEncoder().encode('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
+  const reader = (files: Record<string, Uint8Array<ArrayBuffer>>) =>
+    vi.fn(async (path: string) => files[path] as Uint8Array<ArrayBuffer> | undefined);
+
+  it('should read a relative or root-relative model from the project and hand the converter a data: URL', async () => {
+    const readProjectFile = reader({ 'models/part.obj': triangle });
+    const circuit = [
+      ...partOf('A', { model_obj_url: './models/part.obj' }),
+      ...partOf('B', { model_obj_url: '/models/part.obj?v=2' }),
+    ];
+
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile });
+
+    expect(issues).toEqual([]);
+    expect(readProjectFile.mock.calls.map(([path]) => path)).toEqual(['models/part.obj', 'models/part.obj']);
+    for (const name of ['A', 'B']) {
+      const url = String(cadOf(input, name)['model_obj_url']);
+      expect(url.startsWith('data:'), name).toBe(true);
+      expect(decodeDataUrl(url)?.bytes, name).toEqual(triangle);
+    }
+    // The handle keeps the reference as authored: only the converter input carries bytes.
+    expect(circuit.find((element) => element['cad_component_id'] === 'cad_A')?.['model_obj_url']).toBe(
+      './models/part.obj',
+    );
+  });
+
+  it('should read a footprinter string that names a project model', async () => {
+    const readProjectFile = reader({ 'part.stl': triangle });
+    const circuit = partOf('A', { footprinter_string: './part.stl' });
+
+    expect(modelReferenceOf(circuit[3]!)).toEqual({ format: 'stl', url: './part.stl' });
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile });
+
+    expect(issues).toEqual([]);
+    expect(String(cadOf(input, 'A')['model_stl_url']).startsWith('data:')).toBe(true);
+  });
+
+  it('should replace a missing project model with a placeholder and a missing-file warning', async () => {
+    const circuit = partOf('A', { model_step_url: '/models/absent.step' });
+
+    const { input, issues } = await resolveModels(circuit, { ...offline, readProjectFile: reader({}) });
+
+    expect(issues.map((issue) => reasonOf(issue))).toEqual(['missing-file']);
+    expect(issues[0]?.message).toContain('/models/absent.step');
+    expect(parseGenericBodyUrl(String(cadOf(input, 'A')['model_glb_url']))).toBeDefined();
+    expect(cadOf(input, 'A')).not.toHaveProperty('model_step_url');
+  });
+
+  it('should leave a project path unsupported without a project reader', async () => {
+    const { issues } = await resolveModels(partOf('A', { model_obj_url: './part.obj' }), offline);
+
+    expect(issues.map((issue) => reasonOf(issue))).toEqual(['unsupported-reference']);
   });
 });

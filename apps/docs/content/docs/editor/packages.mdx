@@ -8,7 +8,7 @@ wordBudgetOverride: 800
 
 # Packages in a Project
 
-A Tau project is an ordinary npm package. `package.json` declares the packages a model imports, and `package-lock.json` records the exact versions Tau installs. This page covers who writes each file, installing, and each diagnostic.
+A Tau project is an ordinary npm package. `package.json` declares the packages a model imports, and `package-lock.json` records the exact versions Tau installs. This page covers both files, installing, and diagnostics.
 
 ## The two files
 
@@ -21,7 +21,7 @@ Install changes only the `dependencies` of `package.json` and keeps every other 
 
 ## Install
 
-Install resolves `package.json` against the npm registry, writes `package-lock.json`, then downloads each locked tarball into `node_modules/`, checking its integrity first. Locked versions are kept while they satisfy `package.json`; Upgrade resolves afresh. A repeat Install with nothing changed makes no network requests.
+Install resolves `package.json` as npm does, writes `package-lock.json`, then downloads each locked tarball into `node_modules/`, checking its integrity first. Locked versions are kept while they satisfy `package.json`; Upgrade resolves afresh. A repeat Install with nothing changed makes no network requests.
 
 Three surfaces run the same installer:
 
@@ -55,28 +55,28 @@ The lock is npm's own format, so `npm ci` installs the same tree Tau installs, w
 npm ci --ignore-scripts
 ```
 
-To run a model without Tau, add a short Node.js 24 script beside it that initializes the kernel library, imports `main.ts`, and calls its default export with its default parameters. For replicad, pass OpenCascade from `replicad-opencascadejs` to `setOC` first, then measure or export the shape with replicad's own API, such as `measureVolume` or `blobSTL`.
+To run a model without Tau, add a Node.js 24 script that initializes the kernel library, imports `main.ts`, and calls its default export. For replicad, pass OpenCascade from `replicad-opencascadejs` to `setOC` first, then measure or export the shape with replicad's own API, such as `measureVolume` or `blobSTL`.
 
 ## Diagnostics
 
 A package problem fails only the imports that depend on it; other imports still build.
 
-| Code                              | Meaning                                                                                                                                                | Recovery                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `package-not-locked`              | The project has no `package-lock.json`.                                                                                                                | Run Install.                                                               |
-| `package-not-installed`           | The package is locked but missing from `node_modules/`.                                                                                                | Run Install, or `npm ci`.                                                  |
-| `lock-stale`                      | `package.json` changed after the lock was written.                                                                                                     | Run Install.                                                               |
-| `lock-invalid`                    | `package-lock.json` is unreadable, or a row lacks its tarball or hash.                                                                                 | Delete `package-lock.json`, then run Install.                              |
-| `integrity-mismatch`              | The downloaded tarball does not match the lock; nothing was written.                                                                                   | Retry. If it repeats, upgrade that package.                                |
-| `registry-unavailable`            | The registry or tarball host could not be reached.                                                                                                     | Retry when online.                                                         |
-| `no-matching-version`             | No published version satisfies the range, or the package does not exist.                                                                               | Change the range in `package.json`.                                        |
-| `peer-conflict`                   | Two packages need incompatible versions of a peer dependency.                                                                                          | Change one of the ranges.                                                  |
-| `peer-override`                   | A peer between two packages you do not list could not be met; the version already there was kept, as npm does. A warning: the install still completes. | Nothing in `package.json` fixes it; a newer release of either package may. |
-| `unsupported-dependency-protocol` | The range uses `git`, `file`, `link`, or `workspace`.                                                                                                  | Use a registry range or an `npm:` alias.                                   |
-| `package-unavailable-in-host`     | A native or optional package Tau cannot install.                                                                                                       | Import an alternative. `npm ci` still installs it outside Tau.             |
-| `install-script-skipped`          | The package has an install script that Tau did not run.                                                                                                | Check that the package works without it.                                   |
-| `package-version-mismatch`        | The lock pins a kernel library version Tau does not run.                                                                                               | Set that version in `package.json`, then Install.                          |
-| `manifest-conflict`               | `package.json` is missing or invalid, or changed during Install.                                                                                       | Fix `package.json`, then run Install again.                                |
+| Code                              | Meaning                                                                  | Recovery                                                       |
+| --------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `package-not-locked`              | The project has no `package-lock.json`.                                  | Run Install.                                                   |
+| `package-not-installed`           | The package is locked but missing from `node_modules/`.                  | Run Install, or `npm ci`.                                      |
+| `lock-stale`                      | `package.json` changed after the lock was written.                       | Run Install.                                                   |
+| `lock-invalid`                    | `package-lock.json` is unreadable, or a row lacks its tarball or hash.   | Delete `package-lock.json`, then run Install.                  |
+| `integrity-mismatch`              | The downloaded tarball does not match the lock; nothing was written.     | Retry. If it repeats, upgrade that package.                    |
+| `registry-unavailable`            | The registry or tarball host could not be reached.                       | Retry when online.                                             |
+| `no-matching-version`             | No published version satisfies the range, or the package does not exist. | Change the range in `package.json`.                            |
+| `peer-conflict`                   | Two packages need incompatible versions of a peer dependency.            | Change one of the ranges.                                      |
+| `peer-override`                   | A warning: npm's peer override.                                          | None.                                                          |
+| `unsupported-dependency-protocol` | The range uses `git`, `file`, `link`, or `workspace`.                    | Use a registry range or an `npm:` alias.                       |
+| `package-unavailable-in-host`     | A native or optional package Tau cannot install.                         | Import an alternative. `npm ci` still installs it outside Tau. |
+| `install-script-skipped`          | The package has an install script that Tau did not run.                  | Check that the package works without it.                       |
+| `package-version-mismatch`        | The lock pins a kernel library version Tau does not run.                 | Set that version in `package.json`, then Install.              |
+| `manifest-conflict`               | `package.json` is missing or invalid, or changed during Install.         | Fix `package.json`, then run Install again.                    |
 
 ## Related
 

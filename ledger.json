@@ -1,72 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T22:27:19.237Z",
+  "updatedAt": "2026-12-10T22:29:15.619Z",
   "ingested": [
-    {
-      "run": 45903882526,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2898",
-      "sha": "fc0fb57097a39cb103556a0436fa6239ea1e7a98",
-      "at": "2026-11-26T22:28:21Z",
-      "conclusion": "cancelled",
-      "artifacts": 27,
-      "counted": 20695,
-      "replayed": 25775,
-      "rejected": 0
-    },
-    {
-      "run": 45903884510,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2912",
-      "sha": "f2c8ff4489ef2b54348b6e2b1201fff8782be6f6",
-      "at": "2026-11-26T22:28:00Z",
-      "conclusion": "cancelled",
-      "artifacts": 24,
-      "counted": 17949,
-      "replayed": 9595,
-      "rejected": 0
-    },
-    {
-      "run": 45903886015,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2908",
-      "sha": "3dce7d0a515ca5a9867108530105c6ac96da0e14",
-      "at": "2026-11-26T22:28:24Z",
-      "conclusion": "cancelled",
-      "artifacts": 15,
-      "counted": 18030,
-      "replayed": 9417,
-      "rejected": 0
-    },
-    {
-      "run": 45903887934,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2904",
-      "sha": "95b2d19fc80a7fe4bf9e182e65574ad3a18f6fab",
-      "at": "2026-11-26T22:28:53Z",
-      "conclusion": "cancelled",
-      "artifacts": 13,
-      "counted": 21311,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45904533826,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2907",
-      "sha": "18005afa7e93d982304d8bdc7ca1c113de6878a6",
-      "at": "2026-11-26T22:29:06Z",
-      "conclusion": "cancelled",
-      "artifacts": 2,
-      "counted": 99,
-      "replayed": 1752,
-      "rejected": 0
-    },
     {
       "run": 45904963626,
       "attempt": 1,
@@ -24276,6 +24211,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48661508007,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3601",
+      "sha": "d458376192b61fd7615b22abd0982b1c9297fd3b",
+      "at": "2026-12-10T22:28:49Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1852,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -25850,25 +25798,25 @@
       }
     },
     "scripts:test": {
-      "executions": 855,
-      "tests": 1387179,
+      "executions": 856,
+      "tests": 1388972,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T22:19:55Z",
+      "lastSeen": "2026-12-10T22:28:49Z",
       "targets": {
-        "test linux-x64": 809
+        "test linux-x64": 810
       }
     },
     "scripts:test:e2e": {
-      "executions": 891,
-      "tests": 51902,
+      "executions": 892,
+      "tests": 51961,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T22:19:55Z",
+      "lastSeen": "2026-12-10T22:28:49Z",
       "targets": {
-        "test:e2e linux-x64": 846
+        "test:e2e linux-x64": 847
       }
     },
     "settings-ui:test": {
@@ -70892,31 +70840,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-10T22:19:55Z",
+      "lastSeen": "2026-12-10T22:28:49Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 815,
+      "executions": 816,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 810,
+      "passStreak": 811,
       "variants": {
         "linux-x64": {
-          "executions": 815,
+          "executions": 816,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-10T22:19:55Z"
+          "lastSeen": "2026-12-10T22:28:49Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 9719698750816595244",
         "linux-x64 5479742902005001534",
         "linux-x64 11544203847094521914",
         "linux-x64 17141381450219835639",
         "linux-x64 10434168648111657643",
         "linux-x64 15531777766441720350",
         "linux-x64 12167372534695452748",
-        "linux-x64 10107973892402846332"
+        "linux-x64 10107973892402846332",
+        "linux-x64 12527908246038415261"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -81868,20 +81816,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45903884510,
-          "attempt": 1,
-          "at": "2026-11-26T22:28:00Z",
-          "hash": "6039388512391607566",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f2c8ff4489ef2b54348b6e2b1201fff8782be6f6",
-          "lineage": "pr-2912",
-          "base": "fc0fb57097a39cb103556a0436fa6239ea1e7a98",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 45904965430,
           "attempt": 1,
@@ -229628,7 +229562,6 @@
     }
   },
   "shadowTimedRuns": [
-    46757006223,
     46772636248,
     46776552699,
     46777751883,
@@ -230027,7 +229960,8 @@
     48656297465,
     48656542083,
     48660084822,
-    48661288747
+    48661288747,
+    48661508007
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {

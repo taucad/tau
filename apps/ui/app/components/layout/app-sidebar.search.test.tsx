@@ -217,7 +217,7 @@ describe('sidebar search trigger', () => {
       /* D4: the hint carries both platforms' labels, hidden until the row is hovered or focused. */
       const hint = within(row).getByText('Ctrl+K').parentElement;
       expect(hint).toHaveAttribute('aria-hidden', 'true');
-      expect(hint).toHaveClass('opacity-0', 'group-hover/key-hint:opacity-100');
+      expect(hint).toHaveClass('opacity-[var(--key-hint-opacity,0)]', 'group-hover/key-hint:opacity-100');
 
       await userEvent.click(row);
 

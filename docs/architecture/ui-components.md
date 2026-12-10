@@ -304,7 +304,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
   - Exports: `KeyboardProvider`, `useModifiers`, `useKeybinding`
   - Types: `ModifierState`
 - `@taucad/ui/components/key-shortcut`: Renders a key combination with proper styling
-  - Exports: `KeyShortcut`
+  - Exports: `keyHintRowClassName`, `KeyShortcut`
   - Types: `KeyShortcutProperties`
   - Variants (`keyboardShortcutVariants`): variant `tooltip`, `ghost`, `default` (default `default`); tracking `normal`, `tight` (default `normal`); reveal `always`, `row` (default `always`)
 - `@taucad/ui-kit/components/image-preview`: _No doc comment._

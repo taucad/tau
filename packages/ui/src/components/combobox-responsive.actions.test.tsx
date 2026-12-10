@@ -68,7 +68,7 @@ function LocationPicker({
   );
 }
 
-const optionNames = (): Array<string | null> => screen.getAllByRole('option').map((option) => option.textContent);
+const optionNames = (): string[] => screen.getAllByRole('option').map((option) => option.textContent);
 
 describe('ComboBoxResponsive actions', () => {
   it.each([
@@ -81,8 +81,8 @@ describe('ComboBoxResponsive actions', () => {
     expect(await screen.findByRole('option', { name: 'Grant access' })).toBeDefined();
     expect(optionNames()).toEqual(['Home', 'Projects', 'Grant access', 'Connect a folder…', 'Manage locations…']);
     // Each group is a group of the list's own (a drawer card on a phone), apart from the choices and each other.
-    const groupOf = (name: string): Element | null =>
-      screen.getByRole('option', { name }).closest('[data-slot="command-group"]');
+    const groupOf = (name: string): Element | undefined =>
+      screen.getByRole('option', { name }).closest('[data-slot="command-group"]') ?? undefined;
     expect(groupOf('Grant access')).not.toBe(groupOf('Home'));
     expect(groupOf('Grant access')).not.toBe(groupOf('Connect a folder…'));
     expect(groupOf('Connect a folder…')).toBe(groupOf('Manage locations…'));

@@ -876,8 +876,9 @@ describe('a second page of a running chat', () => {
       /* The durable user message shows the second page reads this chat. */
       await target.expectVisible(selectors.getByText(seedPrompt, { exact: true }).first(), 60_000, 'secondary');
       await target.expectVisible(selectors.getByText(partialText, { exact: true }).first(), 30_000, 'secondary');
-      /* Still parked: the step's final text is not shown yet. */
+      /* Still parked: neither page shows the step's final text yet. */
       expect(await target.isVisible(selectors.getByText(finalText, { exact: true }))).toBe(false);
+      expect(await target.isVisible(selectors.getByText(finalText, { exact: true }).first(), 'secondary')).toBe(false);
 
       await target.releaseAgentHostGatewayFixture();
       await target.expectVisible(selectors.getByText(finalText, { exact: true }), 120_000);

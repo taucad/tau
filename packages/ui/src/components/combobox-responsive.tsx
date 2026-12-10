@@ -88,6 +88,38 @@ export type ComboBoxSubView<T> = {
   readonly isSearchEnabled?: false;
 };
 
+/**
+ * A row that acts rather than chooses ("Add models", "Connect a folder…"): the list draws it after its choices, in a
+ * group of its own. On a phone each group is a drawer card of standard rows (the row height, padding and type of the
+ * choices, its icon in the row's icon slot); on a desktop it is the menu's closing band, pinned under the choices while
+ * they scroll. The keyboard reaches it with the choices' arrows and Enter. Selecting it runs `onSelect` and leaves the
+ * list open: an action that leaves the list closes it.
+ *
+ * @public
+ */
+export type ComboBoxAction = {
+  /** Tells actions apart; unique in the list. */
+  readonly id: string;
+  /** The row's name, its text. */
+  readonly label: string;
+  /** The row's leading icon, from Tau's shared icons as its desktop counterpart (OP29). */
+  readonly icon?: ReactNode;
+  readonly onSelect: () => void;
+  readonly isDisabled?: boolean;
+};
+
+/**
+ * One card of {@link ComboBoxAction} rows: separate concerns ("Grant access", then "Connect a folder…" and "Manage
+ * locations…") are separate groups, so separate cards on a phone and separate bands on a desktop.
+ *
+ * @public
+ */
+export type ComboBoxActionGroup = {
+  /** Tells groups apart; unique in the list. */
+  readonly id: string;
+  readonly actions: readonly ComboBoxAction[];
+};
+
 /** A sub-view a row opens itself (a rich row's chevron, value or ⋯), with no trigger row of its own. */
 type InlineSubView<T> = ComboBoxSubView<T> & { readonly isInline: true };
 
@@ -199,8 +231,12 @@ export type ComboBoxResponsiveProperties<T> = Omit<
    * Defaults to always closing.
    */
   readonly shouldCloseOnSelect?: (value: string) => boolean;
-  /** Rendered below the command list (outside keyboard navigation). */
-  readonly footer?: ReactNode;
+  /**
+   * Rows that act rather than choose, after the choices at the list's first level, in groups of their own (see
+   * {@link ComboBoxAction}). A search hides them, as it hides the rows that open sub-views. A picker never draws its
+   * own row, band or button below the list: what it would put there is an action.
+   */
+  readonly actions?: ReadonlyArray<ComboBoxActionGroup>;
   /** Rows that open sub-views of more items in the same popover or drawer. Not combined with virtualization. */
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
   /** Controlled search text; omit to let the list own it. */
@@ -243,7 +279,7 @@ function ComboBoxList<T>({
   onLoadMore,
   isNested: isNestedProperty,
   shouldCloseOnSelect,
-  footer,
+  actions,
   subViews,
   search,
   onSearchChange,
@@ -467,8 +503,8 @@ function ComboBoxList<T>({
         isKeyboardList={options.isPage}
         onSearchChange={setCurrentSearch}
         header={header}
+        actions={actions}
       />
-      {footer}
     </DrawerList>
   );
 
@@ -658,8 +694,8 @@ function ComboBoxList<T>({
             parentTitle={backTitle}
             isKeyboardList
             onSearchChange={setCurrentSearch}
+            actions={actions}
           />
-          {footer}
         </>
       </PopoverContent>
     </Popover>
@@ -1044,6 +1080,7 @@ function ItemList<T>({
   header,
   isTouchSheet = false,
   isKeyboardList = false,
+  actions = noActions,
 }: {
   readonly groupedItems: Array<GroupedItems<T>>;
   readonly onPick: (item: T) => void;
@@ -1077,6 +1114,7 @@ function ItemList<T>({
   readonly isTouchSheet?: boolean;
   /** A popover: with no search field, the list itself takes focus, so arrows and Enter reach its rows. */
   readonly isKeyboardList?: boolean;
+  readonly actions?: ReadonlyArray<ComboBoxActionGroup>;
 }) {
   const [ownSearch, setOwnSearch] = React.useState('');
   const search = searchProperty ?? ownSearch;
@@ -1277,6 +1315,7 @@ function ItemList<T>({
               }}
             />
           )}
+          {search === '' ? <ComboBoxActionGroups groups={actions} /> : null}
         </CommandList>
       </Command>
     );
@@ -1298,6 +1337,7 @@ function ItemList<T>({
         getKeywords={getKeywords}
         isDisabled={isDisabled}
         getSubViewOf={getSubViewOf}
+        actions={actions}
         renderItem={(group, item) => {
           const value = getValue(item);
           return (
@@ -1407,8 +1447,11 @@ function NestedItemList<T>({
   isBackInHeader,
   isTouchSheet,
   getSubViewOf,
+  actions,
 }: {
   readonly getSubViewOf: ((item: T) => string | undefined) | undefined;
+  /** The list's actions, drawn at its first level. */
+  readonly actions: ReadonlyArray<ComboBoxActionGroup>;
   readonly parentTitle: string;
   readonly isBackInHeader: boolean;
   readonly isTouchSheet: boolean;
@@ -1453,6 +1496,12 @@ function NestedItemList<T>({
         isNavigation: getSubViewOf === undefined ? undefined : (item) => getSubViewOf(item) !== undefined,
       })
     : levelGroups.filter((group) => group.items.length > 0);
+  /* The actions close the first level, unfiltered, as the sub-views' trigger rows do. */
+  const levelActions = view === undefined && !isSearching ? actions : noActions;
+  /* A desktop band pinned under the choices keeps the row the keyboard lights clear of it: the list's scroll padding
+     is the band's height, so cmdk's scroll into view stops above it. */
+  const [actionsBand, setActionsBand] = React.useState<HTMLElement | null>(null);
+  const actionsBandHeight = useBlockSize(actionsBand);
   /* Only sub-views without a row of their own get a trigger row; a rich row opens its own. */
   const triggerSubViews = levelSubViews.filter((subView) => !isInlineView(subView));
   /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
@@ -1490,7 +1539,11 @@ function NestedItemList<T>({
       onKeyDown={stepBackOnEmptySearch(search, stack.pop)}
     >
       {searchControl}
-      <CommandList key={stack.view} className={viewStackEnterClass(stack.direction)}>
+      <CommandList
+        key={stack.view}
+        className={viewStackEnterClass(stack.direction)}
+        style={actionsBandHeight > 0 ? { scrollPaddingBottom: actionsBandHeight } : undefined}
+      >
         <CommandEmpty className='mx-2'>{emptyListMessage}</CommandEmpty>
         {view && !isBackInHeader && !isSearching ? (
           <CommandGroup forceMount className={menuViewHeaderClass}>
@@ -1540,8 +1593,79 @@ function NestedItemList<T>({
             ))}
           </CommandGroup>
         )}
+        <ComboBoxActionGroups ref={setActionsBand} groups={levelActions} isPinned />
       </CommandList>
     </Command>
+  );
+}
+
+const noActions: ReadonlyArray<ComboBoxActionGroup> = [];
+
+/** An element's border-box height, kept current through one `ResizeObserver`; 0 with none. */
+function useBlockSize(element: HTMLElement | null): number {
+  const [size, setSize] = React.useState(0);
+  React.useEffect(() => {
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      setSize(0);
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      setSize(element.offsetHeight);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [element]);
+  return size;
+}
+
+/** The cmdk value of an action's row. */
+const actionValue = (id: string): string => `combobox-action:${id}`;
+
+/**
+ * A list's actions (see {@link ComboBoxAction}): each group a command group, so a drawer draws it as a card of standard
+ * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. On a desktop
+ * each group is the menu's closing band; `isPinned` pins the bands under the choices while they scroll. A drawer lays
+ * the bands out in the flow (`drawer-command-cards`).
+ */
+function ComboBoxActionGroups({
+  groups,
+  isPinned = false,
+  ref,
+}: {
+  readonly groups: ReadonlyArray<ComboBoxActionGroup>;
+  readonly isPinned?: boolean;
+  readonly ref?: React.Ref<HTMLDivElement>;
+}): React.JSX.Element | null {
+  const shown = groups.filter((group) => group.actions.length > 0);
+  if (shown.length === 0) {
+    return null;
+  }
+  return (
+    <div ref={ref} data-combobox-part='actions' className={cn(isPinned && 'sticky bottom-0 bg-popover')}>
+      {shown.map((group) => (
+        <CommandGroup key={group.id} data-combobox-part='action-group' className={menuViewFooterClass}>
+          {group.actions.map((action) => (
+            <CommandItem
+              key={action.id}
+              value={actionValue(action.id)}
+              data-combobox-part='action'
+              disabled={action.isDisabled}
+              onSelect={action.onSelect}
+            >
+              <ComboBoxRowContent
+                row={{
+                  value: action.id,
+                  title: action.label,
+                  ...(action.icon === undefined ? {} : { leading: { icon: action.icon } }),
+                }}
+              />
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      ))}
+    </div>
   );
 }
 

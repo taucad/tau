@@ -1075,6 +1075,19 @@
     margin-top: 1rem;
   }
 
+  /* A list's actions (`ComboBoxAction`) are cards in the flow like its groups: a desktop pins their band under the
+     choices on the popover's fill, a drawer neither pins nor fills it, and the first card keeps its 16px gap. */
+  & [data-combobox-part='actions'] {
+    position: static;
+    background-color: transparent;
+  }
+
+  &
+    :is([data-slot='command-group'], [data-slot='combobox-group-footnote'], [data-virtuoso-scroller])
+    + [data-combobox-part='actions'] {
+    margin-top: 1rem;
+  }
+
   & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
     margin-inline: 1rem;
     border-radius: var(--radius-xl);

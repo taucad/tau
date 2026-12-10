@@ -179,6 +179,16 @@ export type ServicesBroker = {
   post(message: unknown): void;
   /** Send one request frame to the utility, forking it if needed; never replayed onto a later fork (W9). */
   send(message: Readonly<Record<string, unknown> & { type: string }>): void;
+  /**
+   * Relay one rating to the utility's open project host and answer with that host's answer (chat reconnect D11):
+   * `held` once its feedback reporter settled it, else `pending`. No utility, a quiescing broker and a utility that
+   * exits first answer `pending`; it never forks one, since a fresh utility has no open host. Unbounded here: the page
+   * bounds its own wait, and the host's answer is bounded by its reporter's.
+   *
+   * @param rating - The rating, as main checked it.
+   * @returns The host's answer.
+   */
+  rateRun(rating: Readonly<Record<string, unknown>>): Promise<'held' | 'pending'>;
   /** Whether a directory contains a retained, running or closing project host. */
   hasActiveDirectory(directory: string): boolean;
   /** Original project identity retained for an admitted execution root. */
@@ -242,6 +252,15 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   let streamingRequest = 0;
   const terminalWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<number>>>();
   let terminalRequest = 0;
+  const ratingWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<'held' | 'pending'>>>();
+  let ratingRequest = 0;
+  /** Answer every rating still waiting `pending`: its utility is gone, so the page delivers it again. */
+  const answerRatingsPending = (): void => {
+    for (const pending of ratingWaiters.values()) {
+      pending.resolve('pending');
+    }
+    ratingWaiters.clear();
+  };
   /* Roots with a release in flight, by how many. `releaseAgentHost` awaits the
    * utility, and a window that remounts inside that wait re-adopts the project
    * under the attachment id that is releasing. */
@@ -451,6 +470,12 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       } else {
         waiter?.reject(new Error('The machine host returned an invalid streaming assessment.'));
       }
+      return;
+    }
+    if (type === 'agent-host-rating-answered' && typeof requestId === 'string') {
+      const waiter = ratingWaiters.get(requestId);
+      ratingWaiters.delete(requestId);
+      waiter?.resolve((frame as Record<string, unknown>)['answer'] === 'held' ? 'held' : 'pending');
       return;
     }
     if (type === 'terminal-sessions-answered' && typeof requestId === 'string') {
@@ -681,6 +706,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           pending.reject(new Error('The desktop services host exited while binding a machine.'));
         }
         bindingWaiters.clear();
+        answerRatingsPending();
       }
     });
     spawned.on('message', (message: unknown) => {
@@ -944,6 +970,22 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       }
       ensure().postMessage(message);
     },
+    async rateRun(rating) {
+      const spawned = utility;
+      if (!acceptingConnections || spawned === undefined) {
+        return 'pending';
+      }
+      ratingRequest += 1;
+      const requestId = `agent-host-rating-${String(ratingRequest)}`;
+      const pending = Promise.withResolvers<'held' | 'pending'>();
+      ratingWaiters.set(requestId, pending);
+      try {
+        spawned.postMessage({ ...rating, type: 'agent-host-rated', requestId });
+        return await pending.promise;
+      } finally {
+        ratingWaiters.delete(requestId);
+      }
+    },
     post(message) {
       const { type } = message as { type?: unknown };
       if (typeof type !== 'string') {
@@ -1031,6 +1073,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           pending.reject(new Error('The desktop services broker was disposed.'));
         }
         bindingWaiters.clear();
+        answerRatingsPending();
         settleQuiescence?.({ status: 'host-exited' });
         utility?.kill();
         utility = undefined;

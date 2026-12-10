@@ -483,6 +483,38 @@ describe('createServicesBroker', () => {
     }
   });
 
+  /* W8b: the desktop host's answer to a rating reaches main, which hands it to the page (chat reconnect D11). No open
+   * host answers `pending`, and so does a utility that exits before answering; asking never forks one. */
+  it('should relay a rating to the running utility and answer with its host’s answer, else pending', async () => {
+    const { broker, spawns } = brokerHarness();
+    const rating = { projectId: 'proj_a', routeKey: 'wc_a', chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1 };
+    await expect(broker.rateRun(rating)).resolves.toBe('pending');
+    expect(spawns).toHaveLength(0);
+
+    broker.connect('nodeFs');
+    const question = (): Record<string, unknown> | undefined =>
+      (spawns[0]?.posted ?? []).findLast(
+        (message): message is Record<string, unknown> =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message['type'] === 'agent-host-rated',
+      );
+    const held = broker.rateRun(rating);
+    expect(question()).toMatchObject({ type: 'agent-host-rated', ...rating, requestId: expect.any(String) });
+    spawns[0]?.message({ type: 'agent-host-rating-answered', requestId: question()?.['requestId'], answer: 'held' });
+    await expect(held).resolves.toBe('held');
+
+    const unknown = broker.rateRun(rating);
+    spawns[0]?.message({ type: 'agent-host-rating-answered', requestId: question()?.['requestId'], answer: 'kept' });
+    await expect(unknown).resolves.toBe('pending');
+
+    const unanswered = broker.rateRun(rating);
+    spawns[0]?.exit();
+    await expect(unanswered).resolves.toBe('pending');
+    expect(spawns).toHaveLength(1);
+  });
+
   it('should peek at the streaming machines for keep-awake with a read-only question, never forking a utility', async () => {
     const { broker, spawns } = brokerHarness();
     await expect(broker.peekStreamingMachines(1000)).resolves.toEqual([]);

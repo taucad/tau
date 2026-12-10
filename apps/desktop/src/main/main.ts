@@ -1633,7 +1633,8 @@ const bootstrapElectronApp = async (): Promise<void> => {
     await services.releaseAgentHost(input, quitQuiesceMilliseconds);
   });
   /* LW8: the account rated a run in this app. Main checks its shape and relays it to the services utility, where the
-   * project host that ran the turn reports it under the feedback grant once the run has ended. */
+   * project host that ran the turn reports it under the feedback grant once the run has ended, and answers the page
+   * with that host's answer (chat reconnect D11). */
   ipcMain.handle(agentHostRatingChannel, async (event, payload) => {
     const { projectId, routeKey, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
     /* The project id is the project's own, and a route key is the copy's: a minted key, or on a migrated row the project
@@ -1657,8 +1658,7 @@ const bootstrapElectronApp = async (): Promise<void> => {
     try {
       /* The working copy's route key addresses the copy's open host (project identity W8); a renderer that predates it
        * sends the project id alone. */
-      services.send({
-        type: 'agent-host-rated',
+      return await services.rateRun({
         projectId,
         ...(routeKey === undefined ? {} : { routeKey }),
         chatId,
@@ -1667,8 +1667,9 @@ const bootstrapElectronApp = async (): Promise<void> => {
         at,
       });
     } catch (error) {
-      /* A quiescing utility takes no request: a lost rating is only a missing feedback fact. */
+      /* Not settled: the page keeps the rating and delivers it again. */
       log.log('warn', 'main.agent-host-rating', error);
+      return 'pending';
     }
   });
   /* The renderer's Machines setting: relayed to the utility, which serves the agent's machine dials only while it is on,

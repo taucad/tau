@@ -95,6 +95,7 @@ const state = vi.hoisted(() => ({
       },
   servicesRetainAgentHost: vi.fn(),
   servicesSend: vi.fn(),
+  servicesRate: vi.fn(async (): Promise<string> => 'held'),
   servicesReleaseAgentHost: vi.fn(async () => undefined),
   servicesQuiesce: vi.fn(
     async (
@@ -484,6 +485,7 @@ vi.mock('#main/services-broker.js', () => ({
       retainAgentHost: state.servicesRetainAgentHost,
       releaseAgentHost: state.servicesReleaseAgentHost,
       send: state.servicesSend,
+      rateRun: state.servicesRate,
       computeProjectRoot: (root: string) => {
         /* Main hands over resolved roots, so a checkout is spelled with the host separator. */
         const checkouts = root.search(/[/\\]\.tau[/\\]checkouts[/\\]/u);
@@ -581,6 +583,7 @@ afterEach(async () => {
   state.runtimeResidentLimit = undefined;
   state.servicesRetainAgentHost.mockClear();
   state.servicesSend.mockReset();
+  state.servicesRate.mockReset().mockResolvedValue('held');
   state.servicesReleaseAgentHost.mockClear();
   app.getAppMetrics.mockReset();
   app.getAppMetrics.mockReturnValue([]);
@@ -1255,7 +1258,7 @@ describe('desktop main compute owner', () => {
   );
 
   it(
-    'should relay a trusted rating of a run to the services utility, and refuse anything else',
+    'should relay a trusted rating of a run to the services utility, answer with its host’s answer, and refuse anything else',
     async () => {
       await bootstrap();
       const rated = state.handlers.get(agentHostRatingChannel)!;
@@ -1268,8 +1271,9 @@ describe('desktop main compute owner', () => {
         at: 1,
       };
 
-      await rated(trusted, rating);
-      expect(state.servicesSend).toHaveBeenCalledExactlyOnceWith({ type: 'agent-host-rated', ...rating });
+      /* W8b: the renderer is answered with the desktop host's answer (chat reconnect D11). */
+      await expect(rated(trusted, rating)).resolves.toBe('held');
+      expect(state.servicesRate).toHaveBeenCalledExactlyOnceWith(rating);
 
       const { isTrustedSender } = await import('#main/navigation-policy.js');
       vi.mocked(isTrustedSender).mockReturnValueOnce(false);
@@ -1285,26 +1289,23 @@ describe('desktop main compute owner', () => {
       await expect(rated(trusted, { ...rating, projectId: 'wc_aaaaaaaaaaaaaaaaaaaaa' })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, routeKey: 'wc_copy' })).rejects.toThrow();
       await expect(rated(trusted, { ...rating, routeKey: 'proj_bbbbbbbbbbbbbbbbbbbbb' })).rejects.toThrow();
-      expect(state.servicesSend).toHaveBeenCalledOnce();
+      expect(state.servicesRate).toHaveBeenCalledOnce();
 
       /* Project identity W8: a minted copy's rating names its route key beside the project id, and main keeps both. */
       const routeKey = 'wc_copycopycopycopycopy0';
       await rated(trusted, { ...rating, routeKey });
-      expect(state.servicesSend).toHaveBeenLastCalledWith({ type: 'agent-host-rated', ...rating, routeKey });
+      expect(state.servicesRate).toHaveBeenLastCalledWith({ ...rating, routeKey });
       /* A migrated row's key is its project id. */
       await rated(trusted, { ...rating, routeKey: rating.projectId });
-      expect(state.servicesSend).toHaveBeenLastCalledWith({
-        type: 'agent-host-rated',
-        ...rating,
-        routeKey: rating.projectId,
-      });
-      state.servicesSend.mockClear();
+      expect(state.servicesRate).toHaveBeenLastCalledWith({ ...rating, routeKey: rating.projectId });
+      state.servicesRate.mockClear();
 
-      /* A quiescing utility takes no request: the rating is only a missing feedback fact, never a renderer error. */
-      state.servicesSend.mockImplementationOnce(() => {
-        throw new Error('The services broker is quiescing and sends no requests.');
-      });
-      await expect(rated(trusted, rating)).resolves.toBeUndefined();
+      /* A host that has not settled it, and a utility that cannot be asked, answer `pending`, never a renderer error:
+       * the page delivers the rating again. */
+      state.servicesRate.mockResolvedValueOnce('pending');
+      await expect(rated(trusted, rating)).resolves.toBe('pending');
+      state.servicesRate.mockRejectedValueOnce(new Error('The services broker is quiescing.'));
+      await expect(rated(trusted, rating)).resolves.toBe('pending');
     },
     bootMilliseconds,
   );

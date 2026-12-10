@@ -221,6 +221,9 @@ const host = createServicesHost({
       requestId,
     });
   },
+  agentHostRatingAnswered: (requestId, answer) => {
+    parentPort.postMessage({ type: 'agent-host-rating-answered', requestId, answer });
+  },
   machinesStreaming: (requestId, machines) => {
     parentPort.postMessage({ type: 'machines-streaming-answered', requestId, machines });
   },

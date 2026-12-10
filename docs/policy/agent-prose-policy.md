@@ -33,7 +33,7 @@ A surface is in scope when a person can read it in the chat or its cards without
 | Question header, question and options     | Model, as a tool argument     | The question card                                             |
 | Check names                               | Model, in the test file       | Rows of the test card                                         |
 | View names, part and parameter labels     | Model, as argument or in code | Viewer tabs, the Parameters panel                             |
-| File captions and view labels             | Model, as a tool argument     | The card of files handed to the person                        |
+| File captions, view labels and file names | Model, as a tool argument     | The card of files handed to the person, and their downloads   |
 | Plan file                                 | Model                         | The plan the person approves                                  |
 | Activity line, tool rows and fold line    | Host                          | Above the composer while a turn runs, and in the folded trail |
 | Run-state, error and recovery lines       | Host                          | The reply slot and run-state cards                            |
@@ -192,6 +192,7 @@ Short is not the goal on its own: a reply inside its length that omits what rule
 | View name          | Everyday words                                                                                                   | "Cut-away"                        | "section_xz_01"                             |
 | File caption       | What the person is getting, in their words; never a path, a tool or a format the file name already shows         | "Bracket for the M5 bolt"         | "export_model STL of main.ts"               |
 | View label         | What the view shows, in at most 40 characters                                                                    | "Magnet pocket, underside"        | "isometric capture"                         |
+| File name          | The part in the person's words, without its format; each file of one hand-over its own                           | "roof", "dollhouse-body"          | "main", "model", "export-2"                 |
 | Part and parameter | Title Case words with spaces                                                                                     | "Wall Thickness"                  | `wall_thickness`                            |
 | Plan file          | The parts, their sizes and each choice with what it means; file names and code only when asked                   | "A lid that presses on, 1 mm lip" | "Edit `lid.ts`, add `lipHeight`"            |
 

@@ -689,6 +689,10 @@ const createRuntimeRpcClients = (options: {
       if (job.sourceFormat === 'svg') {
         return options.imageService.export(job);
       }
+      /* A delivery card's model render is an explicit capture to the image service: queued, cached and failed alike. */
+      if (job.kind === 'card') {
+        return options.imageService.export({ ...job, kind: 'capture' });
+      }
       if (job.exportOptions.mode === 'single') {
         const { camera } = job.exportOptions;
         const exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'] = {

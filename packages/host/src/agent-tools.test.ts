@@ -1162,14 +1162,14 @@ describe('createHostToolRegistry', () => {
         invoke(alpha, 'test_model', { files: ['model.geospec.ts'] }),
         invoke(beta, 'test_model', { files: ['model.geospec.ts'] }),
       ]);
-      const artifactPath = '.tau/artifacts/call-1__main.ts-stl/model.stl';
+      const artifactPath = '.tau/artifacts/call-1__main.ts-stl/main.stl';
       expect(alphaExport).toMatchObject({
         isError: false,
-        content: { success: true, to: 'stl', files: [{ name: 'model.stl', artifactPath }] },
+        content: { success: true, to: 'stl', files: [{ name: 'main.stl', artifactPath }] },
       });
       expect(betaExport).toMatchObject({
         isError: false,
-        content: { success: true, to: 'stl', files: [{ name: 'model.stl', artifactPath }] },
+        content: { success: true, to: 'stl', files: [{ name: 'main.stl', artifactPath }] },
       });
       const alphaArtifact = await invoke(alpha, 'read_file', { targetFile: artifactPath });
       const betaArtifact = await invoke(beta, 'read_file', { targetFile: artifactPath });
@@ -1186,7 +1186,7 @@ describe('createHostToolRegistry', () => {
         input: { targetFile: 'main.ts', to: 'stl' },
         signal: new AbortController().signal,
       });
-      const artifactPath2 = '.tau/artifacts/call-2__main.ts-stl/model.stl';
+      const artifactPath2 = '.tau/artifacts/call-2__main.ts-stl/main.stl';
       expect(alphaExport2).toMatchObject({
         isError: false,
         content: { success: true, files: [{ artifactPath: artifactPath2 }] },

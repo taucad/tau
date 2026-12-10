@@ -1450,3 +1450,217 @@ describe('createRuntimeParameterAgentClient', () => {
     actor.stop();
   });
 });
+
+describe('createRuntimeAgentClients model render', () => {
+  const kernel = (id: string, extensions: readonly string[]): RuntimeCapabilities['registrations'][number] =>
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- only the kind and extensions are read.
+    ({ kind: 'kernel', id, extensions }) as unknown as RuntimeCapabilities['registrations'][number];
+  const modelCapabilities: RuntimeCapabilities = {
+    transport: {
+      descriptor: {
+        id: 'in-process',
+        wire: 'in-process',
+        memory: { geometryDelivery: 'copy', abortSignal: 'wire-notify' },
+        fileSystem: 'inline',
+      },
+    },
+    registrations: [kernel('replicad', ['ts']), kernel('assimp', ['stl', '3mf']), kernel('opencascade', ['step'])],
+    renderCapabilities: {},
+    routes: [],
+  };
+  const webp: ExportFile = { name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(7, 7) };
+
+  /** The fixture, opening an inline source as its one file so the exported-file path can be followed. */
+  const renderFixture = (options: RuntimeFixtureOptions = {}) => {
+    const fixture = runtimeFixture({ capabilities: modelCapabilities, ...options });
+    const inline: Array<Readonly<Record<string, string | Uint8Array<ArrayBuffer>>>> = [];
+    const { open } = fixture.runtime;
+    fixture.runtime.open = vi.fn<RuntimeAgentClient['open']>((input) => {
+      if ('files' in input.source && input.source.files !== undefined) {
+        inline.push(input.source.files);
+        return open({ ...input, source: { path: Object.keys(input.source.files)[0]! } });
+      }
+      return open(input);
+    });
+    return { fixture, inline };
+  };
+
+  it('should render the display GLB with edges in the card look after an export of the default view', async () => {
+    const { fixture } = renderFixture();
+    const recordRenderOutcome = vi.fn();
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async () => [webp]);
+    const clients = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      recordRenderOutcome,
+    });
+
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({ success: true, render: webp, renderOutcome: 'made' });
+    /* One document: the export's own, closed once after the render. */
+    expect(fixture.documents).toHaveLength(1);
+    expect(fixture.documents[0]!.close).toHaveBeenCalledOnce();
+    expect(fixture.viewRequests).toEqual([
+      { path: 'main.ts', id: undefined, request: { content: { includeEdges: true } } },
+    ]);
+    expect(exporter).toHaveBeenCalledOnce();
+    const [job] = exporter.mock.calls[0]!;
+    expect(job).toMatchObject({
+      kind: 'card',
+      sourceFormat: 'glb',
+      format: 'webp',
+      sourcePath: 'main.ts',
+      geometryHash: 'render-1',
+      exportOptions: {
+        mode: 'single',
+        width: 192,
+        height: 144,
+        axes: false,
+        scaleBar: false,
+        quality: 0.85,
+        camera: { framing: 'bounds' },
+      },
+    });
+    expect(job.exportOptions).not.toHaveProperty('background');
+    expect((job.exportOptions as { lineWidth: number }).lineWidth).toBeGreaterThanOrEqual(1);
+    expect(job.signal).toBeInstanceOf(AbortSignal);
+    expect(clients.graphics.recordRenderOutcome).toBe(recordRenderOutcome);
+  });
+
+  it('should render the exported file itself for a declared export or export options', async () => {
+    const step: ExportFile = { name: 'main.step', mimeType: 'model/step', bytes: Uint8Array.of(1, 2, 3) };
+    const { fixture, inline } = renderFixture({
+      evaluate: () => ({
+        ...evaluation(),
+        exports: [{ id: 'flat', title: 'Flat pattern', mimeType: 'model/step', extension: 'step' }],
+      }),
+      export: () => ({ ...defaultExport, exportId: 'flat', files: [step] }),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+
+    await expect(clients.graphics.exportModel({ targetFile: 'main.ts', to: 'flat' })).resolves.toMatchObject({
+      success: true,
+      render: webp,
+      renderOutcome: 'made',
+    });
+    await expect(
+      clients.graphics.exportModel({ targetFile: 'main.ts', to: 'step', options: { tolerance: 0.1 } }),
+    ).resolves.toMatchObject({ success: true, renderOutcome: 'made' });
+
+    expect(inline).toEqual([{ 'main.step': step.bytes }, { 'main.step': step.bytes }]);
+    expect(fixture.viewRequests.map(({ path }) => path)).toEqual(['main.step', 'main.step']);
+    for (const document of fixture.documents) {
+      expect(document.close).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('should fall back to the exported file when the default view is not a 3D model', async () => {
+    const { fixture, inline } = renderFixture({
+      render: (path) =>
+        path === 'main.ts'
+          ? rendering({ mimeType: 'image/svg+xml', content: '<svg/>' })
+          : rendering({ mimeType: 'model/gltf-binary', content: glb() }),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+
+    await expect(clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' })).resolves.toMatchObject({
+      render: webp,
+      renderOutcome: 'made',
+    });
+    expect(inline).toEqual([{ 'model.stl': Uint8Array.of(1) }]);
+  });
+
+  it('should skip a file no kernel opens and gate an exported file past its size', async () => {
+    const { fixture } = renderFixture({
+      export: (_path, to) =>
+        to === 'csv'
+          ? { ...defaultExport, files: [{ name: 'bom.csv', mimeType: 'text/csv', bytes: Uint8Array.of(1) }] }
+          : {
+              ...defaultExport,
+              files: [{ name: 'main.step', mimeType: 'model/step', bytes: new Uint8Array(1024 * 1024 + 1) }],
+            },
+    });
+    const clients = clientsFor(fixture);
+
+    const csv = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'csv' });
+    const step = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'step', options: { a: 1 } });
+
+    expect(csv).toMatchObject({ success: true, renderOutcome: 'skipped' });
+    expect(csv).not.toHaveProperty('render');
+    expect(step).toMatchObject({ success: true, renderOutcome: 'too-large' });
+    expect(clients.exporter).not.toHaveBeenCalled();
+  });
+
+  it("should keep the export and record the renderer's code when the render fails", async () => {
+    const clients = clientsFor(renderFixture().fixture, async () => {
+      throw Object.assign(new Error('No adapter'), { code: 'adapter-unavailable' });
+    });
+
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({
+      success: true,
+      files: [{ name: 'model.stl' }],
+      renderOutcome: 'adapter-unavailable',
+    });
+    expect(result).not.toHaveProperty('render');
+  });
+
+  it('should return the export without a render once the render budget is spent', { timeout: 10_000 }, async () => {
+    const clients = clientsFor(
+      renderFixture().fixture,
+      async (job) =>
+        new Promise((_resolve, reject) => {
+          job.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    );
+
+    const started = performance.now();
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({ success: true, renderOutcome: 'timeout' });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(1900);
+  });
+
+  it('should render a project model file through its import kernel, and never throw', async () => {
+    const { fixture } = renderFixture({
+      render: (path) =>
+        path === 'broken.step'
+          ? { success: false, requestId: 'r', evaluationId: 'e', transient: false, issues: [] }
+          : rendering({ mimeType: 'model/gltf-binary', content: glb() }, undefined, `hash:${path}`),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+    const { signal } = new AbortController();
+
+    await expect(clients.graphics.renderModelFile!({ path: 'cad/plate.step' }, signal)).resolves.toEqual({
+      render: webp,
+      outcome: 'made',
+    });
+    expect(fixture.open).toHaveBeenCalledWith(
+      expect.objectContaining({ source: { path: 'cad/plate.step' }, watch: false }),
+    );
+    expect(clients.exporter.mock.calls[0]![0]).toMatchObject({ kind: 'card', geometryHash: 'hash:cad/plate.step' });
+    await expect(clients.graphics.renderModelFile!({ path: 'broken.step' }, signal)).resolves.toEqual({
+      outcome: 'parse',
+    });
+    await expect(clients.graphics.renderModelFile!({ path: 'notes.pdf' }, signal)).resolves.toEqual({
+      outcome: 'skipped',
+    });
+    await expect(clients.graphics.renderModelFile!({ path: '../outside.step' }, signal)).resolves.toEqual({
+      outcome: 'skipped',
+    });
+    fixture.runtime.open = vi.fn(() => {
+      throw new Error('import failed');
+    });
+    await expect(clients.graphics.renderModelFile!({ path: 'cad/plate.step' }, signal)).resolves.toEqual({
+      outcome: 'parse',
+    });
+    for (const document of fixture.documents) {
+      expect(document.close).toHaveBeenCalledOnce();
+    }
+  });
+});

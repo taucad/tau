@@ -267,6 +267,7 @@ describe('createHostMcpEndpoint capability', () => {
       'request_job',
       'check_job',
       'ask_questions',
+      'send_files',
       'prepare_kernel',
     ]);
     expect(claims.allowedTools).not.toContain('start_machine_print');
@@ -369,9 +370,7 @@ describe('the mounted /mcp route', () => {
       expect(invocation.input).toEqual(input);
       expect(invocation.toolCallId).not.toBe('');
       expect(exportModel).toHaveBeenCalledExactlyOnceWith(input, { signal: invocation.signal });
-      expect(output.files[0]?.artifactPath).toBe(
-        `.tau/artifacts/${invocation.toolCallId}__main.tsx-netlist/netlist.json`,
-      );
+      expect(output.files[0]?.artifactPath).toBe(`.tau/artifacts/${invocation.toolCallId}__main.tsx-netlist/main.json`);
       expect(await fileSystem.readFile(output.files[0]!.artifactPath)).toBe('{}');
     } finally {
       await release();
@@ -1005,6 +1004,15 @@ describe('the mounted /mcp route', () => {
               required: ['chatId', 'questions'],
             },
           },
+          {
+            name: 'send_files',
+            description: 'Hand files to the person.',
+            inputSchema: {
+              type: 'object',
+              properties: { caption: { type: 'string' }, files: { type: 'array', items: { type: 'object' } } },
+              required: ['caption', 'files'],
+            },
+          },
         ],
         invoke: async (invocation): Promise<HostToolResult> => {
           invocations.push(invocation);
@@ -1015,6 +1023,15 @@ describe('the mounted /mcp route', () => {
                 status: 'answered',
                 path: '.tau/chats/chat-1/questions.yaml',
                 answers: [{ id: 'material', answer: 'PLA', source: 'person' }],
+              },
+              isError: false,
+            };
+          }
+          if (invocation.toolName === 'send_files') {
+            return {
+              content: {
+                success: true,
+                files: [{ path: 'plate.step', name: 'plate.step', mimeType: 'model/step', byteLength: 12 }],
               },
               isError: false,
             };
@@ -1068,7 +1085,14 @@ describe('the mounted /mcp route', () => {
       'check_job',
       'arrange_workbench',
       'ask_questions',
+      'send_files',
     ]);
+    expect(tools.find(({ name }) => name === 'send_files')?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
     /* The endpoint supplies the chat; the agent never sees or chooses it. */
     const askSchema = tools.find(({ name }) => name === 'ask_questions')?.inputSchema;
     expect(askSchema).toMatchObject({ type: 'object', required: ['questions'] });
@@ -1153,6 +1177,16 @@ describe('the mounted /mcp route', () => {
       toolName: 'ask_questions',
       input: { chatId: 'chat-1', questions: [{ id: 'material' }] },
     });
+    invocations.length = 0;
+    expect(await call('send_files', { caption: 'Plate', files: [{ path: 'plate.step' }] })).toMatchObject({
+      structuredContent: { files: [{ path: 'plate.step', byteLength: 12 }] },
+    });
+    expect(invocations[0]).toMatchObject({
+      toolName: 'send_files',
+      runId: 'run-1',
+      input: { caption: 'Plate', files: [{ path: 'plate.step' }] },
+    });
+    expect(invocations[0]?.toolCallId).toEqual(expect.any(String));
     invocations.length = 0;
     const options = { layerHeight: 0.2, supports: { enabled: true, angles: [45, 60] } };
     const requested = await call('request_job', { targetFile: 'main.ts', options });

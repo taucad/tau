@@ -5,9 +5,12 @@ import type {
   RpcHandlerError,
   RpcImageClient,
   RpcParameterClient,
+  RpcRenderOutcome,
+  RpcRenderOutcomeEvent,
   RpcRuntimeClient,
   CaptureWorkbenchView,
 } from '@taucad/chat/rpc';
+import { modelRenderBudget, modelRenderSizeGate } from '@taucad/chat/rpc';
 import type { GetParametersOutput } from '@taucad/chat/schemas/tools/parameter';
 import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import type { ModelMechanism, ModelSummary } from '@taucad/chat/schemas/tools/evaluate-model';
@@ -32,6 +35,8 @@ import { summarizeRenderedModel } from '#runtime/model-summary.js';
 import { validateExport } from '#runtime/export-validation.js';
 import type { ModelAdmissionLimits } from '#runtime/model-summary.js';
 import { poseModelGlb } from '#runtime/model-pose.js';
+import { buildModelRenderOptions } from '#runtime/card-look.js';
+import type { CardLookOptions } from '#runtime/card-look.js';
 
 import {
   buildCaptureExportOptions,
@@ -184,6 +189,17 @@ export type RuntimeAgentImageJob = (
       format: 'webp';
       exportOptions: ReturnType<typeof buildCaptureExportOptions>;
     }>
+  | Readonly<{
+      /** A delivery card's picture in the card look: an exported or delivered model's render. */
+      kind: 'card';
+      identity: string;
+      sourceFormat: 'glb';
+      sourcePath: string;
+      geometryHash: string;
+      content: Uint8Array<ArrayBuffer>;
+      format: 'webp';
+      exportOptions: CardLookOptions;
+    }>
 ) & { readonly signal?: AbortSignal };
 
 /** Host-specific image execution callback; rendering infrastructure remains placement-owned. @public */
@@ -203,6 +219,8 @@ export type CreateRuntimeAgentClientsInput = Readonly<{
    * has no `admission`.
    */
   admissionLimits?: () => Promise<ModelAdmissionLimits | undefined>;
+  /** Records what became of each model render; the graphics client's `recordRenderOutcome`. Omitted, none is kept. */
+  recordRenderOutcome?: (event: RpcRenderOutcomeEvent) => void;
 }>;
 
 /** Inputs for adapting one host-owned parameter actor per source target. @public */
@@ -562,6 +580,46 @@ const assertGlb = (bytes: Uint8Array<ArrayBuffer>): void => {
   }
 };
 
+/** The renderer's failure codes a render outcome keeps; any other failure is recorded as `encode`. */
+const renderFailureCodes: ReadonlySet<RpcRenderOutcome> = new Set<RpcRenderOutcome>([
+  'adapter-unavailable',
+  'device-lost',
+  'driver-unsupported',
+  'gpu',
+  'parse',
+  'encode',
+]);
+
+/** The BRep import family of the render size gate; every other model extension is a mesh. */
+const brepExtensions: ReadonlySet<string> = new Set(['step', 'stp', 'iges', 'igs', 'brep']);
+
+const extensionOf = (name: string): string => {
+  const base = name.slice(name.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  return dot <= 0 ? '' : base.slice(dot + 1).toLowerCase();
+};
+
+/**
+ * What a failed render becomes: `timeout` once the budget fired, the renderer's code when the failure carries one
+ * (the image service's `HeadlessImageError`, a host's coded error), otherwise `encode`.
+ *
+ * @param error - The failure.
+ * @param budget - The render's signal: the call's, joined with the budget.
+ * @returns The outcome to record.
+ */
+const renderOutcomeOf = (error: unknown, budget: AbortSignal): RpcRenderOutcome => {
+  if (budget.aborted) {
+    return 'timeout';
+  }
+  const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  return typeof code === 'string' && renderFailureCodes.has(code as RpcRenderOutcome)
+    ? (code as RpcRenderOutcome)
+    : 'encode';
+};
+
+/** A model render and what became of it. */
+type ModelRender = Readonly<{ render?: ExportFile; outcome: RpcRenderOutcome }>;
+
 /**
  * Build the three geometry RPC clients over one request-scoped runtime adapter.
  * @param input - Runtime, image executor, and host error projection.
@@ -577,6 +635,141 @@ export const createRuntimeAgentClients = (
 }> => {
   const runtimeFor = async (): Promise<RuntimeAgentClient> =>
     typeof input.runtime === 'function' ? input.runtime() : input.runtime;
+
+  /**
+   * Whether a kernel of this host's runtime opens the file, read from its capability manifest: what makes a file a
+   * model whose render a card shows.
+   */
+  const opensAsModel = (runtime: RuntimeAgentClient, name: string): boolean => {
+    const extension = extensionOf(name);
+    return (
+      extension !== '' &&
+      (runtime.capabilities?.registrations ?? []).some(
+        (registration) => registration.kind === 'kernel' && registration.extensions.includes(extension),
+      )
+    );
+  };
+
+  /**
+   * A document's display GLB: its default view's rendering with edges, what `screenshot` and the viewer draw.
+   *
+   * @returns The GLB and its geometry hash, or `undefined` when the default view is not a 3D model.
+   */
+  const displayGlb = async (
+    document: ReturnType<RuntimeAgentClient['open']>,
+    signal: AbortSignal,
+  ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }> | undefined> => {
+    const view = document.view(undefined, { content: { includeEdges: true } });
+    try {
+      const projected = await view.rendering({ signal });
+      if (projected.superseded || !projected.rendering.success) {
+        return undefined;
+      }
+      const artifact = asKnownArtifact(projected.rendering.artifact);
+      return artifact?.mimeType === 'model/gltf-binary'
+        ? { content: artifact.content, hash: projected.rendering.hash }
+        : undefined;
+    } finally {
+      view.close();
+    }
+  };
+
+  /** One display GLB through the image port in the card look. Never throws. */
+  const renderGlb = async (
+    glb: Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }>,
+    sourcePath: string,
+    budget: AbortSignal,
+  ): Promise<ModelRender> => {
+    try {
+      const [render] =
+        (await input.exportImage({
+          kind: 'card',
+          identity: `agent-host:card:${sourcePath}:${glb.hash}`,
+          sourceFormat: 'glb',
+          sourcePath,
+          geometryHash: glb.hash,
+          content: glb.content,
+          format: 'webp',
+          exportOptions: buildModelRenderOptions(),
+          signal: budget,
+        })) ?? [];
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      return render === undefined || render.bytes.byteLength === 0
+        ? { outcome: 'encode' }
+        : { render, outcome: 'made' };
+    } catch (error) {
+      return { outcome: renderOutcomeOf(error, budget) };
+    }
+  };
+
+  /**
+   * Open a model as a document through its import kernel and render its display GLB. Never throws: a file no kernel
+   * opens is `skipped`, one that does not import is `parse`.
+   */
+  const renderModelSource = async (
+    source: Readonly<{ path: string }> | Readonly<{ files: Readonly<Record<string, Uint8Array<ArrayBuffer>>> }>,
+    name: string,
+    budget: AbortSignal,
+  ): Promise<ModelRender> => {
+    let document: ReturnType<RuntimeAgentClient['open']> | undefined;
+    try {
+      const runtime = await runtimeFor();
+      budget.throwIfAborted();
+      if (!opensAsModel(runtime, name)) {
+        return { outcome: 'skipped' };
+      }
+      document = runtime.open({ source, watch: false, signal: budget });
+      const glb = await displayGlb(document, budget);
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      return glb === undefined ? { outcome: 'parse' } : await renderGlb(glb, name, budget);
+    } catch {
+      /* `renderGlb` never throws, so this is the open or the import failing. */
+      return { outcome: budget.aborted ? 'timeout' : 'parse' };
+    } finally {
+      document?.close();
+    }
+  };
+
+  /**
+   * The render of a successful export, before its document closes. The display GLB when the export is the
+   * document's default view (a format, no options); otherwise, or when the default view is not a 3D model, the
+   * exported file itself through its import kernel, behind the size gate. Under the call's signal and the render
+   * budget; never throws.
+   */
+  const renderExport = async (
+    request: Readonly<{
+      runtime: RuntimeAgentClient;
+      document: ReturnType<RuntimeAgentClient['open']>;
+      primary: ExportFile;
+      defaultView: boolean;
+      sourcePath: string;
+      signal: AbortSignal | undefined;
+    }>,
+  ): Promise<ModelRender> => {
+    const { runtime, document, primary, defaultView, sourcePath, signal } = request;
+    if (!opensAsModel(runtime, primary.name)) {
+      return { outcome: 'skipped' };
+    }
+    const budget = AbortSignal.any([...(signal === undefined ? [] : [signal]), AbortSignal.timeout(modelRenderBudget)]);
+    if (defaultView) {
+      const glb = await displayGlb(document, budget).catch(() => undefined);
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      if (glb !== undefined) {
+        return renderGlb(glb, sourcePath, budget);
+      }
+    }
+    const gate = brepExtensions.has(extensionOf(primary.name)) ? modelRenderSizeGate.brep : modelRenderSizeGate.mesh;
+    if (primary.bytes.byteLength > gate) {
+      return { outcome: 'too-large' };
+    }
+    return renderModelSource({ files: { [primary.name]: primary.bytes } }, primary.name, budget);
+  };
 
   const kernelClient: RpcRuntimeClient = {
     async evaluateModel({ targetFile, includeCapabilities, options, parameters }, context) {
@@ -727,6 +920,22 @@ export const createRuntimeAgentClients = (
         context?.signal?.throwIfAborted();
         if (result.success) {
           const validation = validateExport(result.files);
+          /* A declared export ID or export options can change the geometry: the exported file is drawn then. */
+          const evaluated = await document.evaluation({ signal: context?.signal }).catch(() => undefined);
+          const declared =
+            evaluated !== undefined &&
+            !evaluated.superseded &&
+            evaluated.evaluation.success &&
+            evaluated.evaluation.exports.some(({ id }) => id === to);
+          const { render, outcome } = await renderExport({
+            runtime,
+            document,
+            primary: result.files[0],
+            defaultView: options === undefined && !declared,
+            sourcePath: rooted,
+            signal: context?.signal,
+          });
+          context?.signal?.throwIfAborted();
           return {
             success: true,
             exportId: result.exportId,
@@ -734,6 +943,8 @@ export const createRuntimeAgentClients = (
             ...(validation === undefined ? {} : { validation }),
             issues: [...result.issues],
             ...(result.sourceRevision === undefined ? {} : { sourceRevision: result.sourceRevision }),
+            ...(render === undefined ? {} : { render }),
+            renderOutcome: outcome,
           };
         }
         const message = issueMessage(result.issues, 'Model export failed');
@@ -754,6 +965,16 @@ export const createRuntimeAgentClients = (
         document?.close();
       }
     },
+    async renderModelFile(file, signal) {
+      let path: string;
+      try {
+        path = assertRootedPath(file.path);
+      } catch {
+        return { outcome: 'skipped' };
+      }
+      return renderModelSource({ path }, path, signal);
+    },
+    ...(input.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: input.recordRenderOutcome }),
   };
 
   const images: RpcImageClient = {

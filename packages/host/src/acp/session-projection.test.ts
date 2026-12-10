@@ -897,6 +897,21 @@ describe('the ACP turn projection', () => {
         ],
       },
     ],
+    [
+      'send_files',
+      { caption: 'Plate as STEP', files: [{ path: 'cad/plate.step' }] },
+      {
+        files: [
+          {
+            path: 'cad/plate.step',
+            name: 'plate.step',
+            mimeType: 'model/step',
+            byteLength: 12,
+            render: { path: '.tau/artifacts/mcp-send__send/1-plate.step.render.webp' },
+          },
+        ],
+      },
+    ],
   ] as const)('normalizes an attested Tau MCP %s call to the canonical durable schema', async (tool, args, output) => {
     const messages = await project(
       [

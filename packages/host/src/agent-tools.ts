@@ -45,7 +45,7 @@ import {
   formatTestModelHeadline as chatFormatTestModelHeadline,
   runStatusFromCounts as chatRunStatusFromCounts,
 } from '@taucad/chat/schemas/tools/test-model-summary';
-import type { RpcGeoSpecClient, RpcSkillResolver } from '@taucad/chat/rpc';
+import type { RpcGeoSpecClient, RpcRenderOutcomeEvent, RpcSkillResolver } from '@taucad/chat/rpc';
 import type { TestModelOutput } from '@taucad/chat/schemas/tools/test-model';
 import {
   createChatToolRegistry,
@@ -659,6 +659,11 @@ export type HostToolRegistryOptions = {
    * `runtimeClient`, for a host whose runtime loads addons.
    */
   readonly imageClient?: (() => Promise<HostImageClient>) | undefined;
+  /**
+   * Records what became of each model render `export_model` and `send_files` make (chat file delivery blueprint,
+   * Observability): `made`, `skipped`, `too-large`, `timeout` or the renderer's failure code. Never shown to the model.
+   */
+  readonly recordRenderOutcome?: ((event: RpcRenderOutcomeEvent) => void) | undefined;
   /** Open the one host-owned semantic parameter client for a source target. */
   readonly parameterActor?:
     | ((workspaceRoot: string, targetFile: string) => ParameterActor | Promise<ParameterActor>)
@@ -986,6 +991,7 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
 
     const { kernelClient, graphics, images } = createRuntimeAgentClients({
       runtime: async () => requireRuntime(),
+      ...(options.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: options.recordRenderOutcome }),
       mapRuntimeError: runtimeFailure,
       admissionLimits: async () => {
         if (!runsNativeGeoSpec(options)) {

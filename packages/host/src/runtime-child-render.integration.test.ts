@@ -409,6 +409,95 @@ describe('daemon runtime child per agent root (from source)', () => {
     },
   );
 
+  it.skipIf(rendererUnavailable !== undefined)(
+    'renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)',
+    { timeout: 300_000 },
+    async () => {
+      const daemon = await startSourceDaemon(replicadBox(10, 20, 30));
+      try {
+        const { imageClient } = daemon;
+        if (imageClient === undefined) {
+          throw new TypeError('Expected the daemon to start an image runtime.');
+        }
+        /* Every render goes through the image runtime; the root's runtime child is never asked to transcode. */
+        const transcodes: string[] = [];
+        const outcomes: string[] = [];
+        const registry = createHostToolRegistry({
+          workspaceRoot: daemon.workspaceRoot,
+          runtimeClient: async (root) => {
+            const client = await daemon.clientFor(root);
+            return new Proxy(client, {
+              get: (target, key, receiver): unknown =>
+                key === 'transcode'
+                  ? () => {
+                      throw new Error('The runtime child rendered an image.');
+                    }
+                  : Reflect.get(target, key, receiver),
+            }) as unknown as HostRuntimeClient;
+          },
+          imageClient: async () => {
+            const client = await imageClient();
+            return {
+              transcode: async (input) => {
+                transcodes.push(`${input.from}->${input.to}`);
+                return client.transcode(input);
+              },
+            };
+          },
+          geospecRunner: false,
+          recordRenderOutcome: (event) => outcomes.push(`${event.tool}:${event.outcome}`),
+        });
+        const call = async (
+          toolCallId: string,
+          toolName: string,
+          input: Parameters<typeof registry.invoke>[0]['input'],
+        ) => {
+          const started = performance.now();
+          const outcome = await registry.invoke({ toolCallId, toolName, input, signal: new AbortController().signal });
+          return { ...outcome, ms: Math.round(performance.now() - started) };
+        };
+        const webpAt = async (path: string): Promise<string> => {
+          const bytes = await readFile(join(daemon.workspaceRoot, path));
+          return `${bytes.subarray(0, 4).toString('latin1')}${bytes.subarray(8, 12).toString('latin1')}`;
+        };
+
+        /* The first transcode starts the image runtime's renderer: 1.2 to 2.4 s on this 4-core lavapipe host, which a
+         * cold export's 2 s budget may miss (the export then has no render and records `timeout`). Measured, then warm. */
+        const cold = await call('export-cold', 'export_model', { targetFile: 'main.ts', to: 'stl' });
+        expect(cold.isError, JSON.stringify(cold.content)).toBe(false);
+        expect(['export_model:made', 'export_model:timeout']).toContain(outcomes[0]);
+        const exported = await call('export-stl', 'export_model', { targetFile: 'main.ts', to: 'stl' });
+        expect(exported.isError, JSON.stringify(exported.content)).toBe(false);
+        const stlRender = (exported.content as { render?: { path: string } }).render;
+        expect(outcomes.slice(1)).toEqual(['export_model:made']);
+        expect(stlRender?.path).toBe('.tau/artifacts/export-stl__main.ts-stl/main.stl.render.webp');
+        expect(await webpAt(stlRender!.path)).toBe('RIFFWEBP');
+
+        /* A STEP in the project that nobody exported in this call: sent, it is imported and rendered on send. */
+        const step = await call('export-step', 'export_model', { targetFile: 'main.ts', to: 'step' });
+        expect(step.isError, JSON.stringify(step.content)).toBe(false);
+        const stepArtifact = (step.content as { files: Array<{ artifactPath: string }> }).files[0]!.artifactPath;
+        await writeFile(
+          join(daemon.workspaceRoot, 'plate.step'),
+          await readFile(join(daemon.workspaceRoot, stepArtifact)),
+        );
+        const sent = await call('send-1', 'send_files', { caption: 'Box as STEP', files: [{ path: 'plate.step' }] });
+        expect(sent.isError, JSON.stringify(sent.content)).toBe(false);
+        const [plate] = (sent.content as { files: Array<{ render?: { path: string } }> }).files;
+        expect(plate?.render?.path).toBe('.tau/artifacts/send-1__send/1-plate.step.render.webp');
+        expect(await webpAt(plate!.render!.path)).toBe('RIFFWEBP');
+        expect(sent.ms).toBeLessThan(2500);
+        expect(outcomes.slice(1)).toEqual(['export_model:made', 'export_model:made', 'send_files:made']);
+        expect(transcodes).toEqual(['glb->webp', 'glb->webp', 'glb->webp', 'glb->webp']);
+        console.log(
+          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}), warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(sent.ms)} ms`,
+        );
+      } finally {
+        await daemon.close();
+      }
+    },
+  );
+
   it('renders and STEP-exports two replicad roots interleaved and concurrently', { timeout: 300_000 }, async () => {
     const daemon = await startSourceDaemon(replicadBox(10, 20, 30));
     const log: Record<string, string> = {};

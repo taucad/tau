@@ -655,7 +655,7 @@ describe('installed root height', () => {
     /* The one browser-tab rule rests the phone composer just above the toolbar (operator, 2026-12-11). */
     expect(occurrences(/display-mode: browser/gu)).toEqual(['apps/ui/app/styles/global.css']);
     expect(withoutComments(appStyles)).toMatch(
-      /@media \(display-mode: browser\) \{\s*:root \{\s*--composer-floor: 4px;\s*\}\s*\}/u,
+      /@media \(display-mode: browser\) \{\s*:root \{\s*--composer-floor: 1px;\s*\}\s*\}/u,
     );
     expect(occurrences(/safe-area-inset-top, 0px\)\)\)/gu)).toEqual(['apps/ui/app/styles/global.css']);
   });

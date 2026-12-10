@@ -945,7 +945,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           /* The chat's composer rests where the tab bar would, `--nav-gap` above the screen bottom
                              (operator, 2026-12-10): its pane stands on that gap rather than the whole safe area, so the
                              composer stays inside the pane's clip at every detent. In a browser tab `--composer-floor`
-                             is 4px: the toolbar below is the gap (operator, 2026-12-11). */
+                             is 1px: the toolbar below is the gap (operator, 2026-12-11). */
                           isPinnedSurface &&
                             'data-[vaul-drawer-direction=bottom]:pb-[var(--composer-floor,var(--nav-gap))]',
                           // C2: at full the box starts below the top safe area, as an owned drawer's does.

@@ -477,6 +477,51 @@ describe('what the relay keeps and claims', () => {
     expect(relay.retained).toBe(0);
   });
 
+  it('should forget a block or call that ends while its subscriber waits for an lt, and withhold no ended call', () => {
+    const asks: string[] = [];
+    const withheld: string[][] = [];
+    const relay = createLiveRelay({
+      ask: (_holder, corr) => {
+        asks.push(corr);
+      },
+      correlation: () => `corr-${String(asks.length + 1)}`,
+    });
+    const own = (event: AgentLiveEventPayload): SourceLiveEvent =>
+      // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a spread of the payload union cannot narrow to one event shape.
+      ({ ...event, chatId: 'relay-gated-ends', runId: 'run-1', sourceGeneration: 'generation-a' }) as SourceLiveEvent;
+    relay.heard({ kind: 'self' });
+    const sink = {
+      replay: (_events: readonly SourceLiveEvent[], calls: ReadonlySet<string>) => {
+        withheld.push([...calls]);
+      },
+    };
+    const gate = relay.attach(sink, [own(start('msg-1')), own(inputStart())]);
+    relay.heard({ kind: 'other', sender: 'tab-a', epoch: 2, foreign: false });
+    /* Discarded while the subscriber waits: both end. */
+    const discarded = [gate.admit(own(end('msg-1', 'All of it'))), gate.admit(own(inputEnd({ a: 1 })))];
+    relay.answered({ corr: asks[0]!, sender: 'tab-a', epoch: 2, events: [], withheldInputs: new Set() });
+    relay.heard({ kind: 'other', sender: 'tab-c', epoch: 3, foreign: false });
+    relay.answered({ corr: asks[1]!, sender: 'tab-c', epoch: 3, events: [], withheldInputs: new Set() });
+
+    expect(discarded).toEqual([false, false]);
+    expect(withheld).toEqual([[], []]);
+    expect(relay.retained).toBe(0);
+  });
+
+  it("should drop a subscriber that the holder's tail puts past the queue limit", async () => {
+    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const holder = playHolder('relay-tail-overflow', { sender: 'tab-a', epoch: 1 });
+    const subscription = subscribe(relaying.launcher, 'relay-tail-overflow');
+    holder.heartbeat();
+    await until(() => holder.asks.length === 1);
+    /* Boundaries never merge: past 1,024 unread, the subscriber has stopped reading. */
+    const tail = Array.from({ length: 1100 }, (_, index) => start(`msg-${String(index)}`));
+    holder.answer(holder.asks[0]!, tail);
+    const last = (event: SourceLiveEvent): boolean => event.type === 'text-start' && event.messageId === 'msg-1099';
+
+    await expect(readUntil(subscription, last)).rejects.toThrow(/fell too far behind/u);
+  });
+
   it('should yield no live event and ask nothing of a holder of another build; its rows are read when durable', async () => {
     const fileSystem = memoryFileSystem();
     const relaying = relayTab(fileSystem, 'tab-b');

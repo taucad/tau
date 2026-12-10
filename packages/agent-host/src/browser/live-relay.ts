@@ -21,7 +21,8 @@
  *   prefix, and no wire change can tell the page otherwise (D16). A tool call whose input start it was sent, and whose
  *   input has not ended, has its input deltas withheld from then on, as the calls the `lt` lists do: its end carries
  *   the whole input. What the subscriber was sent from this worker's own tail, before the gate, counts as sent. A
- *   block or call is forgotten once its end is sent: no delta of it follows, so no `lt` can leave a gap in it.
+ *   block or call is forgotten once its end is sent, or discarded while the subscriber waits: no delta of it follows,
+ *   so no `lt` can leave a gap in it.
  *
  * Pure per chat: the binding hears the holder, posts the asks and routes the answers.
  */
@@ -110,6 +111,10 @@ const inputCallOf = (event: SourceLiveEvent): string | undefined =>
     ? event.toolCallId
     : undefined;
 
+/* A block's end or a call's input end: nothing of it follows. */
+const isEnd = (event: SourceLiveEvent): boolean =>
+  event.type === 'text-end' || event.type === 'thinking-end' || event.type === 'tool-input-end';
+
 /* What the subscriber was sent, for what a later `lt` may leave a gap in. */
 const track = (subscriber: Subscriber, event: SourceLiveEvent): void => {
   if (isBlockEvent(event)) {
@@ -160,6 +165,10 @@ export const createLiveRelay = (options: LiveRelayOptions): LiveRelay => {
   /* The page's rule for one event, as this subscriber is relayed it (`RelayFrame` with `UnanchorOnLt`). */
   const admit = (subscriber: Subscriber, event: SourceLiveEvent): boolean => {
     if (subscriber.awaiting !== undefined) {
+      /* Discarded, but an end still closes what it ends: no delta of it follows, so no `lt` can leave a gap in it. */
+      if (isEnd(event)) {
+        track(subscriber, event);
+      }
       return false;
     }
     if (isBlockEvent(event)) {

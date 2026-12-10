@@ -268,6 +268,19 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
   const drop = (controller: ReadableStreamDefaultController<Event>, reason?: Error): void => {
     subscribers.get(controller)?.close(reason);
   };
+  /* An unbounded buffer would grow this process's heap for every boundary of a run nobody consumes. */
+  const offer = (
+    controller: ReadableStreamDefaultController<Event>,
+    conflater: LiveConflater<Event>,
+    event: Event,
+  ): boolean => {
+    conflater.push(event);
+    if (conflater.size <= fanOutQueueLimit) {
+      return true;
+    }
+    drop(controller, new Error('This subscriber fell too far behind; reattach from its cursor.'));
+    return false;
+  };
   return {
     publish: (event: Event): void => {
       for (const [controller, { chatId, conflater, withheldInputs, gate }] of subscribers) {
@@ -281,11 +294,7 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
           }
           withheldInputs.delete(call);
         }
-        conflater.push(event);
-        /* An unbounded buffer would grow this process's heap for every boundary of a run nobody consumes. */
-        if (conflater.size > fanOutQueueLimit) {
-          drop(controller, new Error('This subscriber fell too far behind; reattach from its cursor.'));
-        }
+        offer(controller, conflater, event);
       }
     },
     subscribe: (signal: AbortSignal, chatId: string): AsyncIterable<Event> => {
@@ -359,8 +368,11 @@ const createFanOut = <Event extends { readonly chatId: string; readonly type: st
                   for (const call of withheld) {
                     withheldInputs.add(call);
                   }
+                  /* Behind what it was already buffered, and bounded as a published event is. */
                   for (const event of events) {
-                    conflater.push(event);
+                    if (!offer(controller, conflater, event)) {
+                      return;
+                    }
                   }
                 },
               },

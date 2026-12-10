@@ -359,6 +359,15 @@ describe('ImageCarouselDialog', () => {
       );
       const download = await screen.findByRole('button', { name: 'Download cable-notch.webp' });
       expect(download.tagName).toBe('BUTTON');
+      /* The carousel takes focus a frame after the viewer opens: move to Download only after that frame. */
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      });
+      expect(document.activeElement).toHaveAttribute('aria-label', 'Image preview carousel');
       download.focus();
       await user.keyboard('{Enter}');
 

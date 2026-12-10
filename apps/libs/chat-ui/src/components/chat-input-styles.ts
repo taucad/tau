@@ -169,8 +169,12 @@ export const chatComposerDictationStopProps: ChatComposerControlProps = {
 export const chatComposerCollapseTransitionClassName =
   'transition-[padding,margin,border-radius,corner-shape,opacity,visibility] duration-200 ease-out motion-reduce:transition-none';
 
-/** The bar, risen onto the editor's line in a collapsed composer; taps between its controls reach the editor. */
-const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:-mt-6.5 pointer-coarse:in-composer-collapsed:-mt-7.5 in-composer-collapsed:pointer-events-none`;
+/**
+ * The bar, risen onto the editor's line in a collapsed composer; taps between its controls reach the editor. Under a
+ * coarse pointer + and Send sit 5 px from the capsule's ends as from its top and bottom, so each is concentric with
+ * the capsule's rounded end (operator, 2026-12-10).
+ */
+const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:-mt-6.5 pointer-coarse:in-composer-collapsed:-mt-7.5 pointer-coarse:in-composer-collapsed:px-1.25 in-composer-collapsed:pointer-events-none`;
 
 /**
  * The composer's one bar (D6): [+][model pill] at the start and [microphone][Send] at the end, `justify-between`, so
@@ -208,15 +212,15 @@ export const chatComposerCollapsedBoxClassName = `${chatComposerCollapseTransiti
  * controls and the gap after them, so a tap at the editor's edge reaches the editor, not + (see
  * {@link chatComposerBarClassName}).
  */
-export const chatComposerCollapsedEditorAreaClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:pl-7 pointer-coarse:in-composer-collapsed:pl-11 in-composer-collapsed:max-h-6 in-composer-collapsed:overflow-hidden`;
+export const chatComposerCollapsedEditorAreaClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:pl-7 pointer-coarse:in-composer-collapsed:pl-10.25 in-composer-collapsed:max-h-6 in-composer-collapsed:overflow-hidden`;
 
 /** The collapsed editor area's end inset beside Send alone. */
 export const chatComposerCollapsedEditorEndClassName =
-  'in-composer-collapsed:pr-7 pointer-coarse:in-composer-collapsed:pr-11';
+  'in-composer-collapsed:pr-7 pointer-coarse:in-composer-collapsed:pr-10.25';
 
 /** The collapsed editor area's end inset beside dictation and Send (two 36 px controls 8 px apart under touch). */
 export const chatComposerCollapsedEditorEndWithDictationClassName =
-  'in-composer-collapsed:pr-15 pointer-coarse:in-composer-collapsed:pr-22';
+  'in-composer-collapsed:pr-15 pointer-coarse:in-composer-collapsed:pr-21.25';
 
 /** The collapsed editor's text: the 24 px line with no bottom inset, under fine and coarse pointers alike. */
 export const chatComposerCollapsedEditorTextClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:overflow-hidden in-composer-collapsed:pb-0 in-composer-collapsed:leading-6`;

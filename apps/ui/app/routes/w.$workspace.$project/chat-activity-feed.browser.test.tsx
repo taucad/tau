@@ -9,7 +9,19 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import { chatBlockStackClassName, chatRowClassName } from '@taucad/chat-ui/components/chat-block-stack';
-import { assertChatRowRhythm, probeChatRowRhythm } from '#routes/w.$workspace.$project/chat-row-rhythm.probe.js';
+import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
+import type { FileManagerContextValue } from '@taucad/ui-core/contexts/file-manager-context';
+import { ProjectContext } from '@taucad/ui-core/contexts/project-context';
+import type { ProjectContextValue } from '@taucad/ui-core/contexts/project-context';
+import { thumbnailAssets } from '@taucad/tau-examples/thumbnails';
+import { createActor, createMachine } from 'xstate';
+import { base64ToUint8Array } from 'uint8array-extras';
+import { ChatAttachmentDirectoriesContext } from '#components/chat/attachment-preview.js';
+import {
+  assertChatRowRhythm,
+  probeChatRowRhythm,
+  stackBlocks,
+} from '#routes/w.$workspace.$project/chat-row-rhythm.probe.js';
 
 /**
  * Review screenshots of the activity feed (chat activity feed blueprint): every line state the transcript draws, with
@@ -92,6 +104,7 @@ const workbench = vi.hoisted(() => ({
     ],
   ]),
 }));
+const kernels = vi.hoisted(() => ({ units: new Map<string, unknown>() }));
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({
     projectId: 'project-feed',
@@ -99,14 +112,43 @@ vi.mock('#hooks/use-project.js', () => ({
     appliedEntryRevisions: new Map(),
     viewRecords: workbench.views,
     editorRef: { send: () => undefined },
-    /* What an export row reads to download its files and export again. */
-    geometryUnits: new Map(),
+    /* The main entry's CAD actor: the kernels it holds say which delivered models open in the viewer. */
+    mainEntryPath: 'main.ts',
+    geometryUnits: kernels.units,
     projectRef: { send: () => undefined, getSnapshot: () => ({ context: { geometryUnits: new Map() } }) },
   }),
 }));
-vi.mock('#hooks/use-file-manager.js', () => ({
-  useFileManager: () => ({ readRawBytes: async () => new Uint8Array() }),
+/*
+ * The project's files as the delivery card and the carousel read them: bytes by absolute path, and the size a stat finds
+ * by project path (a size, gone, or not on this device yet). A path the scene did not set stats as the receipt sent it.
+ */
+const project = vi.hoisted(() => ({
+  bytes: new Map<string, Uint8Array<ArrayBuffer>>(),
+  sizes: new Map<string, number | 'missing' | 'pending'>(),
+  readRaw: [] as string[],
 }));
+vi.mock('#hooks/use-file-manager.js', () => {
+  const manager = {
+    async readRawBytes(path: string) {
+      project.readRaw.push(path);
+      return new Uint8Array([1, 2, 3]);
+    },
+    async stat(path: string) {
+      const size = project.sizes.get(path);
+      if (size === 'missing') {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }
+      return size === 'pending'
+        ? { type: 'file', size: 1, mtimeMs: 0, pending: true }
+        : { type: 'file', size: size ?? 0, mtimeMs: 0 };
+    },
+    recordFiles: {
+      readFile: async (path: string) => project.bytes.get(path) ?? new Uint8Array(),
+      exists: async (path: string) => project.bytes.has(path),
+    },
+  };
+  return { useFileManager: () => manager, useOptionalFileManager: () => manager };
+});
 // The answer's action row (rating, usage) is not part of the feed under review.
 vi.mock('#routes/w.$workspace.$project/chat-message-rating.js', () => ({ ChatMessageRating: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-message-data-usage.js', () => ({ ChatMessageDataUsage: () => null }));
@@ -281,6 +323,63 @@ type Scene = Readonly<{
 
 let rerenderScene: (messages: MyUIMessage[]) => void = () => undefined;
 
+/** The project the feed belongs to, and the chat's attachment directory inside it. */
+const projectRoot = '/projects/project-feed';
+const attachmentDirectories = { transcript: `${projectRoot}/.tau/chats/chat-feed/attachments`, composer: '/composer' };
+/** What the transcript asked of the project: the models it opened in the viewer. */
+const opened: string[] = [];
+const projectFiles: FileManagerContextValue = {
+  whenServicesReady: vi.fn<FileManagerContextValue['whenServicesReady']>(),
+  writeFile: async () => undefined,
+  readFile: async () => new Uint8Array(),
+  exists: async () => true,
+  recordFiles: {
+    readFile: async (path: string) => {
+      const bytes = project.bytes.get(path);
+      if (bytes === undefined) {
+        throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
+      }
+      return bytes;
+    },
+    writeFile: async () => undefined,
+    exists: async (path: string) => project.bytes.has(path),
+    readdir: async () => [],
+    unlink: async () => undefined,
+    rmdir: async () => undefined,
+  },
+};
+const projectContext: ProjectContextValue = {
+  projectId: 'project-feed',
+  projectRef: {
+    send(event) {
+      opened.push(event.entryPath);
+    },
+  },
+  editorRef: { send: () => undefined },
+  /* No scene names a component, so nothing reads or drives the model's selection. */
+  modelInteractionRef: {
+    getSnapshot: () => ({ context: { unitsById: {} } }),
+    subscribe: () => ({ unsubscribe: () => undefined }),
+    send: () => undefined,
+  },
+};
+/* The runtime's kernels, as the main entry's CAD actor holds them: STEP through OpenCascade, meshes through assimp. */
+kernels.units.set(
+  'main.ts',
+  createActor(
+    createMachine({
+      context: {
+        capabilities: {
+          registrations: [
+            { kind: 'kernel', extensions: ['step', 'stp'] },
+            { kind: 'kernel', extensions: ['stl', '3mf', 'glb'] },
+          ],
+        },
+      },
+    }),
+  ).start(),
+);
+
 const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => {
   chat.messages = scene.messages;
   chat.status = scene.status;
@@ -288,31 +387,37 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
   document.documentElement.classList.toggle('dark', theme === 'dark');
   const tree = (): React.JSX.Element => (
     <MemoryRouter>
-      <TooltipProvider>
-        <ResponsiveSurfaceProvider isMobile={scene.isMobile ?? false} container={undefined}>
-          <ChatImageCarouselProvider>
-            <div
-              data-testid='frame'
-              className='bg-background py-3 text-foreground'
-              style={{ width: scene.width ?? 440 }}
-            >
-              <FirstUnseenMessageContext value={scene.firstUnseen}>
-                <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
-                  {scene.messages
-                    .filter((message) => scene.transcript === true || message.role === 'assistant')
-                    .map((message) => (
-                      <div key={message.id} className='contents'>
-                        {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
-                        <ChatMessage messageId={message.id} />
+      <FileManagerContext value={projectFiles}>
+        <ProjectContext value={projectContext}>
+          <ChatAttachmentDirectoriesContext value={attachmentDirectories}>
+            <TooltipProvider>
+              <ResponsiveSurfaceProvider isMobile={scene.isMobile ?? false} container={undefined}>
+                <ChatImageCarouselProvider>
+                  <div
+                    data-testid='frame'
+                    className='bg-background py-3 text-foreground'
+                    style={{ width: scene.width ?? 440 }}
+                  >
+                    <FirstUnseenMessageContext value={scene.firstUnseen}>
+                      <div className='mx-auto flex w-[calc(100%_-_1rem)] flex-col gap-1'>
+                        {scene.messages
+                          .filter((message) => scene.transcript === true || message.role === 'assistant')
+                          .map((message) => (
+                            <div key={message.id} className='contents'>
+                              {scene.transcript === true ? <ChatMessageDividers messageId={message.id} /> : null}
+                              <ChatMessage messageId={message.id} />
+                            </div>
+                          ))}
+                        {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
                       </div>
-                    ))}
-                  {scene.tail ? <ChatMessagePlanning className='mx-4' /> : null}
-                </div>
-              </FirstUnseenMessageContext>
-            </div>
-          </ChatImageCarouselProvider>
-        </ResponsiveSurfaceProvider>
-      </TooltipProvider>
+                    </FirstUnseenMessageContext>
+                  </div>
+                </ChatImageCarouselProvider>
+              </ResponsiveSurfaceProvider>
+            </TooltipProvider>
+          </ChatAttachmentDirectoriesContext>
+        </ProjectContext>
+      </FileManagerContext>
     </MemoryRouter>
   );
   const view = render(tree());
@@ -1313,9 +1418,205 @@ const taskList = (id: string): MyMessagePart =>
     output: { status: 'saved' },
   }) as unknown as MyMessagePart;
 
+/* ---------------------------------------------------------------------------------------------------------------
+ * Delivery (chat file delivery blueprint, WP5): the card a hand-over draws, and the export rows it folds away.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+const kilobyte = 1024;
+const megabyte = 1024 * kilobyte;
+
+/** Real renders of Tau examples, as the image runtime draws a model: the card shows them as each part's picture. */
+const renderNames = ['card-holder', 'gridfinity-box', 'simple-tray', 'hex-screwdriver'] as const;
+type RenderName = (typeof renderNames)[number];
+const renderBytes = new Map<RenderName, Uint8Array<ArrayBuffer>>(
+  await Promise.all(
+    renderNames.map(async (name) => {
+      const response = await fetch(thumbnailAssets[`replicad/${name}`]);
+      return [name, new Uint8Array(await response.arrayBuffer())] as const;
+    }),
+  ),
+);
+const renderOf = (name: RenderName): Uint8Array<ArrayBuffer> => {
+  const bytes = renderBytes.get(name);
+  if (bytes === undefined) {
+    throw new Error(`No render fetched for ${name}`);
+  }
+  return bytes;
+};
+
+/** A PNG the size of a view, drawn like a capture, as bytes. */
+const pngBytes = (hue: number, label: string): Uint8Array<ArrayBuffer> => {
+  const url = renderImage(hue, label);
+  return base64ToUint8Array(url.slice(url.indexOf(',') + 1));
+};
+
+type SentFile = Readonly<{
+  path: string;
+  name: string;
+  mimeType: string;
+  byteLength: number;
+  render?: { path: string };
+}>;
+
+const mimeTypes: Readonly<Record<string, string>> = {
+  stl: 'model/stl',
+  step: 'model/step',
+  '3mf': 'model/3mf',
+  txt: 'text/plain',
+  pdf: 'application/pdf',
+  png: 'image/png',
+};
+
+/** A file in the project at `path`, its bytes stored where the card reads them and its stat as sent. */
+const projectFile = (path: string, byteLength: number, bytes?: Uint8Array<ArrayBuffer>): SentFile => {
+  if (bytes !== undefined) {
+    project.bytes.set(`${projectRoot}/${path}`, bytes);
+  }
+  project.sizes.set(path, byteLength);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return {
+    path,
+    name,
+    mimeType: mimeTypes[name.slice(name.lastIndexOf('.') + 1)] ?? 'application/octet-stream',
+    byteLength,
+  };
+};
+
+/**
+ * One `export_model` call of `source` in `format`, with the render the export wrote beside it, and the receipt entry
+ * a hand-over of that file carries. The path is the one an export of one file writes: `<call>__<source>-<format>/`.
+ */
+const exportOf = ({
+  id,
+  source,
+  format,
+  byteLength,
+  render,
+}: Readonly<{
+  id: string;
+  source: string;
+  format: string;
+  byteLength: number;
+  render?: RenderName;
+}>): Readonly<{ part: MyMessagePart; file: SentFile }> => {
+  const stem = source.slice(source.lastIndexOf('/') + 1, source.lastIndexOf('.'));
+  const path = `.tau/artifacts/${id}__${source.replaceAll('/', '_')}-${format}/${stem}.${format}`;
+  const file = {
+    ...projectFile(path, byteLength),
+    ...(render === undefined ? {} : { render: { path: `${path}.render.webp` } }),
+  };
+  if (render !== undefined) {
+    project.bytes.set(`${projectRoot}/${path}.render.webp`, renderOf(render));
+  }
+  const part = {
+    type: 'tool-export_model',
+    toolCallId: id,
+    state: 'output-available',
+    input: { targetFile: source, to: format },
+    output: {
+      to: format,
+      exportId: format,
+      files: [{ name: file.name, artifactPath: path, mimeType: file.mimeType, byteLength }],
+      ...(file.render === undefined ? {} : { render: file.render }),
+    },
+  } as unknown as MyMessagePart;
+  return { part, file };
+};
+
+/** One settled `send_files` call: its caption, its files with the source each came from, and its labelled views. */
+const sendFiles = ({
+  id,
+  caption,
+  files,
+  views,
+}: Readonly<{
+  id: string;
+  caption: string;
+  files: ReadonlyArray<Readonly<{ file: SentFile; source?: string }>>;
+  views?: ReadonlyArray<Readonly<{ path: string; label: string; source?: string }>>;
+}>): MyMessagePart =>
+  ({
+    type: 'tool-send_files',
+    toolCallId: id,
+    state: 'output-available',
+    input: {
+      caption,
+      files: files.map(({ file, source }) => ({ path: file.path, ...(source === undefined ? {} : { source }) })),
+      ...(views === undefined ? {} : { views }),
+    },
+    output: { files: files.map(({ file }) => file) },
+  }) as unknown as MyMessagePart;
+
+/** A drawn element that takes part in layout. */
+const isDrawn = (element: Element): boolean => {
+  const style = getComputedStyle(element);
+  return style.display !== 'none' && style.visibility !== 'hidden' && element.getBoundingClientRect().height > 0;
+};
+
+/**
+ * The block of a chat stack an element stands in, and the block before it: the stack's blocks are read as the probe
+ * reads them, through `display: contents` wrappers.
+ */
+const stackNeighbours = (element: Element): Readonly<{ block: Element; before: Element | undefined }> | undefined => {
+  let node: Element | undefined = element;
+  while (node !== undefined) {
+    const stack = node.parentElement?.closest('[data-slot="chat-block-stack"]') ?? undefined;
+    if (stack === undefined) {
+      return undefined;
+    }
+    const blocks = stackBlocks(stack);
+    const index = blocks.indexOf(node);
+    if (index !== -1) {
+      return { block: node, before: blocks[index - 1] };
+    }
+    node = node.parentElement ?? undefined;
+  }
+  return undefined;
+};
+
+/**
+ * Every control a delivery or an export row draws stands at least the stack's 8 px below the block before its own,
+ * and an opened export row's Download stands on its body's first line, under the row's line: nothing above a control
+ * touches it.
+ *
+ * @param expected - How many controls the scene draws.
+ */
+const expectControlsClear = (expected: number): void => {
+  const controls = [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="delivery-card"] button, [data-row-action]'),
+  ].filter((control) => isDrawn(control));
+  expect(controls).toHaveLength(expected);
+  for (const control of controls) {
+    const name = control.getAttribute('aria-label') ?? control.textContent;
+    const { top, bottom } = control.getBoundingClientRect();
+    const neighbours = stackNeighbours(control);
+    if (neighbours?.before !== undefined) {
+      const space = top - neighbours.before.getBoundingClientRect().bottom;
+      expect(space, `${name} under ${neighbours.before.textContent.slice(0, 40)}`).toBeGreaterThanOrEqual(8 - 0.5);
+    }
+    /* An opened row's Download stands on the first line of its body (R6), below the row's line and clear of it. */
+    const line = control.closest('[data-variant="minimal"]')?.querySelector('[data-slot="chat-row"]');
+    if (line !== null && line !== undefined && !line.contains(control)) {
+      expect(top - line.getBoundingClientRect().bottom, `${name} under its row's line`).toBeGreaterThanOrEqual(0);
+      const body = control.closest('[data-slot="tool-card-body"]')!;
+      expect(top - body.getBoundingClientRect().top, `${name} on its body's first line`).toBeLessThanOrEqual(4);
+    }
+    /* A control on a row's own line stays inside that line's box. */
+    const row = control.closest('[data-slot="chat-row"]');
+    if (row !== null) {
+      expect(top).toBeGreaterThanOrEqual(row.getBoundingClientRect().top - 0.5);
+      expect(bottom).toBeLessThanOrEqual(row.getBoundingClientRect().bottom + 0.5);
+    }
+  }
+};
+
+/** The netlist the staging turn exports three times, handed over once at the end. */
+const netlist = projectFile('.tau/artifacts/netlist.txt', 1024);
+
 /**
  * The staging turn, in order: a thought line, a paragraph, an export row, an activity line, the task card, an activity
- * line, an export row, an activity line with images, an export row; live, the live line ends it.
+ * line, an export row, an activity line with images, an export row, and the hand-over of the netlist. Every export row
+ * now folds into its activity group (R5); the delivery card stands in the answer.
  */
 const collisionParts = (): MyMessagePart[] => [
   timedThought('**Fixing the render issues**\n\nGoing through every problem the renders showed.', 4),
@@ -1331,6 +1632,8 @@ const collisionParts = (): MyMessagePart[] => [
   readFile('c4', 'lib/board.tsx'),
   capture('c5', images.slice(0, 5)),
   exportRow('x3'),
+  sendFiles({ id: 'send-1', caption: 'The board’s netlist, with every connection fixed', files: [{ file: netlist }] }),
+  text('The netlist is above. The three warnings left are pins the board leaves open on purpose.'),
 ];
 
 const collisionScene = (width: number, isLive: boolean): Scene => ({
@@ -1353,20 +1656,47 @@ const emulateTouch = async (isEnabled: boolean): Promise<void> => {
   await session.send('Emulation.setEmitTouchEventsForMouse', { enabled: isEnabled, configuration: 'mobile' });
 };
 
-/** Every export row's "Download" stands at least the stack's gap below the block before it. */
-const expectDownloadsClear = (): void => {
-  const downloads = page.getByRole('button', { name: 'Download netlist.txt' }).elements();
-  expect(downloads.length).toBeGreaterThan(0);
-  for (const download of downloads) {
-    const row = download.closest('[data-slot="tool-card-actions"]')!.closest('[data-slot="chat-row"]')!;
-    const block = row.closest('[data-variant="minimal"]')!;
-    const before = block.previousElementSibling ?? block.parentElement!.previousElementSibling;
-    expect(before).not.toBeNull();
-    const space = download.getBoundingClientRect().top - before!.getBoundingClientRect().bottom;
-    expect(space, `Download under ${before!.textContent.slice(0, 40)}`).toBeGreaterThanOrEqual(8 - 0.5);
-    expect(download.getBoundingClientRect().top).toBeGreaterThanOrEqual(row.getBoundingClientRect().top - 0.5);
-    expect(download.getBoundingClientRect().bottom).toBeLessThanOrEqual(row.getBoundingClientRect().bottom + 0.5);
+/** Runs `scene` under a coarse pointer, as a phone lays it out. */
+const withTouch = async (scene: () => Promise<void>): Promise<void> => {
+  await page.viewport(1024, 768);
+  await emulateTouch(true);
+  try {
+    expect(globalThis.matchMedia('(pointer: coarse)').matches).toBe(true);
+    await scene();
+  } finally {
+    await emulateTouch(false);
+    await page.viewport(900, 900);
   }
+};
+
+/** An export row's Download, which only an opened row draws (R6). */
+const exportDownloads = (): HTMLElement[] =>
+  page
+    .getByRole('button', { name: /^Download netlist\.txt$/u })
+    .elements()
+    .filter((element) => element instanceof HTMLElement);
+
+const exportRowLines = (): HTMLElement[] =>
+  page
+    .getByRole('button', { name: /^Exported netlist\.txt/u })
+    .elements()
+    .filter((element) => element instanceof HTMLElement);
+
+/** Opens every activity group the answer folded its rows into, then every export row inside them. */
+const openExportRows = async (): Promise<void> => {
+  for (const line of document.querySelectorAll<HTMLElement>(
+    '[data-slot="activity-group"] > [data-slot="chat-row"] > button[aria-expanded="false"]',
+  )) {
+    line.click();
+  }
+  /* A DOM press: under touch emulation a pointer press waits on events the emulated page never sends. */
+  await expect.poll(() => exportRowLines().length).toBe(3);
+  for (const row of exportRowLines()) {
+    if (row.getAttribute('aria-expanded') === 'false') {
+      row.click();
+    }
+  }
+  await expect.poll(() => exportDownloads().length).toBe(3);
 };
 
 describe('Row rhythm', () => {
@@ -1413,48 +1743,403 @@ describe('Row rhythm', () => {
     expect(probeChatRowRhythm({ root: screen.getByTestId('probe-fixture') })).toEqual([]);
   });
 
-  it('collision: every Download stands 8 px clear of the block above it, light, dark and narrow', async () => {
-    mount(collisionScene(440, true));
-    expect(page.getByRole('button', { name: 'Download netlist.txt' }).elements()).toHaveLength(3);
-    expectDownloadsClear();
-    await shoot('rhythm/collision-light');
-
-    cleanup();
-    mount(collisionScene(440, true), 'dark');
-    expectDownloadsClear();
-    await shoot('rhythm/collision-dark');
-
-    cleanup();
-    mount(collisionScene(280, true));
-    expectDownloadsClear();
-    await shoot('rhythm/collision-narrow');
+  it('collision: every export folds into its group with no control, and the card’s Download stands 8 px clear, light, dark and narrow', async () => {
+    for (const [width, theme, name] of [
+      [440, 'light', 'collision-light'],
+      [440, 'dark', 'collision-dark'],
+      [280, 'light', 'collision-narrow'],
+    ] as const) {
+      mount(collisionScene(width, true), theme);
+      expect(exportDownloads()).toHaveLength(0);
+      expect(document.querySelectorAll('[data-slot="delivery-card"]')).toHaveLength(1);
+      expectControlsClear(1);
+      // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+      await shoot(`rhythm/${name}`);
+      cleanup();
+    }
   });
 
-  it('collision: with touch, every row is 32 px and Download still stands clear', async () => {
-    await page.viewport(1024, 768);
-    await emulateTouch(true);
-    try {
-      expect(globalThis.matchMedia('(pointer: coarse)').matches).toBe(true);
+  it('collision: opened, each export row keeps one quiet Download, 8 px under its line, light, dark and narrow', async () => {
+    for (const [width, theme, name] of [
+      [440, 'light', 'collision-rows-open-light'],
+      [440, 'dark', 'collision-rows-open-dark'],
+      [280, 'light', 'collision-rows-open-narrow'],
+    ] as const) {
+      mount(collisionScene(width, true), theme);
+      // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+      await openExportRows();
+      expectControlsClear(4);
+      // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+      await shoot(`rhythm/${name}`);
+      cleanup();
+    }
+  });
+
+  it('collision: with touch, every row is 32 px and every Download still stands clear', async () => {
+    await withTouch(async () => {
       mount(collisionScene(440, true));
       for (const row of document.querySelectorAll('[data-slot="chat-row"]')) {
         expect(row.getBoundingClientRect().height).toBe(32);
       }
-      expectDownloadsClear();
+      expectControlsClear(1);
       await shoot('rhythm/collision-touch');
-    } finally {
-      await emulateTouch(false);
-      await page.viewport(900, 900);
-    }
+      await openExportRows();
+      expectControlsClear(4);
+      await shoot('rhythm/collision-rows-open-touch');
+    });
   });
 
-  it('collision: the ended turn folds, and opened, its narrative keeps the same 8 px rhythm', async () => {
+  it('collision: the ended turn folds, the card stays in the answer, and opened, the narrative keeps the same 8 px rhythm', async () => {
     mount(collisionScene(440, false));
+    const fold = screen.getByRole('button', { name: /^Worked for/u });
+    const card = document.querySelector('[data-slot="delivery-card"]')!;
+    expect(card.compareDocumentPosition(fold)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    expectControlsClear(1);
     await shoot('rhythm/collision-folded');
     await open(/^Worked for/u);
     expect(screen.getByRole('region', { name: 'Working narrative' })).toHaveAttribute('data-slot', 'chat-block-stack');
+    expect(screen.getByRole('region', { name: 'Working narrative' }).contains(card)).toBe(false);
     await shoot('rhythm/collision-fold-open');
     /* With a line opened inside the fold, the blocks around it still stand 8 px apart. */
     await open(/^Read files/u);
     await shoot('rhythm/collision-fold-open-line');
+  });
+});
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Delivery scenes: one file, one part in two formats, four parts, a part with labelled views, and a file's states.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+const holder = 'models/card-holder.ts';
+const holderStl = exportOf({
+  id: 'x-holder-stl',
+  source: holder,
+  format: 'stl',
+  byteLength: Math.round(3.8 * megabyte),
+  render: 'card-holder',
+});
+const holderStep = exportOf({
+  id: 'x-holder-step',
+  source: holder,
+  format: 'step',
+  byteLength: 912 * kilobyte,
+  render: 'card-holder',
+});
+
+const parts = [
+  { source: 'models/card-holder.ts', render: 'card-holder', stl: 3.8 * megabyte, step: 912 * kilobyte },
+  { source: 'models/gridfinity-bin.ts', render: 'gridfinity-box', stl: 2.1 * megabyte, step: 640 * kilobyte },
+  { source: 'models/organizer-tray.ts', render: 'simple-tray', stl: 1.4 * megabyte, step: 418 * kilobyte },
+  { source: 'models/screwdriver-holder.ts', render: 'hex-screwdriver', stl: 860 * kilobyte, step: 297 * kilobyte },
+] as const;
+const fourParts = parts.flatMap(({ source, render, stl, step }, index) => [
+  exportOf({ id: `x-four-${String(index)}-stl`, source, format: 'stl', byteLength: Math.round(stl), render }),
+  exportOf({ id: `x-four-${String(index)}-step`, source, format: 'step', byteLength: Math.round(step), render }),
+]);
+
+const viewFiles = [
+  { path: 'renders/magnet-pocket.png', label: 'Magnet pocket, underside', hue: 210 },
+  { path: 'renders/cable-notch.png', label: 'Cable notch', hue: 30 },
+  { path: 'renders/card-slot.png', label: 'Card slot from above', hue: 150 },
+].map(({ path, label, hue }) => {
+  projectFile(path, 40 * kilobyte, pngBytes(hue, label.split(',')[0]!));
+  return { path, label, source: holder };
+});
+
+const photo = projectFile('renders/desk-organizer.png', 64 * kilobyte, pngBytes(260, 'desk organizer'));
+
+/** A turn that asked for files and got them: the request, a line of work, the exports folded, the card, a closing line. */
+const deliveryTurn = ({
+  words,
+  work,
+  delivery,
+  closing,
+}: Readonly<{ words: string; work: readonly MyMessagePart[]; delivery: MyMessagePart; closing: string }>): Scene => ({
+  messages: [
+    request(50 * second, words),
+    answer([text('Exporting the model.'), ...work, delivery, text(closing)], {
+      startedAgo: 50 * second,
+      endedAt: Date.now(),
+    }),
+  ],
+  status: 'ready',
+  run: undefined,
+});
+
+const holderFiles = [
+  { file: holderStl.file, source: holder },
+  { file: holderStep.file, source: holder },
+];
+
+const deliveryScenes = {
+  single: () =>
+    deliveryTurn({
+      words: 'Export the card holder as STL.',
+      work: [holderStl.part],
+      delivery: sendFiles({
+        id: 'send-single',
+        caption: 'Card holder, ready to print',
+        files: [{ file: holderStl.file }],
+      }),
+      closing: 'The STL is above, at 0.2 mm layer height it prints in about two hours.',
+    }),
+  'one-part': () =>
+    deliveryTurn({
+      words: 'I need STEP and STL for the machinist.',
+      work: [holderStl.part, holderStep.part],
+      delivery: sendFiles({ id: 'send-pair', caption: 'Card holder for the machinist', files: holderFiles }),
+      closing: 'Both files are above: STEP for machining, STL for a test print.',
+    }),
+  'four-parts': () =>
+    deliveryTurn({
+      words: 'Export the whole desk set as STL and STEP.',
+      work: fourParts.map(({ part }) => part),
+      delivery: sendFiles({
+        id: 'send-four',
+        caption: 'The desk set: four parts in STL and STEP',
+        files: fourParts.map(({ file }, index) => ({ file, source: parts[Math.floor(index / 2)]!.source })),
+      }),
+      closing: 'All four parts are above, each in both formats.',
+    }),
+  views: () =>
+    deliveryTurn({
+      words: 'Send me the card holder and show me where the magnets go.',
+      work: [holderStl.part, holderStep.part],
+      delivery: sendFiles({
+        id: 'send-views',
+        caption: 'Card holder, with the features you asked about',
+        files: holderFiles,
+        views: viewFiles,
+      }),
+      closing: 'The views point at the magnet pocket, the cable notch and the card slot.',
+    }),
+  image: () =>
+    deliveryTurn({
+      words: 'Can I have a picture of the desk set to share?',
+      work: [],
+      delivery: sendFiles({ id: 'send-image', caption: 'The desk set on the desk', files: [{ file: photo }] }),
+      closing: 'Here it is.',
+    }),
+};
+
+/** The three looks every delivery scene is checked and captured in. */
+const looks = [
+  { look: 'light', theme: 'light', width: 440 },
+  { look: 'dark', theme: 'dark', width: 440 },
+  { look: 'narrow', theme: 'light', width: 360 },
+] as const;
+
+const card = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot="delivery-card"]')!;
+const renders = (): number => card().querySelectorAll('[data-slot="model-render"]').length;
+const rows = (): number => card().querySelectorAll('[data-slot="delivery-row"]').length;
+const controlNames = (): string[] =>
+  [...card().querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? button.textContent);
+
+/** Waits for every render the card shows to load. */
+const rendersShown = async (count: number): Promise<void> => {
+  await expect.poll(renders).toBe(count);
+  await expect
+    .poll(() => [...card().querySelectorAll<HTMLImageElement>('img')].every((image) => image.complete))
+    .toBe(true);
+};
+
+describe('Delivery', () => {
+  afterEach(() => {
+    project.readRaw.length = 0;
+    opened.length = 0;
+  });
+
+  it('one file: the row is the card, its render leads and its format is the one control', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes.single(), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await rendersShown(1);
+      expect(card()).toHaveAttribute('data-layout', 'row');
+      expect(controlNames()).toEqual(['Open card-holder.stl in the viewer', 'Download card-holder.stl, 3.8 MB']);
+      expect(card().textContent).not.toMatch(/\.tau|artifacts|send_files|export_model/u);
+      expectControlsClear(2);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/single-${look}`);
+      cleanup();
+    }
+  });
+
+  it('one part in STL and STEP: one row, one render, a control for each format', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes['one-part'](), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await rendersShown(1);
+      expect(rows()).toBe(1);
+      expect(controlNames()).toEqual([
+        'Download all 2 files',
+        'Open card-holder.stl in the viewer',
+        'Download card-holder.stl, 3.8 MB',
+        'Download card-holder.step, 912.0 KB',
+      ]);
+      expectControlsClear(4);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/one-part-${look}`);
+      cleanup();
+    }
+  });
+
+  it('four parts: four rows, four renders, eight formats, and the exports folded above the card', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes['four-parts'](), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await rendersShown(4);
+      expect(rows()).toBe(4);
+      expect(controlNames().filter((name) => /^Download .+, /u.test(name))).toHaveLength(8);
+      expect(screen.getByRole('list', { name: 'Files' })).toBeVisible();
+      expect(exportDownloads()).toHaveLength(0);
+      expectControlsClear(1 + 4 + 8);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/four-parts-${look}`);
+      cleanup();
+    }
+  });
+
+  it('a part with labelled views: the views under their label, in the tab order the canvas measured', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes.views(), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await rendersShown(1);
+      expect(screen.getByRole('list', { name: 'Views' }).querySelectorAll('button')).toHaveLength(3);
+      expect(controlNames()).toEqual([
+        'Download all 2 files',
+        'Open Magnet pocket, underside',
+        'Open Cable notch',
+        'Open Card slot from above',
+        'Open card-holder.stl in the viewer',
+        'Download card-holder.stl, 3.8 MB',
+        'Download card-holder.step, 912.0 KB',
+      ]);
+      expectControlsClear(7);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/views-${look}`);
+      cleanup();
+    }
+  });
+
+  it('states: a changed file reads its new size, a gone one loses its control, one not here yet says so', async () => {
+    for (const { look, theme, width } of looks) {
+      const scene = deliveryScenes['four-parts']();
+      project.sizes.set(fourParts[0]!.file.path, Math.round(4.1 * megabyte));
+      project.sizes.set(fourParts[3]!.file.path, 'missing');
+      project.sizes.set(fourParts[4]!.file.path, 'pending');
+      project.sizes.set(fourParts[5]!.file.path, 'pending');
+      try {
+        mount({ ...scene, width }, theme);
+        // oxlint-disable-next-line no-await-in-loop -- one look at a time
+        await expect.poll(() => card().textContent).toContain('Changed since it was sent');
+        expect(card().textContent).toContain('STEP · No longer in the project');
+        expect(card().textContent).toContain('Not available on this device yet');
+        expect(controlNames().filter((name) => /^Download .+, /u.test(name))).toHaveLength(5);
+        expect(controlNames()[0]).toBe('Download all 5 files');
+        expect(document.querySelector('[aria-live]')?.closest('[data-slot="delivery-card"]') ?? null).toBeNull();
+        // oxlint-disable-next-line no-await-in-loop -- one look at a time
+        await shoot(`delivery/states-${look}`);
+      } finally {
+        for (const index of [0, 3, 4, 5]) {
+          project.sizes.set(fourParts[index]!.file.path, fourParts[index]!.file.byteLength);
+        }
+        cleanup();
+      }
+    }
+  });
+
+  it('with touch, a part’s name is a 32 px target that stops short of its formats, and every control stands clear', async () => {
+    await withTouch(async () => {
+      for (const scene of ['single', 'one-part', 'views'] as const) {
+        mount(deliveryScenes[scene]());
+        // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+        await rendersShown(1);
+        const name = card().querySelector<HTMLElement>('button[aria-label$="in the viewer"]')!.getBoundingClientRect();
+        const format = card().querySelector<HTMLElement>('button[aria-label*=", "]')!.getBoundingClientRect();
+        expect(name.height).toBeGreaterThanOrEqual(32);
+        /* No two hit areas overlap: beside the formats on one line, or above them on two. */
+        const overlaps =
+          Math.min(name.right, format.right) - Math.max(name.left, format.left) > 0.5 &&
+          Math.min(name.bottom, format.bottom) - Math.max(name.top, format.top) > 0.5;
+        expect(overlaps, `${scene}: the name's target overlaps a format`).toBe(false);
+        expect(card().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+        expectControlsClear(card().querySelectorAll('button').length);
+        // oxlint-disable-next-line no-await-in-loop -- one scene at a time
+        await shoot(`delivery/${scene}-touch`);
+        cleanup();
+      }
+    });
+  });
+
+  it('a model’s name and its render open the viewer; a format downloads that file', async () => {
+    mount(deliveryScenes['one-part']());
+    await rendersShown(1);
+    await page.getByRole('button', { name: 'Open card-holder.stl in the viewer' }).click();
+    await page.elementLocator(card().querySelector('[data-slot="model-render"]')!).click();
+    expect(opened).toEqual([holderStl.file.path, holderStl.file.path]);
+    await page.getByRole('button', { name: 'Download card-holder.step, 912.0 KB' }).click();
+    await expect.poll(() => project.readRaw).toEqual([holderStep.file.path]);
+  });
+
+  it('an opened export row, with no hand-over, keeps its one quiet Download (R6)', async () => {
+    for (const { look, theme, width } of looks) {
+      mount(
+        {
+          messages: [
+            request(40 * second, 'Is the card holder watertight?'),
+            answer([text('Checking the mesh.'), holderStl.part, text('It is: every edge is shared by two faces.')], {
+              startedAgo: 40 * second,
+              endedAt: Date.now(),
+            }),
+          ],
+          status: 'ready',
+          run: undefined,
+          width,
+        },
+        theme,
+      );
+      expect(document.querySelector('[data-slot="delivery-card"]')).toBeNull();
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await open(/^Worked for/u);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await open(/^Exported models/u);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await open(/^Exported card-holder\.stl/u);
+      expect(page.getByRole('button', { name: 'Download card-holder.stl' }).elements()).toHaveLength(1);
+      expectControlsClear(1);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/export-row-open-${look}`);
+      cleanup();
+    }
+  });
+
+  it('a delivered image opens the chat’s carousel, whose Download saves the slide under its name', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes.image(), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await expect.poll(() => card().querySelector('img')?.complete ?? false).toBe(true);
+      expect(controlNames()).toEqual(['Download desk-organizer.png', 'Open desk-organizer.png']);
+      expectControlsClear(2);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/image-${look}`);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await page.getByRole('button', { name: 'Open desk-organizer.png' }).click();
+      /* The carousel's controls stand beside its dialog: the card's Download, then the slide's. */
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await expect.element(page.getByRole('button', { name: 'Close image preview' })).toBeVisible();
+      const downloads = page.getByRole('button', { name: 'Download desk-organizer.png' });
+      expect(downloads.elements()).toHaveLength(2);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await expect.element(downloads.nth(1)).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await new Promise((resolve) => {
+        setTimeout(resolve, 600);
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await page.screenshot({ path: `${evidence}/delivery/carousel-${look}.png` });
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await userEvent.keyboard('{Escape}');
+      cleanup();
+    }
   });
 });

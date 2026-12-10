@@ -9,8 +9,10 @@ import {
   hostBuildOf,
   ratingAnswerWithoutEvidence,
   keepDeploymentFresh,
+  materializeImageOptions,
   swappable,
 } from '#workers/agent-host.impl.js';
+import { buildCaptureExportOptions, buildCardPictureExportOptions } from '@taucad/agent-tools/capture';
 
 /* W6.r2 M1 (D15): a parameter actor's close is bounded; one past the bound or left uncertain is stopped, and a
  * retried close passes a stopped actor instead of waiting the bound again. */
@@ -343,5 +345,32 @@ describe('keepDeploymentFresh', () => {
     composerFocus.emit(undefined);
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('materializeImageOptions', () => {
+  it('should keep an isometric angle of a batch in perspective, as the single view draws it', () => {
+    const capture = materializeImageOptions(buildCaptureExportOptions({ angles: ['isometric', 'front'], size: 1600 }));
+    const card = materializeImageOptions(buildCardPictureExportOptions({ angles: ['isometric', 'front'] }));
+
+    for (const options of [capture, card]) {
+      expect(options).toMatchObject({
+        mode: 'batch',
+        views: [
+          { camera: { projection: { kind: 'perspective', verticalFieldOfView: 45 } } },
+          { camera: { projection: { kind: 'orthographic' } } },
+        ],
+      });
+    }
+  });
+
+  it('should copy a single view’s camera as it is', () => {
+    const source = buildCaptureExportOptions({ angles: ['isometric'], size: 1600 });
+
+    expect(materializeImageOptions(source)).toMatchObject({
+      mode: 'single',
+      camera: { framing: 'bounds', projection: { kind: 'perspective', verticalFieldOfView: 45 } },
+    });
+    expect(materializeImageOptions(source)).toEqual(source);
   });
 });

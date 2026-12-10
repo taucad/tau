@@ -259,12 +259,38 @@ export type RpcGraphicsExportModelResult =
       validation?: ExportValidation;
       /** The non-fatal issues the runtime returned with the files; the handler hands the warnings to the agent. */
       issues?: KernelIssue[];
+      /** A WebP render of the exported model, made before the export's document closed; the handler writes it. */
+      render?: ExportFile;
+      /** What became of that render, recorded through {@link RpcGraphicsClient.recordRenderOutcome}. */
+      renderOutcome?: RpcRenderOutcome;
     }
   | {
       success: false;
       errorCode: RpcClientErrorCode;
       message: string;
     };
+
+/**
+ * What became of one model render (chat file delivery blueprint, Observability): `made`, `skipped` (not a model),
+ * `too-large` (past the size gate), `timeout` (past the render budget), or the renderer's failure code. Recorded,
+ * never shown to the model.
+ *
+ * @public
+ */
+export type RpcRenderOutcome =
+  | 'made'
+  | 'skipped'
+  | 'too-large'
+  | 'timeout'
+  | 'adapter-unavailable'
+  | 'device-lost'
+  | 'driver-unsupported'
+  | 'gpu'
+  | 'parse'
+  | 'encode';
+
+/** The tool a render outcome belongs to. @public */
+export type RpcRenderOutcomeEvent = Readonly<{ tool: 'export_model' | 'send_files'; outcome: RpcRenderOutcome }>;
 
 /**
  * Geometry export client independent of image capture.
@@ -282,6 +308,24 @@ export type RpcGraphicsClient = {
     args: Pick<ExportModelRpcInput, 'targetFile' | 'to' | 'options' | 'content' | 'parameters'>,
     context?: RpcInvocationContext,
   ): Promise<RpcGraphicsExportModelResult>;
+  /**
+   * The render-on-send port: open a model file as a document through its import kernel and render its display GLB
+   * in the card look on the host's image runtime, under `signal`. `send_files` calls it for a delivered model that has
+   * no render, after its size gate and inside its budget. Never throws for a render that cannot be made: it answers
+   * with no `render` and the outcome. A host that leaves it out makes no render on send.
+   */
+  renderModelFile?(
+    file: Readonly<{ path: string }>,
+    signal: AbortSignal,
+  ): Promise<Readonly<{ render?: ExportFile; outcome: RpcRenderOutcome }>>;
+  /**
+   * Start the host's image runtime now, without waiting: `send_files` calls it as it starts when it delivers a model,
+   * so a cold renderer starts while the call checks its files and a render on send does not pay that start inside
+   * `modelRenderBudget`. Never throws. A host that leaves it out starts the renderer at its first render.
+   */
+  warmModelRender?(): void;
+  /** Records one render outcome, for `export_model` and for each model `send_files` renders or gates. Optional. */
+  recordRenderOutcome?(event: RpcRenderOutcomeEvent): void;
 };
 
 /**

@@ -31,6 +31,7 @@ import { createNodeVmFileSystem } from 'geospec/runner/node';
 import { Engine, initialize } from 'geospec-engine/wasm';
 import { createNativeGeoSpecRunner } from 'geospec/runner/native';
 import type { RuntimeClient } from '@taucad/runtime/client';
+import { buildImageWarmup } from '@taucad/agent-tools/runtime';
 
 import { createHostToolRegistry } from '#agent-tools.js';
 import type { HostRuntimeClient } from '#agent-tools.js';
@@ -397,12 +398,152 @@ describe('daemon runtime child per agent root (from source)', () => {
         const outcome = await registry.invoke({
           toolCallId: 'daemon-screenshot',
           toolName: 'screenshot',
-          input: { targetFile: 'main.ts', mode: 'single' },
+          input: { targetFile: 'main.ts', angles: ['isometric'] },
           signal: new AbortController().signal,
         });
 
         expect(outcome.isError, JSON.stringify(outcome.content)).toBe(false);
         expect(JSON.stringify(outcome.content)).toContain('data:image/webp;base64,');
+      } finally {
+        await daemon.close();
+      }
+    },
+  );
+
+  it.skipIf(rendererUnavailable !== undefined)(
+    'renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)',
+    { timeout: 300_000 },
+    async () => {
+      const daemon = await startSourceDaemon(replicadBox(10, 20, 30));
+      try {
+        const { imageClient } = daemon;
+        if (imageClient === undefined) {
+          throw new TypeError('Expected the daemon to start an image runtime.');
+        }
+        /* Every render goes through the image runtime; the root's runtime child is never asked to transcode. */
+        const transcodes: string[] = [];
+        const warmups: number[] = [];
+        const renders: number[] = [];
+        const outcomes: string[] = [];
+        const registry = createHostToolRegistry({
+          workspaceRoot: daemon.workspaceRoot,
+          runtimeClient: async (root) => {
+            const client = await daemon.clientFor(root);
+            return new Proxy(client, {
+              get: (target, key, receiver): unknown =>
+                key === 'transcode'
+                  ? () => {
+                      throw new Error('The runtime child rendered an image.');
+                    }
+                  : Reflect.get(target, key, receiver),
+            }) as unknown as HostRuntimeClient;
+          },
+          imageClient: async () => {
+            const client = await imageClient();
+            return {
+              transcode: async (input) => {
+                /* A warm-up render starts the renderer and is never shown. */
+                const warmup = input.files[0]?.bytes.byteLength === buildImageWarmup().content.byteLength;
+                const started = performance.now();
+                const result = await client.transcode(input);
+                if (warmup) {
+                  warmups.push(Math.round(performance.now() - started));
+                } else {
+                  transcodes.push(`${input.from}->${input.to}`);
+                  renders.push(Math.round(performance.now() - started));
+                }
+                return result;
+              },
+            };
+          },
+          geospecRunner: false,
+          recordRenderOutcome: (event) => outcomes.push(`${event.tool}:${event.outcome}`),
+        });
+        const call = async (
+          toolCallId: string,
+          toolName: string,
+          input: Parameters<typeof registry.invoke>[0]['input'],
+        ) => {
+          const started = performance.now();
+          const outcome = await registry.invoke({ toolCallId, toolName, input, signal: new AbortController().signal });
+          return { ...outcome, ms: Math.round(performance.now() - started) };
+        };
+        const webpAt = async (path: string): Promise<string> => {
+          const bytes = await readFile(join(daemon.workspaceRoot, path));
+          return `${bytes.subarray(0, 4).toString('latin1')}${bytes.subarray(8, 12).toString('latin1')}`;
+        };
+
+        /* The first transcode starts the image runtime's renderer: 1.2 to 2.4 s on this 4-core lavapipe host, more than
+         * a cold export's 2 s render budget. The export starts it with a warm-up render while the model builds, so even
+         * the cold export's render is made. */
+        const cold = await call('export-cold', 'export_model', { targetFile: 'main.ts', to: 'stl' });
+        expect(cold.isError, JSON.stringify(cold.content)).toBe(false);
+        expect(outcomes[0]).toBe('export_model:made');
+        const exported = await call('export-stl', 'export_model', { targetFile: 'main.ts', to: 'stl' });
+        expect(exported.isError, JSON.stringify(exported.content)).toBe(false);
+        const stlRender = (exported.content as { render?: { path: string } }).render;
+        expect(outcomes.slice(1)).toEqual(['export_model:made']);
+        expect(stlRender?.path).toBe('.tau/artifacts/export-stl__main.ts-stl/main.stl.render.webp');
+        expect(await webpAt(stlRender!.path)).toBe('RIFFWEBP');
+
+        /* A STEP in the project that nobody exported in this call: sent, it is imported and rendered on send. */
+        const step = await call('export-step', 'export_model', { targetFile: 'main.ts', to: 'step' });
+        expect(step.isError, JSON.stringify(step.content)).toBe(false);
+        const stepArtifact = (step.content as { files: Array<{ artifactPath: string }> }).files[0]!.artifactPath;
+        await writeFile(
+          join(daemon.workspaceRoot, 'plate.step'),
+          await readFile(join(daemon.workspaceRoot, stepArtifact)),
+        );
+        const sendStep = async (toolCallId: string) => {
+          const reply = await call(toolCallId, 'send_files', {
+            caption: 'Box as STEP',
+            files: [{ path: 'plate.step' }],
+          });
+          expect(reply.isError, JSON.stringify(reply.content)).toBe(false);
+          /* Rendered or not, the call answers inside the render budget. */
+          expect(reply.ms).toBeLessThan(2500);
+          return reply;
+        };
+        /* The first send also loads the STEP import kernel on the image runtime. Where that cold load passes the budget
+         * (a slower runner), the receipt carries no render and the outcome says `timeout`; the next send is warm and
+         * must render. */
+        const first = await sendStep('send-1');
+        const firstOutcome = outcomes.at(-1);
+        /* A render that failed for another reason names it: the STEP opened on the root's runtime child, as the send did. */
+        const reason =
+          firstOutcome === 'send_files:made' || firstOutcome === 'send_files:timeout'
+            ? ''
+            : await (async () => {
+                const client = await daemon.clientFor(daemon.workspaceRoot);
+                const document = client.open({
+                  source: { path: 'plate.step' },
+                  watch: false,
+                });
+                try {
+                  return await withTimeout(render(document), 60_000, 'plate.step render');
+                } catch (error) {
+                  return error instanceof Error ? error.message : String(error);
+                } finally {
+                  document.close();
+                }
+              })();
+        expect(['send_files:made', 'send_files:timeout'], reason).toContain(firstOutcome);
+        const sentId = firstOutcome === 'send_files:made' ? 'send-1' : 'send-2';
+        const sent = sentId === 'send-1' ? first : await sendStep(sentId);
+        const [plate] = (sent.content as { files: Array<{ render?: { path: string } }> }).files;
+        expect(plate?.render?.path).toBe(`.tau/artifacts/${sentId}__send/1-plate.step.render.webp`);
+        expect(await webpAt(plate!.render!.path)).toBe('RIFFWEBP');
+        expect(outcomes.slice(1, 3)).toEqual(['export_model:made', 'export_model:made']);
+        expect(outcomes.at(-1)).toBe('send_files:made');
+        /* Every image is rendered from a GLB on the image runtime, never on the root child. */
+        expect(transcodes.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(transcodes)).toEqual(new Set(['glb->webp']));
+        /* One warm-up as each export and the send start, never two at once. */
+        expect(warmups.length).toBeGreaterThanOrEqual(1);
+        expect(warmups.length).toBeLessThanOrEqual(4);
+        console.log(
+          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}, render ${String(renders[0])} ms), warm-ups ${warmups.join('/')} ms, warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(first.ms)} ms (${firstOutcome ?? 'none'})`,
+        );
       } finally {
         await daemon.close();
       }

@@ -42,6 +42,7 @@ const hostSpecs = [
   'src/chat-reattach.spec.ts',
   'src/chat-questions.spec.ts',
   'src/chat-todo-list.spec.ts',
+  'src/chat-file-delivery.spec.ts',
   'src/daemon-agent-host.spec.ts',
 ];
 const hostExcluded = process.env['TAU_E2E_HOST_TIER'] === 'true' ? [] : hostSpecs;

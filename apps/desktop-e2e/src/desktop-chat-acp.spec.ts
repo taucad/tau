@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { systemSkillBundles } from '@taucad/skills/resources';
 import {
   evaluateModelOutputSchema,
+  exportModelOutputSchema,
   rpcSchemasRegistry,
   screenshotOutputSchema,
   testModelInputSchema,
@@ -1536,6 +1537,96 @@ test.skipIf(!codexAvailable)(
       console.info(`[desktop-e2e] acp attachment answer: ${answer.slice(0, 200)}`);
     } catch (error) {
       await session.capture('acp-attachments-failure');
+      throw error;
+    }
+  },
+  900_000,
+);
+
+/**
+ * G8 (chat file delivery blueprint): an external agent sees `send_files` only through its description, and may never
+ * call it. Its export is then a row of the turn's activity group like any other (R5), with no control beside it, and
+ * the opened row's one quiet Download saves the file the export wrote (R6), so the person still gets it.
+ */
+test.skipIf(!codexAvailable)(
+  'folds an external agent’s export it never handed over, and its opened row downloads the file',
+  async () => {
+    const account = tauTestAccount('acp-export-fold');
+    seededEmail = account.email;
+    const token = await seedTauTestUser(account);
+    session = await launchDesktopApp({ token, packaged });
+    if (packaged) {
+      await authenticatePackagedDesktop(session, token);
+    }
+    const { page } = session;
+    fixture = await installGatewayFixture(page);
+    const exportPrompt =
+      'Export main.scad as STL with the Tau export_model tool, then reply with the single word done. ' +
+      'Do not edit any file, and do not send the file to me.';
+
+    try {
+      await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
+      await expectSignedIn(page);
+      await selectKernel(page, 'OpenSCAD');
+      await connectPickedFolder(session);
+      await selectChatModel(page, gatewayFixtureModelName);
+      const slug = await submitPrompt(page, seedPrompt);
+      await waitForProjectOnDisk(session.pickedDirectory, slug, { extension: '.scad', page });
+
+      expect(await selectAgent(page, 'Codex', 'GPT-5.6-Luna')).toMatch(/^Agent and model: Codex, /u);
+      const projectRoot = join(session.pickedDirectory, slug);
+      const eventsPath = join(projectRoot, '.tau/chats', activeChatId(page), 'events.jsonl');
+      const completedRun = (): string | undefined => {
+        try {
+          return latestCompletedRun(readLog(eventsPath));
+        } catch {
+          return undefined;
+        }
+      };
+      await expect.poll(completedRun, { timeout: 300_000 }).toBeTruthy();
+      const priorRun = completedRun();
+      await sendPrompt(page, exportPrompt);
+      await expect.poll(() => completedRun() ?? priorRun, { timeout: 600_000 }).not.toBe(priorRun);
+
+      /* The run was external, exported once and handed nothing over. */
+      const events = readLog(eventsPath);
+      const runId = latestCompletedRun(events);
+      expect(events).toMatch(/"agentId":"codex"/u);
+      const exported = exportModelOutputSchema.parse(
+        toolResult(events, { runId, toolName: 'export_model', targetFile: 'main.scad' }),
+      );
+      const [file] = exported.files;
+      expect(file?.name).toBe('main.stl');
+      const inputs = durableMessages(events).filter(
+        (message) => message.runId === runId && message.role === 'tool-input',
+      );
+      expect(inputs.some((message) => message.toolName === 'send_files')).toBe(false);
+
+      /* The export folds: no card, and no control anywhere until its row is opened. */
+      const answer = page.getByRole('article').last();
+      await expectCount(answer.locator('[data-slot="delivery-card"]'), 0);
+      const download = answer.getByRole('button', { name: 'Download main.stl', exact: true });
+      await expectCount(download, 0);
+      const fold = answer.getByRole('button', { name: /^Worked for/u });
+      if ((await fold.count()) > 0 && (await fold.first().getAttribute('aria-expanded')) === 'false') {
+        await fold.first().click();
+      }
+      const group = answer.getByRole('button', { name: /(?:^|, )(?:E|e)xported models/u }).first();
+      await expectVisible(group, 60_000);
+      if ((await group.getAttribute('aria-expanded')) === 'false') {
+        await group.click();
+      }
+      await answer.getByRole('button', { name: /^Exported main\.stl/u }).click();
+
+      /* Opened, the row's one Download saves the bytes the export wrote. */
+      await expectCount(download, 1);
+      const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
+      expect(saved.suggestedFilename()).toBe('main.stl');
+      const savedPath = await saved.path();
+      expect(readFileSync(savedPath)).toEqual(readFileSync(join(projectRoot, file!.artifactPath)));
+      await session.capture('acp-export-fold');
+    } catch (error) {
+      await session.capture('acp-export-fold-failure');
       throw error;
     }
   },

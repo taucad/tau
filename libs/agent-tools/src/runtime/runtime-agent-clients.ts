@@ -5,10 +5,14 @@ import type {
   RpcHandlerError,
   RpcImageClient,
   RpcParameterClient,
+  RpcRenderOutcome,
+  RpcRenderOutcomeEvent,
   RpcRuntimeClient,
   CaptureWorkbenchView,
 } from '@taucad/chat/rpc';
+import { modelRenderBudget, modelRenderSizeGate } from '@taucad/chat/rpc';
 import type { GetParametersOutput } from '@taucad/chat/schemas/tools/parameter';
+import { isDefaultCaptureAngles } from '@taucad/chat/schemas/tools/screenshot';
 import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import type { ModelMechanism, ModelSummary } from '@taucad/chat/schemas/tools/evaluate-model';
 import {
@@ -32,16 +36,19 @@ import { summarizeRenderedModel } from '#runtime/model-summary.js';
 import { validateExport } from '#runtime/export-validation.js';
 import type { ModelAdmissionLimits } from '#runtime/model-summary.js';
 import { poseModelGlb } from '#runtime/model-pose.js';
+import { buildImageWarmup, buildModelRenderOptions } from '#runtime/card-look.js';
+import type { CardLookOptions } from '#runtime/card-look.js';
 
 import {
   buildCaptureExportOptions,
-  canonicalCaptureViews,
+  buildCardPictureExportOptions,
+  cardPictureBudget,
   describeCaptureSection,
   planarMultiAngleNotice,
   resolveCaptureSectionKeep,
 } from '#capture/capture-views.js';
 import { workbenchViewCamera, workbenchViewSections } from '#capture/capture-workbench-view.js';
-import type { CaptureExportOptionsInput } from '#capture/capture-views.js';
+import type { CaptureExportOptionsInput, CardPictureExportOptions } from '#capture/capture-views.js';
 import { captureFilesToDataUrls } from '#capture/capture-data-urls.js';
 
 const captureSize = 1600;
@@ -184,6 +191,18 @@ export type RuntimeAgentImageJob = (
       format: 'webp';
       exportOptions: ReturnType<typeof buildCaptureExportOptions>;
     }>
+  | Readonly<{
+      /** A delivery card's picture in the card look: an exported or delivered model's render. */
+      kind: 'card';
+      identity: string;
+      sourceFormat: 'glb';
+      sourcePath: string;
+      geometryHash: string;
+      content: Uint8Array<ArrayBuffer>;
+      format: 'webp';
+      /** A model render, or a capture's card pictures: one per angle, a batch for several. */
+      exportOptions: CardLookOptions | CardPictureExportOptions;
+    }>
 ) & { readonly signal?: AbortSignal };
 
 /** Host-specific image execution callback; rendering infrastructure remains placement-owned. @public */
@@ -203,6 +222,14 @@ export type CreateRuntimeAgentClientsInput = Readonly<{
    * has no `admission`.
    */
   admissionLimits?: () => Promise<ModelAdmissionLimits | undefined>;
+  /** Records what became of each model render; the graphics client's `recordRenderOutcome`. Omitted, none is kept. */
+  recordRenderOutcome?: (event: RpcRenderOutcomeEvent) => void;
+  /**
+   * Start the image runtime as an export or a `send_files` call starts, in parallel with it: one warm-up render
+   * ({@link buildImageWarmup}) through `exportImage`, at most one at a time, its outcome ignored. A cold renderer then
+   * starts while the model is built, not inside the render budget. Omitted or `false`, the first render starts it.
+   */
+  warmImageRuntime?: boolean;
 }>;
 
 /** Inputs for adapting one host-owned parameter actor per source target. @public */
@@ -562,6 +589,46 @@ const assertGlb = (bytes: Uint8Array<ArrayBuffer>): void => {
   }
 };
 
+/** The renderer's failure codes a render outcome keeps; any other failure is recorded as `encode`. */
+const renderFailureCodes: ReadonlySet<RpcRenderOutcome> = new Set<RpcRenderOutcome>([
+  'adapter-unavailable',
+  'device-lost',
+  'driver-unsupported',
+  'gpu',
+  'parse',
+  'encode',
+]);
+
+/** The BRep import family of the render size gate; every other model extension is a mesh. */
+const brepExtensions: ReadonlySet<string> = new Set(['step', 'stp', 'iges', 'igs', 'brep']);
+
+const extensionOf = (name: string): string => {
+  const base = name.slice(name.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  return dot <= 0 ? '' : base.slice(dot + 1).toLowerCase();
+};
+
+/**
+ * What a failed render becomes: `timeout` once the budget fired, the renderer's code when the failure carries one
+ * (the image service's `HeadlessImageError`, a host's coded error), otherwise `encode`.
+ *
+ * @param error - The failure.
+ * @param budget - The render's signal: the call's, joined with the budget.
+ * @returns The outcome to record.
+ */
+const renderOutcomeOf = (error: unknown, budget: AbortSignal): RpcRenderOutcome => {
+  if (budget.aborted) {
+    return 'timeout';
+  }
+  const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  return typeof code === 'string' && renderFailureCodes.has(code as RpcRenderOutcome)
+    ? (code as RpcRenderOutcome)
+    : 'encode';
+};
+
+/** A model render and what became of it. */
+type ModelRender = Readonly<{ render?: ExportFile; outcome: RpcRenderOutcome }>;
+
 /**
  * Build the three geometry RPC clients over one request-scoped runtime adapter.
  * @param input - Runtime, image executor, and host error projection.
@@ -577,6 +644,182 @@ export const createRuntimeAgentClients = (
 }> => {
   const runtimeFor = async (): Promise<RuntimeAgentClient> =>
     typeof input.runtime === 'function' ? input.runtime() : input.runtime;
+
+  let warming: Promise<void> | undefined;
+  let warmups = 0;
+  /**
+   * Send one warm-up render unless one is under way. Its identity is new each time, so a host that caches images by
+   * identity still reaches its runtime, which may have been released since the last render. Never throws.
+   */
+  const warmImageRuntime = (): void => {
+    if (input.warmImageRuntime !== true || warming !== undefined) {
+      return;
+    }
+    warmups += 1;
+    const warmup = buildImageWarmup();
+    const job = {
+      kind: 'card',
+      identity: `agent-host:image-warmup:${String(warmups)}`,
+      sourceFormat: 'glb',
+      sourcePath: 'image-warmup.glb',
+      geometryHash: 'image-warmup',
+      content: warmup.content,
+      format: 'webp',
+      exportOptions: warmup.exportOptions,
+    } as const;
+    const warm = async (): Promise<void> => {
+      try {
+        await input.exportImage(job);
+      } catch {
+        /* A warm-up that fails leaves the first render to start the runtime, as it did before. */
+      }
+    };
+    const current = warm();
+    warming = current;
+    /* Cleared once it settles, even when the exporter threw before it returned. */
+    const clear = async (): Promise<void> => {
+      await current;
+      if (warming === current) {
+        warming = undefined;
+      }
+    };
+    void clear();
+  };
+
+  /**
+   * Whether a kernel of this host's runtime opens the file, read from its capability manifest: what makes a file a
+   * model whose render a card shows.
+   */
+  const opensAsModel = (runtime: RuntimeAgentClient, name: string): boolean => {
+    const extension = extensionOf(name);
+    return (
+      extension !== '' &&
+      (runtime.capabilities?.registrations ?? []).some(
+        (registration) => registration.kind === 'kernel' && registration.extensions.includes(extension),
+      )
+    );
+  };
+
+  /**
+   * A document's display GLB: its default view's rendering with edges, what `screenshot` and the viewer draw.
+   *
+   * @returns The GLB and its geometry hash, or `undefined` when the default view is not a 3D model.
+   */
+  const displayGlb = async (
+    document: ReturnType<RuntimeAgentClient['open']>,
+    signal: AbortSignal,
+  ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }> | undefined> => {
+    const view = document.view(undefined, { content: { includeEdges: true } });
+    try {
+      const projected = await view.rendering({ signal });
+      if (projected.superseded || !projected.rendering.success) {
+        return undefined;
+      }
+      const artifact = asKnownArtifact(projected.rendering.artifact);
+      return artifact?.mimeType === 'model/gltf-binary'
+        ? { content: artifact.content, hash: projected.rendering.hash }
+        : undefined;
+    } finally {
+      view.close();
+    }
+  };
+
+  /** One display GLB through the image port in the card look. Never throws. */
+  const renderGlb = async (
+    glb: Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }>,
+    sourcePath: string,
+    budget: AbortSignal,
+  ): Promise<ModelRender> => {
+    try {
+      const [render] =
+        (await input.exportImage({
+          kind: 'card',
+          identity: `agent-host:card:${sourcePath}:${glb.hash}`,
+          sourceFormat: 'glb',
+          sourcePath,
+          geometryHash: glb.hash,
+          content: glb.content,
+          format: 'webp',
+          exportOptions: buildModelRenderOptions(),
+          signal: budget,
+        })) ?? [];
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      return render === undefined || render.bytes.byteLength === 0
+        ? { outcome: 'encode' }
+        : { render, outcome: 'made' };
+    } catch (error) {
+      return { outcome: renderOutcomeOf(error, budget) };
+    }
+  };
+
+  /**
+   * Open a model as a document through its import kernel and render its display GLB. Never throws: a file no kernel
+   * opens is `skipped`, one that does not import is `parse`.
+   */
+  const renderModelSource = async (
+    source: Readonly<{ path: string }> | Readonly<{ files: Readonly<Record<string, Uint8Array<ArrayBuffer>>> }>,
+    name: string,
+    budget: AbortSignal,
+  ): Promise<ModelRender> => {
+    let document: ReturnType<RuntimeAgentClient['open']> | undefined;
+    try {
+      const runtime = await runtimeFor();
+      budget.throwIfAborted();
+      if (!opensAsModel(runtime, name)) {
+        return { outcome: 'skipped' };
+      }
+      document = runtime.open({ source, watch: false, signal: budget });
+      const glb = await displayGlb(document, budget);
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      return glb === undefined ? { outcome: 'parse' } : await renderGlb(glb, name, budget);
+    } catch {
+      /* `renderGlb` never throws, so this is the open or the import failing. */
+      return { outcome: budget.aborted ? 'timeout' : 'parse' };
+    } finally {
+      document?.close();
+    }
+  };
+
+  /**
+   * The render of a successful export, before its document closes. The display GLB when the export is the
+   * document's default view (a format, no options); otherwise, or when the default view is not a 3D model, the
+   * exported file itself through its import kernel, behind the size gate. Under the call's signal and the render
+   * budget; never throws.
+   */
+  const renderExport = async (
+    request: Readonly<{
+      runtime: RuntimeAgentClient;
+      document: ReturnType<RuntimeAgentClient['open']>;
+      primary: ExportFile;
+      defaultView: boolean;
+      sourcePath: string;
+      signal: AbortSignal | undefined;
+    }>,
+  ): Promise<ModelRender> => {
+    const { runtime, document, primary, defaultView, sourcePath, signal } = request;
+    if (!opensAsModel(runtime, primary.name)) {
+      return { outcome: 'skipped' };
+    }
+    const budget = AbortSignal.any([...(signal === undefined ? [] : [signal]), AbortSignal.timeout(modelRenderBudget)]);
+    if (defaultView) {
+      const glb = await displayGlb(document, budget).catch(() => undefined);
+      if (budget.aborted) {
+        return { outcome: 'timeout' };
+      }
+      if (glb !== undefined) {
+        return renderGlb(glb, sourcePath, budget);
+      }
+    }
+    const gate = brepExtensions.has(extensionOf(primary.name)) ? modelRenderSizeGate.brep : modelRenderSizeGate.mesh;
+    if (primary.bytes.byteLength > gate) {
+      return { outcome: 'too-large' };
+    }
+    return renderModelSource({ files: { [primary.name]: primary.bytes } }, primary.name, budget);
+  };
 
   const kernelClient: RpcRuntimeClient = {
     async evaluateModel({ targetFile, includeCapabilities, options, parameters }, context) {
@@ -708,6 +951,8 @@ export const createRuntimeAgentClients = (
       context,
     ): Promise<RpcGraphicsExportModelResult> {
       const rooted = assertRootedPath(targetFile);
+      /* The export's render comes after the build and the export: start the renderer alongside them. */
+      warmImageRuntime();
       let document: ReturnType<RuntimeAgentClient['open']> | undefined;
       try {
         const runtime = await runtimeFor();
@@ -727,6 +972,22 @@ export const createRuntimeAgentClients = (
         context?.signal?.throwIfAborted();
         if (result.success) {
           const validation = validateExport(result.files);
+          /* A declared export ID or export options can change the geometry: the exported file is drawn then. */
+          const evaluated = await document.evaluation({ signal: context?.signal }).catch(() => undefined);
+          const declared =
+            evaluated !== undefined &&
+            !evaluated.superseded &&
+            evaluated.evaluation.success &&
+            evaluated.evaluation.exports.some(({ id }) => id === to);
+          const { render, outcome } = await renderExport({
+            runtime,
+            document,
+            primary: result.files[0],
+            defaultView: options === undefined && !declared,
+            sourcePath: rooted,
+            signal: context?.signal,
+          });
+          context?.signal?.throwIfAborted();
           return {
             success: true,
             exportId: result.exportId,
@@ -734,6 +995,8 @@ export const createRuntimeAgentClients = (
             ...(validation === undefined ? {} : { validation }),
             issues: [...result.issues],
             ...(result.sourceRevision === undefined ? {} : { sourceRevision: result.sourceRevision }),
+            ...(render === undefined ? {} : { render }),
+            renderOutcome: outcome,
           };
         }
         const message = issueMessage(result.issues, 'Model export failed');
@@ -754,6 +1017,17 @@ export const createRuntimeAgentClients = (
         document?.close();
       }
     },
+    async renderModelFile(file, signal) {
+      let path: string;
+      try {
+        path = assertRootedPath(file.path);
+      } catch {
+        return { outcome: 'skipped' };
+      }
+      return renderModelSource({ path }, path, signal);
+    },
+    ...(input.warmImageRuntime === true ? { warmModelRender: warmImageRuntime } : {}),
+    ...(input.recordRenderOutcome === undefined ? {} : { recordRenderOutcome: input.recordRenderOutcome }),
   };
 
   const images: RpcImageClient = {
@@ -860,7 +1134,7 @@ export const createRuntimeAgentClients = (
             context?.signal?.throwIfAborted();
             /* A 2D drawing has one canonical view, so each note tells the agent why the 3D-only parts of its request did not apply. */
             const notes = [
-              ...(captureInput.mode === 'multi_angle' ? [planarMultiAngleNotice(rendering.view)] : []),
+              ...(isDefaultCaptureAngles(captureInput.angles) ? [] : [planarMultiAngleNotice(rendering.view)]),
               ...(captureInput.workbenchView === undefined
                 ? []
                 : [
@@ -883,13 +1157,13 @@ export const createRuntimeAgentClients = (
           if (saved?.status === 'refused') {
             return { success: false, errorCode: rpcClientErrorCode.validationError, message: saved.message };
           }
-          const exportOptions = buildCaptureExportOptions({
-            mode: captureInput.mode,
-            size: captureSize,
+          const recipe = {
+            angles: captureInput.angles,
             ...(captureInput.includeEdges === undefined ? {} : { includeEdges: captureInput.includeEdges }),
             ...(captureInput.section === undefined ? {} : { section: captureInput.section }),
             ...(saved === undefined ? {} : { workbench: saved.workbench }),
-          });
+          };
+          const exportOptions = buildCaptureExportOptions({ ...recipe, size: captureSize });
           // The image service keys captures by identity, so a cut is part of it.
           const sectionIdentity =
             captureInput.section === undefined
@@ -899,16 +1173,15 @@ export const createRuntimeAgentClients = (
           const poseKey = captureInput.pose === undefined ? '' : `:pose:${JSON.stringify(captureInput.pose)}`;
           /* A single capture names its canonical angle: the isometric default, or the preset a saved view frames. */
           const singleAngle: ScreenshotAngle | undefined = saved === undefined ? 'isometric' : saved.angle;
-          const count = captureInput.mode === 'multi_angle' ? canonicalCaptureViews.length : 1;
-          const names =
-            captureInput.mode === 'multi_angle'
-              ? canonicalCaptureViews.map(({ id }) => `render-${id}.webp`)
-              : ['render.webp'];
+          /* Any angle list but the isometric default is one batch, in the order asked; a saved view is one image. */
+          const batch = exportOptions.mode === 'batch' ? captureInput.angles : undefined;
+          const count = batch?.length ?? 1;
+          const names = batch === undefined ? ['render.webp'] : batch.map((id) => `render-${id}.webp`);
           const files = requireImageFiles(
             await withSectionGuidance(captureInput.section, async () =>
               input.exportImage({
                 kind: 'capture',
-                identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.mode}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+                identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
                 sourceFormat: 'glb',
                 sourcePath: targetFile,
                 geometryHash: `${rendering.hash}${poseKey}`,
@@ -922,18 +1195,41 @@ export const createRuntimeAgentClients = (
           );
           context?.signal?.throwIfAborted();
           const dataUrls = captureFilesToDataUrls(files);
+          /* WP6: the same views in the card look, a second job on the same GLB; best effort under its budget. */
+          const cardBudget = AbortSignal.any([
+            ...(context?.signal === undefined ? [] : [context.signal]),
+            AbortSignal.timeout(cardPictureBudget),
+          ]);
+          const cardFiles = await input
+            .exportImage({
+              kind: 'card',
+              identity: `agent-host:card:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+              sourceFormat: 'glb',
+              sourcePath: targetFile,
+              geometryHash: `${rendering.hash}${poseKey}`,
+              content: posed?.content ?? artifact.content,
+              format: 'webp',
+              signal: cardBudget,
+              exportOptions: buildCardPictureExportOptions(recipe),
+            })
+            .then((made) => (made?.length === count && !cardBudget.aborted ? captureFilesToDataUrls(made) : undefined))
+            .catch(() => undefined);
+          context?.signal?.throwIfAborted();
+          const card = (index: number) =>
+            cardFiles?.[index] === undefined ? {} : { cardPicture: { dataUrl: cardFiles[index] } };
           return {
             success: true,
             images:
-              captureInput.mode === 'multi_angle'
-                ? canonicalCaptureViews.map(({ id }, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]! }))
-                : [
+              batch === undefined
+                ? [
                     {
                       ...echo,
                       ...(singleAngle === undefined ? {} : { angle: singleAngle }),
                       dataUrl: dataUrls[0]!,
+                      ...card(0),
                     },
-                  ],
+                  ]
+                : batch.map((id, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]!, ...card(index) })),
             ...provenance,
             ...captureMessage(captureInput.section, posed, saved?.sentences),
           };

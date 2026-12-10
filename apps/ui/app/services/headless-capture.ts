@@ -3,11 +3,16 @@ import { asKnownArtifact } from '@taucad/runtime';
 import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
 import type { Rendering } from '@taucad/runtime';
 import {
+  buildCardPictureExportOptions,
   buildViewerCaptureImageOptions,
   canonicalCaptureViews,
+  captureAngleCamera,
+  captureAngleLabel,
+  cardPictureBudget,
   createIsometricCaptureCamera,
   captureFilesToDataUrls as encodeCaptureDataUrls,
 } from '@taucad/agent-tools/capture';
+import type { ScreenshotAngle } from '@taucad/chat/schemas/tools/screenshot';
 import type { ExportFile } from '@taucad/types';
 import { hashString } from '@taucad/utils/hash';
 import type { CameraState } from '@taucad/camera';
@@ -40,7 +45,8 @@ export { canonicalCaptureViews };
 
 export type HeadlessCaptureRecipe =
   | { readonly purpose: 'chat'; readonly mode: 'current' | 'isometric' | 'orthographic' }
-  | { readonly purpose: 'agent'; readonly mode: 'isometric' | 'orthographic'; readonly includeEdges: boolean }
+  /** The agent's `screenshot`: its angles, each once, in order; `['isometric']` is one image, any other list a batch. */
+  | { readonly purpose: 'agent'; readonly angles: readonly ScreenshotAngle[]; readonly includeEdges: boolean }
   | { readonly purpose: 'utility'; readonly mode: 'current' }
   /** A comment pin's picture: the view as the person saw it, with nothing drawn over the model (charter D7). */
   | { readonly purpose: 'pin'; readonly mode: 'current' };
@@ -95,8 +101,15 @@ export type CapturePresentationIntent = {
   readonly sectionCuts?: readonly SectionCut[];
 };
 
-/** A capture's images, and the ids of the committed cuts they leave out. */
-export type CadImageCapture = { readonly files: ExportFile[]; readonly omittedSectionCutIds: readonly string[] };
+/**
+ * A capture's images, and the ids of the committed cuts they leave out. An agent capture of a 3D view also carries
+ * its card pictures, one per image in the same order, when they were drawn inside their budget.
+ */
+export type CadImageCapture = {
+  readonly files: ExportFile[];
+  readonly omittedSectionCutIds: readonly string[];
+  readonly cardPictures?: ExportFile[];
+};
 
 /** The line a capture's caller shows the person, or gives the agent, when the capture leaves cuts out. */
 export const omittedSectionCutsNotice = 'Section cutaways narrower than 180° are not shown in captures.';
@@ -219,6 +232,36 @@ const copyCameraVector = (vector: readonly [number, number, number]): [number, n
   vector[2],
 ];
 
+/** A recipe's part of an image identity: its mode, or an agent capture's angles in order. */
+const recipeKey = (recipe: HeadlessCaptureRecipe): string =>
+  recipe.purpose === 'agent' ? recipe.angles.join(',') : recipe.mode;
+
+/** The recipe's camera mode; an agent capture has angles instead. */
+const recipeMode = (recipe: HeadlessCaptureRecipe) => (recipe.purpose === 'agent' ? undefined : recipe.mode);
+
+/** Whether a recipe draws a batch: the six orthographic views, or any agent angle list but the isometric default. */
+const isBatchRecipe = (recipe: HeadlessCaptureRecipe): boolean =>
+  recipe.purpose === 'agent'
+    ? !(recipe.angles.length === 1 && recipe.angles[0] === 'isometric')
+    : recipe.mode === 'orthographic';
+
+/** The views a batch recipe draws, in order. */
+const batchViews = (recipe: HeadlessCaptureRecipe) =>
+  recipe.purpose === 'agent'
+    ? recipe.angles.map((angle) => ({ id: angle, label: captureAngleLabel(angle), camera: captureAngleCamera(angle) }))
+    : canonicalCaptureViews.map((view) => ({ id: view.id, label: view.label, camera: captureAngleCamera(view.id) }));
+
+/** How many images a recipe draws for a 3D view. */
+const recipeImageCount = (recipe: HeadlessCaptureRecipe): number =>
+  isBatchRecipe(recipe) ? batchViews(recipe).length : 1;
+
+/** A batch view's camera with fresh vectors, as the export options take them. */
+const copyViewCamera = (camera: ReturnType<typeof captureAngleCamera>) => ({
+  ...camera,
+  direction: copyCameraVector(camera.direction),
+  up: copyCameraVector(camera.up),
+});
+
 const requireSettledArtifact = (
   snapshot: SnapshotFrom<typeof cadMachine>,
   selectedRendering?: Rendering,
@@ -269,8 +312,60 @@ const requireImages = (
   }
 };
 
+/** What one settled capture drew: its images, and an agent capture's card pictures when it drew them. */
+type SettledCapture = { readonly files: ExportFile[]; readonly cardPictures?: ExportFile[] };
+
 /** Capture from an already-settled CAD snapshot through the shared image service. */
 export const captureSettledCadImages = async (options: CaptureSettledCadImagesOptions): Promise<ExportFile[]> => {
+  const { files } = await captureSettled(options);
+  return files;
+};
+
+/**
+ * Draw an agent capture's card pictures: the same angles, cuts, pose and display in the delivery card's look, as a
+ * second image job on the same GLB (chat file delivery blueprint, Feature views). Best effort: a failure or a job past
+ * {@link cardPictureBudget} leaves the capture as it was, and the time each picture added is recorded.
+ *
+ * @returns One picture per image of the capture, or `undefined`.
+ */
+const drawCardPictures = async ({
+  imageService,
+  job,
+  exportOptions,
+  count,
+}: {
+  readonly imageService: Pick<HeadlessImageService, 'export'>;
+  readonly job: Omit<
+    Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>,
+    'format' | 'exportOptions' | 'kind'
+  >;
+  readonly exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'];
+  readonly count: number;
+}): Promise<ExportFile[] | undefined> => {
+  const startedAt = performance.now();
+  try {
+    const files = await imageService.export({
+      ...job,
+      kind: 'capture',
+      identity: `${job.identity}:card`,
+      format: 'webp',
+      exportOptions,
+      signal: AbortSignal.timeout(cardPictureBudget),
+    });
+    return requireImages(files, { count, mimeType: 'image/webp' });
+  } catch (error) {
+    console.warn('Tau could not draw the card pictures of a capture; the card shows the capture.', error);
+    return undefined;
+  } finally {
+    recordHeadlessImageTiming('capture.card-picture', startedAt, {
+      count,
+      // Milliseconds each picture added.
+      perView: (performance.now() - startedAt) / count,
+    });
+  }
+};
+
+const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<SettledCapture> => {
   const { cadSnapshot, cameraState, imageService, presentation, recipe } = options;
   // A pin's picture may draw the preview frame it was placed on; every other capture waits for a committed one.
   const { artifact, rendering, entryPath } = requireSettledArtifact(
@@ -300,7 +395,7 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
         ...(annotated ? { lengthSymbol: artifact.units?.length ?? 'mm' } : {}),
       },
     });
-    return requireImages(files, { count: 1, mimeType: 'image/png' });
+    return { files: requireImages(files, { count: 1, mimeType: 'image/png' }) };
   }
 
   const includeEdges = recipe.purpose === 'agent' ? recipe.includeEdges : true;
@@ -318,13 +413,17 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
         })
       : undefined;
   const prepared =
-    recipe.mode === 'current' && presentation?.model
+    recipeMode(recipe) === 'current' && presentation?.model
       ? await prepareCapturePresentation(artifact.content, {
           ...presentation.model,
           sourceFile: entryPath,
           geometryHash: rendering.hash,
         })
       : undefined;
+  const shownPrimitives = visiblePrimitives
+    ? (prepared?.remapPrimitives(visiblePrimitives) ?? visiblePrimitives)
+    : undefined;
+  const drawsEdges = includeEdges && presentation?.enableLines !== false;
   const common = {
     width,
     height,
@@ -332,35 +431,27 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
     ...buildViewerCaptureImageOptions({ width, height, colorScheme: 'light' }),
     background,
     ...(presentation?.enableSurfaces === false ? { surfaces: false } : {}),
-    ...(!includeEdges || presentation?.enableLines === false ? { lines: false } : {}),
+    ...(drawsEdges ? {} : { lines: false }),
     world: tauWorld,
-    ...(visiblePrimitives
-      ? { visiblePrimitives: prepared?.remapPrimitives(visiblePrimitives) ?? visiblePrimitives }
-      : {}),
+    ...(shownPrimitives === undefined ? {} : { visiblePrimitives: shownPrimitives }),
     ...toSectionExportOptions(presentation?.sectionCuts),
     ...(annotated ? { axes: true, scaleBar: true } : {}),
   } as const;
   let exportOptions: GlbCaptureOptions;
-  if (recipe.mode === 'orthographic') {
+  if (isBatchRecipe(recipe)) {
     exportOptions = {
       ...common,
       mode: 'batch',
-      views: canonicalCaptureViews.map((view) => ({
+      views: batchViews(recipe).map((view) => ({
         id: view.id,
         label: annotated ? normalizeImageLabel(view.label) : view.label,
-        camera: {
-          framing: 'bounds',
-          direction: copyCameraVector(view.direction),
-          up: copyCameraVector(view.up),
-          margin: 0.1,
-          projection: { kind: 'orthographic' },
-        },
+        camera: copyViewCamera(view.camera),
       })),
       quality: 1,
     } as const;
   } else {
     let camera: SingleGlbCamera | undefined;
-    if (recipe.mode === 'isometric') {
+    if (recipe.purpose === 'agent' || recipe.mode === 'isometric') {
       camera = createIsometricCaptureCamera();
     } else if (cameraState) {
       const fixed = toNanorasterCamera({ cameraState });
@@ -387,7 +478,7 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
   }
 
   const geometryHash = prepared?.geometryHash ?? rendering.hash;
-  const identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipe.mode}`;
+  const identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipeKey(recipe)}`;
   const job = {
     kind: 'capture',
     identity,
@@ -397,11 +488,27 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
     content: prepared?.content ?? artifact.content,
     exportOptions,
   } as const;
-  const files = await imageService.export(format === 'webp' ? { ...job, format: 'webp' } : { ...job, format: 'png' });
-  return requireImages(files, {
-    count: recipe.mode === 'orthographic' ? canonicalCaptureViews.length : 1,
-    mimeType: format === 'webp' ? 'image/webp' : 'image/png',
+  const files = requireImages(
+    await imageService.export(format === 'webp' ? { ...job, format: 'webp' } : { ...job, format: 'png' }),
+    { count: recipeImageCount(recipe), mimeType: format === 'webp' ? 'image/webp' : 'image/png' },
+  );
+  if (recipe.purpose !== 'agent') {
+    return { files };
+  }
+  /* The card picture shows what the capture shows: its components, cuts and display, never its gizmo or scale bar. */
+  const card = buildCardPictureExportOptions({ angles: recipe.angles, includeEdges: drawsEdges });
+  const cardPictures = await drawCardPictures({
+    imageService,
+    job,
+    exportOptions: {
+      ...card,
+      ...(presentation?.enableSurfaces === false ? { surfaces: false } : {}),
+      ...(shownPrimitives === undefined ? {} : { visiblePrimitives: shownPrimitives }),
+      ...toSectionExportOptions(presentation?.sectionCuts),
+    },
+    count: files.length,
   });
+  return cardPictures === undefined ? { files } : { files, cardPictures };
 };
 
 /**
@@ -411,7 +518,7 @@ export const captureSettledCadImages = async (options: CaptureSettledCadImagesOp
 export const captureCadImages = async (options: CaptureCadImagesOptions): Promise<CadImageCapture> => {
   const graphicsSnapshot = options.graphicsRef?.getSnapshot();
   const cameraState =
-    options.recipe.mode === 'current'
+    recipeMode(options.recipe) === 'current'
       ? copyCameraState(options.cameraState ?? getGraphicsCameraState(options.graphicsRef))
       : undefined;
   const presentation = snapshotPresentationIntent(graphicsSnapshot);
@@ -420,7 +527,7 @@ export const captureCadImages = async (options: CaptureCadImagesOptions): Promis
   const rendering = options.heldRendering ?? (options.captureRendering ? await options.captureRendering() : undefined);
   const cadSnapshot = rendering === undefined ? await awaitFreshRender(options.cadRef) : options.cadRef.getSnapshot();
   recordHeadlessImageTiming('capture.freshness', freshnessStartedAt);
-  const files = await captureSettledCadImages({
+  const { files, cardPictures } = await captureSettled({
     cadSnapshot,
     cameraState,
     presentation,
@@ -431,7 +538,7 @@ export const captureCadImages = async (options: CaptureCadImagesOptions): Promis
   const omittedSectionCutIds = (presentation?.sectionCuts ?? [])
     .filter((cut) => isOmittedFromCapture(cut))
     .map(({ id }) => id);
-  return { files, omittedSectionCutIds };
+  return cardPictures === undefined ? { files, omittedSectionCutIds } : { files, omittedSectionCutIds, cardPictures };
 };
 
 /**

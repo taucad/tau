@@ -2,8 +2,8 @@
  * Order-preserving assistant activity grouping and semantic tool summaries.
  *
  * Adjacent reasoning parts form one reasoning disclosure. Adjacent tool parts
- * form one activity disclosure. Text, visible data, and exported artifacts
- * remain standalone chronological barriers.
+ * form one activity disclosure, exports among them. Text, visible data, and
+ * the files a turn hands over remain standalone chronological barriers.
  */
 
 import type { MyMessagePart } from '@taucad/chat';
@@ -31,6 +31,7 @@ export type ActivityFamily =
   | 'parameter-edit'
   | 'render'
   | 'screenshot'
+  | 'export'
   | 'test'
   | 'history'
   | 'packages'
@@ -81,6 +82,7 @@ const staticFamilies = new Map<string, ActivityFamily>([
   // Durable pre-migration turns remain readable; these names are display-only, never tool registrations.
   ['tool-get_kernel_result', 'render'],
   ['tool-screenshot', 'screenshot'],
+  ['tool-export_model', 'export'],
   ['tool-test_model', 'test'],
   ['tool-shell', 'execute'],
   // The chat's latest task-list update stands on its own as the task card and a superseded one is not drawn
@@ -107,6 +109,8 @@ const nativeFamilies = new Map<string, ActivityFamily>([
   ['evaluate_model', 'render'],
   ['get_kernel_result', 'render'],
   ['screenshot', 'screenshot'],
+  ['export_model', 'export'],
+  ['export_geometry', 'export'],
   ['test_model', 'test'],
   ['shell', 'execute'],
   ['update_todos', 'plan'],
@@ -182,6 +186,11 @@ const familyLabels: Record<Exclude<ActivityFamily, 'other'>, Record<SummaryState
     active: 'Capturing images',
     approval: 'Image capture awaiting approval',
     completed: 'Captured images',
+  },
+  export: {
+    active: 'Exporting models',
+    approval: 'Model exports awaiting approval',
+    completed: 'Exported models',
   },
   test: {
     active: 'Running tests',
@@ -345,11 +354,11 @@ export const classifyActivityPart = (part: MyMessagePart): ActivityCategory => {
     if (isQuestionTool(nativeName ?? agentToolName(part))) {
       return 'data';
     }
-    return nativeName === 'export_model' || nativeName === 'export_geometry' || nativeName === 'arrange_workbench'
-      ? 'write'
-      : 'research';
+    /* A hand-over stands in view; an export is work and folds with the rest, whatever its state or files (file
+     * delivery blueprint R5, R7). */
+    return nativeName === 'send_files' || nativeName === 'arrange_workbench' ? 'write' : 'research';
   }
-  if (part.type === 'tool-export_model' || part.type === 'tool-arrange_workbench') {
+  if (part.type === 'tool-send_files' || part.type === 'tool-arrange_workbench') {
     return 'write';
   }
   if (staticFamilies.has(part.type)) {

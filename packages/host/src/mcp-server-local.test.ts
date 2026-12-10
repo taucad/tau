@@ -247,7 +247,7 @@ describe('serveLocalHostMcp', () => {
       const capture = await dispatch(
         {
           rpcName: rpcName.captureImages,
-          args: { mode: 'multi_angle', targetFile: 'main.ts' },
+          args: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.ts' },
         },
         { toolCallId: 'shot' },
       );

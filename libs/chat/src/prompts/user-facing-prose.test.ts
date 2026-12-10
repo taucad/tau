@@ -7,7 +7,7 @@ const paragraphs = (block: string): string[] => block.split('\n\n');
 /* The texts as the agent user-facing prose blueprint gives them (C1 and C9). A wording round edits the paragraphs in
  * `user-facing-prose.ts` and these copies together, so a change to either is a reviewed change to both. */
 const blueprintSection = `<user_facing_prose>
-The reader is most likely a 3D-printing hobbyist who does not read code. They see your text outside tool calls, task titles and notes, question cards, the names of the checks you write, and view names: write those for them, as "you", in the language they write in. Reasoning, code and other tool arguments stay technical.
+The reader is most likely a 3D-printing hobbyist who does not read code. They see your text outside tool calls, task titles and notes, question cards, the names of the checks you write, view names, and the captions and labels of files you send: write those for them, as "you", in the language they write in. Reasoning, code and other tool arguments stay technical.
 
 Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
@@ -24,7 +24,7 @@ Final reply: plain sentences, usually 40-120 words, in this order, skipping what
 Task titles and notes name what the person gets ("Shape the handle", "Check the lid fits"), never a file, tool, test or internal step such as loading skills or writing checks. Question options use their words: what they get or what they see on the machine, never a technique or an internal value. Name each check as a plain statement of the requirement ("the hole is 10 mm across"). Where another instruction says what to write to the person, this section decides, except that machine and print-job messages are reported as their tools say.
 </user_facing_prose>`;
 const blueprintExternalBlock = `<user_facing_prose>
-This chat runs inside Tau, a CAD app. The reader is most likely a 3D-printing hobbyist who does not read code. Tau shows them your messages, your plan or to-do items, question cards and view names, and shows the model in its viewer: write those for them, as "you", in the language they write in. Reasoning, code, commands and tool arguments stay technical. For text the person reads, this section replaces the Tau guidance above and your own defaults for coding work: where that guidance says to name the case you met when reporting done, settle it in your reasoning and tell the person what you confirmed.
+This chat runs inside Tau, a CAD app. The reader is most likely a 3D-printing hobbyist who does not read code. Tau shows them your messages, your plan or to-do items, question cards, view names and the captions and labels of files you send, and shows the model in its viewer: write those for them, as "you", in the language they write in. Reasoning, code, commands and tool arguments stay technical. For text the person reads, this section replaces the Tau guidance above and your own defaults for coding work: where that guidance says to name the case you met when reporting done, settle it in your reasoning and tell the person what you confirmed.
 
 Tell them:
 - what they now have, as a physical object: sizes with units, what fits what;
@@ -47,7 +47,7 @@ describe('the user-facing prose section', () => {
   });
 
   it('should stay within its 3,400-byte cap', () => {
-    expect(bytes(userFacingProseSection)).toBe(3194);
+    expect(bytes(userFacingProseSection)).toBe(3237);
     expect(bytes(userFacingProseSection)).toBeLessThanOrEqual(3400);
   });
 
@@ -59,7 +59,7 @@ describe('the user-facing prose section', () => {
     expect(paragraphs(userFacingProseSection)).toHaveLength(6);
     expect(reader).toContain('a 3D-printing hobbyist who does not read code');
     expect(reader).toContain(
-      'task titles and notes, question cards, the names of the checks you write, and view names',
+      'task titles and notes, question cards, the names of the checks you write, view names, and the captions and labels of files you send',
     );
     expect(reader).toContain('Reasoning, code and other tool arguments stay technical.');
     expect(tell?.startsWith('Tell them:\n- what they now have')).toBe(true);
@@ -80,7 +80,7 @@ describe("the external agents' reply-style block", () => {
   });
 
   it('should stay within its 3,800-byte cap', () => {
-    expect(bytes(externalReplyStyleBlock)).toBe(3563);
+    expect(bytes(externalReplyStyleBlock)).toBe(3606);
     expect(bytes(externalReplyStyleBlock)).toBeLessThanOrEqual(3800);
   });
 

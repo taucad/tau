@@ -1692,7 +1692,7 @@ describe('external tool-call chunks', () => {
             ...(nativeName === undefined ? {} : { nativeName }),
             content: [{ type: 'content', content: { type: 'image', mimeType: 'image/png', data: 'cHJldmlldw==' } }],
           },
-          content: { targetFile: 'main.ts', mode: 'single' },
+          content: { targetFile: 'main.ts', angles: ['isometric'] },
           metadata,
         },
         blocks,
@@ -2093,7 +2093,7 @@ describe('chat activity indicator closeout: projection seams', () => {
         role: 'tool-input',
         toolCallId: 'screenshot-call',
         toolName: 'screenshot',
-        content: { targetFile: 'main.py', mode: 'multi_angle' },
+        content: { targetFile: 'main.py', angles: ['front', 'back', 'right', 'left', 'top', 'bottom'] },
         metadata: { tauInternal: { origin: 'external', agentId, presentation: 'tau-mcp' } },
       } as const;
       const result = await reduce([

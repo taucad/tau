@@ -87,7 +87,7 @@ describe('tool disclosure content parity', () => {
         part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
-          input: { ...input, mode: 'single' },
+          input: { ...input, angles: ['isometric'] },
           output: { images: [{ view: 'front', dataUrl: 'offloaded:image' }] },
         })}
       />,
@@ -102,7 +102,7 @@ describe('tool disclosure content parity', () => {
         part={admittedForTest({
           toolCallId: 'image',
           state: 'output-available',
-          input: { ...input, mode: 'single' },
+          input: { ...input, angles: ['isometric'] },
           output: { images: [{ view: 'front', dataUrl: 'data:image/png;base64,AA==' }] },
         })}
       />,

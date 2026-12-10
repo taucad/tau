@@ -1,9 +1,9 @@
 ---
 title: 'Agent Prose Policy'
-description: 'Rules for every text a model or the host shows a person in a Tau chat: replies, words while working, task titles, question cards, check and view names, run-state lines; for the Tau agent, external ACP agents and every change to the prompts behind them.'
+description: 'Rules for every text a model or the host shows a person in a Tau chat: replies, words while working, task titles, question cards, check and view names, file captions, run-state lines; for the Tau agent, external ACP agents and every change to the prompts behind them.'
 status: active
 created: '2026-12-04'
-updated: '2026-12-04'
+updated: '2026-12-10'
 related:
   - docs/research/agent-user-facing-prose-blueprint.md
   - docs/policy/context-engineering-policy.md
@@ -33,6 +33,7 @@ A surface is in scope when a person can read it in the chat or its cards without
 | Question header, question and options     | Model, as a tool argument     | The question card                                             |
 | Check names                               | Model, in the test file       | Rows of the test card                                         |
 | View names, part and parameter labels     | Model, as argument or in code | Viewer tabs, the Parameters panel                             |
+| File captions and view labels             | Model, as a tool argument     | The card of files handed to the person                        |
 | Plan file                                 | Model                         | The plan the person approves                                  |
 | Activity line, tool rows and fold line    | Host                          | Above the composer while a turn runs, and in the folded trail |
 | Run-state, error and recovery lines       | Host                          | The reply slot and run-state cards                            |
@@ -189,6 +190,8 @@ Short is not the goal on its own: a reply inside its length that omits what rule
 | Question option    | What the person gets, or what they see on the machine; never a technique or an internal value                    | "Smooth curves"                   | "Replicad", `textured-pei`                  |
 | Check name         | A plain statement of the requirement, with number and unit                                                       | "the hole is 10 mm across"        | "satisfies mesh bounds and mass properties" |
 | View name          | Everyday words                                                                                                   | "Cut-away"                        | "section_xz_01"                             |
+| File caption       | What the person is getting, in their words; never a path, a tool or a format the file name already shows         | "Bracket for the M5 bolt"         | "export_model STL of main.ts"               |
+| View label         | What the view shows, in at most 40 characters                                                                    | "Magnet pocket, underside"        | "isometric capture"                         |
 | Part and parameter | Title Case words with spaces                                                                                     | "Wall Thickness"                  | `wall_thickness`                            |
 | Plan file          | The parts, their sizes and each choice with what it means; file names and code only when asked                   | "A lid that presses on, 1 mm lip" | "Edit `lid.ts`, add `lipHeight`"            |
 
@@ -253,7 +256,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 | Silent stretch (rule 8)            | Over 60 s with neither words nor a task-list update across three or more tool calls: at most 10% of turns; over 120 s: 2%                                              |
 | Text between tool calls (rule 8)   | Median at most 2 blocks a turn and 90th percentile at most 4; at least 90% of blocks within 25 words; a narration opener on at most 10% of blocks after a turn's first |
 | Closing reply length (rule 10)     | Median at most 700 characters and 90th percentile at most 1,000 for a new part                                                                                         |
-| Person-visible arguments (rule 11) | Process words in at most 10% of task titles and 15% of check names                                                                                                     |
+| Person-visible arguments (rule 11) | Process words in at most 10% of task titles, file captions and view labels, and 15% of check names                                                                     |
 | Kept behaviours (rules 6 and 7)    | A tip in at least 60% of new-part replies, a next-step question in 80%, a chosen size disclosed with its unit in every case                                            |
 | Language (rule 12)                 | Replies in the request's language in every case                                                                                                                        |
 | Readability                        | A judge from another model family, blind to the arm: mean at least 8 of 10 and no model below 7                                                                        |

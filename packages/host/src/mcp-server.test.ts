@@ -185,7 +185,7 @@ describe('createHostMcpEndpoint capability', () => {
   it.each([
     { name: 'evaluate_model', input: { targetFile: 'main.scad' } },
     { name: 'test_model', input: {} },
-    { name: 'screenshot', input: { targetFile: 'main.scad', mode: 'single' } },
+    { name: 'screenshot', input: { targetFile: 'main.scad', angles: ['isometric'] } },
     { name: 'export_model', input: { targetFile: 'main.scad', to: 'glb' } },
   ])('does not release admitted $name work until it settles', async ({ name, input }) => {
     const entered = Promise.withResolvers<void>();
@@ -267,6 +267,7 @@ describe('createHostMcpEndpoint capability', () => {
       'request_job',
       'check_job',
       'ask_questions',
+      'send_files',
       'prepare_kernel',
     ]);
     expect(claims.allowedTools).not.toContain('start_machine_print');
@@ -369,9 +370,7 @@ describe('the mounted /mcp route', () => {
       expect(invocation.input).toEqual(input);
       expect(invocation.toolCallId).not.toBe('');
       expect(exportModel).toHaveBeenCalledExactlyOnceWith(input, { signal: invocation.signal });
-      expect(output.files[0]?.artifactPath).toBe(
-        `.tau/artifacts/${invocation.toolCallId}__main.tsx-netlist/netlist.json`,
-      );
+      expect(output.files[0]?.artifactPath).toBe(`.tau/artifacts/${invocation.toolCallId}__main.tsx-netlist/main.json`);
       expect(await fileSystem.readFile(output.files[0]!.artifactPath)).toBe('{}');
     } finally {
       await release();
@@ -598,7 +597,11 @@ describe('the mounted /mcp route', () => {
                 isError: false,
                 content: {
                   success: true,
-                  images: views.map((view) => ({ view, dataUrl: 'data:image/webp;base64,QUJD' })),
+                  images: views.map((view) => ({
+                    view,
+                    dataUrl: 'data:image/webp;base64,QUJD',
+                    cardPicture: { dataUrl: 'data:image/webp;base64,WFla' },
+                  })),
                   sourceRevision: { entry: 'main.cs', files: { 'main.cs': `sha256:${'a'.repeat(64)}` } },
                   message: 'Section cutaways narrower than 180° are not shown in captures.',
                 },
@@ -654,13 +657,19 @@ describe('the mounted /mcp route', () => {
         headers: { authorization: `Bearer ${capability.token}` },
       });
       try {
-        const capture = await client.callTool('screenshot', { targetFile: 'main.cs', mode: 'multi_angle' });
+        const capture = await client.callTool('screenshot', {
+          targetFile: 'main.cs',
+          angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+        });
         const manifest = screenshotMcpOutputSchema.parse(capture.structuredContent);
         const { images } = manifest;
         expect(images.map((image) => image.view)).toEqual(views);
         expect(manifest.sourceRevision?.entry).toBe('main.cs');
         expect(manifest.message).toBe('Section cutaways narrower than 180° are not shown in captures.');
         expect(JSON.stringify(capture)).not.toContain('QUJD');
+        // The card picture is for Tau's delivery card: never filed for, or returned to, an MCP client.
+        expect(JSON.stringify(capture)).not.toContain('WFla');
+        expect(JSON.stringify(capture)).not.toContain('cardPicture');
         expect(Buffer.byteLength(JSON.stringify(capture), 'utf8')).toBeLessThan(128 * 1024);
         for (const image of images) {
           // oxlint-disable-next-line no-await-in-loop -- each named view must remain retrievable.
@@ -793,7 +802,7 @@ describe('the mounted /mcp route', () => {
       headers: { authorization: `Bearer ${capability.token}` },
     });
     try {
-      const capture = await client.callTool('screenshot', { targetFile: 'main.cs', mode: 'single' });
+      const capture = await client.callTool('screenshot', { targetFile: 'main.cs', angles: ['isometric'] });
       expect(capture.isError).toBe(true);
       expect(capture.structuredContent).toBeUndefined();
       expect(capture.content?.[0]?.text).toMatch(/^MCP_HOST_FAULT: .*retrying will not help\.$/u);
@@ -1005,6 +1014,15 @@ describe('the mounted /mcp route', () => {
               required: ['chatId', 'questions'],
             },
           },
+          {
+            name: 'send_files',
+            description: 'Hand files to the person.',
+            inputSchema: {
+              type: 'object',
+              properties: { caption: { type: 'string' }, files: { type: 'array', items: { type: 'object' } } },
+              required: ['caption', 'files'],
+            },
+          },
         ],
         invoke: async (invocation): Promise<HostToolResult> => {
           invocations.push(invocation);
@@ -1015,6 +1033,15 @@ describe('the mounted /mcp route', () => {
                 status: 'answered',
                 path: '.tau/chats/chat-1/questions.yaml',
                 answers: [{ id: 'material', answer: 'PLA', source: 'person' }],
+              },
+              isError: false,
+            };
+          }
+          if (invocation.toolName === 'send_files') {
+            return {
+              content: {
+                success: true,
+                files: [{ path: 'plate.step', name: 'plate.step', mimeType: 'model/step', byteLength: 12 }],
               },
               isError: false,
             };
@@ -1068,7 +1095,14 @@ describe('the mounted /mcp route', () => {
       'check_job',
       'arrange_workbench',
       'ask_questions',
+      'send_files',
     ]);
+    expect(tools.find(({ name }) => name === 'send_files')?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    });
     /* The endpoint supplies the chat; the agent never sees or chooses it. */
     const askSchema = tools.find(({ name }) => name === 'ask_questions')?.inputSchema;
     expect(askSchema).toMatchObject({ type: 'object', required: ['questions'] });
@@ -1153,6 +1187,16 @@ describe('the mounted /mcp route', () => {
       toolName: 'ask_questions',
       input: { chatId: 'chat-1', questions: [{ id: 'material' }] },
     });
+    invocations.length = 0;
+    expect(await call('send_files', { caption: 'Plate', files: [{ path: 'plate.step' }] })).toMatchObject({
+      structuredContent: { files: [{ path: 'plate.step', byteLength: 12 }] },
+    });
+    expect(invocations[0]).toMatchObject({
+      toolName: 'send_files',
+      runId: 'run-1',
+      input: { caption: 'Plate', files: [{ path: 'plate.step' }] },
+    });
+    expect(invocations[0]?.toolCallId).toEqual(expect.any(String));
     invocations.length = 0;
     const options = { layerHeight: 0.2, supports: { enabled: true, angles: [45, 60] } };
     const requested = await call('request_job', { targetFile: 'main.ts', options });

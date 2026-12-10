@@ -724,6 +724,12 @@ const PushPageStripContext = React.createContext(false);
 const pushOverlayKeptSelector =
   '[data-slot=drawer-handle-row], [data-slot=drawer-release-close], [data-slot=push-page-layer]';
 
+/**
+ * The parts of a push host's content a page covers: its children but its own, with a {@link DrawerGrabStrip}'s header
+ * in place of the strip, whose `display: contents` boxes neither paint nor fade.
+ */
+const pushOverlayCoveredSelector = `:scope > :not(${pushOverlayKeptSelector}):not([data-slot=drawer-grab-strip]), :scope > [data-slot=drawer-grab-strip] > [data-vaul-handle-hitarea] > *`;
+
 /** Whether a {@link DrawerBar} is the header of a pushed page that is a grab strip. */
 const DrawerBarStripContext = React.createContext(false);
 
@@ -1189,8 +1195,8 @@ function DrawerContent({
     if (!isPushOverlay || !isPushed || !contentElement) {
       return undefined;
     }
-    const covered = [...contentElement.children].filter(
-      (child): child is HTMLElement => child instanceof HTMLElement && !child.matches(pushOverlayKeptSelector),
+    const covered = [...contentElement.querySelectorAll(pushOverlayCoveredSelector)].filter(
+      (part): part is HTMLElement => part instanceof HTMLElement,
     );
     for (const child of covered) {
       child.inert = true;
@@ -1313,7 +1319,7 @@ function DrawerContent({
           /* While a page is pushed, it alone shows under the grabber; the content it replaces stays mounted. Under a
              docked pane's page the content also keeps its box, and the sheet takes the page's ground up to its grabber. */
           isPushOverlay
-            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:pointer-events-none [&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:opacity-0 data-pushed:[--drawer-surface:var(--drawer-ground)]!'
+            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:pointer-events-none [&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:opacity-0 [&[data-pushed]>[data-slot=drawer-grab-strip]>[data-vaul-handle-hitarea]>*]:pointer-events-none [&[data-pushed]>[data-slot=drawer-grab-strip]>[data-vaul-handle-hitarea]>*]:opacity-0 data-pushed:[--drawer-surface:var(--drawer-ground)]!'
             : '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:hidden',
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',

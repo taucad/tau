@@ -252,14 +252,22 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   let streamingRequest = 0;
   const terminalWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<number>>>();
   let terminalRequest = 0;
-  const ratingWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<'held' | 'pending'>>>();
+  /* Each rating is keyed to the utility it was posted to: only that utility answers it, and its exit or teardown
+   * answers it `pending` whether or not it is still current. */
+  const ratingWaiters = new Map<
+    string,
+    Readonly<{ owner: UtilityProcess; answer: ReturnType<typeof Promise.withResolvers<'held' | 'pending'>> }>
+  >();
   let ratingRequest = 0;
-  /** Answer every rating still waiting `pending`: its utility is gone, so the page delivers it again. */
-  const answerRatingsPending = (): void => {
-    for (const pending of ratingWaiters.values()) {
-      pending.resolve('pending');
+  /** Answer `pending` every rating waiting on `owner`, or every rating without one: its utility is gone, so the page
+   * delivers it again. */
+  const answerRatingsPending = (owner?: UtilityProcess): void => {
+    for (const [requestId, waiter] of ratingWaiters) {
+      if (owner === undefined || waiter.owner === owner) {
+        ratingWaiters.delete(requestId);
+        waiter.answer.resolve('pending');
+      }
     }
-    ratingWaiters.clear();
   };
   /* Roots with a release in flight, by how many. `releaseAgentHost` awaits the
    * utility, and a window that remounts inside that wait re-adopts the project
@@ -474,8 +482,11 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
     }
     if (type === 'agent-host-rating-answered' && typeof requestId === 'string') {
       const waiter = ratingWaiters.get(requestId);
+      if (waiter?.owner !== spawned) {
+        return;
+      }
       ratingWaiters.delete(requestId);
-      waiter?.resolve((frame as Record<string, unknown>)['answer'] === 'held' ? 'held' : 'pending');
+      waiter.answer.resolve((frame as Record<string, unknown>)['answer'] === 'held' ? 'held' : 'pending');
       return;
     }
     if (type === 'terminal-sessions-answered' && typeof requestId === 'string') {
@@ -693,6 +704,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
     /* No restart policy by ruling: a dead utility is simply forgotten, and the
      * next `connect()` forks a fresh one. Nothing here retries on its own. */
     spawned.on('exit', () => {
+      answerRatingsPending(spawned);
       if (utility === spawned) {
         utility = undefined;
         settleQuiescence?.({ status: 'host-exited' });
@@ -706,7 +718,6 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           pending.reject(new Error('The desktop services host exited while binding a machine.'));
         }
         bindingWaiters.clear();
-        answerRatingsPending();
       }
     });
     spawned.on('message', (message: unknown) => {
@@ -947,6 +958,9 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           clearTimeout(timer);
         }
         if (utilityTeardown) {
+          if (utility !== undefined) {
+            answerRatingsPending(utility);
+          }
           utility?.kill();
           utility = undefined;
           releaseRuntimeLeases();
@@ -978,7 +992,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       ratingRequest += 1;
       const requestId = `agent-host-rating-${String(ratingRequest)}`;
       const pending = Promise.withResolvers<'held' | 'pending'>();
-      ratingWaiters.set(requestId, pending);
+      ratingWaiters.set(requestId, { owner: spawned, answer: pending });
       try {
         spawned.postMessage({ ...rating, type: 'agent-host-rated', requestId });
         return await pending.promise;

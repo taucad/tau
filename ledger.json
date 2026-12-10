@@ -1,33 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T23:55:43.369Z",
+  "updatedAt": "2026-12-10T23:56:57.964Z",
   "ingested": [
-    {
-      "run": 45912165353,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2921",
-      "sha": "10efeacb27e603e5d6e3abd93cb11f56e745ecac",
-      "at": "2026-11-26T23:56:23Z",
-      "conclusion": "cancelled",
-      "artifacts": 24,
-      "counted": 27852,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45912293663,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2918",
-      "sha": "21bc120fa7909cb8c2788807f948a00eeac67ddc",
-      "at": "2026-11-26T23:56:31Z",
-      "conclusion": "cancelled",
-      "artifacts": 30,
-      "counted": 14914,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45912441728,
       "attempt": 1,
@@ -24365,6 +24339,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48676128064,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b9bba98f7614c7e86f5ec4e6921fc1afb6e28059",
+      "at": "2026-12-10T23:55:52Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24711,14 +24698,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 541,
-      "tests": 541,
+      "executions": 542,
+      "tests": 542,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-10T23:40:57Z",
+      "lastSeen": "2026-12-10T23:55:52Z",
       "targets": {
-        "vitest linux-x64 project=suites": 508
+        "vitest linux-x64 project=suites": 509
       }
     },
     "archive-core:test": {
@@ -81900,20 +81887,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 45912293663,
-          "attempt": 1,
-          "at": "2026-11-26T23:56:31Z",
-          "hash": "16415250437644422492",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "21bc120fa7909cb8c2788807f948a00eeac67ddc",
-          "lineage": "pr-2918",
-          "base": "10efeacb27e603e5d6e3abd93cb11f56e745ecac",
-          "execution": 22,
-          "variantExecution": 22,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 45913508768,
           "attempt": 1,
           "at": "2026-11-27T00:15:00Z",
@@ -90155,20 +90128,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 45912293663,
-          "attempt": 1,
-          "at": "2026-11-26T23:56:31Z",
-          "hash": "9212783295316844402",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "21bc120fa7909cb8c2788807f948a00eeac67ddc",
-          "lineage": "pr-2918",
-          "base": "10efeacb27e603e5d6e3abd93cb11f56e745ecac",
-          "execution": 25,
-          "variantExecution": 25,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 45913506814,
           "attempt": 1,
@@ -198763,20 +198722,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 45912293663,
-          "attempt": 1,
-          "at": "2026-11-26T23:56:31Z",
-          "hash": "8337910332614672022",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "21bc120fa7909cb8c2788807f948a00eeac67ddc",
-          "lineage": "pr-2918",
-          "base": "10efeacb27e603e5d6e3abd93cb11f56e745ecac",
-          "execution": 24,
-          "variantExecution": 24,
-          "error": "AssertionError: one pair should land in the snap window, or this row proves nothing: [{\"requestedGapMilliseconds\":400,\"timeline\":{\"firstDragMilliseconds\":3811,\"secondDragMilliseconds\":4651,\"gapMilliseconds\":852,\"longestPauseMilliseconds\":275}},{\"requestedGapMilliseconds\":48,\"timeline\":{\"firstDragMi…",
-          "shadow": true
-        },
         {
           "run": 45913506814,
           "attempt": 1,

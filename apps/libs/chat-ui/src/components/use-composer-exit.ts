@@ -17,6 +17,12 @@ const isComposerOwned = (element: Element, container: HTMLElement): boolean => {
   return element.closest(`[${focusTrapAttribute}]`) !== null && (!otherComposer || otherComposer.contains(container));
 };
 
+/** Whether a focus target takes typing: the editor, or a field in the composer's own UI. */
+// oxlint-disable-next-line @typescript-eslint/no-restricted-types -- DOM event target
+const isTextEntry = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement);
+
 /**
  * Whether a composer's menu, popover or drawer is open: a press outside it dismisses that, not the
  * composer. Those are portalled out of every composer; the marked triggers inside one are not. One
@@ -76,6 +82,11 @@ export function useComposerExit({
       }
     };
     const handleFocusIn = (event: FocusEvent): void => {
+      /* A press that put the caret in the editor is spent: a later blur with no press before it (the keyboard's Done,
+       * or the keyboard dismissed by the system) leaves the composer rather than waiting for the next touch. */
+      if (isTextEntry(event.target) && isOwned(event.target)) {
+        wasPressedInside.current = false;
+      }
       if (!isAwaitingNextTouch.current) {
         return;
       }

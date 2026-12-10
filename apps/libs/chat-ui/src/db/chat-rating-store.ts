@@ -47,6 +47,42 @@ const recordSchema = z.strictObject({
   chats: z.record(z.string().min(1), z.record(z.string().min(1), entrySchema)),
 });
 const emptyRecord: ChatRatingRecord = { version: 1, chats: {} };
+/* A record a newer version of the page wrote: any shape beside a later version, read as far as this one knows it. */
+const newerRecordSchema = z.looseObject({ version: z.number().int().gt(1), chats: z.unknown() });
+/* An entry as this version knows it; fields a newer version added are left out. */
+const understoodEntrySchema = z.object({
+  value: z.enum(['positive', 'negative']),
+  at: z.number().nonnegative(),
+  delivered: z.literal(true).optional(),
+});
+
+/**
+ * What this version understands of a newer record's ratings: each entry in the shape it knows, skipping any other.
+ *
+ * @param chats - The newer record's `chats`.
+ * @returns The entries this version can show and deliver.
+ */
+const understoodChats = (chats: unknown): ChatRatingRecord['chats'] => {
+  const understood: Record<string, Record<string, RunRatingEntry>> = {};
+  if (typeof chats !== 'object' || chats === null || Array.isArray(chats)) {
+    return understood;
+  }
+  for (const [chatId, runs] of Object.entries(chats as Record<string, unknown>)) {
+    if (chatId === '' || typeof runs !== 'object' || runs === null || Array.isArray(runs)) {
+      continue;
+    }
+    for (const [runId, entry] of Object.entries(runs as Record<string, unknown>)) {
+      const parsed = understoodEntrySchema.safeParse(entry);
+      if (runId !== '' && parsed.success) {
+        understood[chatId] = { ...understood[chatId], [runId]: parsed.data };
+      }
+    }
+  }
+  return understood;
+};
+
+/** A record and whether a newer version wrote it, which this version reads but never writes over. */
+type ParsedRecord = Readonly<{ record: ChatRatingRecord; newer: boolean }>;
 
 /* Within this tab when the browser has no cross-tab locks (tests, older engines). */
 const localLocks = new KeyedMutex<string>();
@@ -63,7 +99,9 @@ export type ChatRatingStore = Readonly<{
   /**
    * The record as it is on disk; an absent record is empty, and an unreadable one rejects. The next write keeps the
    * unreadable bytes in the first free of `<path>.unreadable`, `.unreadable.2` and `.unreadable.3` (a fourth is
-   * dropped with a logged reason) and starts from an empty record, so it never blocks rating.
+   * dropped with a logged reason) and starts from an empty record, so it never blocks rating. A record a newer version
+   * wrote is read as far as this version understands it, and is never written over or kept aside: a write that would
+   * change it rejects and writes nothing.
    */
   read: () => Promise<ChatRatingRecord>;
   /**
@@ -119,11 +157,16 @@ export const createChatRatingStore = (
     }
   };
   const readBytes = async (): ReturnType<typeof readBytesAt> => readBytesAt(path);
-  const parse = (bytes: NonNullable<Awaited<ReturnType<typeof readBytes>>>): ChatRatingRecord =>
-    recordSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+  const parse = (bytes: NonNullable<Awaited<ReturnType<typeof readBytes>>>): ParsedRecord => {
+    const raw: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const newer = newerRecordSchema.safeParse(raw);
+    return newer.success
+      ? { record: { version: 1, chats: understoodChats(newer.data.chats) }, newer: true }
+      : { record: recordSchema.parse(raw), newer: false };
+  };
   const read = async (): Promise<ChatRatingRecord> => {
     const bytes = await readBytes();
-    return bytes === undefined ? emptyRecord : parse(bytes);
+    return bytes === undefined ? emptyRecord : parse(bytes).record;
   };
   /*
    * Under the lock: an unreadable record is kept aside in the first free of three backups and replaced. Three bound
@@ -149,24 +192,28 @@ export const createChatRatingStore = (
     }
     console.warn(`Dropping an unreadable rating record at ${path}: three are already kept, or none could be read.`);
   };
-  const readForWrite = async (): Promise<ChatRatingRecord> => {
+  const readForWrite = async (): Promise<ParsedRecord> => {
     const bytes = await readBytes();
     if (bytes === undefined) {
-      return emptyRecord;
+      return { record: emptyRecord, newer: false };
     }
     try {
       return parse(bytes);
     } catch {
       await keepAside(bytes);
-      return emptyRecord;
+      return { record: emptyRecord, newer: false };
     }
   };
   const update = async (change: (record: ChatRatingRecord) => ChatRatingRecord): Promise<ChatRatingRecord> =>
     lock(path, async () => {
-      const current = await readForWrite();
+      const { record: current, newer } = await readForWrite();
       const next = change(current);
       if (next === current) {
         return current;
+      }
+      /* Writing would drop what this version does not understand of a newer version's record. */
+      if (newer) {
+        throw new Error(`The rating record at ${path} was written by a newer version of Tau; it is left as it is.`);
       }
       await client.writeFile(path, new TextEncoder().encode(`${JSON.stringify(recordSchema.parse(next))}\n`));
       return next;

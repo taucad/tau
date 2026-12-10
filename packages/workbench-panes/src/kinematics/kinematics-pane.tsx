@@ -27,6 +27,7 @@ import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { disclosureMotion } from '@taucad/ui/components/actions';
 import { ParameterGroupCard } from '@taucad/viewer/parameters/parameter-group-card';
 import { ParametersNumberField } from '@taucad/viewer/parameters/parameters-number-field';
+import { parameterFieldDensityClass } from '@taucad/viewer/parameters/parameter-select';
 import {
   deriveModelInteractionUnitId,
   getModelInteractionUnitState,
@@ -456,15 +457,16 @@ function DriverGroup({
   const shown = isPaged ? matching.slice(0, followerPageSize) : matching;
 
   return (
-    // The header lights while its control row is pointed at, as the viewer shows the same parts.
-    <div data-slot='kinematics-driver-group' className='group/kinematics-driver'>
+    // The header lights while its control row is pointed at, as the viewer shows the same parts. The row sits in the
+    // card's content, after the header, so the header tests its own later sibling (I7).
+    <div data-slot='kinematics-driver-group'>
       <ParameterGroupCard
         title={title}
         searchTerm={term}
         isOpen={isOpen}
         trailing={isOpen ? null : <CollapsedValue dof={driver} />}
         headerProps={headerHandlers}
-        headerClassName='group-has-[[data-driver-control]:hover]/kinematics-driver:bg-sidebar-accent group-has-[[data-driver-control]:focus-within]/kinematics-driver:bg-sidebar-accent'
+        headerClassName='[&:has(~*_[data-driver-control]:hover)]:bg-sidebar-accent [&:has(~*_[data-driver-control]:focus-within)]:bg-sidebar-accent'
         onOpenChange={(next) => {
           onDisclosureChange((current) => ({
             ...current,
@@ -1334,8 +1336,8 @@ export function KinematicsPane(): React.JSX.Element {
       <div
         data-slot='kinematics-panel-body'
         data-testid='kinematics-pane'
-        /* Each joint's typed value takes the 40px touch row under a coarse pointer, as a parameter does (PN-KIN-1, I3). */
-        className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] pointer-coarse:[&_input]:text-base'
+        /* Each joint's typed value takes the parameter field density, as a parameter does (PN-KIN-1, I3, Rule 10). */
+        className={cn('flex size-full min-h-0 flex-col overflow-hidden bg-sidebar', parameterFieldDensityClass)}
       >
         <PaneSearchRegion data-slot='kinematics-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
           <SearchInput

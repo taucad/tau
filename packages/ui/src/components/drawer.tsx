@@ -45,7 +45,7 @@ type DrawerSnapState = {
   readonly names: readonly string[] | undefined;
   readonly active: ActiveSnapPoint;
   readonly setActive: (point: ActiveSnapPoint) => void;
-  /** Whether only the grabber drags the sheet (vaul's `handleOnly`), so a grab strip widens its target. */
+  /** Whether only the grabber and a grab strip drag the sheet (vaul's `handleOnly`). */
   readonly isHandleOnly: boolean;
   /** Whether the drawer slides from the bottom, the only direction whose snaps the primitive owns. */
   readonly isBottom: boolean;
@@ -347,8 +347,7 @@ function detentName(names: readonly string[] | undefined, index: number, count: 
 /**
  * Supplies Vaul's draggable drawer handle. For multiple snap points it implements the APG slider pattern:
  * arrows step, Home/End select the extremes, and Enter/Space cycle without dismissing. The current detent is announced
- * by name (Peek, Half, Full). A tap never changes the detent (`preventCycle`): the grabber's target reaches over a grab
- * strip's title, and tapping a title never moves the sheet (W1). Dragging and the keys do.
+ * by name (Peek, Half, Full). A tap never changes the detent (`preventCycle`, W1): dragging and the keys do.
  *
  * @public
  * @example <caption>Render a drawer handle.</caption>
@@ -413,32 +412,86 @@ function DrawerHandle({
   );
 }
 
+/** A pointer that moves further than this between press and release dragged the sheet; its click is not a tap. */
+const tapSlop = 8;
+
+/** Whether an event's target is in the strip's own DOM, not in a surface portaled from it. */
+const isInStrip = (event: React.SyntheticEvent): boolean =>
+  event.target instanceof Node && event.currentTarget.contains(event.target);
+
 /**
- * Marks the header row directly under a sheet's grabber as its grab strip (I3, D4). In a sheet only the grabber drags
- * (`handleOnly`), the grabber's target then reaches down over the strip, so dragging anywhere on the strip moves the
- * sheet, while the strip paints above that target and lets only its controls (buttons, links, fields) take a pointer:
- * they stay ordinary controls, and a tap on them never starts a drag. The strip is as tall as a drawer bar
- * (`--drawer-grab-strip-height`, 60px), the reach the target takes.
+ * Vaul's hit area wraps a handle's children and is `aria-hidden`; a grab strip's children are the header, which stays
+ * in the accessibility tree. React never writes the constant attribute again, so removing it once holds.
+ */
+// oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React's ref callback API passes null on detach.
+const exposeGrabStrip = (node: HTMLDivElement | null): void => {
+  node?.querySelector(':scope > [data-vaul-handle-hitarea]')?.removeAttribute('aria-hidden');
+};
+
+/**
+ * The header of a sheet that only its grabber drags (`handleOnly`) as its grab strip (I3, D4): a press anywhere on it,
+ * on its controls (Close, Back, the title, the actions) as on the space between them, starts vaul's own drag, and the
+ * sheet follows the finger to its snaps. A tap still activates the control under it; a press that moved further than
+ * the tap slop dragged the sheet, and its click is swallowed before it reaches the control. Its controls never opt
+ * out with `data-vaul-no-drag`.
+ *
+ * It is vaul's handle laid out as `display: contents`, so the header keeps its own box and its pointer events bubble
+ * to the handle's press and move. The header takes no touch pan, so the browser never claims a touch that starts on it
+ * for a scroll and cancels the drag. Outside a drawer it renders its children alone.
  *
  * @public
  * @example <caption>Make a sheet's header its grab strip.</caption>
  * ```typescript
  * import { createElement } from 'react';
- * import { drawerGrabStrip } from '@taucad/ui/components/drawer';
+ * import { DrawerGrabStrip } from '@taucad/ui/components/drawer';
  *
- * createElement('div', { ...drawerGrabStrip, children: 'Parameters' });
+ * createElement(DrawerGrabStrip, null, createElement('div', null, 'Parameters'));
  * ```
  */
-const drawerGrabStrip = {
-  'data-drawer-grab-strip': '',
-  className: cn(
-    'relative z-2 h-(--drawer-grab-strip-height) pointer-events-none',
-    '[&_:is(button,a,input,select,textarea,[role=button],[role=combobox],[tabindex])]:pointer-events-auto',
-  ),
-} as const;
-
-/** A pointer that moves further than this between press and release dragged the sheet; its click is not a tap. */
-const tapSlop = 8;
+function DrawerGrabStrip({ children }: { readonly children: React.ReactNode }): React.ReactNode {
+  const isInsideDrawer = React.useContext(DrawerContext);
+  const pressedAt = React.useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
+  const isDrag = React.useRef(false);
+  if (!isInsideDrawer) {
+    return children;
+  }
+  return (
+    <DrawerPrimitive.Handle
+      data-slot='drawer-grab-strip'
+      data-drawer-grab-strip=''
+      preventCycle
+      /* Vaul names its handle decoration; this one holds the header, which stays in the accessibility tree. */
+      aria-hidden={undefined}
+      ref={exposeGrabStrip}
+      /* The header takes no pan (`touch-none`): under a page that scrolls, a touch on it would otherwise start the
+         browser's pan, which cancels the pointer after its first move and leaves the sheet where it was. */
+      className='contents! [&>[data-vaul-handle-hitarea]]:contents! [&>[data-vaul-handle-hitarea]>*]:touch-none'
+      onPointerDownCapture={(event) => {
+        /* A surface a control opened is portaled out of the strip and reaches it only through React's tree. */
+        pressedAt.current = isInStrip(event) ? { x: event.clientX, y: event.clientY } : undefined;
+        isDrag.current = false;
+      }}
+      onPointerMoveCapture={(event) => {
+        const start = pressedAt.current;
+        if (start !== undefined && Math.hypot(event.clientX - start.x, event.clientY - start.y) > tapSlop) {
+          isDrag.current = true;
+        }
+      }}
+      onClickCapture={(event) => {
+        const dragged = isDrag.current;
+        pressedAt.current = undefined;
+        isDrag.current = false;
+        /* A keyboard activation (`detail` 0) is never a drag. */
+        if (dragged && event.detail > 0 && isInStrip(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      {children}
+    </DrawerPrimitive.Handle>
+  );
+}
 
 /**
  * The grabber of a drawer whose snaps the primitive owns and that reaches full (WCAG 2.5.7, Dragging Movements): a
@@ -493,9 +546,9 @@ function DrawerExpandButton({ snaps }: { readonly snaps: DrawerSnapState }): Rea
  * On a drawer whose snaps the primitive owns, the grabber is an Expand / Collapse button where the drawer reaches full,
  * and decorative where it has only its 50% snap (OP69): the whole sheet drags, so nothing else is needed. On a site's
  * own snaps the target starts 8px above the sheet's edge, so content docked above a sheet keeps 8px clear of it, and
- * spans the row; in a sheet only the grabber drags, it also reaches down over a grab strip ({@link drawerGrabStrip})
- * under the row (`--drawer-handle-reach`), 76px in all, without a pixel of space of its own. It paints above the
- * sheet's content (`z-1`) and under the strip (`z-2`), whose controls alone take a pointer there.
+ * spans the row. It reaches over the content below only as far as a site sets `--drawer-handle-reach` (0 by default):
+ * in a sheet only the grabber drags, the header under the row drags as a {@link DrawerGrabStrip} of its own, controls
+ * and all.
  */
 function DrawerHandleIndicator({ className, ...properties }: React.ComponentProps<'div'>): React.JSX.Element {
   const snaps = React.useContext(DrawerSnapContext);
@@ -571,8 +624,9 @@ type DrawerFit = 'snaps' | 'content';
 
 /*
  * A bottom drawer's geometry per placement, on a site's own snaps or none. `docked` is full width on the bottom safe
- * area with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
- * and above the bottom safe area (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and
+ * area with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides and above the
+ * screen bottom (`--drawer-dock` adds a host's bar; none by default, operator 2026-12-10: the home indicator's safe area
+ * is not added, so an installed app's bubble keeps the same 8px all round), with a border all round, top corners at `--drawer-top-radius` and
  * bottom corners at `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom
  * drawer in its own colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners
  * square on its edge.
@@ -584,10 +638,10 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
   ),
   floating: cn(
     '[--drawer-inset:calc(var(--spacing)*2)]',
-    'data-[vaul-drawer-direction=bottom]:inset-x-(--drawer-inset) data-[vaul-drawer-direction=bottom]:bottom-[calc(var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[vaul-drawer-direction=bottom]:inset-x-(--drawer-inset) data-[vaul-drawer-direction=bottom]:bottom-[calc(var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:overflow-hidden data-[vaul-drawer-direction=bottom]:border data-[vaul-drawer-direction=bottom]:pb-0 data-[vaul-drawer-direction=bottom]:after:hidden',
     'data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-top-radius) data-[vaul-drawer-direction=bottom]:rounded-b-(--drawer-radius)',
-    'data-[vaul-drawer-direction=bottom]:[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[vaul-drawer-direction=bottom]:[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:rounded-b-none',
   ),
 };
@@ -630,7 +684,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
   floating: cn(
     '[--drawer-inset:calc(var(--spacing)*2)] [--drawer-float:1]',
     'right-[calc(var(--drawer-inset)*var(--drawer-float))] left-[calc(var(--drawer-inset)*var(--drawer-float))]',
-    'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))*var(--drawer-float))]',
+    'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,0px))*var(--drawer-float))]',
     'border after:hidden',
     'rounded-t-(--drawer-top-radius) rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
     /* The clip only cuts the bottom: its top corners stay square, since the box's own radius already rounds them, and a
@@ -638,7 +692,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
     '[clip-path:inset(0_0_var(--drawer-clip,0px)_0_round_0_0_calc(var(--drawer-radius)*var(--drawer-float))_calc(var(--drawer-radius)*var(--drawer-float)))]',
     /* At full the box stands on the screen bottom: its body ends above the home indicator, counted once (R3-1). */
     'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
-    '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[keyboard=open]:rounded-b-none data-[keyboard=open]:[clip-path:none]',
     floatingFullReachEdgeClasses,
   ),
@@ -663,7 +717,7 @@ type PinnedSlot = { readonly slot: HTMLElement; readonly lift: HTMLElement };
 
 /**
  * Whether a push host's page headers are grab strips: true inside a docked sheet only its grabber drags, where the
- * pushed page's header moves the sheet as the pane's header does.
+ * pushed page's header moves the sheet as the pane's header does, Back and its other controls included.
  */
 const PushPageStripContext = React.createContext(false);
 
@@ -671,12 +725,14 @@ const PushPageStripContext = React.createContext(false);
 const pushOverlayKeptSelector =
   '[data-slot=drawer-handle-row], [data-slot=drawer-release-close], [data-slot=push-page-layer]';
 
+/**
+ * The parts of a push host's content a page covers: its children but its own, with a {@link DrawerGrabStrip}'s header
+ * in place of the strip, whose `display: contents` boxes neither paint nor fade.
+ */
+const pushOverlayCoveredSelector = `:scope > :not(${pushOverlayKeptSelector}):not([data-slot=drawer-grab-strip]), :scope > [data-slot=drawer-grab-strip] > [data-vaul-handle-hitarea] > *`;
+
 /** Whether a {@link DrawerBar} is the header of a pushed page that is a grab strip. */
 const DrawerBarStripContext = React.createContext(false);
-
-/** A pushed page's header as a grab strip: only its controls take a pointer, the rest falls to the grabber's target. */
-const pushPageStripClass =
-  'pointer-events-none [&_:is(button,a,input,select,textarea,[role=button],[role=combobox],[tabindex])]:pointer-events-auto';
 
 type DrawerMotionOptions = {
   /** Whether the drawer floats with the primitive's full reach, so its geometry follows the translate (OP82, OP90). */
@@ -1140,8 +1196,8 @@ function DrawerContent({
     if (!isPushOverlay || !isPushed || !contentElement) {
       return undefined;
     }
-    const covered = [...contentElement.children].filter(
-      (child): child is HTMLElement => child instanceof HTMLElement && !child.matches(pushOverlayKeptSelector),
+    const covered = [...contentElement.querySelectorAll(pushOverlayCoveredSelector)].filter(
+      (part): part is HTMLElement => part instanceof HTMLElement,
     );
     for (const child of covered) {
       child.inert = true;
@@ -1223,18 +1279,12 @@ function DrawerContent({
           /* A touch past concentric with the header's close button (its 22px radius plus its 16px inset). The
              border runs down its sides too, so the hairline follows the rounded corners instead of tapering out. */
           '[--drawer-radius:calc(var(--spacing)*11)]',
-          /* Every drawer's header row (`DrawerBar`) is 60px: a 44px action with 8px above and below. A grab strip is one. */
-          '[--drawer-bar-height:calc(var(--spacing)*15)] [--drawer-grab-strip-height:var(--drawer-bar-height)] [--drawer-handle-reach:0px]',
+          /* Every drawer's header row (`DrawerBar`) is 60px: a 44px action with 8px above and below. A site whose strip
+             is not a `DrawerGrabStrip` may reach the grabber's target down over it (`--drawer-handle-reach`). */
+          '[--drawer-bar-height:calc(var(--spacing)*15)] [--drawer-handle-reach:0px]',
           /* A header that draws its own bottom hairline (`border-b`) takes the bar's 60px plus that 1px, so its row matches a
              `DrawerBar` followed by a `DrawerDivider` and every drawer's hairline sits at the same height. */
           '[--drawer-ruled-bar-height:calc(var(--drawer-bar-height)+1px)]',
-          /* Only where nothing else drags the sheet does the grabber's target reach over a grab strip. */
-          isHandleOnly && 'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
-          /* Under a pushed page the strip is the page's header, not the pane's it covers: a page without one keeps
-             its first rows clear of the grabber's target. */
-          isHandleOnly &&
-            isPushOverlay &&
-            'data-pushed:[--drawer-handle-reach:0px]! data-pushed:has-[[data-slot=push-page-layer]>:not([hidden])_[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]!',
           'select-none',
           /* A field is editable text even inside an unselectable drawer: WebKit inherits
              user-select, and iOS will not place a caret in an editor under user-select: none. */
@@ -1255,7 +1305,7 @@ function DrawerContent({
                 /* Sized to its content (`fit='content'`): no top margin, capped at the screen below its top safe area
                    less the placement's bottom inset, and its list scrolls inside it. */
                 isContentFit &&
-                  'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+                  'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,0px))]',
               )
             : cn(
                 ownedReachClasses[reach],
@@ -1270,7 +1320,7 @@ function DrawerContent({
           /* While a page is pushed, it alone shows under the grabber; the content it replaces stays mounted. Under a
              docked pane's page the content also keeps its box, and the sheet takes the page's ground up to its grabber. */
           isPushOverlay
-            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:pointer-events-none [&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:opacity-0 data-pushed:[--drawer-surface:var(--drawer-ground)]!'
+            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:pointer-events-none [&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:opacity-0 [&[data-pushed]>[data-slot=drawer-grab-strip]>[data-vaul-handle-hitarea]>*]:pointer-events-none [&[data-pushed]>[data-slot=drawer-grab-strip]>[data-vaul-handle-hitarea]>*]:opacity-0 data-pushed:[--drawer-surface:var(--drawer-ground)]!'
             : '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:hidden',
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
@@ -1454,41 +1504,32 @@ function DrawerBar({
 }): React.JSX.Element {
   /* The header of a page pushed over a docked pane drags the sheet, as the pane's header does. */
   const isGrabStrip = React.useContext(DrawerBarStripContext);
-  const strip = isGrabStrip ? { 'data-drawer-grab-strip': '' } : undefined;
-  if (start === undefined && end === undefined) {
-    return (
+  const bar =
+    start === undefined && end === undefined ? (
       <div
         data-slot='drawer-bar'
-        className={cn(
-          'flex min-h-(--drawer-bar-height) shrink-0 items-center gap-2 px-4 py-2',
-          className,
-          isGrabStrip && pushPageStripClass,
-        )}
-        {...strip}
+        className={cn('flex min-h-(--drawer-bar-height) shrink-0 items-center gap-2 px-4 py-2', className)}
         {...properties}
       >
         {children}
       </div>
+    ) : (
+      <HeaderBar
+        data-slot='drawer-bar'
+        start={start}
+        end={end}
+        className={cn(
+          'min-h-(--drawer-bar-height) py-2',
+          /* A sheet header's chrome circles cast the reference's soft shadow; page headers keep `shadow-xs`. */
+          'max-md:[&_:is([data-slot=button],[data-slot=drawer-action])]:[box-shadow:var(--sheet-control-shadow)]',
+          className,
+        )}
+        {...properties}
+      >
+        {children}
+      </HeaderBar>
     );
-  }
-  return (
-    <HeaderBar
-      data-slot='drawer-bar'
-      start={start}
-      end={end}
-      className={cn(
-        'min-h-(--drawer-bar-height) py-2',
-        /* A sheet header's chrome circles cast the reference's soft shadow; page headers keep `shadow-xs`. */
-        'max-md:[&_:is([data-slot=button],[data-slot=drawer-action])]:[box-shadow:var(--sheet-control-shadow)]',
-        className,
-        isGrabStrip && pushPageStripClass,
-      )}
-      {...strip}
-      {...properties}
-    >
-      {children}
-    </HeaderBar>
-  );
+  return isGrabStrip ? <DrawerGrabStrip>{bar}</DrawerGrabStrip> : bar;
 }
 
 /**
@@ -2044,7 +2085,7 @@ function DrawerPushPage({
 export {
   drawerActionClass,
   drawerBarTitleClass,
-  drawerGrabStrip,
+  DrawerGrabStrip,
   DrawerAction,
   DrawerBar,
   Drawer,

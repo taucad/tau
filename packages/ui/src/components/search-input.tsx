@@ -36,8 +36,8 @@ export type SearchInputProperties = {
   readonly variant?: 'default' | 'transparent';
   /**
    * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
-   * text and a 20px glyph inset 12px; 44px under a coarse pointer at every width) or `control` (36px, a pane search,
-   * 16px text and a 16px glyph inset 10px).
+   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px). From
+   * `md` up the field keeps the desktop's size under every pointer (Rule 10, compact touch).
    * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else today's.
    */
   readonly controlSize?: ControlSize;
@@ -50,12 +50,13 @@ const searchInputSizeClasses: Record<
   ControlSize,
   { readonly input: string; readonly glyph: string; readonly clear: string }
 > = {
-  /* A page or sheet search draws 44 with its 20px glyph inset 12 under a coarse pointer at every width too (OP33 on a
-     touch tablet): its text stays the field's 16px there, and a fine pointer from `md` up keeps today's field. */
+  /* A page or sheet search draws 44 with its 20px glyph inset 12 at phone width (OP33). From `md` up a touch tablet
+     keeps the desktop field, as a fine pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's
+     44px field on a touch tablet); its text is the field's 16px there, so iOS does not zoom on focus. */
   chrome: {
     input:
-      'max-md:h-(--chrome-size) max-md:pl-10 max-md:not-placeholder-shown:pr-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row) pointer-coarse:h-(--chrome-size) pointer-coarse:pl-10',
-    glyph: 'max-md:left-3 max-md:size-5 pointer-coarse:left-3 pointer-coarse:size-5',
+      'max-md:h-(--chrome-size) max-md:pl-10 max-md:not-placeholder-shown:pr-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
+    glyph: 'max-md:left-3 max-md:size-5',
     /* The clear is concentric with the capsule's end: a 28px circle inset (44 − 28) / 2 = 8px from the top, bottom and
        end; the typed text stops 4px before it (8 + 28 + 4 = 40px). */
     clear: 'max-md:right-2 max-md:size-7',

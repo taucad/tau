@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '#utils/cn.js';
-import { useOverlayContainer } from '#hooks/responsive-surface.js';
+import { useHasHydrated, useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /*
  * The phone sidebar as a push-reveal (Mobile UI Policy Rule 11, OP70 with OP80): the sidebar is a fixed layer under the
@@ -222,7 +222,7 @@ function wrapTab(event: KeyboardEvent, layer: HTMLElement): void {
  * edge. It is one modal region named "Sidebar": the page behind is inert while it is open.
  *
  * @param props - The open state, its setter, the reveal controller and the sidebar's content.
- * @returns The layer, portalled to the document's body.
+ * @returns The layer, portalled to the overlay root, or nothing on the server and until hydration has finished.
  */
 function SidebarRevealLayer({
   isOpen,
@@ -236,9 +236,11 @@ function SidebarRevealLayer({
   readonly reveal: SidebarRevealValue;
   readonly side: 'left' | 'right';
   readonly children: React.ReactNode;
-}): React.JSX.Element {
+}): React.ReactNode {
   const layer = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
   const container = useOverlayContainer();
+  const hasHydrated = useHasHydrated();
   const opener = React.useRef<HTMLElement | undefined>(undefined);
   /* Starts closed, so a layer that mounts open (the viewport narrowing below `md` with the sidebar open) takes focus. */
   const wasOpen = React.useRef(false);
@@ -246,7 +248,8 @@ function SidebarRevealLayer({
   /* Focus moves into the sidebar on open and back to what opened it (the page's ☰) on close, unless something on the
      page has taken focus since (a link's route may focus its own field, such as a new chat's composer). */
   React.useEffect(() => {
-    if (wasOpen.current === isOpen) {
+    /* The layer mounts after hydration; a layer open in the first render takes focus then. */
+    if (!hasHydrated || wasOpen.current === isOpen) {
       return;
     }
     wasOpen.current = isOpen;
@@ -268,7 +271,7 @@ function SidebarRevealLayer({
     if (isFocusUnclaimed) {
       target?.focus({ preventScroll: true });
     }
-  }, [isOpen]);
+  }, [hasHydrated, isOpen]);
 
   /* Escape closes it, unless a surface opened from it (a menu drawer, the search sheet) owns the key. */
   React.useEffect(() => {
@@ -302,13 +305,16 @@ function SidebarRevealLayer({
     [reveal],
   );
 
+  if (!hasHydrated) {
+    return undefined;
+  }
   return createPortal(
     <div
       ref={setLayer}
       /* A dialog only while open: closed, it is no region at all, so `[role=dialog]` finds only open surfaces. */
       role={isOpen ? 'dialog' : undefined}
       aria-modal={isOpen ? 'true' : undefined}
-      aria-label={isOpen ? 'Sidebar' : undefined}
+      aria-labelledby={isOpen ? titleId : undefined}
       aria-hidden={isOpen ? undefined : true}
       inert={!isOpen}
       data-slot='sidebar'
@@ -336,6 +342,11 @@ function SidebarRevealLayer({
           revealMotion,
         )}
       >
+        {/* Named by a heading, as every other sheet is by its title: with the page behind hidden, assistive technology
+            still finds a heading to navigate by (WCAG 2.4.1). */}
+        <h2 id={titleId} className='sr-only'>
+          Sidebar
+        </h2>
         {children}
         <div
           aria-hidden

@@ -389,6 +389,12 @@ function useViewerBarOpen(
 }
 
 /**
+ * The phone's floating chrome surface (`floatingChromeClass` in `@taucad/ui/components/tab-bar.variants`, which the
+ * top bar's circles and the tab bar draw): repeated literally, so the viewer adds no request to a page's critical tier.
+ */
+const floatingChromeClass = 'border bg-background shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+
+/**
  * The phone's always-present toggle in the stage's bottom-right corner that shows and hides the bar: a one-tool capsule the
  * bar's own height, so the two read as one set when the bar is open.
  */
@@ -405,7 +411,8 @@ function ViewerBarToggle({
   return (
     <div
       data-slot='viewer-controls-toggle'
-      className='pointer-events-auto order-last flex shrink-0 shape-round border bg-sidebar p-1 shadow-xs'
+      /* The phone's floating chrome (the top bar's circles, the tab bar): a 44 px circle in the same surface. */
+      className={cn('pointer-events-auto order-last flex shrink-0 shape-round p-[3px]', floatingChromeClass)}
     >
       <Tooltip>
         <TooltipTrigger asChild>
@@ -440,8 +447,11 @@ function ViewerBarToggle({
 function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls: string } {
   return {
     bar: cn(
-      'pointer-events-auto flex max-w-full flex-col gap-1 border bg-sidebar p-1 shadow-xs',
+      'pointer-events-auto flex max-w-full flex-col gap-1',
       barShape,
+      // A phone's bar floats over the viewer in the top bar's and the tab bar's surface, 3 px around its 36 px tools as
+      // the 44 px toggle beside it; a desktop pane's sits on the sidebar's fill.
+      isMobile ? cn('p-[3px]', floatingChromeClass) : 'border bg-sidebar p-1 shadow-xs',
       // `max-h-full` is the fallback for a phone bar outside a viewer frame, in a parent of bounded height; inside a
       // frame the measured max height replaces it. Every section may shrink, so the issues list scrolls beside the tool
       // rows instead of squeezing them out; the controls line holds its height (`shrink-0`).

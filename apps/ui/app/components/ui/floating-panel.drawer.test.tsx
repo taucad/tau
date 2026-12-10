@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { FloatingPanel, FloatingPanelContent, PaneHeader } from '#components/ui/floating-panel.js';
@@ -10,6 +10,16 @@ import { FloatingPanel, FloatingPanelContent, PaneHeader } from '#components/ui/
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
 
 const snapPoints = [0.25, 0.58, 1];
+
+/** Vaul captures the pointer on what a press that may drag the sheet started on; jsdom has no pointer capture. */
+const setPointerCapture = vi.fn<(pointerId: number) => void>();
+beforeEach(() => {
+  setPointerCapture.mockClear();
+  Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: setPointerCapture });
+});
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
+});
 
 /** A panel docked in the real detented drawer, as the phone workbench hosts it. */
 function DockedPanel({
@@ -105,8 +115,28 @@ describe('FloatingPanel docked in a detented drawer', () => {
       (element) => element.getAttribute('aria-label') ?? element.textContent,
     );
     expect(controls).toEqual(['Close Parameters', 'Parameters', 'Reset']);
-    expect(header).toHaveAttribute('data-drawer-grab-strip');
+    expect(header.parentElement?.closest('[data-drawer-grab-strip]')).toHaveAttribute('data-vaul-handle');
     expect(header).toHaveClass('h-(--drawer-ruled-bar-height)!', 'px-4');
+  });
+
+  it('should start the drawer’s drag from every part of its header, Close and the actions included (I3)', () => {
+    render(<DockedPanel headerExtra={<button type='button'>Reset</button>} onOpenChange={vi.fn()} />);
+
+    const header = document.querySelector<HTMLElement>('[data-slot="floating-panel-content-header"]')!;
+    const parts = [
+      screen.getByRole('button', { name: 'Close Parameters' }),
+      screen.getByRole('heading', { name: 'Parameters' }),
+      screen.getByRole('button', { name: 'Reset' }),
+      header,
+    ];
+    for (const part of parts) {
+      fireEvent.pointerDown(part, { pointerId: 1 });
+      fireEvent.pointerUp(part, { pointerId: 1 });
+    }
+
+    // Each press reached vaul's drag start, which captured the pointer on the part it started on.
+    expect(setPointerCapture.mock.contexts).toEqual(parts);
+    expect(header.querySelector('[data-vaul-no-drag]')).toBeNull();
   });
 
   it('should let a sheet a header control opened take its own clicks', () => {

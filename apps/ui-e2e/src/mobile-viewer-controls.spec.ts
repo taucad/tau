@@ -101,7 +101,7 @@ async function openStage(viewport: { width: number; height: number }): Promise<v
   await target.expectVisible(navigation(), 60_000);
   // Model restores the stage (D8).
   await target.click(navButton('Model'), { touch: true });
-  await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
+  await target.expectAttribute(navButton('Model'), 'aria-current', 'page');
   // A phone's bar starts closed behind the toggle in the stage's corner.
   await target.expectCount(controls(), 0);
   await target.click(selectors.getByRole('button', { name: 'Show viewer tools' }), { touch: true });
@@ -181,7 +181,9 @@ test.each([
   expect(box.x).toBeGreaterThanOrEqual(-0.5);
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
   expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
+  /* Its top is on screen; below it the drawer is laid out at full height, the rest off screen until it is raised, never
+   * squeezed into the detent (OP79). */
+  expect(box.y).toBeLessThan(viewport.height);
 
   // One reset for the whole sheet, disabled while every setting has its default, and no per-setting reset (OP17).
   await target.expectCount(drawer.getByRole('button', { name: /^Reset /u }), 1);
@@ -189,10 +191,21 @@ test.each([
   // The field of view takes the Parameters pane's number field (OP86).
   await target.expectVisible(drawer.getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' }));
 
-  // Grid & units opens in the same drawer under a Back row, and Back returns to the settings.
+  /* Its lower rows are reached by raising it to full, as a person drags it up or taps the grabber's Expand (Rule 5,
+   * WCAG 2.5.7). */
+  const expand = drawer.getByRole('button', { name: 'Expand', exact: true });
+  if (await target.isVisible(expand)) {
+    await target.click(expand, { touch: true });
+    await target.expectVisible(drawer.getByRole('button', { name: 'Collapse', exact: true }));
+    await sheetSettled(drawer);
+  }
+  /* Grid & units opens in the same drawer under a Back row, the drawer then named by the page it shows, and Back
+   * returns to the settings. */
   await target.click(drawer.getByRole('button', { name: /^Grid & units, /u }), { touch: true });
-  await target.expectVisible(drawer.getByRole('group', { name: 'Grid & units' }));
-  await target.click(drawer.getByRole('button', { name: 'Back to Viewer settings' }), { touch: true });
+  const gridPage = selectors.getByRole('dialog', { name: 'Grid & units' });
+  await target.expectVisible(gridPage.getByRole('group', { name: 'Grid & units' }));
+  await target.expectCount(selectors.getByRole('dialog'), 1);
+  await target.click(gridPage.getByRole('button', { name: 'Back to Viewer settings' }), { touch: true });
   await target.expectVisible(drawer.getByRole('switch', { name: 'Grid', exact: true }));
   // The modal drawer hides the stage from the accessibility tree, so the page's overflow is read through the drawer.
   const pageOverflow = await target.evaluateLocator(
@@ -237,7 +250,7 @@ test.each([
   // A surface opens the sheet at half, leaving a short stage above it.
   await target.click(navButton('Chat'), { touch: true });
   const grabber = selectors.getByRole('slider', { name: 'Drawer height' });
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
+  await target.expectAttribute(grabber, 'aria-valuenow', '1');
   await target.click(controls().getByRole('button', { name: 'Section view', exact: true }), { touch: true });
   await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
 
@@ -273,9 +286,9 @@ test.each([
   await expectBounded('Half');
   // Up to full, which covers the stage, and back down to half: the stage returns, and the rows still fit inside it.
   await target.press(grabber, 'End');
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('2');
+  await target.expectAttribute(grabber, 'aria-valuenow', '2');
   await target.press(grabber, 'Home');
-  await expect.poll(async () => target.getAttribute(grabber, 'aria-valuenow')).toBe('1');
+  await target.expectAttribute(grabber, 'aria-valuenow', '1');
   await expectBounded('Half again');
 });
 

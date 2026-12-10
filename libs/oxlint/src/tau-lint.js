@@ -78,12 +78,13 @@ import { brandedIdFieldRule } from './rules/branded-id-field.js';
 import { brandedIdSignatureRule } from './rules/branded-id-signature.js';
 import { idDeclarationRule } from './rules/id-declaration.js';
 import { noStyleCustomPropertyWriteRule } from './rules/no-style-custom-property-write.js';
+import { noNonSubjectHasRule } from './rules/no-non-subject-has.js';
 
 /** @type {Plugin} */
 const plugin = {
   meta: {
     name: 'tau-lint',
-    version: '1.47.0',
+    version: '1.48.0',
   },
   rules: {
     'no-abusive-eslint-disable': noAbusiveEslintDisableRule,
@@ -157,6 +158,7 @@ const plugin = {
     'branded-id-signature': brandedIdSignatureRule,
     'id-declaration': idDeclarationRule,
     'no-style-custom-property-write': noStyleCustomPropertyWriteRule,
+    'no-non-subject-has': noNonSubjectHasRule,
   },
 };
 

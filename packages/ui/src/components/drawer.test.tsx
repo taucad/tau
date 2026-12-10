@@ -13,8 +13,8 @@ import {
   DrawerFooter,
   DrawerList,
   DrawerTitle,
+  DrawerGrabStrip,
   DrawerTrigger,
-  drawerGrabStrip,
   drawerListItemClass,
   drawerRowClass,
 } from '#components/drawer.js';
@@ -163,7 +163,7 @@ describe('drawer fit', () => {
     expect(content).not.toHaveAttribute('data-snap');
     expect(content).toHaveClass('data-[vaul-drawer-direction=bottom]:mt-0');
     expect(content).toHaveClass(
-      'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+      'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,0px))]',
     );
     expect(content).not.toHaveClass('data-[vaul-drawer-direction=bottom]:max-h-[80vh]');
     /* No full snap, so no Expand button on the grabber. */
@@ -210,34 +210,51 @@ describe('drawer grabber target', () => {
     );
   });
 
-  it('should reach the target of a handle-only sheet over its 60px grab strip: 76px in all, the strip’s controls on top', () => {
+  it('should make a handle-only sheet’s header its grab strip, controls and all, without reaching the grabber over it', () => {
+    const onClose = vi.fn<() => void>();
     render(
       <Drawer open handleOnly snapPoints={[0.5, 1]}>
         <DrawerContent>
           <DrawerTitle>Workbench</DrawerTitle>
           <DrawerDescription>Review panes</DrawerDescription>
-          <div data-testid='strip' {...drawerGrabStrip}>
-            Parameters
-            <button type='button'>Close</button>
-          </div>
+          <DrawerGrabStrip>
+            <div data-testid='header'>
+              <button type='button' onClick={onClose}>
+                Close
+              </button>
+              <h2>Parameters</h2>
+            </div>
+          </DrawerGrabStrip>
         </DrawerContent>
       </Drawer>,
     );
-    const handle = screen.getByRole('slider', { name: 'Drawer height' });
-    const content = handle.closest('[data-slot=drawer-content]')!;
-    // 8px above the edge, the 8px row and the 60px strip: 76px, without a pixel of its own below the bar.
-    expect(content).toHaveClass(
-      '[--drawer-bar-height:calc(var(--spacing)*15)]',
-      '[--drawer-grab-strip-height:var(--drawer-bar-height)]',
-      'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
+    const header = screen.getByTestId('header');
+    // Vaul's handle wraps the header without a box of its own, so the header keeps its layout.
+    const strip = header.closest<HTMLElement>('[data-drawer-grab-strip]')!;
+    expect(strip).toHaveAttribute('data-vaul-handle');
+    expect(strip).toHaveClass('contents!', '[&>[data-vaul-handle-hitarea]]:contents!');
+    // The header and its controls stay in the accessibility tree, and no control opts out of the drag.
+    expect(strip.closest('[aria-hidden=true]')).toBeNull();
+    expect(header.querySelector('[aria-hidden=true]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(strip.querySelector('[data-vaul-no-drag]')).toBeNull();
+    // The grabber's target keeps to its own row: the strip drags by itself.
+    const content = header.closest('[data-slot=drawer-content]')!;
+    expect(content).toHaveClass('[--drawer-handle-reach:0px]');
+    expect(content.className).not.toContain('has-[[data-drawer-grab-strip]]');
+    // A tap is still a tap.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }), { detail: 1 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('should render a grab strip’s children alone outside a drawer', () => {
+    render(
+      <DrawerGrabStrip>
+        <button type='button'>Close</button>
+      </DrawerGrabStrip>,
     );
-    // The strip paints above the target (z-2 over z-1) and lets only its controls take a pointer.
-    const strip = screen.getByTestId('strip');
-    expect(strip).toHaveAttribute('data-drawer-grab-strip');
-    expect(strip).toHaveClass('relative', 'z-2', 'h-(--drawer-grab-strip-height)', 'pointer-events-none');
-    expect(strip.className).toContain(
-      '[&_:is(button,a,input,select,textarea,[role=button],[role=combobox],[tabindex])]:pointer-events-auto',
-    );
+    expect(screen.getByRole('button', { name: 'Close' }).parentElement).toBe(document.body.firstElementChild);
+    expect(document.querySelector('[data-vaul-handle]')).toBeNull();
   });
 
   it('should leave the detent where it is when the grabber is tapped: only a drag and the keys move it (W1)', async () => {

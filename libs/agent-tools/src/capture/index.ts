@@ -1,9 +1,17 @@
 export { captureFilesToDataUrls, type CapturedImageFile } from '#capture/capture-data-urls.js';
 export {
   buildCaptureExportOptions,
+  buildCardPictureExportOptions,
   canonicalCaptureViews,
+  type CaptureAngleCamera,
+  captureAngleCamera,
+  captureAngleLabel,
   type CaptureExportOptions,
   type CaptureExportOptionsInput,
+  type CardPictureExportOptions,
+  type CardPictureExportOptionsInput,
+  cardPictureBudget,
+  cardPictureSize,
   describeCaptureSection,
   planarMultiAngleNotice,
   resolveCaptureSectionKeep,

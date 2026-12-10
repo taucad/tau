@@ -19,13 +19,16 @@ const bannerFocusClearanceClass = '[&_:focus]:scroll-mb-48';
  * Below `md` the banner stands 8px above whatever the page pins to the screen's bottom edge, so it never covers a
  * control there (Rule 1): the safe-area inset alone, the workbench tab bar (`--nav-offset`, which the banner defines
  * for itself from the bar's own contract, `tabBarHeight`) or a page's bottom primary capsule (16px above the inset).
- * The banner mounts in the root, outside the shells that set those variables, so it keys on what the page shows.
+ * The banner mounts in the root, outside the shells that set those variables, so it keys on what the page shows. It is
+ * a child of `<body>` ahead of the application and the overlay root, so it finds a bar among its later siblings and
+ * their subtrees, and tests only itself: a rule on `<body>` that styles the banner made every mutation in the document
+ * restyle it (I7, S1 of `docs/research/app-styling-performance.md`).
  */
 const bannerBottomClass = cn(
   tabBarHeight,
   'max-md:bottom-[calc(var(--spacing)*2+env(safe-area-inset-bottom))]',
-  'max-md:[body:has([data-slot=page-action-bar])_&]:bottom-[calc(var(--chrome-size)+var(--spacing)*6+env(safe-area-inset-bottom))]',
-  'max-md:[body:has([data-slot=workbench-tab-bar]:not([hidden]))_&]:bottom-[calc(var(--nav-offset)+var(--spacing)*2)]',
+  'max-md:[&:has(~*_[data-slot=page-action-bar],~[data-slot=page-action-bar])]:bottom-[calc(var(--chrome-size)+var(--spacing)*6+env(safe-area-inset-bottom))]',
+  'max-md:[&:has(~*_[data-slot=workbench-tab-bar]:not([hidden]),~[data-slot=workbench-tab-bar]:not([hidden]))]:bottom-[calc(var(--nav-offset)+var(--spacing)*2)]',
 );
 
 const subscribeNever = (): (() => void) => () => undefined;

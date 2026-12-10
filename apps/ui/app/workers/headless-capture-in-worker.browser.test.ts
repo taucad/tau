@@ -81,7 +81,7 @@ const probeBudget = 60_000;
 
 type ProbeRequest = {
   readonly mode?: 'encode';
-  readonly recipe?: { readonly mode: 'single' | 'multi_angle'; readonly size: number };
+  readonly recipe?: { readonly angles: readonly string[]; readonly size: number };
   readonly content: Uint8Array<ArrayBuffer>;
 };
 
@@ -138,9 +138,9 @@ it('encodes a capture-sized image to a data URL inside a worker', async () => {
 }, 120_000);
 
 it('captures the six canonical views at full size inside a worker', async () => {
-  // The recorded transcript's capture turn: `multi_angle` at 1600², six lossless
+  // The recorded transcript's capture turn: the six orthographic angles at 1600², six lossless
   // webp views out of one nested image worker. The page runs it as a control.
-  const recipe = { mode: 'multi_angle', size: 1600 } as const;
+  const recipe = { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], size: 1600 } as const;
   const onPage = await runHeadlessCaptureProbe(cubeGlb(), recipe);
   const inside = await inWorker({ recipe, content: cubeGlb() });
 

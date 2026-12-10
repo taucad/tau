@@ -18,6 +18,7 @@ import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
+import { ChatMessageToolSendFiles } from '#routes/w.$workspace.$project/chat-message-tool-send-files.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
@@ -87,6 +88,7 @@ export const toolPartRenderers = {
   [toolName.evaluateModel]: ChatMessageToolGetKernelResult,
   [toolName.exportModel]: ChatMessageToolExportGeometry,
   [toolName.screenshot]: ChatMessageToolScreenshot,
+  [toolName.sendFiles]: ChatMessageToolSendFiles,
   [toolName.history]: ChatMessageToolRevisions,
   [toolName.updateTodos]: TaskListUpdateRenderer,
   [toolName.askQuestions]: ChatMessageToolAskQuestions,

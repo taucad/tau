@@ -14,7 +14,7 @@ import {
   tauMcpKernelProfile,
   writeGeneratedRegion,
 } from '#prompts/kernel-routing-surfaces.js';
-import { tauMcpKernelDigest, tauMcpKernelDigestHuman } from '#prompts/kernel-routing-digest.js';
+import { tauMcpKernelDigest } from '#prompts/kernel-routing-digest.js';
 
 const root = resolve(import.meta.dirname, '../../../..');
 
@@ -36,35 +36,23 @@ describe('the kernel routing surfaces', () => {
     );
   });
 
-  /* A chat under the `human` prose style gets its own digest (agent user-facing prose blueprint, C6): the same text
-   * with the one sentence that asked for a kernel announcement reworded. Both literals are pinned to their rendering. */
-  it('should hold the current human tau mcp digest in the generated module', () => {
-    expect(
-      tauMcpKernelDigestHuman,
-      'kernel-routing-digest.ts is stale: run pnpm nx run chat:generate-kernel-routing',
-    ).toBe(renderTauMcpKernelDigest('human'));
-    expect(renderTauMcpKernelDigest('standard')).toBe(tauMcpKernelDigest);
-  });
-
-  it('should differ between the two digests only in the sentence about announcing the kernel', () => {
-    const standardSentence =
-      'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose, and say which kernel and why in one sentence before modelling.';
-    const humanSentence =
+  /* A person reads the external agent's reply, so the digest asks for no kernel announcement (agent user-facing prose
+   * blueprint, C6); the plugin skill and `llms.md` keep the reference sentence. */
+  it('should ask for no kernel announcement in the tau mcp digest', () => {
+    const chatSentence =
       'Ask one question only when two rules conflict or the best fit is not available here; otherwise choose. Do not announce the kernel or why you chose it; name one only when the person named one or asks.';
 
-    expect(tauMcpKernelDigest.split('\n')[2]).toBe(standardSentence);
-    expect(tauMcpKernelDigestHuman).toBe(tauMcpKernelDigest.replace(standardSentence, humanSentence));
-    expect(tauMcpKernelDigestHuman).not.toMatch(/say which kernel|name the trade-off/u);
+    expect(tauMcpKernelDigest.split('\n')[2]).toBe(chatSentence);
+    expect(tauMcpKernelDigest).not.toMatch(/say which kernel|name the trade-off/u);
   });
 
-  it('should write both digests into the generated module, each as one literal', () => {
-    const source = renderKernelRoutingDigestModule();
-
-    expect(source).toContain(`export const tauMcpKernelDigest = ${JSON.stringify(tauMcpKernelDigest)};\n`);
-    expect(source).toContain(`export const tauMcpKernelDigestHuman = ${JSON.stringify(tauMcpKernelDigestHuman)};\n`);
+  it('should write the digest into the generated module as one literal', () => {
+    expect(renderKernelRoutingDigestModule()).toContain(
+      `export const tauMcpKernelDigest = ${JSON.stringify(tauMcpKernelDigest)};\n`,
+    );
   });
 
-  it('should pass no style to the plugin skill and llms.md: a coding agent in a terminal keeps the announcement', () => {
+  it('should give the plugin skill and llms.md the reference text: a coding agent in a terminal keeps the announcement', () => {
     expect(renderPluginKernelsSection()).toContain(
       '- Before modelling, say in one sentence which kernel you chose and why; in a broad zone the reason is the trade-off.',
     );
@@ -80,7 +68,6 @@ describe('the kernel routing surfaces', () => {
       expect(render()).not.toMatch(/\bdefault\b/iu);
     }
     expect(tauMcpKernelDigest).not.toMatch(/\bdefault\b/iu);
-    expect(tauMcpKernelDigestHuman).not.toMatch(/\bdefault\b/iu);
   });
 
   it('should leave only Zoo out of the plugin and tau mcp profiles, in catalog order', () => {

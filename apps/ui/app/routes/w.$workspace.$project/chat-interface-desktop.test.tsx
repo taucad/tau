@@ -347,8 +347,9 @@ describe('ChatInterfaceDesktop', () => {
     expect(document.querySelector('[data-project-workspace]')).toHaveAttribute('data-workspace-lanes', 'ready');
     expect(lanes.className).not.toContain('content-visibility');
     expect(document.querySelector('[data-slot="workspace-frame"]')).toBe(frame);
-    expect(frame?.className).toContain(
-      '[&:has([data-workspace-lanes=ready])>[data-slot=workspace-frame-lanes]]:hidden',
+    /* The lanes layer gives way to the content after it on its own element (app styling performance, S1). */
+    expect(frame?.querySelector('[data-slot=workspace-frame-lanes]')?.className).toContain(
+      '[&:has(~_[data-workspace-lanes=ready],~_*_[data-workspace-lanes=ready])]:hidden',
     );
   });
 

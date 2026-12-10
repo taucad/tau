@@ -627,7 +627,8 @@ describe('search field', () => {
     );
   });
 
-  it('should draw a page search 44px high with a 20px glyph inset 12px on a touch tablet, and 16px text', async () => {
+  /* Compact touch (Rule 10, 2026-12-08) supersedes OP33's 44px page search on a touch tablet: it keeps the desktop field. */
+  it('should keep a page search at the desktop field with its 16px glyph inset 8px on a touch tablet, and 16px text', async () => {
     await page.viewport(1024, 768);
     render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
 
@@ -635,8 +636,8 @@ describe('search field', () => {
     const glyph = field.parentElement!.querySelector('svg')!;
     const fieldBox = field.getBoundingClientRect();
     const glyphBox = glyph.getBoundingClientRect();
-    expect([getComputedStyle(field).height, getComputedStyle(field).fontSize]).toEqual(['44px', '16px']);
-    expect([glyphBox.width, glyphBox.left - fieldBox.left, glyphBox.top - fieldBox.top]).toEqual([20, 12, 12]);
+    expect([getComputedStyle(field).height, getComputedStyle(field).fontSize]).toEqual(['32px', '16px']);
+    expect([glyphBox.width, glyphBox.left - fieldBox.left, glyphBox.top - fieldBox.top]).toEqual([16, 8, 8]);
   });
 
   it('should keep a pane search at its desktop size on a touch tablet', async () => {

@@ -161,6 +161,7 @@ describe('ChatSessionStore.observe', () => {
           messageId: 'assistant-1',
           contentIndex: 0,
           delta: 'first resumed prefix',
+          offset: 0,
         });
       }
       await vi.waitFor(() => {

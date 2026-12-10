@@ -123,6 +123,12 @@ export type PicogkKernelContext = {
     ) => Promise<Uint8Array<ArrayBuffer>>;
   };
   readonly computeTransport?: ReturnType<typeof createComputeWorkerTransport>;
+  /**
+   * D14: whether the working set a native worker reports after a build calls for recycling it once the build is
+   * delivered, as the browser worker is recycled above its heap threshold. Without it only the worker's own request
+   * recycles.
+   */
+  readonly recycleWorkingSet?: (workingSetBytes: number) => boolean;
   readonly artifactPath: string;
 };
 
@@ -347,6 +353,11 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             cancelMethod: 'cancel',
           });
         }
+        /* D14: a worker whose working set is over the host's threshold is recycled once this build is delivered, never
+         * mid-build. Its resident compute records stay in this realm and are sent to the next worker as files. */
+        const workingSet = result.metrics.processWorkingSetBytes;
+        const recycle =
+          result.recycleAfterResponse || (workingSet !== null && context.recycleWorkingSet?.(workingSet) === true);
         try {
           if (meshing && !sameMeshing(meshing, result.meshing)) {
             /* A worker that predates adaptive meshing ignores the request and builds the uniform mesh, which its
@@ -406,6 +417,7 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
             ...sizing,
             ...(servedFrom ? { remeshed: true } : {}),
+            ...(recycle ? { recycled: true } : {}),
           });
           // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.
           const authoredFiles: Array<NonNullable<PicogkNativeHandle['authoredFiles']>[number]> = servedFrom
@@ -419,12 +431,7 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             }
           }
           services.signal.throwIfAborted();
-          if (
-            !servedFrom &&
-            result.sceneToken !== undefined &&
-            revision !== undefined &&
-            !result.recycleAfterResponse
-          ) {
+          if (!servedFrom && result.sceneToken !== undefined && revision !== undefined && !recycle) {
             keptScenes.set(context, {
               token: result.sceneToken,
               entryPath,
@@ -455,10 +462,11 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
               : {}),
           };
         } finally {
-          if (result.recycleAfterResponse) {
+          if (recycle) {
             keptScenes.delete(context);
             await computeJob?.failed();
             computeJob = undefined;
+            context.computeTransport?.recycled();
             await context.session.recycle();
           }
         }

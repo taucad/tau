@@ -300,7 +300,7 @@ vi.mock('#hooks/use-chat-records.js', () => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project_test' }),
+  useProject: () => ({ projectId: 'project_test', geometryUnits: new Map() }),
 }));
 
 const skillsCatalogReads = vi.hoisted(() => vi.fn(() => []));
@@ -462,11 +462,11 @@ describe('ChatHistory — submit routes through useCadChatClient', () => {
     render(<ChatHistory />);
 
     expect(capturedTextarea.className).toBeUndefined();
-    /* Capped from md up; below md the composer is docked full width with OP73's spacing and hairline. */
+    /* Capped from md up; below md the composer is docked full width with the tab bar's side inset and OP73's hairline. */
     expect(screen.getByTestId('chat-textarea').parentElement).toHaveClass(
       'md:max-w-xl',
       'max-md:border-t',
-      'max-md:px-4',
+      'max-md:px-5',
     );
     expect(screen.getByRole('button', { name: 'Scroll to bottom' }).parentElement).toBe(
       screen.getByTestId('chat-textarea').parentElement,

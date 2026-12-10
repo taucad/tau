@@ -3,7 +3,11 @@ import { contentDigest } from '@taucad/cache-core';
 import { bindDotnetKernel, createDotnetWorkspaceMirror } from '@taucad/dotnet-kernel-core';
 import { withNativeDeployment } from '@taucad/native-process-core/adopter';
 import { createComputeWorkerTransport } from '#compute-worker-transport.js';
-import { computeBudgetConstants, createComputeMemoryBudget } from '#picogk-compute-budget.js';
+import {
+  computeBudgetConstants,
+  createComputeMemoryBudget,
+  createWorkerRecyclePolicy,
+} from '#picogk-compute-budget.js';
 import { createPicogkKernelDefinition } from '#picogk-kernel-definition.js';
 import { PicogkSession } from '#picogk-session.js';
 import { picogkOptionsSchema } from '#picogk.schemas.js';
@@ -62,6 +66,8 @@ const picogkKernelDefinition = createPicogkKernelDefinition({
       },
       session,
       computeTransport,
+      // D14: the worker is recycled at the compute budget's own target, which scales with the host's memory.
+      recycleWorkingSet: createWorkerRecyclePolicy(),
       artifactPath: mirror.artifactPath,
     };
   },

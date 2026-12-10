@@ -3,6 +3,7 @@ import { mock } from 'vitest-mock-extended';
 import { rpcName } from '#constants/rpc.constants.js';
 import { rpcSchemasRegistry } from '#schemas/rpc.schema.js';
 import type { CaptureImagesRpcResult } from '#schemas/rpc.schema.js';
+import type { ScreenshotInput } from '#schemas/tools/screenshot.tool.schema.js';
 import { handleCaptureImages } from '#rpc/handlers/handle-capture-images.js';
 import type { RpcDirectoryEntry, RpcFileSystem, RpcImageClient } from '#rpc/rpc-dependencies.js';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
@@ -11,11 +12,15 @@ const { inputSchema } = rpcSchemasRegistry[rpcName.captureImages];
 
 describe('handleCaptureImages', () => {
   it('should accept the exact task-specific input and optional edge request', () => {
-    expect(inputSchema.safeParse({ mode: 'single', targetFile: 'main.ts' }).success).toBe(true);
-    expect(inputSchema.safeParse({ mode: 'multi_angle', targetFile: 'main.ts', includeEdges: false }).success).toBe(
-      true,
-    );
-    expect(inputSchema.safeParse({ mode: 'single', targetFile: 'main.ts', width: 800 }).success).toBe(false);
+    expect(inputSchema.safeParse({ angles: ['isometric'], targetFile: 'main.ts' }).success).toBe(true);
+    expect(
+      inputSchema.safeParse({
+        angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+        targetFile: 'main.ts',
+        includeEdges: false,
+      }).success,
+    ).toBe(true);
+    expect(inputSchema.safeParse({ angles: ['isometric'], targetFile: 'main.ts', width: 800 }).success).toBe(false);
   });
 
   it('should delegate the complete request to the headless image client', async () => {
@@ -25,7 +30,7 @@ describe('handleCaptureImages', () => {
       images: [{ view: 'isometric', dataUrl: 'data:image/webp;base64,AQ==' }],
     });
     const input: Parameters<typeof handleCaptureImages>[0] = {
-      mode: 'single',
+      angles: ['isometric'],
       targetFile: 'lib/pen.ts',
       includeEdges: false,
     };
@@ -37,6 +42,37 @@ describe('handleCaptureImages', () => {
     expect(images.captureImages).toHaveBeenCalledWith(input, undefined);
   });
 
+  it('should hand the client the angle list in one call and return its images, card pictures included', async () => {
+    const images = mock<RpcImageClient>();
+    const captured = [
+      {
+        view: 'model',
+        angle: 'left',
+        dataUrl: 'data:image/webp;base64,AQ==',
+        cardPicture: { dataUrl: 'data:image/webp;base64,Ag==' },
+      },
+      {
+        view: 'model',
+        angle: 'top',
+        dataUrl: 'data:image/webp;base64,Aw==',
+        cardPicture: { dataUrl: 'data:image/webp;base64,BA==' },
+      },
+    ] as const;
+    images.captureImages.mockResolvedValue({ success: true, images: [...captured] });
+    const input = inputSchema.parse({ targetFile: 'main.ts', angles: ['left', 'top'] });
+
+    const result = await handleCaptureImages(input, { images });
+
+    expect(images.captureImages).toHaveBeenCalledExactlyOnceWith(
+      { targetFile: 'main.ts', angles: ['left', 'top'] },
+      undefined,
+    );
+    expect(rpcSchemasRegistry[rpcName.captureImages].resultSchema.parse(result)).toEqual({
+      success: true,
+      images: captured,
+    });
+  });
+
   it('should propagate a typed client failure without changing it', async () => {
     const images = mock<RpcImageClient>();
     const failure: CaptureImagesRpcResult = {
@@ -46,12 +82,14 @@ describe('handleCaptureImages', () => {
     };
     images.captureImages.mockResolvedValue(failure);
 
-    await expect(handleCaptureImages({ mode: 'single', targetFile: 'main.ts' }, { images })).resolves.toEqual(failure);
+    await expect(handleCaptureImages({ angles: ['isometric'], targetFile: 'main.ts' }, { images })).resolves.toEqual(
+      failure,
+    );
   });
 
   it('should fail cleanly when no image client is available', async () => {
     await expect(
-      handleCaptureImages({ mode: 'single', targetFile: 'main.ts' }, { images: undefined }),
+      handleCaptureImages({ angles: ['isometric'], targetFile: 'main.ts' }, { images: undefined }),
     ).resolves.toMatchObject({
       success: false,
       message: 'Headless image capture is unavailable',
@@ -63,7 +101,7 @@ describe('handleCaptureImages', () => {
     const context = { signal: controller.signal };
     const images = mock<RpcImageClient>();
     images.captureImages.mockResolvedValue({ success: true, images: [] });
-    const input = { mode: 'single', targetFile: 'main.ts' } as const;
+    const input: ScreenshotInput = { angles: ['isometric'], targetFile: 'main.ts' };
 
     await handleCaptureImages(input, { images }, context);
 
@@ -108,13 +146,13 @@ describe('handleCaptureImages', () => {
       images.captureImages.mockResolvedValue({ success: true, images: [] });
 
       await handleCaptureImages(
-        { mode: 'single', workbenchView: 'front-cut', includeEdges: false },
+        { angles: ['isometric'], workbenchView: 'front-cut', includeEdges: false },
         { images, fileSystem: projectOf({ [workbenchPaths.view('front-cut')]: frontCut }) },
       );
 
       expect(images.captureImages).toHaveBeenCalledExactlyOnceWith(
         {
-          mode: 'single',
+          angles: ['isometric'],
           includeEdges: false,
           targetFile: 'main.ts',
           view: 'model',
@@ -153,7 +191,7 @@ describe('handleCaptureImages', () => {
       );
 
       await handleCaptureImages(
-        { mode: 'single', workbenchView: 'setting', includeEdges: false },
+        { angles: ['isometric'], workbenchView: 'setting', includeEdges: false },
         { images, fileSystem: projectOf({ [workbenchPaths.view('setting')]: setting }) },
       );
 
@@ -179,7 +217,7 @@ describe('handleCaptureImages', () => {
       });
 
       await expect(
-        handleCaptureImages({ mode: 'single', workbenchView: 'side' }, { images, fileSystem: project }),
+        handleCaptureImages({ angles: ['isometric'], workbenchView: 'side' }, { images, fileSystem: project }),
       ).resolves.toStrictEqual({
         success: false,
         errorCode: 'FILE_NOT_FOUND',
@@ -187,11 +225,11 @@ describe('handleCaptureImages', () => {
           'No workbench view side is saved (.tau/workbench/views/side.json). Saved views: broken, front-cut. Write one with arrange_workbench, or pass targetFile.',
       });
       await expect(
-        handleCaptureImages({ mode: 'single', workbenchView: 'broken' }, { images, fileSystem: project }),
+        handleCaptureImages({ angles: ['isometric'], workbenchView: 'broken' }, { images, fileSystem: project }),
       ).resolves.toMatchObject({ success: false, errorCode: 'INVALID_RECORD' });
       await expect(
         handleCaptureImages(
-          { mode: 'single', workbenchView: 'front-cut', targetFile: 'other.ts' },
+          { angles: ['isometric'], workbenchView: 'front-cut', targetFile: 'other.ts' },
           { images, fileSystem: project },
         ),
       ).resolves.toMatchObject({

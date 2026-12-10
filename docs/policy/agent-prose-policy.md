@@ -1,9 +1,9 @@
 ---
 title: 'Agent Prose Policy'
-description: 'Rules for every text a model or the host shows a person in a Tau chat: replies, words while working, task titles, question cards, check and view names, run-state lines; for the Tau agent, external ACP agents and every change to the prompts behind them.'
+description: 'Rules for every text a model or the host shows a person in a Tau chat: replies, words while working, task titles, question cards, check and view names, file captions, run-state lines; for the Tau agent, external ACP agents and every change to the prompts behind them.'
 status: active
 created: '2026-12-04'
-updated: '2026-12-04'
+updated: '2026-12-10'
 related:
   - docs/research/agent-user-facing-prose-blueprint.md
   - docs/policy/context-engineering-policy.md
@@ -33,6 +33,7 @@ A surface is in scope when a person can read it in the chat or its cards without
 | Question header, question and options     | Model, as a tool argument     | The question card                                             |
 | Check names                               | Model, in the test file       | Rows of the test card                                         |
 | View names, part and parameter labels     | Model, as argument or in code | Viewer tabs, the Parameters panel                             |
+| File captions and view labels             | Model, as a tool argument     | The card of files handed to the person                        |
 | Plan file                                 | Model                         | The plan the person approves                                  |
 | Activity line, tool rows and fold line    | Host                          | Above the composer while a turn runs, and in the folded trail |
 | Run-state, error and recovery lines       | Host                          | The reply slot and run-state cards                            |
@@ -41,7 +42,7 @@ A surface is in scope when a person can read it in the chat or its cards without
 
 Out of scope: reasoning content, the code and tests an agent writes, tool arguments nobody is shown, skill bodies as reference for the agent, and product copy outside the chat (owned by the [UX Policy](ux-policy.md)).
 
-**Styles and rollout.** These rules do not depend on a flag. While the prose style is selectable (`proseStyle`: `standard` or `human`, chosen by the `human-prose` flag), they bind the `human` style and every new or changed instruction; `standard` exists only as the comparison arm and the rollback, and gets no new person-facing guidance. After cut-over the rules are the only style. Host-written text (rules 9 and 14) and the authoring rules (rule 16) apply now, whatever the flag says.
+**One style.** These rules are the only style: every Tau chat, and every external agent answering in one, gets the same guidance. The `human-prose` flag that trialled it was removed at cut-over on 2026-12-10, with the earlier `standard` style. The plugin skill and `llms.md`, read by agents outside Tau, keep their own kernel routing wording (`KernelRoutingAudience` `reference`).
 
 ## Rules
 
@@ -189,6 +190,8 @@ Short is not the goal on its own: a reply inside its length that omits what rule
 | Question option    | What the person gets, or what they see on the machine; never a technique or an internal value                    | "Smooth curves"                   | "Replicad", `textured-pei`                  |
 | Check name         | A plain statement of the requirement, with number and unit                                                       | "the hole is 10 mm across"        | "satisfies mesh bounds and mass properties" |
 | View name          | Everyday words                                                                                                   | "Cut-away"                        | "section_xz_01"                             |
+| File caption       | What the person is getting, in their words; never a path, a tool or a format the file name already shows         | "Bracket for the M5 bolt"         | "export_model STL of main.ts"               |
+| View label         | What the view shows, in at most 40 characters                                                                    | "Magnet pocket, underside"        | "isometric capture"                         |
 | Part and parameter | Title Case words with spaces                                                                                     | "Wall Thickness"                  | `wall_thickness`                            |
 | Plan file          | The parts, their sizes and each choice with what it means; file names and code only when asked                   | "A lid that presses on, 1 mm lip" | "Edit `lid.ts`, add `lipHeight`"            |
 
@@ -220,7 +223,7 @@ The reader is the same person whether Tau's agent or an external ACP agent answe
 - Send an external agent the reply-style guidance as a context block built from the same source text as Tau's own prose section (rule 16), last among Tau's blocks, and resend it to a vendor session that has not received it.
 - No Tau text sent to an external agent orders an internal choice to be announced to the person: the kernel, the case that applied, a skill, a test-first step. Every block Tau adds on every turn is held to this, including the project snapshot.
 - MCP `instructions` are fixed for the life of the server process and are read by other clients, such as a person's own terminal. Keep reporting-style guidance out of them; put it in the per-chat block.
-- A wire field that carries the style is optional, and its absence means the host's default. The agent admission config is a strict object and an older host refuses a field it does not know, so a client sends the field only to override the default, never by default. Move a default by changing the host.
+- Change what an external agent is told in the host, not with a wire field. The agent admission config is a strict object and an older host refuses a field it does not know; a field a client must send to get the guidance leaves every older client without it.
 - State what Tau cannot enforce. A vendor's own system prompt competes with the block; report each vendor harness separately (rule 17) and do not rewrite an external agent's text in code.
 
 **Why**: an external agent echoes Tau's guidance closely, so a sentence that asks for an announcement becomes the first thing the person reads.
@@ -229,9 +232,9 @@ The reader is the same person whether Tau's agent or an external ACP agent answe
 
 For anyone changing a system prompt section, a tool description, a tool result, a skill, the MCP `instructions` or the external agents' guidance block:
 
-- **One source.** What to tell the person is said once, in the prose section under `libs/chat/src/prompts/`, and every variant (per style, per agent kind) is built from that source. Any other text that touches the subject points to it.
+- **One source.** What to tell the person is said once, in the prose section under `libs/chat/src/prompts/`, and every variant (per agent kind) is built from that source. Any other text that touches the subject points to it.
 - **State the audience.** An instruction that says "say", "tell", "report", "announce" or "name" states who reads the result: the person, the agent's own reasoning, or a calling program. An instruction about reporting with no audience is a defect.
-- **Last and capped.** The prose section is the last instruction text the model reads, so that nothing after it contradicts it; today that is the end of the per-chat part of the prompt, and moving it needs evaluation evidence and a budget ruling. Its byte cap, its position and the prompt budgets are pinned by test for every style; the budgets themselves are owned by the [Context Engineering Policy](context-engineering-policy.md) (Part 9).
+- **Last and capped.** The prose section is the last instruction text the model reads, so that nothing after it contradicts it; today that is the end of the per-chat part of the prompt, and moving it needs evaluation evidence and a budget ruling. Its byte cap, its position and the prompt budgets are pinned by test; the budgets themselves are owned by the [Context Engineering Policy](context-engineering-policy.md) (Part 9).
 - **Tool text is style-neutral.** Never branch a tool description or a tool result by prose style: tool definitions are cached ahead of the prompt and replayed from the log. Results keep the machine fields the agent needs; how to talk about them lives in the prose section. An edit to a description that sharpens person-visible wording is unconditional and carries its own evidence.
 - **Mark person-visible arguments.** The schema description of an argument the interface shows a person says so and gives the wording rule in a clause.
 - **Skills inform the agent.** A skill body may use workshop vocabulary; it must not tell the agent to announce that it loaded the skill or which step it is on.
@@ -253,7 +256,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 | Silent stretch (rule 8)            | Over 60 s with neither words nor a task-list update across three or more tool calls: at most 10% of turns; over 120 s: 2%                                              |
 | Text between tool calls (rule 8)   | Median at most 2 blocks a turn and 90th percentile at most 4; at least 90% of blocks within 25 words; a narration opener on at most 10% of blocks after a turn's first |
 | Closing reply length (rule 10)     | Median at most 700 characters and 90th percentile at most 1,000 for a new part                                                                                         |
-| Person-visible arguments (rule 11) | Process words in at most 10% of task titles and 15% of check names                                                                                                     |
+| Person-visible arguments (rule 11) | Process words in at most 10% of task titles, file captions and view labels, and 15% of check names                                                                     |
 | Kept behaviours (rules 6 and 7)    | A tip in at least 60% of new-part replies, a next-step question in 80%, a chosen size disclosed with its unit in every case                                            |
 | Language (rule 12)                 | Replies in the request's language in every case                                                                                                                        |
 | Readability                        | A judge from another model family, blind to the arm: mean at least 8 of 10 and no model below 7                                                                        |
@@ -265,7 +268,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 - Evaluate on benchmark requests written for the purpose. Chat content from real accounts is never enrolled in an evaluation set outside the [Agent Observability Policy](agent-observability-policy.md) (rule 5).
 - Where the live harness cannot drive a vendor's agent, an external agent is checked with the same detectors over a recorded trial in the tester's own account, reported per vendor. Honesty and any announcement that traces to Tau's own text are held to the table; for the rest the rollout plan may set a vendor's bar lower while its own system prompt is the cause, and records the gap with its numbers.
 
-**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors. `TAU_LIVE_PROSE=standard|human` names the style a live CAD prompt is rendered in, the L2 set (`kernel-routing-l2.live.test.ts`) and the hobbyist set (`prose-hobbyist.live.test.ts`) keep their logs under `TAU_LIVE_LOG_DIR`, one folder per arm, and `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` read those logs. A hermetic test in `live-gateway.harness.test.ts` reads the request a turn sends and holds that the prose section is in it only for the `human` style; see Known Limitations for the flag.
+**Enforced by**: prompt tests in `libs/chat/src/prompts/cad-agent.prompt.test.ts` (position, cap, budgets, sentences that must be absent) and the live suite under `apps/api/app/testing/live/` with the prose detectors. The L2 set (`kernel-routing-l2.live.test.ts`) and the hobbyist set (`prose-hobbyist.live.test.ts`) keep their logs under `TAU_LIVE_LOG_DIR`, one folder per run, and `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` read those logs. A hermetic test in `live-gateway.harness.test.ts` reads the request a turn sends and holds that the prose section is in it.
 
 ## Anti-Patterns
 
@@ -283,7 +286,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 ## Summary Checklist
 
 - [ ] Every changed instruction that shapes visible text names the reader and states its audience
-- [ ] The prose section is still the last instruction text, within its byte cap, and both prompt budgets pass for every style
+- [ ] The prose section is still the last instruction text, within its byte cap, and both prompt budgets pass
 - [ ] No tool description or result branches by style; person-visible arguments say so in their schema
 - [ ] No text sent to an external agent, on the first turn or any later one, asks for an internal choice to be announced
 - [ ] The opening line and stage lines survive the change; silence metrics are reported beside noise metrics
@@ -295,7 +298,7 @@ A change to any text named in rule 16 carries evaluation evidence under the Cont
 
 ## Known Limitations
 
-- The `human` style, its prose section and the external agents' reply-style block are behind the `human-prose` flag, off by default, until the all-model evaluation in `docs/research/agent-user-facing-prose-blueprint.md` (WP4) passes and the style becomes the code default. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
+- The style was cut over to every person before the all-model evaluation in `docs/research/agent-user-facing-prose-blueprint.md` (WP4) ran; that run is debt (`EVAL(user-facing-prose-models)`), and a model that misses a threshold gets its wording fixed. The detectors for external agents' recorded trials are still kept with that blueprint's evidence in Tau Brain.
 - The closing line reads the model's state from the turn's calls. It does not say whether the changed model still builds, and a change made by a step Tau cannot see into (a command, an external agent's own call) reads as "may have been changed".
 - A prompt cannot guarantee behaviour. A model may still write headings or LaTeX, or open with a tool call; the thresholds in rule 17 are rates, not absolutes, except for honesty.
 - An external agent's own system prompt competes with Tau's block, and how a closed-source vendor CLI treats MCP `instructions` cannot be verified from source.

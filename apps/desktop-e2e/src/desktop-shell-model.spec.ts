@@ -129,7 +129,7 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
       },
       { name: 'evaluate_model', input: { targetFile: 'main.scad' } },
       { name: 'test_model', input: { files: ['checks.geospec.ts'] } },
-      { name: 'screenshot', input: { targetFile: 'main.scad', mode: 'single' } },
+      { name: 'screenshot', input: { targetFile: 'main.scad', angles: ['isometric'] } },
       { name: 'export_model', input: { targetFile: 'main.scad', to: 'glb' } },
     ],
   });

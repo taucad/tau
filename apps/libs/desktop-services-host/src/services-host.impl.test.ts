@@ -1263,6 +1263,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     projectId = 'proj_test00000000000000000',
     geoSpecEngine?: 'legacy' | 'native',
     machines?: 'on' | 'off',
+    machinesAsOf = 1,
   ): AgentChannelClient => {
     const channel = new MessageChannel();
     channels.push(channel);
@@ -1276,7 +1277,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
             nativeTrustFile: '/trust/widget',
             projectId,
             ...(geoSpecEngine === undefined ? {} : { geoSpecEngine }),
-            ...(machines === undefined ? {} : { machines }),
+            ...(machines === undefined ? {} : { machines, machinesAsOf: String(machinesAsOf) }),
           },
         },
         [channel.port1 as unknown as UtilityPort],
@@ -1368,7 +1369,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         throw new Error('The utility offered its agent tools no machines facet.');
       }
 
-      host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+      host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
       await expect(facet.list({})).rejects.toThrow('Machines are off');
     } finally {
       vi.unstubAllEnvs();
@@ -1384,14 +1385,51 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     hosts.push(host);
     host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
     // The connection read the setting as on, then parks until main's `agentHost` frame lands.
-    connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on');
-    host.handleMessage(frame({ type: 'machines-setting', enabled: false }));
+    connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on', 1);
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
     host.handleMessage(frame({ type: 'agentHost', config }));
 
     await vi.waitFor(() => {
       expect(toolRegistryCalls.length).toBeGreaterThan(0);
     });
     expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
+  it('keeps Machines off when a connection that read it on arrives after the renderer turned it off', async () => {
+    const { host, workspaceRoot } = await configuredHost();
+    host.handleMessage(frame({ type: 'machines-setting', enabled: false, asOf: 2 }));
+    // Read before the change, delivered after it.
+    connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on', 1);
+
+    await vi.waitFor(() => {
+      expect(toolRegistryCalls.length).toBeGreaterThan(0);
+    });
+    expect(toolRegistryCalls.at(-1)!.machines).toBeUndefined();
+  });
+
+  it('opens the host with machine tools when two connections that read Machines on wait for it together', async () => {
+    vi.stubEnv('TAU_SECRET_VAULT', 'file');
+    try {
+      const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-'));
+      workspaces.push(workspaceRoot);
+      const authorityDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-authority-'));
+      workspaces.push(authorityDirectory);
+      const machinesDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-agent-machines-pair-'));
+      workspaces.push(machinesDirectory);
+      const { host } = hostHarness({ authorityDirectory, serve: serveNodeFsProvider, machinesDirectory });
+      hosts.push(host);
+      host.handleMessage(frame({ type: 'allowRoots', roots: [workspaceRoot] }));
+      connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on', 1);
+      connect(host, workspaceRoot, 'proj_test00000000000000000', undefined, 'on', 2);
+      host.handleMessage(frame({ type: 'agentHost', config }));
+
+      await vi.waitFor(() => {
+        expect(toolRegistryCalls.length).toBeGreaterThan(0);
+      });
+      expect(toolRegistryCalls.at(-1)!.machines?.available).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("should serve the agent tools' machines on an agent session that reads but refuses every person's act", async () => {
@@ -1697,6 +1735,44 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
 
     host.handleMessage(frame({ type: 'agent-host-rated', projectId: 'proj_rated0000000000000000', ...rating }));
     expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
+  });
+
+  /* W8b: main asks with a request id and is answered with the host's answer (chat reconnect D11). No open host of the
+   * copy, and a host whose rating fails, answer `pending`, so the page delivers the rating again. */
+  it('should answer main’s rating request with the open host’s answer, and pending when none is open or it fails', async () => {
+    const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
+    workspaces.push(evidenceDirectory);
+    const answered = vi.fn();
+    const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory, agentHostRatingAnswered: answered });
+    const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
+    await attachUnwritten(client, 'chat-1');
+    const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
+    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-1', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-2', projectId: 'proj_other0000000000000000', ...rating }),
+    );
+    observer!.rate.mockRejectedValueOnce(new Error('unread rows'));
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-3', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+    observer!.rate.mockResolvedValueOnce('pending');
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-4', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+
+    await vi.waitFor(() => {
+      expect(answered).toHaveBeenCalledTimes(4);
+    });
+    expect(Object.fromEntries(answered.mock.calls)).toEqual({
+      'r-1': 'held',
+      'r-2': 'pending',
+      'r-3': 'pending',
+      'r-4': 'pending',
+    });
   });
 
   /* Project identity W8: a minted copy of a project, as the renderer's frame names it, and a second copy beside it. */

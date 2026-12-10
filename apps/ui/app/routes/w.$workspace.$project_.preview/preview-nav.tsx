@@ -31,8 +31,8 @@ type PreviewNavProps = {
 };
 
 /**
- * The shared preview's bottom tab bar, the project workbench's bar drawn as tabs (`tab-bar.variants`): 36px tabs with
- * 44px targets and 12px labels in the 48px row (OP14, F23), the selected one filled with no border (Rule 4). Its
+ * The shared preview's bottom tab bar, the project workbench's bar drawn as tabs (`tab-bar.variants`): full-height tabs with
+ * 44px targets and 11px labels in the 48px floating capsule (OP14, F23), the selected one filled with no border (Rule 4). Its
  * height variables come from the shell (`tabBarHeight`).
  *
  * @param props - Classes for the bar's position.
@@ -44,7 +44,7 @@ export function PreviewNav({ className }: PreviewNavProps): React.JSX.Element {
       enableAnimation={false}
       // Each tab draws its own fill; the shared indicator's tighter corners and shadow would sit over it.
       activeClassName='hidden'
-      className={cn(tabBarClass, 'w-full text-foreground data-[orientation=horizontal]:grid', className)}
+      className={cn(tabBarClass, 'w-auto text-foreground data-[orientation=horizontal]:grid', className)}
     >
       {previewNavTabs.map((tab) => (
         <TabsTrigger key={tab.id} enableAnimation={false} value={tab.id} className={tabBarItemClass}>

@@ -373,6 +373,12 @@ export type ServicesHostOptions = {
   }>;
   /** Reply to main once one project launcher has fully stopped. */
   readonly agentHostReleased?: (requestId: string, error?: string) => void;
+  /**
+   * Reply to main with the open host's answer to one rating it relayed (chat reconnect D11): `held` once that host's
+   * feedback reporter settled it, else `pending`. `request` is the broker's correlation token for that one question: a
+   * counter main mints and forgets once answered, naming no entity.
+   */
+  readonly agentHostRatingAnswered?: (request: string, answer: 'held' | 'pending') => void;
   /** Reply to main with one binding ceremony's outcome, or why it failed. */
   readonly machineBindingCompleted?: (
     requestId: string,
@@ -499,9 +505,22 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * setting (`machines-setting`) last told it. The setting is the one gate: a window that has it off never dials
    * machines itself, and this keeps the agent's machine tools to the same answer. */
   let agentMachinesAdmitted = false;
-  /* Counts the setting's answers. A connection reads it when it arrives and, after its awaited checks, takes its own
-   * answer only if no newer one came meanwhile: an older `on` never overrides a later `machines-setting` off. */
-  let machinesSettingRevision = 0;
+  /* When the renderer read the answer above. Each answer carries its own read time, and only a newer one replaces it:
+   * a connection that read `on` before the person turned Machines off never turns it back on, whichever of the two
+   * reaches this process first. */
+  let agentMachinesAsOf = Number.NEGATIVE_INFINITY;
+  /**
+   * Take the renderer's Machines setting if it is newer than the one held.
+   *
+   * @param enabled - Whether Machines is on.
+   * @param asOf - When the renderer read it; an answer without a finite time is ignored.
+   */
+  const takeMachinesSetting = (enabled: boolean, asOf: unknown): void => {
+    if (typeof asOf === 'number' && Number.isFinite(asOf) && asOf > agentMachinesAsOf) {
+      agentMachinesAsOf = asOf;
+      agentMachinesAdmitted = enabled;
+    }
+  };
   const log =
     options.log ??
     ((event: string, detail?: unknown, level?: 'info' | 'warn'): void => {
@@ -516,6 +535,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     log(`git-${event.type}`, event);
   });
   const {
+    agentHostRatingAnswered,
     agentHostReleased,
     authorityDirectory,
     gitExecutable,
@@ -1929,16 +1949,21 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       case 'machines-setting': {
         /* The renderer's Machines setting changed: an agent dial from now on follows it, even on an open connection. */
         if (typeof frame['enabled'] === 'boolean') {
-          machinesSettingRevision += 1;
-          agentMachinesAdmitted = frame['enabled'];
+          takeMachinesSetting(frame['enabled'], frame['asOf']);
         }
         return;
       }
       case 'agent-host-rated': {
         /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
-         * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
-         * stays undelivered and is delivered again; the reporter counts it once. */
-        const { projectId: ratedProject, routeKey: ratedCopy, chatId, runId, value, at } = frame;
+         * reports the rating at once under the feedback grant and answers once its reporter settled it (D11). Main asks
+         * with a request id and hands the answer to the page; no open host, or a rating that fails, is `pending`, so
+         * the page delivers it again and the reporter counts it once. */
+        const { projectId: ratedProject, routeKey: ratedCopy, chatId, runId, value, at, requestId } = frame;
+        const answer = (rated: 'held' | 'pending'): void => {
+          if (typeof requestId === 'string') {
+            agentHostRatingAnswered?.(requestId, rated);
+          }
+        };
         if (
           typeof ratedProject !== 'string' ||
           (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
@@ -1947,10 +1972,26 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
           (value !== 'positive' && value !== 'negative') ||
           typeof at !== 'number'
         ) {
+          answer('pending');
           return;
         }
         /* By the copy's route key; a renderer that predates W8 names the copy by the one id it sends. */
-        void chatEvidence.get(ratedCopy ?? ratedProject)?.rate({ chatId, runId, value, at });
+        const evidence = chatEvidence.get(ratedCopy ?? ratedProject);
+        if (evidence === undefined) {
+          answer('pending');
+          return;
+        }
+        const rateAndAnswer = async (): Promise<void> => {
+          let rated: 'held' | 'pending' = 'pending';
+          try {
+            rated = (await evidence.rate({ chatId, runId, value, at })) === 'held' ? 'held' : 'pending';
+          } catch {
+            /* Unsettled: the page delivers it again. */
+          }
+          answer(rated);
+        };
+        /* Answered on its own: the frame handler is synchronous, and main waits on the request's answer. */
+        void rateAndAnswer();
         return;
       }
       case 'agent-host-release': {
@@ -2001,8 +2042,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
    * @param context - The connection's context; `workspaceRoot` scopes the launcher.
    */
   const serveAgentHost = async (port: UtilityPort, context: Record<string, unknown> | undefined): Promise<void> => {
-    machinesSettingRevision += 1;
-    const machinesRevision = machinesSettingRevision;
+    /* Taken on arrival, before any wait, so every connection's answer is in before any host of its root opens. */
+    // Main hands the context on as strings, so the read time arrives as one.
+    takeMachinesSetting(context?.['machines'] === 'on', Number(context?.['machinesAsOf']));
     const requested = context?.['workspaceRoot'];
     /* Main already refused an ungranted root before minting the port; this is
      * the utility's own copy of the same check, because the utility is the
@@ -2064,9 +2106,6 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     const connectionId = `connection-${String(connectionCount)}`;
     connections.set(connectionId, port);
     const generation = Number(context?.['attachmentGeneration']);
-    if (machinesRevision === machinesSettingRevision) {
-      agentMachinesAdmitted = context?.['machines'] === 'on';
-    }
     projectHostFor(workspaceRoot, { projectId, routeKey }).send({
       type: 'connect',
       gen:

@@ -180,8 +180,8 @@ const gatewayRequestCount = async (): Promise<number> => {
 };
 
 /**
- * The capture turn: both of the recorded calls, `multi_angle` and `single`, in
- * one response. On a browser with WebGPU the assertion is the pixels — the
+ * The capture turn: both of the recorded calls, the six orthographic angles and
+ * the isometric default, in one response. On a browser with WebGPU the assertion is the pixels — the
  * views are rendered by the shared recipe (`@taucad/agent-tools/capture`)
  * inside the agent-host worker, and the data URLs the tools returned are what
  * the transcript draws. Two render-driven tools in one turn is also what

@@ -257,7 +257,7 @@ describe('@taucad/mcp', () => {
       await server.close();
     }
 
-    expect(calls).toMatchObject([{ args: { targetFile: 'main.ts', mode: 'single' } }]);
+    expect(calls).toMatchObject([{ args: { targetFile: 'main.ts', angles: ['isometric'] } }]);
   });
 
   it('maps export requests to the canonical RPC and forwards cancellation metadata', async () => {
@@ -369,14 +369,14 @@ describe('@taucad/mcp', () => {
     const adapter = createTauMcpAdapter({ dispatch });
 
     await expect(
-      adapter.call({ name: toolName.screenshot, arguments: { mode: 'single' }, toolCallId: 'tool-3' }),
+      adapter.call({ name: toolName.screenshot, arguments: { angles: ['isometric'] }, toolCallId: 'tool-3' }),
     ).rejects.toThrow();
     expect(dispatchMock).not.toHaveBeenCalled();
 
     await expect(
       adapter.call({
         name: toolName.screenshot,
-        arguments: { mode: 'single', targetFile: 'main.ts' },
+        arguments: { angles: ['isometric'], targetFile: 'main.ts' },
         toolCallId: 'tool-4',
       }),
     ).resolves.toEqual({
@@ -395,7 +395,7 @@ describe('@taucad/mcp', () => {
 
     const result = await adapter.call({
       name: toolName.screenshot,
-      arguments: { mode: 'single', targetFile: 'main.ts' },
+      arguments: { angles: ['isometric'], targetFile: 'main.ts' },
       toolCallId: 'tool-image',
     });
 
@@ -424,7 +424,7 @@ describe('@taucad/mcp', () => {
 
     const result = await adapter.call({
       name: toolName.screenshot,
-      arguments: { mode: 'single', targetFile: 'main.ts' },
+      arguments: { angles: ['isometric'], targetFile: 'main.ts' },
       toolCallId: 'tool-omitted',
     });
 
@@ -450,7 +450,7 @@ describe('@taucad/mcp', () => {
 
       const result = await client.callTool({
         name: toolName.screenshot,
-        arguments: { mode: 'multi_angle', targetFile: 'main.ts' },
+        arguments: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.ts' },
       });
 
       expect(result).toEqual({

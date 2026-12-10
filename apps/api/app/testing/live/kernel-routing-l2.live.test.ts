@@ -10,7 +10,6 @@ import {
   hasLiveCredential,
   liveCadSystemPrompt,
   liveCredentialName,
-  liveProseStyle,
   liveRepeats,
   liveSessionModel,
   runWithRateLimitRetry,
@@ -29,9 +28,8 @@ import { l2Tasks } from '#testing/live/kernel-routing-l2.tasks.js';
  * left. The L2 pass rate is reported, never gated here (D9); the line `[kernel-routing-l2] metric` carries each task's
  * kernel, acceptability, verdict and spend.
  *
- * The same nine turns are the prose evaluation's first arms (agent prose policy rule 17): `TAU_LIVE_PROSE` names the
- * style the prompt is rendered in, and the logs kept under `TAU_LIVE_LOG_DIR` are read by
- * `apps/api/scripts/prose-metrics.py` and `silence-metrics.py`, one folder per arm.
+ * The same nine turns are a set of the prose evaluation (agent prose policy rule 17): the logs kept under
+ * `TAU_LIVE_LOG_DIR` are read by `apps/api/scripts/prose-metrics.py` and `silence-metrics.py`, one folder per run.
  *
  * The instrument itself is proved without a model in `kernel-routing-l2.runner.test.ts`.
  */
@@ -102,7 +100,6 @@ describe.skipIf(!hasLiveCredential(modelId))(
         `[kernel-routing-l2] metric ${JSON.stringify({
           ...verdict,
           modelId,
-          prose: liveProseStyle() ?? 'standard',
           effort: liveSessionModel(modelId).reasoning?.effort,
           wallTime: Math.round(performance.now() - started),
           state: snapshot?.state,

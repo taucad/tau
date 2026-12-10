@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Search } from 'lucide-react';
@@ -18,6 +18,33 @@ const SettingsHeaderEndContext = createContext<HTMLElement | undefined>(undefine
 
 /** Provides the phone header's end slot to the section below it. */
 export const SettingsHeaderEndProvider = SettingsHeaderEndContext.Provider;
+
+/**
+ * What the header's end controls tell the header, which lays out the bar around them: a search field that is open, and a
+ * page's control in Close's place. React state, not a `:has()` rule on the bar that styles its slots (I7, S1 of
+ * `docs/research/app-styling-performance.md`).
+ */
+type HeaderEndState = 'searchOpen' | 'replacesClose';
+
+/** Counts one end control into a state while it holds it; the returned call counts it out. */
+type HeaderEndReport = (state: HeaderEndState) => () => void;
+
+/** The header's report, for the controls rendered inside it (the root's own search). */
+const HeaderEndReportContext = createContext<HeaderEndReport | undefined>(undefined);
+
+/** The header's report behind each end slot, for a section's controls, which reach the header only through the slot. */
+const reportBySlot = new WeakMap<HTMLElement, HeaderEndReport>();
+
+/**
+ * Count this control into one of the header's states while `isHeld`, before the frame paints.
+ *
+ * @param report - The header's report, if the control is in a phone header.
+ * @param state - The state the control holds.
+ * @param isHeld - Whether it holds it now.
+ */
+function useHeaderEndState(report: HeaderEndReport | undefined, state: HeaderEndState, isHeld: boolean): void {
+  useLayoutEffect(() => (isHeld && report ? report(state) : undefined), [report, state, isHeld]);
+}
 
 /**
  * Whether the section is drawn under the phone Settings header, whose end slot it can fill.
@@ -43,17 +70,21 @@ export function SettingsHeaderEnd({
   readonly children: ReactNode;
 }): React.JSX.Element | undefined {
   const slot = useContext(SettingsHeaderEndContext);
+  const report = slot === undefined ? undefined : reportBySlot.get(slot);
+  useHeaderEndState(report, 'replacesClose', isReplacingClose);
   if (slot === undefined) {
     return undefined;
   }
   return createPortal(
-    <div
-      data-slot='settings-header-end'
-      data-replaces-close={isReplacingClose ? '' : undefined}
-      className='flex min-w-0 flex-1 items-center justify-end touch-gap-2'
-    >
-      {children}
-    </div>,
+    <HeaderEndReportContext.Provider value={report}>
+      <div
+        data-slot='settings-header-end'
+        data-replaces-close={isReplacingClose ? '' : undefined}
+        className='flex min-w-0 flex-1 items-center justify-end touch-gap-2'
+      >
+        {children}
+      </div>
+    </HeaderEndReportContext.Provider>,
     slot,
   );
 }
@@ -82,15 +113,31 @@ export function SettingsSheetHeader({
   readonly endSlotRef?: React.RefCallback<HTMLElement>;
   readonly children: ReactNode;
 }): React.JSX.Element {
+  const [held, setHeld] = useState<Readonly<Record<HeaderEndState, number>>>({ searchOpen: 0, replacesClose: 0 });
+  const report = useCallback<HeaderEndReport>((state) => {
+    setHeld((current) => ({ ...current, [state]: current[state] + 1 }));
+    return () => {
+      setHeld((current) => ({ ...current, [state]: current[state] - 1 }));
+    };
+  }, []);
+  const attachEndSlot = useCallback<React.RefCallback<HTMLElement>>(
+    (element) => {
+      if (element) {
+        reportBySlot.set(element, report);
+      }
+      endSlotRef?.(element);
+    },
+    [report, endSlotRef],
+  );
+  const isSearchOpen = held.searchOpen > 0;
   return (
     <header data-slot='settings-sheet-header' className='shrink-0 border-b'>
       <HeaderBar
+        data-search={isSearchOpen ? 'open' : undefined}
         className={cn(
           'min-h-15 py-2',
           // An open search field takes the bar: no Back, title or Close beside it.
-          'has-[[data-search-open]]:grid-cols-[minmax(0,1fr)] has-[[data-search-open]]:[&>[data-slot=header-bar-start]]:hidden has-[[data-search-open]]:[&>[data-slot=header-bar-title]]:hidden has-[[data-search-open]]:[&_[data-settings-close]]:hidden',
-          // A page's control in Close's place (Account's Save).
-          'has-[[data-replaces-close]]:[&_[data-settings-close]]:hidden',
+          'data-[search=open]:grid-cols-[minmax(0,1fr)] data-[search=open]:[&>[data-slot=header-bar-start]]:hidden data-[search=open]:[&>[data-slot=header-bar-title]]:hidden',
         )}
         start={
           back ? (
@@ -102,13 +149,20 @@ export function SettingsSheetHeader({
           )
         }
         end={
-          <>
+          <HeaderEndReportContext.Provider value={report}>
             {end}
-            <div ref={endSlotRef} data-slot='settings-header-end-slot' className='contents' />
-            <DrawerAction type='button' aria-label='Close settings' data-settings-close='' onClick={close}>
+            <div ref={attachEndSlot} data-slot='settings-header-end-slot' className='contents' />
+            {/* Hidden under an open search, and behind a page's control in its place (Account's Save). */}
+            <DrawerAction
+              type='button'
+              aria-label='Close settings'
+              data-settings-close=''
+              className={cn((isSearchOpen || held.replacesClose > 0) && 'hidden')}
+              onClick={close}
+            >
               <CloseIcon aria-hidden className='size-5' strokeWidth={1.5} />
             </DrawerAction>
-          </>
+          </HeaderEndReportContext.Provider>
         }
       >
         {children}
@@ -143,6 +197,7 @@ export function SettingsHeaderSearch({
   readonly inputRef?: React.Ref<HTMLInputElement>;
   readonly onSubmit?: () => void;
 }): React.JSX.Element {
+  useHeaderEndState(useContext(HeaderEndReportContext), 'searchOpen', isOpen);
   const magnifierRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(isOpen);
   useEffect(() => {

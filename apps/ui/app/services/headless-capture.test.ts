@@ -272,7 +272,7 @@ describe('headless capture adapter', () => {
     await captureSettledCadImages({
       cadSnapshot: snapshot(gltf),
       imageService: { export: exportImage },
-      recipe: { purpose: 'agent', mode: 'isometric', includeEdges: false },
+      recipe: { purpose: 'agent', angles: ['isometric'], includeEdges: false },
     });
 
     expect(exportImage.mock.calls[0]![0]).toMatchObject({
@@ -284,6 +284,99 @@ describe('headless capture adapter', () => {
         lines: false,
       },
     });
+  });
+
+  it('should draw only the angles asked for, in one batch render, and their card pictures in a second job', async () => {
+    vi.mocked(awaitFreshRender).mockResolvedValue(snapshot(gltf));
+    const exportImage = vi.fn<ExportImage>(async (job) =>
+      job.sourceFormat === 'glb' && job.exportOptions.mode === 'batch'
+        ? job.exportOptions.views!.map((_view, index) => webp(job.exportOptions.width ?? 0, 600, index))
+        : [webp(800, 600)],
+    );
+
+    const capture = await captureCadImages({
+      cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+      imageService: { export: exportImage },
+      recipe: { purpose: 'agent', angles: ['left', 'isometric'], includeEdges: true },
+    });
+
+    expect(exportImage).toHaveBeenCalledTimes(2);
+    const [working, card] = exportImage.mock.calls.map(([job]) => job);
+    // The working capture: one render call, the two angles asked for, as the model reads them.
+    expect(working).toMatchObject({
+      identity: 'capture:/parts/bracket.ts:gltf-hash:agent:left,isometric',
+      exportOptions: {
+        mode: 'batch',
+        width: 1600,
+        background: '#242424',
+        axes: true,
+        scaleBar: true,
+        views: [
+          {
+            id: 'left',
+            label: 'Left — View From −X',
+            camera: { direction: [-1, 0, 0], projection: { kind: 'orthographic' } },
+          },
+          { id: 'isometric', label: 'Isometric', camera: { projection: { kind: 'perspective' } } },
+        ],
+      },
+    });
+    // The card pictures: the same views, a second job on the same GLB, in the card look.
+    expect(card).toMatchObject({
+      identity: 'capture:/parts/bracket.ts:gltf-hash:agent:left,isometric:card',
+      content: gltf.content,
+      format: 'webp',
+      exportOptions: {
+        mode: 'batch',
+        width: 800,
+        height: 600,
+        axes: false,
+        scaleBar: false,
+        views: [{ id: 'left' }, { id: 'isometric' }],
+      },
+    });
+    expect(card?.exportOptions).not.toHaveProperty('background');
+    expect(card?.signal).toBeInstanceOf(AbortSignal);
+    expect(capture.files).toHaveLength(2);
+    expect(capture.cardPictures).toHaveLength(2);
+    expect(recordHeadlessImageTiming).toHaveBeenCalledWith(
+      'capture.card-picture',
+      expect.any(Number),
+      expect.objectContaining({ count: 2, perView: expect.any(Number) as unknown }),
+    );
+  });
+
+  it('should leave the capture as it was when its card pictures fail', async () => {
+    vi.mocked(awaitFreshRender).mockResolvedValue(snapshot(gltf));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const exportImage = vi.fn<ExportImage>(async (job) => {
+      if (job.identity.endsWith(':card')) {
+        throw new Error('device lost');
+      }
+      return [webp(1600, 1600)];
+    });
+
+    const capture = await captureCadImages({
+      cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+      imageService: { export: exportImage },
+      recipe: { purpose: 'agent', angles: ['isometric'], includeEdges: true },
+    });
+
+    expect(capture).toStrictEqual({ files: [webp(1600, 1600)], omittedSectionCutIds: [] });
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('should draw no card picture for a chat capture', async () => {
+    const exportImage = vi.fn<ExportImage>(async () => [webp(1600, 1600)]);
+
+    await captureSettledCadImages({
+      cadSnapshot: snapshot(gltf),
+      imageService: { export: exportImage },
+      recipe: { purpose: 'chat', mode: 'isometric' },
+    });
+
+    expect(exportImage).toHaveBeenCalledOnce();
   });
 
   it('should pass the light-scheme viewer look explicitly for utility captures', async () => {
@@ -451,7 +544,7 @@ describe('headless capture adapter', () => {
     expect(job.exportOptions).not.toHaveProperty('lineWidth');
     const orthographic = await captureSettledCadImages({
       ...common,
-      recipe: { purpose: 'agent', mode: 'orthographic', includeEdges: true },
+      recipe: { purpose: 'agent', angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], includeEdges: true },
     });
     expect(orthographic).toHaveLength(1);
     expect(exportImage).toHaveBeenCalledTimes(2);

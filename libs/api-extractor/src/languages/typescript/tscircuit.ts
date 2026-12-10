@@ -245,6 +245,115 @@ const propertiesOf = (type: ts.Type, checker: ts.TypeChecker): ts.Symbol[] => {
   return [...byName.values()];
 };
 
+/**
+ * Constraints the props schemas enforce only at runtime (Zod refinements in `@tscircuit/props`), which their
+ * declarations cannot show, by element tag and prop. Extraction fails when a named prop leaves the element, so a
+ * note cannot outlive the prop it describes.
+ */
+const runtimeConstraints: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  bus: {
+    targetLength: 'Requires lengthTolerance',
+    lengthTolerance: 'Requires targetLength',
+    lengthMatchTo: 'Requires maxLengthSkew',
+  },
+  differentialpair: {
+    targetLength: 'Requires lengthTolerance',
+    lengthTolerance: 'Requires targetLength',
+    lengthMatchTo: 'Requires maxLengthSkew',
+  },
+  cadmodel: {
+    model: 'Exactly one of model or modelUrl is required',
+    modelUrl: 'Exactly one of model or modelUrl is required',
+  },
+};
+
+/** The object variants of a union props type (`<hole>`'s circle, pill, oval and rect), or `undefined` for one shape. */
+const objectVariants = (type: ts.Type): readonly ts.Type[] | undefined => {
+  const variants = type.isUnion()
+    ? type.types.filter((variant) => (variant.flags & ts.TypeFlags.Object) !== 0 || variant.isIntersection())
+    : [];
+  return variants.length > 1 ? variants : undefined;
+};
+
+/** A prop's string-literal values in one variant, or `undefined` when it is absent there or not only literals. */
+const literalValues = (variant: ts.Type, name: string, checker: ts.TypeChecker): string[] | undefined => {
+  const property = checker.getPropertyOfType(variant, name);
+  if (property === undefined) {
+    return undefined;
+  }
+  const type = checker.getNonNullableType(checker.getTypeOfSymbol(property));
+  const parts = type.isUnion() ? type.types : [type];
+  const literals = parts.filter((part) => part.isStringLiteral());
+  return literals.length === parts.length ? literals.map((part) => part.value) : undefined;
+};
+
+type VariantNote = { readonly note?: string; readonly optional: boolean; readonly type?: string };
+
+/**
+ * How each prop of a union props type varies by variant, so an element's single member list keeps the union's
+ * alternatives: the discriminant (`shape`) lists every value, and a prop some variants lack or leave optional says
+ * which ones take it (`Only with shape "circle"|"pill"`). Empty for a type with one shape.
+ */
+const variantNotes = (
+  type: ts.Type,
+  properties: readonly ts.Symbol[],
+  checker: ts.TypeChecker,
+): ReadonlyMap<string, VariantNote> => {
+  const variants = objectVariants(type);
+  if (variants === undefined) {
+    return new Map();
+  }
+  // The prop whose literal values tell the variants apart, `shape` first.
+  const discriminant = [...properties]
+    .sort((left, right) => Number(right.name === 'shape') - Number(left.name === 'shape'))
+    .find((property) => {
+      const sets = variants.map((variant) => literalValues(variant, property.name, checker)?.toSorted().join('|'));
+      return sets.every((set) => set !== undefined) && new Set(sets).size > 1;
+    })?.name;
+  if (discriminant === undefined) {
+    // Variants without a tag (`<trace>`'s from/to or path) have no short name to qualify a prop with.
+    return new Map();
+  }
+  const valuesOf = (members: readonly ts.Type[]): string[] =>
+    [...new Set(members.flatMap((variant) => literalValues(variant, discriminant, checker) ?? []))].map((value) =>
+      JSON.stringify(value),
+    );
+  const label = (members: readonly ts.Type[]): string => `${discriminant} ${valuesOf(members).join('|')}`;
+  const notes = new Map<string, VariantNote>();
+  for (const property of properties) {
+    const having = variants.filter((variant) => checker.getPropertyOfType(variant, property.name) !== undefined);
+    const requiring = having.filter((variant) => {
+      const own = checker.getPropertyOfType(variant, property.name);
+      return own !== undefined && !isOptional(own);
+    });
+    const optional = requiring.length < having.length;
+    if (property.name === discriminant) {
+      notes.set(property.name, {
+        optional,
+        type: valuesOf(variants).join(' | '),
+        ...(optional && requiring.length > 0 ? { note: `Required with ${label(requiring)}` } : {}),
+      });
+      continue;
+    }
+    const partial = requiring.length > 0 && optional ? `, required with ${label(requiring)}` : '';
+    if (having.length < variants.length) {
+      notes.set(property.name, { optional, note: `Only with ${label(having)}${partial}` });
+    } else if (partial !== '') {
+      notes.set(property.name, { optional, note: `Required with ${label(requiring)}` });
+    }
+  }
+  return notes;
+};
+
+/** Prefix an entry's summary with a constraint its declaration cannot show. */
+const withNote = (entry: ApiEntryDraft, note: string | undefined): ApiEntryDraft =>
+  note === undefined
+    ? entry
+    : {
+        ...entry,
+        docs: { ...entry.docs, summary: entry.docs?.summary === undefined ? note : `${note} — ${entry.docs.summary}` },
+      };
+
 type PropsShape = {
   /** `CommonComponentProps`, or `Omit<SubcircuitGroupProps, "subcircuit">` for a base it narrows. */
   readonly heritage: string | undefined;
@@ -393,7 +502,32 @@ const elementEntries = (
     }
     const tag = member.name?.getText() ?? '';
     const propsName = collapse(type.getText());
-    const shape = propsShape(checker.getTypeFromTypeNode(type), extraction, propsName);
+    const propsType = checker.getTypeFromTypeNode(type);
+    const shape = propsShape(propsType, extraction, propsName);
+    const variants = variantNotes(propsType, shape.own, checker);
+    const constraints = runtimeConstraints[tag] ?? {};
+    for (const name of Object.keys(constraints)) {
+      if (!shape.own.some((property) => property.name === name)) {
+        throw new Error(`The runtime constraint on <${tag}> ${name} names a prop the element no longer lists`);
+      }
+    }
+    const memberEntry = (property: ts.Symbol): ApiEntryDraft => {
+      const entry = propertyEntry(property, extraction);
+      const variant = variants.get(property.name);
+      const { optional: _optional, ...required } = entry;
+      const shaped: ApiEntryDraft =
+        variant === undefined
+          ? entry
+          : withNote(
+              {
+                ...required,
+                ...(variant.type === undefined ? {} : { type: { text: variant.type } }),
+                ...(variant.optional ? { optional: true } : {}),
+              },
+              variant.note,
+            );
+      return withNote(shaped, constraints[property.name]);
+    };
     const sameAs = firstTagByProps.get(propsName);
     if (shape.base !== undefined) {
       usedBases.add(shape.base);
@@ -408,7 +542,7 @@ const elementEntries = (
         summary:
           sameAs === undefined ? `JSX element <${tag}> with ${propsName}${required}` : `Same props as <${sameAs}>`,
       },
-      ...(sameAs === undefined ? { members: shape.own.map((property) => propertyEntry(property, extraction)) } : {}),
+      ...(sameAs === undefined ? { members: shape.own.map((property) => memberEntry(property)) } : {}),
       source: sourceOf(member),
       languageSpecific: typescript,
     });

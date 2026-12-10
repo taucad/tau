@@ -23,12 +23,14 @@ export const chatComposerTrayHeaderClassName =
  */
 
 /**
- * A composer docked at a phone's screen bottom (the chat drawer, the Chat tab): Claude's spacing (OP73, measured on
- * Claude screen 29) of 16 px at the sides and 8 px above and below the box, and a full-width 1 px hairline across its
- * top in the header divider's token (OP73 addendum). It adds no safe area: the docked drawer's stand adds it once
- * (R3-1). From `md` up the caller's own layout applies.
+ * A composer docked at a phone's screen bottom (the chat drawer, the Chat tab): 20 px at the sides and 8 px above its
+ * box, as the floating tab bar's inset, and a full-width 1 px hairline across its top in the header divider's token
+ * (OP73 addendum). It adds nothing below its box: the docked chat pane stands on `--nav-gap`, so the box rests where the
+ * tab bar would (operator, 2026-12-10). With the keyboard open the drawer stands on the keyboard and the box keeps 8 px
+ * above it. From `md` up the caller's own layout applies.
  */
-export const chatComposerDockClassName = 'max-md:border-t max-md:border-border max-md:px-4 max-md:pt-2 max-md:pb-2';
+export const chatComposerDockClassName =
+  'max-md:border-t max-md:border-border max-md:px-5 max-md:pt-2 max-md:pb-0 max-md:in-data-[keyboard=open]:pb-2';
 
 /** The + trigger's name, its tooltip and the menu's title, as Claude's (OP32). */
 export const chatComposerAddMenuTitle = 'Add context';
@@ -166,8 +168,40 @@ export const chatComposerDictationStopProps: ChatComposerControlProps = {
 export const chatComposerCollapseTransitionClassName =
   'transition-[padding,margin,border-radius,corner-shape,opacity,visibility] duration-200 ease-out motion-reduce:transition-none';
 
-/** The bar, risen onto the editor's line in a collapsed composer; taps between its controls reach the editor. */
-const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} composer-compact:group-data-[collapsed]/chat-textarea:-mt-6.5 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:-mt-7.5 composer-compact:group-data-[collapsed]/chat-textarea:pointer-events-none`;
+/*
+ * The served composer box's one-row rest on a phone (`data-composer-rest`, the workspace frame's): the box tests its own
+ * input, empty and unfocused (`composer-collapsed:`, a subject `:has()`), and sets these properties; each part reads
+ * its own with its resting value in the served box as the fallback. A `:has()` on the box that styled its parts would
+ * restyle the box's subtree on every mutation inside it in Chromium (app styling performance, S1 and I7). The rich
+ * composer's parts are never in such a box, so they read nothing and keep `in-composer-collapsed:`.
+ */
+
+/** The served box at rest: the values its parts read, those of `in-composer-collapsed:` below. */
+export const chatComposerRestBoxClassName =
+  'composer-collapsed:[--composer-rest-bar-rise:calc(var(--spacing)*-6.5)] pointer-coarse:composer-collapsed:[--composer-rest-bar-rise:calc(var(--spacing)*-7.5)] pointer-coarse:composer-collapsed:[--composer-rest-bar-inset:calc(var(--spacing)*1.25)] composer-collapsed:[--composer-rest-bar-pointer-events:none] composer-collapsed:[--composer-rest-visibility:hidden] composer-collapsed:[--composer-rest-opacity:0] composer-collapsed:[--composer-rest-input-inset:calc(var(--spacing)*7)] pointer-coarse:composer-collapsed:[--composer-rest-input-inset:calc(var(--spacing)*10.25)] composer-collapsed:[--composer-rest-input-max-height:calc(var(--spacing)*6)] composer-collapsed:[--composer-rest-overflow:hidden] composer-collapsed:[--composer-rest-text-inset:0px] composer-collapsed:[--composer-rest-line-height:calc(var(--spacing)*6)]';
+
+/** The served bar's rise, inset and pass-through at rest; at work its `mt-auto`, `px-2` and inherited pointer events. */
+const restBarClassName =
+  '[[data-composer-rest]_&]:[margin-top:var(--composer-rest-bar-rise,auto)] [[data-composer-rest]_&]:[padding-inline:var(--composer-rest-bar-inset,calc(var(--spacing)*2))] [[data-composer-rest]_&]:[pointer-events:var(--composer-rest-bar-pointer-events,inherit)]';
+
+/** The served collapsible controls, hidden at rest. */
+const restCollapsibleClassName =
+  '[[data-composer-rest]_&]:[visibility:var(--composer-rest-visibility,inherit)] [[data-composer-rest]_&]:[opacity:var(--composer-rest-opacity,1)]';
+
+/** The served input's area at rest; at work the main editor area's (no inset, `max-h-[min(12rem,30cqh)]`, `overflow-y-auto`). */
+const restEditorAreaClassName =
+  '[[data-composer-rest]_&]:[padding-inline:var(--composer-rest-input-inset,0px)] [[data-composer-rest]_&]:[max-height:var(--composer-rest-input-max-height,min(12rem,30cqh))] [[data-composer-rest]_&]:[overflow:var(--composer-rest-overflow,visible_auto)]';
+
+/** The served input's text at rest; at work the editor text's (`pb-3`, `leading-5`, `leading-6` under touch). */
+const restEditorTextClassName =
+  '[[data-composer-rest]_&]:[overflow:var(--composer-rest-overflow,auto)] [[data-composer-rest]_&]:[padding-bottom:var(--composer-rest-text-inset,calc(var(--spacing)*3))] [[data-composer-rest]_&]:[line-height:var(--composer-rest-line-height,calc(var(--spacing)*5))] pointer-coarse:[[data-composer-rest]_&]:[line-height:var(--composer-rest-line-height,calc(var(--spacing)*6))]';
+
+/**
+ * The bar, risen onto the editor's line in a collapsed composer; taps between its controls reach the editor. Under a
+ * coarse pointer + and Send sit 5 px from the capsule's ends as from its top and bottom, so each is concentric with
+ * the capsule's rounded end (operator, 2026-12-10).
+ */
+const collapsedBarClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:-mt-6.5 pointer-coarse:in-composer-collapsed:-mt-7.5 pointer-coarse:in-composer-collapsed:px-1.25 in-composer-collapsed:pointer-events-none ${restBarClassName}`;
 
 /**
  * The composer's one bar (D6): [+][model pill] at the start and [microphone][Send] at the end, `justify-between`, so
@@ -186,4 +220,34 @@ export const chatComposerBarRightClassName =
   'pointer-events-auto flex shrink-0 flex-row items-center touch-gap-2 touch-reach-y-2';
 
 /** Controls a collapsed composer hides: every one but +, dictation and Send. It is a bar of its own (`touch-gap-2`). */
-export const chatComposerCollapsibleControlsClassName = `${chatComposerCollapseTransitionClassName} flex min-w-0 flex-row items-center touch-gap-2 touch-reach-y-2 empty:hidden composer-compact:group-data-[collapsed]/chat-textarea:invisible composer-compact:group-data-[collapsed]/chat-textarea:opacity-0`;
+export const chatComposerCollapsibleControlsClassName = `${chatComposerCollapseTransitionClassName} flex min-w-0 flex-row items-center touch-gap-2 touch-reach-y-2 empty:hidden in-composer-collapsed:invisible in-composer-collapsed:opacity-0 ${restCollapsibleClassName}`;
+
+/*
+ * The one-row rest (`composer-collapsed:`), shared by the rich composer and the workspace frame's served composer, so
+ * the frame's row is the live row: the placeholder, + and Send land where the live composer draws them.
+ */
+
+/**
+ * The collapsed composer box. Under a coarse pointer it is the tab bar's form at rest (operator, 2026-12-10): a 48 px
+ * capsule, border included, whose 36 px controls sit 5 px inside it, the editor's 24 px line centred on them. A finite
+ * radius interpolates without pill clamping.
+ */
+export const chatComposerCollapsedBoxClassName = `${chatComposerCollapseTransitionClassName} [corner-shape:superellipse(1.5)] composer-collapsed:rounded-[calc(var(--spacing)*5.5+1px)] composer-collapsed:[corner-shape:round] composer-collapsed:pt-2.5 pointer-coarse:composer-collapsed:rounded-[calc(var(--spacing)*6)] pointer-coarse:composer-collapsed:pt-2.75 pointer-coarse:composer-collapsed:pb-1.25`;
+
+/**
+ * The collapsed editor area: one 24 px line between + and the end cluster. Under a coarse pointer it clears the 36 px
+ * controls and the gap after them, so a tap at the editor's edge reaches the editor, not + (see
+ * {@link chatComposerBarClassName}).
+ */
+export const chatComposerCollapsedEditorAreaClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:pl-7 pointer-coarse:in-composer-collapsed:pl-10.25 in-composer-collapsed:max-h-6 in-composer-collapsed:overflow-hidden ${restEditorAreaClassName}`;
+
+/** The collapsed editor area's end inset beside Send alone. */
+export const chatComposerCollapsedEditorEndClassName =
+  'in-composer-collapsed:pr-7 pointer-coarse:in-composer-collapsed:pr-10.25';
+
+/** The collapsed editor area's end inset beside dictation and Send (two 36 px controls 8 px apart under touch). */
+export const chatComposerCollapsedEditorEndWithDictationClassName =
+  'in-composer-collapsed:pr-15 pointer-coarse:in-composer-collapsed:pr-21.25';
+
+/** The collapsed editor's text: the 24 px line with no bottom inset, under fine and coarse pointers alike. */
+export const chatComposerCollapsedEditorTextClassName = `${chatComposerCollapseTransitionClassName} in-composer-collapsed:overflow-hidden in-composer-collapsed:pb-0 in-composer-collapsed:leading-6 ${restEditorTextClassName}`;

@@ -638,7 +638,7 @@ describe('WorkspaceFrame', () => {
     /* Its column is the sheet's foot: the composer rests `--nav-gap` above the screen bottom, where the bar would. */
     const column = layer.firstElementChild!;
     expect(column.className).toContain('max-md:fixed');
-    expect(column.className).toContain('max-md:bottom-(--nav-gap)');
+    expect(column.className).toContain('max-md:bottom-[var(--composer-floor,var(--nav-gap))]');
     /* Once the live phone workspace shows another surface, the box hides and its text waits in the store. */
     const workspace = document.createElement('section');
     workspace.dataset['mobileWorkspace'] = 'ready';

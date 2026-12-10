@@ -922,8 +922,10 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           mobileWorkbenchNavigationHiddenHeight,
                           /* The chat's composer rests where the tab bar would, `--nav-gap` above the screen bottom
                              (operator, 2026-12-10): its pane stands on that gap rather than the whole safe area, so the
-                             composer stays inside the pane's clip at every detent. */
-                          isPinnedSurface && 'data-[vaul-drawer-direction=bottom]:pb-(--nav-gap)',
+                             composer stays inside the pane's clip at every detent. In a browser tab `--composer-floor`
+                             is 4px: the toolbar below is the gap (operator, 2026-12-11). */
+                          isPinnedSurface &&
+                            'data-[vaul-drawer-direction=bottom]:pb-[var(--composer-floor,var(--nav-gap))]',
                           // C2: at full the box starts below the top safe area, as an owned drawer's does.
                           'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top))]',
                           'data-[vaul-drawer-direction=bottom]:mt-0',

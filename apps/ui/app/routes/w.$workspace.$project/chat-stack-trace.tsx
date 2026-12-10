@@ -29,17 +29,12 @@ type FormatErrorPromptOptions = {
   code: string;
   /** The kernel the file is written for; absent under Auto while no kernel has bound the entry. */
   kernel: KernelProvider | undefined;
-  /**
-   * Whether the chat's prose style is `human`. The message is Tau's copy in the person's voice, so under that style it
-   * asks for the answer a person who pressed a button wants: the fix, and what was wrong in plain words.
-   */
-  isHumanProse: boolean;
 };
 
 /**
  * Formats one or more kernel issues into a prompt for AI assistance.
  */
-function formatErrorPrompt({ errors, filePath, code, kernel, isHumanProse }: FormatErrorPromptOptions): string {
+function formatErrorPrompt({ errors, filePath, code, kernel }: FormatErrorPromptOptions): string {
   const [first] = errors;
   const errorText = errors.map((error) => formatViewerIssue(error)).join('\n\n');
 
@@ -63,9 +58,9 @@ function formatErrorPrompt({ errors, filePath, code, kernel, isHumanProse }: For
 
   const subject = errors.length > 1 ? `${errors.length} issues` : 'an error';
   const pronoun = errors.length > 1 ? 'them' : 'it';
-  const plainAnswer = isHumanProse ? ` Fix ${pronoun} and tell me in plain words what was wrong.` : '';
-
-  return `I'm getting ${subject} in my ${kernel ?? 'model'} code and need help fixing ${pronoun}.${plainAnswer}
+  /* Tau's copy in the person's voice: it asks for the answer a person who pressed a button wants, the fix and what was
+   * wrong in plain words (agent user-facing prose blueprint, U4). */
+  return `I'm getting ${subject} in my ${kernel ?? 'model'} code and need help fixing ${pronoun}. Fix ${pronoun} and tell me in plain words what was wrong.
 
 **File:** ${filePath}
 
@@ -201,7 +196,6 @@ function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<Fi
         filePath,
         code,
         kernel: fixKernel,
-        isHumanProse: agent.proseStyle === 'human',
       });
 
       setChatOpen(true);
@@ -235,7 +229,6 @@ function ChatFixInChat({ handlerRef }: { readonly handlerRef: React.RefObject<Fi
       fileManager,
       agent.kernel,
       agent.snapshot?.kernel?.owner?.kernel,
-      agent.proseStyle,
       agent.execution,
       createChat,
       setFocusedChatId,

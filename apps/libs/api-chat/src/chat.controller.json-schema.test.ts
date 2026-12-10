@@ -258,13 +258,6 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
               "const": "cad",
               "type": "string",
             },
-            "proseStyle": {
-              "enum": [
-                "standard",
-                "human",
-              ],
-              "type": "string",
-            },
             "snapshot": {
               "additionalProperties": false,
               "properties": {

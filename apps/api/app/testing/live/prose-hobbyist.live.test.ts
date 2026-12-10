@@ -10,7 +10,6 @@ import {
   hasLiveCredential,
   liveCadSystemPrompt,
   liveCredentialName,
-  liveProseStyle,
   liveRepeats,
   liveSessionModel,
   runWithRateLimitRetry,
@@ -24,13 +23,12 @@ import type { HobbyistChat } from '#testing/live/prose-hobbyist.tasks.js';
 
 /**
  * The hobbyist arm of the prose evaluation (agent prose policy rule 17): each chat of the hobbyist set runs on the
- * host tool registry `tau mcp` builds, with the production CAD prompt in the style `TAU_LIVE_PROSE` names, and its
- * event log is kept for the detectors. A chat's later prompts are later turns of the same session and the same log.
+ * host tool registry `tau mcp` builds, with the production CAD prompt, and its event log is kept for the detectors. A chat's later prompts are later turns of the same session and the same log.
  *
  * Nothing about the prose is gated here: a run passes when every turn completes. The rates come from
- * `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` over `TAU_LIVE_LOG_DIR`, one folder per arm, such as
- * `TAU_LIVE_PROSE=human TAU_LIVE_LOG_DIR=/tmp/prose/opus-human-r1`. The line `[prose-hobbyist] metric` carries each
- * chat's style, turns, spend and the size of its last reply.
+ * `apps/api/scripts/prose-metrics.py` and `silence-metrics.py` over `TAU_LIVE_LOG_DIR`, one folder per run, such as
+ * `TAU_LIVE_LOG_DIR=/tmp/prose/opus-r1`. The line `[prose-hobbyist] metric` carries each chat's turns, spend and the
+ * size of its last reply.
  */
 
 /** The catalog row under test; `TAU_LIVE_MODEL` picks another, such as `google-gemini-4-hydrogen`. */
@@ -124,7 +122,6 @@ describe.skipIf(!hasLiveCredential(modelId))(
           chat: chat.id,
           turns: chat.turns.map(({ id }) => id),
           modelId,
-          prose: liveProseStyle() ?? 'standard',
           effort: liveSessionModel(modelId).reasoning?.effort,
           wallTime: Math.round(performance.now() - started),
           state: snapshot.state,

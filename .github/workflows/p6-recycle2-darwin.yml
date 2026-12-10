@@ -1,0 +1,46 @@
+# Scratch measurement for the PicoGK desktop worker recycle (P6-RECYCLE2). Lives only on a claude/* branch; never merged.
+# Runs the P6 PicoGK harness on main and on the deferred-recycle PR head, interleaved. B = main, A = head reuse on, O = head reuse off.
+name: p6-recycle2-darwin
+on:
+  push:
+    branches: [claude/project-thread-5ftz7s-p6recycle2-darwin]
+    paths: ['.github/workflows/p6-recycle2-darwin.yml', 'scratch/p6-recycle2/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: tree
+          fetch-depth: 1
+      - name: Check out the head (deferred-recycle PR) and main trees
+        run: |
+          git -C tree fetch --depth=1 origin 52a7742425221cd8cf8c4569b89735c3c4fd3c84 1ef5a7b8e71357f3f2514b6b0786615d44ad46b5
+          cp -R tree/scratch/p6-recycle2 "$RUNNER_TEMP/scripts"
+          git -C tree switch -q --detach 52a7742425221cd8cf8c4569b89735c3c4fd3c84
+          git -C tree worktree add -q --detach "$GITHUB_WORKSPACE/main" 1ef5a7b8e71357f3f2514b6b0786615d44ad46b5
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.22.0'
+      - name: Install pnpm
+        run: npm install -g pnpm@11.7.0
+      - name: Install
+        run: |
+          (cd tree && pnpm install --frozen-lockfile --ignore-scripts)
+          (cd main && pnpm install --frozen-lockfile --ignore-scripts)
+      - name: Host
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; node -v; vm_stat; sysctl vm.swapusage
+      - name: Measure
+        run: |
+          "$RUNNER_TEMP/scripts/darwin-run.sh" tree main out "$RUNNER_TEMP/scripts/plan-darwin.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: p6-recycle2-darwin
+          path: out
+          include-hidden-files: false

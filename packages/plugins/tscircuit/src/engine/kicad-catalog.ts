@@ -130,28 +130,40 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
   },
   {
     name: 'LED_SMD/LED_0402_1005Metric',
-    footprinters: [{ string: '0402', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0402', ftype: 'simple_led' },
+      { string: 'diode0402', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0402_1005Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0402_1005Metric.glb', import.meta.url),
     appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_0603_1608Metric',
-    footprinters: [{ string: '0603', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0603', ftype: 'simple_led' },
+      { string: 'diode0603', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0603_1608Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0603_1608Metric.glb', import.meta.url),
     appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_0805_2012Metric',
-    footprinters: [{ string: '0805', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0805', ftype: 'simple_led' },
+      { string: 'diode0805', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0805_2012Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0805_2012Metric.glb', import.meta.url),
     appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_1206_3216Metric',
-    footprinters: [{ string: '1206', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '1206', ftype: 'simple_led' },
+      { string: 'diode1206', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_1206_3216Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_1206_3216Metric.glb', import.meta.url),
     appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },

@@ -5,7 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
 import type { ComboBoxGroup } from '#components/combobox-responsive.js';
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, drawerGrabStrip } from '#components/drawer.js';
+import { Command, CommandGroup, CommandItem, CommandList } from '#components/command.js';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerList,
+  DrawerPushPage,
+  DrawerTitle,
+  drawerGrabStrip,
+} from '#components/drawer.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
 
 afterEach(() => {
@@ -201,5 +210,72 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
     await expect.poll(() => screen.queryByRole('region', { name: 'Model' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Model: model-2' })).toBeVisible();
     expect(content()).not.toHaveAttribute('data-pushed');
+  });
+});
+
+/** A list shared with a desktop popover, pushed as a page by a site of its own (as the file picker is). */
+function PaneWithListPage(): React.JSX.Element {
+  const [isOpen, setIsOpen] = React.useState(false);
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <Drawer open handleOnly modal={false} snapPoints={[1]} activeSnapPoint={1}>
+        <DrawerContent placement='docked' style={{ height: '100%' }}>
+          <DrawerTitle>Details</DrawerTitle>
+          <DrawerDescription className='sr-only'>The project</DrawerDescription>
+          <button
+            type='button'
+            onClick={() => {
+              setIsOpen(true);
+            }}
+          >
+            Main file
+          </button>
+          {isOpen ? (
+            <DrawerPushPage
+              title='Files'
+              onBack={() => {
+                setIsOpen(false);
+              }}
+            >
+              <DrawerList className='drawer-command-rows drawer-command-cards contents'>
+                <Command>
+                  <CommandList>
+                    <CommandGroup>
+                      <CommandItem value='main.ts'>main.ts</CommandItem>
+                      <CommandItem value='part.ts'>part.ts</CommandItem>
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </DrawerList>
+            </DrawerPushPage>
+          ) : null}
+        </DrawerContent>
+      </Drawer>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+/** The colour a fill computes to (a token or a keyword), read off a probe in the page. */
+const fillColour = (within: HTMLElement, fill: string): string => {
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = fill;
+  within.append(probe);
+  const { backgroundColor } = getComputedStyle(probe);
+  probe.remove();
+  return backgroundColor;
+};
+
+describe('a list pushed as a drawer page (Rule 5)', () => {
+  it('should paint no surface of its own: the page shows its ground and the rows sit in a card', async () => {
+    render(<PaneWithListPage />);
+    screen.getByRole('button', { name: 'Main file' }).click();
+    const pushed = await screen.findByRole('region', { name: 'Files' });
+    const command = pushed.querySelector<HTMLElement>('[data-slot=command]')!;
+    const card = pushed.querySelector<HTMLElement>('[data-slot=command-group] [cmdk-group-items]')!;
+
+    expect(getComputedStyle(command).backgroundColor).toBe(fillColour(pushed, 'transparent'));
+    expect(getComputedStyle(pushed).backgroundColor).toBe(fillColour(pushed, 'var(--drawer-ground)'));
+    expect(getComputedStyle(card).backgroundColor).toBe(fillColour(pushed, 'var(--drawer-card)'));
+    expect(card).toContainElement(screen.getByRole('option', { name: 'part.ts' }));
   });
 });

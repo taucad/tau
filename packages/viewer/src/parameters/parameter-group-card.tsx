@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
@@ -157,6 +157,7 @@ export function ParameterPushGroup({
   headerActions,
   description,
   footer,
+  hasCard = true,
   children,
 }: {
   readonly title: string;
@@ -168,6 +169,11 @@ export function ParameterPushGroup({
   readonly description?: ReactNode;
   /** Content under the page's card, such as an array's Add. */
   readonly footer?: ReactNode;
+  /**
+   * Whether the page draws one card around its children. An object's page does not: its own fields lay themselves out
+   * as the page's cards and labelled sections ({@link ParameterPageSections}).
+   */
+  readonly hasCard?: boolean;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -199,14 +205,115 @@ export function ParameterPushGroup({
           }}
         >
           <div className={parameterPushPageBodyClass}>
-            <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
-              {children}
-            </div>
+            {hasCard ? (
+              <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
+                {children}
+              </div>
+            ) : (
+              children
+            )}
             {description ? <div className='px-8 text-xs text-muted-foreground'>{description}</div> : null}
             {footer ? <div className='px-4'>{footer}</div> : null}
           </div>
         </DrawerPushPage>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * A labelled section of a phone parameter page (Mobile UI Policy, Rule 5): the group's name as the muted label above
+ * its card, the group's fields as the card's rows, and its description as the muted note under the card. A page shows
+ * its top-level groups this way, open, with no disclosure to tap; a group inside one of them is a row of this card that
+ * pushes its own page ({@link ParameterPushGroup}), whose top-level groups are sections again, to any depth.
+ *
+ * @param props - The title, the status and controls beside it, the description, the footer and the fields.
+ * @returns The section.
+ * @public
+ */
+export function ParameterSection({
+  title,
+  searchTerm = '',
+  trailing,
+  headerActions,
+  description,
+  footer,
+  bodyClassName,
+  children,
+}: {
+  readonly title: string;
+  /** Highlights the matching part of the title. */
+  readonly searchTerm?: string;
+  /** Status after the title, such as `(12)`. */
+  readonly trailing?: ReactNode;
+  /** Controls beside the label, such as an array item's remove button. */
+  readonly headerActions?: ReactNode;
+  /** The muted note under the card. */
+  readonly description?: ReactNode;
+  /** Content under the card, such as an array's Add. */
+  readonly footer?: ReactNode;
+  /** Layout for the card's children, such as a union's grid. */
+  readonly bodyClassName?: string;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <section data-slot='parameter-section' aria-label={title} className='flex min-w-0 flex-col'>
+      <div data-slot='parameter-section-label' className='mx-4 mb-2 flex min-h-5 items-center gap-2 px-4'>
+        <h3 className='min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground'>
+          <HighlightText text={title} searchTerm={searchTerm} />
+        </h3>
+        {trailing}
+        {headerActions}
+      </div>
+      <div data-slot='parameter-section-card' className={cn(drawerGroupCardClass, bodyClassName)}>
+        {children}
+      </div>
+      {description ? <div className='mx-4 mt-2 px-4 text-xs text-muted-foreground'>{description}</div> : null}
+      {footer ? <div className='mx-4 mt-2'>{footer}</div> : null}
+    </section>
+  );
+}
+
+/**
+ * The fields of a phone parameter page, in their schema order: each run of plain fields is one card with no label,
+ * and each group between them is a labelled {@link ParameterSection}.
+ *
+ * @param props - The page's items, each marked as a group or a plain field.
+ * @returns The page's cards.
+ * @public
+ */
+export function ParameterPageSections({
+  items,
+  className,
+}: {
+  readonly items: ReadonlyArray<Readonly<{ key: string; isGroup: boolean; content: ReactNode }>>;
+  readonly className?: string;
+}): React.JSX.Element {
+  const runs: Array<{ key: string; isGroup: boolean; contents: ReactNode[] }> = [];
+  for (const item of items) {
+    const last = runs.at(-1);
+    if (!item.isGroup && last !== undefined && !last.isGroup) {
+      last.contents.push(item.content);
+    } else {
+      runs.push({
+        key: item.key,
+        isGroup: item.isGroup,
+        contents: [item.content],
+      });
+    }
+  }
+  return (
+    <div data-slot='parameter-page' className={cn('flex flex-col gap-4', className)}>
+      {runs.map((run) =>
+        run.isGroup ? (
+          <Fragment key={run.key}>{run.contents}</Fragment>
+        ) : (
+          /* A run whose fields a filter hides leaves no empty card. */
+          <div key={run.key} data-slot='parameter-page-card' className={cn(drawerGroupCardClass, 'empty:hidden')}>
+            {run.contents}
+          </div>
+        ),
+      )}
     </div>
   );
 }

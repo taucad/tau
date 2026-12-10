@@ -40,9 +40,23 @@ function HoverCard({ ...properties }: React.ComponentProps<typeof HoverCardPrimi
  * ```
  */
 function HoverCardTrigger({
+  onFocus,
   ...properties
 }: React.ComponentProps<typeof HoverCardPrimitive.Trigger>): React.JSX.Element {
-  return <HoverCardPrimitive.Trigger data-slot='hover-card-trigger' {...properties} />;
+  return (
+    <HoverCardPrimitive.Trigger
+      data-slot='hover-card-trigger'
+      onFocus={(event) => {
+        onFocus?.(event);
+        /* Keyboard focus only: focus a tap or a script moves (a pushed page focusing its first control) is not a
+           request to see the card, so it never opens over the page. */
+        if (!event.currentTarget.matches(':focus-visible')) {
+          event.preventDefault();
+        }
+      }}
+      {...properties}
+    />
+  );
 }
 
 /**

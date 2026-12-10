@@ -101,6 +101,38 @@ export default function main(params = defaultParams) {
 }
 `;
 
+/** Groups nested four deep, a list of objects and a vector, for the phone drawer-page pass (`?main=nested-parameters`). */
+const nestedParametersPath = 'public/models/nested-parameters.js';
+const nestedParametersModel = `import { makeBaseBox } from 'replicad';
+
+export const defaultParams = {
+  scale: 1,
+  body: {
+    width: 40,
+    depth: 30,
+    height: 20,
+    lid: {
+      thickness: 2,
+      hinge: {
+        pinDiameter: 3,
+        detent: { force: 1.5, angle: 90 },
+      },
+    },
+  },
+  holes: [
+    { x: 5, y: 5, diameter: 3 },
+    { x: 35, y: 25, diameter: 4 },
+  ],
+  offset: [0, 0, 10],
+  rounded: true,
+};
+
+export default function main(params = defaultParams) {
+  const { width, depth, height } = params.body;
+  return makeBaseBox(width * params.scale, depth * params.scale, height * params.scale);
+}
+`;
+
 const packageJson = JSON.stringify(
   {
     type: 'module',
@@ -124,13 +156,15 @@ const seedFiles = Object.fromEntries([
 const mainEntryPathFor = (fixture: string | undefined): string =>
   fixture === 'touch-parameters'
     ? touchParametersPath
-    : fixture === 'box-corner'
-      ? 'public/models/box-corner.js'
-      : fixture === 'preview-secondary'
-        ? 'public/models/preview-shell.js'
-        : fixture === 'preview-mixed'
-          ? 'public/models/preview-mixed.js'
-          : 'public/models/honeycomb.js';
+    : fixture === 'nested-parameters'
+      ? nestedParametersPath
+      : fixture === 'box-corner'
+        ? 'public/models/box-corner.js'
+        : fixture === 'preview-secondary'
+          ? 'public/models/preview-shell.js'
+          : fixture === 'preview-mixed'
+            ? 'public/models/preview-mixed.js'
+            : 'public/models/honeycomb.js';
 
 const mebibyte = 1024 * 1024;
 
@@ -541,6 +575,9 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
             // Only this fixture adds the file, so every other fixture URL seeds exactly what it seeded before.
             ...(mainFixture === 'touch-parameters'
               ? { [touchParametersPath]: { content: encode(touchParametersModel) } }
+              : {}),
+            ...(mainFixture === 'nested-parameters'
+              ? { [nestedParametersPath]: { content: encode(nestedParametersModel) } }
               : {}),
           },
           ...(seededPrompt === undefined

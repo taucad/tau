@@ -32,7 +32,14 @@ import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
 import { paneFieldGroupSpacingClassName } from '@taucad/ui/components/pane-spacing.variants';
-import { ParameterGroupCard, ParameterPushGroup, useCanPushParameterPages } from '#parameters/parameter-group-card.jsx';
+import {
+  ParameterGroupCard,
+  ParameterPageSections,
+  ParameterPushGroup,
+  ParameterSection,
+  useCanPushParameterPages,
+} from '#parameters/parameter-group-card.jsx';
+import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
 import {
   isSchemaMatchingSearch,
@@ -76,15 +83,43 @@ const ArrayItemRemoveAction = ({ action }: { readonly action: RjsfLayoutContextV
 };
 
 /**
- * Whether this form's groups and choices push pages (`groupNesting: 'push'` on a phone inside a push host).
+ * Whether this form lays its groups out as phone drawer pages: on a phone inside a push host (a docked workbench drawer,
+ * a responsive menu's drawer or the Settings page) every schema form does, whoever renders it, so no surface can keep
+ * the desktop disclosures on a phone by forgetting to opt in. A page shows its top-level groups as labelled sections,
+ * open; a group inside one is a row that pushes its own page; a choice is a row that pushes its options.
  *
- * @param formContext - The form's context.
- * @returns Whether a group or a choice opens as a pushed page.
+ * @returns Whether groups and choices lay out as pages.
  */
-function useIsPushNesting(formContext: RJSFContext): boolean {
-  const canPush = useCanPushParameterPages();
-  return formContext.groupNesting === 'push' && canPush;
+function useIsPushNesting(): boolean {
+  return useCanPushParameterPages();
 }
+
+type SchemaUtils = ObjectFieldTemplateProps<
+  Record<string, unknown>,
+  RJSFSchema,
+  RJSFContext
+>['registry']['schemaUtils'];
+
+/**
+ * Whether a schema is a choice between schemas (`oneOf`, `anyOf`) that renders as a group: a choice of constants (an
+ * OpenSCAD labelled dropdown, `oneOf` of `const`s) is one select field, not a group.
+ */
+function isChoiceSchema(schema: RJSFSchema, schemaUtils: SchemaUtils): boolean {
+  return (Array.isArray(schema.oneOf) || Array.isArray(schema.anyOf)) && !schemaUtils.isSelect(schema);
+}
+
+/** Whether a schema renders as a group (an object, an array, a union or a choice) rather than one field row. */
+function isGroupSchema(schema: RJSFSchema, schemaUtils: SchemaUtils): boolean {
+  return (
+    isObjectLikeSchema(schema) ||
+    (getSchemaType(schema) === 'array' && !schemaUtils.isMultiSelect(schema)) ||
+    isChoiceSchema(schema, schemaUtils)
+  );
+}
+
+/** The layout of a group's fields on a phone page: fields of the page itself, or rows of a section's card. */
+const pageLevelLayout: RjsfLayoutContextValue = { pushLevel: 'page' };
+const sectionLevelLayout: RjsfLayoutContextValue = { pushLevel: 'section' };
 
 function useParameterDisclosure(formContext: RJSFContext, id: string) {
   const { arrayDisclosure } = useRjsfLayoutContext();
@@ -135,12 +170,17 @@ function CompositeFieldTemplate({
 
   const union = getDiscriminatedUnionInfo(schema);
   const { arrayDisclosure } = useRjsfLayoutContext();
-  const isPushNesting = useIsPushNesting(formContext);
+  const isPushNesting = useIsPushNesting();
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, id);
-  const selectedBranchContext = useMemo(
-    () => ({ embeddedDiscriminator: union?.discriminator, arrayDisclosure }),
+  const selectedBranchContext = useMemo<RjsfLayoutContextValue>(
+    () => ({
+      embeddedDiscriminator: union?.discriminator,
+      arrayDisclosure,
+      pushLevel: 'section',
+    }),
     [union?.discriminator, arrayDisclosure],
   );
+  const { pushLevel } = useRjsfLayoutContext();
 
   useEffect(() => {
     if (formContext.searchTerm.trim().length > 0) {
@@ -173,6 +213,20 @@ function CompositeFieldTemplate({
     </span>
   );
   const count = <span className='shrink-0 text-xs text-muted-foreground tabular-nums'>({propertyCount})</span>;
+
+  if (isPushNesting && pushLevel !== 'section') {
+    return (
+      <ParameterSection
+        title={prettyTitle}
+        searchTerm={formContext.searchTerm}
+        headerActions={<ArrayItemRemoveAction action={action} />}
+        bodyClassName={compositeBodyClassName}
+      >
+        {discriminatorName}
+        <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
+      </ParameterSection>
+    );
+  }
 
   if (isPushNesting) {
     return (
@@ -217,7 +271,10 @@ const phoneFieldRowClassName =
 const choiceLabelContext = createContext<string | undefined>(undefined);
 
 /** The layout a pushed choice gives its chosen schema: its object's fields join the choice's card. */
-const choiceBranchLayout: RjsfLayoutContextValue = { isChoiceBranch: true };
+const choiceBranchLayout: RjsfLayoutContextValue = {
+  isChoiceBranch: true,
+  pushLevel: 'section',
+};
 
 /** A group's row in its level's card when groups push pages: a field row, with the row as its trigger's target. */
 const pushGroupRowClassName = cn('flex flex-col', phoneFieldRowClassName);
@@ -234,7 +291,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     fieldPath?.slice(0, -1).some((segment) => formContext.shouldShowField(formatDisplayLabel(segment))) ?? false;
   const instancePointer = fieldPath === undefined ? undefined : toInstancePointer(fieldPath);
   const { parameterManifest, parameterGroup } = formContext;
-  const isPushNesting = useIsPushNesting(formContext);
+  const isPushNesting = useIsPushNesting();
   /* Every field template re-renders on each filter keystroke; the projection depends on none of it.
    * A group's pointer has no binding, so projecting it returns at once. */
   const fieldProjection = useMemo(
@@ -255,11 +312,16 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       return null;
     }
 
+    const isPushRow = isPushNesting && layoutContext.pushLevel === 'section';
     return (
       <div
-        data-slot={isPushNesting ? 'parameter-field' : 'field-group'}
+        data-slot={isPushRow ? 'parameter-field' : 'field-group'}
         className={
-          isPushNesting ? pushGroupRowClassName : cn('field-group group/field-group', paneFieldGroupSpacingClassName)
+          isPushRow
+            ? pushGroupRowClassName
+            : isPushNesting
+              ? 'field-group'
+              : cn('field-group group/field-group', paneFieldGroupSpacingClassName)
         }
       >
         <CompositeFieldTemplate
@@ -298,10 +360,15 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       );
     }
 
-    /* Pushed, a nested group is one row of its level's card (the root stays the card's rows). */
+    /* On a phone page, a group inside a section is one row of the section's card; a group of the page itself is a
+     * labelled section, which its template draws (the root is the page). */
     if (isPushNesting && !isRoot) {
-      return (
+      return layoutContext.pushLevel === 'section' ? (
         <div data-slot='parameter-field' className={pushGroupRowClassName}>
+          {children}
+        </div>
+      ) : (
+        <div data-slot='field-group' className='field-group'>
           {children}
         </div>
       );
@@ -333,17 +400,34 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
 
   /* Pushed, a choice between schemas (`oneOf`, `anyOf`) is a group: its row pushes a page with the choice and the
    * chosen schema's fields as rows, in the union's grid. */
-  if (isPushNesting && (Array.isArray(schema.oneOf) || Array.isArray(schema.anyOf))) {
+  if (isPushNesting && isChoiceSchema(schema, registry.schemaUtils)) {
     const choiceName = `${prettyLabel} type`;
+    const choiceBody = (
+      <>
+        <span className='col-start-1 row-start-1 truncate px-4 text-sm text-foreground'>Type</span>
+        <choiceLabelContext.Provider value={choiceName}>
+          <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
+        </choiceLabelContext.Provider>
+      </>
+    );
+    if (layoutContext.pushLevel !== 'section') {
+      return (
+        <div data-slot='field-group' className='field-group'>
+          <ParameterSection
+            title={prettyLabel}
+            searchTerm={formContext.searchTerm}
+            description={descriptionText || undefined}
+            bodyClassName={compositeBodyClassName}
+          >
+            {choiceBody}
+          </ParameterSection>
+        </div>
+      );
+    }
     return (
       <div data-slot='parameter-field' className={pushGroupRowClassName}>
         <ParameterPushGroup title={prettyLabel} description={descriptionText || undefined}>
-          <div className={compositeBodyClassName}>
-            <span className='col-start-1 row-start-1 truncate px-4 text-sm text-foreground'>Type</span>
-            <choiceLabelContext.Provider value={choiceName}>
-              <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
-            </choiceLabelContext.Provider>
-          </div>
+          <div className={compositeBodyClassName}>{choiceBody}</div>
         </ParameterPushGroup>
       </div>
     );
@@ -486,7 +570,7 @@ function ObjectFieldTemplate(
 ): React.ReactNode {
   'use no memo';
 
-  const { title, description, properties, fieldPathId, registry, schema, optionalDataControl } = props;
+  const { title, description, properties, fieldPathId, registry, schema, optionalDataControl, formData } = props;
 
   const { formContext } = registry;
   const layoutContext = useRjsfLayoutContext();
@@ -494,10 +578,17 @@ function ObjectFieldTemplate(
     () => ({ arrayDisclosure: layoutContext.arrayDisclosure }),
     [layoutContext.arrayDisclosure],
   );
+  const sectionLayout = useMemo<RjsfLayoutContextValue>(
+    () => ({
+      arrayDisclosure: layoutContext.arrayDisclosure,
+      pushLevel: 'section',
+    }),
+    [layoutContext.arrayDisclosure],
+  );
 
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, fieldPathId.$id);
   const isRoot = fieldPathId.$id === formContext.idPrefix;
-  const isPushNesting = useIsPushNesting(formContext);
+  const isPushNesting = useIsPushNesting();
 
   // Check if the group should be visible by checking:
   // 1. If the group title itself matches the search term, OR
@@ -522,6 +613,33 @@ function ObjectFieldTemplate(
       setIsOpen(true);
     }
   }, [formContext.searchTerm, shouldShowGroup]);
+
+  if (isRoot && isPushNesting) {
+    const page = (
+      <ParameterPageProperties
+        className={cn('properties', formContext.rootPresentation === 'catalog' && 'pb-4')}
+        properties={properties}
+        schema={schema}
+        formData={formData}
+        registry={registry}
+        title={prettyTitle}
+      />
+    );
+    if (formContext.rootPresentation === 'embedded') {
+      return page;
+    }
+    return (
+      <div>
+        {/* Hidden while the page after it shows a field or a section. */}
+        <PanelEmptyState
+          icon={SearchX}
+          title={`No parameters matching "${formContext.searchTerm}"`}
+          className='no-params break-all [&:has(~.properties_[data-slot=parameter-field])]:hidden [&:has(~.properties_[data-slot=parameter-section])]:hidden'
+        />
+        {page}
+      </div>
+    );
+  }
 
   if (isRoot) {
     if (formContext.rootPresentation === 'embedded') {
@@ -580,7 +698,7 @@ function ObjectFieldTemplate(
 
   if (isPushNesting && layoutContext.isChoiceBranch === true) {
     return (
-      <rjsfLayoutContext.Provider value={descendantLayout}>
+      <rjsfLayoutContext.Provider value={sectionLayout}>
         {optionalDataControl}
         <ParameterPropertyList
           properties={properties}
@@ -627,15 +745,38 @@ function ObjectFieldTemplate(
     </span>
   );
 
-  if (isPushNesting) {
+  /* Inside a section's card, a group is a row that pushes its own page, laid out as every page is. */
+  if (isPushNesting && layoutContext.pushLevel === 'section') {
     return (
       <ParameterPushGroup
         title={prettyTitle}
         trailing={count}
         headerActions={<ArrayItemRemoveAction action={layoutContext.arrayItemAction} />}
         description={description}
+        hasCard={false}
       >
-        <rjsfLayoutContext.Provider value={descendantLayout}>
+        {optionalDataControl ? <div className={drawerGroupCardClass}>{optionalDataControl}</div> : null}
+        <ParameterPageProperties
+          properties={properties}
+          schema={schema}
+          formData={formData}
+          registry={registry}
+          title={prettyTitle}
+        />
+      </ParameterPushGroup>
+    );
+  }
+
+  /* A group of the page itself is a labelled section, open: its fields are its card's rows. */
+  if (isPushNesting) {
+    return (
+      <ParameterSection
+        title={prettyTitle}
+        searchTerm={formContext.searchTerm}
+        headerActions={<ArrayItemRemoveAction action={layoutContext.arrayItemAction} />}
+        description={description}
+      >
+        <rjsfLayoutContext.Provider value={sectionLayout}>
           {optionalDataControl}
           <ParameterPropertyList
             properties={properties}
@@ -644,7 +785,7 @@ function ObjectFieldTemplate(
             title={prettyTitle}
           />
         </rjsfLayoutContext.Provider>
-      </ParameterPushGroup>
+      </ParameterSection>
     );
   }
 
@@ -676,11 +817,12 @@ function ArrayFieldTemplate(
 ): React.ReactNode {
   'use no memo';
 
-  const { title, items, canAdd, onAddClick, registry, schema, fieldPathId, optionalDataControl } = props;
+  const { title, items, canAdd, onAddClick, registry, schema, fieldPathId, optionalDataControl, formData } = props;
   const { formContext, schemaUtils } = registry;
 
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, fieldPathId.$id);
-  const isPushNesting = useIsPushNesting(formContext);
+  const isPushNesting = useIsPushNesting();
+  const { pushLevel } = useRjsfLayoutContext();
 
   // Check if the array should be visible by checking:
   // 1. If the array title itself matches the search term, OR
@@ -718,17 +860,35 @@ function ArrayFieldTemplate(
   ) : null;
 
   if (isPushNesting) {
-    return (
-      <ParameterPushGroup
-        title={prettyTitle}
-        trailing={<span className='shrink-0 text-xs text-muted-foreground tabular-nums'>{countDisplay}</span>}
-        footer={addItem}
-      >
+    /* A short list of plain values (a vector) reads as its values on its row, as a Settings row shows its value. */
+    const values = Array.isArray(formData) ? (formData as unknown[]) : [];
+    const isVector =
+      !hasObjectItems &&
+      values.length > 0 &&
+      values.length <= 4 &&
+      values.every((value) => typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean');
+    const countBadge = (
+      <span className='min-w-0 shrink-0 truncate text-sm text-muted-foreground tabular-nums'>
+        {isVector ? values.map(String).join(', ') : countDisplay}
+      </span>
+    );
+    const list = (
+      <>
         {optionalDataControl}
         <arrayTitleContext.Provider value={prettyTitle}>
           <ParameterArrayList items={items} title={prettyTitle} hasObjectItems={hasObjectItems} />
         </arrayTitleContext.Provider>
+      </>
+    );
+    /* An array of the page itself is a labelled section of its items; inside a section it is a row that pushes them. */
+    return pushLevel === 'section' ? (
+      <ParameterPushGroup title={prettyTitle} trailing={countBadge} footer={addItem}>
+        <rjsfLayoutContext.Provider value={sectionLevelLayout}>{list}</rjsfLayoutContext.Provider>
       </ParameterPushGroup>
+    ) : (
+      <ParameterSection title={prettyTitle} searchTerm={formContext.searchTerm} trailing={countBadge} footer={addItem}>
+        <rjsfLayoutContext.Provider value={sectionLevelLayout}>{list}</rjsfLayoutContext.Provider>
+      </ParameterSection>
     );
   }
 
@@ -821,6 +981,73 @@ const ParameterPropertyList = memo(function ParameterPropertyList({
   );
 });
 
+/**
+ * The fields of a phone parameter page (the form's root, or a group's pushed page): each run of plain fields is one
+ * unlabelled card and each group is a labelled section, in the schema's order ({@link ParameterPageSections}).
+ */
+function ParameterPageProperties({
+  properties,
+  schema,
+  formData,
+  registry,
+  title,
+  className,
+}: {
+  readonly properties: ParameterProperty[];
+  readonly schema: RJSFSchema;
+  readonly formData: unknown;
+  readonly registry: ObjectFieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>['registry'];
+  readonly title: string;
+  readonly className?: string;
+}): React.JSX.Element {
+  const { arrayDisclosure } = useRjsfLayoutContext();
+  const layout = useMemo<RjsfLayoutContextValue>(
+    () => (arrayDisclosure ? { ...pageLevelLayout, arrayDisclosure } : pageLevelLayout),
+    [arrayDisclosure],
+  );
+  const { searchTerm } = registry.formContext;
+  const values = typeof formData === 'object' && formData !== null ? (formData as Record<string, unknown>) : {};
+  const runs: Array<{
+    key: string;
+    isGroup: boolean;
+    properties: ParameterProperty[];
+  }> = [];
+  for (const property of properties) {
+    if (property.hidden) {
+      continue;
+    }
+    const child = schema.properties?.[property.name];
+    const isGroup =
+      typeof child === 'object' &&
+      isGroupSchema(
+        registry.schemaUtils.retrieveSchema(child as RJSFSchema, values[property.name] as Record<string, unknown>),
+        registry.schemaUtils,
+      );
+    const last = runs.at(-1);
+    if (!isGroup && last !== undefined && !last.isGroup) {
+      last.properties.push(property);
+    } else {
+      runs.push({ key: property.name, isGroup, properties: [property] });
+    }
+  }
+  return (
+    <rjsfLayoutContext.Provider value={layout}>
+      <ParameterPageSections
+        className={className}
+        items={runs.map((run) => ({
+          key: run.key,
+          isGroup: run.isGroup,
+          content: run.isGroup ? (
+            run.properties[0]!.content
+          ) : (
+            <ParameterPropertyList properties={run.properties} schema={schema} searchTerm={searchTerm} title={title} />
+          ),
+        }))}
+      />
+    </rjsfLayoutContext.Provider>
+  );
+}
+
 const ParameterArrayList = memo(function ParameterArrayList({
   items,
   title,
@@ -843,10 +1070,9 @@ const ParameterArrayList = memo(function ParameterArrayList({
 
 // Custom Select Widget for Enums
 function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
-  const { id, options, onChange, onBlur, onFocus, placeholder, name, disabled, readonly, autofocus, schema, registry } =
-    props;
+  const { id, options, onChange, onBlur, onFocus, placeholder, name, disabled, readonly, autofocus, schema } = props;
   const layoutContext = useRjsfLayoutContext();
-  const isPushNesting = useIsPushNesting(registry.formContext);
+  const isPushNesting = useIsPushNesting();
   /* A select in a field's row makes that row its target; one a template draws on its own (a union's choice) does not. */
   const isInFieldRow = useContext(FieldLabelContext) !== undefined;
   const choiceLabel = useContext(choiceLabelContext);
@@ -957,13 +1183,16 @@ function ArrayFieldItemTemplate(
   const title = useContext(arrayTitleContext);
   const parentDepth = useRenderedFieldPath()?.path.length ?? 0;
   const objectArrayItem = isObjectLikeSchema(schema);
+  /* An item keeps where its array's items sit on a phone page, so an object item in a card is a row that pushes. */
+  const { pushLevel } = useRjsfLayoutContext();
   const layoutContext = useMemo<RjsfLayoutContextValue>(
     () => ({
+      pushLevel,
       objectArrayItem,
       arrayDisclosure: { key: itemKey, parentDepth },
       arrayItemAction: hasRemove ? { label: `Remove ${title} ${index + 1}`, onRemove: onRemoveItem } : undefined,
     }),
-    [objectArrayItem, itemKey, parentDepth, hasRemove, title, index, onRemoveItem],
+    [pushLevel, objectArrayItem, itemKey, parentDepth, hasRemove, title, index, onRemoveItem],
   );
 
   return (
@@ -1010,7 +1239,9 @@ function CustomCheckboxWidget(props: WidgetProps): React.ReactNode {
 }
 
 function SimpleInputWidget(
-  props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext> & { readonly inputType: string },
+  props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext> & {
+    readonly inputType: string;
+  },
 ): React.ReactNode {
   // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- value is untyped in RJSF
   const { id, value, onChange, onBlur, onFocus, inputType, name, disabled, readonly, autofocus } = props;

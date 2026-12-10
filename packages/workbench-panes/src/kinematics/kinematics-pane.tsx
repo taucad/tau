@@ -9,6 +9,7 @@ import {
   Lock,
   OctagonAlert,
   Rotate3d,
+  RotateCcw,
 } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
@@ -25,7 +26,18 @@ import { Loader } from '@taucad/ui/components/loader';
 import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { disclosureMotion } from '@taucad/ui/components/actions';
-import { ParameterGroupCard } from '@taucad/viewer/parameters/parameter-group-card';
+import {
+  ParameterGroupCard,
+  ParameterPageSections,
+  ParameterPushGroup,
+  ParameterSection,
+  useCanPushParameterPages,
+} from '@taucad/viewer/parameters/parameter-group-card';
+import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
+import { PaneButton } from '#components/pane-button.jsx';
+import { HostedUnitPicker } from '#paneview/hosted-unit-picker.jsx';
+import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
 import { ParametersNumberField } from '@taucad/viewer/parameters/parameters-number-field';
 import { parameterFieldDensityClass } from '@taucad/viewer/parameters/parameter-select';
 import {
@@ -146,6 +158,16 @@ type UnitContextValue = Readonly<{
 
 const UnitContext = createContext<UnitContextValue | undefined>(undefined);
 
+/**
+ * Whether the rows sit in a phone page's cards (Mobile UI Policy, Rule 5): a touch row, 16 px from the card's edge, with
+ * a hairline from the row text above every row after the first, as a Parameters row in its card.
+ */
+const CardRowContext = createContext(false);
+
+/** One row of a phone page's card: the touch row and its hairline. The card's rows are its direct children. */
+const cardRowClass =
+  "relative min-h-touch-row px-4 py-1 before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:border-t before:border-border before:content-[''] first:before:hidden";
+
 function useUnitContext(): UnitContextValue {
   const context = useContext(UnitContext);
   if (context === undefined) {
@@ -218,6 +240,7 @@ const JointRow = memo(function JointRow({
   readonly componentIds: readonly string[];
 }): React.JSX.Element {
   const { kinematicsRef, unitId, isShown, mechanism, term, partNames } = useUnitContext();
+  const isCardRow = useContext(CardRowContext);
   const value = useSelector(
     kinematicsRef,
     unitSelector(unitId, (unit) => unit.pose?.coordinates[dof.id] ?? 0),
@@ -261,7 +284,12 @@ const JointRow = memo(function JointRow({
     <div
       data-slot='kinematics-joint'
       data-driver-control
-      className='@container/parameter mx-1 my-0.5 flex flex-col gap-0.5 rounded-md px-1.5 py-1 transition-colors duration-150 focus-within:bg-accent/50 hover:bg-accent/50 motion-reduce:transition-none'
+      className={cn(
+        '@container/parameter flex flex-col gap-0.5',
+        isCardRow
+          ? cn(cardRowClass, 'justify-center')
+          : 'mx-1 my-0.5 rounded-md px-1.5 py-1 transition-colors duration-150 focus-within:bg-accent/50 hover:bg-accent/50 motion-reduce:transition-none',
+      )}
       {...pointerHandlers}
     >
       <div className='flex min-w-0 flex-col gap-1 @[240px]/parameter:flex-row @[240px]/parameter:items-start @[240px]/parameter:gap-2'>
@@ -351,11 +379,17 @@ const FollowerRow = memo(function FollowerRow({
     unitSelector(unitId, (unit) => unit.atLimit.includes(dof.id)),
   );
   const pointerHandlers = usePointerHandlers(componentIds);
+  const isCardRow = useContext(CardRowContext);
   return (
     <div
       data-slot='kinematics-follower'
       data-testid={`kinematics-dof-${dof.id}`}
-      className='mx-1 my-0.5 flex min-h-7 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 focus-within:bg-accent/50 hover:bg-accent/50 motion-reduce:transition-none'
+      className={cn(
+        'flex items-center gap-2',
+        isCardRow
+          ? cardRowClass
+          : 'mx-1 my-0.5 min-h-7 rounded-md px-1.5 transition-colors duration-150 focus-within:bg-accent/50 hover:bg-accent/50 motion-reduce:transition-none',
+      )}
       {...pointerHandlers}
     >
       <span className='flex w-6 shrink-0 justify-center'>
@@ -860,6 +894,117 @@ function StructureDisclosure(): React.JSX.Element {
   );
 }
 
+/**
+ * The joints as a phone page (Mobile UI Policy, Rule 5; the drawer-page layout every schema form takes): drivers that
+ * move nothing else are rows of one card; a driver that moves followers is a labelled section with its control open,
+ * and its followers a row that pushes them as a page; the structure tree is a row that pushes its page. Nothing on the
+ * page is a disclosure to open.
+ */
+function KinematicsJointPage(): React.JSX.Element {
+  const context = useUnitContext();
+  const { dofs, mechanism, structure, term } = context;
+  if (dofs.length === 0) {
+    return (
+      <p className='px-8 py-2 text-sm text-muted-foreground'>
+        No movable joints. Every joint in this mechanism is fixed.
+      </p>
+    );
+  }
+  const matching = structure.drivers.filter(
+    (driver) =>
+      matchesTerm(term, searchTexts(driver, context)) ||
+      (structure.followersByDriver.get(driver.id) ?? []).some((dof) => matchesTerm(term, searchTexts(dof, context))),
+  );
+  if (matching.length === 0) {
+    return <p className='px-8 py-2 text-sm text-muted-foreground'>No matching joints or parts</p>;
+  }
+  const items = matching.map((driver) => {
+    const followers = structure.followersByDriver.get(driver.id) ?? [];
+    const componentIds = structure.componentsByJoint.get(driver.jointId) ?? [];
+    if (followers.length === 0) {
+      return {
+        key: driver.id,
+        isGroup: false,
+        content: <JointRow dof={driver} label={dofLabel(driver, mechanism)} componentIds={componentIds} />,
+      };
+    }
+    const isDriverMatch = matchesTerm(term, searchTexts(driver, context));
+    const shown =
+      term === '' || isDriverMatch
+        ? followers
+        : followers.filter((dof) => matchesTerm(term, searchTexts(dof, context)));
+    return {
+      key: driver.id,
+      isGroup: true,
+      content: (
+        <ParameterSection title={dofLabel(driver, mechanism)} searchTerm={term}>
+          <JointRow
+            dof={driver}
+            label={quantityLabel(driver)}
+            componentIds={structure.componentsByDriver.get(driver.id) ?? componentIds}
+          />
+          <div className={cn(cardRowClass, 'flex flex-col justify-center')}>
+            <ParameterPushGroup
+              title='Followers'
+              trailing={
+                <span className='shrink-0 text-sm text-muted-foreground tabular-nums'>
+                  {shown.length === followers.length ? followers.length : `${shown.length} of ${followers.length}`}
+                </span>
+              }
+            >
+              {shown.map((dof) => (
+                <FollowerRow
+                  key={dof.id}
+                  dof={dof}
+                  groupDriverId={driver.id}
+                  componentIds={structure.componentsByJoint.get(dof.jointId) ?? []}
+                />
+              ))}
+            </ParameterPushGroup>
+          </div>
+        </ParameterSection>
+      ),
+    };
+  });
+  const linkCount = Object.keys(mechanism.links).length;
+  const jointCount = Object.keys(mechanism.joints).length;
+  return (
+    <CardRowContext value>
+      <ParameterPageSections
+        className='pt-2 pb-4'
+        items={[
+          ...items,
+          {
+            key: '\0structure',
+            isGroup: true,
+            content: (
+              /* Engineering detail, after the joints: one row that pushes the tree. */
+              <div className={drawerGroupCardClass}>
+                <div className={cn(cardRowClass, 'flex flex-col justify-center')}>
+                  <ParameterPushGroup
+                    title='Structure'
+                    trailing={
+                      <span className='shrink-0 text-sm text-muted-foreground tabular-nums'>
+                        {plural(linkCount, 'link')} · {plural(jointCount, 'joint')}
+                      </span>
+                    }
+                  >
+                    <CardRowContext value={false}>
+                      <div className='px-3 py-2'>
+                        <StructureNode link={mechanism.root} jointId={undefined} />
+                      </div>
+                    </CardRowContext>
+                  </ParameterPushGroup>
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
+    </CardRowContext>
+  );
+}
+
 function LiveKinematicsUnit({
   entryPath,
   graphicsRef,
@@ -981,6 +1126,7 @@ function LiveKinematicsUnit({
     [dofs, isShown, kinematicsRef, mechanism, partNames, pointAt, term, unitId],
   );
   const isBuilding = mechanism === undefined && mechanismIssue === undefined && isUpdating;
+  const isPhonePage = useCanPushParameterPages();
 
   return (
     <div className={cn('flex h-full flex-col', paneviewAttachedBodyClassName)}>
@@ -1024,14 +1170,20 @@ function LiveKinematicsUnit({
           )
         ) : (
           <UnitContext value={context}>
-            <KinematicsJointList
-              entryPath={entryPath}
-              disclosure={disclosure}
-              revealed={revealed}
-              onDisclosureChange={onDisclosureChange}
-            />
-            {/* Engineering detail, after the joints rather than above them. */}
-            <StructureDisclosure />
+            {isPhonePage ? (
+              <KinematicsJointPage />
+            ) : (
+              <>
+                <KinematicsJointList
+                  entryPath={entryPath}
+                  disclosure={disclosure}
+                  revealed={revealed}
+                  onDisclosureChange={onDisclosureChange}
+                />
+                {/* Engineering detail, after the joints rather than above them. */}
+                <StructureDisclosure />
+              </>
+            )}
           </UnitContext>
         )}
       </div>
@@ -1257,6 +1409,103 @@ function KinematicsPaneview({
   );
 }
 
+/**
+ * The pane under a host header (a phone drawer): one unit at a time, never one collapsible section per file (no tabs or
+ * splits on a phone). With several units the header's title picks the unit; the pose reset sits in the header's end.
+ */
+function HostedKinematics({
+  units,
+  useUnitStatus,
+  filterTerm,
+  isShown,
+  reveal,
+}: {
+  readonly units: readonly WorkbenchUnit[];
+  readonly useUnitStatus: UseUnitStatus;
+  readonly filterTerm: string;
+  readonly isShown: boolean;
+  readonly reveal: KinematicsReveal | undefined;
+}): React.JSX.Element {
+  const [chosenEntryPath, setChosenEntryPath] = useState<string>();
+  const [disclosures, setDisclosures] = useState<Readonly<Record<string, KinematicsDisclosure>>>({});
+  const handleDisclosureChange = useCallback<UpdateDisclosure>((entryPath, update) => {
+    setDisclosures((current) => ({ ...current, [entryPath]: update(current[entryPath] ?? initialDisclosure) }));
+  }, []);
+  // "Show kinematics" on a part shows that part's unit.
+  useEffect(() => {
+    if (reveal !== undefined) {
+      // oxlint-disable-next-line react/set-state-in-effect -- A reveal is an external request answered once.
+      setChosenEntryPath(reveal.entryPath);
+    }
+  }, [reveal]);
+  const unit = units.find((candidate) => candidate.entryPath === chosenEntryPath) ?? units[0]!;
+  return (
+    <>
+      {units.length > 1 ? (
+        <PaneHeaderFill name='title'>
+          <HostedUnitPicker
+            units={units}
+            entryPath={unit.entryPath}
+            description='Choose the unit whose joints to show.'
+            onSelect={setChosenEntryPath}
+          />
+        </PaneHeaderFill>
+      ) : null}
+      {unit.graphicsRef === undefined ? null : (
+        <PaneHeaderFill name='end'>
+          <HostedPoseReset graphicsRef={unit.graphicsRef} entryPath={unit.entryPath} />
+        </PaneHeaderFill>
+      )}
+      <KinematicsPanel
+        params={{
+          entryPath: unit.entryPath,
+          graphicsRef: unit.graphicsRef,
+          useUnitStatus,
+          filterTerm,
+          isShown,
+          disclosure: disclosures[unit.entryPath] ?? initialDisclosure,
+          onDisclosureChange: handleDisclosureChange,
+          reveal,
+        }}
+      />
+    </>
+  );
+}
+
+/** The header's pose reset on a phone: shown while the unit is posed, as the desktop header's mark is. */
+function HostedPoseReset({
+  graphicsRef,
+  entryPath,
+}: {
+  readonly graphicsRef: GraphicsRef;
+  readonly entryPath: string;
+}): React.JSX.Element | undefined {
+  const kinematicsRef = useSelector(graphicsRef, (state) => state.context.kinematicsRef);
+  const unitId = deriveModelInteractionUnitId({ sourceFile: entryPath });
+  const isPosed = useSelector(
+    kinematicsRef,
+    unitSelector(
+      unitId,
+      (unit) => unit.playback.status !== 'stopped' || Object.values(unit.coordinates).some((value) => value !== 0),
+    ),
+  );
+  if (!isPosed) {
+    return undefined;
+  }
+  return (
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <PaneButton
+        aria-label='Reset pose to as built'
+        onClick={() => {
+          kinematicsRef.send({ type: 'reset', unitId });
+        }}
+      >
+        <RotateCcw aria-hidden />
+      </PaneButton>
+    </ControlSurface>
+  );
+}
+
 function KinematicsContent({
   filterTerm,
   isShown,
@@ -1269,6 +1518,7 @@ function KinematicsContent({
   readonly useUnitStatus: UseUnitStatus;
 }): React.JSX.Element {
   const { useUnits, claimUnits } = useWorkbenchPanesHost();
+  const isHosted = useIsPaneHeaderHosted();
   // The unit posed here is the one a viewer shows: its graphics actor owns the kinematics actor.
   const units = useUnits();
   // Claims follow the listed entries, not their graphics: a viewer opening on an entry keeps its claim.
@@ -1280,6 +1530,17 @@ function KinematicsContent({
     return claimUnits(entryKey.split('\0'));
   }, [claimUnits, entryKey, isShown]);
 
+  if (units.length > 0 && isHosted) {
+    return (
+      <HostedKinematics
+        units={units}
+        useUnitStatus={useUnitStatus}
+        filterTerm={filterTerm}
+        isShown={isShown}
+        reveal={reveal}
+      />
+    );
+  }
   if (units.length === 0) {
     return (
       <PanelEmptyState

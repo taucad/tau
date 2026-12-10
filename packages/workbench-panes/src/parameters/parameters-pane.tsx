@@ -9,7 +9,6 @@ import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters'
 import { fileParameterEntrySchema, getActiveGroupValues } from '@taucad/types';
 import type { FileParameterEntry } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
-import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import {
   ContextMenu,
@@ -32,13 +31,15 @@ import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import { cn } from '@taucad/ui/utils/cn';
 import { hasJsonSchemaObjectProperties } from '@taucad/utils/schema';
 import { Parameters } from '@taucad/viewer/parameters/parameters';
+import { useCanPushParameterPages } from '@taucad/viewer/parameters/parameter-group-card';
 import type { ParameterCommit, ParameterEdit } from '@taucad/viewer/parameters/rjsf-context';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchUnit } from '#host/workbench-host.jsx';
 import { PaneButton } from '#components/pane-button.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
-import { PaneHeaderFill, PaneHeaderTitle, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
+import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
+import { HostedUnitPicker } from '#paneview/hosted-unit-picker.jsx';
 import {
   PaneviewHeader,
   PaneviewHeaderAction,
@@ -639,6 +640,8 @@ function HostedEntryActions({
   } = useEntryHeader(entryPath);
   const [isGroupSelectorOpen, setIsGroupSelectorOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  /* A phone page shows its groups open and pushes the nested ones: there is nothing to expand or collapse. */
+  const canPushPages = useCanPushParameterPages();
   return (
     <>
       {/* One ⋯ in the header's end, as every pane's (Rule 6a): the drawer bar keeps ⋯ and the filter toggle, so the
@@ -658,7 +661,7 @@ function HostedEntryActions({
             <RotateCcw />
             <span>Reset parameters</span>
           </DropdownMenuItem>
-          {showCollapseToggle ? (
+          {showCollapseToggle && !canPushPages ? (
             <DropdownMenuItem onSelect={onToggleAllExpanded}>
               {isAllExpanded ? <CopyMinus /> : <CopyPlus />}
               <span>{isAllExpanded ? 'Collapse all' : 'Expand all'}</span>
@@ -705,38 +708,6 @@ function HostedEntryActions({
 }
 
 /**
- * The units a hosted pane can show, by entry, in the host header's title capsule.
- *
- * @param props - The units, the shown entry and how to choose another.
- * @returns The picker.
- */
-function HostedUnitPicker({
-  units,
-  entryPath,
-  onSelect,
-}: {
-  readonly units: readonly WorkbenchUnit[];
-  readonly entryPath: string;
-  readonly onSelect: (entryPath: string) => void;
-}): React.JSX.Element {
-  const groupedItems = useMemo(() => [{ name: 'Compilation units', items: [...units] }], [units]);
-  const selected = useMemo(() => units.find((unit) => unit.entryPath === entryPath), [entryPath, units]);
-  return (
-    <ComboBoxResponsive
-      groupedItems={groupedItems}
-      renderLabel={(unit) => <span className='min-w-0 truncate'>{unit.entryPath}</span>}
-      getValue={(unit) => unit.entryPath}
-      value={selected}
-      title='Compilation units'
-      description='Choose the unit whose parameters to show.'
-      onSelect={onSelect}
-    >
-      <PaneHeaderTitle title={entryPath} aria-label={`Compilation unit: ${entryPath}`} />
-    </ComboBoxResponsive>
-  );
-}
-
-/**
  * The pane under a hosted header: one entry's parameters, with its actions in the header's end slot and, when the pane
  * has several units, a unit picker as the header's title. No paneview header of its own.
  *
@@ -759,7 +730,12 @@ function HostedParameters({
     <>
       {units.length > 1 ? (
         <PaneHeaderFill name='title'>
-          <HostedUnitPicker units={units} entryPath={entryPath} onSelect={setChosenEntryPath} />
+          <HostedUnitPicker
+            units={units}
+            entryPath={entryPath}
+            description='Choose the unit whose parameters to show.'
+            onSelect={setChosenEntryPath}
+          />
         </PaneHeaderFill>
       ) : null}
       <PaneHeaderFill name='end'>
@@ -771,7 +747,11 @@ function HostedParameters({
           }}
         />
       </PaneHeaderFill>
-      <div data-slot='parameters-hosted-entry' className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2'>
+      {/* A phone page's cards keep their own 16 px from the drawer's sides. */}
+      <div
+        data-slot='parameters-hosted-entry'
+        className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2 max-md:px-0 max-md:pt-2'
+      >
         <EntryParameters key={entryPath} entryPath={entryPath} filterTerm={filterTerm} isAllExpanded={isAllExpanded} />
       </div>
     </>

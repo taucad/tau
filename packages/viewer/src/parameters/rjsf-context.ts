@@ -82,12 +82,6 @@ export type RJSFContext = {
   /** The stored group, whose authored units refine each field's admitted binding. */
   parameterGroup?: ParameterGroup;
   parameterEdit: ParameterEdit;
-  /**
-   * How a nested group and a choice open. `disclosure` (the default) expands a group in place and drops a choice's
-   * list down. `push`, on a phone inside a push host (a docked workbench drawer), makes every group and every choice a
-   * card row that pushes its own page, to any depth, as viewer settings do (OP19, OP93); elsewhere it is `disclosure`.
-   */
-  groupNesting?: 'disclosure' | 'push';
 };
 
 /**
@@ -103,8 +97,17 @@ export type RjsfLayoutContextValue = {
   readonly objectArrayItem?: boolean;
   /** The object is the chosen schema of a pushed `oneOf`/`anyOf`: its fields are rows of the choice's page. */
   readonly isChoiceBranch?: boolean;
+  /**
+   * Where a field sits on a phone parameter page, when groups push pages: `page` is a field of the page itself, so a
+   * group there is a labelled section with its fields open in its card; `section` is a field inside such a section's
+   * card, so a group there is a row that pushes its own page. Unset is `page`.
+   */
+  readonly pushLevel?: 'page' | 'section';
   /** RJSF array identity and parent depth keep disclosure choices attached through removal/reorder. */
-  readonly arrayDisclosure?: { readonly key: string; readonly parentDepth: number };
+  readonly arrayDisclosure?: {
+    readonly key: string;
+    readonly parentDepth: number;
+  };
 };
 
 /**

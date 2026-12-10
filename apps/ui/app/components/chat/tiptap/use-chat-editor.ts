@@ -344,6 +344,9 @@ export function useChatEditor({
   // Local measurement only: from this composer's first render to its editor's creation, once per composer instance.
   const [composerMountSpan] = useState(() => pageProjectOpenPerformance().begin('composer.mount'));
   const editor = useEditor({
+    // The base rules live in app/styles/tiptap-base.css: an injected <style> added on mount and removed on unmount
+    // re-resolves every element's style on WebKit.
+    injectCSS: false,
     content: initialText === undefined ? undefined : buildEditorContentJson([{ type: 'text', value: initialText }]),
     extensions: [
       Document,

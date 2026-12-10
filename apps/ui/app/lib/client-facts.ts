@@ -223,15 +223,24 @@ const legacyKeys = {
 } as const;
 
 /**
+ * The sash variables Allotment's `setSashSize(20)` writes on `<html>` at its first mount on iPad, iPhone and touch
+ * Macs. The head script writes the same values on the same devices before first paint, so Allotment's later write
+ * changes no computed value and costs no document-wide restyle. The test keeps them equal to Allotment's.
+ */
+const touchSashSizes = { '--sash-size': '20px', '--sash-hover-size': '8px' } as const;
+
+/**
  * The inline head script. It reads only the record, `matchMedia` and the platform, never throws, and leaves the
  * neutral default when storage fails. The platform is no stored fact: `data-platform="other"` (Windows, Linux and the
  * rest, as `detectPlatform` in `@taucad/ui/utils/platform` decides) lets a key chip drawn at first paint show its
  * label before hydration (`KeyShortcut`'s `combination`). On the first load with no record it folds the {@link legacyKeys} stores in.
- * Keep it in step with {@link applyClientFacts}.
+ * On the devices Allotment's own test names (a user agent with Macintosh, iPad or iPhone, and touch points) it sets
+ * the {@link touchSashSizes} inline. Keep it in step with {@link applyClientFacts} and with Allotment.
  */
 export const clientFactsScript = String.raw`(function(){try{
 var d=document.documentElement,s=window.localStorage,k=${JSON.stringify(clientFactsStorageKey)},f=null;
 try{var u=navigator.userAgentData,m=(u&&u.platform)||navigator.platform||"";if(!/mac|iphone|ipad|ipod/i.test(m))d.setAttribute("data-platform","other")}catch(e){}
+try{var g=navigator.userAgent;if((g.indexOf("Macintosh")>=0||g.indexOf("iPad")>=0||g.indexOf("iPhone")>=0)&&navigator.maxTouchPoints>0){var z=${JSON.stringify(touchSashSizes)};for(var y in z)d.style.setProperty(y,z[y])}}catch(e){}
 try{f=JSON.parse(s.getItem(k))}catch(e){}
 if(!f||f.v!==${recordVersion}){f={v:${recordVersion}};
 try{var t=s.getItem(${JSON.stringify(legacyKeys.theme)});if(t)f.theme=t;

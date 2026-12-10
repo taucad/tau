@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import * as Cookies from 'es-cookie';
 import { renderToString } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { setSashSize } from 'allotment';
 import {
   applyClientFacts,
   clientFactsScript,
@@ -130,6 +134,78 @@ describe('client facts head script', () => {
     expect(localStorage.getItem('tau-pointer-cursors')).toBeNull();
     forgetClientFacts();
     expect(readClientFacts()).toStrictEqual({ theme: 'dark', sidebarOpen: false, pointerCursors: true });
+  });
+});
+
+/** The two sash variables on `<html>`, as Allotment and the head script write them inline. */
+const sashState = (): Record<string, string> => ({
+  sashSize: root.style.getPropertyValue('--sash-size'),
+  sashHoverSize: root.style.getPropertyValue('--sash-hover-size'),
+});
+
+/**
+ * Allotment's own touch test (`allotment` `dist/modern.mjs`, the module-level `navigator` check): a user agent naming
+ * Macintosh, iPad or iPhone, with touch points. On those devices it calls `setSashSize(20)` at its first mount.
+ */
+const allotmentSetsSashSize = (userAgent: string, maxTouchPoints: number): boolean =>
+  (userAgent.includes('Macintosh') || userAgent.includes('iPad') || userAgent.includes('iPhone')) &&
+  Boolean(maxTouchPoints) &&
+  maxTouchPoints > 0;
+
+const userAgents = {
+  ipad: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/604.1',
+  iphone:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+  windows:
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  android:
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+} as const;
+
+const devices: ReadonlyArray<readonly [keyof typeof userAgents, number]> = [
+  ['ipad', 5],
+  ['iphone', 5],
+  ['mac', 5],
+  ['mac', 0],
+  ['ipad', 0],
+  ['windows', 10],
+  ['windows', 0],
+  ['android', 5],
+];
+
+describe('client facts head script sash sizes', () => {
+  it.each(devices)("sets the sash sizes exactly when Allotment's test holds: %s, %i touch points", (device, points) => {
+    vi.stubGlobal('navigator', { userAgent: userAgents[device], maxTouchPoints: points });
+
+    runHeadScript();
+
+    const expected = allotmentSetsSashSize(userAgents[device], points);
+    expect(root.style.getPropertyValue('--sash-size') !== '').toBe(expected);
+    expect(root.style.getPropertyValue('--sash-hover-size') !== '').toBe(expected);
+  });
+
+  it("writes the values Allotment's setSashSize(20) writes, so its later write changes no computed value", () => {
+    vi.stubGlobal('navigator', { userAgent: userAgents.ipad, maxTouchPoints: 5 });
+    runHeadScript();
+    const fromScript = sashState();
+    resetRoot();
+
+    setSashSize(20);
+
+    expect(fromScript).toStrictEqual(sashState());
+    expect(fromScript).not.toStrictEqual({ sashSize: '', sashHoverSize: '' });
+  });
+
+  it("keeps the snapshot of Allotment's touch test in step with the installed Allotment", () => {
+    const entry = createRequire(import.meta.url).resolve('allotment');
+    const source = readFileSync(path.join(path.dirname(entry), 'modern.mjs'), 'utf8');
+
+    // A change to Allotment's test fails here: update `allotmentSetsSashSize` and the head script together.
+    expect(source).toMatch(
+      /\(\w+ = navigator\.userAgent, \w+ = \w+\.indexOf\("Macintosh"\) >= 0, \w+ = \(\w+\.indexOf\("Macintosh"\) >= 0 \|\| \w+\.indexOf\("iPad"\) >= 0 \|\| \w+\.indexOf\("iPhone"\) >= 0\) && !!navigator\.maxTouchPoints && navigator\.maxTouchPoints > 0\)/,
+    );
+    expect(source).toMatch(/\w+ && (\w+)\(20\)/);
   });
 });
 

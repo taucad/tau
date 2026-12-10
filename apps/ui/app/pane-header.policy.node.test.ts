@@ -17,6 +17,8 @@
  *   `FloatingPanelClose`), which is what let a pane compose its own row;
  * - a file other than the reviewed ones naming the header's slot, the sheet's grab strip or the drawer bar's height,
  *   which is what a hand-built pane header in a drawer needs;
+ * - a phone drawer bar that is not a `DrawerGrabStrip`, or a header control that opts out of its drag (`data-vaul-no-drag`,
+ *   a stopped press), which narrowed the header drag to the grabber alone;
  * - a surface override on the workbench drawer that depends on which pane is shown;
  * - a drawer bar whose sides are not held at one width, which put a title beside a wide end off the centre line;
  * - Files or Parameters putting more than ⋯ (and the filter toggle) in the drawer bar’s end;
@@ -92,7 +94,7 @@ const hostedMenuBodies: readonly string[] = ['routes/w.$workspace.$project/chat-
 /** What only the pane header itself may name; a hand-built header in a drawer needs at least one. */
 const headerOnlyTokens: readonly string[] = [
   'floating-panel-content-header',
-  'drawerGrabStrip',
+  'DrawerGrabStrip',
   'data-drawer-grab-strip',
   '--drawer-ruled-bar-height',
   '--drawer-bar-height',
@@ -270,6 +272,18 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     expect(hosted.match(/<(?:Pane)?Button\b/gu) ?? [], 'one control in the end slot').toHaveLength(1);
     expect(hosted).toContain("aria-label='More parameter actions'");
     expect(hosted).toMatch(/<DropdownMenuItem[^>]*onSelect=\{handleReset\}/u);
+  });
+
+  it('should drag the drawer from the whole header by design: the bar is a grab strip, controls included', () => {
+    const source = readFileSync(floatingPanelFile, 'utf8');
+    expect(source, 'the drawer bar renders inside DrawerGrabStrip').toContain(
+      'return <DrawerGrabStrip>{bar}</DrawerGrabStrip>;',
+    );
+    // A control that opts out of the drag or stops its press narrows the strip back to the grabber alone.
+    expect(source).not.toContain('data-vaul-no-drag');
+    expect(source).not.toMatch(/onPointerDown=\{[^}]*chainStopPropagation/u);
+    // A pane content layer stacked over the grabber's target is how the header lost its drag before (2026-12-10).
+    expect(source).not.toMatch(/isInsideDrawer && depth === 1 && 'relative z-/u);
   });
 
   it('should give the workbench drawer one surface, whichever pane it shows', () => {

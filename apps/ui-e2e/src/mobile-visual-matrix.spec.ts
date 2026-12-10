@@ -410,14 +410,14 @@ const expectTopBar = async (viewport: Readonly<{ width: number }>): Promise<void
 const navGap = (inset: number): number => Math.max(inset - 14, 12);
 
 /**
- * The resting phone composer's gap above the screen's bottom: `--nav-gap` in an installed app, and 4px in a browser tab,
+ * The resting phone composer's gap above the screen's bottom: `--nav-gap` in an installed app, and 1px in a browser tab,
  * whose toolbar already stands below the page (`--composer-floor`, operator 2026-12-11).
  *
  * @param inset - The bottom safe-area inset.
  * @returns The gap in CSS pixels.
  */
 const composerGap = async (inset: number): Promise<number> =>
-  (await target.evaluate(() => globalThis.matchMedia('(display-mode: browser)').matches)) ? 4 : navGap(inset);
+  (await target.evaluate(() => globalThis.matchMedia('(display-mode: browser)').matches)) ? 1 : navGap(inset);
 
 /**
  * The nav: a 3rem capsule floating over the stage, 1.25rem in from each side (48px and 20px at the default text size,

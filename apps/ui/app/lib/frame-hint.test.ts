@@ -17,7 +17,7 @@ import {
   writeWideFrameHint,
 } from '#lib/frame-hint.js';
 import type { WideFrameHint } from '#lib/frame-hint.js';
-import { mobilePanelIds } from '@taucad/ui-core/constants/editor.constants';
+import { mobileDrawerOpenSnapPoint, mobilePanelIds } from '@taucad/ui-core/constants/editor.constants';
 
 const workbenchClosed: WideFrameHint = {
   chatOpen: true,
@@ -209,13 +209,13 @@ describe('frame hint', () => {
 
   it('records the detent the sheet opens at: half for every surface, the Editor included (OP48)', () => {
     writePhoneFrameHint('home/one', 'editor');
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: mobileDrawerOpenSnapPoint });
     expect(phoneFrameHintVariables(readPhoneFrameHint('home/one')!)['--frame-sheet-height']).toBe(
-      'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
+      'min(calc(100dvh - 0.4 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
     );
 
     writePhoneFrameHint('home/one', 'chat');
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'chat', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'chat', snap: mobileDrawerOpenSnapPoint });
 
     writePhoneFrameHint('home/one', 'viewer');
     expect(phoneFrameHintVariables(readPhoneFrameHint('home/one')!)).toEqual({
@@ -230,12 +230,12 @@ describe('frame hint', () => {
     writeWideFrameHint('home/one', { ...workbenchClosed, chatWidth: 500 }, 3);
 
     expect(readWideFrameHint('home/one')).toEqual({ ...workbenchClosed, chatWidth: 500 });
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'parameters', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'parameters', snap: mobileDrawerOpenSnapPoint });
     expect(runScriptAt('/w/home/one')).toEqual(frameHintVariables({ ...workbenchClosed, chatWidth: 500 }));
     expect(runPhoneScriptAt('/w/home/one')).toEqual({
       '--frame-sheet-display': 'flex',
       '--frame-sheet-height':
-        'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
+        'min(calc(100dvh - 0.4 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
       [frameTabAttribute]: 'parameters',
     });
   });
@@ -249,7 +249,7 @@ describe('frame hint', () => {
   });
 
   it.each([
-    ['an unknown surface', { tab: 'gallery', snap: 0.5 }],
+    ['an unknown surface', { tab: 'gallery', snap: mobileDrawerOpenSnapPoint }],
     ['an unknown detent', { tab: 'chat', snap: 0.7 }],
     ['a layout that is not an object', 'chat'],
   ])('ignores a phone layout holding %s and still applies the wide one', (_name, phone) => {
@@ -269,7 +269,7 @@ describe('frame hint', () => {
       JSON.stringify({
         v: 1,
         projects: {
-          'home/two': { usedAt: 1, wide: workbenchClosed, phone: { tab: 'gallery', snap: 0.5 } },
+          'home/two': { usedAt: 1, wide: workbenchClosed, phone: { tab: 'gallery', snap: mobileDrawerOpenSnapPoint } },
           'home/one': { usedAt: 1, wide: workbenchClosed, phone: { tab: 'chat', snap: 0.7 } },
         },
       }),
@@ -279,6 +279,6 @@ describe('frame hint', () => {
 
     expect(readWideFrameHint('home/two')).toEqual(workbenchClosed);
     expect(readWideFrameHint('home/one')).toEqual(workbenchClosed);
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'parameters', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'parameters', snap: mobileDrawerOpenSnapPoint });
   });
 });

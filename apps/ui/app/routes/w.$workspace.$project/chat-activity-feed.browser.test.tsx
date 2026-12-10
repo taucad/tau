@@ -5,6 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyMessagePart, MyUIMessage } from '@taucad/chat';
+import { exportVariantOf } from '@taucad/chat/rpc';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
@@ -1493,15 +1494,21 @@ const exportOf = ({
   format,
   byteLength,
   render,
+  name,
+  parameters,
 }: Readonly<{
   id: string;
   source: string;
   format: string;
   byteLength: number;
   render?: RenderName;
+  name?: string;
+  parameters?: Readonly<Record<string, unknown>>;
 }>): Readonly<{ part: MyMessagePart; file: SentFile }> => {
-  const stem = source.slice(source.lastIndexOf('/') + 1, source.lastIndexOf('.'));
-  const path = `.tau/artifacts/${id}__${source.replaceAll('/', '_')}-${format}/${stem}.${format}`;
+  const stem = name ?? source.slice(source.lastIndexOf('/') + 1, source.lastIndexOf('.'));
+  const variant = exportVariantOf(parameters);
+  const folder = `${id}__${source.replaceAll('/', '_')}${variant === undefined ? '' : `~${variant}`}-${format}`;
+  const path = `.tau/artifacts/${folder}/${stem}.${format}`;
   const file = {
     ...projectFile(path, byteLength),
     ...(render === undefined ? {} : { render: { path: `${path}.render.webp` } }),
@@ -1513,7 +1520,12 @@ const exportOf = ({
     type: 'tool-export_model',
     toolCallId: id,
     state: 'output-available',
-    input: { targetFile: source, to: format },
+    input: {
+      targetFile: source,
+      to: format,
+      ...(name === undefined ? {} : { name }),
+      ...(parameters === undefined ? {} : { parameters }),
+    },
     output: {
       to: format,
       exportId: format,
@@ -1838,6 +1850,23 @@ const fourParts = parts.flatMap(({ source, render, stl, step }, index) => [
   exportOf({ id: `x-four-${String(index)}-step`, source, format: 'step', byteLength: Math.round(step), render }),
 ]);
 
+const partsBox = 'models/parts-box.ts';
+const partsBoxParts = [
+  { name: 'body', part: 'body', render: 'gridfinity-box', bytes: 1.9 * megabyte },
+  { name: 'lid', part: 'lid', render: 'simple-tray', bytes: 620 * kilobyte },
+] as const;
+const namedVariants = partsBoxParts.map(({ name, part, render, bytes }) =>
+  exportOf({
+    id: `x-box-${name}`,
+    source: partsBox,
+    format: '3mf',
+    byteLength: Math.round(bytes),
+    render,
+    name,
+    parameters: { part },
+  }),
+);
+
 const viewFiles = [
   { path: 'renders/magnet-pocket.png', label: 'Magnet pocket, underside', hue: 210 },
   { path: 'renders/cable-notch.png', label: 'Cable notch', hue: 30 },
@@ -1913,6 +1942,17 @@ const deliveryScenes = {
         views: viewFiles,
       }),
       closing: 'The views point at the magnet pocket, the cable notch and the card slot.',
+    }),
+  'named-variants': () =>
+    deliveryTurn({
+      words: 'Send me the parts box body and its lid as 3MF so I can print them.',
+      work: namedVariants.map(({ part }) => part),
+      delivery: sendFiles({
+        id: 'send-variants',
+        caption: 'Parts box body and lid, ready to print',
+        files: namedVariants.map(({ file }) => ({ file, source: partsBox })),
+      }),
+      closing: 'Both parts are above. Print the lid upside down so the lip needs no support.',
     }),
   image: () =>
     deliveryTurn({
@@ -2018,6 +2058,23 @@ describe('Delivery', () => {
       expectControlsClear(7);
       // oxlint-disable-next-line no-await-in-loop -- one look at a time
       await shoot(`delivery/views-${look}`);
+      cleanup();
+    }
+  });
+
+  it('two variants of one source: a row each, under the names the export gave them', async () => {
+    for (const { look, theme, width } of looks) {
+      mount({ ...deliveryScenes['named-variants'](), width }, theme);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await rendersShown(2);
+      expect(rows()).toBe(2);
+      expect(controlNames().filter((name) => /^Download .+, /u.test(name))).toEqual([
+        'Download body.3mf, 1.9 MB',
+        'Download lid.3mf, 620.0 KB',
+      ]);
+      expect(card().textContent).not.toMatch(/parts-box|\.tau|artifacts/u);
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time
+      await shoot(`delivery/named-variants-${look}`);
       cleanup();
     }
   });

@@ -103,6 +103,7 @@ const warmupGlb = (): Uint8Array<ArrayBuffer> => {
       nodes: [{ mesh: 0 }],
       meshes: [
         {
+          // eslint-disable-next-line @typescript-eslint/naming-convention -- glTF names its vertex attributes in capitals.
           primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 0 }, indices: 1, mode: 1 }],
         },
       ],

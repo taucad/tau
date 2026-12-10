@@ -10,6 +10,7 @@ describe('buildImageWarmup', () => {
     expect(exportOptions).toEqual(buildModelRenderOptions());
     expect(new DataView(content.buffer).getUint32(8, true)).toBe(content.byteLength);
     expect(chunks?.json).toMatchObject({
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- glTF names its vertex attributes in capitals.
       meshes: [{ primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 0 }, indices: 1, mode: 1 }] }],
       accessors: [
         { count: 3, type: 'VEC3' },

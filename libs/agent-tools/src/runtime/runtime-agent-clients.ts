@@ -657,26 +657,33 @@ export const createRuntimeAgentClients = (
     }
     warmups += 1;
     const warmup = buildImageWarmup();
-    warming = Promise.resolve()
-      .then(async () =>
-        input.exportImage({
-          kind: 'card',
-          identity: `agent-host:image-warmup:${String(warmups)}`,
-          sourceFormat: 'glb',
-          sourcePath: 'image-warmup.glb',
-          geometryHash: 'image-warmup',
-          content: warmup.content,
-          format: 'webp',
-          exportOptions: warmup.exportOptions,
-        }),
-      )
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      .finally(() => {
+    const job = {
+      kind: 'card',
+      identity: `agent-host:image-warmup:${String(warmups)}`,
+      sourceFormat: 'glb',
+      sourcePath: 'image-warmup.glb',
+      geometryHash: 'image-warmup',
+      content: warmup.content,
+      format: 'webp',
+      exportOptions: warmup.exportOptions,
+    } as const;
+    const warm = async (): Promise<void> => {
+      try {
+        await input.exportImage(job);
+      } catch {
+        /* A warm-up that fails leaves the first render to start the runtime, as it did before. */
+      }
+    };
+    const current = warm();
+    warming = current;
+    /* Cleared once it settles, even when the exporter threw before it returned. */
+    const clear = async (): Promise<void> => {
+      await current;
+      if (warming === current) {
         warming = undefined;
-      });
+      }
+    };
+    void clear();
   };
 
   /**

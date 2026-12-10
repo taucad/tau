@@ -204,7 +204,7 @@ describe('desktop preload agent-host rating', () => {
   /* LW8: a rating made in the desktop app goes to main, which relays it to the services utility's project host. */
   /* W8b: main's answer, the desktop host's, reaches the page (chat reconnect D11). */
   it('should send the account’s rating of a run to main on its own channel and hand back main’s answer', async () => {
-    vi.mocked(ipcRenderer.invoke).mockReset().mockResolvedValue('held');
+    vi.mocked(ipcRenderer.invoke).mockReset().mockResolvedValueOnce('held');
     const tau = state.exposed.get('tau') as {
       readonly agentHost: { rated(rating: Readonly<Record<string, unknown>>): Promise<unknown> };
     };

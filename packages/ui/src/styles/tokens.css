@@ -694,6 +694,15 @@
     --drawer-group-divider-start: calc(var(--drawer-group-inset) + var(--drawer-group-icon) + var(--drawer-group-gap));
   }
 
+  /* A row led by its own checkbox (`DrawerCheckboxRow`) takes the indicator's slot as its icon's: its text, and its
+     divider, start past the row's icon column and gap. */
+  & > [data-drawer-row]:has(> [data-slot='row-label'] > [data-slot='checkbox']:first-child) {
+    --drawer-group-divider-start: calc(
+      var(--drawer-group-inset) + var(--drawer-row-icon, var(--drawer-group-icon)) +
+        var(--drawer-row-gap, var(--drawer-group-gap))
+    );
+  }
+
   & > [data-drawer-row] + [data-drawer-row]::before {
     content: '';
     position: absolute;
@@ -738,6 +747,23 @@
       [data-highlighted]
     )
     + [data-drawer-row]::before {
+    content: none;
+  }
+
+  /* A row that labels its own control (`DrawerCheckboxRow`) lights the same way while pressed or while its control
+     has keyboard focus. Every `:has()` here is on the row itself, the subject, so a change inside one row restyles
+     that row alone; the row after a pressed one drops its hairline through the sibling combinator. */
+  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):is(:active, :has(:focus-visible))::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--drawer-row-press);
+    pointer-events: none;
+  }
+
+  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):is(:active, :has(:focus-visible))::before,
+  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):active + [data-drawer-row]::before {
     content: none;
   }
 }

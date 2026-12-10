@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { entitlementsFromTier } from '@taucad/billing';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { Hand, ShieldAlert } from 'lucide-react';
@@ -352,5 +353,94 @@ describe('ChatAddMenu', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(handlers.focusEditor).toHaveBeenCalled();
+  });
+});
+
+describe('ChatAddMenu in the chat drawer on a phone (OP19)', () => {
+  /* The chat pane is a docked drawer: + pushes "Add context" as a page inside it. A tap on iOS focuses no button. */
+  const openPage = async (): Promise<HTMLElement> => {
+    if (!screen.queryByRole('button', { name: 'Add context' })) {
+      render(
+        <ResponsiveSurfaceProvider isMobile container={undefined}>
+          <TooltipProvider>
+            <Drawer open>
+              <DrawerContent placement='docked' aria-describedby={undefined}>
+                <DrawerTitle>Chat</DrawerTitle>
+                <ChatAddMenu enableContextActions enableKernelSelector isAttachmentSupported {...handlers} />
+              </DrawerContent>
+            </Drawer>
+          </TooltipProvider>
+        </ResponsiveSurfaceProvider>,
+      );
+    }
+    const plus = screen.getByRole('button', { name: 'Add context' });
+    act(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+    fireEvent.click(plus);
+    await screen.findByRole('region', { name: 'Add context' });
+    expect(plus).not.toHaveFocus();
+    return plus;
+  };
+
+  const expectFocusBackOnPlus = async (plus: HTMLElement): Promise<void> => {
+    await waitFor(() => {
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(plus).toHaveFocus();
+    });
+  };
+
+  it('returns focus to + however its page closes: Back, Escape, a view then Back, and a choice', async () => {
+    let plus = await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectFocusBackOnPlus(plus);
+
+    plus = await openPage();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await expectFocusBackOnPlus(plus);
+
+    plus = await openPage();
+    fireEvent.click(screen.getByRole('option', { name: /^Kernel/u }));
+    await screen.findByRole('region', { name: 'Kernel' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Add context' }));
+    await screen.findByRole('region', { name: 'Add context' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectFocusBackOnPlus(plus);
+
+    plus = await openPage();
+    fireEvent.click(screen.getByRole('option', { name: /^Kernel/u }));
+    await screen.findByRole('region', { name: 'Kernel' });
+    fireEvent.click(screen.getByRole('option', { name: /^Replicad/u }));
+    expect(composer.setActivePreference).toHaveBeenCalledWith('replicad');
+    await expectFocusBackOnPlus(plus);
+
+    /* The editor under the page is not focused: + is (and a phone's keyboard stays down). */
+    expect(handlers.focusEditor).not.toHaveBeenCalled();
+  });
+
+  it('leaves focus with the editor when its row types @ there', async () => {
+    await openPage();
+    const editor = document.createElement('div');
+    editor.tabIndex = -1;
+    editor.setAttribute('aria-label', 'Editor');
+    screen.getByRole('button', { name: 'Add context' }).after(editor);
+    /* The editor takes focus a frame later, as Tiptap's focus does. */
+    handlers.handleAtButtonClick.mockImplementationOnce(() => {
+      requestAnimationFrame(() => {
+        editor.focus();
+      });
+    });
+    fireEvent.click(screen.getByRole('option', { name: /^Add context/u }));
+    expect(handlers.handleAtButtonClick).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(editor).toHaveFocus();
+    });
   });
 });

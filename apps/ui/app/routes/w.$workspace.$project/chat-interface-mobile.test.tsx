@@ -434,9 +434,8 @@ describe('ChatInterfaceMobile', () => {
       const box = Math.min(viewportHeight, resolveLength(maxHeight!, drawer.className, environment));
       /* Vaul takes the half detent moved up by the top inset's share (`useVaulSnapPoints`), which jsdom cannot measure,
        * so the test applies it here as the browser does. */
-      const visibleHalf = Math.min(snapPoint * screenHeight, viewportHeight - safeAreaTop);
-      const vaulSnapPoint =
-        snapPoint === 1 ? 1 : Math.min((snapPoint * screenHeight + safeAreaTop) / viewportHeight, 0.9);
+      const visibleHalf = Math.min(viewportHeight - (1 - snapPoint) * screenHeight, viewportHeight - safeAreaTop);
+      const vaulSnapPoint = snapPoint === 1 ? 1 : Math.min((visibleHalf + safeAreaTop) / viewportHeight, 0.9);
       const sheetTop = viewportHeight - box + (1 - vaulSnapPoint) * viewportHeight;
       const topBorder = drawer.classList.contains('data-[vaul-drawer-direction=bottom]:border-t') ? 1 : 0;
       const grabber = resolveLength('var(--drawer-handle-height)', drawer.className, environment);
@@ -450,7 +449,8 @@ describe('ChatInterfaceMobile', () => {
       expect(topBorder).toBe(1);
       expect(surfaceBottom).toBeCloseTo(safeAreaLine);
       expect(safeAreaLine).toBe(viewportHeight - safeAreaBottom);
-      // C2: at full the grabber is below the status bar; a lower detent is that share of the whole screen's height.
+      // C2: at full the grabber is below the status bar; at a lower detent the viewer keeps the rest of that share of
+      // the whole screen's height, in a tab as in an installed app, and the sheet takes what remains.
       expect(sheetTop).toBeCloseTo(snapPoint === 1 ? safeAreaTop : viewportHeight - visibleHalf);
       // The viewer's padding is the sheet's visible height, so the two stay in step.
       const viewer = [...document.querySelectorAll<HTMLElement>('div')].find((element) =>

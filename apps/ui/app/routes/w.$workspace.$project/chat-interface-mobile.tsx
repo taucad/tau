@@ -312,9 +312,10 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
 const coveringSheetStatus = <CoveringSheetStatus />;
 
 /**
- * A snap point's visible height as a CSS length: a fraction of the screen, or a fixed height. Full ends below the
- * status bar (C2); every lower detent is that fraction of the phone's whole screen height (`--screen-height`, set
- * pre-paint by the frame hint; operator, 2026-12-11), which vaul reaches through {@link useVaulSnapPoints}.
+ * A snap point's visible height as a CSS length, or a fixed height. Full ends below the status bar (C2). A lower
+ * detent leaves the viewer above it the rest of that share of the phone's whole screen height (`--screen-height`,
+ * set pre-paint by the frame hint), so the viewer is as tall in a Safari tab as in an installed app and the sheet
+ * takes what remains (operator, 2026-12-11); vaul reaches it through {@link useVaulSnapPoints}.
  */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
 function snapPointLength(point: number | string | null): string {
@@ -323,7 +324,7 @@ function snapPointLength(point: number | string | null): string {
   }
   return Number(point) === 1
     ? '100dvh - env(safe-area-inset-top)'
-    : `min(${Number(point)} * var(--screen-height, 100dvh), 100dvh - env(safe-area-inset-top))`;
+    : `min(100dvh - ${1 - Number(point)} * var(--screen-height, 100dvh), 100dvh - env(safe-area-inset-top))`;
 }
 
 /** The top safe area in CSS pixels, read once per viewport change; 0 on the server and before a measure. */
@@ -340,13 +341,16 @@ const readTopInset = (): number => {
   return measuredTopInset;
 };
 
-/** The half detent in vaul's terms. The sheet shows half the phone's whole screen height, not the viewport's
- * (operator, 2026-12-11): vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which starts
- * below the top safe area, so the snap is that height plus the inset over the viewport, kept short of full. */
+/** The half detent in vaul's terms. The viewer above the sheet is the rest of the half share of the phone's whole
+ * screen height, the same in a Safari tab as in an installed app, and the sheet takes the remaining viewport
+ * (operator, 2026-12-11). Vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which starts
+ * below the top safe area, so the snap is the sheet's height plus that inset over the viewport, kept short of full. */
 const readVaulHalfSnapPoint = (): number => {
   const viewport = window.innerHeight;
+  const topInset = readTopInset();
   const screenHeight = Math.max(window.screen.height || viewport, viewport);
-  return Math.min((mobileDrawerOpenSnapPoint * screenHeight + readTopInset()) / viewport, maxVaulHalfSnapPoint);
+  const sheet = Math.min(viewport - (1 - mobileDrawerOpenSnapPoint) * screenHeight, viewport - topInset);
+  return Math.min((sheet + topInset) / viewport, maxVaulHalfSnapPoint);
 };
 /** The highest the half detent goes, so it stays a detent apart from full on a short viewport. */
 const maxVaulHalfSnapPoint = 0.9;

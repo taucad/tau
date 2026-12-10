@@ -204,7 +204,7 @@ export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVa
       ? '0px'
       : phone.snap === 1
         ? 'calc(100dvh - env(safe-area-inset-top))'
-        : `min(calc(${phone.snap} * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))`,
+        : `min(calc(100dvh - ${1 - phone.snap} * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))`,
 });
 
 /** The last stored value read, and its parse; `''` before the first read, which no stored record is. */
@@ -398,6 +398,6 @@ export const buildFrameHintScript = (): string =>
   `if(f&&typeof f==='object'&&${JSON.stringify(mobilePanelIds)}.includes(f.tab)&&(f.snap===${mobileDrawerOpenSnapPoint}||f.snap===1)){` +
   `const t=f.tab,v=t==='viewer';` +
   `s.setProperty('--frame-sheet-display',v?'none':'flex');` +
-  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'min(calc('+f.snap+' * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))');` +
+  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'min(calc(100dvh - '+(1-f.snap)+' * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))');` +
   `h.setAttribute(${JSON.stringify(frameTabAttribute)},v?'model':t==='chat'||t==='parameters'?t:'all')}` +
   `}catch(e){}})()`;

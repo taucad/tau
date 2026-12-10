@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T22:37:57.032Z",
+  "updatedAt": "2026-12-10T22:40:44.510Z",
   "ingested": [
     {
       "run": 45904963626,
@@ -16,19 +16,6 @@
       "rejected": 0
     },
     {
-      "run": 45904965430,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2908",
-      "sha": "da8889c3c28c4f5a5284c44e6c83c34014176d17",
-      "at": "2026-11-26T22:38:37Z",
-      "conclusion": "cancelled",
-      "artifacts": 16,
-      "counted": 22681,
-      "replayed": 4826,
-      "rejected": 0
-    },
-    {
       "run": 45904966571,
       "attempt": 1,
       "event": "merge_group",
@@ -39,19 +26,6 @@
       "artifacts": 20,
       "counted": 21409,
       "replayed": 110,
-      "rejected": 0
-    },
-    {
-      "run": 45904968482,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2907",
-      "sha": "10c5cf90120b7ecf54fed04d88e098c7a415ad40",
-      "at": "2026-11-26T22:38:32Z",
-      "conclusion": "cancelled",
-      "artifacts": 20,
-      "counted": 20135,
-      "replayed": 3845,
       "rejected": 0
     },
     {
@@ -24258,6 +24232,19 @@
       "lineage": "push:main",
       "sha": "d458376192b61fd7615b22abd0982b1c9297fd3b",
       "at": "2026-12-10T22:31:25Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48664006634,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3603",
+      "sha": "aa4d0ff9fb44185c91d5454815a2e81167ded3db",
+      "at": "2026-12-10T22:40:25Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -81855,20 +81842,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45904965430,
-          "attempt": 1,
-          "at": "2026-11-26T22:38:37Z",
-          "hash": "4186673490103609271",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "da8889c3c28c4f5a5284c44e6c83c34014176d17",
-          "lineage": "pr-2908",
-          "base": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 45904963626,
           "attempt": 1,
@@ -229601,7 +229574,6 @@
     }
   },
   "shadowTimedRuns": [
-    46777751883,
     46778827163,
     46780216706,
     46780328242,
@@ -230000,7 +229972,8 @@
     48661288747,
     48661508007,
     48661781342,
-    48662794984
+    48662794984,
+    48664006634
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {

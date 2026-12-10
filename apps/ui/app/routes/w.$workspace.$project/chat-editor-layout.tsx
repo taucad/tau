@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClassValue } from 'clsx';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { Box, Copy, FileCode, FilePlus, FolderOpen, FolderTree, XCircle } from 'lucide-react';
@@ -15,7 +15,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { DockviewTabIcon } from '#components/panes/dockview-tab.js';
-import { DockviewOpenFilesComboBox, useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
+import { DockviewOpenFilesComboBox } from '#components/panes/dockview-tab-overflow-picker.js';
 import { closeAllFilePanels, panelFilePath } from '#components/panes/tab-context-menu-actions.js';
 import { useFileTabActions } from '#components/panes/use-file-tab-actions.js';
 import { useProject } from '#hooks/use-project.js';
@@ -75,16 +75,18 @@ type EditorHeaderProperties = Readonly<{
 function EditorFileHeader({
   panel,
   containerApi,
+  hasOtherFiles,
   titleControl,
   closeShortcut,
 }: EditorHeaderProperties &
   Readonly<{
     panel: IDockviewPanel;
     containerApi: DockviewApi;
+    /** Read from the dock's panel store by the caller: the dock's identity does not change as files open. */
+    hasOtherFiles: boolean;
   }>): React.JSX.Element {
   const filePath = panelFilePath(panel);
   const actions = useFileTabActions({ api: panel.api, containerApi, filePath, revealTarget: 'files-pane' });
-  const hasOtherFiles = workbenchFilePanels(containerApi).length > 1;
   const { revealInFileManager } = actions;
   return (
     <PaneHeader
@@ -136,41 +138,85 @@ function EditorFileHeader({
   );
 }
 
+/**
+ * The dock's open files and the shown one, read through one primitive snapshot: the dock and its panel list keep their
+ * identities as files open, switch and close, so nothing memoized on them may stand for what they hold.
+ */
+function useDockviewFiles(api: DockviewApi | undefined): {
+  filePanels: readonly IDockviewPanel[];
+  shownPanel: IDockviewPanel | undefined;
+  shownTitle: string | undefined;
+} {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!api) {
+        return () => undefined;
+      }
+      const disposables = [
+        api.onDidAddPanel(onChange),
+        api.onDidRemovePanel(onChange),
+        api.onDidActivePanelChange(onChange),
+        api.onDidLayoutFromJSON(onChange),
+        // A rename retitles a panel in place, which Dockview reports only as a layout change.
+        api.onDidLayoutChange(onChange),
+      ];
+      return () => {
+        for (const disposable of disposables) {
+          disposable.dispose();
+        }
+      };
+    },
+    [api],
+  );
+  const read = useCallback(
+    () =>
+      api
+        ? JSON.stringify([
+            api.activePanel?.id,
+            workbenchFilePanels(api).map((panel) => [panel.id, panel.api.title, panelFilePath(panel)]),
+          ])
+        : '',
+    [api],
+  );
+  const snapshot = useSyncExternalStore(subscribe, read, read);
+  return useMemo(() => {
+    if (!api || snapshot === '') {
+      return { filePanels: [], shownPanel: undefined, shownTitle: undefined };
+    }
+    const [activeId, entries] = JSON.parse(snapshot) as [string | undefined, Array<[string, string, string]>];
+    const filePanels = entries.flatMap(([id]) => api.getPanel(id) ?? []);
+    return {
+      filePanels,
+      shownPanel: filePanels.find((panel) => panel.id === activeId),
+      shownTitle: entries.find(([id]) => id === activeId)?.[1],
+    };
+  }, [api, snapshot]);
+}
+
 /** The phone Editor's file state: the open files, the shown one, and the main file opened when nothing is. */
 function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean) {
   const { editorRef, mainEntryPath } = useProject();
   const workspace = useProjectWorkspace({ enableNoContext: true });
   const isLayoutReady = useWorkspaceLayoutReady();
-  const panels = useDockviewPanels(isEnabled ? api : undefined);
-  const filePanels = useMemo(() => (api ? workbenchFilePanels({ panels }) : []), [api, panels]);
-  const shownPanel = filePanels.find((panel) => panel.id === api?.activePanel?.id);
+  const { filePanels, shownPanel, shownTitle } = useDockviewFiles(isEnabled ? api : undefined);
   const hasOpenFiles = useSelector(editorRef, (state) => state.context.openFiles.length > 0);
 
-  /* Nothing open: the project's main file, once, after the saved layout has had its turn to open its files. Once it has
-   * opened or failed here, an Editor emptied later shows the empty state instead of opening it again. */
-  const mainRequested = useRef(false);
-  const [mainOutcome, setMainOutcome] = useState<'opened' | 'failed'>();
+  /* Nothing open as the Editor opens: the project's main file, once the saved layout has had its turn to open its
+   * files. An Editor a person empties (Close all files) shows the empty state instead of opening it again. */
+  const isOpening = useSelector(editorRef, (state) => state.matches({ ready: { operation: 'materializingOpenFile' } }));
+  const hadFiles = useRef(false);
   useEffect(() => {
-    if (!isEnabled || !api || !isLayoutReady || hasOpenFiles || mainRequested.current || !mainEntryPath) {
+    if (hasOpenFiles) {
+      hadFiles.current = true;
+    }
+  }, [hasOpenFiles]);
+  useEffect(() => {
+    if (!isEnabled || !api || !isLayoutReady || hasOpenFiles || hadFiles.current || !mainEntryPath) {
       return;
     }
-    mainRequested.current = true;
+    hadFiles.current = true;
     editorRef.send({ type: 'openFile', path: mainEntryPath, source: 'user' });
   }, [api, editorRef, hasOpenFiles, isEnabled, isLayoutReady, mainEntryPath]);
-  useEffect(() => {
-    const opened = editorRef.on('fileOpened', () => {
-      setMainOutcome('opened');
-    });
-    const failed = editorRef.on('fileOpenFailed', (event) => {
-      if (event.path === mainEntryPath) {
-        setMainOutcome((current) => current ?? 'failed');
-      }
-    });
-    return () => {
-      opened.unsubscribe();
-      failed.unsubscribe();
-    };
-  }, [editorRef, mainEntryPath]);
 
   const openFile = useCallback(
     (path: string) => {
@@ -184,8 +230,8 @@ function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean) {
     openPanel?.('files');
   }, [editorRef, openPanel, shownPanel]);
 
-  const isEmpty = filePanels.length === 0 && !hasOpenFiles && (!mainEntryPath || mainOutcome !== undefined);
-  return { filePanels, shownPanel, openFile, startNewFile, isEmpty };
+  const isEmpty = api !== undefined && isLayoutReady && filePanels.length === 0 && !hasOpenFiles && !isOpening;
+  return { filePanels, shownPanel, shownTitle, openFile, startNewFile, isEmpty };
 }
 
 /**
@@ -210,7 +256,7 @@ export function ChatEditorLayout({
   const { formattedKeyCombination: formattedEditorKeyCombination } = useKeybinding(keyCombinationEditor, toggleEditor);
   const isMobile = useIsMobile();
   const [api, setApi] = useState<DockviewApi>();
-  const { filePanels, shownPanel, openFile, startNewFile, isEmpty } = usePhoneEditor(api, isMobile);
+  const { filePanels, shownPanel, shownTitle, openFile, startNewFile, isEmpty } = usePhoneEditor(api, isMobile);
   const [isOpenFilesShown, setIsOpenFilesShown] = useState(false);
   const [isFilePickerShown, setIsFilePickerShown] = useState(false);
   const shownPath = shownPanel ? panelFilePath(shownPanel) : undefined;
@@ -241,11 +287,9 @@ export function ChatEditorLayout({
         onAction={handleOpenFilesAction}
       >
         <TitleCapsule
-          title={shownPanel.api.title ?? shownPanel.id}
+          title={shownTitle ?? shownPanel.id}
           aria-description='Switch file'
-          leading={
-            <DockviewTabIcon title={shownPanel.api.title ?? shownPanel.id} icon={getWorkbenchTabIcon(shownPanel)} />
-          }
+          leading={<DockviewTabIcon title={shownTitle ?? shownPanel.id} icon={getWorkbenchTabIcon(shownPanel)} />}
         />
       </DockviewOpenFilesComboBox>
     ) : undefined;
@@ -258,6 +302,7 @@ export function ChatEditorLayout({
             <EditorFileHeader
               panel={shownPanel}
               containerApi={api}
+              hasOtherFiles={filePanels.length > 1}
               titleControl={titleControl}
               closeShortcut={formattedEditorKeyCombination}
             />

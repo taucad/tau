@@ -51,12 +51,20 @@ describe('ProjectRoutes', () => {
       rest: 'src/main.ts',
       head: projectRoute(projectId),
     });
-    expect(parseRoute(checkoutRoute('candidate'))).toEqual({
+    expect(parseRoute(checkoutRoute(projectId, 'candidate'))).toEqual({
       kind: 'checkout',
-      id: 'candidate',
+      id: `${projectId}/candidate`,
       rest: '',
-      head: checkoutRoute('candidate'),
+      head: checkoutRoute(projectId, 'candidate'),
     });
+    /* OQ6: a checkout's identity is its working copy's key and its id, so its descendants keep both. */
+    expect(parseRoute(`${checkoutRoute(projectId, 'candidate')}/src/main.ts`)).toEqual({
+      kind: 'checkout',
+      id: `${projectId}/candidate`,
+      rest: 'src/main.ts',
+      head: checkoutRoute(projectId, 'candidate'),
+    });
+    expect(parseRoute(`/checkouts/${projectId}`)).toEqual({ kind: 'other', rest: '' });
     expect(parseRoute('/previews/card-a')).toEqual({
       kind: 'preview',
       id: 'card-a',
@@ -78,7 +86,7 @@ describe('ProjectRoutes', () => {
     const reserved = ['.tau', 'revisions', 'secret'].join('/');
 
     expect(workspacePolicy.classify(`projects/alpha/${reserved}`)).toEqual(tauPathPolicy.classify(reserved));
-    expect(workspacePolicy.classify('checkouts/candidate/exports/model.step')).toEqual(
+    expect(workspacePolicy.classify(`checkouts/${projectId}/candidate/exports/model.step`)).toEqual(
       tauPathPolicy.classify('exports/model.step'),
     );
     expect(workspacePolicy.classify('previews/card/thumbnail.webp')).toEqual(tauPathPolicy.classify('thumbnail.webp'));
@@ -164,7 +172,7 @@ describe('MountEntry.kind', () => {
 describe('the head of an id route', () => {
   it('should name the head a path lies under, and nothing for any other path', () => {
     expect(parseRoute(`${projectRoute(projectId)}/src/main.ts`).head).toBe(projectRoute(projectId));
-    expect(parseRoute(checkoutRoute('chk_one')).head).toBe(checkoutRoute('chk_one'));
+    expect(parseRoute(checkoutRoute(projectId, 'chk_one')).head).toBe(checkoutRoute(projectId, 'chk_one'));
     expect(parseRoute('/projects').head).toBeUndefined();
     expect(parseRoute(`${nodeModulesRoute}/pkg`).head).toBeUndefined();
     expect(parseRoute('/scratch/a').head).toBeUndefined();

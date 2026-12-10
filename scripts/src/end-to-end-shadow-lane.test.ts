@@ -1,16 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { queueTarget, shadowTarget } from '#ci-shadow-rows.js';
 
 /*
  * The shadow lane (CI decomposition DC-25, operator ruling Q1 option C, global review rulings 5 and 8; CI flake
- * quarantine blueprint FQ-13). A suite a project lists in its `test:e2e:shadow` `dependsOn` runs as its own row in
- * ci.yml's `e2e-shadow` lane, in the merge queue and on a push to `main` the queue did not prove, set up as an
- * `e2e-queue` row is, and gates nothing: the flake ledger counts its outcome rows against the 100-run bar, and
- * `shadow-row-promotion.yml` proposes its move to `test:e2e:queue`. The plan's rows and failures are pinned with the
- * other lanes in `ci-affected-lanes.test.ts`; the registry and the count in `ci-shadow-rows.test.ts`.
+ * quarantine blueprint FQ-13; CI flake strategy reset WP6). A suite a project lists in its `test:e2e:shadow` `dependsOn`
+ * runs as its own row in `main-e2e.yml` (ring 1), after every push to `main`, set up as an `e2e-queue` row is, and
+ * gates nothing: the flake ledger counts its outcome rows against the 100-run bar, and
+ * `shadow-row-promotion.yml` proposes its move to `test:e2e:queue`. The ring 1 plan's rows and failures are pinned in
+ * `main-end-to-end-workflow.test.ts`; the registry and the count in `ci-shadow-rows.test.ts`.
  */
 
 const root = resolve(import.meta.dirname, '../..');
@@ -42,51 +42,67 @@ type Command = string | { readonly command: string; readonly forwardAllArgs?: bo
 type Target = {
   readonly executor?: string;
   readonly dependsOn?: readonly unknown[];
-  readonly metadata?: { readonly browsers?: readonly string[]; readonly shards?: number };
-  readonly options?: { readonly commands?: readonly Command[]; readonly env?: Record<string, string> };
+  readonly metadata?: {
+    readonly browsers?: readonly string[];
+    readonly shards?: number;
+    readonly jobPerDependency?: boolean;
+  };
+  readonly options?: {
+    readonly command?: string;
+    readonly commands?: readonly Command[];
+    readonly env?: Record<string, string>;
+  };
 };
 
 const ci = load(read('.github/workflows/ci.yml')) as Workflow;
 /** A GitHub Actions `${{ … }}` expression, built so the source holds no template-like string literal. */
 const expression = (body: string): string => ['$', '{{ ', body, ' }}'].join('');
-const lane = ci.jobs['e2e-shadow'];
+const ringOne = load(read('.github/workflows/main-e2e.yml')) as Workflow & {
+  readonly on: Record<string, unknown>;
+  readonly concurrency?: { readonly group?: string; readonly 'cancel-in-progress'?: boolean };
+};
+const lane = ringOne.jobs['e2e-shadow'];
 const queueLane = ci.jobs['e2e-queue'];
 const step = (job: Job | undefined, name: string): Step | undefined => job?.steps?.find((entry) => entry.name === name);
 
-describe('ci.yml shadow lane (operator ruling Q1)', () => {
-  it('should plan one row per shadow suite, never on a pull request', () => {
-    const planStep = ci.jobs['plan']?.steps?.find((entry) => entry.id === 'plan');
-    const selectors = JSON.parse(planStep?.env?.['LANE_SELECTORS'] ?? '{}') as Record<string, unknown>;
-    expect(selectors['e2e-shadow']).toEqual({ targets: [shadowTarget], pr: 'queue' });
-    expect(ci.jobs['plan']?.outputs).toMatchObject({
+describe('main-e2e.yml shadow rows (ring 1, CI flake strategy reset WP6)', () => {
+  it('should run after every push to main and on dispatch, one run in flight, never cancelled', () => {
+    expect(Object.keys(ringOne.on).toSorted()).toEqual(['push', 'workflow_dispatch']);
+    expect(ringOne.on['push']).toEqual({ branches: ['main'] });
+    expect(ringOne.concurrency).toEqual({ group: 'main-e2e', 'cancel-in-progress': false });
+  });
+
+  it('should plan one row per shadow suite, under the name the ledger times (ruling 4)', () => {
+    expect(ringOne.jobs['plan']?.outputs).toMatchObject({
       'e2e-shadow': expression('steps.plan.outputs.e2e-shadow'),
       'e2e-shadow-suites': expression('steps.plan.outputs.e2e-shadow-suites'),
     });
-    expect(lane?.needs).toEqual(['plan', 'queue-builds']);
-    expect(lane?.if).toBe(
-      expression("!cancelled() && needs.plan.result == 'success' && needs.plan.outputs.e2e-shadow == 'true'"),
-    );
+    expect(lane?.needs).toEqual(['plan']);
+    expect(lane?.if).toBe(expression("needs.plan.outputs.e2e-shadow == 'true'"));
     expect(lane?.strategy?.matrix?.['suite']).toBe(expression('fromJSON(needs.plan.outputs.e2e-shadow-suites)'));
     expect(lane?.name).toBe(`Shadow end-to-end (${expression('matrix.suite.label')})`);
+    expect(read('scripts/src/ci-shadow-rows.ts')).toContain(String.raw`/^Shadow end-to-end \((\S+) (\S+)\)$/u`);
   });
 
-  it('should never be required: outside the gate, outside Fail fast, and out of the run conclusion', () => {
-    const gate = ci.jobs['affected'];
-    expect([gate?.needs ?? []].flat()).not.toContain('e2e-shadow');
-    expect(JSON.stringify(gate?.steps?.[0]?.env ?? {})).not.toContain('e2e-shadow');
-    for (const [name, job] of Object.entries(ci.jobs)) {
-      if (name !== 'e2e-shadow') {
-        expect([job.needs ?? []].flat(), name).not.toContain('e2e-shadow');
-      }
+  it('should leave the merge queue: no shadow job, plan output or selector in ci.yml (WP6)', () => {
+    expect(Object.keys(ci.jobs).filter((name) => name.includes('shadow'))).toEqual([]);
+    expect(Object.keys(ci.jobs['plan']?.outputs ?? {}).filter((name) => name.includes('shadow'))).toEqual([]);
+    const planStep = ci.jobs['plan']?.steps?.find((entry) => entry.id === 'plan');
+    expect(planStep?.env?.['LANE_SELECTORS']).not.toContain(shadowTarget);
+    expect(planStep?.run).not.toContain('e2e_shadow');
+    for (const job of Object.values(ci.jobs)) {
+      expect(job.name ?? '').not.toMatch(/^Shadow end-to-end/u);
     }
-    expect(Object.keys(ci.jobs).filter((name) => name.startsWith('fail-fast-') && name.includes('shadow'))).toEqual([]);
-    // A failed row cancels no sibling, and neither its failure nor its timeout fails the run (`main-ci-success`).
+  });
+
+  it('should fail its row and the run on a red suite, and cancel no sibling', () => {
     expect(lane?.strategy?.['fail-fast']).toBe(false);
-    expect(lane?.['continue-on-error']).toBe(true);
-    // The suite step continues too, so the job ends green and the queue-health report sees no failed lane.
-    expect(step(lane, 'Run the end-to-end suite')?.['continue-on-error']).toBe(true);
-    expect(step(lane, 'Validate captured chat logs')?.['continue-on-error']).toBe(true);
-    expect(read('scripts/src/ci-queue-health.ts')).toContain("export const shadowRowPrefix = 'Shadow end-to-end';");
+    expect(lane?.['continue-on-error']).toBeUndefined();
+    expect(step(lane, 'Run the end-to-end suite')?.['continue-on-error']).toBeUndefined();
+    expect(step(lane, 'Validate captured chat logs')?.['continue-on-error']).toBeUndefined();
+    // Every lane's result reaches the report, which annotates a red one.
+    expect(ringOne.jobs['report']?.needs).toEqual(['plan', 'e2e-shadow', 'e2e-main', 'shell', 'windows-unit']);
+    expect(ringOne.jobs['report']?.if).toBe(expression('always()'));
   });
 
   it('should run a row as an e2e-queue row runs its suite, so a promoted suite runs as it ran here', () => {
@@ -115,26 +131,23 @@ describe('ci.yml shadow lane (operator ruling Q1)', () => {
     ]);
   });
 
-  it('should upload its outcome rows as an e2e-queue row does, under a prefix the required gate leaves out', () => {
+  it('should upload its outcome rows as an e2e-queue row does, under the non-gating shadow prefix', () => {
     const upload = step(lane, 'Upload test outcomes');
     const queued = step(queueLane, 'Upload test outcomes');
     expect(upload?.if).toBe('always()');
     expect(upload?.uses).toBe(queued?.uses);
     expect(upload?.with).toEqual({
       ...queued?.with,
-      name: `test-outcomes-shadow-${expression('matrix.suite.slug')}`,
+      name: `shadow-test-outcomes-${expression('matrix.suite.slug')}`,
     });
-    // The flake ledger reads every `test-outcomes-*` artifact, the shadow rows' included.
-    expect(read('scripts/src/ci-flake-ledger-ingest-cli.ts')).toContain(
-      "export const artifactPrefix = 'test-outcomes-';",
-    );
-    // The gate's retried-pass budget (§ 16.2, RT-4) counts gating lanes only.
-    const gate = ci.jobs['affected'];
-    const download = step(gate, 'Download test outcomes');
-    expect(download?.with?.['pattern']).toBe('test-outcomes-*');
-    const check = step(gate, "Check the run's retried passes")?.run ?? '';
-    expect(check).toContain('rm -rf "$dir"/test-outcomes-shadow-*');
-    expect(check.indexOf('rm -rf "$dir"/test-outcomes-shadow-*')).toBeLessThan(check.indexOf('find "$dir"'));
+    // The flake ledger reads the shadow rows' prefix beside `test-outcomes-*`, and ingests this workflow's runs.
+    const ingest = read('scripts/src/ci-flake-ledger-ingest-cli.ts');
+    expect(ingest).toContain("export const artifactPrefix = 'test-outcomes-';");
+    expect(ingest).toContain('export const shadowArtifactPrefix = `shadow-');
+    expect(ingest).toContain("export const ringOneWorkflow = 'main-e2e.yml';");
+    const ledger = read('.github/workflows/flake-ledger.yml');
+    expect(ledger).toContain('workflows: [CI, Release desktop to staging, E2E nightly, Main end-to-end]');
+    expect(ledger).toContain("github.event.workflow_run.path == '.github/workflows/main-e2e.yml'");
   });
 });
 
@@ -143,6 +156,10 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
   const { targets } = project;
   const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
   const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+  // Ring 2 (CI flake strategy reset, WP5): the red and slow rows left the shadow lane for the nightly's list.
+  const nightlyRows = (targets['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
+  /** Ring 1's wide set (CI flake strategy reset WP7): suites that left the gate for `main-e2e.yml`. */
+  const ringOne = (targets['test:e2e:main']?.dependsOn ?? []) as readonly string[];
   const families = Object.keys(targets).filter((name) => name.startsWith('test:e2e:journey-'));
   const config = read('apps/ui-e2e/vitest.config.ts');
   /** The `include` list of the Vitest browser instance `name` in vitest.config.ts. */
@@ -161,7 +178,7 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
       .filter((command) => command.startsWith('vitest run '))
       .flatMap((command) => command.split(/\s+/u).filter((word) => /^src\/.+\.spec\.ts$/u.test(word)));
 
-  it('should register every journey family and the service worker suite as a row, each a shadow row or a gating one', () => {
+  it('should register every journey family and the service worker suite as a row: shadow, gating, ring 1 or nightly', () => {
     expect(families.length).toBeGreaterThanOrEqual(15);
     // DC-27 adds the browser-host rows after the families (pinned below); #2969 re-admitted chat-isolated-workspace, and
     // #2890 browser-agent-host as three rows.
@@ -179,11 +196,20 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
     // Each list names a suite once, or the plan would run it as two rows.
     expect(new Set(shadow).size).toBe(shadow.length);
     expect(new Set(queued).size).toBe(queued.length);
+    expect(new Set(ringOne).size).toBe(ringOne.length);
     for (const row of rows) {
-      expect(Number(shadow.includes(row)) + Number(queued.includes(row)), row).toBe(1);
+      expect(
+        Number(shadow.includes(row)) +
+          Number(queued.includes(row)) +
+          Number(ringOne.includes(row)) +
+          Number(nightlyRows.includes(row)),
+        row,
+      ).toBe(1);
     }
     // The shadow list holds these rows and no other, in this order: a promotion removes rows and moves none.
-    expect(shadow).toEqual(rows.filter((row) => !queued.includes(row)));
+    expect(shadow).toEqual(
+      rows.filter((row) => !queued.includes(row) && !ringOne.includes(row) && !nightlyRows.includes(row)),
+    );
     expect(targets[shadowTarget]?.executor).toBe('nx:noop');
     expect(targets[queueTarget]?.executor).toBe('nx:noop');
   });
@@ -253,6 +279,51 @@ describe('ui-e2e journey families (DC-25, global review ruling 5)', () => {
   });
 });
 
+describe('viewer shadow rows (DC-26)', () => {
+  const { targets } = JSON.parse(read('packages/viewer/project.json')) as { readonly targets: Record<string, Target> };
+  const suites = (targets['test:e2e']?.dependsOn ?? []) as readonly string[];
+  const shadow = (targets[shadowTarget]?.dependsOn ?? []) as readonly string[];
+  const queued = (targets[queueTarget]?.dependsOn ?? []) as readonly string[];
+  const nightly = (targets['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
+
+  it('should register every task of test:e2e as a row, each a shadow row, a gating one or a ring 2 one', () => {
+    expect(suites.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(shadow).size).toBe(shadow.length);
+    for (const suite of suites) {
+      expect(
+        Number(shadow.includes(suite)) + Number(queued.includes(suite)) + Number(nightly.includes(suite)),
+        suite,
+      ).toBe(1);
+    }
+    // The shadow list holds test:e2e's tasks and no other, in its order: a promotion or a move to ring 2 removes rows
+    // and moves none.
+    expect(shadow).toEqual(suites.filter((suite) => !queued.includes(suite) && !nightly.includes(suite)));
+    // The two rows that went red in ring 1 (dispatch 48272637397) run in the nightly, each as its own job.
+    expect(nightly).toEqual(['test:e2e:viewer-resize', 'test:e2e:post-processing-antialias']);
+    expect(targets['test:e2e:nightly']?.metadata?.jobPerDependency).toBe(true);
+    expect(targets[shadowTarget]?.executor).toBe('nx:noop');
+    // The real-GPU rows run on a GPU host (e2e-gpu-smoke.yml), never in a software row.
+    expect(shadow).not.toContain('test:e2e:webgpu');
+  });
+
+  it('should run each row unsharded on the Chromium its Vitest config launches, and no other browser', () => {
+    for (const suite of suites) {
+      const target = targets[suite];
+      expect(target?.metadata?.shards, suite).toBeUndefined();
+      expect(target?.metadata?.browsers, suite).toEqual(['chromium']);
+      const config = /--config (\S+)/u.exec(target?.options?.command ?? '')?.[1] ?? '';
+      expect(config, suite).toMatch(/\.vitest\.browser\.config\.ts$/u);
+      const source = read(`packages/viewer/${config}`);
+      // A config that extends another (post-processing-antialias, the viewer-resize harness) launches its instances.
+      const instances = /instances: (\[[^\]]*\])/u.exec(source)?.[1];
+      const base = /^import \w+ from '\.\/([\w.-]+)\.js';$/mu.exec(source)?.[1];
+      const launched =
+        instances ?? /instances: (\[[^\]]*\])/u.exec(read(`packages/viewer/${dirname(config)}/${base}.ts`))?.[1];
+      expect(launched, suite).toMatch(/^\[\{ browser: 'chromium'(?:, [^}]*)? \}\]$/u);
+    }
+  });
+});
+
 describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
   const desktop = (JSON.parse(read('apps/desktop-e2e/project.json')) as { readonly targets: Record<string, Target> })
     .targets;
@@ -309,6 +380,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       'storage ladder',
       'seeded first turn',
       'branch revision mode',
+      'a second page of a running chat',
     ],
   };
   /** The browser-agent-host blocks held out while red, with their owner issues. None is left since #2890's fix. */
@@ -331,25 +403,31 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
     'test:e2e:reattach': 'src/desktop-chat-reattach.spec.ts',
   };
 
-  it('should register the desktop rows as shadow or gating rows, both selected by the desktop lane', () => {
+  it('should register the desktop rows as shadow, gating or nightly rows, the first two selected by the desktop lane', () => {
     type Laned = Target & { readonly metadata?: { readonly lane?: string } };
     const shadowRows = desktop[shadowTarget] as Laned | undefined;
     const queueRows = desktop[queueTarget] as Laned | undefined;
     const rows = [...families, ...Object.keys(twoClientRows), ...Object.keys(ownRows)];
     const shadowList = (shadowRows?.dependsOn ?? []) as readonly string[];
     const queueList = (queueRows?.dependsOn ?? []) as readonly string[];
+    // Ring 2 (WP5): the red and slow rows left the shadow lane for the nightly's list.
+    const nightlyList = (desktop['test:e2e:nightly']?.dependsOn ?? []) as readonly string[];
     expect(shadowRows?.executor).toBe('nx:noop');
     // Ruling 7: one row each, in one list; a promotion moves a row to test:e2e:queue, which it creates the first time.
     expect(new Set(shadowList).size).toBe(shadowList.length);
     expect(new Set(queueList).size).toBe(queueList.length);
     for (const row of rows) {
-      expect(Number(shadowList.includes(row)) + Number(queueList.includes(row)), row).toBe(1);
+      expect(
+        Number(shadowList.includes(row)) + Number(queueList.includes(row)) + Number(nightlyList.includes(row)),
+        row,
+      ).toBe(1);
     }
-    expect(shadowList).toEqual(rows.filter((row) => !queueList.includes(row)));
+    expect(shadowList).toEqual(rows.filter((row) => !queueList.includes(row) && !nightlyList.includes(row)));
+    expect(nightlyList.filter((row) => !rows.includes(row))).toEqual([]);
     expect(queueList.filter((row) => !rows.includes(row))).toEqual([]);
     expect(shadowRows?.metadata?.lane).toBe('desktop');
     // DC-27: the desktop rows are queue rows selected by tag:ci:desktop, so a gating row keeps the lane its shadow row
-    // ran in (ci.yml narrows test:e2e:queue by metadata.lane as it does test:e2e:shadow). No queue target yet is fine.
+    // ran in (ci.yml narrows test:e2e:queue by metadata.lane). No queue target yet is fine.
     expect(queueRows === undefined ? 'desktop' : queueRows.metadata?.lane).toBe('desktop');
     expect(queueRows === undefined ? 'nx:noop' : queueRows.executor).toBe('nx:noop');
     // The lane exists and selects the tag:ci:desktop projects.
@@ -409,7 +487,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
 
   it('should name every held-out file and block, with its owner issues, in testing policy § 16.6', () => {
     const policy = read('docs/policy/testing-policy.md');
-    const section = policy.slice(policy.indexOf('### 16.6 Shadow Rows'), policy.indexOf('### 16.7'));
+    const section = policy.slice(policy.indexOf('### 16.6 Probation and Rings'), policy.indexOf('### 16.7'));
     expect(section.length).toBeGreaterThan(0);
     const heldOutEverywhere: Record<string, string> = {
       ...Object.fromEntries(
@@ -607,10 +685,13 @@ describe('the rows held by ruling 4 at their bar, split by spec family', () => {
       }
       const files = Object.values(rows).flat();
       expect(files.length, retired).toBe(new Set(files).size);
-      // Each new row is a shadow row or a gating one; the family tests above keep each file in one family row.
-      const listed = [targets[shadowTarget], targets[queueTarget]].flatMap((row) =>
-        (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'),
-      );
+      // Each new row is a shadow, gating, ring 1 or nightly (ring 2) one; the family tests above keep each file in one row.
+      const listed = [
+        targets[shadowTarget],
+        targets[queueTarget],
+        targets['test:e2e:main'],
+        targets['test:e2e:nightly'],
+      ].flatMap((row) => (row?.dependsOn ?? []).filter((entry): entry is string => typeof entry === 'string'));
       expect(listed, retired).not.toContain(retired);
       for (const name of Object.keys(rows)) {
         expect(

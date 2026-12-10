@@ -6,6 +6,8 @@ import type { Workspace } from '@taucad/files-ui/filesystem/handle-store';
 import type { RootStatus } from '@taucad/filesystem';
 import { useOptionalFileManager } from '#hooks/use-file-manager.js';
 import { useRootStatuses, workspaceStorageRootKey } from '@taucad/files-ui/components/filesystem/folder-status';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 /**
  * Workspace ids already announced as unavailable, as a JSON array (blueprint D2, Specification "Notice memory"). An
@@ -122,7 +124,7 @@ export function UnavailableFoldersNotice(): React.JSX.Element | undefined {
           <span className='min-w-0 flex-1'>
             {state === 'notFound' ? `${workspace.name} can’t be found` : `${workspace.name} isn’t available`}
           </span>
-          <Link to='/files' className='font-medium underline'>
+          <Link to='/files' className={cn('font-medium', textLinkVariants())}>
             Open Files
           </Link>
         </div>

@@ -79,12 +79,12 @@ export type PhoneFrameDestination = 'chat' | 'parameters' | 'model' | 'all';
 export const defaultWideFrameHint: WideFrameHint = defaultPanelState.desktopLayout;
 
 /**
- * The detent a sheet opens at on load: full for the Editor, half for any other surface (`useChatInterfaceState`).
+ * The detent a sheet opens at on load: half for every surface, the Editor included (OP48, `useChatInterfaceState`).
  *
- * @param tab - The surface.
+ * @param _tab - The surface.
  * @returns The snap point, a fraction of the viewport.
  */
-export const phoneOpeningSnapPoint = (tab: MobilePanelId): number => (tab === 'editor' ? 1 : mobileDrawerOpenSnapPoint);
+export const phoneOpeningSnapPoint = (_tab: MobilePanelId): number => mobileDrawerOpenSnapPoint;
 
 /** A project never opened on a phone on this device opens on the model, with the sheet closed. */
 export const defaultPhoneFrameHint: PhoneFrameHint = {
@@ -199,7 +199,7 @@ export const phoneFrameDestination = (tab: MobilePanelId): PhoneFrameDestination
  */
 export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVariables => ({
   '--frame-sheet-display': phone.tab === 'viewer' ? 'none' : 'flex',
-  '--frame-sheet-height': phone.tab === 'viewer' ? '0px' : `calc(${phone.snap} * 100dvh)`,
+  '--frame-sheet-height': phone.tab === 'viewer' ? '0px' : `calc(${phone.snap} * 100dvh - env(safe-area-inset-top))`,
 });
 
 /** The last stored value read, and its parse; `''` before the first read, which no stored record is. */
@@ -392,6 +392,6 @@ export const buildFrameHintScript = (): string =>
   `if(f&&typeof f==='object'&&${JSON.stringify(mobilePanelIds)}.includes(f.tab)&&(f.snap===${mobileDrawerOpenSnapPoint}||f.snap===1)){` +
   `const t=f.tab,v=t==='viewer';` +
   `s.setProperty('--frame-sheet-display',v?'none':'flex');` +
-  `s.setProperty('--frame-sheet-height',v?'0px':'calc('+f.snap+' * 100dvh)');` +
+  `s.setProperty('--frame-sheet-height',v?'0px':'calc('+f.snap+' * 100dvh - env(safe-area-inset-top))');` +
   `h.setAttribute(${JSON.stringify(frameTabAttribute)},v?'model':t==='chat'||t==='parameters'?t:'all')}` +
   `}catch(e){}})()`;

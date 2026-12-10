@@ -1,0 +1,37 @@
+diff --git a/lib/index.ts b/lib/index.ts
+index 86080188bf22df086cdc07754560675c601bf361..691a32cfa20c587186c919730a03f2da3c0586a7 100644
+--- a/lib/index.ts
++++ b/lib/index.ts
+@@ -1,4 +1,4 @@
+-import { withReferences } from "./with-references"
++import { withReferences } from "./with-references.js"
+ const jscad = withReferences()
+ export default jscad
+ export const {
+@@ -27,6 +27,6 @@ export type {
+   NativeReference,
+   OutlineNames,
+   ReferenceApi,
+-} from "./types"
++} from "./types.js"
+ 
+-export { geom3ToIndexedMesh, type IndexedMesh } from "./geom3-to-indexed-mesh"
++export { geom3ToIndexedMesh, type IndexedMesh } from "./geom3-to-indexed-mesh.js"
+diff --git a/lib/with-references.ts b/lib/with-references.ts
+index 85575c41bf9d72f1ff2e3d15944f29680bdd052a..2321f7452ede2a1abc567c6e1cf3c24443211bd8 100644
+--- a/lib/with-references.ts
++++ b/lib/with-references.ts
+@@ -1,11 +1,10 @@
+-import { cleanupSubtraction } from "./cleanup-subtraction"
++import { cleanupSubtraction } from "./cleanup-subtraction.js"
+ import modeling from "@jscad/modeling"
+ import type {
+   CompatibleJscad,
+-  NativeGeometry,
+   NativeReference,
+   ReferenceApi,
+-} from "./types"
++} from "./types.js"
+ 
+ const metadata = Symbol.for("@tscircuit/jscad/references/v1")
+ type Refs = Record<string, NativeReference>

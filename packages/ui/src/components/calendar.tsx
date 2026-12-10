@@ -35,7 +35,9 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn(
-        'group/calendar bg-background p-3 [--cell-size:2rem] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent',
+        /* At phone width a day and the month buttons are the 36px control size (Mobile UI Policy, Rule 2); the days tile
+           edge to edge, so each day's drawn box is its target. */
+        'group/calendar bg-background p-3 [--cell-size:2rem] max-md:[--cell-size:var(--control-size)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent',
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
         String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
         className,
@@ -53,13 +55,13 @@ function Calendar({
         // eslint-disable-next-line @typescript-eslint/naming-convention -- react day picker class names
         button_previous: cn(
           buttonVariants({ variant: buttonVariant }),
-          'h-(--cell-size) w-(--cell-size) select-none p-0 aria-disabled:opacity-50',
+          'h-(--cell-size) w-(--cell-size) select-none p-0 aria-disabled:opacity-50 max-md:shape-round',
           defaultClassNames.button_previous,
         ),
         // eslint-disable-next-line @typescript-eslint/naming-convention -- react day picker class names
         button_next: cn(
           buttonVariants({ variant: buttonVariant }),
-          'h-(--cell-size) w-(--cell-size) select-none p-0 aria-disabled:opacity-50',
+          'h-(--cell-size) w-(--cell-size) select-none p-0 aria-disabled:opacity-50 max-md:shape-round',
           defaultClassNames.button_next,
         ),
         // eslint-disable-next-line @typescript-eslint/naming-convention -- react day picker class names

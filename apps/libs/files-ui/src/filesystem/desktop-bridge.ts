@@ -114,6 +114,8 @@ export type DesktopRatingAnswer = 'held' | 'pending';
 /** One rating the account gave a run's reply in the desktop app. @public */
 export type DesktopRunRating = Readonly<{
   projectId: string;
+  /** The rated copy's route key, which addresses its open host (project identity W8). */
+  routeKey: string;
   chatId: string;
   runId: string;
   value: 'positive' | 'negative';
@@ -256,7 +258,13 @@ export const reportDesktopQuiesced = (attemptId: string, forced: boolean): void 
  */
 export type DesktopAgentHostConnectInput = {
   readonly workspaceRoot: string;
+  /** The project id its row holds: everything the API or the repository reads names it. */
   readonly projectId: string;
+  /**
+   * The working copy's route key (project identity W8), which names the copy's evidence queue and its rating address.
+   * A shell that predates it names both by the project id.
+   */
+  readonly routeKey: string;
   readonly computeMode: 'off' | 'memory' | 'durable';
   /**
    * The renderer's Machines setting: `on` gives the agent machine tools, anything else withholds them. A shell that
@@ -517,10 +525,11 @@ export const desktopBridge = (): DesktopBridge | undefined => {
       connect: async () => connectServices('nodeFs'),
     },
     agentHost: {
-      connect: async ({ workspaceRoot, projectId, computeMode, machines }) =>
+      connect: async ({ workspaceRoot, projectId, routeKey, computeMode, machines }) =>
         connectServices('agentHost', {
           workspaceRoot,
           projectId,
+          routeKey,
           computeMode,
           ...(machines === undefined ? {} : { machines, machinesAsOf: String(machinesSettingClock()) }),
         }),

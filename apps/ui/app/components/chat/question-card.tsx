@@ -15,6 +15,7 @@ import { Badge } from '@taucad/ui/components/badge';
 import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Label } from '@taucad/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
@@ -163,7 +164,7 @@ function QuestionFooter({ timer, secondary, primary }: FooterProperties): React.
     return undefined;
   }
   return (
-    <div className='flex flex-wrap items-center justify-end gap-2 px-3 pt-2 pb-1'>
+    <div className='flex flex-wrap items-center justify-end touch-gap-2 px-3 pt-2 pb-1'>
       {timer === undefined ? null : (
         <span
           className='mr-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums'
@@ -780,6 +781,7 @@ function SettledCard({
             type='button'
             variant='ghost'
             size='xs'
+            surface='content'
             className='-my-1 -mr-1.5 shrink-0 text-muted-foreground hover:text-foreground'
             onClick={onReopen}
           >
@@ -1031,77 +1033,81 @@ export function QuestionCard({
       data-ask-state='open'
       className={cn('flex flex-col overflow-hidden', cardClassName(isFlat), className)}
     >
-      {current === undefined ? null : (
-        <>
-          <QuestionHeader
-            titleId={titleId}
-            kicker={kicker}
-            question={current.question}
-            message={ask.questions.length === 1 ? ask.message : undefined}
-            position={position}
-            total={ask.questions.length}
-            isBackEnabled={currentIndex > 0 && !isPending}
-            isForwardEnabled={currentIndex < ask.questions.length - 1 && !isPending}
-            onBack={() => {
-              setReviewQuestion(ask.questions[currentIndex - 1]?.id);
-            }}
-            onForward={() => {
-              const next = currentIndex + 1;
-              setReviewQuestion(ask.questions[next]?.id);
-            }}
-          />
-          {isLate ? (
-            <div className='flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground'>
-              <span className='min-w-0 flex-1'>{lateNote(status.kind, used)}</span>
-              <Button
-                type='button'
-                variant='ghost'
-                size='xs'
-                className='-my-1 shrink-0 text-muted-foreground'
-                onClick={() => {
-                  reopen(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : null}
-          {isChoiceQuestion(current) ? (
-            <ChoiceBody
-              key={`${ask.id}:${current.id}`}
-              question={current}
-              answers={answers}
-              isOpen={!isPending}
-              isPending={isPending && !isDeclining && !isSkipping}
-              isLast={isLast}
-              isLate={isLate}
-              usedIndex={usedIndex}
-              timer={timer}
-              secondary={secondary}
-              shouldTakeFocus={shouldTakeFocus}
-              onFocusTaken={clearFocusFrom}
-              onHold={onHold}
-              onAnswer={answerCurrent}
+      {/* A decision card's actions are in-content: 24px filled capsules at phone width (F20); each row is a 44px
+          target under a coarse pointer, as a label wrapping its radio or checkbox is. */}
+      <ControlSurface surface='content'>
+        {current === undefined ? null : (
+          <>
+            <QuestionHeader
+              titleId={titleId}
+              kicker={kicker}
+              question={current.question}
+              message={ask.questions.length === 1 ? ask.message : undefined}
+              position={position}
+              total={ask.questions.length}
+              isBackEnabled={currentIndex > 0 && !isPending}
+              isForwardEnabled={currentIndex < ask.questions.length - 1 && !isPending}
+              onBack={() => {
+                setReviewQuestion(ask.questions[currentIndex - 1]?.id);
+              }}
+              onForward={() => {
+                const next = currentIndex + 1;
+                setReviewQuestion(ask.questions[next]?.id);
+              }}
             />
-          ) : (
-            <>
-              <div className='px-3 pb-1'>
-                <TypedQuestionField
-                  key={`${ask.id}:${current.id}`}
-                  question={current}
-                  isOpen={!isPending}
-                  isPending={isPending && !isDeclining}
-                  onHold={onHold}
-                  shouldTakeFocus={shouldTakeFocus}
-                  onFocusTaken={clearFocusFrom}
-                  onAnswer={answerCurrent}
-                />
+            {isLate ? (
+              <div className='flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground'>
+                <span className='min-w-0 flex-1'>{lateNote(status.kind, used)}</span>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='xs'
+                  className='-my-1 shrink-0 text-muted-foreground'
+                  onClick={() => {
+                    reopen(false);
+                  }}
+                >
+                  Cancel
+                </Button>
               </div>
-              <QuestionFooter timer={timer} secondary={secondary} />
-            </>
-          )}
-        </>
-      )}
+            ) : null}
+            {isChoiceQuestion(current) ? (
+              <ChoiceBody
+                key={`${ask.id}:${current.id}`}
+                question={current}
+                answers={answers}
+                isOpen={!isPending}
+                isPending={isPending && !isDeclining && !isSkipping}
+                isLast={isLast}
+                isLate={isLate}
+                usedIndex={usedIndex}
+                timer={timer}
+                secondary={secondary}
+                shouldTakeFocus={shouldTakeFocus}
+                onFocusTaken={clearFocusFrom}
+                onHold={onHold}
+                onAnswer={answerCurrent}
+              />
+            ) : (
+              <>
+                <div className='px-3 pb-1'>
+                  <TypedQuestionField
+                    key={`${ask.id}:${current.id}`}
+                    question={current}
+                    isOpen={!isPending}
+                    isPending={isPending && !isDeclining}
+                    onHold={onHold}
+                    shouldTakeFocus={shouldTakeFocus}
+                    onFocusTaken={clearFocusFrom}
+                    onAnswer={answerCurrent}
+                  />
+                </div>
+                <QuestionFooter timer={timer} secondary={secondary} />
+              </>
+            )}
+          </>
+        )}
+      </ControlSurface>
       <span role='status' className='sr-only'>
         {remaining === undefined
           ? ''

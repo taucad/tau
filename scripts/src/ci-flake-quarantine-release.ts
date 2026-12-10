@@ -677,7 +677,7 @@ export const removalBody = (
     '| --- | --- | --- | --- | --- | --- | --- |',
     ...removals.map(
       (removal) =>
-        `| ${cell(code(removal.entry.test, 200))} | ${removal.project.name} | ${removal.entry.variant ? cell(code(JSON.stringify(removal.entry.variant))) : 'all'} | ${removal.entry.created} | ${removal.entry.expires}${removal.entry.renewal ? ' (renewed)' : ''} | #${removal.entry.issue} | ${verdictLine(removal)} |`,
+        `| ${cell(code(removal.entry.test, 200))} | ${removal.project.name} | ${removal.entry.variant ? cell(code(JSON.stringify(removal.entry.variant))) : 'all'} | ${removal.entry.created} | ${removal.entry.expires}${removal.entry.renewal ? ' (renewed)' : ''} | ${removal.entry.tracker ?? ''}#${removal.entry.issue} | ${verdictLine(removal)} |`,
     ),
     '',
     context.autoMerge
@@ -870,12 +870,7 @@ export const renderRemovalMarkdown = (plan: RemovalPlan, outcome: readonly strin
 /** Marks an owner issue closed because every flake event it was opened on was retracted (testing policy § 16.3). */
 export const retractedLabel = 'flake:retracted';
 /** The fix-flake procedure's processing labels: an issue the ledger closes needs none of them (blueprint W4). */
-export const processingLabels = [
-  'flake:in-progress',
-  'flake:attempt-2',
-  'flake:awaiting-review',
-  'flake:verifying',
-] as const;
+export const processingLabels = ['flake:in-progress', 'flake:attempt-2', 'flake:verifying'] as const;
 
 /** An open owner issue: the identity hash its `flake-identity` marker names, the day it opened and its labels. */
 export type OwnerIssue = {

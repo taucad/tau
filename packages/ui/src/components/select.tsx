@@ -5,8 +5,9 @@ import { cn } from '#utils/cn.js';
 import { menuItemVariants, menuLabelVariants, menuSeparatorVariants } from '#components/menu.variants.js';
 import { selectControlVariants, selectContentVariants } from '#components/select.variants.js';
 import type { SelectSize } from '#components/select.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import { Badge } from '#components/badge.js';
+import { MenuBackdropContext, OverlayBackdrop } from '#components/overlay-backdrop.js';
 
 const SelectSizeContext = React.createContext<SelectSize>('default');
 
@@ -24,13 +25,40 @@ const SelectSizeContext = React.createContext<SelectSize>('default');
  */
 function Select({
   size = 'default',
+  open: openProperty,
+  defaultOpen = false,
+  onOpenChange,
   ...properties
 }: React.ComponentProps<typeof SelectPrimitive.Root> & {
   readonly size?: SelectSize;
 }): React.JSX.Element {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
+  const open = openProperty ?? uncontrolledOpen;
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (openProperty === undefined) {
+        setUncontrolledOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [openProperty, onOpenChange],
+  );
+  /* The application root keeps `pointer-events: auto` (R1), so Radix's `<body>` write no longer stops an outside press
+     from reaching the page; the backdrop under the open list does, and the select's own outside press closes it. */
+  const backdrop = React.useMemo(
+    () => ({
+      isOpen: open,
+      close() {
+        setOpen(false);
+      },
+    }),
+    [open, setOpen],
+  );
   return (
     <SelectSizeContext.Provider value={size}>
-      <SelectPrimitive.Root data-slot='select' {...properties} />
+      <MenuBackdropContext.Provider value={backdrop}>
+        <SelectPrimitive.Root data-slot='select' {...properties} open={open} onOpenChange={setOpen} />
+      </MenuBackdropContext.Provider>
     </SelectSizeContext.Provider>
   );
 }
@@ -188,31 +216,36 @@ function SelectContent({
   align = 'center',
   ...properties
 }: React.ComponentProps<typeof SelectPrimitive.Content>): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
+  const container = useOverlayContainer();
+  const backdrop = React.useContext(MenuBackdropContext);
   return (
-    <SelectPrimitive.Portal container={fullscreenElement}>
-      <SelectPrimitive.Content
-        data-slot='select-content'
-        data-align-trigger={position === 'item-aligned'}
-        className={cn(selectContentVariants({ position }), className)}
-        position={position}
-        align={align}
-        {...properties}
-      >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport
-          data-position={position}
-          className={cn(
-            'flex flex-col gap-0.5 p-(--select-gutter)',
-            position === 'popper' &&
-              'h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1',
-          )}
+    <>
+      {/* Before the list's portal, which mounts a frame later, so the list paints above it. */}
+      {backdrop?.isOpen ? <OverlayBackdrop container={container} /> : undefined}
+      <SelectPrimitive.Portal container={container}>
+        <SelectPrimitive.Content
+          data-slot='select-content'
+          data-align-trigger={position === 'item-aligned'}
+          className={cn(selectContentVariants({ position }), className)}
+          position={position}
+          align={align}
+          {...properties}
         >
-          {children}
-        </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
-      </SelectPrimitive.Content>
-    </SelectPrimitive.Portal>
+          <SelectScrollUpButton />
+          <SelectPrimitive.Viewport
+            data-position={position}
+            className={cn(
+              'flex flex-col gap-0.5 p-(--select-gutter)',
+              position === 'popper' &&
+                'h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1',
+            )}
+          >
+            {children}
+          </SelectPrimitive.Viewport>
+          <SelectScrollDownButton />
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </>
   );
 }
 

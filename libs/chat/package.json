@@ -126,6 +126,11 @@
       "import": "./src/schemas/tools/project-path-input-normalizer.ts",
       "default": "./src/schemas/tools/project-path-input-normalizer.ts"
     },
+    "./schemas/tool-part-admission": {
+      "types": "./src/schemas/tool-part-admission.ts",
+      "import": "./src/schemas/tool-part-admission.ts",
+      "default": "./src/schemas/tool-part-admission.ts"
+    },
     "./schemas/questions": {
       "types": "./src/schemas/questions.schema.ts",
       "import": "./src/schemas/questions.schema.ts",

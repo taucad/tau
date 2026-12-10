@@ -490,6 +490,11 @@
     "reason": "imports another project's source by relative path instead of its package"
   },
   {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/app/lib/route-classes.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
     "file": "apps/ui-e2e/src/stale-deploy-recovery.test.ts",
     "target": "apps/libs/api-llm-gateway/src/models/model.constants.js",
     "reason": "imports another project's source by relative path instead of its package"
@@ -565,6 +570,11 @@
     "reason": "reads a Tau example from tau-examples as a fixture or source"
   },
   {
+    "file": "apps/ui/app/db/device-state-keys.boundary.test.ts",
+    "target": "apps/libs",
+    "reason": "enumerates the client libraries under apps/libs to scan every device-state key and key path the browser app's sources write for a project id"
+  },
+  {
     "file": "apps/ui/app/lib/critical-graph.node.test.ts",
     "target": ".oxlintrc.json",
     "reason": "holds the options of tau-lint/no-static-heavy-import (G1) to the heavy list and the route classes' static graphs"
@@ -573,6 +583,11 @@
     "file": "apps/ui/app/routes/[__e2e].onshape-render-profile/ablation-transform.test.ts",
     "target": "packages/viewer/src/graphics/three/utils/section-stencil-caps.ts",
     "reason": "reads another project's source text to assert on or extract from it"
+  },
+  {
+    "file": "apps/ui/app/pane-header.policy.node.test.ts",
+    "target": "packages/workbench-panes/src/parameters/parameters-pane.tsx",
+    "reason": "reads another project's source text to assert on or extract from it: the hosted Parameters pane's drawer bar end (Mobile UI Policy, Rule 6a)"
   },
   {
     "file": "apps/ui/app/routes/w.$workspace.$project/chat-print.test.tsx",
@@ -1023,6 +1038,11 @@
     "file": "scripts/src/formal-nightly-mutants-workflow.test.ts",
     "target": "nx.json",
     "reason": "reads workspace-root configuration or inventory"
+  },
+  {
+    "file": "scripts/src/quarantine-only-selection.test.ts",
+    "target": ".github/actions/setup-nx/action.yml",
+    "reason": "runs the quarantine-only selection step of the setup-nx composite action it checks; .github is not an Nx project"
   },
   {
     "file": "scripts/src/formal-toolchain-cache-workflow.test.ts",

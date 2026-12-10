@@ -2,6 +2,7 @@ import React from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { InfiniteGrid } from '#graphics/three/react/infinite-grid.jsx';
+import { usePageBackground } from '#graphics/three/react/page-background.jsx';
 import { resolveInfiniteGridFrame } from '#graphics/three/utils/infinite-grid-frame.js';
 import { resolveInfiniteGridTint } from '#graphics/three/overlay-colors.constants.js';
 import { useGraphicsSelector, useRenderFrame } from '#hooks/use-graphics.jsx';
@@ -13,8 +14,10 @@ import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
  * Uses GraphicsProvider context for per-view state.
  */
 export const Grid = React.memo(() => {
-  const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
-  const cameraVisibleSpan = useGraphicsSelector((state) => state.context.cameraVisibleSpan);
+  // The decade only: the whole sizes object, and the span, change with every zoom step. The span-dependent distance
+  // follows each presented camera change inside `InfiniteGrid`, so a zoom re-renders nothing here.
+  const smallSize = useGraphicsSelector((state) => state.context.gridSizes.smallSize);
+  const largeSize = useGraphicsSelector((state) => state.context.gridSizes.largeSize);
   const renderFrame = useRenderFrame();
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
   const { colorScheme, isHighContrast } = useViewerEnvironment();
@@ -38,21 +41,22 @@ export const Grid = React.memo(() => {
 
   // Memoize materialProperties to prevent InfiniteGrid from recreating its
   // ShaderMaterial on every Grid re-render (the inline object would be a new reference each time).
+  const pageColor = usePageBackground();
   const materialProperties = React.useMemo(() => {
     const gridFrame = resolveInfiniteGridFrame({
       axes,
-      cameraVisibleSpanMeters: cameraVisibleSpan,
-      largeSizeMeters: gridSizes.largeSize,
+      largeSizeMeters: largeSize,
       renderFrame,
-      smallSizeMeters: gridSizes.smallSize,
+      smallSizeMeters: smallSize,
     });
 
     return {
       ...gridFrame,
       color: gridColor,
       lineOpacity: tint.opacity,
+      pageColor,
     };
-  }, [axes, cameraVisibleSpan, gridSizes, gridColor, tint, renderFrame]);
+  }, [axes, largeSize, smallSize, gridColor, tint, renderFrame, pageColor]);
 
   return <InfiniteGrid axes={axes} materialProperties={materialProperties} />;
 });

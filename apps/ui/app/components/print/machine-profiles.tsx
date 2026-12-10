@@ -422,7 +422,7 @@ export function MachineProfiles({
   return (
     <div className='space-y-2' role='group' aria-label='Machine profiles'>
       <PrintSetupRow label='Profile'>
-        <div className='flex min-w-0 flex-1 items-center gap-1'>
+        <div className='flex min-w-0 flex-1 items-center touch-gap-1 max-md:touch-gap-2'>
           <ParameterSelect
             label='Profile'
             value={activeId}
@@ -441,7 +441,7 @@ export function MachineProfiles({
       {settings.error && (
         <div
           role='alert'
-          className='flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border/70 bg-muted/30 p-2 text-xs'
+          className='flex min-w-0 flex-col items-start touch-gap-y-2 rounded-lg border border-border/70 bg-muted/30 p-2 text-xs'
         >
           <p>
             {settings.failure

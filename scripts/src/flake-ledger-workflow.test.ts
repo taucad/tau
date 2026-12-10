@@ -45,9 +45,24 @@ const stagingName = (
   }
 ).name;
 
+const nightlyName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/e2e-nightly.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
+const ringOneName = (
+  load(readFileSync(resolve(import.meta.dirname, '../../.github/workflows/main-e2e.yml'), 'utf8')) as {
+    name: string;
+  }
+).name;
+
 describe('flake ledger workflow', () => {
-  it('should run when a CI or staging gate run completes, daily to catch up, and on dispatch', () => {
-    expect(workflow.on.workflow_run).toEqual({ workflows: [ciName, stagingName], types: ['completed'] });
+  it('should run when a CI, staging gate, nightly or ring 1 run completes, daily to catch up, and on dispatch', () => {
+    expect(workflow.on.workflow_run).toEqual({
+      workflows: [ciName, stagingName, nightlyName, ringOneName],
+      types: ['completed'],
+    });
     expect(workflow.on.schedule).toHaveLength(1);
     expect(workflow.on.workflow_dispatch).toBeDefined();
   });
@@ -59,12 +74,19 @@ describe('flake ledger workflow', () => {
     }
   });
 
-  it('should ingest only the merge queue, pushes to main and the staging gate on main', () => {
+  it('should ingest only the merge queue, pushes to main, and the staging gate and the nightly on main', () => {
     const [job] = Object.values(workflow.jobs);
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/e2e-nightly.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain(
       "github.event.workflow_run.path == '.github/workflows/release-desktop-staging.yml' &&\n github.event.workflow_run.head_branch == 'main'",
     );
     expect(job?.if).toContain("github.event.workflow_run.event == 'merge_group'");
+    // Ring 1 (`main-e2e.yml`, CI flake strategy reset WP6): its pushes and its dispatches on `main`.
+    expect(job?.if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/main-e2e.yml' &&\n github.event.workflow_run.head_branch == 'main'",
+    );
     expect(job?.if).toContain(
       "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
     );
@@ -171,11 +193,13 @@ describe('flake ledger workflow', () => {
       FLAKE_BOT_CONFIGURED: `\${{ secrets.FLAKE_BOT_APP_ID != '' && secrets.FLAKE_BOT_APP_PRIVATE_KEY != '' }}`,
       // eslint-disable-next-line @typescript-eslint/naming-convention -- an environment variable
       FLAKE_BOT_LOGIN: `\${{ vars.FLAKE_BOT_LOGIN || 'tau-flake-bot[bot]' }}`,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- an environment variable
+      FLAKE_TRACKER_REPOSITORY: `\${{ github.repository_owner }}/tau-brain`,
     });
     const steps = job?.steps ?? [];
     const mints = steps.filter((step) => step.uses?.startsWith('actions/create-github-app-token@'));
-    expect(mints).toHaveLength(1);
-    const [mint] = mints as Array<Step & { id?: string; if?: string }>;
+    expect(mints).toHaveLength(2);
+    const [mint, trackerMint] = mints as Array<Step & { id?: string; if?: string; 'continue-on-error'?: boolean }>;
     expect(mint?.uses).toBe('actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254');
     expect(mint?.id).toBe('flake-bot');
     expect(mint?.with).toEqual({
@@ -194,6 +218,20 @@ describe('flake ledger workflow', () => {
     const at = (cli: string): number => steps.findIndex((step) => step.run?.startsWith(`node scripts/src/${cli}`));
     expect(steps.indexOf(mint ?? {})).toBeGreaterThan(at('ci-flake-ledger-ingest-cli.ts'));
     expect(steps.indexOf(mint ?? {})).toBeLessThan(at('ci-flake-quarantine-entry-cli.ts'));
+
+    // The private tracker's token (ruling O4): issues alone, on tau-brain alone; a failed mint (the App not installed
+    // there) leaves the job green and the issues on tau.
+    expect(trackerMint?.id).toBe('flake-tracker');
+    expect(trackerMint?.['continue-on-error']).toBe(true);
+    expect(trackerMint?.if).toBe(mint?.if);
+    expect(trackerMint?.with).toEqual({
+      'app-id': `\${{ secrets.FLAKE_BOT_APP_ID }}`,
+      'private-key': `\${{ secrets.FLAKE_BOT_APP_PRIVATE_KEY }}`,
+      owner: `\${{ github.repository_owner }}`,
+      repositories: 'tau-brain',
+      'permission-issues': 'write',
+    });
+    expect(steps.indexOf(trackerMint ?? {})).toBeLessThan(at('ci-flake-quarantine-entry-cli.ts'));
   });
 
   it('should write entries and removals with the App token, falling back to the workflow token without it', () => {
@@ -208,9 +246,13 @@ describe('flake ledger workflow', () => {
       'ci-flake-escalation-cli.ts',
     ]) {
       expect(tokenOf(cli), cli).toBe(`\${{ steps.flake-bot.outputs.token || github.token }}`);
+      expect(
+        steps.find((step) => step.run?.startsWith(`node scripts/src/${cli}`))?.env?.['FLAKE_TRACKER_TOKEN'],
+        cli,
+      ).toBe(`\${{ steps.flake-tracker.outputs.token }}`);
     }
     // The state branch is the workflow token's alone (the `flake-ledger-writer` ruleset), and the metrics only read.
-    for (const cli of ['ci-flake-ledger-ingest-cli.ts', 'ci-flake-metrics-cli.ts']) {
+    for (const cli of ['ci-flake-ledger-ingest-cli.ts', 'ci-flake-metrics-cli.ts', 'ci-flake-inbox-cli.ts']) {
       expect(tokenOf(cli), cli).toBe(`\${{ github.token }}`);
     }
     // No private key reaches a step that does not mint the token.
@@ -243,13 +285,22 @@ describe('flake ledger workflow', () => {
     expect(at('ci-flake-escalation-cli.ts')).toBeLessThan(at('ci-flake-metrics-cli.ts'));
   });
 
-  it('should write the D9 metrics table to its summary last, on every run that ingested (FQ-11)', () => {
-    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps);
-    const metrics = steps.at(-1) as (Step & { if?: string; env?: Record<string, string> }) | undefined;
-    // With the silent dashboard issue (W12): the workflow token's `issues: write` rewrites its body.
-    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts --dashboard');
-    expect(metrics?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
-    expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN']);
-    expect(metrics?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);
+  it('should write the D9 metrics table, then INBOX.md last, on every run that ingested (FQ-11, O4)', () => {
+    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps) as Array<
+      Step & { if?: string; env?: Record<string, string> }
+    >;
+    const [metrics, inbox] = steps.slice(-2);
+    // No dashboard issue any more: INBOX.md on the state branch replaces it (ruling O4).
+    expect(metrics?.run).toBe('node scripts/src/ci-flake-metrics-cli.ts');
+    expect(inbox?.run).toBe('node scripts/src/ci-flake-inbox-cli.ts');
+    for (const step of [metrics, inbox]) {
+      expect(step?.if).toBe(`\${{ !cancelled() && steps.ingest.outcome != 'skipped' }}`);
+      expect(step?.env?.['GITHUB_TOKEN']).toBe(`\${{ github.token }}`);
+    }
+    // The metrics read the owner issues where they live: on the tracker with its token (ruling O4). The inbox names
+    // them by number only, from the state and the files.
+    expect(Object.keys(metrics?.env ?? {})).toEqual(['GITHUB_TOKEN', 'FLAKE_TRACKER_TOKEN']);
+    expect(metrics?.env?.['FLAKE_TRACKER_TOKEN']).toBe(`\${{ steps.flake-tracker.outputs.token }}`);
+    expect(Object.keys(inbox?.env ?? {})).toEqual(['GITHUB_TOKEN']);
   });
 });

@@ -18,7 +18,7 @@ Tau makes use of, and is based in part on, facilities provided by the **Open CAS
 OCCT runs in the web and desktop apps as WebAssembly and, in the desktop app, as a native library, through these
 components:
 
-- The GeoSpec engine (`geospec-engine` 0.6.0), built from OCCT upstream
+- The GeoSpec engine (`geospec-engine` 0.7.1), built from OCCT upstream
   revision `3d097a0328e71b826377d4814ab05ec3c3d23871` ([source](https://github.com/taucad/geospec))
 - libcascade 3.1.0 ([source](https://github.com/taucad/opencascade.js))
 - occt-import-js 0.0.23 ([source](https://github.com/kovacsv/occt-import-js))
@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 993 packages, with the license each declares.
+The web and desktop apps include the following 995 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -118,6 +118,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@classcad/smlibwasm](https://github.com/awv-informatik/smlibpy) | 0.6.2 | MIT AND Apache-2.0 AND OFL-1.1 |
 | [@codemirror/autocomplete](https://code.haverbeke.berlin/codemirror/autocomplete) | 6.20.4 | MIT |
 | [@codemirror/commands](https://code.haverbeke.berlin/codemirror/commands) | 6.11.1 | MIT |
+| [@codemirror/lang-cpp](https://github.com/codemirror/lang-cpp) | 6.0.3 | MIT |
 | [@codemirror/lang-css](https://github.com/codemirror/lang-css) | 6.3.1 | MIT |
 | [@codemirror/lang-html](https://code.haverbeke.berlin/codemirror/lang-html) | 6.4.12 | MIT |
 | [@codemirror/lang-javascript](https://github.com/codemirror/lang-javascript) | 6.2.5 | MIT |
@@ -165,6 +166,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@jsquash/webp](https://github.com/jamsinclair/jSquash) | 1.5.0 | Apache-2.0 |
 | [@kittycad/lib](https://github.com/KittyCAD/kittycad.ts) | 2.0.48 | MIT |
 | [@lezer/common](https://code.haverbeke.berlin/lezer/common) | 1.5.4 | MIT |
+| [@lezer/cpp](https://code.haverbeke.berlin/lezer/cpp) | 1.1.6 | MIT |
 | [@lezer/css](https://code.haverbeke.berlin/lezer/css) | 1.3.9 | MIT |
 | [@lezer/highlight](https://code.haverbeke.berlin/lezer/highlight) | 1.2.5 | MIT |
 | [@lezer/html](https://github.com/lezer-parser/html) | 1.3.13 | MIT |
@@ -318,14 +320,14 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
 | [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
 | [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
-| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.0 | MIT |
+| [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.1 | MIT |
 | [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-bubble-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-floating-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/pm](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/react](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/suggestion](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
-| [@tscircuit/manifold-2d](https://github.com/tscircuit/manifold-2d) | 0.0.6 | Apache-2.0 |
+| [@tscircuit/manifold-2d](https://github.com/tscircuit/manifold-2d) | 0.0.8 | Apache-2.0 |
 | [@tsconfig/node10](https://github.com/tsconfig/bases) | 1.0.13 | MIT |
 | [@tsconfig/node12](https://github.com/tsconfig/bases) | 1.0.11 | MIT |
 | [@tsconfig/node14](https://github.com/tsconfig/bases) | 1.0.3 | MIT |
@@ -573,11 +575,11 @@ Their copyright notices and full license texts ship inside each package and are 
 | [function-bind](https://github.com/Raynos/function-bind) | 1.1.2 | MIT |
 | [gaxios](https://github.com/googleapis/google-cloud-node) | 7.3.1 | Apache-2.0 |
 | [gcp-metadata](https://github.com/googleapis/google-cloud-node-core) | 8.1.2 | Apache-2.0 |
-| [geospec](https://github.com/taucad/geospec) | 0.6.0 | Apache-2.0 |
-| [geospec-engine](https://github.com/taucad/geospec) | 0.6.0 | Apache-2.0 |
-| [geospec-engine-darwin-arm64](https://github.com/taucad/geospec) | 0.6.0 | Apache-2.0 |
-| [geospec-engine-linux-arm64-gnu](https://github.com/taucad/geospec) | 0.6.0 | Apache-2.0 |
-| [geospec-engine-linux-x64-gnu](https://github.com/taucad/geospec) | 0.6.0 | Apache-2.0 |
+| [geospec](https://github.com/taucad/geospec) | 0.7.1 | Apache-2.0 |
+| [geospec-engine](https://github.com/taucad/geospec) | 0.7.1 | Apache-2.0 |
+| [geospec-engine-darwin-arm64](https://github.com/taucad/geospec) | 0.7.1 | Apache-2.0 |
+| [geospec-engine-linux-arm64-gnu](https://github.com/taucad/geospec) | 0.7.1 | Apache-2.0 |
+| [geospec-engine-linux-x64-gnu](https://github.com/taucad/geospec) | 0.7.1 | Apache-2.0 |
 | [get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) | 1.7.0 | MIT |
 | [get-intrinsic](https://github.com/ljharb/get-intrinsic) | 1.3.0 | MIT |
 | [get-nonce](https://github.com/theKashey/get-nonce) | 1.0.1 | MIT |
@@ -679,8 +681,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [ktx-parse](https://github.com/donmccurdy/ktx-parse) | 1.1.0 | MIT |
 | [kysely](https://github.com/kysely-org/kysely) | 0.29.6 | MIT |
 | [lazy-val](https://github.com/develar/lazy-val) | 1.0.5 | MIT |
-| [libassimp](https://github.com/taucad/libassimp) | 0.4.1 | Apache-2.0 |
-| [libassimp-{platform}](https://github.com/taucad/libassimp) | 0.4.1 | Apache-2.0 |
+| [libassimp](https://github.com/taucad/libassimp) | 0.5.0 | Apache-2.0 |
+| [libassimp-{platform}](https://github.com/taucad/libassimp) | 0.5.0 | Apache-2.0 |
 | [libcascade](https://github.com/taucad/opencascade.js) | 3.1.0 | LGPL-2.1-only WITH Open-CASCADE-Exception-1.0 |
 | [libheif-js](https://github.com/catdad-experiments/libheif-js) | 1.23.5 | LGPL-3.0 |
 | [libphonenumber-js](https://gitlab.com/catamphetamine/libphonenumber-js) | 1.13.15 | MIT |
@@ -1064,53 +1066,64 @@ The circuit kernel bundles the following components. Their full license texts ac
 | Component | Version | License |
 |-----------|---------|---------|
 | @babel/runtime | 7.29.10 | MIT |
+| @dagrejs/dagre | 2.0.4 | MIT |
 | @flatten-js/core | 1.6.14 | MIT |
+| @flatten-js/core | 1.7.0 | MIT |
 | @jscad/modeling | 2.13.0 | MIT |
 | @lume/kiwi | 0.4.4 | BSD-3-Clause |
 | @thednp/dommatrix | 3.1.2 | MIT |
 | @tscircuit/alphabet | 0.0.25 | MIT |
 | @tscircuit/alphabet | 0.0.26 | MIT |
-| @tscircuit/capacity-autorouter | 0.0.879 | MIT |
-| @tscircuit/checks | 0.0.183 | no SPDX field, license text pending |
-| @tscircuit/circuit-json-util | 0.0.111 | MIT |
-| @tscircuit/copper-pour-solver | 0.0.52 | no SPDX field, license text pending |
-| @tscircuit/core | 0.0.1844 | MIT |
+| @tscircuit/cableprinter | 0.0.6 | MIT |
+| @tscircuit/capacity-autorouter | 0.0.1165 | MIT |
+| @tscircuit/checks | 0.0.285 | MIT |
+| @tscircuit/circuit-json-util | 0.0.135 | MIT |
+| @tscircuit/copper-pour-solver | 0.0.74 | no SPDX field, license text pending |
+| @tscircuit/core | 0.0.2509 | MIT |
 | @tscircuit/create-fdm-enclosure | 0.0.7 | MIT |
-| @tscircuit/footprinter | 0.0.426 | MIT |
+| @tscircuit/footprinter | 0.0.451 | MIT |
 | @tscircuit/image-utils | 0.0.10 | MIT |
-| @tscircuit/infer-cable-insertion-point | 0.0.4 | MIT |
+| @tscircuit/infer-cable-insertion-point | 0.0.5 | MIT |
 | @tscircuit/infgrid-ijump-astar | 0.0.35 | no SPDX field, license text pending |
-| @tscircuit/matchpack | 0.0.91 | MIT |
+| @tscircuit/matchpack | 0.0.100 | MIT |
 | @tscircuit/math-utils | 0.0.9 | MIT |
-| @tscircuit/math-utils | 0.0.38 | MIT |
+| @tscircuit/math-utils | 0.0.39 | MIT |
 | @tscircuit/miniflex | 0.0.4 | MIT |
 | @tscircuit/mm | 0.0.8 | MIT |
 | @tscircuit/mm | 0.0.9 | MIT |
-| @tscircuit/modelprinter | 0.0.2 | MIT |
-| @tscircuit/props | 0.0.646 | MIT |
-| @tscircuit/schematic-trace-solver | 0.0.184 | MIT |
+| @tscircuit/modelprinter | 0.0.37 | MIT |
+| @tscircuit/props | 0.0.751 | MIT |
 | @tscircuit/solver-utils | 0.0.19 | MIT |
 | @tscircuit/solver-utils | 0.0.21 | MIT |
+| @tscircuit/solver-utils | 0.0.23 | MIT |
 | @tscircuit/soup-util | 0.0.41 | MIT |
+| abort-controller | 3.0.0 | MIT |
 | base64-js | 1.5.1 | MIT |
 | boolbase | 1.0.0 | ISC |
 | bpc-graph | 0.0.67 | MIT |
 | buffer | 6.0.3 | MIT |
-| calculate-cell-boundaries | 0.0.19 | MIT |
+| calculate-cell-boundaries | 0.0.25 | MIT |
 | calculate-elbow | 0.0.12 | MIT |
 | calculate-elbow | 0.0.13 | MIT |
-| calculate-packing | 0.0.89 | MIT |
-| circuit-json | 0.0.485 | ISC, license text pending |
-| circuit-json-to-bom-csv | 0.0.17 | MIT |
+| calculate-packing | 0.0.90 | MIT |
+| circuit-json | 0.0.567 | ISC |
+| circuit-json-to-bom-csv | 0.0.28 | MIT |
 | circuit-json-to-bpc | 0.0.14 | MIT |
 | circuit-json-to-connectivity-map | 0.0.22 | MIT |
-| circuit-json-to-connectivity-map | 0.0.30 | MIT |
-| circuit-json-to-gltf | 0.0.123 | MIT |
+| circuit-json-to-connectivity-map | 0.0.38 | MIT |
+| circuit-json-to-gltf | 0.0.169 | MIT |
 | circuit-json-to-readable-netlist | 0.0.17 | MIT |
-| circuit-json-to-spice | 0.0.46 | MIT |
-| circuit-to-svg | 0.0.413 | ISC, license text pending |
+| circuit-json-to-spice | 0.0.52 | MIT |
+| circuit-to-svg | 0.0.463 | ISC, license text pending |
+| color | 4.2.3 | MIT |
+| color | 5.0.3 | MIT |
+| color-convert | 2.0.1 | MIT |
+| color-convert | 3.1.3 | MIT |
 | color-diff | 1.4.0 | BSD-3-Clause |
-| connectivity-map | 1.0.0 | MIT |
+| color-name | 1.1.4 | MIT |
+| color-name | 2.1.1 | MIT |
+| color-string | 1.9.1 | MIT |
+| color-string | 2.1.4 | MIT |
 | css-select | 5.1.0 | BSD-2-Clause |
 | css-what | 6.2.2 | BSD-2-Clause |
 | debug | 4.4.3 | MIT |
@@ -1120,6 +1133,7 @@ The circuit kernel bundles the following components. Their full license texts ac
 | domutils | 3.2.2 | BSD-2-Clause |
 | earcut | 3.2.4 | ISC |
 | entities | 4.5.0 | BSD-2-Clause |
+| events | 3.3.0 | MIT |
 | fast-png | 8.0.0 | MIT |
 | fflate | 0.8.3 | MIT |
 | flatbush | 4.6.2 | ISC |
@@ -1127,13 +1141,17 @@ The circuit kernel bundles the following components. Their full license texts ac
 | format-si-prefix | 0.3.2 | MIT |
 | format-si-unit | 0.0.12 | MIT |
 | format-si-unit | 0.0.14 | MIT |
+| gl-matrix | 3.4.4 | MIT |
 | graphics-debug | 0.0.99 | no SPDX field, license text pending |
 | graphics-debug | 0.0.100 | no SPDX field, license text pending |
 | ieee754 | 1.2.1 | BSD-3-Clause |
 | iobuffer | 6.0.1 | MIT |
-| jscad-electronics | 0.0.159 | MIT |
+| is-arrayish | 0.3.4 | MIT |
+| jscad-electronics | 0.0.243 | MIT |
+| jscad-fiber | 0.0.93 | MIT |
 | jscad-planner | 0.0.13 | MIT |
-| jscad-planner | 0.0.14 | MIT |
+| jscad-planner | 0.0.19 | MIT |
+| jscad-planner | 0.0.21 | MIT |
 | jscad-to-gltf | 0.0.5 | MIT |
 | minicssgrid | 0.0.9 | MIT |
 | ms | 2.1.3 | MIT |
@@ -1145,12 +1163,19 @@ The circuit kernel bundles the following components. Their full license texts ac
 | parseunit | 0.3.1 | MIT |
 | performance-now | 2.1.0 | MIT |
 | polished | 4.3.1 | MIT |
+| poppygl | 0.0.38 | MIT |
+| process | 0.11.10 | MIT |
+| pureimage | 0.4.20 | MIT |
 | react | 19.3.1 | MIT |
 | react-reconciler | 0.32.0 | MIT |
+| readable-stream | 4.8.0 | MIT |
+| safe-buffer | 5.2.1 | MIT |
 | scheduler | 0.26.0 | MIT |
-| schematic-symbols | 0.0.244 | MIT |
-| spicets | 0.0.5 | MIT |
+| schematic-symbols | 0.0.252 | MIT |
+| simple-swizzle | 0.2.4 | MIT |
+| spicets | 0.0.6 | MIT |
 | spicey | 0.0.14 | MIT |
+| string_decoder | 1.3.0 | MIT |
 | svg-path-commander | 2.3.3 | MIT |
 | svgson | 5.3.1 | MIT |
 | three | 0.184.0 | MIT |

@@ -6,7 +6,7 @@
 4. `footprint` is a footprinter string (`0402`, `0805`, `soic8`, `dip8`, `tssop16`, `pinrow4_p2.54mm`, `axial_p10mm`, `radial_p5mm`, `to220_3`) or a `kicad:` footprint. Place with `pcbX`/`pcbY` (mm) and `schX`/`schY`.
 5. Wire with `<trace from='.R1 > .pin1' to='.U1 > .VCC' />`, `to='net.GND'`, or `connections` on a part. Selectors name a pin by its label or `pinN`. Prefer named nets for power and ground.
 6. Parameters: export `defaultParameters` (a plain object); Tau passes edited values as props.
-7. Rendering and routing are offline by default. URL footprints and CAD models are never fetched and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render offline with their real KiCad 3D body (see Real parts); other `kicad:` names stay unplaced unless the kernel option `parts` is `'online'`, which loads them from tscircuit's part hosts.
+7. Rendering and routing are offline by default. URL footprints and CAD models are never fetched and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render offline with their real KiCad 3D body (see Real parts); other `kicad:` names stay unplaced unless the kernel option `parts` is `'online'`, which loads them from tscircuit's part hosts. Project files load offline: import a model (`import body from './models/part.step'`, also `.glb`, `.gltf`, `.obj`, `.stl`) and pass `cadModel={{ stepUrl: body }}`, or write the path as a string (`objUrl: './models/part.obj'`); an imported `.kicad_mod` works as `footprint`.
 8. Views: `board` (3D GLB, default; layered copper, mask and silkscreen; `finish` option `enig`, `hasl` or `bare`; edge lines follow the viewer's edge toggle), `schematic` (SVG sheets; `theme` option `light`, `dark` or `engineering`), `pcb` (SVG; `pinNumbers`, and `palette` option `fabrication` or `engineering`). `screenshot.view` selects one, `screenshot.instance` a sheet. Export IDs for `export_model.to`: `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), `circuit` (`json`).
 
 ## Real parts
@@ -27,7 +27,7 @@ A `kicad:` footprint's pads keep their KiCad pad names. Numbered pads (`1`, `2`,
 ## Layout and looks
 
 - Set `solderMaskColor` (`green`, `blue`, `red`, `black`, `white`, `purple`, `yellow` or a CSS colour) and optionally `silkscreenColor` on `<board>`; the 3D board and the `pcb` view's fabrication palette both use them.
-- Size the board for the parts' courtyards. Overlapping courtyards fail placement DRC, which skips autorouting and leaves every trace open. Keep `placementDrcChecksDisabled` for intended same-net pad overlaps, such as a USB-C receptacle's stacked VBUS and GND pads, and say why in a comment.
+- Size the board for the parts' courtyards. Tau routes whatever placement checks find and does not report placement findings (overlapping courtyards, parts off the board edge), so check placement in the PCB view yourself. Routing findings, such as a via too close to a pad, are reported as errors.
 - Place decoupling capacitors beside their supply pins and use named nets. Dense boards autoroute slowly: a 60-net RP2040 board takes about four minutes. If the default router fails on a dense board (`SameNetViaMergerSolver could not find route transition`), set `autorouterVersion='beta_pipeline4'` on `<board>`. Route power with a `<net>` `nominalTraceWidth`, and pour ground with `<copperpour layer='bottom' connectsTo='net.GND' />`.
 - Use `<schematicsheet>` only for designs split across sheets; a single sheet frames and shrinks the drawing.
 

@@ -11,7 +11,7 @@
 - `project-index/` — one persisted, validated `ProjectIndex` per root; serves rooted `search`/`statTree`/`facts`/`hashFiles` with no provider walk.
 - `content-ops/` — `walk`, `contents`, `archive`: pure reads over the port at `@taucad/filesystem/content-ops`. The only place ZIP encoding lives.
 - `path-registry.ts` — owns `PathRegistry` rows and `tauPathPolicy`; the mechanism core accepts an injected `PathPolicy` and never imports this module.
-- `project-routes.ts` — the only speller of `/projects/<id>`, `/checkouts/<id>`, `/previews/<id>`, `/node_modules`; read `MountEntry.kind`, never `segments[1]`.
+- `project-routes.ts` — the only speller of `/projects/<id>`, `/checkouts/<routeId>/<id>`, `/previews/<id>`, `/node_modules`; read `MountEntry.kind`, never `segments[1]`.
 - `project-directories.ts` — discovery, pending commit, adopt, permanent delete, manifest I/O; the only L1 module that names `ProjectManifest`.
 - `external-change-ingest.ts`, `remote-changes.ts`, `backend/scope.ts` — normalised facts from each backend's declared `observe()` capability and the storage-scope discriminant. No `backend === '…'` branch outside `backend/`.
 

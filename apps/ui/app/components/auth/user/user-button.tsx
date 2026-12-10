@@ -44,7 +44,8 @@ export type UserButtonProps = {
   align?: 'center' | 'end' | 'start' | undefined;
   side?: 'top' | 'right' | 'bottom' | 'left';
   sideOffset?: number;
-  size?: 'default' | 'icon' | 'sm';
+  /** `chrome`: the phone sidebar's account circle (Rule 7, OP39), the avatar in a 44 px chrome circle named "Account". */
+  size?: 'default' | 'icon' | 'sm' | 'chrome';
   variant?: 'default' | 'destructive' | 'ghost' | 'link' | 'outline' | 'secondary';
   /** Additional menu entries rendered above the built-in items. */
   links?: Array<UserButtonLink | ReactElement>;
@@ -128,6 +129,17 @@ export function UserButton({
       >
         {size === 'icon' ? (
           <UserAvatar />
+        ) : size === 'chrome' ? (
+          <Button
+            variant='ghost'
+            size='icon'
+            surface='chrome'
+            controlSize='chrome'
+            aria-label={localization.auth.account}
+            className={cn('p-0', className)}
+          >
+            <UserAvatar className='size-8' isPending={isSessionPending && !session} />
+          </Button>
         ) : (
           <Button
             variant={variant}
@@ -158,6 +170,8 @@ export function UserButton({
 
       <DropdownMenuContent
         drawerTitle={localization.auth.account}
+        /* Every account item is reachable at open, its last (Sign out) included: the drawer fits its items. */
+        drawerFit='content'
         className='w-[--radix-dropdown-menu-trigger-width] max-w-[48svw] min-w-40 md:min-w-56'
         sideOffset={sideOffset}
         side={side}

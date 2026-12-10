@@ -22,13 +22,25 @@ import type { Chat as ChatEntity, ModelSupport, MyUIMessage } from '@taucad/chat
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatError } from '@taucad/types';
 import { cardOf } from '@taucad/chat-ui/utils/chat-error-card';
+import { parseAdmissionFailureForPersistence } from '@taucad/chat-ui/utils/error.utils';
 import type * as AiSdk from 'ai';
 import type { WatchEvent } from '@taucad/filesystem';
 import type { CatchUpFrame, CommandAnswer, HostCommand } from '@taucad/agent-host/wire';
-import { chatSessionMachine } from '#machines/chat-session.machine.js';
+import {
+  chatSessionMachine,
+  selectAutoResumePlan,
+  selectChatGesture,
+  selectChatTurn,
+} from '#machines/chat-session.machine.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { resetAutoResumes } from '@taucad/chat-ui/utils/run-auto-resume';
-import { chunksOf, selectRunElsewhere, selectRunElsewhereAwaitsPull } from '#machines/chat-projection.logic.js';
+import {
+  chunksOf,
+  selectRunElsewhere,
+  selectRunElsewhereAwaitsPull,
+  selectToolsInFlight,
+} from '#machines/chat-projection.logic.js';
+import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import type { ChatRequest, ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -39,9 +51,12 @@ import { focusedProjectStandIn } from '#services/focused-project.fixture.js';
 import type { FocusedProjectStandIn } from '#services/focused-project.fixture.js';
 import {
   chatTurnAdmission,
+  chatTurnAdmit,
   publishChatTurnAdmission,
   resetChatTurnServices,
 } from '#chat-clients/_internal/chat-host-binding.js';
+import type { ChatTurnAdmit } from '#chat-clients/_internal/chat-host-binding.js';
+import { getRpcOutcome, recordRpcOutcome } from '@taucad/chat-ui/services/rpc-ledger';
 import {
   compactRow,
   lifecycleRow,
@@ -52,6 +67,7 @@ import {
   writerOwnedCatchUp,
 } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { LiveProjectSessions } from '#services/chat-session-store.js';
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
@@ -213,6 +229,25 @@ function chatRow(chatId: string, projectId: string, overrides: Partial<ChatEntit
   return { id: chatId, resourceId: projectId, name: '', messages: [], createdAt: 0, updatedAt: 0, ...overrides };
 }
 
+/**
+ * One chat record that the store's own writes reach, as the real record does: a write's end, and a load's, re-read its
+ * saved error (turn reduction TQ2 C), so a stub that drops writes would read the error away.
+ *
+ * @param deps - The stub dependencies.
+ * @param initial - The record as the chat is loaded.
+ * @param before - What a read waits for first, for a row that holds the load.
+ */
+function holdRecord(deps: StubDeps, initial: ChatEntity, before: () => Promise<void> = async () => undefined): void {
+  let record = initial;
+  deps.getChat.mockImplementation(async () => {
+    await before();
+    return record;
+  });
+  deps.patchChat.mockImplementation((async (_chatId: string, key: keyof ChatEntity, value: unknown) => {
+    record = { ...record, [key]: value };
+  }) as ChatRecordWrites['patchChat']);
+}
+
 /** Let promise chains and zero-delay timers run out. */
 async function settle(): Promise<void> {
   for (let round = 0; round < 5; round += 1) {
@@ -264,15 +299,18 @@ function startTurnOwner(_store: StoreType, projectId: string): void {
  * Deliberately separable from {@link startTurnOwner}: a loaded seed remains
  * durable and pending until the focused admission and connector both publish.
  *
- * @param chatId - The chat this admission belongs to.
+ * @param chat - The working copy's chat this admission belongs to.
  * @param request - What the admission composes, or a throw to refuse the turn.
  */
 function publishAdmission(
-  chatId: string,
+  chat: Readonly<{ routeKey: string; chatId: string }>,
   request: (gesture: ChatTurnGesture) => Promise<ChatRequest> | ChatRequest,
 ): void {
-  publishChatTurnAdmission(chatId, async (gesture) => ({
+  const { chatId } = chat;
+  publishChatTurnAdmission(chat, async (gesture) => ({
     runId: `run_${chatId}`,
+    /* A start's turn is attempt 0; a continue's is its ledger run's attempt, 1 in these logs (TD1). */
+    attempt: gesture.kind === 'continue' ? 1 : 0,
     leaseTurnId: undefined,
     request: await request(gesture),
   }));
@@ -281,7 +319,7 @@ function publishAdmission(
 describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
   // An SDK watch requires a visible admitted input; lifecycle-only logs cannot
   // seed a new response safely from an earlier assistant.
-  const runningUserRows = (runId: string): Array<Record<string, unknown>> => {
+  const runningUserRows = (runId: string, from = 0): Array<Record<string, unknown>> => {
     const message = {
       id: `user_${runId}`,
       role: 'user',
@@ -289,10 +327,10 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     };
     return [
       {
-        ...lifecycleRow(0, 'admitted', runId),
+        ...lifecycleRow(from, 'admitted', runId),
         admission: { kind: 'tau', turnId: message.id, message },
       },
-      lifecycleRow(1, 'running', runId),
+      lifecycleRow(from + 1, 'running', runId),
     ];
   };
   it.each([
@@ -643,6 +681,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       messageId: 'assistant-live',
       contentIndex: 0,
       delta: 'Preview',
+      offset: 0,
     });
     expect(chunksOf(store.getProjection(chatId)?.live?.chunks)).toContainEqual(
       expect.objectContaining({ delta: 'Preview' }),
@@ -1076,7 +1115,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     const unpublish = store.publishProjectHostConnector(projectId, async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
-    publishAdmission(chatId, (gesture) => {
+    publishAdmission({ routeKey: projectId, chatId }, (gesture) => {
       if (gesture.kind !== 'regenerate' || gesture.requestId === undefined) {
         throw new Error('Expected seeded regenerate.');
       }
@@ -1171,12 +1210,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         expect(reloaded.get('chat_seed_waiting_ack')?.messages).toContainEqual(seed);
       });
       expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
-      expect(
-        reloaded
-          .get('chat_seed_waiting_ack')
-          ?.stateActorRef.getSnapshot()
-          .matches({ run: { queued: 'admitting' } }),
-      ).toBe(false);
+      expect(reloaded.get('chat_seed_waiting_ack')?.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(
+        false,
+      );
 
       const hostCommand = vi.fn(
         async (command: HostCommand): Promise<CommandAnswer> => ({
@@ -1198,29 +1234,33 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         }),
       );
       expect(hostCommand).not.toHaveBeenCalled();
-      const unpublishAdmission = publishChatTurnAdmission('chat_seed_waiting_ack', async (gesture) => {
-        if (gesture.kind !== 'regenerate' || gesture.requestId === undefined) {
-          throw new Error('Expected the durable seeded regenerate gesture.');
-        }
-        const runId = gesture.requestId;
-        return {
-          runId,
-          leaseTurnId: undefined,
-          request: {
-            kind: 'regenerate',
-            command: {
-              type: 'start',
-              commandId: runId,
-              payload: {
-                chatId: 'chat_seed_waiting_ack',
-                runId,
-                message: { id: seed.id, role: 'user', content: 'Make a cube' },
-                trigger: 'submit',
+      const unpublishAdmission = publishChatTurnAdmission(
+        { routeKey: 'project_seed_waiting_ack', chatId: 'chat_seed_waiting_ack' },
+        async (gesture) => {
+          if (gesture.kind !== 'regenerate' || gesture.requestId === undefined) {
+            throw new Error('Expected the durable seeded regenerate gesture.');
+          }
+          const runId = gesture.requestId;
+          return {
+            runId,
+            attempt: 0,
+            leaseTurnId: undefined,
+            request: {
+              kind: 'regenerate',
+              command: {
+                type: 'start',
+                commandId: runId,
+                payload: {
+                  chatId: 'chat_seed_waiting_ack',
+                  runId,
+                  message: { id: seed.id, role: 'user', content: 'Make a cube' },
+                  trigger: 'submit',
+                },
               },
             },
-          },
-        };
-      });
+          };
+        },
+      );
       await vi.waitFor(() => {
         /* A zero-byte own log with no record is not a chat the file vouches for (HA-I3a): the host read stays. */
         expect(subscribe).toHaveBeenCalledOnce();
@@ -1252,7 +1292,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
         metadata: { status: 'pending' },
       };
       const deps = createStubDeps();
-      deps.getChat.mockResolvedValue(
+      holdRecord(
+        deps,
         chatRow(chatId, projectId, {
           messages: [seed],
           startupRequest: {
@@ -1296,7 +1337,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           close: vi.fn(async () => undefined),
         }),
       );
-      publishAdmission(chatId, (gesture) => {
+      publishAdmission({ routeKey: projectId, chatId }, (gesture) => {
         if (gesture.kind !== 'regenerate' || gesture.requestId === undefined) {
           throw new Error('Expected the durable seeded regenerate gesture.');
         }
@@ -1367,10 +1408,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           createdAt: 1,
         },
       });
-      deps.getChat.mockImplementation(async () => {
-        await loaded.promise;
-        return row;
-      });
+      holdRecord(deps, row, async () => loaded.promise);
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       store.setDependencies(deps);
       const loadFailure = Object.assign(
@@ -1397,7 +1435,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           close: vi.fn(async () => undefined),
         }),
       );
-      publishAdmission(chatId, (gesture) => {
+      publishAdmission({ routeKey: projectId, chatId }, (gesture) => {
         if (gesture.kind !== 'regenerate' || gesture.requestId === undefined) {
           throw new Error('Expected the durable seeded regenerate gesture.');
         }
@@ -1696,7 +1734,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       expect(session.messages).toContainEqual(seed);
     });
     publishLogRows(store, chatId, []);
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async (gesture) => {
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
       const seeded = gesture.kind === 'regenerate';
       const requestId = seeded ? 'req_seed_superseded' : 'req_manual_after_seed';
       const command: HostCommand = {
@@ -1715,6 +1753,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       };
       return {
         runId: requestId,
+        attempt: 0,
         leaseTurnId: seeded ? seed.id : manual.id,
         request: seeded
           ? { kind: 'regenerate', command }
@@ -1744,7 +1783,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     );
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledTimes(1);
-      expect(session.stateActorRef.getSnapshot().matches({ run: 'failed' })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
     });
     expect(stored.startupRequest?.id).toBe('req_seed_superseded');
     expect(deps.consumeChatStartupRequest).not.toHaveBeenCalled();
@@ -1852,7 +1891,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     );
     startTurnOwner(store, projectId);
     store.acquire(chatId, projectId);
-    publishAdmission(chatId, () => ({
+    publishLogRows(store, chatId, []);
+    publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
       message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
@@ -1907,7 +1947,8 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     );
     startTurnOwner(store, projectId);
     store.acquire(chatId, projectId);
-    publishAdmission(chatId, () => ({
+    publishLogRows(store, chatId, []);
+    publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
       message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
@@ -1976,7 +2017,7 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
     startTurnOwner(store, projectId);
     store.acquire(chatId, projectId);
     store.receiveHostReadAnswer(chatId, { status: 'refused', reason: 'unreadable' });
-    publishAdmission(chatId, () => ({
+    publishAdmission({ routeKey: projectId, chatId }, () => ({
       kind: 'send',
       message: { id: 'msg_live_command', role: 'user', parts: [{ type: 'text', text: 'Make a cube' }] },
       command,
@@ -2034,11 +2075,14 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       );
       startTurnOwner(store, projectId);
       const session = store.acquire(chatId, projectId);
-      const unadmit = publishChatTurnAdmission(chatId, async (gesture) => {
+      /* The session's first read: a gesture waits for it (turn reduction TD1). */
+      publishLogRows(store, chatId, []);
+      const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async (gesture) => {
         const admitted =
           gesture.kind === 'regenerate' && gesture.requestId === firstCommand.commandId ? firstCommand : secondCommand;
         return {
           runId: admitted.payload.runId,
+          attempt: 0,
           leaseTurnId: undefined,
           request: { kind: 'regenerate', command: admitted },
         };
@@ -2065,8 +2109,11 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           expect(hostCommand).toHaveBeenCalledExactlyOnceWith(firstCommand);
         });
         await store.requestTurn(chatId, { kind: 'regenerate', requestId: secondCommand.commandId });
-        // The host's terminal lifecycle frees the held regenerate before its command reply arrives.
-        session.stateActorRef.send({ type: 'runLifecycle', runId: firstCommand.payload.runId, phase: 'cancelled' });
+        // The host's terminal lifecycle, read from the log, frees the held regenerate before its command reply arrives.
+        publishLogRows(store, chatId, [
+          lifecycleRow(0, 'admitted', firstCommand.payload.runId),
+          lifecycleRow(1, 'cancelled', firstCommand.payload.runId),
+        ]);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
           expect(hostCommand).toHaveBeenLastCalledWith(secondCommand);
@@ -2093,11 +2140,11 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
           expect(close).toHaveBeenCalledTimes(successor === 'pending' ? 1 : 2);
         });
         await settle();
-        expect(session.stateActorRef.getSnapshot().context.activeRunId).toBe(secondCommand.payload.runId);
+        expect(selectChatTurn(session.stateActorRef.getSnapshot())?.runId).toBe(secondCommand.payload.runId);
         expect(session.persistenceActorRef.getSnapshot().context.persistedError).toBeUndefined();
         if (successor === 'pending') {
           // Stop must wait for B's own ACK. Clearing commandInFlight from A would cancel B prematurely.
-          publishLogRows(store, chatId, runningUserRows(secondCommand.payload.runId));
+          publishLogRows(store, chatId, runningUserRows(secondCommand.payload.runId, 2), 2);
           store.stopRun(chatId, 'stop-button');
           await settle();
           expect(hostCommand).toHaveBeenCalledTimes(2);
@@ -2159,8 +2206,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       });
       publishLogRows(store, chatId, [...runningUserRows(runId), lifecycleRow(2, 'failed', runId)]);
       expect(store.getProjection(chatId)?.ledger.runs[runId]?.lifecycle).toBe('failed');
-      const unpublishAdmission = publishChatTurnAdmission(chatId, async () => ({
+      const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => ({
         runId,
+        attempt: 1,
         leaseTurnId: undefined,
         request: { kind: 'continue', command },
       }));
@@ -2195,9 +2243,12 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
 
   /* HA5 (I1): a refused command keeps its code, so its card words it with its action, not "Host … refused". */
   it('should persist a Resume refused HOST_NOT_PAIRED with its code, so its card offers Pair', async () => {
-    const store = createStore();
     const chatId = 'chat_resume_unpaired';
     const projectId = 'project_resume_unpaired';
+    const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+    const deps = createStubDeps();
+    holdRecord(deps, chatRow(chatId, projectId));
+    store.setDependencies(deps);
     const runId = 'req_resume_unpaired';
     const command: HostCommand = { type: 'resume', commandId: 'req_resume_unpaired_cmd', payload: { chatId, runId } };
     const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (sent) => ({
@@ -2217,8 +2268,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     publishLogRows(store, chatId, [...runningUserRows(runId), lifecycleRow(2, 'failed', runId)]);
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async () => ({
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => ({
       runId,
+      attempt: 1,
       leaseTurnId: undefined,
       request: { kind: 'continue', command },
     }));
@@ -2261,8 +2313,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
     });
     publishLogRows(store, chatId, [...runningUserRows(runId), lifecycleRow(2, 'failed', runId)]);
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async () => ({
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => ({
       runId,
+      attempt: 1,
       leaseTurnId: undefined,
       request: { kind: 'continue', command },
     }));
@@ -2315,14 +2368,15 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       ...runningUserRows(runId),
       logRow(2, { runId, type: 'run.lifecycle', state: 'failed', attempt: 1, detail: refused }),
     ]);
-    const unpublishAdmission = publishChatTurnAdmission(chatId, async () => ({
-      runId: undefined,
+    const unpublishAdmission = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => ({
+      runId,
+      attempt: 1,
       leaseTurnId: undefined,
       request: { kind: 'continue', command },
     }));
     await store.requestTurn(chatId, { kind: 'continue' });
     expect(hostCommand).toHaveBeenCalledOnce();
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'queued' })).toBe(true);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
 
     /* A refusal ends the resumed attempt at once, so one read answer carries its reopening and its end. */
     publishLogRows(
@@ -2335,8 +2389,9 @@ describe('ChatSessionStore — host command/watch cutover (PV-S10/S11)', () => {
       3,
     );
 
+    /* Attempt 2 ended above the turn's attempt 1: the turn is released (TD2 L1), and the failure is the log's. */
     await vi.waitFor(() => {
-      expect(session.stateActorRef.getSnapshot().matches({ run: 'failed' })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
     });
     unpublishAdmission();
     unpublish();
@@ -2752,7 +2807,7 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
 
     void store.requestTurn('chat_unbound', gesture);
 
-    expect(session.stateActorRef.getSnapshot().context.pendingGesture).toBe(gesture);
+    expect(selectChatGesture(session.stateActorRef.getSnapshot())).toBe(gesture);
     store.release('chat_unbound');
   });
 
@@ -2795,6 +2850,27 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
     for (const chatId of ['chat_facts_early', 'chat_facts_late', 'chat_facts_other']) {
       store.release(chatId);
     }
+  });
+
+  it('tells a project’s chats its revision facts only when they change', () => {
+    const store = createStore();
+    const root = store.acquire('chat_facts_equal', 'proj_facts_equal').stateActorRef;
+    store.setRevisionFacts('proj_facts_equal', { dirty: true, sync: 'pending', branch: 'main' });
+    const announced = vi.fn();
+    const subscription = root.on('statusChanged', announced);
+
+    /* The route reports again with the same facts, as a new object. */
+    store.setRevisionFacts('proj_facts_equal', { dirty: true, sync: 'pending', branch: 'main' });
+    expect(announced).not.toHaveBeenCalled();
+
+    store.setRevisionFacts('proj_facts_equal', { dirty: false, sync: 'pending', branch: 'main' });
+    expect(announced).toHaveBeenCalled();
+    expect((root.getSnapshot().value as { revision: Record<string, string> }).revision).toMatchObject({
+      tree: 'clean',
+      sync: 'pending',
+    });
+    subscription.unsubscribe();
+    store.release('chat_facts_equal');
   });
 
   it('should ignore a delayed hydration after the session is released', async () => {
@@ -3395,7 +3471,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       expect(replacement).not.toBe(first);
       await vi.waitFor(() => {
         expect(captures).toBe(2);
-        expect(deps.getChat).toHaveBeenCalledTimes(2);
+        /* The first load, its end's re-read of the saved error (TQ2 C), and the replacement's load. */
+        expect(deps.getChat).toHaveBeenCalledTimes(3);
       });
       expect(replacement.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(true);
       metadata.resolve(chatRow(chatId, projectId));
@@ -3479,7 +3556,8 @@ describe('ChatSessionStore — run accounting per project (R2)', () => {
       publishLogRows(store, 'chat_early_settlement', [lifecycleRow(2, 'completed', runId)], 2);
 
       const chatA = session.stateActorRef;
-      expect(chatA.getSnapshot().matches({ run: 'done' })).toBe(true);
+      /* The machine holds no run copy (TD1): the run's end is the log's, and no turn was taken here. */
+      expect(chatA.getSnapshot().matches({ run: 'idle' })).toBe(true);
       expect(projectA.heard.at(-1)).toEqual({ type: 'projectedRunsChanged', runs: [], stoppableRuns: [] });
       expect(projectB.heard).toEqual([]);
     } finally {
@@ -3545,7 +3623,8 @@ describe('ChatSessionStore — run phase from the log (PV-S7, G02)', () => {
       [logRow(2, { type: 'message.appended', message: { id: 'm2', role: 'assistant', content: 'Hi.' } })],
       2,
     );
-    expect(actor.getSnapshot().matches({ run: 'running' })).toBe(true);
+    /* The run is the log's to report (TD1): the machine keeps no copy of it, so it stays idle. */
+    expect(actor.getSnapshot().matches({ run: 'idle' })).toBe(true);
     expect(project.heard).toEqual([{ type: 'projectedRunsChanged', runs: ['chat_pages'], stoppableRuns: [] }]);
     stopObserving();
     store.release('chat_pages');
@@ -3733,11 +3812,15 @@ describe('ChatSessionStore', () => {
     it('keeps an admission-owned session and projection when its last view releases under pressure', async () => {
       const store = createStore();
       const session = store.acquire('admitting_retention', 'project_retention');
+      publishLogRows(store, 'admitting_retention', []);
       startTurnOwner(store, 'project_retention');
-      publishAdmission('admitting_retention', async () => Promise.withResolvers<never>().promise);
+      publishAdmission(
+        { routeKey: 'project_retention', chatId: 'admitting_retention' },
+        async () => Promise.withResolvers<never>().promise,
+      );
       void store.requestTurn('admitting_retention', { kind: 'regenerate' });
       await vi.waitFor(() => {
-        expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+        expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
       });
       store.release('admitting_retention');
       for (let index = 0; index < 8; index++) {
@@ -3775,13 +3858,14 @@ describe('ChatSessionStore', () => {
       );
       startTurnOwner(store, projectId);
       const session = store.acquire(chatId, projectId);
-      publishAdmission(chatId, () => ({ kind: 'send', message, command }));
+      publishLogRows(store, chatId, []);
+      publishAdmission({ routeKey: projectId, chatId }, () => ({ kind: 'send', message, command }));
       const requested = store.requestTurn(chatId, { kind: 'send', message });
       await vi.waitFor(() => {
         expect(hostCommand).toHaveBeenCalledExactlyOnceWith(command);
       });
       store.release(chatId);
-      await store.removeChat(chatId);
+      await store.removeChat(projectId, chatId);
       for (let index = 0; index < 8; index++) {
         retire(store, `background_pressure_${String(index)}`);
       }
@@ -3828,10 +3912,145 @@ describe('ChatSessionStore', () => {
       unsubscribe();
     });
 
+    it('removes a chat only from the working copy that deletes it (project identity W5, audit row 22)', async () => {
+      const store = createStore();
+      /* Two copies of one project hold the same chat ids: a delete in one never reaches the other's chat. */
+      const release = store.observe('shared_chat', 'copy_kept');
+      publishLogRows(store, 'shared_chat', completedRows());
+      await store.refreshRemoteSegments('shared_chat', 'copy_kept');
+      await store.removeChat('copy_deleting', 'shared_chat');
+      publishLogRows(store, 'shared_chat', [logRow(4, { type: 'unrecognized.future-event' })], 4);
+      expect(store.historicalUsageReady('shared_chat', 'copy_kept')).toBe(true);
+      release();
+      const kept = retire(store, 'retired_chat', { projectId: 'copy_kept' });
+      await store.removeChat('copy_deleting', 'retired_chat');
+      expect(store.getProjection('retired_chat')).toBe(kept);
+      await store.removeChat('copy_kept', 'retired_chat');
+      expect(store.getProjection('retired_chat')).toBeUndefined();
+    });
+
+    it('holds one session and one observation per working copy of a chat id (project identity W5, audit row 22)', async () => {
+      const store = createStore();
+      /* Two minted copies of one project hold the same chat ids, and both may be open in one tab at once. */
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const inA = { routeKey: copyA, chatId: 'shared_chat' };
+      const inB = { routeKey: copyB, chatId: 'shared_chat' };
+      const releaseA = store.observe('shared_chat', copyA);
+      const releaseB = store.observe('shared_chat', copyB);
+      expect(store.observedChatIdsOf(copyA)).toEqual(['shared_chat']);
+      expect(store.observedChatIdsOf(copyB)).toEqual(['shared_chat']);
+      const answer = (text: string) =>
+        ({ status: 'batch', cursor: 0, nextCursor: 4, endCursor: 4, events: completedRows(text) }) as const;
+      store.receiveHostReadAnswer(inA, answer('In copy A'));
+      store.receiveHostReadAnswer(inB, answer('In copy B'));
+      const textOf = (copy: typeof inA) =>
+        chunksOf(store.getProjection(copy)!.views['run_1']!.chunks)
+          .map((chunk) => (chunk.type === 'text-delta' ? chunk.delta : ''))
+          .join('');
+      expect(textOf(inA)).toBe('In copy A');
+      expect(textOf(inB)).toBe('In copy B');
+
+      const sessionA = store.acquire('shared_chat', copyA);
+      const sessionB = store.acquire('shared_chat', copyB);
+      expect(sessionB).not.toBe(sessionA);
+      expect(store.get(sessionA.key)).toBe(sessionA);
+      expect(store.get(inB)).toBe(sessionB);
+      /* A call that names only the chat addresses the copy the person opened last. */
+      expect(store.get('shared_chat')).toBe(sessionB);
+
+      store.release(sessionA.key);
+      releaseA();
+      expect(store.get(inA)).toBeUndefined();
+      expect(store.get(inB)).toBe(sessionB);
+      await store.removeChat(copyA, 'shared_chat');
+      expect(store.get(inB)).toBe(sessionB);
+      expect(textOf(inB)).toBe('In copy B');
+      store.release(sessionB.key);
+      releaseB();
+    });
+
+    it("keeps each working copy's turn admission and RPC ledger its own, and another copy's listeners when one copy releases the chat (project identity W8, audit row 22)", () => {
+      const store = createStore();
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const sessionA = store.acquire('shared_chat', copyA);
+      const sessionB = store.acquire('shared_chat', copyB);
+      const listener = vi.fn();
+      const unsubscribe = store.subscribeChat('shared_chat', listener);
+      const admitA = vi.fn<ChatTurnAdmit>();
+      const admitB = vi.fn<ChatTurnAdmit>();
+      publishChatTurnAdmission(sessionA.key, admitA);
+      publishChatTurnAdmission(sessionB.key, admitB);
+      recordRpcOutcome(sessionA.key, 'call_shared', { kind: 'success', output: 'copy A' });
+      recordRpcOutcome(sessionB.key, 'call_shared', { kind: 'success', output: 'kept' });
+      /* Each copy's chat is admitted, and its settled RPCs read, by its own key. */
+      expect(chatTurnAdmit(sessionA.key)).toBe(admitA);
+      expect(chatTurnAdmit(sessionB.key)).toBe(admitB);
+
+      store.release(sessionA.key);
+      expect(store.get(sessionA.key)).toBeUndefined();
+      expect(chatTurnAdmit(sessionA.key)).toBeUndefined();
+      expect(getRpcOutcome(sessionA.key, 'call_shared')).toBeUndefined();
+      /* Copy B's chat is still open: its admission, its settled RPCs and its listeners are its own to lose. */
+      expect(chatTurnAdmit(sessionB.key)).toBe(admitB);
+      expect(getRpcOutcome(sessionB.key, 'call_shared')).toEqual({ kind: 'success', output: 'kept' });
+      store.noteCreatedEmpty(copyB, 'shared_chat');
+      expect(listener).toHaveBeenCalledOnce();
+
+      store.release(sessionB.key);
+      expect(chatTurnAdmit(sessionB.key)).toBeUndefined();
+      expect(getRpcOutcome(sessionB.key, 'call_shared')).toBeUndefined();
+      unsubscribe();
+    });
+
+    it('keeps the listeners of a working copy that only observes the chat when another copy releases it (project identity W5, audit row 22)', () => {
+      const store = createStore();
+      const copyA = workingCopyIdSchema.parse('wc_copyalpha000000000000');
+      const copyB = workingCopyIdSchema.parse('wc_copybravo000000000000');
+      const sessionA = store.acquire('shared_chat', copyA);
+      const releaseB = store.observe('shared_chat', copyB);
+      const listener = vi.fn();
+      const unsubscribe = store.subscribeChat('shared_chat', listener);
+
+      store.release(sessionA.key);
+      /* Copy B's sidebar row still reads the chat; once B opens it, its change reaches the same listener. */
+      const sessionB = store.acquire('shared_chat', copyB);
+      listener.mockClear();
+      store.noteCreatedEmpty(copyB, 'shared_chat');
+      expect(listener).toHaveBeenCalledOnce();
+      store.release(sessionB.key);
+      releaseB();
+      unsubscribe();
+    });
+
+    it('addresses a chat named without its copy to the copy whose session, else observation, else projection came last (project identity W5, audit row 22)', () => {
+      const store = createStore();
+      const textOf = (projection: ChatProjection | undefined) =>
+        chunksOf(projection!.views['run_1']!.chunks)
+          .map((chunk) => (chunk.type === 'text-delta' ? chunk.delta : ''))
+          .join('');
+      const answer = (text: string) =>
+        ({ status: 'batch', cursor: 0, nextCursor: 4, endCursor: 4, events: completedRows(text) }) as const;
+      /* A projection alone (copy C, retired last) yields to an observation (copy B), which yields to a session (copy A). */
+      const sessionA = store.acquire('shared_chat', 'copy_session');
+      store.receiveHostReadAnswer(sessionA.key, answer('Session'));
+      const releaseB = store.observe('shared_chat', 'copy_observed');
+      store.receiveHostReadAnswer({ routeKey: 'copy_observed', chatId: 'shared_chat' }, answer('Observed'));
+      const releaseC = store.observe('shared_chat', 'copy_retired');
+      store.receiveHostReadAnswer({ routeKey: 'copy_retired', chatId: 'shared_chat' }, answer('Retired'));
+      releaseC();
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Session');
+      store.release(sessionA.key);
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Observed');
+      releaseB();
+      expect(textOf(store.getProjection('shared_chat'))).toBe('Retired');
+    });
+
     it('purges deleted inactive chats and projects without removing another project', async () => {
       const store = createStore();
       retire(store, 'deleted_chat');
-      await store.removeChat('deleted_chat');
+      await store.removeChat('project_retention', 'deleted_chat');
       expect(store.getProjection('deleted_chat')).toBeUndefined();
       retire(store, 'deleted_project_chat', { projectId: 'deleted_project' });
       const kept = retire(store, 'kept_project_chat', { projectId: 'kept_project' });
@@ -3846,7 +4065,7 @@ describe('ChatSessionStore', () => {
       publishLogRows(store, 'deleted_owned', completedRows());
       await store.refreshRemoteSegments('deleted_owned', 'project_retention');
       expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(true);
-      await store.removeChat('deleted_owned');
+      await store.removeChat('project_retention', 'deleted_owned');
       publishLogRows(store, 'deleted_owned', [logRow(4, { type: 'unrecognized.future-event' })], 4);
       expect(store.historicalUsageReady('deleted_owned', 'project_retention')).toBe(false);
       await expect(store.getHistoricalUsage('deleted_owned')).rejects.toThrow(/superseded/iu);
@@ -3904,7 +4123,7 @@ describe('ChatSessionStore', () => {
       const release = store.observe(chatId, 'project_retention');
       try {
         await pageSent.promise;
-        await store.removeChat(chatId);
+        await store.removeChat('project_retention', chatId);
         validation.resolve();
         await vi.waitFor(() => {
           expect(subscribe).toHaveBeenCalledOnce();
@@ -3939,7 +4158,7 @@ describe('ChatSessionStore', () => {
       const release = store.observe('usage_deleted', 'project_retention');
       publishLogRows(store, 'usage_deleted', completedRows());
       await expect(store.getHistoricalUsage('usage_deleted')).resolves.toMatchObject({ parts: 0 });
-      await store.removeChat('usage_deleted');
+      await store.removeChat('project_retention', 'usage_deleted');
       await expect(store.getHistoricalUsage('usage_deleted')).rejects.toThrow(/superseded/iu);
       release();
       expect(store.getProjection('usage_deleted')).toBeUndefined();
@@ -4313,8 +4532,9 @@ describe('ChatSessionStore', () => {
 
   it('updates the active tool name from the log when counts stay unchanged (PV-S7)', () => {
     const store = createStore();
-    const session = store.acquire('chat_tool_name', 'project_1');
-    const actor = session.stateActorRef;
+    store.acquire('chat_tool_name', 'project_1');
+    /* The machine keeps no tool copy (turn reduction TD1): the row reads the tools from the log, as the sidebar does. */
+    const tools = () => selectToolsInFlight(store.getProjection('chat_tool_name')!);
     const toolRow = (sequence: number, message: Readonly<{ role: string; toolCallId: string; toolName: string }>) =>
       logRow(sequence, {
         type: 'message.appended',
@@ -4330,7 +4550,7 @@ describe('ChatSessionStore', () => {
       ...runningRows(),
       toolRow(2, { role: 'tool-input', toolCallId: 'tool_1', toolName: 'search' }),
     ]);
-    expect(actor.getSnapshot().context).toMatchObject({ toolsInFlight: 1, toolName: 'search' });
+    expect(tools()).toEqual({ count: 1, toolName: 'search' });
 
     publishLogRows(
       store,
@@ -4341,7 +4561,7 @@ describe('ChatSessionStore', () => {
       ],
       3,
     );
-    expect(actor.getSnapshot().context).toMatchObject({ toolsInFlight: 1, toolName: 'edit_file' });
+    expect(tools()).toEqual({ count: 1, toolName: 'edit_file' });
     store.release('chat_tool_name');
   });
 
@@ -4403,11 +4623,11 @@ describe('ChatSessionStore', () => {
     it('never marks unread for an empty resume', async () => {
       const { store } = storeInProject();
       store.acquire('chat_opened', projectId);
-      store.focusChat('chat_opened');
+      store.focusChat(projectId, 'chat_opened');
       ended(store, 'chat_opened', 'completed');
       expect(store.isUnread('chat_opened')).toBe(false);
-      store.focusChat('chat_next');
-      store.blurChat('chat_opened');
+      store.focusChat(projectId, 'chat_next');
+      store.blurChat(projectId, 'chat_opened');
 
       /* The resume replays the rows the projection already holds. */
       ended(store, 'chat_opened', 'completed');
@@ -4419,7 +4639,7 @@ describe('ChatSessionStore', () => {
     it('reads a chat the person is looking at through each new attention row, writing that row as its receipt', async () => {
       const { store, deps } = storeInProject();
       store.acquire('chat_active', projectId);
-      store.focusChat('chat_active');
+      store.focusChat(projectId, 'chat_active');
 
       publishLogRows(store, 'chat_active', [...runningRows(), requested]);
       publishLogRows(store, 'chat_active', [lifecycleRow(3, 'completed')], 3);
@@ -4433,12 +4653,49 @@ describe('ChatSessionStore', () => {
       });
     });
 
+    it('reads a chat through its attention rows only in the working copy the person is looking at (project identity W5, audit row 22)', async () => {
+      const { store, deps } = storeInProject();
+      /* Two copies of one project hold the same chat id; the person looks at copy A's. */
+      const copyB = 'project_unread_other_copy';
+      const inB = { routeKey: copyB, chatId: 'chat_shared' };
+      const sessionA = store.acquire('chat_shared', projectId);
+      const sessionB = store.acquire('chat_shared', copyB);
+      store.focusChat(projectId, 'chat_shared');
+
+      publishLogRows(store, inB, [...runningRows(), requested]);
+      publishLogRows(store, inB, [lifecycleRow(3, 'completed')], 3);
+
+      expect(store.isUnread(inB)).toBe(true);
+      await settle();
+      expect(deps.client.json(`/.tau/composers/chats/${copyB}/unread.json`)).toBeUndefined();
+      store.release(sessionB.key);
+      store.release(sessionA.key);
+    });
+
+    it("keeps a copy's chat attended when the other copy's same chat id loses focus after it (project identity W5, audit row 22)", () => {
+      const { store } = storeInProject();
+      /* Focus moves from copy A's chat to copy B's chat of the same id; A's blur arrives after B's focus. */
+      const copyB = 'project_focus_other_copy';
+      const inB = { routeKey: copyB, chatId: 'chat_shared' };
+      const sessionA = store.acquire('chat_shared', projectId);
+      const sessionB = store.acquire('chat_shared', copyB);
+      store.focusChat(projectId, 'chat_shared');
+      store.focusChat(copyB, 'chat_shared');
+      store.blurChat(projectId, 'chat_shared');
+
+      publishLogRows(store, inB, [...runningRows(), lifecycleRow(2, 'completed')]);
+
+      expect(store.isUnread(inB)).toBe(false);
+      store.release(sessionB.key);
+      store.release(sessionA.key);
+    });
+
     /* R3: every sidebar row holds a view of its chat, so a view alone is not the person reading it. */
     it('should mark a chat that finishes while another chat is focused in an active document', () => {
       const { store } = storeInProject();
       store.acquire('chat_listed', projectId);
       store.acquire('chat_focused', projectId);
-      store.focusChat('chat_focused');
+      store.focusChat(projectId, 'chat_focused');
 
       ended(store, 'chat_listed', 'completed');
 
@@ -4473,7 +4730,7 @@ describe('ChatSessionStore', () => {
       vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false });
       const { store, deps } = storeInProject();
       store.acquire('chat_hidden', projectId);
-      store.focusChat('chat_hidden');
+      store.focusChat(projectId, 'chat_hidden');
 
       ended(store, 'chat_hidden', 'completed');
       expect(store.isUnread('chat_hidden')).toBe(true);
@@ -4511,15 +4768,16 @@ describe('ChatSessionStore', () => {
      * turn-service registries the abandoned admission's own release reads —
      * with `?.`, so the release was a silent no-op and the checkout's lease
      * stayed `admitted` forever. `drop` then refuses every later turn's release
-     * and the chat cannot run again until reload. An actor that holds a turn or
-     * is admitting one is a reference on the session, exactly as `runHeld` is.
+     * and the chat cannot run again until reload. An actor that is admitting a
+     * turn is a reference on the session, as the hold of a dispatched turn is.
      */
     it('should not dispose a chat whose turn owner is still admitting', async () => {
       const store = createStore();
       store.acquire('chat_dispose_admitting', 'resource_dispose_admitting');
+      publishLogRows(store, 'chat_dispose_admitting', []);
       startTurnOwner(store, 'resource_dispose_admitting');
       publishChatTurnAdmission(
-        'chat_dispose_admitting',
+        { routeKey: 'resource_dispose_admitting', chatId: 'chat_dispose_admitting' },
         async () =>
           new Promise<never>(() => {
             /* Never answers: the admission is in flight for the whole row. */
@@ -4528,12 +4786,9 @@ describe('ChatSessionStore', () => {
 
       void store.requestTurn('chat_dispose_admitting', { kind: 'regenerate' });
       await vi.waitFor(() => {
-        expect(
-          store
-            .get('chat_dispose_admitting')
-            ?.stateActorRef.getSnapshot()
-            .matches({ run: { queued: 'admitting' } }),
-        ).toBe(true);
+        expect(store.get('chat_dispose_admitting')?.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(
+          true,
+        );
       });
 
       store.release('chat_dispose_admitting');
@@ -4549,15 +4804,19 @@ describe('ChatSessionStore', () => {
     it('keeps a turn admitting when its project session stops, since the store owns the chat (PV-S5)', async () => {
       const store = createStore();
       store.acquire('chat_stopped_admitting', 'resource_stopped_admitting');
+      publishLogRows(store, 'chat_stopped_admitting', []);
       startTurnOwner(store, 'resource_stopped_admitting');
       const owner = turnOwners.at(-1)!;
       const admission = Promise.withResolvers<ChatRequest>();
-      publishAdmission('chat_stopped_admitting', async () => admission.promise);
+      publishAdmission(
+        { routeKey: 'resource_stopped_admitting', chatId: 'chat_stopped_admitting' },
+        async () => admission.promise,
+      );
       const root = store.get('chat_stopped_admitting')!.stateActorRef;
 
       const requested = store.requestTurn('chat_stopped_admitting', { kind: 'regenerate' });
       await vi.waitFor(() => {
-        expect(root.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+        expect(root.getSnapshot().matches({ run: 'admitting' })).toBe(true);
       });
 
       // The idle policy stops the project session; the chat's root is the store's.
@@ -4566,7 +4825,7 @@ describe('ChatSessionStore', () => {
 
       admission.resolve({ kind: 'regenerate' });
       await expect(requested).resolves.toBeUndefined();
-      expect(root.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(false);
+      expect(root.getSnapshot().matches({ run: 'admitting' })).toBe(false);
       store.release('chat_stopped_admitting');
     });
 
@@ -4760,7 +5019,7 @@ describe('ChatSessionStore', () => {
       const listener = vi.fn();
       store.subscribeChat('chat_a', listener);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listener).toHaveBeenCalledTimes(1);
     });
 
@@ -4794,7 +5053,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listenerA);
       store.subscribeChat('chat_b', listenerB);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listenerA).toHaveBeenCalledTimes(1);
       expect(listenerB).not.toHaveBeenCalled();
     });
@@ -4805,7 +5064,7 @@ describe('ChatSessionStore', () => {
       store.subscribeChat('chat_a', listener);
 
       store.acquire('chat_a', 'project_test');
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
 
       expect(listener).toHaveBeenCalledTimes(1);
     });
@@ -4817,7 +5076,7 @@ describe('ChatSessionStore', () => {
       const unsubscribe = store.subscribeChat('chat_a', listener);
       unsubscribe();
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       expect(listener).not.toHaveBeenCalled();
     });
   });
@@ -4855,7 +5114,7 @@ describe('ChatSessionStore', () => {
       expect(b.persistenceActorRef.getSnapshot().status).toBe('active');
       expect(b.draftActorRef.getSnapshot().status).toBe('active');
 
-      store.noteCreatedEmpty('chat_b');
+      store.noteCreatedEmpty('project_test', 'chat_b');
       expect(listenerB).toHaveBeenCalledTimes(1);
       expect(listenerA).not.toHaveBeenCalled();
 
@@ -4872,7 +5131,7 @@ describe('ChatSessionStore', () => {
         store.subscribeChat('chat_a', listener);
       }
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
       for (const listener of listeners) {
         expect(listener).toHaveBeenCalledTimes(1);
       }
@@ -4892,7 +5151,7 @@ describe('ChatSessionStore', () => {
       const fresh = vi.fn();
       store.subscribeChat('chat_a', fresh);
 
-      store.noteCreatedEmpty('chat_a');
+      store.noteCreatedEmpty('project_test', 'chat_a');
 
       expect(fresh).toHaveBeenCalledTimes(1);
       expect(stale).not.toHaveBeenCalled();
@@ -4915,7 +5174,7 @@ describe('ChatSessionStore', () => {
       try {
         unsubscribeStale();
         unsubscribeStaleProjection();
-        store.noteCreatedEmpty('chat_a');
+        store.noteCreatedEmpty('project_test', 'chat_a');
         expect(fresh).toHaveBeenCalledTimes(1);
         publishLogRows(store, 'chat_a', runningRows());
         expect(freshProjection).toHaveBeenCalledTimes(1);
@@ -4953,8 +5212,12 @@ describe('ChatSessionStore', () => {
       return { store, deps, session, hostCommand, unpublish };
     };
 
-    const queueAdmission = (chatId: string, hold?: { readonly started: () => void; readonly release: Promise<void> }) =>
-      publishChatTurnAdmission(chatId, async (gesture) => {
+    const queueAdmission = (
+      chat: Readonly<{ routeKey: string; chatId: string }>,
+      hold?: { readonly started: () => void; readonly release: Promise<void> },
+    ) => {
+      const { chatId } = chat;
+      return publishChatTurnAdmission(chat, async (gesture) => {
         if (gesture.kind !== 'send' || gesture.requestId === undefined) {
           throw new Error('Expected queued send');
         }
@@ -4979,10 +5242,12 @@ describe('ChatSessionStore', () => {
         };
         return {
           runId: gesture.requestId,
+          attempt: 0,
           leaseTurnId: gesture.message.id,
           request: { kind: 'send', message: gesture.message, command, queueId: gesture.queueId },
         };
       });
+    };
     const queuedGesture = (id: string): Extract<ChatTurnGesture, { kind: 'send' }> => ({
       kind: 'send',
       requestId: `req_${id}`,
@@ -5038,7 +5303,7 @@ describe('ChatSessionStore', () => {
             }),
           ),
         );
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         const stopConnector = store.publishProjectHostConnector(projectId, async () => ({
           hostCommand,
           placement: { hostId: current },
@@ -5130,7 +5395,7 @@ describe('ChatSessionStore', () => {
       const chatId = 'queue_cleanup_failure';
       const projectId = 'queue_project';
       const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       const failure = new Error('Draft cleanup failed');
       const release = vi.spyOn(store, 'releaseDraftAttachments').mockImplementation(async () => {
         expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
@@ -5170,7 +5435,7 @@ describe('ChatSessionStore', () => {
     it.each(['cancelled', 'failed'] as const)('should send a new message after observing %s', async (phase) => {
       const chatId = `queue_after_${phase}`;
       const { store, hostCommand, unpublish } = await open(chatId, 'queue_project');
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission({ routeKey: 'queue_project', chatId });
       try {
         publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, phase, 'old')]);
         await store.requestTurn(chatId, queuedGesture('new'));
@@ -5205,7 +5470,7 @@ describe('ChatSessionStore', () => {
         const reopened = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
         reopened.setDependencies(first.deps);
         const session = reopened.acquire(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         const disconnect = reopened.publishProjectHostConnector(projectId, async () =>
           mock<AgentHostClient>({
             hostCommand: first.hostCommand,
@@ -5257,7 +5522,7 @@ describe('ChatSessionStore', () => {
           lifecycleRow(3, 'admitted', 'different'),
           lifecycleRow(4, phase, 'different'),
         ]);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           store.refreshMessageQueue(chatId);
           await vi.waitFor(() => {
@@ -5278,7 +5543,7 @@ describe('ChatSessionStore', () => {
       const projectId = 'queue_project';
       const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
       const gate = Promise.withResolvers<ChatEntity | undefined>();
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       try {
         publishLogRows(store, chatId, runningRows('old'));
         deps.getChat.mockReturnValueOnce(gate.promise);
@@ -5306,7 +5571,7 @@ describe('ChatSessionStore', () => {
     it('should retain the empty intent captured before asynchronous attachment preparation', async () => {
       const chatId = 'queue_captured_before_stop';
       const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       try {
         publishLogRows(store, chatId, runningRows('old'));
         const queueIntent = store.captureMessageQueueIntent(chatId);
@@ -5336,7 +5601,7 @@ describe('ChatSessionStore', () => {
         publishLogRows(store, chatId, terminal);
         await store.requestTurn(chatId, queuedGesture('after'));
         publishLogRows(store, chatId, [...terminal, { ...lifecycleRow(3, phase, 'old'), attempt: 2 }]);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           store.refreshMessageQueue(chatId);
           await vi.waitFor(() => {
@@ -5360,7 +5625,7 @@ describe('ChatSessionStore', () => {
         const chatId = `queue_unhealthy_${state}`;
         const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
         const terminal = [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')];
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           if (state === 'incomplete') {
             publishLogPage(store, chatId, terminal, { cursor: 0, endCursor: 4 });
@@ -5389,44 +5654,34 @@ describe('ChatSessionStore', () => {
       const chatId = 'queue_fifo';
       const projectId = 'queue_project';
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       try {
         publishLogRows(store, chatId, runningRows('old'));
         await store.requestTurn(chatId, queuedGesture('one'));
         await store.requestTurn(chatId, queuedGesture('two'));
         await settle();
         expect(hostCommand).not.toHaveBeenCalled();
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'paused', 'old')]);
+        /* Each later read answers from where the last ended: a whole-log answer from 0 is a reset, which leaves the
+         * log unread until it is read again (turn reduction difference 8). */
+        publishLogRows(store, chatId, [lifecycleRow(2, 'paused', 'old')], 2);
         await settle();
         expect(hostCommand).not.toHaveBeenCalled();
-        publishLogRows(store, chatId, [
-          ...runningRows('old'),
-          lifecycleRow(2, 'paused', 'old'),
-          lifecycleRow(3, 'completed', 'old'),
-        ]);
+        publishLogRows(store, chatId, [lifecycleRow(3, 'completed', 'old')], 3);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(1);
         });
         await settle();
         expect(hostCommand.mock.calls.map(([command]) => command.type)).toEqual(['start']);
         expect(session.messageQueueRef.getSnapshot().context.items.map((item) => item.id)).toEqual(['two']);
-        publishLogRows(store, chatId, [
-          ...runningRows('old'),
-          lifecycleRow(2, 'paused', 'old'),
-          lifecycleRow(3, 'completed', 'old'),
-          lifecycleRow(4, 'admitted', 'req_one'),
-          lifecycleRow(5, 'running', 'req_one'),
-        ]);
+        publishLogRows(
+          store,
+          chatId,
+          [lifecycleRow(4, 'admitted', 'req_one'), lifecycleRow(5, 'running', 'req_one')],
+          4,
+        );
         await settle();
         expect(hostCommand).toHaveBeenCalledTimes(1);
-        publishLogRows(store, chatId, [
-          ...runningRows('old'),
-          lifecycleRow(2, 'paused', 'old'),
-          lifecycleRow(3, 'completed', 'old'),
-          lifecycleRow(4, 'admitted', 'req_one'),
-          lifecycleRow(5, 'running', 'req_one'),
-          lifecycleRow(6, 'completed', 'req_one'),
-        ]);
+        publishLogRows(store, chatId, [lifecycleRow(6, 'completed', 'req_one')], 6);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
@@ -5442,7 +5697,7 @@ describe('ChatSessionStore', () => {
       const chatId = 'queue_lost_ack';
       const projectId = 'queue_lost_project';
       const { store, deps, session, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       const charged = new Set<string>();
       hostCommand.mockImplementation(async (command) => {
         charged.add(command.commandId);
@@ -5460,7 +5715,7 @@ describe('ChatSessionStore', () => {
       const reopened = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       reopened.setDependencies(deps);
       const restored = reopened.acquire(chatId, projectId);
-      const unadmitReopened = queueAdmission(chatId);
+      const unadmitReopened = queueAdmission(session.key);
       const replay = vi.fn<AgentHostClient['hostCommand']>(async (command) => {
         charged.add(command.commandId);
         return { commandId: command.commandId, generation: 2, status: 'replayed', effect: 'durable', cursor: 1 };
@@ -5493,7 +5748,7 @@ describe('ChatSessionStore', () => {
       const chatId = 'queue_refused';
       const projectId = 'queue_refused_project';
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       hostCommand.mockResolvedValue({
         commandId: 'req_wait',
         generation: 1,
@@ -5530,7 +5785,7 @@ describe('ChatSessionStore', () => {
     it('should end a prepared message the host applied with nothing to do', async () => {
       const chatId = 'queue_no_decision';
       const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       hostCommand.mockRejectedValueOnce(new Error('Lost acknowledgement'));
       try {
         publishLogRows(store, chatId, []);
@@ -5565,7 +5820,7 @@ describe('ChatSessionStore', () => {
     it('should keep a Stop for a run the host answers live with nothing to do', async () => {
       const chatId = 'queue_no_decision_live';
       const { store, session, hostCommand, unpublish } = await open(chatId, 'queue_project');
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       const answer = Promise.withResolvers<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
       hostCommand.mockRejectedValueOnce(new Error('Lost acknowledgement'));
       try {
@@ -5614,7 +5869,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'queue_delete_connect';
         const projectId = 'queue_project';
         const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         const gate = Promise.withResolvers<void>();
         const disconnect = store.publishProjectHostConnector(projectId, async () => {
           await gate.promise;
@@ -5628,7 +5883,7 @@ describe('ChatSessionStore', () => {
               items: [{ command: { commandId: 'req_delete' } }],
             });
           });
-          await (deleted === 'chat' ? store.removeChat(chatId) : store.removeProject(projectId));
+          await (deleted === 'chat' ? store.removeChat(projectId, chatId) : store.removeProject(projectId));
           gate.resolve();
           await settle();
           expect(hostCommand).not.toHaveBeenCalled();
@@ -5650,7 +5905,7 @@ describe('ChatSessionStore', () => {
       const gate = Promise.withResolvers<ChatEntity | undefined>();
       deps.getChat.mockReturnValueOnce(gate.promise);
       const pending = store.requestTurn(chatId, queuedGesture('delete'));
-      await store.removeChat(chatId);
+      await store.removeChat(projectId, chatId);
       gate.resolve(chatRow(chatId, projectId));
       await expect(pending).rejects.toThrow('no longer open');
       expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toBeUndefined();
@@ -5658,11 +5913,45 @@ describe('ChatSessionStore', () => {
       store.release(chatId);
     });
 
+    it('should dispose a deleted chat whose queued send is admitted after the deletion, once nothing views it', async () => {
+      const chatId = 'queue_delete_admitted';
+      const projectId = 'queue_project';
+      const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
+      const admitting = Promise.withResolvers<void>();
+      const admitted = Promise.withResolvers<void>();
+      const unadmit = queueAdmission(
+        { routeKey: projectId, chatId },
+        { started: admitting.resolve, release: admitted.promise },
+      );
+      try {
+        publishLogRows(store, chatId, []);
+        const pending = store.requestTurn(chatId, queuedGesture('deleted'));
+        await admitting.promise;
+        /* The log now says it runs past what was read: neither the ledger (L1) nor the outbox (L2) can release a turn. */
+        publishLogPage(store, chatId, [], { cursor: 0, endCursor: 3 });
+        await store.removeChat(projectId, chatId);
+        store.release(chatId);
+        /* The admission answers after the deletion: its dispatch finds the queue stopped and sends nothing. */
+        admitted.resolve();
+        await pending.catch(() => undefined);
+        await settle();
+        expect(hostCommand).not.toHaveBeenCalled();
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toBeUndefined();
+        expect(session.stateActorRef.getSnapshot().status).toBe('stopped');
+        expect(store.get(chatId)).toBeUndefined();
+        expect(store.getLivenessSnapshot().chats).not.toHaveProperty(chatId);
+      } finally {
+        admitted.resolve();
+        unadmit();
+        unpublish();
+      }
+    });
+
     it('should target Steer at the observed run and wait for its durable cancellation', async () => {
       const chatId = 'queue_steer';
       const projectId = 'queue_steer_project';
       const { store, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission({ routeKey: projectId, chatId });
       try {
         publishLogRows(store, chatId, runningRows('old'));
         await store.requestTurn(chatId, queuedGesture('later'));
@@ -5679,7 +5968,7 @@ describe('ChatSessionStore', () => {
         expect(hostCommand.mock.calls[0]![0].payload).not.toHaveProperty('withdraw');
         await settle();
         expect(hostCommand).toHaveBeenCalledTimes(1);
-        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
+        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
         await vi.waitFor(() => {
           expect(hostCommand).toHaveBeenCalledTimes(2);
         });
@@ -5691,11 +5980,160 @@ describe('ChatSessionStore', () => {
       }
     });
 
+    it('should capture the live run a send interrupts, and only when it interrupts', async () => {
+      const chatId = 'queue_interrupt_intent';
+      const { store, unpublish } = await open(chatId, 'queue_project');
+      try {
+        publishLogRows(store, chatId, []);
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
+        publishLogRows(store, chatId, runningRows('old'));
+        expect(store.captureMessageQueueIntent(chatId)).toEqual({});
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: false })).toEqual({});
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({ steerRunId: 'old' });
+        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+        expect(store.captureMessageQueueIntent(chatId, { interrupt: true })).toEqual({});
+      } finally {
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should write an interrupting send with Send now’s steer and hand the turn straight to it', async () => {
+      const chatId = 'queue_interrupt';
+      const projectId = 'queue_interrupt_project';
+      const { store, deps, hostCommand, unpublish } = await open(chatId, projectId);
+      const unadmit = queueAdmission({ routeKey: projectId, chatId });
+      try {
+        publishLogRows(store, chatId, runningRows('old'));
+        await store.requestTurn(chatId, queuedGesture('later'));
+        const queueIntent = store.captureMessageQueueIntent(chatId, { interrupt: true });
+        await store.requestTurn(chatId, { ...queuedGesture('urgent'), queueIntent });
+        /* One write: the entry is steering from the moment it is in the outbox. */
+        expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
+          items: [
+            { id: 'later' },
+            { id: 'urgent', steer: { type: 'cancel', payload: { chatId, runId: 'old', supersede: true } } },
+          ],
+        });
+        await vi.waitFor(() => {
+          expect(hostCommand).toHaveBeenCalledTimes(1);
+        });
+        expect(hostCommand.mock.calls[0]![0]).toMatchObject({
+          type: 'cancel',
+          payload: { runId: 'old', supersede: true },
+        });
+        publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
+        await vi.waitFor(() => {
+          expect(hostCommand).toHaveBeenCalledTimes(2);
+        });
+        expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+      } finally {
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should queue an interrupting send without a steer while another entry is already steering', async () => {
+      const chatId = 'queue_interrupt_behind_steer';
+      const projectId = 'queue_interrupt_project';
+      const { store, deps, unpublish } = await open(chatId, projectId);
+      const unadmit = queueAdmission({ routeKey: projectId, chatId });
+      try {
+        publishLogRows(store, chatId, runningRows('old'));
+        await store.requestTurn(chatId, { ...queuedGesture('first'), queueIntent: { steerRunId: 'old' } });
+        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: 'old' } });
+        const { items } = deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
+          items: ReadonlyArray<Readonly<{ id: string; steer?: unknown }>>;
+        };
+        expect(items.map((item) => item.id)).toEqual(['first', 'second']);
+        expect(items[0]).toHaveProperty('steer');
+        expect(items[1]).not.toHaveProperty('steer');
+      } finally {
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it('should queue an interrupting send without a steer while another entry is being admitted', async () => {
+      const chatId = 'queue_interrupt_behind_admission';
+      const projectId = 'queue_interrupt_project';
+      const { store, deps, unpublish } = await open(chatId, projectId);
+      const admitting = Promise.withResolvers<void>();
+      const admitted = Promise.withResolvers<void>();
+      const unadmit = queueAdmission(
+        { routeKey: projectId, chatId },
+        { started: admitting.resolve, release: admitted.promise },
+      );
+      try {
+        publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
+        const first = store.requestTurn(chatId, queuedGesture('first'));
+        await admitting.promise;
+        /* Captured while `old` ran; written while `first`, with no command yet, is being admitted. */
+        await store.requestTurn(chatId, { ...queuedGesture('second'), queueIntent: { steerRunId: 'old' } });
+        const { items } = deps.client.json(chatMessageQueuePath(projectId, chatId)) as {
+          items: ReadonlyArray<Readonly<{ id: string; steer?: unknown }>>;
+        };
+        expect(items.map((item) => item.id)).toEqual(['first', 'second']);
+        expect(items[1]).not.toHaveProperty('steer');
+        admitted.resolve();
+        await first;
+      } finally {
+        admitted.resolve();
+        unadmit();
+        unpublish();
+        store.release(chatId);
+      }
+    });
+
+    it.each([
+      { code: 'RUN_NOT_LIVE', details: { state: 'completed' } },
+      { code: 'CHAT_RUN_LIVE', details: { state: 'running', runId: 'successor' } },
+    ])(
+      'should send an interrupting send as an ordinary send once its run has ended, when the steer is refused $code',
+      async ({ code, details }) => {
+        const chatId = `queue_interrupt_refused_${code}`;
+        const projectId = 'queue_interrupt_project';
+        const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
+        hostCommand.mockImplementationOnce(async (command) => ({
+          commandId: command.commandId,
+          generation: 1,
+          status: 'refused',
+          effect: 'not-applied',
+          code,
+          message: 'The run is not live.',
+          details,
+        }));
+        const unadmit = queueAdmission(session.key);
+        try {
+          publishLogRows(store, chatId, runningRows('old'));
+          await store.requestTurn(chatId, { ...queuedGesture('urgent'), queueIntent: { steerRunId: 'old' } });
+          await vi.waitFor(() => {
+            expect(hostCommand).toHaveBeenCalledTimes(1);
+          });
+          await settle();
+          /* Held, not failed, and never retargeted at another run. */
+          expect(hostCommand).toHaveBeenCalledTimes(1);
+          expect(session.messageQueueRef.getSnapshot().value).not.toBe('failed');
+          publishLogRows(store, chatId, [lifecycleRow(2, 'completed', 'old')], 2);
+          await vi.waitFor(() => {
+            expect(hostCommand).toHaveBeenCalledTimes(2);
+          });
+          expect(hostCommand.mock.calls[1]![0]).toMatchObject({ type: 'start', commandId: 'req_urgent' });
+        } finally {
+          unadmit();
+          unpublish();
+          store.release(chatId);
+        }
+      },
+    );
+
     it('should send Send now again without `supersede` to a host that cannot read it', async () => {
       const chatId = 'queue_steer_older_host';
       const projectId = 'queue_steer_project';
       const { store, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission({ routeKey: projectId, chatId });
       hostCommand.mockImplementationOnce(async (command) => ({
         commandId: command.commandId,
         generation: 1,
@@ -5728,7 +6166,7 @@ describe('ChatSessionStore', () => {
       const second = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       second.setDependencies(first.deps);
       second.acquire(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission({ routeKey: projectId, chatId });
       const disconnect = second.publishProjectHostConnector(projectId, async () =>
         mock<AgentHostClient>({
           hostCommand: first.hostCommand,
@@ -5737,23 +6175,24 @@ describe('ChatSessionStore', () => {
           close: async () => undefined,
         }),
       );
-      const old = [...runningRows('old'), lifecycleRow(2, 'completed', 'old')];
+      /* Each later read answers from where the last ended; a whole-log answer from 0 would be a reset. */
+      const ended = [lifecycleRow(2, 'completed', 'old')];
       try {
         publishLogRows(first.store, chatId, runningRows('old'));
         publishLogRows(second, chatId, runningRows('old'));
         await first.store.requestTurn(chatId, queuedGesture('one'));
         await second.requestTurn(chatId, queuedGesture('two'));
-        publishLogRows(first.store, chatId, old);
+        publishLogRows(first.store, chatId, ended, 2);
         await vi.waitFor(() => {
           expect(first.hostCommand).toHaveBeenCalledTimes(1);
         });
-        publishLogRows(second, chatId, old);
+        publishLogRows(second, chatId, ended, 2);
         second.refreshMessageQueue(chatId);
         await settle();
         expect(first.hostCommand).toHaveBeenCalledTimes(1);
-        const finished = [...old, lifecycleRow(3, 'admitted', 'req_one'), lifecycleRow(4, 'completed', 'req_one')];
-        publishLogRows(first.store, chatId, finished);
-        publishLogRows(second, chatId, finished);
+        const finished = [lifecycleRow(3, 'admitted', 'req_one'), lifecycleRow(4, 'completed', 'req_one')];
+        publishLogRows(first.store, chatId, finished, 3);
+        publishLogRows(second, chatId, finished, 3);
         await vi.waitFor(() => {
           expect(first.hostCommand).toHaveBeenCalledTimes(2);
         });
@@ -5775,7 +6214,7 @@ describe('ChatSessionStore', () => {
       const chatId = 'queue_receipt';
       const projectId = 'queue_receipt_project';
       const { store, session, hostCommand, unpublish } = await open(chatId, projectId);
-      const unadmit = queueAdmission(chatId);
+      const unadmit = queueAdmission(session.key);
       hostCommand.mockRejectedValue(new Error('Lost receipt'));
       try {
         publishLogRows(store, chatId, []);
@@ -5837,7 +6276,7 @@ describe('ChatSessionStore', () => {
         const { store, session, hostCommand, unpublish } = await open(chatId, 'departing_project');
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('first'));
@@ -5873,7 +6312,7 @@ describe('ChatSessionStore', () => {
       it('should show a handed-over send once, even when a later request reaches the thread before it ends', async () => {
         const chatId = 'departing_once';
         const { store, session, unpublish } = await open(chatId, 'departing_project');
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('first'));
@@ -5916,10 +6355,9 @@ describe('ChatSessionStore', () => {
         const chatId = 'departing_behind_live';
         const { store, session, unpublish } = await open(chatId, 'departing_project');
         const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, runningRows('live'));
-          session.stateActorRef.send({ type: 'runLifecycle', phase: 'running', runId: 'live' });
           await store.requestTurn(chatId, queuedGesture('behind'));
           const queuedIds = (): string[] => session.messageQueueRef.getSnapshot().context.items.map(({ id }) => id);
           await vi.waitFor(() => {
@@ -5947,12 +6385,12 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('withdrawn'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           expect(session.messages.at(-1)?.id).toBe('withdrawn');
           expect(session.draftActorRef.getSnapshot().context.draftText).toBe('');
@@ -5996,7 +6434,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockResolvedValueOnce(writerLocked('req_waits')).mockResolvedValueOnce(writerLocked('req_waits'));
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('waits'));
@@ -6039,7 +6477,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'departing_host_wait_line';
         const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('line'));
@@ -6076,7 +6514,7 @@ describe('ChatSessionStore', () => {
           }
           return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 3 };
         });
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('lost'));
@@ -6110,7 +6548,7 @@ describe('ChatSessionStore', () => {
         hostCommand.mockImplementation(async () => {
           throw Object.assign(new Error('The host stopped answering.'), { code: 'PEER_UNRESPONSIVE' });
         });
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           const settled = [...runningRows('old'), lifecycleRow(2, 'completed', 'old')];
           publishLogRows(store, chatId, settled);
@@ -6151,7 +6589,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'early_reappended';
         const projectId = 'early_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [
             logRow(0, { runId: 'req_dup', type: 'run.lifecycle', state: 'admitted', attempt: 1, commandId: 'req_dup' }),
@@ -6201,7 +6639,7 @@ describe('ChatSessionStore', () => {
           code: 'PEER_GONE',
           message: 'The host went away.',
         }));
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('transport'));
@@ -6239,7 +6677,7 @@ describe('ChatSessionStore', () => {
             persisted.push(event.error);
           }
         });
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('wire'));
@@ -6271,8 +6709,8 @@ describe('ChatSessionStore', () => {
           throw Object.assign(new Error('The host stopped answering.'), { code: 'PEER_UNRESPONSIVE' });
         });
         coded.hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
-        const unadmitLost = queueAdmission('departing_cue_lost');
-        const unadmitCoded = queueAdmission('departing_cue_coded');
+        const unadmitLost = queueAdmission(lost.session.key);
+        const unadmitCoded = queueAdmission(coded.session.key);
         try {
           const settled = [...runningRows('old'), lifecycleRow(2, 'completed', 'old')];
           publishLogRows(lost.store, 'departing_cue_lost', settled);
@@ -6306,7 +6744,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         hostCommand.mockImplementation(async (command) => writerLocked(command.commandId));
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('stopped'));
@@ -6314,7 +6752,7 @@ describe('ChatSessionStore', () => {
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledTimes(2);
           });
-          expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'dispatched' } })).toBe(true);
+          expect(session.stateActorRef.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
 
           store.stopRun(chatId, 'stop-button');
 
@@ -6352,7 +6790,7 @@ describe('ChatSessionStore', () => {
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admitting = Promise.withResolvers<void>();
         const admitted = Promise.withResolvers<void>();
-        const unadmit = queueAdmission(chatId, { started: admitting.resolve, release: admitted.promise });
+        const unadmit = queueAdmission(session.key, { started: admitting.resolve, release: admitted.promise });
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           session.draftActorRef.send({ type: 'setDraftText', text: 'queued_during_open abc' });
@@ -6383,7 +6821,7 @@ describe('ChatSessionStore', () => {
           expect(hostCommand).not.toHaveBeenCalled();
           /* Taken back, not failed: no queue error and no failed turn (locally the old removal failed the delivery). */
           expect(session.messageQueueRef.getSnapshot().context.error).toBeUndefined();
-          expect(session.stateActorRef.getSnapshot().context.failureReason).toBeUndefined();
+          expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(false);
           expect(queuedSendOutcome(cancel.signal)).toBe('cancelled');
           expect(session.draftActorRef.getSnapshot().context.draftText).toBe('queued_during_open abc');
           expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
@@ -6405,7 +6843,7 @@ describe('ChatSessionStore', () => {
           await answered.promise;
           return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 3 };
         });
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           const persisted = watchedWrite({
@@ -6431,6 +6869,44 @@ describe('ChatSessionStore', () => {
           store.release(chatId);
         }
       });
+      it('should take back an interrupting send cancelled before its steer reached the host', async () => {
+        const chatId = 'composer_cancel_steering';
+        const projectId = 'departing_project';
+        const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
+        try {
+          publishLogRows(store, chatId, runningRows('old'));
+          const persisted = watchedWrite({
+            store,
+            client: deps.client,
+            path: chatMessageQueuePath(projectId, chatId),
+            chatId,
+          });
+          const cancel = new AbortController();
+
+          const requested = store.requestTurn(
+            chatId,
+            { ...queuedGesture('interrupting'), queueIntent: { steerRunId: 'old' } },
+            { signal: cancel.signal },
+          );
+          await vi.waitFor(() => {
+            expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({
+              items: [{ id: 'interrupting', steer: { type: 'cancel' } }],
+            });
+          });
+          cancel.abort();
+          persisted.resolve();
+          await requested;
+
+          expect(queuedSendOutcome(cancel.signal)).toBe('cancelled');
+          expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({ items: [] });
+          expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
+          expect(hostCommand).not.toHaveBeenCalled();
+        } finally {
+          unpublish();
+          store.release(chatId);
+        }
+      });
+
       it('should return a send its host refused without applying it to the composer, sent once (H-1)', async () => {
         const chatId = 'departing_host_refusal';
         const projectId = 'departing_project';
@@ -6443,7 +6919,7 @@ describe('ChatSessionStore', () => {
           code: 'HOST_NOT_PAIRED',
           message: 'This host is not paired.',
         }));
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('refused_host'));
@@ -6451,7 +6927,8 @@ describe('ChatSessionStore', () => {
             expect(session.draftActorRef.getSnapshot().context.draftText).toBe('refused_host');
             expect(deps.client.json(chatMessageQueuePath(projectId, chatId))).toMatchObject({ items: [] });
           });
-          expect(session.stateActorRef.getSnapshot().context.failureReason).toBe('This host is not paired.');
+          /* The machine's refused state carries no reason: the stamped gesture refusal is the one carrier (turn reduction TF5). */
+          expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
           expect(store.hostWaitOf(chatId)).toBeUndefined();
           expect(hostCommand).toHaveBeenCalledOnce();
         } finally {
@@ -6476,7 +6953,7 @@ describe('ChatSessionStore', () => {
             message: 'That agent is not available on this host.',
           };
         });
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('kept'));
@@ -6502,7 +6979,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'departing_refused';
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
-        const unadmit = publishChatTurnAdmission(chatId, async () => {
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => {
           throw new Error('You have no credits left.');
         });
         try {
@@ -6636,12 +7113,12 @@ describe('ChatSessionStore', () => {
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
         const admit = vi.fn(async () => admission.promise);
-        const unadmit = publishChatTurnAdmission(chatId, admit);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, admit);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('first'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           await store.requestTurn(chatId, queuedGesture('behind'));
           store.stopRun(chatId, 'stop-button');
@@ -6666,21 +7143,25 @@ describe('ChatSessionStore', () => {
         }
       });
 
-      it('should let a send go out when its chat is closed, rather than take it back', async () => {
+      /* Superseded by turn reduction difference 6 (W6b): the sidebar Stop withdraws the gesture being admitted, so a
+       * send stopped by closing its chat goes back to the composer as from the composer's Stop. It used to go out. */
+      it('should take a send back to the composer when its chat is closed during admission', async () => {
         const chatId = 'departing_closed';
         const { store, session, unpublish } = await open(chatId, 'departing_project');
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission(session.key, async () => admission.promise);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('closing'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           store.stopRun(chatId, 'close-chat');
-          expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
-          expect(session.messageQueueRef.getSnapshot().context.items.map(({ id }) => id)).toEqual(['closing']);
-          expect(session.draftActorRef.getSnapshot().context.draftText).toBe('');
+          expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(false);
+          await vi.waitFor(() => {
+            expect(session.draftActorRef.getSnapshot().context.draftText).toBe('closing');
+            expect(session.messageQueueRef.getSnapshot().context.items).toEqual([]);
+          });
         } finally {
           unadmit();
           unpublish();
@@ -6691,9 +7172,10 @@ describe('ChatSessionStore', () => {
       /* Staging re-check 7: a refused send kept in the outbox (the composer held other text) named its reason in the
        * strip as the gateway's raw JSON, read aloud as a second alert. The chat's failure region already says why. */
       it("should say a kept refused send wasn't sent without the failure's raw text", async () => {
-        const chatId = 'departing_refused_coded';
+        /* A `chat_` id: the chat's record takes the stamped refusal only for a valid chat id. */
+        const chatId = 'chat_departing_refused_coded';
         const projectId = 'departing_project';
-        const { store, session, unpublish } = await open(chatId, projectId);
+        const { store, session, deps, unpublish } = await open(chatId, projectId);
         const coded = JSON.stringify({
           category: 'auth',
           title: 'Authentication Error',
@@ -6704,19 +7186,28 @@ describe('ChatSessionStore', () => {
         const refusal = new Promise<never>((_resolve, reject) => {
           refuse = reject;
         });
-        const unadmit = publishChatTurnAdmission(chatId, async () => refusal);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => refusal);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('refused_coded'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           session.draftActorRef.send({ type: 'setDraftText', text: 'refused_coded abc' });
+          /* The turn host stamps the refusal as the gesture's, on the chat's record, before its admission fails (TF5,
+           * TD4 rule 3). */
+          const stamped = parseAdmissionFailureForPersistence(new Error(coded));
+          holdRecord(deps, chatRow(chatId, projectId));
+          session.persistenceActorRef.send({ type: 'setPersistedError', error: stamped });
+          await vi.waitFor(() => {
+            expect(session.persistenceActorRef.getSnapshot().matches({ errorPersistence: 'idle' })).toBe(true);
+          });
           refuse(new Error(coded));
           await vi.waitFor(() => {
             expect(session.messageQueueRef.getSnapshot().context.error).toBeDefined();
           });
-          expect(session.stateActorRef.getSnapshot().context.failureReason).toContain('Authentication Error');
+          /* The reason is the stamped gesture refusal's (TF5): the machine's refused state carries none. */
+          expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
           expect(session.messageQueueRef.getSnapshot().context.error).toBe('This message wasn’t sent.');
         } finally {
           unadmit();
@@ -6733,12 +7224,12 @@ describe('ChatSessionStore', () => {
         const refusal = new Promise<never>((_resolve, reject) => {
           refuse = reject;
         });
-        const unadmit = publishChatTurnAdmission(chatId, async () => refusal);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => refusal);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('refused'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           await store.requestTurn(chatId, queuedGesture('behind'));
           refuse(new Error('You have no credits left.'));
@@ -6816,12 +7307,12 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('kept'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           session.draftActorRef.send({ type: 'setDraftText', text: 'a newer thought' });
 
@@ -6849,7 +7340,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, runningRows('old'));
           await store.requestTurn(chatId, queuedGesture('later'));
@@ -6858,10 +7349,10 @@ describe('ChatSessionStore', () => {
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
           await vi.waitFor(() => {
             expect(store.departingSendOf(chatId)).toBe('urgent');
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
 
           store.stopRun(chatId, 'stop-button');
@@ -6887,7 +7378,7 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, runningRows('old'));
           await store.requestTurn(chatId, queuedGesture('urgent'));
@@ -6895,9 +7386,9 @@ describe('ChatSessionStore', () => {
           await vi.waitFor(() => {
             expect(hostCommand).toHaveBeenCalledOnce();
           });
-          publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'cancelled', 'old')]);
+          publishLogRows(store, chatId, [lifecycleRow(2, 'cancelled', 'old')], 2);
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
           session.draftActorRef.send({ type: 'setDraftText', text: 'a newer thought' });
 
@@ -7239,7 +7730,7 @@ describe('ChatSessionStore', () => {
       it('should stop calling a handed-over send departing once the log has its request', async () => {
         const chatId = 'departing_logged';
         const { store, session, unpublish } = await open(chatId, 'departing_project');
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission(session.key);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('first'));
@@ -7324,12 +7815,12 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('twice'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
 
           store.stopRun(chatId, 'stop-button');
@@ -7356,12 +7847,12 @@ describe('ChatSessionStore', () => {
         const projectId = 'departing_project';
         const { store, session, deps, hostCommand, unpublish } = await open(chatId, projectId);
         const admission = pending<never>();
-        const unadmit = publishChatTurnAdmission(chatId, async () => admission.promise);
+        const unadmit = publishChatTurnAdmission({ routeKey: projectId, chatId }, async () => admission.promise);
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('raced'));
           await vi.waitFor(() => {
-            expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(true);
+            expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(true);
           });
 
           store.stopRun(chatId, 'stop-button');
@@ -7431,7 +7922,7 @@ describe('ChatSessionStore', () => {
       it('should let go of a Stop once its own run ended, even when a later run is already current', async () => {
         const chatId = 'stop_aimed_run';
         const { store, hostCommand, unpublish } = await open(chatId, 'departing_project');
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         try {
           publishLogRows(store, chatId, [...runningRows('old'), lifecycleRow(2, 'completed', 'old')]);
           await store.requestTurn(chatId, queuedGesture('first'));
@@ -7526,7 +8017,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'handoff_ended_during_ack';
         const projectId = 'departing_project';
         const { store, deps, unpublish } = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         const acknowledging = pending<undefined>();
         const written = pending<undefined>();
         const write = deps.client.writeFile.bind(deps.client);
@@ -7580,7 +8071,7 @@ describe('ChatSessionStore', () => {
         const { store, deps, hostCommand, unpublish } = await open(chatId, 'departing_project');
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         hostCommand.mockImplementationOnce(async () => answer.promise);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: 'departing_project', chatId });
         /* The acknowledgement's write, which hands the run over and lets go of the entry, fails once. */
         const write = deps.client.writeFile.bind(deps.client);
         let failures = 1;
@@ -7624,7 +8115,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'replay_accepted_shown';
         const projectId = 'departing_project';
         const first = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
         publishLogRows(first.store, chatId, []);
         await first.store.requestTurn(chatId, queuedGesture('replayed'));
@@ -7639,7 +8130,7 @@ describe('ChatSessionStore', () => {
         await vi.waitFor(() => {
           expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
         });
-        const unadmitReopened = queueAdmission(chatId);
+        const unadmitReopened = queueAdmission(session.key);
         const replay = vi.fn<AgentHostClient['hostCommand']>(async () => ({
           commandId: 'req_replayed',
           generation: 2,
@@ -7675,7 +8166,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'replay_wire_version';
         const projectId = 'departing_project';
         const first = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
         publishLogRows(first.store, chatId, []);
         await first.store.requestTurn(chatId, queuedGesture('replayed_wire'));
@@ -7696,7 +8187,7 @@ describe('ChatSessionStore', () => {
             persisted.push(event.error);
           }
         });
-        const unadmitReopened = queueAdmission(chatId);
+        const unadmitReopened = queueAdmission(session.key);
         const replay = vi.fn<AgentHostClient['hostCommand']>(async (command) => ({
           commandId: command.commandId,
           generation: 2,
@@ -7733,7 +8224,7 @@ describe('ChatSessionStore', () => {
         const chatId = 'stop_refused_replay';
         const projectId = 'departing_project';
         const first = await open(chatId, projectId);
-        const unadmit = queueAdmission(chatId);
+        const unadmit = queueAdmission({ routeKey: projectId, chatId });
         first.hostCommand.mockRejectedValueOnce(new Error('Acknowledgement lost'));
         publishLogRows(first.store, chatId, []);
         await first.store.requestTurn(chatId, queuedGesture('replayed'));
@@ -7748,7 +8239,7 @@ describe('ChatSessionStore', () => {
         await vi.waitFor(() => {
           expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
         });
-        const unadmitReopened = queueAdmission(chatId);
+        const unadmitReopened = queueAdmission(session.key);
         const answer = pending<Awaited<ReturnType<AgentHostClient['hostCommand']>>>();
         const replay = vi.fn<AgentHostClient['hostCommand']>(async () => answer.promise);
         const client = mock<AgentHostClient>({
@@ -7789,10 +8280,9 @@ describe('ChatSessionStore', () => {
     });
 
     it('should retain a streaming follow-up without cancelling the active run', async () => {
-      const { store, session, hostCommand, unpublish } = await open('chat_queue', 'project_queue');
+      const { store, hostCommand, unpublish } = await open('chat_queue', 'project_queue');
       try {
         publishLogRows(store, 'chat_queue', runningRows('run_streaming'));
-        session.stateActorRef.send({ type: 'runLifecycle', phase: 'running', runId: 'run_streaming' });
         await store.requestTurn('chat_queue', {
           kind: 'send',
           message: {
@@ -7949,10 +8439,11 @@ describe('ChatSessionStore', () => {
       startTurnOwner(store, 'resource_two_sends');
       const admitted = Promise.withResolvers<void>();
       const second = buildUserMessage({ text: 'second message' });
-      publishChatTurnAdmission('chat_two_sends', async (gesture) => {
+      publishChatTurnAdmission(session.key, async (gesture) => {
         await admitted.promise;
         return {
           runId: 'run_two_sends',
+          attempt: 0,
           leaseTurnId: undefined,
           request:
             gesture.kind === 'send'
@@ -7988,10 +8479,11 @@ describe('ChatSessionStore', () => {
       const session = store.acquire('chat_send_then_edit', 'resource_send_then_edit');
       startTurnOwner(store, 'resource_send_then_edit');
       const admitted = Promise.withResolvers<void>();
-      publishChatTurnAdmission('chat_send_then_edit', async (gesture) => {
+      publishChatTurnAdmission(session.key, async (gesture) => {
         await admitted.promise;
         return {
           runId: 'run_send_then_edit',
+          attempt: 0,
           leaseTurnId: undefined,
           request:
             gesture.kind === 'send'
@@ -8121,39 +8613,6 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('serves the remembered composer trays before the transcript loads, and the settled ones after (U10)', async () => {
-      const memory = new Map<string, string>();
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const chatId = 'chat_remembered_tray';
-      memory.set(`tau:chat-composer-trays:${chatId}`, 'todo');
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps();
-      deps.getChat.mockImplementation(async (id) => chatRow(id, 'project_tray'));
-      store.setDependencies(deps);
-      try {
-        const session = store.acquire(chatId, 'project_tray');
-        await settle();
-        // Known before the log answers, so the lane can hold the tray's height from its first commit.
-        expect(session.transcript).toBe('loading');
-        expect(session.rememberedComposerTrays).toEqual(['todo']);
-
-        // The log settles with no task list: the tray is released, and the device forgets it.
-        publishLogPage(store, chatId, [], { cursor: 0, endCursor: 0 });
-        await vi.waitFor(() => {
-          expect(session.transcript).toBe('empty');
-        });
-        expect(session.rememberedComposerTrays).toEqual([]);
-        expect(memory.has(`tau:chat-composer-trays:${chatId}`)).toBe(false);
-      } finally {
-        store.release(chatId);
-        vi.unstubAllGlobals();
-      }
-    });
-
     it('does not go back to loading once a retried read answers, and latches a refused read as settled (I21)', async () => {
       const projectId = 'project_retried_read';
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
@@ -8207,7 +8666,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       const session = store.acquire('chat_created_empty', projectId);
       // A chat acquired without the note still waits for its log.
       const other = store.acquire('chat_not_noted', projectId);
@@ -8240,7 +8699,7 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       expect(store.acquire('chat_created_empty', projectId).transcript).toBe('empty');
       store.release('chat_created_empty');
 
@@ -8258,9 +8717,9 @@ describe('ChatSessionStore', () => {
       const deps = createStubDeps();
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
       store.setDependencies(deps);
-      store.noteCreatedEmpty('chat_created_empty');
+      store.noteCreatedEmpty(projectId, 'chat_created_empty');
       // Deleted before it was ever opened, so no projection holds it.
-      await store.removeChat('chat_created_empty');
+      await store.removeChat(projectId, 'chat_created_empty');
 
       const reopened = store.acquire('chat_created_empty', projectId);
       try {
@@ -8270,7 +8729,26 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('keeps a chat loading, and its remembered tray, while the history from other devices is still read (I21, U10)', async () => {
+    it('shows a chat created empty as empty only in the working copy that created it (I21, project identity W5, audit row 22)', async () => {
+      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
+      const deps = createStubDeps();
+      deps.getChat.mockImplementation(async (id) => chatRow(id, 'copy_created'));
+      store.setDependencies(deps);
+      store.noteCreatedEmpty('copy_created', 'chat_created_empty');
+      /* A delete in another copy leaves the creating copy's fact alone. */
+      await store.removeChat('copy_other', 'chat_created_empty');
+      const other = store.acquire('chat_created_empty', 'copy_other');
+      const created = store.acquire('chat_created_empty', 'copy_created');
+      try {
+        expect(other.transcript).toBe('loading');
+        expect(created.transcript).toBe('empty');
+      } finally {
+        store.release(created.key);
+        store.release(other.key);
+      }
+    });
+
+    it('keeps a chat loading while the history from other devices is still read (I21)', async () => {
       const projectId = 'project_foreign_pending';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8294,14 +8772,6 @@ describe('ChatSessionStore', () => {
         }
         return readDirectory(path);
       });
-      const memory = new Map<string, string>();
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      memory.set('tau:chat-composer-trays:chat_foreign_pending', 'todo');
-      memory.set('tau:chat-composer-trays:chat_foreign_unreadable', 'todo');
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8319,8 +8789,6 @@ describe('ChatSessionStore', () => {
         publishLogPage(store, 'chat_foreign_unreadable', [], { cursor: 0, endCursor: 0 });
         await settle();
         expect(session.transcript).toBe('loading');
-        expect(session.rememberedComposerTrays).toEqual(['todo']);
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_pending')).toBe('todo');
 
         scan.resolve(['other-device.jsonl']);
         await vi.waitFor(() => {
@@ -8328,22 +8796,20 @@ describe('ChatSessionStore', () => {
         });
         expect(reports).not.toContain('empty');
 
-        // A scan that fails has settled the load, and nothing was read to forget the tray by.
+        // A scan that fails has settled the load.
         expect(unreadable.transcript).toBe('loading');
         failedScan.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
         await vi.waitFor(() => {
           expect(unreadable.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_unreadable')).toBe('todo');
       } finally {
         unsubscribe();
         store.release('chat_foreign_pending');
         store.release('chat_foreign_unreadable');
-        vi.unstubAllGlobals();
       }
     });
 
-    it('settles against the scan of other devices whatever order it ends in, and keeps the tray when it read nothing (I21, U10)', async () => {
+    it('settles against the scan of other devices whatever order it ends in (I21)', async () => {
       const projectId = 'project_foreign_order';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8366,12 +8832,6 @@ describe('ChatSessionStore', () => {
         }
         return readDirectory(path);
       });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_scan_failed_first', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8384,12 +8844,11 @@ describe('ChatSessionStore', () => {
       });
       try {
         await settle();
-        // The scan failed before the local log answered: the load settles, and nothing was read to forget the tray by.
+        // The scan failed before the local log answered: the load settles.
         publishLogPage(store, 'chat_scan_failed_first', [], { cursor: 0, endCursor: 0 });
         await vi.waitFor(() => {
           expect(failedFirst.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_scan_failed_first')).toBe('todo');
 
         // A refused local read does not show the chat empty while the turns that ran elsewhere are on their way.
         store.receiveHostReadAnswer('chat_refused_pending', { status: 'refused', reason: 'unreadable' });
@@ -8404,11 +8863,10 @@ describe('ChatSessionStore', () => {
         unsubscribe();
         store.release('chat_scan_failed_first');
         store.release('chat_refused_pending');
-        vi.unstubAllGlobals();
       }
     });
 
-    it('waits for the watched scan of other devices, and keeps the tray when that watch closes unread (I21, U10)', async () => {
+    it('waits for the watched scan of other devices, and settles when that watch closes unread (I21)', async () => {
       const projectId = 'project_foreign_watch';
       const client = createMemoryClient();
       const rows = readFileSync(
@@ -8432,15 +8890,6 @@ describe('ChatSessionStore', () => {
         }),
         dispose: vi.fn(),
       });
-      const memory = new Map<string, string>([
-        ['tau:chat-composer-trays:chat_watched', 'todo'],
-        ['tau:chat-composer-trays:chat_watch_closed', 'todo'],
-      ]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8457,21 +8906,18 @@ describe('ChatSessionStore', () => {
         publishLogPage(store, 'chat_watch_closed', [], { cursor: 0, endCursor: 0 });
         await settle();
         expect(watched.transcript).toBe('loading');
-        expect(memory.get('tau:chat-composer-trays:chat_watched')).toBe('todo');
         scan.resolve(['other-device.jsonl']);
         await vi.waitFor(() => {
           expect(watched.transcript).toBe('loaded');
         });
         expect(reports).not.toContain('empty');
 
-        // A watch that closed before it read anything settles the load without forgetting the tray.
+        // A watch that closed before it read anything settles the load.
         expect(closed.transcript).toBe('empty');
-        expect(memory.get('tau:chat-composer-trays:chat_watch_closed')).toBe('todo');
       } finally {
         unsubscribe();
         store.release('chat_watched');
         store.release('chat_watch_closed');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -8556,19 +9002,13 @@ describe('ChatSessionStore', () => {
       }
     });
 
-    it('settles a chat whose foreign watch closed after it read, without forgetting the tray (I21, U10)', async () => {
+    it('settles a chat whose foreign watch closed after it read (I21)', async () => {
       const projectId = 'project_watch_closed_after_read';
       const closed = Promise.withResolvers<void>();
       const watch: NonNullable<ChatSessionDeps['watchRecordFile']> = () => ({
         ready: Promise.resolve(),
         closed: closed.promise,
         dispose: vi.fn(),
-      });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_closed_after_read', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
       });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps();
@@ -8584,10 +9024,8 @@ describe('ChatSessionStore', () => {
         await vi.waitFor(() => {
           expect(session.transcript).toBe('empty');
         });
-        expect(memory.get('tau:chat-composer-trays:chat_closed_after_read')).toBe('todo');
       } finally {
         store.release('chat_closed_after_read');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -8600,12 +9038,6 @@ describe('ChatSessionStore', () => {
       vi.spyOn(client, 'readdir').mockImplementation(async (path) =>
         path === events ? scan.promise : readDirectory(path),
       );
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_partial_page', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
       const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
       const deps = createStubDeps(client);
       deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
@@ -8633,10 +9065,8 @@ describe('ChatSessionStore', () => {
         scan.resolve([]);
         await settle();
         expect(session.transcript).toBe('loading');
-        expect(memory.get('tau:chat-composer-trays:chat_partial_page')).toBe('todo');
       } finally {
         store.release('chat_partial_page');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -8728,111 +9158,6 @@ describe('ChatSessionStore', () => {
         expect(session.transcript).toBe('loading');
       } finally {
         store.release('chat_rescan_failed');
-      }
-    });
-
-    it('remembers trays only from a transcript that holds the local log (U10)', async () => {
-      const projectId = 'project_foreign_only';
-      const client = createMemoryClient();
-      const rows = readFileSync(
-        new URL(
-          '../../../../packages/agent-host/specs/ChatLog/recorded/in-project-ping-pong-turn.jsonl',
-          pathToFileURL(import.meta.filename),
-        ),
-        'utf8',
-      );
-      const eventsOf = (chatId: string): string => `/projects/${projectId}/.tau/chats/${chatId}/events`;
-      const scans = new Map<string, PromiseWithResolvers<string[]>>();
-      const foreignChats = ['chat_foreign_refused', 'chat_foreign_unanswered'];
-      await Promise.all(
-        foreignChats.map(async (chatId) =>
-          client.writeFile(`${eventsOf(chatId)}/other-device.jsonl`, new TextEncoder().encode(rows)),
-        ),
-      );
-      for (const chatId of foreignChats) {
-        scans.set(eventsOf(chatId), Promise.withResolvers<string[]>());
-      }
-      const readDirectory = client.readdir.bind(client);
-      vi.spyOn(client, 'readdir').mockImplementation(async (path) => scans.get(path)?.promise ?? readDirectory(path));
-      const memory = new Map<string, string>([
-        ['tau:chat-composer-trays:chat_foreign_refused', 'todo'],
-        ['tau:chat-composer-trays:chat_foreign_unanswered', 'todo'],
-      ]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps(client);
-      deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
-      store.setDependencies(deps);
-      const refused = store.acquire('chat_foreign_refused', projectId);
-      const unanswered = store.acquire('chat_foreign_unanswered', projectId);
-      try {
-        await settle();
-        // This device's log is refused for good: the other device's turns show, but they are not the whole chat.
-        store.receiveHostReadAnswer('chat_foreign_refused', { status: 'refused', reason: 'unreadable' });
-        scans.get(eventsOf('chat_foreign_refused'))?.resolve(['other-device.jsonl']);
-        await vi.waitFor(() => {
-          expect(refused.transcript).toBe('loaded');
-        });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_refused')).toBe('todo');
-
-        // This device's log has not answered yet.
-        scans.get(eventsOf('chat_foreign_unanswered'))?.resolve(['other-device.jsonl']);
-        await vi.waitFor(() => {
-          expect(unanswered.transcript).toBe('loaded');
-        });
-        expect(memory.get('tau:chat-composer-trays:chat_foreign_unanswered')).toBe('todo');
-      } finally {
-        store.release('chat_foreign_refused');
-        store.release('chat_foreign_unanswered');
-        vi.unstubAllGlobals();
-      }
-    });
-
-    it('keeps the remembered tray when the foreign scan failed, even once local turns show (U10)', async () => {
-      const projectId = 'project_failed_scan_turns';
-      const client = createMemoryClient();
-      const events = `/projects/${projectId}/.tau/chats/chat_failed_scan_turns/events`;
-      const readDirectory = client.readdir.bind(client);
-      vi.spyOn(client, 'readdir').mockImplementation(async (path) => {
-        if (path === events) {
-          throw Object.assign(new Error('EIO'), { code: 'EIO' });
-        }
-        return readDirectory(path);
-      });
-      const memory = new Map<string, string>([['tau:chat-composer-trays:chat_failed_scan_turns', 'todo']]);
-      vi.stubGlobal('localStorage', {
-        getItem: (key: string) => memory.get(key) ?? null,
-        setItem: (key: string, value: string) => memory.set(key, value),
-        removeItem: (key: string) => memory.delete(key),
-      });
-      const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession });
-      const deps = createStubDeps(client);
-      deps.getChat.mockImplementation(async (id) => chatRow(id, projectId));
-      store.setDependencies(deps);
-      const session = store.acquire('chat_failed_scan_turns', projectId);
-      try {
-        await settle();
-        publishLogRows(store, 'chat_failed_scan_turns', [
-          ...runningRows('run_failed_scan'),
-          logRow(2, {
-            runId: 'run_failed_scan',
-            type: 'message.appended',
-            message: { id: 'failed-scan-reply', role: 'assistant', content: 'Local.' },
-          }),
-          lifecycleRow(3, 'completed', 'run_failed_scan'),
-        ]);
-        await vi.waitFor(() => {
-          expect(session.transcript).toBe('loaded');
-        });
-        // The task list may live in the history the scan could not read.
-        expect(memory.get('tau:chat-composer-trays:chat_failed_scan_turns')).toBe('todo');
-      } finally {
-        store.release('chat_failed_scan_turns');
-        vi.unstubAllGlobals();
       }
     });
 
@@ -9301,7 +9626,7 @@ describe('ChatSessionStore — composer records (W7)', () => {
     store.acquire(chatId, projectId);
     await settle();
 
-    await expect(store.removeChat(chatId)).resolves.toBeUndefined();
+    await expect(store.removeChat(projectId, chatId)).resolves.toBeUndefined();
     store.release(chatId);
   });
 
@@ -9329,7 +9654,7 @@ describe('ChatSessionStore — composer records (W7)', () => {
     session.draftActorRef.send({ type: 'setDraftText', text: 'typed then deleted' });
 
     store.release(chatId);
-    await store.removeChat(chatId);
+    await store.removeChat(projectId, chatId);
     // What the chat store does once the live composer has let go.
     client.files.delete(composerPath(projectId, chatId));
     await settle();
@@ -9521,7 +9846,7 @@ describe('ChatSessionStore — unread restore and live-record deletion (W8)', ()
       expect(client.json(composerPath(projectId, chatId))).toMatchObject({ draft: { id: 'draft' } });
     });
 
-    await store.removeChat(chatId);
+    await store.removeChat(projectId, chatId);
     expect(client.json(composerPath(projectId, chatId))).toBeUndefined();
 
     session.composerRecordRef.send({ type: 'patch', fields: { draft: draft('after delete') } });
@@ -10573,8 +10898,8 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
   /* What reached the chat's admission: the resume lands there, and is refused so no host is needed. */
   const admitted: ChatTurnGesture[] = [];
-  const admitNothing = (chatId: string): void => {
-    publishAdmission(chatId, (gesture) => {
+  const admitNothing = (chat: Readonly<{ routeKey: string; chatId: string }>): void => {
+    publishAdmission(chat, (gesture) => {
       admitted.push(gesture);
       throw new Error('Refused by the row.');
     });
@@ -10584,7 +10909,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     const clock = new StepClock();
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession: chatSessionOnRoute, clock });
     store.setDependencies(createStubDeps());
-    admitNothing(chatId);
+    admitNothing({ routeKey: `project_${chatId}`, chatId });
     const session = store.acquire(chatId, `project_${chatId}`);
     await vi.waitFor(() => {
       expect(session.persistenceActorRef.getSnapshot().context.isLoadingChat).toBe(false);
@@ -10606,14 +10931,14 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     const { clock, store, session } = await openOnClock('chat_r5_rate');
     // The resume is still being admitted: its card stays up until the run reports.
     const admission = Promise.withResolvers<never>();
-    publishAdmission(session.chatId, async (gesture) => {
+    publishAdmission(session.key, async (gesture) => {
       admitted.push(gesture);
       return admission.promise;
     });
 
     publishLogRows(store, session.chatId, rateLimitedRows('run_r5_rate'));
 
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
       kind: 'rateLimit',
       runId: 'run_r5_rate',
       attempt: 1,
@@ -10635,7 +10960,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     admission.reject(new Error('Row over.'));
     await vi.waitFor(() => {
-      expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'admitting' } })).toBe(false);
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'admitting' })).toBe(false);
     });
     store.release(session.chatId);
   });
@@ -10649,7 +10974,12 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       expect(continues()).toEqual([{ kind: 'continue' }]);
       expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     });
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toBeUndefined();
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
+    /* D21 (W6e): the raw key is cleared too, not only hidden by the selector. */
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw key, whatever the per-state types say.
+    expect(
+      (session.stateActorRef.getSnapshot().context as { readonly autoResume?: unknown }).autoResume,
+    ).toBeUndefined();
 
     clock.advance(60_000);
     await Promise.resolve();
@@ -10660,7 +10990,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
   it('should end a resume the host never takes, so the card does not wait on it for good', async () => {
     const { clock, store, session } = await openOnClock('chat_r5_undispatched');
     // Admitted, but no host connector is published, so the dispatch fails.
-    publishAdmission(session.chatId, (gesture) => {
+    publishAdmission(session.key, (gesture) => {
       admitted.push(gesture);
       const request: ChatRequest = { kind: 'continue' };
       return request;
@@ -10676,7 +11006,12 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     clock.advance(600_000);
     await Promise.resolve();
     expect(continues()).toHaveLength(1);
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toBeUndefined();
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toBeUndefined();
+    /* D21 (W6e): the raw key is cleared too, not only hidden by the selector. */
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- the raw key, whatever the per-state types say.
+    expect(
+      (session.stateActorRef.getSnapshot().context as { readonly autoResume?: unknown }).autoResume,
+    ).toBeUndefined();
     store.release(session.chatId);
   });
 
@@ -10688,12 +11023,13 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       commandId: 'req_r5_held',
       payload: { chatId: session.chatId, runId },
     };
-    const hostCommand = vi.fn(async () => Promise.withResolvers<CommandAnswer>().promise);
+    const reply = Promise.withResolvers<CommandAnswer>();
+    const hostCommand = vi.fn(async () => reply.promise);
     const unpublish = store.publishProjectHostConnector('project_chat_r5_held', async () =>
       mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
     );
     // The store's resume is admitted; the person's gesture after it is refused.
-    publishAdmission(session.chatId, (gesture) => {
+    publishAdmission(session.key, (gesture) => {
       admitted.push(gesture);
       if (admitted.length > 1) {
         throw new Error('Refused by the row.');
@@ -10706,17 +11042,71 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     await vi.waitFor(() => {
       expect(hostCommand).toHaveBeenCalledOnce();
     });
-    expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'dispatched' } })).toBe(true);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'dispatched' })).toBe(true);
     // The person resumes by hand while the store's resume is with the host; the gesture is held over it.
     void store.requestTurn(session.chatId, { kind: 'continue' });
-    // The store's resume ends without reaching the run, as a refused dispatch reports it.
-    session.stateActorRef.send({ type: 'runLifecycle', phase: 'failed' });
+    // The store's resume ends without reaching the run: the host refuses it, which releases its turn (TD3 row 3).
+    reply.resolve({
+      commandId: command.commandId,
+      generation: 1,
+      status: 'refused',
+      effect: 'not-applied',
+      code: 'INVALID_REQUEST',
+      message: 'Refused.',
+    });
 
     await vi.waitFor(() => {
       expect(admitted).toHaveLength(2);
-      expect(session.stateActorRef.getSnapshot().matches({ run: 'failed' })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
       expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
     });
+    unpublish();
+    store.release(session.chatId);
+  });
+
+  it('should end the wait when the resume is refused by its host answer at dispatch, the turn released to refused', async () => {
+    const { clock, store, session } = await openOnClock('chat_r5_answer');
+    const runId = 'run_r5_answer';
+    const command: HostCommand = {
+      type: 'resume',
+      commandId: 'req_r5_answer',
+      payload: { chatId: session.chatId, runId },
+    };
+    const reply = Promise.withResolvers<CommandAnswer>();
+    const hostCommand = vi.fn(async () => reply.promise);
+    const unpublish = store.publishProjectHostConnector('project_chat_r5_answer', async () =>
+      mock<AgentHostClient>({ catchUp: writerOwnedCatchUp, hostCommand, close: vi.fn(async () => undefined) }),
+    );
+    publishAdmission(session.key, (gesture) => {
+      admitted.push(gesture);
+      return { kind: 'continue', command };
+    });
+    publishLogRows(store, session.chatId, rateLimitedRows(runId));
+
+    clock.advance(3000);
+    await vi.waitFor(() => {
+      expect(hostCommand).toHaveBeenCalledOnce();
+    });
+    expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'resuming' })).toBe(true);
+    // Refused for good: TD3 row 3 releases the turn in this step, and the resume's wait ends with it.
+    reply.resolve({
+      commandId: command.commandId,
+      generation: 1,
+      status: 'refused',
+      effect: 'not-applied',
+      code: 'INVALID_REQUEST',
+      message: 'Refused.',
+    });
+
+    await vi.waitFor(() => {
+      expect(session.stateActorRef.getSnapshot().matches({ run: 'refused' })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
+    });
+    // Spent: nothing is resumed again on the clock, and the card offers Resume by hand.
+    clock.advance(600_000);
+    await Promise.resolve();
+    expect(continues()).toHaveLength(1);
+    expect(hostCommand).toHaveBeenCalledOnce();
     unpublish();
     store.release(session.chatId);
   });
@@ -10724,7 +11114,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
   it('should wait anew when the resumed run fails again on its next attempt', async () => {
     const { clock, store, session } = await openOnClock('chat_r5_again');
     const admission = Promise.withResolvers<never>();
-    publishAdmission(session.chatId, async (gesture) => {
+    publishAdmission(session.key, async (gesture) => {
       admitted.push(gesture);
       return admission.promise;
     });
@@ -10734,7 +11124,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
       expect(continues()).toHaveLength(1);
     });
     admission.reject(new Error('Settled by the row.'));
-    publishAdmission(session.chatId, (gesture) => {
+    publishAdmission(session.key, (gesture) => {
       admitted.push(gesture);
       throw new Error('Refused by the row.');
     });
@@ -10756,7 +11146,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     );
 
     await vi.waitFor(() => {
-      expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({
+      expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({
         key: 'rateLimit:run_r5_again:2',
         delayMilliseconds: 4000,
       });
@@ -10780,7 +11170,7 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
         status: 503,
       }),
     );
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'providerUnavailable' });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'providerUnavailable' });
     clock.advance(2000);
 
     await vi.waitFor(() => {
@@ -10819,13 +11209,13 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     const clock = new StepClock();
     const store = new ChatSessionStore({ projectSessions: liveSessions, chatSession: chatSessionOnRoute, clock });
     store.setDependencies(createStubDeps());
-    admitNothing('chat_r5_read');
+    admitNothing({ routeKey: 'project_r5_read', chatId: 'chat_r5_read' });
     const releaseObservation = store.observe('chat_r5_read', 'project_r5_read');
     publishLogRows(store, 'chat_r5_read', rateLimitedRows('run_r5_read'));
 
     const session = store.acquire('chat_r5_read', 'project_r5_read');
 
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit' });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit' });
     store.release(session.chatId);
     releaseObservation();
   });
@@ -10842,9 +11232,9 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
     expect(session.stateActorRef.getSnapshot().matches({ autoResume: 'idle' })).toBe(true);
 
     // Its route publishes the admission again: the same failed attempt is still the page's to resume.
-    admitNothing(session.chatId);
+    admitNothing(session.key);
     store.refreshMessageQueue(session.chatId);
-    expect(session.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit', attempt: 1 });
+    expect(selectAutoResumePlan(session.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });
     clock.advance(3000);
     await vi.waitFor(() => {
       expect(continues()).toEqual([{ kind: 'continue' }]);
@@ -10866,10 +11256,11 @@ describe('ChatSessionStore — the chat resumes on its own (audit R5)', () => {
 
     // The closed chat's admission went with it; its route publishes a new one when it opens again.
     expect(store.get(session.chatId)).toBeUndefined();
-    admitNothing(session.chatId);
+    admitNothing(session.key);
     const reopened = store.acquire(session.chatId, 'project_chat_r5_closed');
-    publishLogRows(store, session.chatId, rateLimitedRows('run_r5_closed'));
-    expect(reopened.stateActorRef.getSnapshot().context.autoResume).toMatchObject({ kind: 'rateLimit', attempt: 1 });
+    /* The projection was kept: the reopened view's read answers from where it ends, an answer the log is read by. */
+    publishLogRows(store, session.chatId, [], rateLimitedRows('run_r5_closed').length);
+    expect(selectAutoResumePlan(reopened.stateActorRef.getSnapshot())).toMatchObject({ kind: 'rateLimit', attempt: 1 });
     clock.advance(3000);
     await vi.waitFor(() => {
       expect(continues()).toEqual([{ kind: 'continue' }]);
@@ -10903,15 +11294,19 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
     return { store, session };
   };
 
-  it('should leave observing when one read folds a run’s running and its end', async () => {
+  /* Restated for turn reduction TD1 (W6b): the machine keeps no copy of a run, so another page's run never moves it; the
+   * row reads the run from the log. These rows used to assert the copy left `observing` or `running`. */
+  it('should stay idle while one read folds another page’s run’s running and its end', async () => {
     const { store, session } = await openChat('chat_a1_folded');
     publishLogRows(store, 'chat_a1_folded', [lifecycleRow(0, 'admitted')]);
-    expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'observing' } })).toBe(true);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_folded')?.ledger.runs['run_1']?.lifecycle).toBe('admitted');
 
     publishLogRows(store, 'chat_a1_folded', [lifecycleRow(1, 'running'), lifecycleRow(2, 'completed')], 1);
 
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'queued' })).toBe(false);
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'running' })).toBe(false);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_folded')?.ledger.runs['run_1']?.lifecycle).toBe('completed');
+    expect(store.getChatStatus('chat_a1_folded')).toBe('ready');
     store.release('chat_a1_folded');
   });
 
@@ -10921,14 +11316,15 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
 
     publishLogRows(store, 'chat_a1_cancelled', [lifecycleRow(1, 'cancelled')], 1);
 
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'queued' })).toBe(false);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    expect(store.getProjection('chat_a1_cancelled')?.ledger.runs['run_1']?.lifecycle).toBe('cancelled');
     store.release('chat_a1_cancelled');
   });
 
-  it('should stop running when one read ends the presented run and a whole later one', async () => {
+  it('should stay idle when one read ends another page’s run and a whole later one', async () => {
     const { store, session } = await openChat('chat_a1_later');
     publishLogRows(store, 'chat_a1_later', [lifecycleRow(0, 'admitted', 'run_1'), lifecycleRow(1, 'running', 'run_1')]);
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'running' })).toBe(true);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
 
     publishLogRows(
       store,
@@ -10942,14 +11338,19 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
       2,
     );
 
-    expect(session.stateActorRef.getSnapshot().matches({ run: 'running' })).toBe(false);
+    expect(session.stateActorRef.getSnapshot().matches({ run: 'idle' })).toBe(true);
+    const { runs } = store.getProjection('chat_a1_later')!.ledger;
+    expect([runs['run_1']?.lifecycle, runs['run_2']?.lifecycle]).toEqual(['completed', 'completed']);
+    expect(store.getChatStatus('chat_a1_later')).toBe('ready');
     store.release('chat_a1_later');
   });
 
-  it('should admit a held gesture once the other tab’s run that interrupted its admission ends', async () => {
+  /* Restated for difference 8 (W6b): a gesture made before the first read is held for it, so the other tab's run the
+   * read shows is asked to stop before anything is admitted, and the gesture is admitted once that run ends. */
+  it('should admit a gesture held for the first read once the other tab’s run that read shows ends', async () => {
     const { store, session } = await openChat('chat_a1_held');
     const admitted = vi.fn();
-    const unpublish = publishChatTurnAdmission('chat_a1_held', async (gesture, signal) => {
+    const unpublish = publishChatTurnAdmission(session.key, async (gesture, signal) => {
       admitted(gesture.kind);
       return new Promise((_resolve, reject) => {
         signal?.addEventListener('abort', () => {
@@ -10959,16 +11360,17 @@ describe('ChatSessionStore — a run this page did not start ends here too (audi
     });
     try {
       void store.requestTurn('chat_a1_held', { kind: 'regenerate' });
-      await vi.waitFor(() => {
-        expect(admitted).toHaveBeenCalledOnce();
-      });
+      await settle();
+      expect(admitted).not.toHaveBeenCalled();
+      expect(session.stateActorRef.getSnapshot().matches({ run: { holding: { log: 'unread' } } })).toBe(true);
       publishLogRows(store, 'chat_a1_held', [lifecycleRow(0, 'admitted', 'run_other')]);
-      expect(session.stateActorRef.getSnapshot().matches({ run: { queued: 'observing' } })).toBe(true);
+      expect(session.stateActorRef.getSnapshot().matches({ run: { holding: { log: 'asked' } } })).toBe(true);
+      expect(admitted).not.toHaveBeenCalled();
 
       publishLogRows(store, 'chat_a1_held', [lifecycleRow(1, 'cancelled', 'run_other')], 1);
 
       await vi.waitFor(() => {
-        expect(admitted).toHaveBeenCalledTimes(2);
+        expect(admitted).toHaveBeenCalledOnce();
       });
     } finally {
       unpublish();
@@ -11002,7 +11404,8 @@ describe('ChatSessionStore — early outbox (E2d)', () => {
     });
     expect(deps.client.json('/.tau/composers/chats/project_e/pending.json')).toMatchObject({ items: [] });
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledWith('chat_e');
+    /* The route's own copy of the chat (audit row 22), never another copy's that holds the same id. */
+    expect(refresh).toHaveBeenCalledWith({ routeKey: 'project_e', chatId: 'chat_e' });
   });
 
   it("should queue a Send on a route that names a chat in that chat's own queue", async () => {

@@ -45,18 +45,71 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
 
 /**
  * A status frame shared against the one stored (U2): a frame is a structured clone, so every facet is a new object
  * whether it changed or not; this keeps each unchanged facet, and the whole projection when nothing changed, so a
- * reader that selects a facet re-renders only when that facet does.
+ * reader that selects a facet re-renders only when that facet does. A client tells its listeners only when the shared
+ * projection is a new one: an equal frame keeps the stored identity and says nothing.
  */
 const shareStatus = (
   stored: RevisionStatusProjection | undefined,
   incoming: RevisionStatusProjection,
 ): RevisionStatusProjection => replaceEqualDeep(stored, incoming);
+
+/**
+ * Name a host's checkout route by the copy's route key (project identity W8). A host that serves one folder by its
+ * project id, as the daemon that served the page does, routes its live checkout `/projects/<projectId>` and a linked one
+ * `/checkouts/<projectId>/<id>`; the page mounts a minted copy's routes under the copy's key. A route the host already
+ * names by the key, as the desktop host does, is kept.
+ *
+ * @param root - The route the host named.
+ * @param held - The project the copy holds.
+ * @param key - The copy's route key.
+ * @returns The route under the copy's key.
+ */
+const copyRoute = (root: string, held: string, key: string): string => {
+  if (held === key) {
+    return root;
+  }
+  if (root === `/projects/${held}`) {
+    return `/projects/${key}`;
+  }
+  const linked = `/checkouts/${held}/`;
+  return root.startsWith(linked) ? `/checkouts/${key}/${root.slice(linked.length)}` : root;
+};
+
+/**
+ * A host status projection with its checkout routes named by the copy's route key ({@link copyRoute}).
+ *
+ * @param status - The projection the host sent.
+ * @param held - The project the copy holds.
+ * @param key - The copy's route key.
+ * @returns The projection the page mounts by.
+ */
+const copyRoutedStatus = (status: RevisionStatusProjection, held: string, key: string): RevisionStatusProjection => {
+  if (held === key) {
+    return status;
+  }
+  /* A frame is validated only for the project it names, so a frame with no branch list keeps none. */
+  const branches = status.branches as RevisionStatusProjection['branches'] | undefined;
+  return {
+    ...status,
+    ...(status.checkoutRoot === undefined ? {} : { checkoutRoot: copyRoute(status.checkoutRoot, held, key) }),
+    ...(branches === undefined
+      ? {}
+      : {
+          branches: branches.map((branch) =>
+            branch.checkoutRoot === undefined
+              ? branch
+              : { ...branch, checkoutRoot: copyRoute(branch.checkoutRoot, held, key) },
+          ),
+        }),
+  };
+};
 
 /**
  * A client's connection half: everything but the identity commands, which
@@ -313,12 +366,34 @@ export type RevisionCommands = Readonly<{
  *
  * @public
  */
+/** The working copy a revision client opens its root for (project identity W4). @public */
+export type RevisionClientCopy = Readonly<{
+  /** The device's key for the directory: the worker's route, locks and marks. */
+  workingCopyId: WorkingCopyId;
+  /** The project the directory is a copy of: every cloud call names it (I5). */
+  projectId: ProjectId;
+  /** The record devices the device saw when it found the copy a byte copy, whose first-open step is owed (OQ19, OQ20). */
+  cloudHeld?: Readonly<{ devices: readonly string[] }>;
+}>;
+
 export type RevisionStatusServices = Readonly<{
   /**
    * Whether a native host, not the file-manager worker, serves this page's revision roots: Tau Desktop's launcher, or
    * the daemon that served a `tau serve` page.
    */
   hostServesRevisions: () => boolean;
+  /**
+   * The working copy a client's key names (project identity W4): its device key, the project it is a copy of, which
+   * names it to the cloud, and whether its first-open hold step is owed (OQ19). Absent, or answering nothing, the key
+   * is the project id of the one copy it names, and nothing is owed.
+   */
+  copyOf?: (key: string) => RevisionClientCopy | undefined;
+  /**
+   * Every new status a client receives, by the client's key, from the worker's root and a native host's alike (a frame
+   * equal to the one held was already told): the one place the page observes a copy's revision status, so the app keeps
+   * what it says about the copy on its row (project identity OQ5, OQ7).
+   */
+  onStatus?: (key: string, status: RevisionStatusProjection) => void;
   /** The Tau API origin this page is signed in to (`TAU_API_URL`). */
   apiBaseUrl: () => string;
   /** The signed-in person's GitHub connections (D2, D33). */
@@ -418,19 +493,31 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       typeof error === 'object' && error !== null && 'code' in error && error.code === 'STALE_REVISION_CONNECTION';
 
     const applyStatus = (value: JsonValue): void => {
+      /* The host is dialed with the project the copy holds, so its frames name that id, never a minted route key
+       * (project identity W8), as the worker root's frames do. A key no row names is the one copy's project id. */
+      const projectId = services.copyOf?.(input.projectId)?.projectId ?? input.projectId;
       if (
         value === null ||
         typeof value !== 'object' ||
         Array.isArray(value) ||
         !('projectId' in value) ||
-        value['projectId'] !== input.projectId
+        value['projectId'] !== projectId
       ) {
         throw Object.assign(new Error('The host returned an invalid revision projection.'), {
           code: 'INVALID_REVISION_RESPONSE',
         });
       }
-      status = shareStatus(status, value as unknown as RevisionStatusProjection);
+      const shared = shareStatus(
+        status,
+        copyRoutedStatus(value as unknown as RevisionStatusProjection, projectId, input.projectId),
+      );
+      /* Every answer carries the projection, and the stream replays it on subscribing: most repeat the stored one. */
+      if (shared === status) {
+        return;
+      }
+      status = shared;
       listeners.emit();
+      services.onStatus?.(input.projectId, status);
     };
     const connect =
       input.connect ?? (async (): Promise<AgentChannelClient> => services.openHostChannel(input.projectId));
@@ -712,8 +799,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       recordEditorConflict: async (conflict) =>
         (await ask({ command: 'recordEditorConflict', ...conflict })) as unknown as EditorConflictOutcome,
       /* The host answers the verb with the checkout the registry made, or its refusal (B7: an answer, never a bound). */
-      createBranch: async (name, from) =>
-        branchCreatedOf(await ask({ command: 'createBranch', name, ...(from === undefined ? {} : { from }) }), name),
+      createBranch: async (name, from) => {
+        const created = branchCreatedOf(
+          await ask({ command: 'createBranch', name, ...(from === undefined ? {} : { from }) }),
+          name,
+        );
+        const projectId = services.copyOf?.(input.projectId)?.projectId ?? input.projectId;
+        return { ...created, checkoutRoot: copyRoute(created.checkoutRoot, projectId, input.projectId) };
+      },
       open: () => {
         // async-iife: bootstrap -- project lifecycle owns this connection and errors surface as toasts.
         void (async (): Promise<void> => {
@@ -1350,8 +1443,13 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        status = shareStatus(status, data.status);
-        listeners.emit();
+        const shared = shareStatus(status, data.status);
+        /* A port that connects is sent the projection it may already hold. */
+        if (shared !== status) {
+          status = shared;
+          listeners.emit();
+          services.onStatus?.(input.projectId, status);
+        }
         return;
       }
       if (data.type === 'event') {
@@ -1389,10 +1487,14 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       });
       opened.port2.start();
       /* W19/R5: the frame carries who serves this project's revisions (P31). */
+      /* W4: the copy's two keys and its hold flag; the worker keys the root by the first and the cloud by the second. */
+      const copy = services.copyOf?.(input.projectId);
       input.worker.postMessage(
         {
           type: 'revisionsConnect',
-          projectId: input.projectId,
+          workingCopyId: copy?.workingCopyId ?? input.projectId,
+          projectId: copy?.projectId ?? input.projectId,
+          ...(copy?.cloudHeld === undefined ? {} : { cloudHeld: copy.cloudHeld }),
           port: opened.port1,
           hostServesRevisions: services.hostServesRevisions(),
         },
@@ -1739,7 +1841,9 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
        * whatever W7 mounts — sends the same URL, because none of them has to
        * know it. */
       const apiBaseUrl = services.apiBaseUrl();
-      const resolved = url ?? (kind === 'tau' ? tauRemoteUrl(apiBaseUrl, projectId) : undefined);
+      /* The cloud repository is the project's, never the copy's key (audit row 26, I5). */
+      const cloudProjectId = services.copyOf?.(projectId)?.projectId ?? projectId;
+      const resolved = url ?? (kind === 'tau' ? tauRemoteUrl(apiBaseUrl, cloudProjectId) : undefined);
       /* A GitHub remote is reached with the GitHub sign-in on this session
        * (S34). The token is minted here, where `authClient` lives, and handed
        * to the worker for the requests it makes; a session that can no longer

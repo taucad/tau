@@ -90,10 +90,15 @@ const selfHostDeploymentAnswer = JSON.stringify({
  * The same SSE shape `uiInstallAgentHostGatewayFixture` serves the browser
  * host, so the two hosts are driven by an identical provider wire and any
  * difference in the transcript is a difference in the *host*, not the model.
+ *
+ * With `holdAfter`, the held request opens its text block and streams that
+ * many leading characters of the closing text before it waits, so the hold
+ * parks the step inside the block rather than before it.
  */
-const startStubGateway = async (
-  heldRequest: number,
-): Promise<{
+const startStubGateway = async ({
+  heldRequest,
+  holdAfter,
+}: Readonly<{ heldRequest: number; holdAfter: number | undefined }>): Promise<{
   readonly url: URL;
   readonly server: HttpServer;
   readonly release: () => void;
@@ -167,6 +172,22 @@ const startStubGateway = async (
           usage: { output_tokens: 8 },
         });
       } else {
+        const split = currentRequest === heldRequest && holdAfter !== undefined ? holdAfter : 0;
+        const openBlock = (): void => {
+          writeEvent('content_block_start', {
+            type: 'content_block_start',
+            index: 0,
+            content_block: { type: 'text', text: '' },
+          });
+        };
+        if (split > 0) {
+          openBlock();
+          writeEvent('content_block_delta', {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'text_delta', text: tauServeFinalText.slice(0, split) },
+          });
+        }
         /* The held request waits until the test releases it, so "the page went
          * away mid-run" is deterministic rather than timing-dependent. */
         if (currentRequest === heldRequest && !released) {
@@ -176,15 +197,13 @@ const startStubGateway = async (
           await gate.promise;
           secondRequestHeld = false;
         }
-        writeEvent('content_block_start', {
-          type: 'content_block_start',
-          index: 0,
-          content_block: { type: 'text', text: '' },
-        });
+        if (split === 0) {
+          openBlock();
+        }
         writeEvent('content_block_delta', {
           type: 'content_block_delta',
           index: 0,
-          delta: { type: 'text_delta', text: tauServeFinalText },
+          delta: { type: 'text_delta', text: tauServeFinalText.slice(split) },
         });
         writeEvent('content_block_stop', { type: 'content_block_stop', index: 0 });
         writeEvent('message_delta', {
@@ -274,6 +293,11 @@ export type TauServeFixtureOptions = {
    * turn. `secondRequestHeld` reports this request's hold.
    */
   readonly heldRequest?: number | undefined;
+  /**
+   * Characters of the closing text the held request streams, inside its open text block, before it waits (chat
+   * reconnect W2, run G2). Absent, the held request waits before its block starts.
+   */
+  readonly holdAfter?: number | undefined;
   /** Extra environment for the daemon, such as `TAU_E2E_RUN_TIMING_SCALE`. */
   readonly env?: Readonly<Record<string, string>> | undefined;
 };
@@ -302,7 +326,7 @@ export const startTauServeFixture = async (options: TauServeFixtureOptions = {})
     'utf8',
   );
   const relay = await startStubRelay();
-  const gateway = await startStubGateway(options.heldRequest ?? 1);
+  const gateway = await startStubGateway({ heldRequest: options.heldRequest ?? 1, holdAfter: options.holdAfter });
   /** One daemon process; `agentPort` 0 picks a free port, a restart passes the one the first took. */
   const launch = (agentPort: number) => {
     const child = spawn(

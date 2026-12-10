@@ -439,6 +439,29 @@ describe('view cube adapter', () => {
     expect(gizmo.update).toHaveBeenCalledOnce();
   });
 
+  it('should ask for no frame when a presented change turns it: the change asks for the frame that draws both', () => {
+    const harness = createHarness();
+    harness.attachCube();
+    const gizmo = harness.gizmo();
+    // `three-viewport-gizmo` asks for a frame from `update()` whenever the camera it mirrors turned.
+    gizmo.update.mockImplementation(() => {
+      gizmo.dispatchEvent({ type: 'invalidate' });
+    });
+    gizmo.update.mockClear();
+    harness.state.invalidate.mockClear();
+
+    for (const retarget of harness.consumers) {
+      retarget(harness.rig.orthographicCamera, createDriverSnapshot(0, 1));
+    }
+
+    expect(gizmo.update).toHaveBeenCalledOnce();
+    expect(harness.state.invalidate).not.toHaveBeenCalled();
+
+    // Outside a presented change, the cube's own requests still reach the canvas (a hover, an animation step).
+    gizmo.dispatchEvent({ type: 'invalidate' });
+    expect(harness.state.invalidate).toHaveBeenCalledOnce();
+  });
+
   it('should follow the camera target unless the cube holds the lock or animates', () => {
     const harness = createHarness();
     harness.attachCube();
@@ -517,7 +540,7 @@ describe('view cube adapter', () => {
 
       expect([gizmo.options.roll, ...restyles(gizmo).map((options) => options.roll)]).toEqual([roll, roll]);
       expect(gizmo.options.navigation).toEqual({ enabled: true });
-      expect(gizmo.options.offset).toEqual({ top: 24, bottom: 24, right: 24 });
+      expect(gizmo.options.offset).toEqual({ top: 8, bottom: 8, right: 8 });
     },
   );
 

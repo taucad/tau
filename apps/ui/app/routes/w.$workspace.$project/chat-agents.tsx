@@ -4,7 +4,7 @@ import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-
 import { useEffect, useReducer } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Bot, Circle, CircleAlert, Clock3, FolderGit2, GitBranch, Radio, ShieldAlert, XIcon } from 'lucide-react';
+import { Bot, Circle, CircleAlert, Clock3, FolderGit2, GitBranch, Radio, ShieldAlert } from 'lucide-react';
 import type { ProjectSlugs } from '@taucad/files-ui/utils/project-url.utils';
 import { projectChatUrl } from '@taucad/files-ui/utils/project-url.utils';
 import { cn } from '@taucad/ui/utils/cn';
@@ -20,13 +20,11 @@ import { Button } from '@taucad/ui/components/button';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 type AgentsPanelBodyProps = {
   readonly metadataByChatId?: Readonly<Record<string, AgentProjectionMetadata>>;
@@ -90,16 +88,7 @@ export const ChatAgents = ({
 }): React.JSX.Element => (
   <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
     <FloatingPanelContent>
-      <FloatingPanelContentHeader>
-        <FloatingPanelContentTitle>Agents</FloatingPanelContentTitle>
-        <FloatingPanelContentHeaderActions>
-          <FloatingPanelClose
-            label='Close Agents'
-            icon={XIcon}
-            tooltipContent={(isOpen) => <div>{isOpen ? 'Close' : 'Open'} Agents</div>}
-          />
-        </FloatingPanelContentHeaderActions>
-      </FloatingPanelContentHeader>
+      <PaneHeader title='Agents' />
       <FloatingPanelContentBody className='p-0'>
         <AgentsPanelBody />
       </FloatingPanelContentBody>
@@ -133,43 +122,45 @@ const AgentsPanelBodyContent = ({
   });
 
   return (
-    <div data-slot='agents-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      <AgentsOverview agents={agents} />
-      <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
-        {isLoading && agents.length === 0 ? <AgentsLoading /> : null}
-        {error && agents.length === 0 ? (
-          <PanelEmptyState
-            icon={CircleAlert}
-            iconClassName='text-feature'
-            title='Agents unavailable'
-            description={error}
-            role='alert'
-            aria-label='Agents unavailable'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          >
-            <Button
-              type='button'
-              size='sm'
-              variant='outline'
-              onClick={() => {
-                void retry();
-              }}
+    <PaneSurface>
+      <div data-slot='agents-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        <AgentsOverview agents={agents} />
+        <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto p-2 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
+          {isLoading && agents.length === 0 ? <AgentsLoading /> : null}
+          {error && agents.length === 0 ? (
+            <PanelEmptyState
+              icon={CircleAlert}
+              iconClassName='text-feature'
+              title='Agents unavailable'
+              description={error}
+              role='alert'
+              aria-label='Agents unavailable'
+              className='m-0 min-h-full rounded-xl border bg-card'
             >
-              Retry
-            </Button>
-          </PanelEmptyState>
-        ) : null}
-        {!isLoading && !error && agents.length === 0 ? (
-          <PanelEmptyState
-            icon={Bot}
-            title='No agents yet'
-            description='Project chats will appear here.'
-            className='m-0 min-h-full rounded-xl border bg-card'
-          />
-        ) : null}
-        {agents.length > 0 ? <AgentList agents={agents} projectSlugs={projectSlugs} /> : null}
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={() => {
+                  void retry();
+                }}
+              >
+                Retry
+              </Button>
+            </PanelEmptyState>
+          ) : null}
+          {!isLoading && !error && agents.length === 0 ? (
+            <PanelEmptyState
+              icon={Bot}
+              title='No agents yet'
+              description='Project chats will appear here.'
+              className='m-0 min-h-full rounded-xl border bg-card'
+            />
+          ) : null}
+          {agents.length > 0 ? <AgentList agents={agents} projectSlugs={projectSlugs} /> : null}
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 };
 

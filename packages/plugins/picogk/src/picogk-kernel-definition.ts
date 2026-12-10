@@ -127,16 +127,17 @@ export type PicogkKernelContext = {
 };
 
 /**
- * What the compute budget charges the worker for its resident records, traced beside the working set it reported.
- * @param receipt - The compute job's receipt; it carries a charge when the limits are sized from the host's memory.
+ * How the compute budget sized the build, traced beside the working set the worker reported.
+ * @param receipt - The compute job's receipt; it carries the sizing when the limits are sized from the host's memory.
  * @returns Span attributes, or none when the limits are fixed.
  */
-const computeChargeAttributes = ({ charge }: Pick<ComputeTransportReceipt, 'charge'>): Record<string, number> =>
-  charge
+const computeMemoryAttributes = ({ memory }: Pick<ComputeTransportReceipt, 'memory'>): Record<string, number> =>
+  memory
     ? {
-        computeChargeFactor: charge.factor,
-        computeCarriedNativeBytes: charge.nativeBytes,
-        computeChargedBytes: charge.chargedBytes,
+        computeLimitBytes: memory.limitBytes,
+        computeCarriedNativeBytes: memory.nativeBytes,
+        computeAvailableBytes: memory.availableBytes,
+        ...(memory.targetBytes === undefined ? {} : { computeTargetBytes: memory.targetBytes }),
       }
     : {};
 
@@ -386,7 +387,7 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             transformSpan.end();
           }
           services.signal.throwIfAborted();
-          let charged = {};
+          let sizing = {};
           if (computeJob) {
             const receipt = await computeJob.delivered(
               result.computeReuseManifest,
@@ -396,14 +397,14 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
               services.logger.debug(`PicoGK compute result bypass: ${receipt.omission.reason}`);
             }
             computeJob = undefined;
-            charged = computeChargeAttributes(receipt);
+            sizing = computeMemoryAttributes(receipt);
           }
           const { processWorkingSetBytes, ...metrics } = result.metrics;
           span.end({
             ...result.timings,
             ...metrics,
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
-            ...charged,
+            ...sizing,
             ...(servedFrom ? { remeshed: true } : {}),
           });
           // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.

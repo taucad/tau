@@ -32,8 +32,8 @@ const HistoryButton = ({
         <Button
           type='button'
           variant='ghost'
-          size='icon-sm'
-          className={cn('rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground', className)}
+          size='icon-dense'
+          className={cn('text-muted-foreground hover:bg-accent hover:text-foreground', className)}
           aria-label={direction}
           disabled={isDisabled}
           onClick={() => {
@@ -44,7 +44,7 @@ const HistoryButton = ({
             history.forward();
           }}
         >
-          <Icon aria-hidden className='size-4' />
+          <Icon aria-hidden />
         </Button>
       </TooltipTrigger>
       <TooltipContent>{direction}</TooltipContent>
@@ -85,12 +85,14 @@ export const TitlebarNavigation = ({
 
   return (
     <>
-      <SidebarTrigger onSidebarResize={onSidebarResize} />
+      {/* First in the bar: under touch it reaches 8 px each way, over the bar's inset to the window's edge, not only
+          the half gap the bar gives it, so it takes a 44 px target (Rule 1). */}
+      <SidebarTrigger className='touch-reach-x-2!' onSidebarResize={onSidebarResize} />
       {hasWordmark && open && !isMobile ? (
         <Link
           to='/'
           aria-label='Home'
-          className='flex h-7 shrink-0 items-center rounded-sm outline-none [app-region:no-drag] focus-visible:focus-outline'
+          className='touch-target flex h-7 shrink-0 items-center rounded-sm outline-none [app-region:no-drag] focus-visible:focus-outline'
         >
           <TauTextWordmark aria-hidden className='h-5 w-auto text-primary' />
         </Link>

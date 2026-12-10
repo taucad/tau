@@ -17,6 +17,7 @@ import {
 import { useCookieConsent } from '#hooks/use-privacy-choices.js';
 import { isGlobalPrivacyControlEnabled } from '@taucad/ui-core/lib/global-privacy-control.lib';
 import { legalUrl } from '#lib/legal-url.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
  * Help-menu entry that opens the dialog. The desktop override (`cookie-preferences.desktop.tsx`) renders none.
@@ -45,7 +46,12 @@ function CookiePreferencesContent({
         <DialogTitle>Cookie preferences</DialogTitle>
         <DialogDescription>
           Tau uses optional analytics only after you allow it. Your choice also applies to the Tau website.{' '}
-          <a href={legalUrl('cookies')} target='_blank' rel='noopener noreferrer' className='underline'>
+          <a
+            href={legalUrl('cookies')}
+            target='_blank'
+            rel='noopener noreferrer'
+            className={textLinkVariants({ underline: 'always' })}
+          >
             Learn more
           </a>
         </DialogDescription>

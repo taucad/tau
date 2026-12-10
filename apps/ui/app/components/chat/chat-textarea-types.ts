@@ -1,4 +1,5 @@
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { composerOffersStop } from '#utils/session-agent-activity.js';
 import type { CadReference } from '@taucad/chat/references';
 import type { MessageAnnotations } from '@taucad/chat/annotations';
 import {
@@ -76,6 +77,8 @@ export type ChatTextareaSubmitPayload = {
   readonly annotations?: MessageAnnotations;
   /** Aborts a send not yet handed to the chat: a replayed queued send the person cancelled. */
   readonly signal?: AbortSignal;
+  /** Sent with the send-now chord: during a turn it stops the turn and is sent now, whatever Queue follow-ups says. */
+  readonly sendNow?: boolean;
 };
 
 /** Count a file intake refused and say so, naming its format and the next step. */
@@ -308,7 +311,7 @@ export function useChatTextareaLogic({
   handleSubmit: (
     finalizedText?: string,
     references?: readonly CadReference[],
-    options?: Readonly<{ signal?: AbortSignal }>,
+    options?: Readonly<{ signal?: AbortSignal; sendNow?: boolean }>,
   ) => Promise<void>;
   handleCancelClick: () => void;
   handleTextareaKeyDown: (event: React.KeyboardEvent) => void;
@@ -366,12 +369,7 @@ export function useChatTextareaLogic({
     draftActorRef,
   } = useChatComposer();
   /* A turn being admitted, or a send leaving for one, is stoppable before any byte streams: Stop puts it back. */
-  const canStop =
-    status === 'streaming' ||
-    status === 'submitted' ||
-    agentActivity === 'working' ||
-    agentActivity === 'approval-required' ||
-    agentActivity === 'stopping';
+  const canStop = composerOffersStop(status, agentActivity);
   const attachmentModel = useMemo(
     () => attachmentModelForExecution(execution, selectedModel),
     [execution, selectedModel],
@@ -567,7 +565,7 @@ export function useChatTextareaLogic({
     async (
       finalizedText?: string,
       references?: readonly CadReference[],
-      options?: Readonly<{ signal?: AbortSignal }>,
+      options?: Readonly<{ signal?: AbortSignal; sendNow?: boolean }>,
     ): Promise<void> => {
       if (
         isSubmittingRef.current ||
@@ -600,6 +598,7 @@ export function useChatTextareaLogic({
           ...(references === undefined || references.length === 0 ? {} : { references }),
           ...(annotationsRef.current === undefined ? {} : { annotations: annotationsRef.current }),
           ...(options?.signal === undefined ? {} : { signal: options.signal }),
+          ...(options?.sendNow === true ? { sendNow: true } : {}),
         });
       } finally {
         submitInFlightRef.current = false;

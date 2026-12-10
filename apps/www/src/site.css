@@ -2,6 +2,7 @@
 @import '@taucad/ui/styles/tokens.css';
 @import './principle-diagrams.css';
 @source '../../../packages/ui/src/components/button.tsx';
+@source '../../../packages/ui/src/components/button-size.variants.ts';
 @source '../../../packages/ui/src/components/badge.tsx';
 @source '../../../packages/ui/src/components/card.tsx';
 @source '../../libs/ui-kit/src/components/plan-cards.tsx';

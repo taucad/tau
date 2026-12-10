@@ -24,6 +24,30 @@
       "created": "2026-12-02",
       "expires": "2026-12-16",
       "evidence": "2 flake events (retry 2) in its last 17 executions; runs 46776552699, 46855411631"
+    },
+    {
+      "test": "src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 3473,
+      "class": "unreproduced",
+      "created": "2026-12-09",
+      "expires": "2026-12-23",
+      "evidence": "2 flake events (retry 2) in its last 46 executions; runs 47423318152, 48201635113"
+    },
+    {
+      "test": "src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 3519,
+      "class": "unreproduced",
+      "created": "2026-12-09",
+      "expires": "2026-12-23",
+      "evidence": "2 flake events (same-hash 1, retry 1) in its last 55 executions; runs 47692162576, 48247925814"
     }
   ]
 }

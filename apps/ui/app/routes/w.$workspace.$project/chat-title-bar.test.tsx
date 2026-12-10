@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 const editorRef = { kind: 'editor' };
 const projectRef = { kind: 'project' };
 const createChat = vi.fn();
-const mockNoteCreatedEmpty = vi.fn<(chatId: string) => void>();
+const mockNoteCreatedEmpty = vi.fn<(routeKey: string, chatId: string) => void>();
 const updateChatName = vi.fn();
 const navigate = vi.fn();
 const exportTranscript = vi.fn();
@@ -36,7 +36,19 @@ vi.mock('#hooks/use-chat-records.js', () => ({
     isLoading: false,
   }),
 }));
-vi.mock('#hooks/use-chat.js', () => ({ useChatSelector: () => undefined }));
+const tasks = vi.hoisted(() => ({
+  items: undefined as
+    | Array<{ readonly id: string; readonly title: string; readonly status: 'pending' | 'in_progress' | 'done' }>
+    | undefined,
+}));
+vi.mock('#hooks/use-chat.js', () => ({
+  useChatSelector: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({
+      messages: [],
+      status: 'ready',
+      latestTaskList: tasks.items === undefined ? undefined : { part: {}, items: tasks.items },
+    }),
+}));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({
   useChatSessionStore: () => ({ noteCreatedEmpty: mockNoteCreatedEmpty }),
 }));
@@ -88,13 +100,41 @@ vi.mock('#components/ui/floating-panel.js', () => ({
     readonly className?: string;
   }) => <div className={className}>{children}</div>,
   FloatingPanelButtonGroup: ({ children }: { readonly children: ReactNode }) => <div>{children}</div>,
+  PaneHeader: ({
+    title,
+    titleControl,
+    actions,
+    hasClose = true,
+    lead,
+    className,
+  }: {
+    readonly title: string;
+    readonly titleControl?: ReactNode;
+    readonly actions?: ReactNode;
+    readonly hasClose?: boolean;
+    readonly lead?: ReactNode;
+    readonly className?: string;
+  }) => (
+    <div data-slot='floating-panel-content-header' data-testid='panel-header' className={className}>
+      {lead}
+      {titleControl ?? <span>{title}</span>}
+      {actions}
+      {hasClose ? (
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      ) : null}
+    </div>
+  ),
 }));
 
 /* The toggle has its own suite (`chat-lane-toggle.test.tsx`); here it only has to lead the row. */
 vi.mock('#routes/w.$workspace.$project/chat-lane-toggle.js', () => ({
   ChatLaneToggle: () => <button type='button'>Toggle Chat lane</button>,
+  LaneHairline: () => <hr data-slot='lane-hairline' />,
 }));
 
+const { Drawer, DrawerContent, DrawerTitle } = await import('@taucad/ui/components/drawer');
 const { ChatTitleBar } = await import('#routes/w.$workspace.$project/chat-title-bar.js');
 const { WorkspaceLanesContext } = await import('#routes/w.$workspace.$project/project-workspace-context.js');
 
@@ -116,7 +156,7 @@ describe('ChatTitleBar', () => {
 
   describe('name', () => {
     it('should carry the active chat name in the one header row, dissolving instead of truncating', () => {
-      render(<ChatTitleBar closeButton={<button type='button'>Close chat</button>} />);
+      render(<ChatTitleBar />);
 
       const name = screen.getByText('Bracket design');
       // The box fills the row and dissolves at its edge; the text inside is the double-click
@@ -135,11 +175,11 @@ describe('ChatTitleBar', () => {
 
     it('should lead with the chat lane toggle instead of a close control on desktop', () => {
       sidebar.open = false;
-      render(withChatLane(<ChatTitleBar closeButton={<button type='button'>Close chat</button>} />));
+      render(withChatLane(<ChatTitleBar />));
 
       const buttons = screen.getAllByRole('button');
       expect(buttons[0]).toHaveAccessibleName('Toggle Chat lane');
-      expect(buttons[1]).toHaveAccessibleName('New chat');
+      expect(buttons[1]).toHaveAccessibleName('Chat options');
       expect(screen.queryByRole('button', { name: 'Close chat' })).not.toBeInTheDocument();
     });
 
@@ -151,9 +191,9 @@ describe('ChatTitleBar', () => {
 
     it('should keep the close control on mobile, which has no lanes', () => {
       sidebar.isMobile = true;
-      render(withChatLane(<ChatTitleBar closeButton={<button type='button'>Close chat</button>} />));
+      render(withChatLane(<ChatTitleBar />));
 
-      expect(screen.getByRole('button', { name: 'Close chat' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close Chat' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Toggle Chat lane' })).not.toBeInTheDocument();
     });
 
@@ -237,208 +277,251 @@ describe('ChatTitleBar', () => {
       await keybindingHandler?.();
       expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
       // Created empty, so the chat store shows it empty at once (A12, I21).
-      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('chat_new');
+      expect(mockNoteCreatedEmpty).toHaveBeenCalledWith('proj_one', 'chat_new');
       expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
         state: { focusChatComposer: true },
       });
     });
 
-    it('shows a working new-chat button only with the desktop sidebar collapsed, with no separator', async () => {
-      sidebar.open = false;
-      const { container, rerender } = render(<ChatTitleBar />);
-
-      fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
-      await waitFor(() => {
-        expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
-          state: { focusChatComposer: true },
-        });
-      });
-      expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
-      // The button is the header's first child; the host controls end one row-gap before it,
-      // so a separator would only break the row it now belongs to.
-      expect(container.querySelector('[data-slot=separator-root]')).toBeNull();
-
-      sidebar.open = true;
-      rerender(<ChatTitleBar />);
-      expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
-
-      sidebar.open = false;
-      sidebar.isMobile = true;
-      rerender(<ChatTitleBar />);
-      expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+    it('draws no new-chat button in any sidebar or lane state; the sidebar and Ctrl-Shift-C own it', () => {
+      const { rerender } = render(withChatLane(<ChatTitleBar />));
+      for (const { open, isMobile } of [
+        { open: true, isMobile: false },
+        { open: false, isMobile: false },
+        { open: false, isMobile: true },
+      ]) {
+        sidebar.open = open;
+        sidebar.isMobile = isMobile;
+        rerender(withChatLane(<ChatTitleBar />));
+        expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+        rerender(<ChatTitleBar />);
+        expect(screen.queryByRole('button', { name: 'New chat' })).not.toBeInTheDocument();
+      }
     });
   });
 
-  describe('phone chat switcher (CH-09)', () => {
-    const openSwitcher = async (user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> => {
-      await user.click(screen.getByRole('button', { name: /^Bracket design, Chats in Rotor housing$/ }));
-      return screen.findByRole('dialog', { name: 'Chats in Rotor housing' });
-    };
+  describe('hairline before the lane toggle', () => {
+    it('leads the toggle with a hairline only while the desktop sidebar is collapsed', () => {
+      sidebar.open = false;
+      const { container, rerender } = render(withChatLane(<ChatTitleBar />));
+      // The host's titlebar controls end one row-gap before the header's first child.
+      const hairline = container.querySelector('[data-slot=lane-hairline]');
+      expect(container.firstElementChild?.firstElementChild).toBe(hairline);
+      expect(hairline?.nextElementSibling).toHaveAccessibleName('Toggle Chat lane');
+
+      sidebar.open = true;
+      rerender(withChatLane(<ChatTitleBar />));
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
+      expect(container.firstElementChild?.firstElementChild).toHaveAccessibleName('Toggle Chat lane');
+    });
+
+    it('draws no hairline while the lane is hidden (the viewer holds the toggle) or on a phone', () => {
+      sidebar.open = false;
+      const { container, rerender } = render(<ChatTitleBar />);
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
+
+      sidebar.isMobile = true;
+      rerender(withChatLane(<ChatTitleBar />));
+      expect(container.querySelector('[data-slot=lane-hairline]')).toBeNull();
+    });
+  });
+
+  describe('phone chat title and its Tasks sheet (OP36, OP53, OP55)', () => {
+    const threeTasks = [
+      { id: 'sketch', title: 'Sketch the profile', status: 'done' },
+      { id: 'extrude', title: 'Extrude the boss', status: 'in_progress' },
+      { id: 'fillet', title: 'Fillet the edges', status: 'pending' },
+    ] as const;
 
     beforeEach(() => {
       sidebar.isMobile = true;
-      transcript.canExport = true;
+      tasks.items = [...threeTasks];
     });
 
-    const title = (): HTMLElement => screen.getByRole('button', { name: /^Bracket design, Chats in Rotor housing$/ });
+    /* The open sheet is modal, so the title behind it is read with hidden elements. */
+    const title = (): HTMLElement =>
+      screen.getByRole('button', { name: 'Bracket design, 1 of 3 tasks done', hidden: true });
 
-    // A short name showed its tail faded out, as if clipped: the name ellipsizes only when it overflows.
-    it('should show the chat name whole, ellipsized only on overflow, never faded', () => {
+    it('should hand the pane header Close, the title capsule and Options, and no layout of its own (Rule 6a)', () => {
       render(<ChatTitleBar />);
 
-      const name = within(title()).getByText('Bracket design');
-      expect(name).toHaveClass('truncate', 'min-w-0');
-      expect(name).not.toHaveClass('fade-label');
+      const header = screen.getByTestId('panel-header');
+      expect(header).toContainElement(screen.getByRole('button', { name: 'Close Chat' }));
+      expect(header).toContainElement(title());
+      expect(header).toContainElement(screen.getByRole('button', { name: 'Chat options' }));
+      expect(document.querySelector('[data-slot=header-bar]')).toBeNull();
     });
 
-    it('should close only the switcher on Escape and give focus back to the title', async () => {
-      const user = userEvent.setup();
-      render(<ChatTitleBar closeButton={<button type='button'>Close chat</button>} />);
-
-      const sheet = await openSwitcher(user);
-      fireEvent.keyDown(sheet, { key: 'Escape' });
-
-      await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Chats in Rotor housing' })).not.toBeInTheDocument();
-      });
-      expect(screen.getByRole('button', { name: 'Close chat' })).toBeInTheDocument();
-      await waitFor(() => {
-        expect(title()).toHaveFocus();
-      });
-    });
-
-    it('should export the transcript and give focus back to the title', async () => {
-      const user = userEvent.setup();
+    it('should show the task glyph, the name and n/m on one line with no chevron (OP34, OP35, OP36)', () => {
       render(<ChatTitleBar />);
 
-      const sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Export transcript' }));
-
-      expect(exportTranscript).toHaveBeenCalledTimes(1);
-      await waitFor(() => {
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      });
-      await waitFor(() => {
-        expect(title()).toHaveFocus();
-      });
+      const capsule = title();
+      const parts = [...capsule.children].map((child) => (child as HTMLElement | SVGElement).dataset['slot']);
+      expect(parts).toEqual(['task-glyph', 'capsule-title', 'capsule-status']);
+      expect(within(capsule).getByText('Bracket design')).toHaveClass('truncate', 'min-w-0');
+      expect(within(capsule).getByText('1/3')).toHaveClass('shrink-0', 'text-muted-foreground');
+      expect(capsule.querySelector('.lucide-chevron-down')).toBeNull();
+      expect(capsule).toHaveAttribute('aria-haspopup', 'dialog');
     });
 
-    it('should give focus back to the title after switching chat or picking the open one', async () => {
+    /* Outside a drawer (no push host) the sheet keeps a drawer of its own. */
+    it('should open a Tasks drawer whose only group is the checklist, and no chat list (OP53, OP55)', async () => {
       const user = userEvent.setup();
       render(<ChatTitleBar />);
 
-      let sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Bracket design' }));
-      await waitFor(() => {
-        expect(title()).toHaveFocus();
-      });
-      // The open chat is already open: nothing navigates.
-      expect(navigate).not.toHaveBeenCalled();
-
-      sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Gear ratio study' }));
-      await waitFor(() => {
-        expect(title()).toHaveFocus();
-      });
-      expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_newer', { state: { openChat: true } });
-    });
-
-    it('should disable Export when the chat has no transcript', async () => {
-      transcript.canExport = false;
-      const user = userEvent.setup();
-      render(<ChatTitleBar />);
-
-      const sheet = await openSwitcher(user);
-      const exportRow = within(sheet).getByRole('button', { name: 'Export transcript' });
-      expect(exportRow).toBeDisabled();
-      fireEvent.click(exportRow);
-      expect(exportTranscript).not.toHaveBeenCalled();
-    });
-
-    it('should give the switcher a 44px close control', async () => {
-      const user = userEvent.setup();
-      render(<ChatTitleBar />);
-
-      const sheet = await openSwitcher(user);
-      expect(within(sheet).getByRole('button', { name: 'Close chats' })).toHaveClass('size-11');
-    });
-
-    /* Rows are clicked with `fireEvent`: vaul’s pointer handlers need layout jsdom does not have. */
-    it('should open this project’s chats, most recent first, with New chat leading', async () => {
-      const user = userEvent.setup();
-      render(<ChatTitleBar closeButton={<button type='button'>Close chat</button>} />);
-
-      const sheet = await openSwitcher(user);
-      const rows = within(within(sheet).getByRole('list', { name: 'Chats' })).getAllByRole('button');
-      expect(rows.map((row) => row.textContent)).toEqual(['New chat', 'Gear ratio study', 'Bracket design']);
-      expect(within(sheet).getByRole('button', { name: 'Bracket design' })).toHaveAttribute('aria-current', 'true');
-      expect(within(sheet).getByRole('button', { name: 'Gear ratio study' })).not.toHaveAttribute('aria-current');
-      // A chat in Trash is not offered.
-      expect(within(sheet).queryByText('Trashed sketch')).not.toBeInTheDocument();
-      // Each row is a touch-row target (I3), inset 1rem like a responsive menu's drawer row, with no full-width hover band.
-      for (const row of rows) {
-        expect(row).toHaveClass('h-touch-row', 'px-4', 'text-sm', 'hover:bg-transparent!');
-        expect(row.parentElement).toHaveClass('[--drawer-row-inset:1rem]');
+      await user.click(title());
+      const sheet = await screen.findByRole('dialog', { name: 'Tasks' });
+      expect(title()).toHaveAttribute('aria-expanded', 'true');
+      expect(sheet.querySelectorAll('[data-slot=drawer-group]')).toHaveLength(1);
+      const checklist = within(sheet).getByRole('list', { name: 'Tasks' });
+      expect(
+        within(checklist)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['done: Sketch the profile', 'in progress: Extrude the boss', 'pending: Fillet the edges']);
+      const heading = sheet.querySelector('[data-slot=chat-tasks-title]')!;
+      expect([...heading.querySelectorAll('[data-slot]')].map((node) => (node as HTMLElement).dataset['slot'])).toEqual(
+        ['task-glyph', 'chat-tasks-count'],
+      );
+      expect(heading).toHaveTextContent('Tasks1/3');
+      expect(within(sheet).queryByText(/of 3 done/u, { ignore: '.sr-only' })).toBeNull();
+      const close = within(sheet).getByRole('button', { name: 'Close' });
+      expect(sheet.querySelector('[data-slot=header-bar-start]')).toContainElement(close);
+      for (const name of [/New chat/u, /Rename/u, /Gear ratio study/u, /Export transcript/u]) {
+        expect(within(sheet).queryByRole('button', { name })).toBeNull();
       }
     });
 
-    it('should open a picked chat and close the switcher', async () => {
+    it('should close the Tasks drawer and give focus back to the title', async () => {
       const user = userEvent.setup();
       render(<ChatTitleBar />);
 
-      const sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Gear ratio study' }));
-
-      expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_newer', { state: { openChat: true } });
-      await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Chats in Rotor housing' })).not.toBeInTheDocument();
-      });
-    });
-
-    it('should start a new chat that asks for the composer’s focus', async () => {
-      const user = userEvent.setup();
-      render(<ChatTitleBar />);
-
-      const sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'New chat' }));
-
-      await waitFor(() => {
-        expect(navigate).toHaveBeenCalledWith('/w/home/bracket?chat=chat_new', {
-          state: { focusChatComposer: true },
-        });
-      });
-      expect(createChat).toHaveBeenCalledWith({ name: 'New chat', messages: [] });
-    });
-
-    it('should rename and export the open chat from the switcher', async () => {
-      const user = userEvent.setup();
-      render(<ChatTitleBar />);
-
-      let sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Export transcript' }));
-      expect(exportTranscript).toHaveBeenCalledTimes(1);
-
+      await user.click(title());
+      const sheet = await screen.findByRole('dialog', { name: 'Tasks' });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
       await waitFor(() => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
-      sheet = await openSwitcher(user);
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Rename this chat' }));
-
-      // The editor starts once the sheet has gone, and takes focus from it.
-      const field = await screen.findByRole('textbox', { name: 'Chat name' });
-      expect(field).toHaveValue('Bracket design');
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await waitFor(() => {
-        expect(field).toHaveFocus();
+        expect(title()).toHaveFocus();
       });
     });
 
-    it('should leave the desktop title a plain name with no switcher', () => {
+    describe('inside the docked chat drawer (Rule 5 push, 2026-12-09)', () => {
+      const renderDocked = (): void => {
+        render(
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatTitleBar />
+            </DrawerContent>
+          </Drawer>,
+        );
+      };
+      const page = async (): Promise<HTMLElement> => screen.findByRole('region', { name: 'Tasks' });
+      /* A tap focuses the capsule, then opens the page (vaul's pointer handlers need a real browser). */
+      const tap = (element: HTMLElement): void => {
+        act(() => {
+          element.focus();
+        });
+        fireEvent.click(element);
+      };
+
+      it('should push Tasks as a page of the chat drawer, never a second drawer', async () => {
+        renderDocked();
+
+        tap(title());
+        const tasksPage = await page();
+        expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+        expect(screen.queryByRole('dialog', { name: 'Tasks' })).toBeNull();
+        expect(tasksPage.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+        expect(tasksPage).toHaveAttribute('data-slot', 'chat-tasks-sheet');
+        expect(title()).toHaveAttribute('aria-expanded', 'true');
+        expect(title()).toHaveAttribute('aria-haspopup', 'dialog');
+
+        /* Back leads the header and the title repeats the capsule with "Tasks" for the chat's name. */
+        const header = tasksPage.querySelector('[data-slot=push-page-header]')!;
+        expect(header.querySelector('[data-slot=header-bar-start]')).toContainElement(
+          within(tasksPage).getByRole('button', { name: 'Back' }),
+        );
+        const heading = within(tasksPage).getByRole('heading', { name: /Tasks/u });
+        expect(header).toContainElement(heading);
+        expect(
+          [...heading.querySelectorAll('[data-slot]')].map((node) => (node as HTMLElement).dataset['slot']),
+        ).toEqual(['chat-tasks-title', 'task-glyph', 'chat-tasks-count']);
+        expect(heading).toHaveTextContent('Tasks1/3');
+
+        expect(tasksPage.querySelectorAll('[data-slot=drawer-group]')).toHaveLength(1);
+        const checklist = within(tasksPage).getByRole('list', { name: 'Tasks' });
+        expect(
+          within(checklist)
+            .getAllByRole('listitem')
+            .map((item) => item.textContent),
+        ).toEqual(['done: Sketch the profile', 'in progress: Extrude the boss', 'pending: Fillet the edges']);
+      });
+
+      it('should pop back to the chat on Back and give focus back to the title', async () => {
+        renderDocked();
+
+        tap(title());
+        tap(within(await page()).getByRole('button', { name: 'Back' }));
+        await waitFor(() => {
+          expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
+        });
+        expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+        expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+        expect(title()).toHaveAttribute('aria-expanded', 'false');
+        await waitFor(() => {
+          expect(title()).toHaveFocus();
+        });
+      });
+
+      it('should pop back on Escape', async () => {
+        renderDocked();
+
+        tap(title());
+        fireEvent.keyDown(await page(), { key: 'Escape' });
+        await waitFor(() => {
+          expect(screen.queryByRole('region', { name: 'Tasks' })).toBeNull();
+        });
+        await waitFor(() => {
+          expect(title()).toHaveFocus();
+        });
+      });
+    });
+
+    it('should read a check once every task is done', () => {
+      tasks.items = threeTasks.map((task) => ({ ...task, status: 'done' }));
+      render(<ChatTitleBar />);
+
+      const capsule = screen.getByRole('button', { name: 'Bracket design, 3 of 3 tasks done' });
+      expect(within(capsule).getByText('3/3')).toBeInTheDocument();
+      expect(capsule.querySelector('[data-slot=task-glyph]')).toHaveClass('lucide-circle-check');
+    });
+
+    it('should keep a chat with no tasks a plain title that opens nothing', () => {
+      tasks.items = undefined;
+      render(<ChatTitleBar />);
+
+      expect(screen.getByText('Bracket design')).toHaveAttribute('data-slot', 'chat-title');
+      expect(screen.queryByRole('button', { name: /Bracket design/u })).toBeNull();
+    });
+
+    it('should rename in place from Options', async () => {
+      const user = userEvent.setup();
+      render(<ChatTitleBar />);
+
+      await user.click(screen.getByRole('button', { name: 'Rename' }));
+      expect(screen.getByRole('textbox', { name: 'Chat name' })).toBeInTheDocument();
+    });
+
+    it('should leave the desktop title a plain name with no capsule or Tasks sheet (R2-3)', () => {
       sidebar.isMobile = false;
       render(<ChatTitleBar />);
 
-      expect(screen.queryByRole('button', { name: /Chats in/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /tasks done/u })).not.toBeInTheDocument();
       expect(screen.getByText('Bracket design').tagName).toBe('SPAN');
+      expect(document.querySelector('[data-slot=chat-header-bar]')).toBeNull();
     });
   });
 });

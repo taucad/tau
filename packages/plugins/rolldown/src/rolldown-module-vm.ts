@@ -149,6 +149,9 @@ const mimeType = (path: string): string => {
 };
 
 const assetModule = (source: BundlerSource): string => {
+  if (source.intent === 'url') {
+    return `export default ${JSON.stringify(source.text ?? '')};`;
+  }
   const bytes = source.bytes ?? new TextEncoder().encode(source.text ?? '');
   if (source.intent === 'text') {
     return `export default ${JSON.stringify(new TextDecoder().decode(bytes).replace(/^\uFEFF/u, ''))};`;
@@ -398,6 +401,7 @@ export class RolldownModuleVm {
         issues: [...issues, ...observation.issues.map(packageWarning)],
         success: true,
         dependencies: observation.dependencies,
+        referencedPaths: observation.referencedPaths,
         unresolvedPaths: observation.unresolvedPaths,
       };
     } catch (error) {
@@ -407,6 +411,7 @@ export class RolldownModuleVm {
         issues: [...issues, ...issuesFromError(error), ...observation.issues.map(packageWarning)],
         success: false,
         dependencies: observation.dependencies,
+        referencedPaths: observation.referencedPaths,
         unresolvedPaths: observation.unresolvedPaths,
       };
     } finally {

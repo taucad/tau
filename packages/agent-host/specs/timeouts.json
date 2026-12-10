@@ -946,6 +946,38 @@
       "owner": "chat performance WP-06"
     },
     {
+      "id": "D-UI-14",
+      "bound": "Test-only fixture: how long a turn-release row waits for what its target promises (1.5 s); a red row fails by this bound, never a peer acknowledgement",
+      "site": "apps/ui/app/services/chat-session-store.turn-release.fixture.ts",
+      "token": "export const bound = { timeout: 1500 }",
+      "class": "External edge",
+      "owner": "chat session turn reduction W6b"
+    },
+    {
+      "id": "D-UI-15",
+      "bound": "Test-only fixture: five zero-delay rounds that let promise chains and zero-delay timers run out; failure remains a failed assertion",
+      "site": "apps/ui/app/services/chat-session-store.turn-release.fixture.ts",
+      "token": "setTimeout(resolve, 0)",
+      "class": "External edge",
+      "owner": "chat session turn reduction W6b"
+    },
+    {
+      "id": "D-UI-16",
+      "bound": "Test-only fixture: a 900 ms wait past the host wait's first two backoffs (250 ms, then 500 ms) so a row can assert the backoff fired",
+      "site": "apps/ui/app/services/chat-session-store.turn-release.fixture.ts",
+      "token": "setTimeout(resolve, 900)",
+      "class": "External edge",
+      "owner": "chat session turn reduction W6b"
+    },
+    {
+      "id": "D-UI-17",
+      "bound": "Test-only fixture: a 5 s bound on a row's setup waiting for the queued send to go out; failure remains a failed assertion",
+      "site": "apps/ui/app/services/chat-session-store.turn-release.fixture.ts",
+      "token": "{ timeout: 5000 }",
+      "class": "External edge",
+      "owner": "chat session turn reduction W6b"
+    },
+    {
       "id": "HA1-NODE-MARKER-STALE",
       "bound": "A writer's marker on a folder a browser shares with tau serve (a Node pid marker judged by a provider open, or a provider epoch-ms marker judged by tau serve) is honoured while the newer of the log's newest row and the marker's mtime is within foreignRunStaleMilliseconds (XD3, 10 min); past it the other writer takes the marker over (HA-I10)",
       "site": "packages/agent-host/src/log/writer-marker.ts",

@@ -3,12 +3,21 @@ import { Switch as SwitchPrimitive } from 'radix-ui';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { menuItemVariants, menuSwitchRowVariants } from '#components/menu.variants.js';
-import { SwitchRowLabel } from '#components/switch-row-label.js';
+import { RowLabel } from '#components/row-label.js';
 import { cn } from '#utils/cn.js';
+
+/*
+ * A switch row's hit area (Mobile UI Policy, Rule 1: a switch's row is its target). Under a coarse pointer a switch
+ * inside an element marked `data-switch-row` gives up its own position, so its `after` strip fills the nearest
+ * positioned ancestor, the row, and a tap anywhere on the row lands on the switch itself. The row is `relative`, and
+ * any other control in it sits above the strip. The track keeps its drawn size; under a fine pointer nothing changes.
+ */
+const switchRowHostClassName =
+  'pointer-coarse:in-data-[switch-row]:static pointer-coarse:in-data-[switch-row]:after:inset-0 pointer-coarse:in-data-[switch-row]:after:h-auto pointer-coarse:in-data-[switch-row]:after:translate-y-0';
 
 const switchVariants = cva(
   // The track is thinner than 24px at every size; the `after` strip makes the pointer target 24px tall (WCAG 2.5.8).
-  'peer relative after:absolute after:inset-x-0 after:top-1/2 after:h-6 after:-translate-y-1/2 after:content-[""] data-[state=checked]:primary-action data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-input/80 inline-flex shrink-0 items-center rounded-full border border-muted-foreground/30 data-[state=checked]:border-transparent shadow-xs outline-none focus-visible:focus-outline disabled:cursor-not-allowed disabled:opacity-50',
+  `peer relative after:absolute after:inset-x-0 after:top-1/2 after:h-6 after:-translate-y-1/2 after:content-[""] ${switchRowHostClassName} data-[state=checked]:primary-action data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-input/80 inline-flex shrink-0 items-center rounded-full border border-muted-foreground/30 data-[state=checked]:border-transparent shadow-xs outline-none focus-visible:focus-outline disabled:cursor-not-allowed disabled:opacity-50`,
   {
     variants: {
       size: {
@@ -125,9 +134,9 @@ function SwitchRow({
       )}
       {...properties}
     >
-      <SwitchRowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
+      <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
         {children}
-      </SwitchRowLabel>
+      </RowLabel>
       <Switch
         checked={isChecked}
         disabled={isDisabled}

@@ -1,7 +1,7 @@
 import { RefreshCcwDot } from 'lucide-react';
 import { cn } from '#utils/cn.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
-import { nestedActionVariants } from '#components/nested-action.variants.js';
+import { nestedActionClass } from '#components/nested-action.variants.js';
 
 /**
  * Signals a value has been modified from its default.
@@ -31,12 +31,11 @@ export function ModifiedIndicator({
       <TooltipTrigger asChild>
         <button
           type='button'
-          className={nestedActionVariants({
-            className: cn(
-              'group/modified relative flex size-4 shrink-0 items-center justify-center rounded-md outline-none focus-visible:focus-outline pointer-coarse:size-6',
-              className,
-            ),
-          })}
+          className={cn(
+            nestedActionClass,
+            'group/modified relative flex size-4 shrink-0 items-center justify-center rounded-md outline-none focus-visible:focus-outline pointer-coarse:size-6',
+            className,
+          )}
           aria-label={tooltip}
           onClick={(event) => {
             event.stopPropagation();

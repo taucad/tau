@@ -1,6 +1,6 @@
 {
   "name": "@taucad/viewer",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "Tau's interactive CAD viewer: the React Three Fiber canvas, graphics machines and model controls",
   "type": "module",
   "sideEffects": [
@@ -633,7 +633,7 @@
     "pluralize": "^8.0.0",
     "postprocessing": "catalog:",
     "three-mesh-bvh": "^0.9.10",
-    "three-viewport-gizmo": "npm:@taulabs/three-viewport-gizmo@3.0.0"
+    "three-viewport-gizmo": "npm:@taulabs/three-viewport-gizmo@3.0.1"
   },
   "peerDependencies": {
     "@react-three/fiber": "^9.0.0",

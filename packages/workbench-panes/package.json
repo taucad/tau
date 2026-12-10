@@ -1,6 +1,6 @@
 {
   "name": "@taucad/workbench-panes",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "Tau workbench panes (parameters, model, kinematics, export, share, files) shared by the Tau app and the agent plugin viewer",
   "type": "module",
   "sideEffects": [
@@ -45,6 +45,7 @@
     "./components/format-badge": "./src/components/format-badge.tsx",
     "./components/pane-action": "./src/components/pane-action.tsx",
     "./components/pane-button": "./src/components/pane-button.tsx",
+    "./components/pane-surface": "./src/components/pane-surface.tsx",
     "./components/workbench-tab": "./src/components/workbench-tab.tsx",
     "./components/workbench-toggle": "./src/components/workbench-toggle.tsx",
     "./export/export-pane": "./src/export/export-pane.tsx",
@@ -61,6 +62,7 @@
     "./model/part-gallery": "./src/model/part-gallery.tsx",
     "./paneview/dockview-theme": "./src/paneview/dockview-theme.ts",
     "./paneview/paneview": "./src/paneview/paneview.tsx",
+    "./paneview/pane-header-slots": "./src/paneview/pane-header-slots.tsx",
     "./paneview/paneview-header": "./src/paneview/paneview-header.tsx",
     "./paneview/resize-handle": "./src/paneview/resize-handle.ts",
     "./paneview/use-resize-handles": "./src/paneview/use-resize-handles.ts",
@@ -77,6 +79,7 @@
     "./shell/viewer-issues": "./src/shell/viewer-issues.tsx",
     "./shell/viewer-stage": "./src/shell/viewer-stage.tsx",
     "./shell/viewer-status": "./src/shell/viewer-status.tsx",
+    "./shell/viewer-width": "./src/shell/viewer-width.ts",
     "./styles/panes.css": {
       "types": "./src/styles/panes.css.d.ts",
       "default": "./src/styles/panes.css"
@@ -136,6 +139,11 @@
         "types": "./dist/components/pane-button.d.mts",
         "import": "./dist/components/pane-button.mjs",
         "default": "./dist/components/pane-button.mjs"
+      },
+      "./components/pane-surface": {
+        "types": "./dist/components/pane-surface.d.mts",
+        "import": "./dist/components/pane-surface.mjs",
+        "default": "./dist/components/pane-surface.mjs"
       },
       "./components/workbench-tab": {
         "types": "./dist/components/workbench-tab.d.mts",
@@ -217,6 +225,11 @@
         "import": "./dist/paneview/paneview.mjs",
         "default": "./dist/paneview/paneview.mjs"
       },
+      "./paneview/pane-header-slots": {
+        "types": "./dist/paneview/pane-header-slots.d.mts",
+        "import": "./dist/paneview/pane-header-slots.mjs",
+        "default": "./dist/paneview/pane-header-slots.mjs"
+      },
       "./paneview/paneview-header": {
         "types": "./dist/paneview/paneview-header.d.mts",
         "import": "./dist/paneview/paneview-header.mjs",
@@ -296,6 +309,11 @@
         "types": "./dist/shell/viewer-status.d.mts",
         "import": "./dist/shell/viewer-status.mjs",
         "default": "./dist/shell/viewer-status.mjs"
+      },
+      "./shell/viewer-width": {
+        "types": "./dist/shell/viewer-width.d.mts",
+        "import": "./dist/shell/viewer-width.mjs",
+        "default": "./dist/shell/viewer-width.mjs"
       },
       "./styles/panes.css": {
         "types": "./dist/styles/panes.css.d.ts",

@@ -134,9 +134,15 @@ const useComposerMarkUp = ({
 }>) => {
   const isOffered = useFeatureState('commentPins') === 'on';
   const renderMarkUp = useCallback(
-    (index: number, onDone: () => void): React.ReactNode => (
+    (index: number, onDone: () => void, onCancel: () => void): React.ReactNode => (
       <Suspense fallback={null}>
-        <DraftImageMarkup mode={mode} attachmentIndex={index} directory={directory} onDone={onDone} />
+        <DraftImageMarkup
+          mode={mode}
+          attachmentIndex={index}
+          directory={directory}
+          onDone={onDone}
+          onCancel={onCancel}
+        />
       </Suspense>
     ),
     [directory, mode],
@@ -148,6 +154,22 @@ const useComposerMarkUp = ({
 const DraftCommentList = lazyCode(async () => {
   const module = await import('#components/comments/comment-list.js');
   return { default: module.DraftCommentList };
+});
+
+/**
+ * The notices above the main composer: where its agent runs, a run on another device, a paused run's interrupt.
+ *
+ * None shows the draft, so none renders for a keystroke (editor-layout-performance R10): they take no props and render
+ * only for their own state, which reaches them through the chat's context and store.
+ */
+const ChatComposerNotices = memo(function ChatComposerNotices(): React.JSX.Element {
+  return (
+    <>
+      <ChatPlacementNotice />
+      <ChatRunElsewhereNotice />
+      <ChatApprovalBanner />
+    </>
+  );
 });
 
 export const ChatTextarea = memo(function ({
@@ -327,7 +349,7 @@ export const ChatTextarea = memo(function ({
     execution: { execution },
   } = useChatComposer();
   const acpAgentId = execution.kind === 'acp' ? execution.agentId : undefined;
-  const acpSessionData = useChatSessionSnapshot(session?.activeChatId ?? '', (active) =>
+  const acpSessionData = useChatSessionSnapshot(session?.activeChatKey, (active) =>
     acpAgentId === undefined
       ? undefined
       : latestAcpSessionData(
@@ -571,14 +593,7 @@ export const ChatTextarea = memo(function ({
    * main composer, and only under a real session: the new-project composer runs
    * on `ChatComposerProvider`, which has no chat to be paused. An agent this
    * device cannot reach is explained in the same place, beside its choice. */
-  const composerNotices =
-    mode === 'main' && projectContext && session ? (
-      <>
-        <ChatPlacementNotice />
-        <ChatRunElsewhereNotice />
-        <ChatApprovalBanner />
-      </>
-    ) : undefined;
+  const composerNotices = mode === 'main' && projectContext && session ? <ChatComposerNotices /> : undefined;
 
   /* Home's painted draft (its host hands the early input over): an Enter on it nobody edited is decided from Home's
    * record as the project route's is from the chat's (ruling 2026-11-17T03:43Z), waiting while it is unread, so one

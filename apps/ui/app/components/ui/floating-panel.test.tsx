@@ -1,21 +1,31 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FloatingPanel,
-  FloatingPanelClose,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
+  PaneHeader,
+  PaneHeaderMenuFill,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,
-  FloatingPanelContentTitle,
   FloatingPanelContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   FloatingPanelErrorContent,
 } from '#components/ui/floating-panel.js';
 import { codeNotOnDeviceCopy } from '#lib/offline-copy.js';
+import type { ErrorDetails } from '#lib/error-details.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
+import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
+import { PaneHeaderFill, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@taucad/ui/components/dropdown-menu';
 
 // ── Mocks ──────────────────────────────────────────────────────────────
 
@@ -25,10 +35,16 @@ vi.mock('@taucad/ui/hooks/use-mobile', () => ({
 }));
 
 const mockUseIsInsideDrawer = vi.fn(() => false);
-vi.mock('@taucad/ui/components/drawer', () => ({
+vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
+  // The real drawer parts, for a menu that opens as a page of a real drawer.
+  ...(await importOriginal<Record<string, unknown>>()),
   useIsInsideDrawer: () => mockUseIsInsideDrawer(),
   drawerActionClass: 'drawer-action',
-  drawerGrabStrip: { 'data-drawer-grab-strip': '', className: 'drawer-grab-strip' },
+  DrawerGrabStrip: ({ children }: { readonly children: React.ReactNode }) => (
+    <div data-testid='drawer-grab-strip' data-drawer-grab-strip=''>
+      {children}
+    </div>
+  ),
   DrawerHandle: ({ children, ...props }: React.ComponentProps<'div'>) => (
     <div data-testid='drawer-handle' {...props}>
       {children}
@@ -41,7 +57,9 @@ vi.mock('@taucad/ui/components/drawer', () => ({
   ),
 }));
 
-const reportUiError = vi.hoisted(() => vi.fn(async () => undefined));
+const reportUiError = vi.hoisted(() =>
+  vi.fn<(error: unknown, details?: ErrorDetails) => Promise<string | undefined>>(async () => undefined),
+);
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError }));
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -51,9 +69,23 @@ const sheetStatus = <span data-testid='sheet-status' />;
 
 function renderInPanel(ui: React.ReactNode): ReturnType<typeof render> {
   return render(
-    <FloatingPanel side='right' isOpen>
-      {ui}
-    </FloatingPanel>,
+    <TooltipProvider>
+      <FloatingPanel side='right' isOpen>
+        {ui}
+      </FloatingPanel>
+    </TooltipProvider>,
+  );
+}
+
+/** In a real docked drawer, where a responsive menu opens as a page of the drawer. */
+function renderInDockedDrawer(ui: React.ReactNode): ReturnType<typeof render> {
+  return renderInPanel(
+    <Drawer open>
+      <DrawerContent placement='docked' aria-describedby={undefined}>
+        <DrawerTitle>Workbench</DrawerTitle>
+        {ui}
+      </DrawerContent>
+    </Drawer>,
   );
 }
 
@@ -71,325 +103,642 @@ beforeEach(() => {
   mockUseIsInsideDrawer.mockReset().mockReturnValue(false);
 });
 
-describe('FloatingPanelContentHeader', () => {
-  it('matches the desktop Dockview tab-strip height', () => {
-    renderInPanel(<FloatingPanelContentHeader>Title</FloatingPanelContentHeader>);
+/** A host's switcher capsule, standing in for the phone workbench's. */
+function renderSwitcher(title: string): React.ReactNode {
+  return (
+    <button type='button' data-slot='pane-switcher'>
+      {title}
+    </button>
+  );
+}
 
-    expect(screen.getByText('Title')).toHaveClass('h-9');
+/** Whether the elements come in this order in the document. */
+const inOrder = (...elements: readonly Element[]): boolean => {
+  const all = [...document.querySelectorAll('*')];
+  const positions = elements.map((element) => all.indexOf(element));
+  return positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]!));
+};
+
+const header = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot=floating-panel-content-header]')!;
+const slot = (name: 'start' | 'title' | 'end'): HTMLElement =>
+  header().querySelector<HTMLElement>(`[data-slot=header-bar-${name}]`)!;
+
+describe('PaneHeader on a desktop', () => {
+  it('matches the desktop Dockview tab-strip height and is no grab strip', () => {
+    renderInPanel(<PaneHeader title='Files' />);
+
+    expect(header()).toHaveClass('h-9');
+    expect(header()).toHaveAttribute('data-pane-header', 'row');
+    expect(header()).not.toHaveAttribute('data-drawer-grab-strip');
   });
 
-  it('is no grab strip on a desktop', () => {
-    renderInPanel(<FloatingPanelContentHeader>Title</FloatingPanelContentHeader>);
+  it('should lay out the title, then the actions, then Close', () => {
+    renderInPanel(
+      <PaneHeader title='Files' actions={<FloatingPanelMenuButton aria-label='New file'>+</FloatingPanelMenuButton>} />,
+    );
 
-    expect(screen.getByText('Title')).not.toHaveAttribute('data-drawer-grab-strip');
+    const title = screen.getByRole('heading', { level: 2, name: 'Files' });
+    const action = screen.getByRole('button', { name: 'New file' });
+    const close = screen.getByRole('button', { name: 'Close Files' });
+    expect(inOrder(title, action, close)).toBe(true);
+    expect(header().querySelector('[data-slot=header-bar]')).toBeNull();
   });
 
-  it('is the sheet’s grab strip in a phone drawer, so the grabber’s target reaches over it (I3, W1)', () => {
-    setMobileDrawerContext();
+  it('should show the actions and no ⋯ where a pane also gives menu items, which only the phone drawer bar folds', () => {
     renderInPanel(
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>Title</FloatingPanelContentHeader>
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='Create new folder'>+</FloatingPanelMenuButton>}
+          menu={<DropdownMenuItem>Create new folder</DropdownMenuItem>}
+        />
       </FloatingPanelContent>,
     );
 
-    const header = screen.getByText('Title');
-    expect(header).toHaveAttribute('data-drawer-grab-strip');
-    expect(header).toHaveClass('drawer-grab-strip');
+    expect(screen.getByRole('button', { name: 'Create new folder' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More Files actions' })).not.toBeInTheDocument();
+  });
+
+  it('should draw no Close for a panel nothing closes', () => {
+    renderInPanel(<PaneHeader title='Project Not Found' hasClose={false} />);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Project Not Found' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('should put the lead before the title control, which stands in for the plain title', () => {
+    renderInPanel(
+      <PaneHeader
+        title='Chat'
+        hasClose={false}
+        lead={<button type='button'>Toggle lane</button>}
+        titleControl={<span data-testid='chat-name'>Bracket</span>}
+      />,
+    );
+
+    expect(header().firstElementChild).toHaveAccessibleName('Toggle lane');
+    expect(screen.getByTestId('chat-name')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Chat' })).not.toBeInTheDocument();
+  });
+
+  it('should keep the plain title where a host offers a title control for its phone sheet', () => {
+    renderInPanel(
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <PaneHeader title='Files' />
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Files' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+  });
+
+  it('should keep the actions visible for a focused action and finish the name fade under it', () => {
+    renderInPanel(
+      <PaneHeader
+        title='Title'
+        actions={<FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>}
+      />,
+    );
+
+    const actions = screen
+      .getByRole('button', { name: 'Test action' })
+      .closest('[data-slot=floating-panel-content-header-actions]');
+    // Hidden at rest on md+, revealed by pane hover — and by keyboard focus, so a tabbed-to
+    // action is never an invisible focus ring. The slot also carries the fade scrim so a
+    // `fade-label` beside it dissolves into the header rather than stopping at a glyph.
+    expect(actions?.parentElement).toHaveClass('fade-row', '[--fade-scrim-into:var(--sidebar-background)]');
+    expect(actions).toHaveClass(
+      'md:opacity-0',
+      'group-hover/floating-panel:opacity-100',
+      'md:focus-within:opacity-100',
+      'fade-action',
+      'relative',
+      'bg-(--fade-scrim-into)',
+    );
+  });
+
+  it('should stay revealed while a trigger inside its actions is open (Rule 8)', async () => {
+    renderInPanel(
+      <PaneHeader
+        title='Chat'
+        actions={
+          <DropdownMenu modal={false}>
+            <FloatingPanelMenuButton asChild aria-label='Options'>
+              <DropdownMenuTrigger>Options</DropdownMenuTrigger>
+            </FloatingPanelMenuButton>
+            <DropdownMenuContent>
+              <DropdownMenuItem>Rename</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Options' });
+    const actions = trigger.closest('[data-slot=floating-panel-content-header-actions]');
+
+    await userEvent.click(trigger);
+    await screen.findByRole('menu');
+
+    // The menu is portaled, so neither hover nor focus-within holds the slot; the open trigger inside it does.
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(actions?.matches(':has([aria-haspopup="menu"][aria-expanded="true"])')).toBe(true);
+    expect(actions).toHaveClass('md:opacity-0', 'md:has-trigger-open:opacity-100');
+  });
+
+  it('should not interfere with click propagation', async () => {
+    const handleClick = vi.fn();
+    const handleParentClick = vi.fn();
+    const user = userEvent.setup();
+
+    renderInPanel(
+      // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating parent container
+      <div onClick={handleParentClick}>
+        <PaneHeader
+          title='Title'
+          actions={
+            <FloatingPanelMenuButton aria-label='Test action' onClick={handleClick}>
+              Action
+            </FloatingPanelMenuButton>
+          }
+        />
+      </div>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Test action' }));
+
+    expect(handleClick).toHaveBeenCalledOnce();
+    expect(handleParentClick).toHaveBeenCalledOnce();
+  });
+
+  it('should show no covering-sheet status', () => {
+    renderInPanel(
+      <SheetHeaderStatusContext.Provider value={sheetStatus}>
+        <FloatingPanelContent>
+          <PaneHeader title='Terminal' />
+        </FloatingPanelContent>
+      </SheetHeaderStatusContext.Provider>,
+    );
+
+    expect(screen.queryByTestId('sheet-status')).not.toBeInTheDocument();
+  });
+});
+
+/* Rule 6a: in a phone drawer every pane's header is the same bar, whatever the pane passes. */
+describe('PaneHeader in a phone drawer (Rule 6a)', () => {
+  beforeEach(() => {
+    setMobileDrawerContext();
+  });
+
+  it('should put Close at the start, the title in the centre and the actions at the end', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='New file'>+</FloatingPanelMenuButton>}
+        />
+      </FloatingPanelContent>,
+    );
+
+    expect(header()).toHaveAttribute('data-pane-header', 'drawer');
+    expect(slot('start')).toContainElement(screen.getByRole('button', { name: 'Close Files' }));
+    expect(slot('start').querySelectorAll('button')).toHaveLength(1);
+    expect(slot('title')).toContainElement(screen.getByRole('heading', { level: 2, name: 'Files' }));
+    expect(slot('end')).toContainElement(screen.getByRole('button', { name: 'New file' }));
+    expect(slot('end')).not.toContainElement(screen.getByRole('button', { name: 'Close Files' }));
+  });
+
+  it('should be a ruled drawer bar inset 16px on both sides, on the drawer surface', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader title='Files' />
+      </FloatingPanelContent>,
+    );
+
+    expect(header()).toHaveClass(
+      'h-(--drawer-ruled-bar-height)!',
+      'px-4',
+      'border-b',
+      'in-data-[placement=docked]:bg-(--drawer-surface)',
+    );
+    expect(header().querySelector('[data-slot=header-bar]')).toHaveClass('px-0');
+  });
+
+  it('should give its content the same surface, and no layer that would cover the grabber row', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader title='Files' />
+      </FloatingPanelContent>,
+    );
+
+    const content = document.querySelector('[data-slot=floating-panel-content]');
+    expect(content).toHaveClass('in-data-[placement=docked]:bg-(--drawer-surface)');
+    expect(content).not.toHaveClass('z-2');
+  });
+
+  it('is the sheet’s grab strip, controls and all (I3, W1)', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='New file'>New</FloatingPanelMenuButton>}
+        />
+      </FloatingPanelContent>,
+    );
+
+    const strip = screen.getByTestId('drawer-grab-strip');
+    expect(strip.firstElementChild).toBe(header());
+    for (const name of ['Close Files', 'New file']) {
+      const control = screen.getByRole('button', { name });
+      expect(strip.contains(control)).toBe(true);
+      // No header control opts out of the drag.
+      expect(control.closest('[data-vaul-no-drag]')).toBeNull();
+    }
   });
 
   it('leaves a header nested in another panel’s content an ordinary row: only the outermost is under the grabber', () => {
-    setMobileDrawerContext();
     renderInPanel(
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>Editor</FloatingPanelContentHeader>
+        <PaneHeader title='Editor' />
         <FloatingPanelContent>
-          <FloatingPanelContentHeader>Open file</FloatingPanelContentHeader>
+          <PaneHeader title='Open file' hasClose={false} />
         </FloatingPanelContent>
       </FloatingPanelContent>,
     );
 
-    expect(screen.getByText('Editor')).toHaveAttribute('data-drawer-grab-strip');
-    expect(screen.getByText('Open file')).not.toHaveAttribute('data-drawer-grab-strip');
-  });
-});
-
-describe('FloatingPanelClose', () => {
-  beforeEach(() => {
-    mockUseIsMobile.mockReset().mockReturnValue(false);
-    mockUseIsInsideDrawer.mockReset().mockReturnValue(false);
+    const [outer, inner] = document.querySelectorAll('[data-slot=floating-panel-content-header]');
+    expect(screen.getAllByTestId('drawer-grab-strip').map((strip) => strip.firstElementChild)).toEqual([outer]);
+    expect(inner).toHaveAttribute('data-pane-header', 'row');
   });
 
-  it('is a circle with one border on a phone, the shape of every other header button', () => {
+  it('should hand the title to the host’s control, inside the heading, in the centre (OP15)', () => {
     renderInPanel(
-      <TooltipProvider>
-        <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
-      </TooltipProvider>,
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <PaneHeader title='Files' />
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
     );
 
-    const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('max-md:size-8', 'max-md:rounded-full', 'max-md:border');
-    expect(close).not.toHaveClass('max-md:rounded-md');
+    const heading = screen.getByRole('heading', { level: 2, name: 'Files' });
+    expect(heading.querySelector('[data-slot=pane-switcher]')).toHaveTextContent('Files');
+    expect(slot('title')).toContainElement(heading);
   });
 
-  // `DrawerClose` is Radix `Dialog.Close`; outside a drawer it throws "`DialogClose` must be used within `Dialog`".
-  it('should not wrap the button in DrawerClose on mobile outside a drawer', () => {
-    mockUseIsMobile.mockReturnValue(true);
-    mockUseIsInsideDrawer.mockReturnValue(false);
-
+  it('should keep the plain title of a panel nested in another panel', () => {
     renderInPanel(
-      <TooltipProvider>
-        <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
-      </TooltipProvider>,
+      <SheetTitleContext.Provider value={renderSwitcher}>
+        <FloatingPanelContent>
+          <FloatingPanelContent>
+            <PaneHeader title='Open file' hasClose={false} />
+          </FloatingPanelContent>
+        </FloatingPanelContent>
+      </SheetTitleContext.Provider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Close panel' })).toBeInTheDocument();
-    expect(screen.queryByTestId('drawer-close')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open file' })).not.toBeInTheDocument();
   });
 
-  it('should wrap the button in DrawerClose on mobile inside a drawer', () => {
-    setMobileDrawerContext();
-
+  it('should centre the pane’s own title control in place of the plain title', () => {
     renderInPanel(
-      <TooltipProvider>
-        <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
-      </TooltipProvider>,
+      <FloatingPanelContent>
+        <PaneHeader title='Chat' titleControl={<button type='button'>Bracket design</button>} />
+      </FloatingPanelContent>,
     );
 
-    expect(screen.getByTestId('drawer-close')).toContainElement(screen.getByRole('button', { name: 'Close panel' }));
+    expect(slot('title')).toContainElement(screen.getByRole('button', { name: 'Bracket design' }));
+    expect(screen.queryByRole('heading', { name: 'Chat' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close Chat' })).toBeInTheDocument();
   });
 
-  // A translucent blur behind the drawer's close drew compositor noise inside the circle on a phone.
-  it('should draw the close as a solid action inside a drawer, without the floating blur', () => {
-    setMobileDrawerContext();
-
+  it('should take a pane’s title and actions through its slots, the actions before the header’s own', () => {
     renderInPanel(
-      <TooltipProvider>
-        <FloatingPanelClose icon={<span />} tooltipContent={() => 'Close'} />
-      </TooltipProvider>,
+      <PaneHeaderSlots>
+        <FloatingPanelContent>
+          <PaneHeader
+            title='Parameters'
+            actions={<FloatingPanelMenuButton aria-label='Own'>o</FloatingPanelMenuButton>}
+          />
+          <PaneHeaderFill name='title'>
+            <button type='button'>main.ts</button>
+          </PaneHeaderFill>
+          <PaneHeaderFill name='end'>
+            <button type='button'>Reset</button>
+          </PaneHeaderFill>
+        </FloatingPanelContent>
+      </PaneHeaderSlots>,
     );
 
-    const close = screen.getByRole('button', { name: 'Close panel' });
-    expect(close).toHaveClass('drawer-action');
+    expect(slot('title')).toContainElement(screen.getByRole('button', { name: 'main.ts' }));
+    expect(screen.queryByRole('heading', { name: 'Parameters' })).not.toBeInTheDocument();
+    const reset = screen.getByRole('button', { name: 'Reset' });
+    expect(slot('end')).toContainElement(reset);
+    expect(inOrder(reset, screen.getByRole('button', { name: 'Own' }))).toBe(true);
+  });
+
+  it('should put the filter toggle last, after the pane’s actions', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='New file'>+</FloatingPanelMenuButton>}
+        />
+        <PaneSearchRegion>
+          <input aria-label='Filter files' />
+        </PaneSearchRegion>
+      </FloatingPanelContent>,
+    );
+
+    const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+    expect(buttons).toEqual(['New file', 'Show filter']);
+  });
+
+  it('should fold the pane’s menu items behind one ⋯ in place of its actions, the filter toggle last (Rule 6a)', async () => {
+    const onCollapse = vi.fn();
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Files'
+          actions={
+            <>
+              <FloatingPanelMenuButton aria-label='Create new folder'>+</FloatingPanelMenuButton>
+              <FloatingPanelMenuButton aria-label='Collapse all folders'>-</FloatingPanelMenuButton>
+            </>
+          }
+          menu={
+            <>
+              <DropdownMenuItem>Create new folder</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onCollapse}>Collapse all folders</DropdownMenuItem>
+            </>
+          }
+        />
+        <PaneSearchRegion>
+          <input aria-label='Filter files' />
+        </PaneSearchRegion>
+      </FloatingPanelContent>,
+    );
+
+    const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+    expect(buttons).toEqual(['More Files actions', 'Show filter']);
+
+    // A click, not a pointer sequence: vaul's drag handling needs pointer capture, which jsdom has not.
+    fireEvent.click(screen.getByRole('button', { name: 'More Files actions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Collapse all folders' }));
+    expect(onCollapse).toHaveBeenCalledOnce();
+  });
+
+  it('should fold a hosted body’s actions behind the bar’s ⋯, before the filter toggle (Rule 6a)', async () => {
+    const onClear = vi.fn();
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <PaneHeaderSlots>
+          <PaneHeader title='Console' />
+          <PaneHeaderMenuFill title='Console'>
+            <DropdownMenuItem onSelect={onClear}>Clear logs</DropdownMenuItem>
+          </PaneHeaderMenuFill>
+          <PaneSearchRegion>
+            <input aria-label='Filter logs' />
+          </PaneSearchRegion>
+        </PaneHeaderSlots>
+      </FloatingPanelContent>,
+    );
+
+    await vi.waitFor(() => {
+      const buttons = [...slot('end').querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+      expect(buttons).toEqual(['More Console actions', 'Show filter']);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More Console actions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear logs' }));
+    expect(onClear).toHaveBeenCalledOnce();
+  });
+
+  it('should render nothing for a body’s menu where no drawer bar hosts it', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeaderMenuFill title='Console'>
+          <DropdownMenuItem>Clear logs</DropdownMenuItem>
+        </PaneHeaderMenuFill>
+      </FloatingPanelContent>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'More Console actions' })).not.toBeInTheDocument();
+  });
+
+  it('should hand the ⋯ menu’s close to the pane, which may move focus to what an item created', async () => {
+    function CreatingHeader(): React.JSX.Element {
+      const [isPending, setIsPending] = useState(false);
+      return (
+        <>
+          <PaneHeader
+            title='Files'
+            menu={
+              <DropdownMenuItem
+                onSelect={() => {
+                  setIsPending(true);
+                }}
+              >
+                Create new folder
+              </DropdownMenuItem>
+            }
+            onMenuCloseAutoFocus={(event) => {
+              const input = document.querySelector<HTMLInputElement>('input[aria-label="Folder name"]');
+              if (input) {
+                event.preventDefault();
+                input.focus();
+              }
+            }}
+          />
+          {isPending ? <input aria-label='Folder name' /> : null}
+        </>
+      );
+    }
+    renderInDockedDrawer(
+      <FloatingPanelContent>
+        <CreatingHeader />
+      </FloatingPanelContent>,
+    );
+
+    const more = screen.getByRole('button', { name: 'More Files actions' });
+    more.focus();
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create new folder' }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Folder name' })).toHaveFocus();
+    });
+  });
+
+  it('should hold both sides at the wider side’s width, so the title column is the bar’s centre (Rule 6a)', async () => {
+    /* A DOM without layout has no range geometry: each side's content measures 44px per button, 8px between. */
+    const prototype = Range.prototype as Partial<Pick<Range, 'getBoundingClientRect'>>;
+    prototype.getBoundingClientRect = function (this: Range): DOMRect {
+      const count = (this.startContainer as Element).querySelectorAll('button').length;
+      return DOMRect.fromRect({ width: count === 0 ? 0 : count * 44 + (count - 1) * 8 });
+    };
+    try {
+      renderInPanel(
+        <FloatingPanelContent>
+          <PaneHeader title='Files' menu={<DropdownMenuItem>Create new folder</DropdownMenuItem>} />
+          <PaneSearchRegion>
+            <input aria-label='Filter files' />
+          </PaneSearchRegion>
+        </FloatingPanelContent>,
+      );
+
+      // Measured again once the filter toggle joins the end: ⋯ and the toggle.
+      await vi.waitFor(() => {
+        expect(slot('end').style.minWidth).toBe('96px');
+      });
+      expect(slot('start').style.minWidth).toBe('96px');
+    } finally {
+      delete prototype.getBoundingClientRect;
+    }
+  });
+
+  it('should show the covering sheet’s status before the actions', () => {
+    renderInPanel(
+      <SheetHeaderStatusContext.Provider value={sheetStatus}>
+        <FloatingPanelContent>
+          <PaneHeader
+            title='Terminal'
+            actions={<FloatingPanelMenuButton aria-label='Clear'>c</FloatingPanelMenuButton>}
+          />
+        </FloatingPanelContent>
+      </SheetHeaderStatusContext.Provider>,
+    );
+
+    const status = screen.getByTestId('sheet-status');
+    expect(slot('end')).toContainElement(status);
+    expect(inOrder(status, screen.getByRole('button', { name: 'Clear' }))).toBe(true);
+  });
+
+  it('should wrap Close in DrawerClose and draw it as the solid chrome circle, without the floating blur', () => {
+    renderInPanel(
+      <FloatingPanelContent>
+        <PaneHeader title='Files' />
+      </FloatingPanelContent>,
+    );
+
+    const close = screen.getByRole('button', { name: 'Close Files' });
+    expect(screen.getByTestId('drawer-close')).toContainElement(close);
+    expect(close).toHaveClass(
+      'max-md:size-(--chrome-size)',
+      'max-md:shape-round',
+      'max-md:border',
+      'max-md:bg-background',
+    );
     expect(close).not.toHaveClass('max-md:bg-background/70');
     expect(close).not.toHaveClass('max-md:backdrop-blur-lg');
   });
 
-  it('should name the button with its label, the panel it closes', () => {
+  it('should draw each action as the chrome circle with a single border, and a group as nothing around them', () => {
     renderInPanel(
-      <TooltipProvider>
-        <FloatingPanelClose label='Close Files' icon={<span />} tooltipContent={() => 'Close Files'} />
-      </TooltipProvider>,
+      <FloatingPanelContent>
+        <PaneHeader
+          title='Chat'
+          actions={
+            <FloatingPanelButtonGroup>
+              <FloatingPanelMenuButton aria-label='Chat options'>⋮</FloatingPanelMenuButton>
+            </FloatingPanelButtonGroup>
+          }
+        />
+      </FloatingPanelContent>,
     );
 
-    expect(screen.getByRole('button', { name: 'Close Files' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close panel' })).not.toBeInTheDocument();
+    const options = screen.getByRole('button', { name: 'Chat options' });
+    expect(options).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(options).not.toHaveClass('rounded-full!');
+    // A bordered group around a bordered button drew the ⋯ a double border.
+    const group = screen.getByRole('group');
+    for (const drawn of ['border', 'max-md:border', 'max-md:rounded-full', 'max-md:bg-background/70']) {
+      expect(group).not.toHaveClass(drawn);
+    }
   });
-});
 
-describe('FloatingPanelContentHeaderActions', () => {
-  beforeEach(() => {
-    mockUseIsMobile.mockReset().mockReturnValue(false);
-    mockUseIsInsideDrawer.mockReset().mockReturnValue(false);
-  });
-
-  describe('desktop reveal', () => {
-    it('should stay visible for a focused action and finish the name fade under it', () => {
+  describe('taps and the drawer handle', () => {
+    /** The header under an ancestor that stands in for the drawer's handle. */
+    const renderUnderHandle = (
+      handlers: { readonly onClick?: () => void; readonly onPointerDown?: () => void },
+      actions: React.ReactNode,
+    ): void => {
       renderInPanel(
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>,
-      );
-
-      const slot = screen
-        .getByRole('button', { name: 'Test action' })
-        .closest('[data-slot=floating-panel-content-header-actions]');
-      // Hidden at rest on md+, revealed by pane hover — and by keyboard focus, so a tabbed-to
-      // action is never an invisible focus ring. The slot also carries the fade scrim so a
-      // `fade-label` beside it dissolves into the header rather than stopping at a glyph.
-      expect(slot?.parentElement).toHaveClass('fade-row', '[--fade-scrim-into:var(--sidebar-background)]');
-      expect(slot).toHaveClass(
-        'md:opacity-0',
-        'group-hover/floating-panel:opacity-100',
-        'md:focus-within:opacity-100',
-        'fade-action',
-        'relative',
-        'bg-(--fade-scrim-into)',
-      );
-    });
-  });
-
-  /* The covering sheet's status (Progressive Loading Policy rule 17) shows wherever the host provides it: the Terminal
-   * sheet renders through a portal outside the drawer's React tree, so it never reads as inside a drawer. */
-  describe('covering sheet status', () => {
-    const renderWithStatus = (): void => {
-      renderInPanel(
-        <SheetHeaderStatusContext.Provider value={sheetStatus}>
+        // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor
+        <div data-testid='handle-ancestor' {...handlers}>
           <FloatingPanelContent>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Terminal</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Close'>Close</FloatingPanelMenuButton>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
+            <PaneHeader title='Title' actions={actions} />
           </FloatingPanelContent>
-        </SheetHeaderStatusContext.Provider>,
+        </div>,
       );
     };
 
-    it('should show the status in a phone sheet that renders outside the drawer, as the Terminal does', () => {
-      mockUseIsMobile.mockReturnValue(true);
-      mockUseIsInsideDrawer.mockReturnValue(false);
-      renderWithStatus();
-      expect(screen.getByTestId('sheet-status')).toBeInTheDocument();
-    });
-
-    it('should not show it on a wide screen', () => {
-      renderWithStatus();
-      expect(screen.queryByTestId('sheet-status')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('mobile drawer context', () => {
-    it('should fire child button onClick when clicked inside a mobile drawer', async () => {
-      setMobileDrawerContext();
-      const handleClick = vi.fn();
-      const user = userEvent.setup();
-
-      renderInPanel(
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelMenuButton aria-label='Test action' onClick={handleClick}>
-              Action
-            </FloatingPanelMenuButton>
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>,
-      );
-
-      await user.click(screen.getByRole('button', { name: 'Test action' }));
-      expect(handleClick).toHaveBeenCalledOnce();
-    });
-
-    it('should stop click propagation from actions to the drawer handle', async () => {
-      setMobileDrawerContext();
+    it('should fire an action’s onClick and stop it at the button, away from the handle', async () => {
       const handleClick = vi.fn();
       const handleHandleClick = vi.fn();
-      const user = userEvent.setup();
-
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onClick={handleHandleClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action' onClick={handleClick}>
-                  Action
-                </FloatingPanelMenuButton>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onClick: handleHandleClick },
+        <FloatingPanelMenuButton aria-label='Test action' onClick={handleClick}>
+          Action
+        </FloatingPanelMenuButton>,
       );
 
-      await user.click(screen.getByRole('button', { name: 'Test action' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Test action' }));
 
       expect(handleClick).toHaveBeenCalledOnce();
       expect(handleHandleClick).not.toHaveBeenCalled();
     });
 
-    it('should stop pointerDown propagation from actions to the drawer handle', async () => {
-      setMobileDrawerContext();
+    it('should let an action’s press reach the drawer’s grab strip, so a drag from it moves the sheet', async () => {
       const handlePointerDown = vi.fn();
-      const user = userEvent.setup();
-
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onPointerDown={handlePointerDown}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onPointerDown: handlePointerDown },
+        <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>,
       );
 
-      await user.click(screen.getByRole('button', { name: 'Test action' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Test action' }));
 
-      expect(handlePointerDown).not.toHaveBeenCalled();
+      expect(handlePointerDown).toHaveBeenCalledOnce();
     });
 
-    it('should allow non-button clicks inside actions to propagate past the actions container', async () => {
-      setMobileDrawerContext();
+    it('should allow non-button clicks inside the actions to propagate past the header', async () => {
       const handleAncestorClick = vi.fn();
-      const user = userEvent.setup();
-
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onClick={handleAncestorClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
-                {/* Simulates portaled content (e.g. ComboBox drawer overlay) that is a React-tree
-                    child of the actions container but NOT a FloatingPanelMenuButton */}
-                <span data-testid='portaled-overlay-proxy'>Overlay</span>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onClick: handleAncestorClick },
+        <>
+          <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
+          {/* Simulates content that is a React-tree child of the actions but NOT a FloatingPanelMenuButton */}
+          <span data-testid='portaled-overlay-proxy'>Overlay</span>
+        </>,
       );
 
-      await user.click(screen.getByTestId('portaled-overlay-proxy'));
+      await userEvent.click(screen.getByTestId('portaled-overlay-proxy'));
 
       expect(handleAncestorClick).toHaveBeenCalledOnce();
     });
 
     it('should not let portaled content clicks cycle the parent drawer handle', async () => {
-      setMobileDrawerContext();
       const handleHandleClick = vi.fn();
-      const user = userEvent.setup();
 
       function PortaledOverlay(): React.JSX.Element {
-        return createPortal(
-          // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating a portaled drawer overlay
-          <div data-testid='portaled-overlay'>Overlay</div>,
-          document.body,
-        );
+        return createPortal(<div data-testid='portaled-overlay'>Overlay</div>, document.body);
       }
 
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onClick={handleHandleClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
-                <PortaledOverlay />
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onClick: handleHandleClick },
+        <>
+          <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
+          <PortaledOverlay />
+        </>,
       );
 
-      await user.click(screen.getByTestId('portaled-overlay'));
+      await userEvent.click(screen.getByTestId('portaled-overlay'));
 
       expect(handleHandleClick).not.toHaveBeenCalled();
     });
 
     it('should allow portaled Radix dropdown content clicks to fire their handlers', async () => {
-      setMobileDrawerContext();
       const handleItemClick = vi.fn();
       const handleHandleClick = vi.fn();
-      const user = userEvent.setup();
 
       function PortaledDropdownContent(): React.JSX.Element {
         return createPortal(
@@ -411,79 +760,46 @@ describe('FloatingPanelContentHeaderActions', () => {
         );
       }
 
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onClick={handleHandleClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Settings'>Settings</FloatingPanelMenuButton>
-                <PortaledDropdownContent />
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onClick: handleHandleClick },
+        <>
+          <FloatingPanelMenuButton aria-label='Settings'>Settings</FloatingPanelMenuButton>
+          <PortaledDropdownContent />
+        </>,
       );
 
-      await user.click(screen.getByTestId('dropdown-item'));
+      await userEvent.click(screen.getByTestId('dropdown-item'));
 
       expect(handleItemClick).toHaveBeenCalledOnce();
       expect(handleHandleClick).not.toHaveBeenCalled();
     });
 
-    it('should allow clicks on the title area to propagate to the drawer handle', async () => {
-      setMobileDrawerContext();
+    it('should allow clicks on the title to propagate to the drawer handle', async () => {
       const handleHandleClick = vi.fn();
-      const user = userEvent.setup();
-
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating DrawerHandle ancestor */}
-          <div data-testid='handle-ancestor' onClick={handleHandleClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
+      renderUnderHandle(
+        { onClick: handleHandleClick },
+        <FloatingPanelMenuButton aria-label='Test action'>Action</FloatingPanelMenuButton>,
       );
 
-      await user.click(screen.getByText('Title'));
+      await userEvent.click(screen.getByText('Title'));
 
       expect(handleHandleClick).toHaveBeenCalledOnce();
     });
   });
+});
 
-  describe('desktop context', () => {
-    it('should not interfere with click propagation on desktop', async () => {
-      const handleClick = vi.fn();
-      const handleParentClick = vi.fn();
-      const user = userEvent.setup();
+describe('PaneHeader on a phone outside a drawer', () => {
+  // `DrawerClose` is Radix `Dialog.Close`; outside a drawer it throws "`DialogClose` must be used within `Dialog`".
+  it('should keep the row layout and not wrap Close in DrawerClose', () => {
+    mockUseIsMobile.mockReturnValue(true);
+    mockUseIsInsideDrawer.mockReturnValue(false);
 
-      render(
-        <FloatingPanel side='right' isOpen>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test harness simulating parent container */}
-          <div onClick={handleParentClick}>
-            <FloatingPanelContentHeader>
-              <FloatingPanelContentTitle>Title</FloatingPanelContentTitle>
-              <FloatingPanelContentHeaderActions>
-                <FloatingPanelMenuButton aria-label='Test action' onClick={handleClick}>
-                  Action
-                </FloatingPanelMenuButton>
-              </FloatingPanelContentHeaderActions>
-            </FloatingPanelContentHeader>
-          </div>
-        </FloatingPanel>,
-      );
+    renderInPanel(<PaneHeader title='Files' />);
 
-      await user.click(screen.getByRole('button', { name: 'Test action' }));
-
-      expect(handleClick).toHaveBeenCalledOnce();
-      expect(handleParentClick).toHaveBeenCalledOnce();
-    });
+    const close = screen.getByRole('button', { name: 'Close Files' });
+    expect(close).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round', 'max-md:border');
+    expect(screen.queryByTestId('drawer-close')).not.toBeInTheDocument();
+    expect(header()).toHaveAttribute('data-pane-header', 'row');
   });
 });
 
@@ -505,8 +821,89 @@ describe('FloatingPanelContent error boundary', () => {
     expect(reportUiError).toHaveBeenCalledExactlyOnceWith(failure, {
       contexts: { react: { componentStack: expect.stringContaining('Failing') as unknown } },
       tags: { boundary: 'floating-panel' },
+      dedupeKey: expect.stringMatching(/^floating-panel:.+:Error$/u) as unknown,
     });
     consoleError.mockRestore();
+  });
+
+  it('should offer Reload without Try Again once the content fails again after a retry, and report once (T-PANEL)', async () => {
+    reportUiError.mockClear();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let mounts = 0;
+    function FailsEveryMount(): React.JSX.Element {
+      mounts += 1;
+      throw new TypeError(`render ${String(mounts)} failed`);
+    }
+
+    try {
+      renderInPanel(
+        <TooltipProvider>
+          <FloatingPanelContent>
+            <FailsEveryMount />
+          </FloatingPanelContent>
+        </TooltipProvider>,
+      );
+      expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+      // The retry rendered the content again (a new error object each time), and it failed again.
+      expect(mounts).toBeGreaterThan(mountsBeforeRetry);
+      expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+      // Each failure is a new error object; every one is handed over under the panel's one key, which
+      // `reportUiError` sends once (its dedupe tests), so the root hook's copies are dropped too.
+      expect(reportUiError.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const keys = new Set(reportUiError.mock.calls.map(([, details]) => details?.dedupeKey));
+      expect(keys.size).toBe(1);
+      expect([...keys][0]).toMatch(/^floating-panel:.+:TypeError$/u);
+      expect(reportUiError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TypeError' }), {
+        contexts: { react: { componentStack: expect.stringContaining('FailsEveryMount') as unknown } },
+        tags: { boundary: 'floating-panel' },
+        dedupeKey: [...keys][0],
+      });
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('should mount the content from new on Try Again, so content that recovers shows again', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let isFailing = true;
+    let mounts = 0;
+    function Content(): React.JSX.Element {
+      const [mount] = useState(() => {
+        mounts += 1;
+        return mounts;
+      });
+      if (isFailing) {
+        throw new Error('panel content failed');
+      }
+      return <p>mount {mount}</p>;
+    }
+
+    try {
+      renderInPanel(
+        <FloatingPanelContent
+          errorFallback={({ onRetry }) => (
+            <button type='button' onClick={onRetry}>
+              Retry panel
+            </button>
+          )}
+        >
+          <Content />
+        </FloatingPanelContent>,
+      );
+      isFailing = false;
+      const mountsBeforeRetry = mounts;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Retry panel' }));
+
+      expect(screen.getByText(`mount ${String(mountsBeforeRetry + 1)}`)).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
 
@@ -594,34 +991,6 @@ describe('FloatingPanelErrorContent for code that did not load (WP4)', () => {
       expect(screen.queryByText(codeNotOnDeviceCopy[1])).not.toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
-    }
-  });
-});
-
-describe('phone header actions', () => {
-  beforeEach(() => {
-    mockUseIsMobile.mockReset().mockReturnValue(true);
-    mockUseIsInsideDrawer.mockReset().mockReturnValue(true);
-  });
-
-  it('should draw each action as a 32px circle with a single border, and the group as nothing around them', () => {
-    renderInPanel(
-      <FloatingPanelContentHeader>
-        <FloatingPanelContentHeaderActions>
-          <FloatingPanelButtonGroup>
-            <FloatingPanelMenuButton aria-label='Chat options'>⋮</FloatingPanelMenuButton>
-          </FloatingPanelButtonGroup>
-        </FloatingPanelContentHeaderActions>
-      </FloatingPanelContentHeader>,
-    );
-
-    const options = screen.getByRole('button', { name: 'Chat options' });
-    expect(options).toHaveClass('size-8', 'rounded-full!', 'border');
-    expect(options).not.toHaveClass('rounded-md');
-    // A bordered group around a bordered button drew the ⋯ a double border.
-    const group = screen.getByRole('group');
-    for (const drawn of ['border', 'max-md:border', 'max-md:rounded-full', 'max-md:bg-background/70']) {
-      expect(group).not.toHaveClass(drawn);
     }
   });
 });

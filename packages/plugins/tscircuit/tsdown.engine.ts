@@ -5,9 +5,9 @@ import { defineConfig } from 'tsdown';
 import type { Plugin } from 'rolldown';
 
 const require = createRequire(import.meta.url);
-// These chunk names belong to pinned circuit-json-to-gltf 0.0.123; refresh both on a catalog bump.
+// These chunk names belong to pinned circuit-json-to-gltf 0.0.169; refresh both on a catalog bump.
 const converterRoot = require.resolve('circuit-json-to-gltf');
-const browserTexture = require.resolve('circuit-json-to-gltf/dist/svg-to-png-browser-MXUWCXAZ.js');
+const browserTexture = require.resolve('circuit-json-to-gltf/dist/svg-to-png-browser-FB4T2WLU.js');
 const nativeStub = new URL('src/engine/native-stub.ts', import.meta.url).pathname;
 // Licence texts the published packages omit, copied from each upstream repository's default branch
 // on 2026-10-02 into `licenses/`. Packages still missing text are DEFERRED, not blocking: every one
@@ -17,7 +17,6 @@ const upstreamLicenses = new Map([
   ['@tscircuit/soup-util', 'https://github.com/tscircuit/soup-util/blob/main/LICENSE'],
   ['boolbase', 'https://github.com/fb55/boolbase/blob/master/LICENSE'],
   ['color-diff', 'https://github.com/markusn/color-diff/blob/master/COPYING'],
-  ['connectivity-map', 'https://github.com/tscircuit/connectivity-map/blob/main/LICENSE'],
 ]);
 
 /**
@@ -141,7 +140,9 @@ const engineRules: Plugin = {
   resolveId: {
     order: 'pre',
     async handler(id, importer) {
-      if (/^(?:@resvg\/resvg-js|occt-import-js)(?:\/|$)/u.test(id)) {
+      // Native modules, and core's Node/Bun worker-thread autorouter runtime: core imports it only under Node and only
+      // when a board sets `autorouterThreads`, so the browser engine never loads it.
+      if (/^(?:@resvg\/resvg-js|occt-import-js)(?:\/|$)|^@tscircuit\/capacity-autorouter\/runtime\//u.test(id)) {
         return nativeStub;
       }
       if (/^\.\/svg-to-png-[\w]+\.js$/u.test(id) && importer === converterRoot) {
@@ -187,6 +188,7 @@ export default defineConfig({
     alphabet: 'src/engine/alphabet.ts',
     'kicad-catalog': 'src/engine/kicad-catalog.ts',
     'generic-body': 'src/engine/generic-body.ts',
+    'kicad-footprint': 'src/engine/kicad-footprint.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

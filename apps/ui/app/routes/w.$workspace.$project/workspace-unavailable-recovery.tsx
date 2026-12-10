@@ -20,9 +20,8 @@ import { FolderOpen } from 'lucide-react';
 import {
   FloatingPanel,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { WorkspaceDirectoryPanel } from '@taucad/files-ui/components/filesystem/workspace-directory-panel';
 import { getWorkspace, listWorkspaces, requestHandlePermission } from '@taucad/files-ui/filesystem/handle-store';
@@ -31,6 +30,7 @@ import { useFileManager } from '#hooks/use-file-manager.js';
 import { toast } from '@taucad/ui/components/sonner';
 import {
   isWorkspaceIdentityConflictError,
+  isWorkspaceOverlapError,
   workspaceIdentityConflictCopy,
 } from '@taucad/ui-core/filesystem/workspace-errors';
 import { useWorkspaceTelemetry } from '#utils/workspace-telemetry.utils.js';
@@ -157,7 +157,9 @@ export function WorkspaceUnavailableRecovery({
       toast.error(
         isWorkspaceIdentityConflictError(error)
           ? workspaceIdentityConflictCopy
-          : 'Couldn’t reconnect the folder. Try again.',
+          : isWorkspaceOverlapError(error)
+            ? error.message
+            : 'Couldn’t reconnect the folder. Try again.',
       );
       console.error('Failed to reconnect workspace:', error);
     } finally {
@@ -184,9 +186,7 @@ export function WorkspaceUnavailableRecovery({
     <div className={cn('absolute inset-0 z-20', className)}>
       <FloatingPanel isOpen side='right' align='start'>
         <FloatingPanelContent>
-          <FloatingPanelContentHeader>
-            <FloatingPanelContentTitle>{title}</FloatingPanelContentTitle>
-          </FloatingPanelContentHeader>
+          <PaneHeader title={title} hasClose={false} />
 
           <FloatingPanelContentBody className='flex items-start justify-center p-6'>
             <div className='flex w-full max-w-md animate-in flex-col gap-4 duration-300 fade-in'>

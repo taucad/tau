@@ -130,45 +130,65 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
   },
   {
     name: 'LED_SMD/LED_0402_1005Metric',
-    footprinters: [{ string: '0402', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0402', ftype: 'simple_led' },
+      { string: 'diode0402', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0402_1005Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0402_1005Metric.glb', import.meta.url),
+    appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_0603_1608Metric',
-    footprinters: [{ string: '0603', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0603', ftype: 'simple_led' },
+      { string: 'diode0603', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0603_1608Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0603_1608Metric.glb', import.meta.url),
+    appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_0805_2012Metric',
-    footprinters: [{ string: '0805', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '0805', ftype: 'simple_led' },
+      { string: 'diode0805', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_0805_2012Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_0805_2012Metric.glb', import.meta.url),
+    appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_1206_3216Metric',
-    footprinters: [{ string: '1206', ftype: 'simple_led' }],
+    footprinters: [
+      { string: '1206', ftype: 'simple_led' },
+      { string: 'diode1206', ftype: 'simple_led' },
+    ],
     footprint: new URL('../assets/kicad/LED_SMD_LED_1206_3216Metric.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_1206_3216Metric.glb', import.meta.url),
+    appearance: { lens: { color: [0.895, 0.891, 0.813], form: 'cap' } },
   },
   {
     name: 'LED_SMD/LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm',
     footprinters: [],
     footprint: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_SMD_LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm.glb', import.meta.url),
+    // KiCad marks the encapsulated die window blue; the real part shows its lead frame through clear epoxy.
+    appearance: { materials: [{ color: [0.137, 0.402, 0.727], finish: 'leadframe' }] },
   },
   {
     name: 'LED_THT/LED_D3.0mm',
     footprinters: [],
     footprint: new URL('../assets/kicad/LED_THT_LED_D3.0mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_THT_LED_D3.0mm.glb', import.meta.url),
+    appearance: { lens: { color: [0.7, 0.1, 0.05], form: 'body' } },
   },
   {
     name: 'LED_THT/LED_D5.0mm',
     footprinters: [],
     footprint: new URL('../assets/kicad/LED_THT_LED_D5.0mm.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/LED_THT_LED_D5.0mm.glb', import.meta.url),
+    appearance: { lens: { color: [0.7, 0.1, 0.05], form: 'body' } },
   },
   {
     name: 'Diode_SMD/D_SOD-123',
@@ -217,6 +237,13 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     footprinters: [{ string: 'minimelf' }],
     footprint: new URL('../assets/kicad/Diode_SMD_D_MiniMELF.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Diode_SMD_D_MiniMELF.glb', import.meta.url),
+    // A glass body with a black cathode band; KiCad paints the glass red and the band pure blue.
+    appearance: {
+      materials: [
+        { color: [0.7, 0.1, 0.05], finish: 'glass' },
+        { color: [0, 0, 1], finish: 'black body' },
+      ],
+    },
   },
   {
     name: 'Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal',
@@ -613,11 +640,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     // KiCad has no 5.08 mm pin header: a 5.08 mm pin row is a screw terminal's footprint.
     footprinters: [{ string: 'pinrow2_p5.08mm' }],
     footprint: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.circuit.json',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.circuit.json',
       import.meta.url,
     ),
     model: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.glb',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-2-5.08_1x02_P5.08mm_Horizontal.glb',
       import.meta.url,
     ),
   },
@@ -626,11 +653,11 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     // KiCad has no 5.08 mm pin header: a 5.08 mm pin row is a screw terminal's footprint.
     footprinters: [{ string: 'pinrow3_p5.08mm' }],
     footprint: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.circuit.json',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.circuit.json',
       import.meta.url,
     ),
     model: new URL(
-      '../assets/kicad/TerminalBlock_Phoenix_TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.glb',
+      '../assets/kicad/TerminalBlock_Phoenix_MKDS-1_5-3-5.08_1x03_P5.08mm_Horizontal.glb',
       import.meta.url,
     ),
   },
@@ -651,6 +678,13 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     footprinters: [{ string: 'hc49' }],
     footprint: new URL('../assets/kicad/Crystal_Crystal_HC49-U_Vertical.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Crystal_Crystal_HC49-U_Vertical.glb', import.meta.url),
+    // A nickel-plated can on tinned leads; KiCad's grey would match `glass grey`, its lead colour nothing.
+    appearance: {
+      materials: [
+        { color: [0.443, 0.443, 0.443], finish: 'metal silver' },
+        { color: [0.401, 0.278, 0], finish: 'metal grey pins' },
+      ],
+    },
   },
   {
     name: 'Button_Switch_SMD/SW_SPST_PTS810',
@@ -663,6 +697,14 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     footprinters: [],
     footprint: new URL('../assets/kicad/Button_Switch_SMD_SW_SPST_TL3342.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/Button_Switch_SMD_SW_SPST_TL3342.glb', import.meta.url),
+    // Tinned terminals under a black body, a steel cover and a moulded actuator; KiCad's colours are off-palette.
+    appearance: {
+      materials: [
+        { color: [0.668, 0.668, 0.668], finish: 'metal grey pins' },
+        { color: [0, 0, 0], finish: 'black body' },
+        { color: [0.838, 0.599, 0.111], finish: 'yellow body' },
+      ],
+    },
   },
   {
     name: 'Button_Switch_SMD/SW_SPDT_PCM12',
@@ -705,6 +747,7 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
       '../assets/kicad/Resistor_THT_R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal.glb',
       import.meta.url,
     ),
+    appearance: { colorBands: { body: 'light brown body' } },
   },
   {
     name: 'Inductor_SMD/L_Coilcraft_XAL7070-XXX',
@@ -735,6 +778,8 @@ export const kicadCatalog: readonly KicadPackEntry[] = [
     footprinters: [],
     footprint: new URL('../assets/kicad/RF_Module_ESP32-WROOM-32.circuit.json', import.meta.url),
     model: new URL('../assets/kicad/RF_Module_ESP32-WROOM-32.glb', import.meta.url),
+    // The castellated pads are ENIG gold, not bare copper.
+    appearance: { materials: [{ color: [0.704, 0.27, 0.083], finish: 'gold pins' }] },
   },
   {
     name: 'RF_Module/ESP32-S3-WROOM-1',

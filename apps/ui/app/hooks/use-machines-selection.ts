@@ -6,7 +6,8 @@ const selectionChanges = new Topic<Readonly<{ projectId: string; machineId: stri
   name: 'print-machine-selection',
 });
 
-const storageKey = (projectId: string): string => `tau:print:selected-machine:${projectId}`;
+/* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
+const storageKey = (workingCopyId: string): string => `tau:print:selected-machine:${workingCopyId}`;
 
 const readSelection = (projectId: string): string | undefined => {
   try {

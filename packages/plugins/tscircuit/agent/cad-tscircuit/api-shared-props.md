@@ -28,6 +28,9 @@ CommonComponentProps: interface CommonComponentProps extends CommonLayoutProps
 
   doNotPlace?: boolean
 
+  // Whether this component is surface mounted
+  isSmt?: boolean
+
   // Allows the PCB component to hang off the board (e.g
   allowOffBoard?: boolean
 
@@ -37,8 +40,13 @@ CommonComponentProps: interface CommonComponentProps extends CommonLayoutProps
   // Whether to show this component's CAD model as translucent in the 3D viewer
   showAsTranslucentModel?: boolean
 
+  // Alias for manufacturerPartNumber
+  mpn?: string
+
+  // Alias for manufacturerPartNumber
   mfn?: string
 
+  // Manufacturer's part number
   manufacturerPartNumber?: string
 
   // This component will be drawn as part of this section e.g
@@ -50,6 +58,9 @@ CommonComponentProps: interface CommonComponentProps extends CommonLayoutProps
 // Category: Shared props
 // Props every element extending SubcircuitGroupProps accepts
 SubcircuitGroupProps: interface SubcircuitGroupProps extends BaseGroupProps
+
+  // Default unit for bare schX and schY coordinates
+  defaultSchematicLengthUnit?: SchematicLengthUnit
 
   manualEdits?: ManualEditsFileInput
 
@@ -66,7 +77,9 @@ SubcircuitGroupProps: interface SubcircuitGroupProps extends BaseGroupProps
 
   autorouter?: AutorouterProp
 
-  autorouterEffortLevel?: "1x" | "2x" | "5x" | "10x" | "100x"
+  preflightRoutingCheckPolicy?: PreflightRoutingCheckPolicy
+
+  autorouterEffortLevel?: "1x" | "1.5x" | "2x" | "5x" | "10x" | "100x"
 
   // Selects the local autorouting pipeline
   autorouterVersion?: "beta_pipeline1" | "beta_pipeline3" | "beta_pipeline4" | "beta_pipeline5" | "beta_pipeline7" | "beta_pipeline9" | "latest" | (string & {})
@@ -111,6 +124,9 @@ SubcircuitGroupProps: interface SubcircuitGroupProps extends BaseGroupProps
   minPlatedHoleDrillEdgeToDrillEdgeClearance?: Distance
 
   minTraceToPadEdgeClearance?: Distance
+
+  // Minimum trace copper edge to non-plated hole edge clearance
+  minTraceToHoleEdgeClearance?: Distance
 
   minPadEdgeToPadEdgeClearance?: Distance
 

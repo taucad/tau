@@ -62,21 +62,15 @@ describe('ConverterViewer', () => {
     expect(bar.closest('[data-viewer-frame]')).toContainElement(screen.getByRole('img', { name: 'Model' }));
   });
 
-  it('should centre the bar in a label container clear of the export panel from md up', () => {
+  it('should centre the bar in a strip clear of the export panel from md up', () => {
     renderViewer();
 
     const surface = screen.getByRole('group', { name: 'Viewer controls' }).closest('[data-slot="viewer-controls"]')!;
     const strip = surface.parentElement!;
     // Safe centring: a bar wider than the strip starts at its left edge rather than centring off the screen.
-    expect(strip).toHaveClass(
-      'pointer-events-none',
-      'right-2',
-      'md:right-84',
-      'flex-col',
-      'items-center-safe',
-      '@container/viewer',
-    );
-    expect(strip).not.toHaveClass('items-center', 'right-84');
+    expect(strip).toHaveClass('pointer-events-none', 'right-2', 'md:right-84', 'flex-col', 'items-center-safe');
+    // The strip publishes the bar's width tier rather than being a query container (R2).
+    expect(strip).not.toHaveClass('items-center', 'right-84', '@container/viewer');
     expect(strip.lastElementChild).toBe(surface);
   });
 });

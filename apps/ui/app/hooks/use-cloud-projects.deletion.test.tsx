@@ -13,6 +13,8 @@ import {
 } from '#hooks/use-cloud-projects.js';
 import { canOpenCloudProject, getCloudDeletionState, tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -128,6 +130,27 @@ describe('cloud project deletion', () => {
     expect(localStorage.getItem('local-work')).toBe('dirty files, chats, Trash metadata and other remotes');
   });
 
+  it('should clear the intent of every working copy of a deleted project (project identity W5, audit row 20)', async () => {
+    const copy = 'wc_deletedcopy0000000000';
+    const otherCopy = 'wc_otherproject000000000';
+    tauCloudIntent.set(project.id, 'open');
+    tauCloudIntent.set(copy, 'default', project.id);
+    tauCloudIntent.set(otherCopy, 'default', 'other-project');
+    serverState = 'deleted';
+    fetchMock.mockImplementation(async () => Response.json({ projectId: project.id, state: 'deleted' }));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(useDeleteCloudProject, { wrapper });
+    await act(async () => {
+      expect(await result.current.mutateAsync(project)).toBe('deleted');
+    });
+    expect(tauCloudIntent.get(project.id)).toBeUndefined();
+    expect(tauCloudIntent.get(copy)).toBeUndefined();
+    expect(tauCloudIntent.get(otherCopy)).toBe('default');
+    /* A deleted project's copies take no new intent either. */
+    tauCloudIntent.set(copy, 'open', project.id);
+    expect(tauCloudIntent.get(copy)).toBeUndefined();
+  });
+
   it('should recover server pending rows after reload and never infer success from absence', async () => {
     serverState = 'deleting';
     expect(await fetchCloudProjects()).toEqual([
@@ -164,6 +187,23 @@ describe('cloud project deletion', () => {
     });
     expect(fetchMock.mock.calls.filter((call) => isListing(call))).toHaveLength(asked);
     expect(listing.result.current.cloud).toBe('failed');
+  });
+
+  /* W7: an open continued on a route asks under the copy's minted key, which no listing row carries. */
+  it("should find an active project under a minted working-copy key's project", async () => {
+    const mintedKey = 'wc_activecheckcopy000000';
+    rememberWorkingCopies([
+      {
+        workingCopyId: workingCopyIdSchema.parse(mintedKey),
+        projectId: projectIdSchema.parse('proj_activecheckproject000'),
+        origin: 'created',
+        backend: 'opfs',
+        providerBasePath: 'p',
+      },
+    ]);
+    fetchMock.mockResolvedValue(Response.json([{ ...project, id: 'proj_activecheckproject000' }]));
+
+    await expect(assertCloudProjectActive(mintedKey)).resolves.toBeUndefined();
   });
 
   it('should discard stale active listings after authoritative deletion', async () => {

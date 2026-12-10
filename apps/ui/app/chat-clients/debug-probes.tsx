@@ -37,7 +37,7 @@ type DebugProbeGlobals = {
   __tauCaptureSectionCuts?: (cutLists: ReadonlyArray<readonly SectionCutValues[]>) => Promise<string[]>;
   /**
    * Park the chat's next admission, so a row can make a gesture, a reload or a
-   * stop land inside `run.queued.admitting`.
+   * stop land inside `run.admitting`.
    * @see armChatTurnHold
    */
   __tauHoldChatTurn?: (hold: ChatTurnHold) => void;
@@ -55,7 +55,7 @@ const countChatSessions = (): Record<string, number> =>
 
 /** Installs the e2e probe globals for the focused chat; renders nothing. */
 export function DebugProbes(): ReactNode {
-  const { activeChatId, persistenceActorRef } = useActiveChatSession();
+  const { activeChatId, activeChatKey, persistenceActorRef } = useActiveChatSession();
   /* Every session the provider hands its views, including one a hide disposed and a reveal still served. */
   useEffect(() => {
     const seen = sessionsSeen.get(activeChatId) ?? new Set<unknown>();
@@ -69,9 +69,9 @@ export function DebugProbes(): ReactNode {
   /* The probes read live dependencies at call time. Keying the install effect
    * on them instead would close the GeoSpec worker mid-run whenever a file
    * manager or chat render replaced a context value. */
-  const depsRef = useRef({ activeChatId, projectRef, editorRef, fileManager, headlessImageService });
+  const depsRef = useRef({ activeChatKey, projectRef, editorRef, fileManager, headlessImageService });
   useEffect(() => {
-    depsRef.current = { activeChatId, projectRef, editorRef, fileManager, headlessImageService };
+    depsRef.current = { activeChatKey, projectRef, editorRef, fileManager, headlessImageService };
   });
 
   useEffect(() => {
@@ -105,13 +105,13 @@ export function DebugProbes(): ReactNode {
     probeGlobals.__tauGeoSpecReady = () =>
       depsRef.current.fileManager.fileManagerRef.getSnapshot().context.openFileSystemBridge !== undefined;
     probeGlobals.__tauCaptureImages = async (input) => {
-      const { activeChatId: chatId, ...deps } = depsRef.current;
+      const { activeChatKey: chat, ...deps } = depsRef.current;
       // The RPC handler stack loads on the first probe call; a failed import rejects this probe's promise.
       const { createRpcHandlers } = await loadCode(async () => {
         const { createRpcHandlers } = await import('#hooks/rpc-handlers.js');
         return { createRpcHandlers };
       });
-      return createRpcHandlers({ chatId, ...deps }).executeRpcCall({
+      return createRpcHandlers({ chatId: chat.chatId, routeKey: chat.routeKey, ...deps }).executeRpcCall({
         rpcName: rpcName.captureImages,
         args: input,
         toolCallId: 'e2e-capture-images',

@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/t
 import { cn } from '@taucad/ui/utils/cn';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { IssueSeverity, KernelIssue, KernelStackFrame } from '@taucad/runtime';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /**
  * A view problem the person resolves by a choice, such as a saved view this build no longer offers, or work the view
@@ -197,10 +198,7 @@ function Location({
     <span
       role='button'
       tabIndex={0}
-      className={cn(
-        'inline cursor-action decoration-current underline-offset-2 hover:text-foreground hover:underline',
-        className,
-      )}
+      className={cn('inline', textLinkVariants({ tone: 'brighten' }), className)}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -362,7 +360,6 @@ function IssueRow({
                     ? undefined
                     : { fileName, lineNumber: startLineNumber, column: startColumn }
                 }
-                className='hover:text-foreground'
               >
                 {locationText}
               </Location>
@@ -384,7 +381,7 @@ function IssueRow({
                 className='shrink-0 text-muted-foreground hover:text-foreground'
                 onClick={onAct}
               >
-                <Sparkles className='size-3' />
+                <Sparkles />
               </Button>
             </TooltipTrigger>
             <TooltipContent side='top' className='flex flex-col gap-1'>
@@ -463,9 +460,7 @@ function IssueGlyphCounts({
     <>
       {/* Between 420 and 520 px the bar's controls are glyphs too, and "Build failed" gives way to the counts. */}
       {isFailed ? (
-        <span className='hidden text-foreground @max-[420px]/viewer:inline @min-[520px]/viewer:inline'>
-          Build failed
-        </span>
+        <span className='hidden text-foreground viewer-max-md:inline viewer-lg:inline'>Build failed</span>
       ) : null}
       {(['error', 'warning', 'info'] as const)
         .filter((severity) => counts[severity] > 0)
@@ -574,11 +569,11 @@ export function ViewerIssues({
         <Button
           ref={segmentRef}
           variant='ghost'
-          size='sm'
+          size='dense'
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-label={`${isFailed ? 'Build failed. ' : ''}Issues: ${summarize(counts)}`}
-          className='group/issues h-7 gap-1.5 px-2 text-xs has-[>svg]:px-2 aria-expanded:bg-accent/60 dark:aria-expanded:bg-accent/80'
+          className='group/issues has-[>svg]:px-2 aria-expanded:bg-accent/60 dark:aria-expanded:bg-accent/80'
           onClick={() => {
             setIsOpen(!open);
           }}

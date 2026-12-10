@@ -18,7 +18,7 @@ import {
   tapDestination,
   themeNames,
 } from '#support/phone-shell.js';
-import { viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
+import { openViewerTools, viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
 import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
@@ -27,8 +27,8 @@ import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
  * from layout boxes and hit tests rather than from screenshots alone. At 320, 360 and 390px, at the stage, with the
  * sheet at Half, with All open and with the project sheet open, nothing scrolls sideways, every visible action is at
  * least 24px, wholly inside the viewport and its clip, and is what a tap at its centre reaches; the top bar's and the
- * nav's controls are 40px, the viewer's are 28px and centred, the grabber's target is 40px, nothing blank sits under
- * the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
+ * nav's controls are 40px, the viewer's are 36px (28px from 768px) and centred, the grabber's target is 40px, nothing
+ * blank sits under the nav, and the composer and Send clear it. The same holds in all four themes, at 200% text, with a 34px
  * home-indicator inset and with reduced motion, which also stills the status glyph and the sheet's slide. 767px is the
  * last phone width and 768px the first desktop one; a coarse-pointer tablet and a landscape phone keep the desktop
  * composition with the coarse rules (D12). Screenshots are saved for the record beside the boxes.
@@ -419,7 +419,10 @@ const expectNavigation = async (): Promise<Box> => {
   return nav;
 };
 
-/** The viewer bar: one group of 28px tools (scaled with the root text size), centred on the stage, inside it (D6). */
+/**
+ * The viewer bar: one group of tools (scaled with the root text size), 36px on the `toolbar` surface at phone width and
+ * 28px from 768px (WP8), docked beside its show and hide toggle, inside the stage (D6).
+ */
 const expectViewerBar = async (): Promise<void> => {
   const layout = await target.evaluateLocator(viewerControls(), (group) => {
     const toBox = (element: Element): Box => {
@@ -427,12 +430,14 @@ const expectViewerBar = async (): Promise<void> => {
       return { left, top, right, bottom, width, height };
     };
     const frame = group.closest('[data-viewer-frame]');
-    if (!frame) {
-      throw new Error('The viewer bar is not on a viewer stage.');
+    const toggle = frame?.querySelector('[data-slot="viewer-controls-toggle"]');
+    if (!frame || !toggle) {
+      throw new Error('The viewer bar is not on a viewer stage beside its toggle.');
     }
     return {
       frame: toBox(frame),
       group: toBox(group),
+      toggle: toBox(toggle),
       tools: [...group.querySelectorAll('button')]
         .filter((button) => button.getClientRects().length > 0)
         .map((button) => ({
@@ -445,16 +450,25 @@ const expectViewerBar = async (): Promise<void> => {
         })),
       /* The tools are sized in rem, so text zoom scales them with the rest of the page. */
       scale: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16,
+      isPhone: globalThis.matchMedia('(max-width: 767px)').matches,
     };
   });
   // #2022 moved the grid size and units into Viewer settings, so Section starts the tools.
   const names = layout.tools.map(({ name }) => name);
   expect(names.filter((name) => name.startsWith('Grid '))).toEqual([]);
   const tools = layout.tools.slice(names.indexOf('Section view'));
+  // A phone has no Measure.
   expect(tools.map(({ name }) => name)).toEqual(
-    expect.arrayContaining(['Section view', 'Measure', 'Fit view', 'Viewer settings']),
+    expect.arrayContaining(
+      layout.isPhone
+        ? ['Section view', 'Fit view', 'Viewer settings']
+        : ['Section view', 'Measure', 'Fit view', 'Viewer settings'],
+    ),
   );
-  const size = 28 * layout.scale;
+  if (layout.isPhone) {
+    expect(tools.map(({ name }) => name)).not.toContain('Measure');
+  }
+  const size = (layout.isPhone ? 36 : 28) * layout.scale;
   for (const tool of tools) {
     expect([tool.name, tool.box.height]).toEqual([tool.name, size]);
     if (tool.labelled) {
@@ -463,8 +477,8 @@ const expectViewerBar = async (): Promise<void> => {
       expect([tool.name, tool.box.width]).toEqual([tool.name, size]);
     }
   }
-  const centre = (box: Box): number => (box.left + box.right) / 2;
-  expect(Math.abs(centre(layout.group) - centre(layout.frame))).toBeLessThanOrEqual(1);
+  // The bar opens out of the stage's corner, its line ending before the show and hide toggle beside it.
+  expect(layout.group.right).toBeLessThanOrEqual(layout.toggle.left);
   expect(layout.group.left).toBeGreaterThanOrEqual(layout.frame.left - 0.5);
   expect(layout.group.right).toBeLessThanOrEqual(layout.frame.right + 0.5);
 };
@@ -477,7 +491,8 @@ const expectViewerBar = async (): Promise<void> => {
 const expectStage = async (viewport: Readonly<{ width: number }>): Promise<void> => {
   await expect.poll(async () => target.getAttribute(navButton('Model'), 'aria-current')).toBe('page');
   await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
-  await target.expectVisible(viewerControls(), 60_000);
+  // A phone's bar starts closed behind its toggle.
+  await openViewerTools();
   await expectTopBar(viewport);
   const nav = await expectNavigation();
   const bar = await boxOf(topBar(), 'The project top bar');
@@ -827,7 +842,8 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
 
   await target.click(navButton('All'), { touch: true });
   const openFile = () => allSheet().getByRole('button', { name: 'Open file', exact: true });
-  const picker = () => selectors.getByRole('dialog', { name: 'Open File', exact: true });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = () => selectors.getByRole('region', { name: 'Open File', exact: true });
   await target.click(openFile(), { touch: true });
   await target.expectVisible(picker());
   await dismiss(picker());
@@ -1055,6 +1071,8 @@ test('reselects same-file saved views through All after reload without changing 
     await target.expectAttribute(selectors.getByCss(`.dv-tab[data-tab-panel-id="${id}"]`), 'aria-selected', 'true');
     // oxlint-disable-next-line no-await-in-loop -- wait for the selected record's geometry.
     await waitForModelReady();
+    // oxlint-disable-next-line no-await-in-loop -- a phone's bar starts closed behind its toggle.
+    await openViewerTools();
     // oxlint-disable-next-line no-await-in-loop -- its saved settings must be applied to the live viewer.
     await target.click(selectors.getByRole('button', { name: 'Viewer settings' }).last(), { touch: true });
     // On a phone the settings open in their drawer, not a menu.
@@ -1353,41 +1371,11 @@ const readSheetTransitions = async (): Promise<MotionRecord[]> =>
   );
 
 describe('the phone shell with reduced motion', () => {
-  test('stills the Saving glyph and moves the sheet without a slide at 390×844', async () => {
+  test('saves and moves the sheet without a slide at 390×844', async () => {
     const viewport = portraitViewports[2];
     await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
     await target.emulateReducedMotion('reduce');
     await prepareComposerPage();
-    /* Every time the status glyph turns busy, what its computed animation is at that moment: the busy state lasts as
-     * long as the save, so it is caught as it happens rather than polled for. */
-    await target.addInitScript(() => {
-      const scope = globalThis as typeof globalThis & {
-        tauBusyGlyphs?: Array<{ animationName: string; running: number }>;
-      };
-      const seen: Array<{ animationName: string; running: number }> = [];
-      scope.tauBusyGlyphs = seen;
-      const inspect = (node: Node): void => {
-        if (!(node instanceof Element)) {
-          return;
-        }
-        for (const element of [node, ...node.querySelectorAll('[data-slot="status-line-icon"]')]) {
-          if (element.matches('[data-slot="status-line-icon"][class~="animate-spin"]')) {
-            seen.push({
-              animationName: getComputedStyle(element).animationName,
-              running: element.getAnimations().filter((animation) => animation.playState === 'running').length,
-            });
-          }
-        }
-      };
-      new MutationObserver((records) => {
-        for (const record of records) {
-          inspect(record.target);
-          for (const added of record.addedNodes) {
-            inspect(added);
-          }
-        }
-      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-    });
     await target.setViewport(viewport);
     await target.navigate('/__e2e/project-file-tree?main=touch-parameters');
     await target.expectUrl(/\/w\/[^/]+\/[^/?]+/u, 120_000);
@@ -1410,16 +1398,9 @@ describe('the phone shell with reduced motion', () => {
       .getByRole('button', { name: 'Save', exact: true });
     await target.expectVisible(save, 60_000);
     await target.click(save, { touch: true });
-    await target.expectVisible(titleButton().getByText('Saved', { exact: true }), 120_000);
-    const glyphs = await target.evaluate(
-      () =>
-        (globalThis as typeof globalThis & { tauBusyGlyphs?: Array<{ animationName: string; running: number }> })
-          .tauBusyGlyphs ?? [],
-    );
-    expect(glyphs.length, 'the save should have shown the busy glyph').toBeGreaterThan(0);
-    for (const glyph of glyphs) {
-      expect(glyph).toEqual({ animationName: 'none', running: 0 });
-    }
+    /* OP75: the title holds the name alone; the Saving glyph and its reduced-motion stop live in the project sheet's
+     * status line (`mobile-project-top-bar.test.tsx`). */
+    await target.expectCount(titleButton().getByCss('[data-slot="status-line"]'), 0);
 
     // The sheet moves between detents in one step: every transition it starts is the reduced-motion 0.01ms.
     await recordSheetTransitions();

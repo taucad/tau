@@ -117,44 +117,45 @@ catalog:
   # tscircuit EDA kernel (@taucad/tscircuit): exact pins by charter D1 — every package is
   # 0.0.x with no semver guarantee. The @tscircuit/core peers are the modules its published
   # dist imports at runtime, so the plugin must own them. Never add tscircuit or @tscircuit/eval.
-  '@tscircuit/core': 0.0.1844
+  '@tscircuit/core': 0.0.2509
   '@tscircuit/alphabet': 0.0.26
-  '@tscircuit/capacity-autorouter': 0.0.879
-  '@tscircuit/checks': 0.0.183
-  '@tscircuit/circuit-json-util': 0.0.111
-  '@tscircuit/copper-pour-solver': 0.0.52
+  '@tscircuit/cableprinter': 0.0.6
+  '@tscircuit/capacity-autorouter': 0.0.1165
+  '@tscircuit/checks': 0.0.285
+  '@tscircuit/circuit-json-util': 0.0.135
+  '@tscircuit/copper-pour-solver': 0.0.74
   '@tscircuit/create-fdm-enclosure': 0.0.7
-  '@tscircuit/footprinter': 0.0.426
+  '@tscircuit/footprinter': 0.0.451
   '@tscircuit/image-utils': 0.0.10
-  '@tscircuit/infer-cable-insertion-point': 0.0.4
+  '@tscircuit/infer-cable-insertion-point': 0.0.5
   '@tscircuit/infgrid-ijump-astar': 0.0.35
-  '@tscircuit/matchpack': 0.0.91
-  '@tscircuit/math-utils': 0.0.38
-  '@tscircuit/manifold-2d': 0.0.6
+  '@tscircuit/matchpack': 0.0.100
+  '@tscircuit/math-utils': 0.0.39
+  '@tscircuit/manifold-2d': 0.0.8
   '@tscircuit/miniflex': 0.0.4
-  '@tscircuit/props': 0.0.646
+  '@tscircuit/modelprinter': 0.0.37
+  '@tscircuit/props': 0.0.751
   '@tscircuit/schematic-match-adapt': 0.0.22
-  '@tscircuit/schematic-trace-solver': 0.0.184
   '@tscircuit/solver-utils': 0.0.21
   # Undeclared runtime import of @tscircuit/infgrid-ijump-astar's dist; owning it here hoists it.
   '@tscircuit/soup-util': 0.0.41
   bpc-graph: 0.0.67
   calculate-elbow: 0.0.13
-  circuit-json: 0.0.485
+  circuit-json: 0.0.567
   circuit-json-to-bpc: 0.0.14
-  circuit-json-to-connectivity-map: 0.0.30
-  # Undeclared runtime import of @tscircuit/schematic-trace-solver's dist; owning it here hoists it.
-  connectivity-map: 1.0.0
-  circuit-json-to-gltf: 0.0.123
-  circuit-json-to-bom-csv: 0.0.17
+  circuit-json-to-connectivity-map: 0.0.38
+  # Undeclared runtime import of @tscircuit/core's dist (circuit-json-to-gltf declares it); owning it here hoists it.
+  earcut: 3.2.4
+  circuit-json-to-gltf: 0.0.169
+  circuit-json-to-bom-csv: 0.0.28
   circuit-json-to-readable-netlist: 0.0.17
-  circuit-json-to-spice: 0.0.46
-  circuit-to-svg: 0.0.413
+  circuit-json-to-spice: 0.0.52
+  circuit-to-svg: 0.0.463
   format-si-unit: 0.0.14
   graphics-debug: 0.0.100
   minicssgrid: 0.0.9
-  schematic-symbols: 0.0.244
-  spicets: 0.0.5
+  schematic-symbols: 0.0.252
+  spicets: 0.0.6
   spicey: 0.0.14
   '@taucad/kcl-wasm-lib': 0.1.192
   '@testing-library/dom': ^10.4.2
@@ -221,9 +222,9 @@ catalog:
   geist: ^1.7.2
   # GeoSpec authoring package from taucad/geospec, in the engine's fixed release group: pin the same exact
   # version as geospec-engine.
-  geospec: 0.6.0
+  geospec: 0.7.1
   # GeoSpec engine from taucad/geospec, exact stable pin; bump through a version PR.
-  geospec-engine: 0.6.0
+  geospec-engine: 0.7.1
   gray-matter: ^4.0.3
   hast-util-sanitize: ^5.0.2
   husky: ^9.1.7
@@ -235,7 +236,7 @@ catalog:
   '@types/jsdom': ^21.1.7
   katex: 0.18.2
   knip: 6.41.0
-  libassimp: ^0.4.1
+  libassimp: ^0.5.0
   libcascade: 3.1.0
   lighthouse: ^13.5.0
   lint-staged: ^16.4.0
@@ -377,6 +378,7 @@ catalog:
   '@codemirror/autocomplete': 6.20.4
   '@codemirror/search': 6.7.2
   '@codemirror/lint': 6.9.7
+  '@codemirror/lang-cpp': 6.0.3
   '@codemirror/lang-javascript': 6.2.5
   '@codemirror/lang-python': 6.2.1
   '@codemirror/lang-json': 6.0.2
@@ -524,6 +526,30 @@ patchedDependencies:
   react-router@8.5.1: tools/pnpm/patches/react-router@8.5.1.patch
   '@react-router/fs-routes@8.5.1': tools/pnpm/patches/@react-router__fs-routes@8.5.1.patch
   '@react-router/dev@8.5.1': tools/pnpm/patches/@react-router__dev@8.5.1.patch
+  circuit-json-to-gltf@0.0.169: tools/pnpm/patches/circuit-json-to-gltf@0.0.169.patch
+  '@tscircuit/jscad@0.0.6': tools/pnpm/patches/@tscircuit__jscad@0.0.6.patch
+  # Editor layout performance R1 (invariant I4: an overlay writes nothing at document level). Both are performance
+  # only: without them overlays still work, but every modal open and close restyles the whole document in WebKit.
+  # The patches apply workspace-wide, so both act only in a document that renders `@taucad/ui`'s overlay root
+  # (`[data-slot="overlay-root"]`), today the app alone (apps/ui/app/root.tsx). There react-remove-scroll-bar renders
+  # nothing, since that document never scrolls (`html, body { overflow: hidden }`); it is the one place that covers
+  # Select and Dialog, which take no prop for the lock. react-focus-guards places its two guard spans in the overlay
+  # root instead of <body>. Every other document keeps both libraries' own behaviour: apps/docs and apps/www, which
+  # scroll their document, and the agent plugin's viewer page, whose bundled `dist-app` ships the patched code but
+  # renders no root. The patches never reach an npm consumer of `@taucad/ui` (docs/policy/npm-policy.md § 1). On a
+  # bump of either version (react-remove-scroll, @radix-ui/*), re-diff the patch against the new tarball, rename its
+  # key and file, and re-run
+  # packages/ui/src/components/overlay-root.browser.test.tsx and apps/ui-e2e/src/overlay-document-writes.spec.ts.
+  react-remove-scroll-bar@2.3.8: tools/pnpm/patches/react-remove-scroll-bar@2.3.8.patch
+  '@radix-ui/react-focus-guards@1.2.0': tools/pnpm/patches/@radix-ui__react-focus-guards@1.2.0.patch
+  # App styling performance S3 (invariant I10), performance only, same scope as the two above. react-remove-scroll's
+  # lock adds its non-passive wheel, touchmove and touchstart listeners to the overlay root instead of `document` when
+  # the lock's element is inside that root; in WebKit a non-passive wheel or touchmove listener on `document` restyles
+  # the whole document on every modal open and close. Every lock holder there has a full-viewport backdrop in the root
+  # (dialog overlay, Select's OverlayBackdrop), so a wheel or touch behind the overlay still reaches the handler. A lock
+  # outside the root, or a document without one, keeps `document`. On a bump, re-diff the patch and re-run
+  # apps/ui/app/components/ui/overlay-scroll-lock.test.tsx.
+  react-remove-scroll@2.7.2: tools/pnpm/patches/react-remove-scroll@2.7.2.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

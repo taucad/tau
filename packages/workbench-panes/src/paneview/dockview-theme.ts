@@ -35,6 +35,9 @@ export const dockviewStyleOverrides = cn(
   '[--dv-paneview-active-outline-color:transparent]',
   '[--dv-tabs-and-actions-container-font-size:13px]',
   '[--dv-tabs-and-actions-container-height:2.25rem]',
+  // Under a coarse pointer from `md` the strip is 40 px, 4 px taller than the desktop's, so its 28 px actions reach its
+  // height (Rule 10, WCAG 2.5.8), level with the shell's top row.
+  'md:pointer-coarse:[--dv-tabs-and-actions-container-height:2.5rem]',
   '[--dv-tab-font-size:13px]',
   '[--dv-border-radius:0px]',
   '[--dv-tab-border-radius:var(--radius-sm)]',
@@ -106,13 +109,24 @@ export const dockviewStyleOverrides = cn(
   '[&_.dv-tabs-and-actions-container]:z-6',
   // A narrow desktop Viewer reserves two header rows: project actions above, tabs and file/split actions below.
   // Keep the upper-right workbench slot in place and let Dockview subtract the full header height from its content.
-  'md:@max-[20rem]/viewer:[--dv-tabs-and-actions-container-height:4.5rem]',
-  'md:@max-[20rem]/viewer:[&_.dv-tabs-and-actions-container]:items-end',
-  'md:@max-[20rem]/viewer:[&_:is(.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:absolute',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:top-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:right-0',
-  'md:@max-[20rem]/viewer:[&_.dv-right-actions-container]:h-9',
+  // The upper row spans the strip, so its hairline runs edge to edge; its actions start at the leading edge and the
+  // workbench slot ends it (`ViewerHeaderActions`).
+  'md:viewer-max-sm:[--dv-tabs-and-actions-container-height:4.5rem]',
+  'md:viewer-max-sm:[&_.dv-tabs-and-actions-container]:items-end',
+  'md:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-9',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:absolute',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:top-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:right-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:left-0',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part]:pl-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_>_.dv-react-part_>_*]:flex-1',
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[role=group]]:flex-1',
+  // The tab-overflow picker's empty slot reserves room beside the tabs; in the upper row it would indent the actions.
+  'md:viewer-max-sm:[&_.dv-right-actions-container_[data-slot=tab-overflow][aria-hidden]]:hidden',
+  'md:viewer-max-sm:[&_.dv-right-actions-container]:h-9',
+  'md:pointer-coarse:viewer-max-sm:[--dv-tabs-and-actions-container-height:5rem]',
+  'md:pointer-coarse:viewer-max-sm:[&_:is(.dv-scrollable,.dv-tabs-container,.dv-left-actions-container,.dv-pre-actions-container,.dv-void-container)]:h-10',
+  'md:pointer-coarse:viewer-max-sm:[&_.dv-right-actions-container]:h-10',
 
   // ── Adaptive horizontal tab geometry ──
   // Share available width equally from 160px down to a 112px floor, then scroll.
@@ -226,7 +240,8 @@ export const dockviewStyleOverrides = cn(
   '[&_.dv-left-actions-container_button:has(>svg:only-child)]:!w-7',
   '[&_.dv-right-actions-container_button:has(>svg:only-child)]:!w-7',
   '[&_.dv-pre-actions-container_button:has(>svg:only-child)]:!w-7',
-  '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button]:!bg-transparent',
+  // An open trigger keeps its fill and ring (Rule 8, F7): only a closed action is cleared.
+  '[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:not([aria-expanded=true],[data-context-menu-open])]:!bg-transparent',
   // Hand-written :hover misses Tailwind's hover-capable guard; a touch screen would keep the fill after a tap.
   '[@media(hover:hover)]:[&_:is(.dv-left-actions-container,.dv-right-actions-container,.dv-pre-actions-container)_button:hover]:!bg-accent',
 

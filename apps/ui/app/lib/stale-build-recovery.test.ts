@@ -111,6 +111,7 @@ const setup = ({ fetchServerBuildId: answers, ...overrides }: SetupOptions = {})
     reportToErrorTracker,
     fetchServerBuildId,
     recovery,
+    liveBuild: liveBuild.source,
     confirmLive: liveBuild.confirmLive,
   };
 };
@@ -452,6 +453,43 @@ describe('createStaleBuildRecovery', () => {
 
     expect(onSuperseded).not.toHaveBeenCalled();
     expect(recovery.readReloadState()).toBe('idle');
+  });
+
+  /* CodeRabbit on #3274: a reload offline fetches no new code and reruns the same failure, so the verdict the page
+   * already holds (offline the server cannot be asked) never starts one; the surface that failed says it is offline. */
+  describe('a failure while the page reads offline', () => {
+    it('should offer the update, not reload, on a cached replaced verdict', async () => {
+      const fetchServerBuildId = vi
+        .fn<() => Promise<number | undefined>>()
+        .mockResolvedValueOnce(deployedBuildId)
+        .mockResolvedValue(undefined);
+      const { recovery, reload, storage, onSuperseded, liveBuild } = setup({
+        fetchServerBuildId,
+        readsOffline: () => true,
+      });
+      await liveBuild.query();
+
+      await expect(recovery.recover(failure())).resolves.toBe('superseded');
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(storage.entries.has(staleBuildReloadKey)).toBe(false);
+      expect(storage.entries.has(autoReloadTimesKey)).toBe(false);
+      expect(onSuperseded).toHaveBeenCalledWith(deployedBuildId);
+    });
+
+    it('should leave the realm as it is, not renew it, on a cached live verdict', async () => {
+      const { recovery, reload, storage, confirmLive } = setup({
+        fetchServerBuildId: async () => undefined,
+        readsOffline: () => true,
+      });
+      confirmLive();
+
+      await expect(recovery.recover(failure())).resolves.toBe('transient');
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(storage.entries.has(realmReloadKey)).toBe(false);
+      expect(storage.entries.has(autoReloadTimesKey)).toBe(false);
+    });
   });
 
   it("should leave a stalled reload's failures explained while the server still names another build", async () => {

@@ -55,7 +55,7 @@ import type { RootFileFacade } from '#runtime/file-manager-facade.js';
 import type { FileManagerRef, FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { MountConfig, WorkspaceMutationError, WatchEvent } from '@taucad/filesystem';
 import type { ContentExportFilter } from '@taucad/filesystem/content-ops';
-import { setProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
+import { getProjectFileSystemConfig, setProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { readRootConfigurationOnly } from '#runtime/root-configuration.js';
 import type { HomeStorageBackend, WorkspaceEntry } from '@taucad/files-ui/filesystem/handle-store';
 import {
@@ -1072,10 +1072,16 @@ function FileManagerScope({
       }
       proxy.disposeStorageRoot(`webaccess:${workspaceId}`);
       await proxy.configureProjectRoots(await readRootConfigurationOnly(selectSafeMode(fileManagerRef)));
+      /* The route's own working-copy row, by its key: the swap re-points that row and keeps its keys (W7). */
+      const row = await getProjectFileSystemConfig(projectId);
+      if (row === undefined) {
+        throw new Error(`Project ${projectId} has no working copy on this device`);
+      }
       const discovery = await proxy.listProjectManifests();
       /* Every directory that carries the id, wherever it is: discovery reports each copy `valid` (project identity
-       * W2, I1), so a copy outside this folder is counted here, as its `duplicate-id` status once refused the binding. */
-      const copies = discovery.entries.filter((entry) => 'projectId' in entry && entry.projectId === projectId);
+       * W2, I1), so a copy outside this folder is counted here. A swap moves one row onto one directory, so it still
+       * needs exactly one. W9's per-copy rows reconnect one copy among several. */
+      const copies = discovery.entries.filter((entry) => 'projectId' in entry && entry.projectId === row.projectId);
       const matches = copies.filter(
         (entry) =>
           entry.status === 'valid' &&
@@ -1087,7 +1093,13 @@ function FileManagerScope({
       }
       const match = matches[0]!;
       await setProjectFileSystemConfig({
-        projectId,
+        workingCopyId: row.workingCopyId,
+        projectId: row.projectId,
+        origin: row.origin,
+        ...(row.recordDevices === undefined ? {} : { recordDevices: row.recordDevices }),
+        ...(row.cloudHeld === undefined ? {} : { cloudHeld: row.cloudHeld }),
+        ...(row.cloudRemote === undefined ? {} : { cloudRemote: row.cloudRemote }),
+        ...(row.unsyncedAtClose === undefined ? {} : { unsyncedAtClose: row.unsyncedAtClose }),
         backend: 'webaccess',
         workspaceId,
         providerBasePath: match.locator.relativeDirectory,

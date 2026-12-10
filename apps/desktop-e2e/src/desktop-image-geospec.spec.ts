@@ -23,6 +23,7 @@ import {
 import type { GatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
+  capturedHeadline,
   connectPickedFolder,
   expectCount,
   expectSignedIn,
@@ -30,6 +31,7 @@ import {
   selectChatModel,
   selectKernel,
   submitPrompt,
+  testRunHeadline,
 } from '#support/scenario.js';
 
 const solidSource = `import { drawCircle } from 'replicad';
@@ -130,14 +132,15 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();
     }
-    const glbCapture = page.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u });
-    const svgCapture = page.getByRole('button', { name: /Captured 1 screenshot of drawing\.ts/u });
+    const glbCapture = page.getByRole('button', { name: capturedHeadline(1, 'main.ts') });
+    const svgCapture = page.getByRole('button', { name: capturedHeadline(1, 'drawing.ts') });
     await expectVisible(glbCapture);
     await expectVisible(svgCapture);
     await glbCapture.click();
     await svgCapture.click();
     const isometricCapture = page.getByRole('img', { name: 'isometric view' });
-    const drawingCapture = page.getByRole('img', { name: 'drawing view' });
+    // A drawing capture names its image by its sheet (#3451): `Shape 1 view`, not `drawing view`.
+    const drawingCapture = page.getByRole('img', { name: /^(?!isometric view$).+ view$/u });
     await expectCount(isometricCapture, 1);
     await expectCount(drawingCapture, 1);
     /* Captures are chat attachments (#917): each image shows an object URL over the bytes of
@@ -170,14 +173,20 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       expect(capture.byteLength).toBeGreaterThan(100);
     }
     expect(new Set(renderedCaptures.map(({ digest }) => digest)).size).toBe(2);
-    /* The fixture says a line before every tool, so each tool is a group of one and its row names itself
-     * (`isSole`, #2816): the test run reads "Tested 2 requirements", not a "Ran tests" group line. */
-    const testRun = page.getByRole('button', { name: /^Tested 2 requirements\b/u });
-    await expectVisible(testRun, 300_000);
+    /* The fixture says a line before every tool, so each tool is a group of one. Like every run of tools it has a
+     * summary line, "Ran tests", and opening that shows the run's own row, "Passed all 2 requirements". */
+    const testGroup = page.getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u });
+    await expectVisible(testGroup, 300_000);
+    await testGroup.click();
+    const testRun = page.getByRole('button', { name: testRunHeadline(2) });
+    await expectVisible(testRun);
     await testRun.click();
     const results = page.locator('[data-target-file="checks.geospec.ts"]');
     const passingRequirement = results.getByText(/keeps the cylinder watertight$/u);
     const failingRequirement = results.getByText(/reports an intentionally impossible volume$/u);
+    // A file with a failure folds its passes behind their count (#3451), so they open after the failure is shown.
+    await expectVisible(failingRequirement);
+    await results.getByRole('button', { name: /^\d+ passed$/u }).click();
     await expectVisible(passingRequirement);
     await expectVisible(failingRequirement);
     await expectCount(
@@ -225,12 +234,15 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       // oxlint-disable-next-line no-await-in-loop -- Each disclosure must open before its child result is queried.
       await activity.click();
     }
-    await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of main\.ts/u }));
-    await expectVisible(page.getByRole('button', { name: /Captured 1 screenshot of drawing\.ts/u }));
-    await page.getByRole('button', { name: /^Tested 2 requirements\b/u }).click();
+    await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'main.ts') }));
+    await expectVisible(page.getByRole('button', { name: capturedHeadline(1, 'drawing.ts') }));
+    // The reload folds the run's own group again, so its summary line opens before the run's row, as on first show.
+    await page.getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u }).click();
+    await page.getByRole('button', { name: testRunHeadline(2) }).click();
     const replayedResults = page.locator('[data-target-file="checks.geospec.ts"]');
-    await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     await expectVisible(replayedResults.getByText(/reports an intentionally impossible volume$/u));
+    await replayedResults.getByRole('button', { name: /^\d+ passed$/u }).click();
+    await expectVisible(replayedResults.getByText(/keeps the cylinder watertight$/u));
     expect(fixture.gatewayRequests).toHaveLength(gatewayRequestCount);
   } catch (error) {
     await session.capture('image-geospec-packaged-failure');
@@ -447,8 +459,13 @@ it('accepts the project Runtime mesh', async () => {
       .getByRole('button', { name: /^Worked\b/u })
       .last()
       .click();
-    // Each tool is a group of one here too, so the test run's own row opens its checks.
-    await page.getByRole('button', { name: /^Tested 3 requirements\b/u }).click();
+    /* Each tool is a group of one here too. Its summary line, "Ran tests · 1 failed" since #3477, opens first, and the
+     * test run's own row then opens its checks. */
+    await page
+      .getByRole('button', { name: /^Ran tests(?: · \d+ failed)?$/u })
+      .last()
+      .click();
+    await page.getByRole('button', { name: testRunHeadline(3) }).click();
     await expectVisible(page.getByText('1. rejects the impossible fixed box volume', { exact: true }));
     const requestCount = fixture.gatewayRequests.length;
     await page.reload({ waitUntil: 'domcontentloaded' });

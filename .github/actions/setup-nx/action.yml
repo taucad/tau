@@ -206,3 +206,26 @@ runs:
           echo "NX_HEAD=$(git rev-parse --verify HEAD)"
         } >> "$GITHUB_ENV"
         echo "nx affected diffs against $BASE ($base)."
+
+    # A change that touches only `quarantine.json` files (a flake ledger entry, release or expiry) affects no project
+    # (CI flake strategy reset WP4, Brain research/ci-flake-strategy-reset-blueprint.md, "A quarantine entry lands in
+    # minutes"): NX_BASE moves to NX_HEAD, so every `nx affected` of the job selects nothing and the plan selects no lane.
+    # `Validate workspace` still runs `validate-quarantine` (`scripts:validate`), the one check such a change needs. A
+    # pull request and a merge-group entry only; the diff is the change's own (from the merge base of NX_BASE and
+    # NX_HEAD). When the diff cannot be read (a shallow checkout), nothing changes.
+    - name: Select nothing for a quarantine-only change
+      if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      shell: bash
+      run: |
+        set -uo pipefail
+        head=${NX_HEAD:-HEAD}
+        base=$(git merge-base "${NX_BASE:-}" "$head" 2> /dev/null) || exit 0
+        files=$(git diff --name-only --no-renames "$base" "$head" 2> /dev/null) || exit 0
+        if [ -n "$files" ] && ! grep -qvE '(^|/)quarantine\.json$' <<< "$files"; then
+          head_sha=$(git rev-parse --verify "$head^{commit}")
+          {
+            echo "NX_BASE=$head_sha"
+            echo "NX_HEAD=$head_sha"
+          } >> "$GITHUB_ENV"
+          echo "::notice title=Quarantine-only change::only quarantine.json files changed ($(tr '\n' ' ' <<< "$files")): nx affected selects nothing; validate-quarantine decides."
+        fi

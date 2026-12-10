@@ -5,7 +5,7 @@ import { infiniteGridMaterialForBackend } from '#graphics/three/materials/infini
 import type { InfiniteGridMaterialProperties } from '#graphics/three/materials/infinite-grid-material.js';
 import type { InfiniteGridMaterialHandle } from '#graphics/three/materials/infinite-grid-material.types.js';
 import { useThreeGraphicsBackend } from '#graphics/three/three-graphics-backend-context.jsx';
-import { resolveInfiniteGridCenter } from '#graphics/three/utils/infinite-grid-frame.js';
+import { resolveInfiniteGridCenter, resolveInfiniteGridDistance } from '#graphics/three/utils/infinite-grid-frame.js';
 import type { CameraUpdateHandler } from '#graphics/graphics-camera.js';
 import { useCameraRetarget } from '#hooks/use-graphics.jsx';
 
@@ -87,10 +87,10 @@ export function InfiniteGrid(properties: InfiniteGridProperties): React.JSX.Elem
       largeSize: materialProperties.largeSize,
       color: materialProperties.color,
       lineOpacity: materialProperties.lineOpacity,
-      gridDistance: materialProperties.gridDistance,
       planeOffset: materialProperties.planeOffset,
       smallPhase: materialProperties.smallPhase,
       largePhase: materialProperties.largePhase,
+      pageColor: materialProperties.pageColor,
     });
     invalidate();
   }, [
@@ -100,14 +100,15 @@ export function InfiniteGrid(properties: InfiniteGridProperties): React.JSX.Elem
     materialProperties.largeSize,
     materialProperties.color,
     materialProperties.lineOpacity,
-    materialProperties.gridDistance,
     materialProperties.planeOffset,
     materialProperties.smallPhase,
     materialProperties.largePhase,
+    materialProperties.pageColor,
   ]);
 
-  // The centre changes on every pan frame, so it follows each presented camera change rather than React state.
-  // Registering also applies it at once, so the first frame and a rebuilt material are centred; a render-frame
+  // The centre changes on every pan frame and the proxy distance on every zoom step, so both follow each presented
+  // camera change rather than React state: the change's frame draws them, and React asks for no frame of its own.
+  // Registering also applies them at once, so the first frame and a rebuilt material are placed; a render-frame
   // rebase or rescale arrives as a presented change carrying the new frame.
   const followTarget = React.useCallback<CameraUpdateHandler>(
     (_camera, snapshot) => {
@@ -117,10 +118,13 @@ export function InfiniteGrid(properties: InfiniteGridProperties): React.JSX.Elem
           renderFrame: snapshot.renderFrame,
           targetMeters: snapshot.view.target,
         }),
+        gridDistance: resolveInfiniteGridDistance({
+          visibleSpanMeters: snapshot.view.verticalSpan,
+          renderFrame: snapshot.renderFrame,
+        }),
       });
-      invalidate();
     },
-    [axes, gridHandle, invalidate],
+    [axes, gridHandle],
   );
   useCameraRetarget(followTarget);
 

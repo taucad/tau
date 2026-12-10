@@ -22,6 +22,7 @@ describe('searchSettings', () => {
     expect(result[0]?.section.id).toBe('agents');
     expect(result[0]?.entries.map(({ id }) => id)).toEqual([
       'show-credits',
+      'queue-follow-ups',
       'filesystem-context',
       'active-file',
       'open-tabs',

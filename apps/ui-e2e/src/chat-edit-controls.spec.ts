@@ -18,7 +18,7 @@ const editComposer = '[data-chat-composer="edit"]';
 
 const surfaces = [
   { label: 'agent and model sheet', control: '[aria-label^="Agent and model"]' },
-  { label: 'add menu', control: '[aria-label="Add"]' },
+  { label: 'add menu', control: '[aria-label="Add context"]' },
 ] as const;
 
 const layouts = [
@@ -44,13 +44,13 @@ const installWebKitButtonFocus = async (): Promise<void> =>
     );
   });
 
-/** The menu, popover or drawer a control opened, other than the editor's own drawer. */
+/** The menu, popover, drawer or pushed page a control opened, other than the editor's own drawer. */
 const openSurfaceCount = async (): Promise<number> =>
   target.evaluate(
     () =>
       [
         ...document.querySelectorAll(
-          '[data-slot="popover-content"], [role="menu"], [role="dialog"][data-slot="drawer-content"]',
+          '[data-slot="popover-content"], [role="menu"], [role="dialog"][data-slot="drawer-content"], [data-slot="push-page-layer"] > :not([hidden])',
         ),
       ].filter(
         (element) => element.getBoundingClientRect().height > 0 && !element.querySelector('[data-chat-composer]'),
@@ -92,7 +92,14 @@ test.each(layouts.flatMap((layout) => surfaces.map((surface) => ({ ...layout, ..
           setTimeout(resolve, 1000);
         }),
     );
-    expect(await target.isVisible(edit)).toBe(true);
     expect(await openSurfaceCount()).toBeGreaterThan(0);
+    if (touch) {
+      /* A phone pushes the surface as a page over the chat pane (Mobile UI Policy, Rule 5): the edit box stays mounted
+         under it, and stepping back shows it again. */
+      await target.expectCount(edit, 1);
+      await target.keyboardPress('Escape');
+      await target.expectCount(selectors.getByCss('[data-slot="push-page-layer"] > :not([hidden])'), 0);
+    }
+    expect(await target.isVisible(edit)).toBe(true);
   },
 );

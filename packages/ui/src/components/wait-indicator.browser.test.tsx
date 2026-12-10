@@ -2,10 +2,18 @@ import '#components/select.browser.css';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { commands } from 'vitest/browser';
 import { WaitIndicator } from '#components/wait-indicator.js';
 import { WaitClockProvider } from '#hooks/use-wait-clock.js';
 import type { WaitIndicatorProps } from '#components/wait-indicator.js';
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    emulateReducedMotion(reduce: boolean): Promise<void>;
+  }
+}
 
 afterEach(() => {
   cleanup();
@@ -706,4 +714,74 @@ it('should hide the label at the slow mark when its step ends a hair short of pr
 
   expect(conceal.effect!.getComputedTiming().progress, 'the step did not end short of 1').toBeLessThan(1);
   expect(isShown(label), 'the label stayed beside the slow words').toBe(false);
+});
+
+describe('a hold that has ended', () => {
+  /** The viewer stage's status line: hidden while an indicator in its cell holds (`viewer-wait-status.tsx`). */
+  function ViewerStage({ isWaiting }: { readonly isWaiting: boolean }): React.JSX.Element {
+    return (
+      <div className='grid has-[[data-slot=wait-indicator][data-state=holding]]:[--viewer-wait-held:hidden]'>
+        <WaitIndicator active={isWaiting} label='Loading model' startedAt={0} variant='pill' />
+        <div data-slot='viewer-status-line' className='[visibility:var(--viewer-wait-held)]'>
+          Status
+        </div>
+      </div>
+    );
+  }
+
+  /** Animations that would run forever, still running. */
+  const runningInfinite = (): Animation[] =>
+    document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === 'running' && animation.effect?.getComputedTiming().iterations === Infinity,
+      );
+
+  /** A wait that settles at 1,200 ms, so its indicator holds 300 ms more, in real animation time. */
+  async function settleAt1200(): Promise<void> {
+    const view = render(
+      <WaitClockProvider clock={clockAt(900)}>
+        <ViewerStage isWaiting />
+      </WaitClockProvider>,
+    );
+    view.rerender(
+      <WaitClockProvider clock={clockAt(1200)}>
+        <ViewerStage isWaiting={false} />
+      </WaitClockProvider>,
+    );
+    expect(find('wait-indicator').dataset['state']).toBe('holding');
+    expect(isShown(find('viewer-status-line')), 'the hold did not hide the status line').toBe(false);
+
+    await vi.waitFor(
+      () => {
+        expect(find('wait-indicator').dataset['state']).toBe('idle');
+      },
+      { timeout: 2000 },
+    );
+  }
+
+  it('should leave no infinite animation running and show the viewer status line again', async () => {
+    await settleAt1200();
+
+    expect(find('wait-indicator-body')).toBeNull();
+    expect(runningInfinite()).toEqual([]);
+    expect(isShown(find('viewer-status-line'))).toBe(true);
+  });
+
+  it('should end the hold under reduced motion too', async () => {
+    await commands.emulateReducedMotion(true);
+    onTestFinished(async () => {
+      await commands.emulateReducedMotion(false);
+    });
+
+    await settleAt1200();
+
+    expect(find('wait-indicator-body')).toBeNull();
+    /* Reduced motion gives every transition 0.01 ms, the default `all` included, so the status line's visibility
+       turns from hidden in the next frame rather than in this one. */
+    await vi.waitFor(() => {
+      expect(isShown(find('viewer-status-line'))).toBe(true);
+    });
+  });
 });

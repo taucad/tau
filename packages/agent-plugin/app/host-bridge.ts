@@ -310,6 +310,7 @@ const connectMcpApp = async (): Promise<HostBridge> => {
         if (declared[hostVariable] === undefined) {
           document.documentElement.style.removeProperty(token);
         } else {
+          // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the document root when the MCP host sends a new theme context.
           document.documentElement.style.setProperty(token, `var(${hostVariable})`);
         }
       }

@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Dropzone } from '#components/dropzone.js';
 
 describe('Dropzone', () => {
@@ -22,5 +23,17 @@ describe('Dropzone', () => {
     await waitFor(() => {
       expect(onDrop).toHaveBeenCalledWith([file], [], expect.anything());
     });
+  });
+
+  it('should keep its own size inside a page surface rather than becoming a 36px control', () => {
+    render(
+      <ControlSurface surface='chrome'>
+        <Dropzone>Open model</Dropzone>
+      </ControlSurface>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Open model' });
+    expect(button.className).not.toContain('max-md:h-(--control-size)');
+    expect(button.className).not.toContain('max-md:shape-round');
   });
 });

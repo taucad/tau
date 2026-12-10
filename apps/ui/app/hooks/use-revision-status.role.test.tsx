@@ -16,11 +16,13 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteFacet } from '@taucad/revisions';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
 
 const { cloudProjectsQueryKeyFor, isSyncReadOnly, useProjectAccessRole } = await import('#hooks/use-cloud-projects.js');
+const { rememberWorkingCopies } = await import('@taucad/files-ui/filesystem/working-copy-row');
 
 const openProjectId = 'proj_open0000000000000';
 
@@ -51,6 +53,26 @@ describe('useProjectAccessRole', () => {
 
     await waitFor(() => {
       expect(result.current).toBe('read');
+    });
+  });
+
+  /* W7: a project created since #3397 opens under a minted working-copy key, which no listing row carries. The role
+     is its project's, or every new cloud project reads as revoked once the listing settles. */
+  it("answers the role of the project a minted working-copy key's row names", async () => {
+    rememberWorkingCopies([
+      {
+        workingCopyId: workingCopyIdSchema.parse('wc_rolecopy0000000000000'),
+        projectId: projectIdSchema.parse('proj_rolecopyproject000000'),
+        origin: 'created',
+        backend: 'opfs',
+        providerBasePath: 'p',
+      },
+    ]);
+    answerProjects([{ id: 'proj_rolecopyproject000000', name: 'Open', role: 'owner' }]);
+    const { result } = renderHook(() => useProjectAccessRole('wc_rolecopy0000000000000', true), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current).toBe('owner');
     });
   });
 

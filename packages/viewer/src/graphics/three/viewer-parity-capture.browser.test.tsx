@@ -8,7 +8,7 @@ import '#test/browser.css';
 import { cleanup, render } from '@testing-library/react';
 import { useFrame } from '@react-three/fiber';
 import type { RootState } from '@react-three/fiber';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Vector2 } from 'three';
 import { createActor, createAsyncLogic } from 'xstate';
 import { afterEach, expect, inject, it, vi } from 'vitest';
@@ -98,6 +98,13 @@ vi.mock('#graphics/three/three-context.jsx', async (importOriginal) => {
     ),
   };
 });
+
+// The parity gate takes model coverage from the canvas's own alpha and composites the page itself, so the capture keeps
+// the canvas transparent. The opaque page background is pixel-tested in page-background.browser.test.ts.
+vi.mock('#graphics/three/react/page-background.jsx', () => ({
+  PageBackgroundProvider: ({ children }: { readonly children: ReactNode }): ReactNode => children,
+  usePageBackground: () => undefined,
+}));
 
 afterEach(async () => {
   if (state) {

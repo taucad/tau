@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { Chat, MyUIMessage } from '@taucad/chat';
 import { chatSessionMachine } from '#machines/chat-session.machine.js';
-import type { ChatSessionActorRef, ChatSessionMachineEvent } from '#machines/chat-session.machine.js';
+import type { ChatSessionActorRef } from '#machines/chat-session.machine.js';
+import type * as ProjectionLogic from '#machines/chat-projection.logic.js';
 import type { ResolvedModel } from '#hooks/use-models.js';
+import { selectProjectedChatStatus } from '#hooks/use-sidebar-status.js';
+import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { buildAgentProjection, sortAgentProjections, useAgentProjections } from '#hooks/use-agent-projections.js';
 import type { AgentProjection } from '#hooks/use-agent-projections.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
@@ -25,6 +28,56 @@ vi.mock('#hooks/use-chat-records.js', () => ({ useChatRecords: vi.fn() }));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: vi.fn() }));
 vi.mock('#hooks/use-models.js', () => ({ useModels: vi.fn() }));
 vi.mock('#hooks/use-project.js', () => ({ useProject: vi.fn() }));
+
+/* What a chat is doing comes from its log through the sidebar's one selector (TD4). Each chat's run is set on a
+ * stand-in log here, read through the projection's own selectors, so the pane's coarsening is what is under test. */
+type LogFacts = Readonly<{ lifecycle?: string; failure?: string; approvals?: number }>;
+
+const logs = vi.hoisted(() => new Map<string, LogFacts>());
+
+vi.mock('#machines/chat-projection.logic.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProjectionLogic>();
+  const standIn = (projection: Readonly<Record<string, unknown>>): LogFacts | undefined => {
+    const chatId = (projection as { readonly standInLog?: string }).standInLog;
+    return chatId === undefined ? undefined : logs.get(chatId);
+  };
+  return {
+    ...actual,
+    selectCaughtUp: (projection: ProjectionLogic.ChatProjection) =>
+      standIn(projection) === undefined ? actual.selectCaughtUp(projection) : true,
+    selectCurrentRun: (projection: ProjectionLogic.ChatProjection) => {
+      const facts = standIn(projection);
+      if (facts === undefined) {
+        return actual.selectCurrentRun(projection);
+      }
+      return facts.lifecycle === undefined ? undefined : { runId: 'run_1', lifecycle: facts.lifecycle };
+    },
+    selectToolsInFlight: (projection: ProjectionLogic.ChatProjection) =>
+      standIn(projection) === undefined ? actual.selectToolsInFlight(projection) : { count: 0 },
+    selectOpenInterrupts: (projection: ProjectionLogic.ChatProjection) => {
+      const facts = standIn(projection);
+      return facts === undefined
+        ? actual.selectOpenInterrupts(projection)
+        : Object.fromEntries(
+            Array.from({ length: facts.approvals ?? 0 }, (_, index) => [`interrupt_${String(index)}`, {}]),
+          );
+    },
+    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: string) => {
+      const facts = standIn(projection);
+      return facts === undefined ? actual.selectRunFailure(projection, runId) : facts.failure;
+    },
+  };
+});
+
+/** The chat's log, as the store's page facts carry it. */
+const projectionOf = (chatId: string): ProjectionLogic.ChatProjection | undefined =>
+  logs.has(chatId) ? ({ standInLog: chatId } as unknown as ProjectionLogic.ChatProjection) : undefined;
+
+/** Set the chat's log and read what the one selector says of it. */
+const statusOf = (chatId: string, facts: LogFacts, unread = false): ChatSidebarStatus => {
+  logs.set(chatId, facts);
+  return selectProjectedChatStatus(projectionOf(chatId), unread);
+};
 
 const defaultModel: ResolvedModel = {
   id: 'openai/gpt-default',
@@ -80,23 +133,18 @@ const chat = (id: string, updatedAt: number, messages: MyUIMessage[] = []): Chat
   updatedAt,
 });
 
-/** The chat's own machine, driven by the events the run reports (R12, D32). */
-const driven = (chatId: string, events: readonly ChatSessionMachineEvent[]): ChatSessionActorRef => {
+/** The chat's own machine: its root, whose `revision` region still carries the branch facets. */
+const driven = (chatId: string): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId: 'project-1' } });
   actor.start();
-  for (const event of events) {
-    actor.send(event);
-  }
   return actor;
 };
 
 const buildSession = ({
   chatEntity,
-  events = [],
   activeExecution,
 }: {
   readonly chatEntity: Chat;
-  readonly events?: readonly ChatSessionMachineEvent[];
   readonly activeExecution?: Chat['activeExecution'];
 }): ChatSession =>
   ({
@@ -109,7 +157,7 @@ const buildSession = ({
       getSnapshot: () => ({ context: { activeExecution } }),
       subscribe: () => ({ unsubscribe: vi.fn() }),
     },
-    stateActorRef: driven(chatEntity.id, events),
+    stateActorRef: driven(chatEntity.id),
   }) as unknown as ChatSession;
 
 const project = {
@@ -118,6 +166,7 @@ const project = {
 };
 
 beforeEach(() => {
+  logs.clear();
   vi.mocked(useProject).mockReturnValue(project as unknown as ReturnType<typeof useProject>);
   vi.mocked(useModels).mockReturnValue({ selectedModel: defaultModel, resolveModel } as unknown as ReturnType<
     typeof useModels
@@ -127,16 +176,13 @@ beforeEach(() => {
 describe('buildAgentProjection', () => {
   it('projects live focus, model/provider, the default branch, and running state', () => {
     const source = chat('chat-focused', 100, [message('turn-1', 200)]);
-    const session = buildSession({
-      chatEntity: source,
-      events: [{ type: 'runLifecycle', phase: 'running' }],
-      activeExecution: { kind: 'tau', model: claudeModel.id },
-    });
+    const session = buildSession({ chatEntity: source, activeExecution: { kind: 'tau', model: claudeModel.id } });
 
     expect(
       buildAgentProjection({
         chat: source,
         session,
+        status: statusOf(source.id, { lifecycle: 'running' }),
         focusedChatId: source.id,
         defaultModel,
         resolveModel,
@@ -159,20 +205,13 @@ describe('buildAgentProjection', () => {
 
   it('makes approvals waiting and consumes durable unread/workspace/branch state', () => {
     const source = chat('chat-waiting', 100, [message('turn-2', 300)]);
-    const session = buildSession({
-      chatEntity: source,
-      events: [
-        { type: 'runLifecycle', phase: 'running' },
-        { type: 'interruptRecorded', state: 'requested', count: 1 },
-        { type: 'runLifecycle', phase: 'completed' },
-      ],
-    });
+    const session = buildSession({ chatEntity: source });
 
     expect(
       buildAgentProjection({
         chat: source,
         session,
-        unread: true,
+        status: statusOf(source.id, { lifecycle: 'completed' }, true),
         focusedChatId: 'chat-focused',
         defaultModel,
         resolveModel,
@@ -187,17 +226,12 @@ describe('buildAgentProjection', () => {
       unread: true,
     });
 
-    const waiting = buildSession({
-      chatEntity: source,
-      events: [
-        { type: 'runLifecycle', phase: 'running' },
-        { type: 'interruptRecorded', state: 'requested', count: 1 },
-      ],
-    });
+    const waiting = buildSession({ chatEntity: source });
     expect(
       buildAgentProjection({
         chat: source,
         session: waiting,
+        status: statusOf(source.id, { lifecycle: 'running', approvals: 1 }),
         focusedChatId: 'chat-focused',
         defaultModel,
         resolveModel,
@@ -213,10 +247,8 @@ describe('buildAgentProjection', () => {
     expect(
       buildAgentProjection({
         chat: failed,
-        session: buildSession({
-          chatEntity: failed,
-          events: [{ type: 'runLifecycle', phase: 'failed', reason: 'Solver connection failed' }],
-        }),
+        session: buildSession({ chatEntity: failed }),
+        status: statusOf(failed.id, { lifecycle: 'failed', failure: 'Solver connection failed' }),
         defaultModel,
         resolveModel,
         defaultWorkspace: 'tau',
@@ -226,6 +258,7 @@ describe('buildAgentProjection', () => {
     const idleProjection = buildAgentProjection({
       chat: idle,
       session: buildSession({ chatEntity: idle }),
+      status: statusOf(idle.id, {}),
       defaultModel,
       resolveModel,
       defaultWorkspace: 'tau',
@@ -282,7 +315,8 @@ describe('buildAgentProjection', () => {
     const running = buildAgentProjection({
       chat: source,
       history,
-      session: buildSession({ chatEntity: source, events: [{ type: 'runLifecycle', phase: 'running' }] }),
+      session: buildSession({ chatEntity: source }),
+      status: statusOf(source.id, { lifecycle: 'running' }),
       defaultModel,
       resolveModel,
       defaultWorkspace: 'tau',
@@ -293,6 +327,7 @@ describe('buildAgentProjection', () => {
       chat: source,
       history,
       session: buildSession({ chatEntity: source }),
+      status: statusOf(source.id, { lifecycle: 'completed' }),
       defaultModel,
       resolveModel,
       defaultWorkspace: 'tau',
@@ -354,14 +389,27 @@ describe('useAgentProjections', () => {
     const chats = [chat('chat-focused', 100, [message('turn-focused', 120)]), chat('chat-background', 90)];
     const listeners = new Set<() => void>();
     const sessions = new Map(chats.map((chatEntity) => [chatEntity.id, buildSession({ chatEntity })] as const));
-    for (const session of sessions.values()) {
-      session.stateActorRef.send({ type: 'runLifecycle', phase: 'running' });
+    for (const chatId of sessions.keys()) {
+      logs.set(chatId, { lifecycle: 'running' });
     }
     const store = {
-      get: (chatId: string) => sessions.get(chatId),
+      /* Only the route's own working copy answers (project identity W8): a chat id alone names no copy here. */
+      get: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
+        typeof chat === 'string' || chat.routeKey !== 'project-1' ? undefined : sessions.get(chat.chatId),
+      getChatPageFacts: (chat: string | Readonly<{ routeKey: string; chatId: string }>) =>
+        typeof chat !== 'string' && chat.routeKey === 'project-1' && sessions.has(chat.chatId)
+          ? { projection: projectionOf(chat.chatId), stopped: false, queued: false, awaiting: false, error: undefined }
+          : undefined,
       subscribeChat: (_chatId: string, listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
+      },
+      subscribeProjection: (_chatId: string, listener: () => void) => {
+        const subscription = (): void => {
+          listener();
+        };
+        listeners.add(subscription);
+        return () => listeners.delete(subscription);
       },
       subscribeMembership: () => () => undefined,
       isUnread: () => false,
@@ -385,23 +433,90 @@ describe('useAgentProjections', () => {
     expect(store.acquire).not.toHaveBeenCalled();
 
     act(() => {
-      sessions.get('chat-background')?.stateActorRef.send({ type: 'runLifecycle', phase: 'cancelled' });
+      logs.set('chat-background', { lifecycle: 'cancelled' });
+      for (const listener of listeners) {
+        listener();
+      }
     });
 
     expect(result.current.agents.find((agent) => agent.chatId === 'chat-background')?.state).toBe('idle');
     expect(result.current.agents.find((agent) => agent.chatId === 'chat-focused')?.state).toBe('running');
   });
 
+  it.each([
+    ['the log alone (`subscribeProjection`)', 'projection'],
+    ['the page’s facts alone (`subscribeChat`)', 'chat'],
+  ] as const)('repaints on %s: its cache key reads the selected status (TD4’s wake table)', (_case, wake) => {
+    const source = chat('chat-focused', 100, [message('tail', 120)]);
+    const session = buildSession({ chatEntity: source });
+    logs.set(source.id, { lifecycle: 'running' });
+    let stopped = false;
+    const heard = { projection: new Set<() => void>(), chat: new Set<() => void>() };
+    const subscribeTo = (topic: keyof typeof heard) => (_chatId: string, listener: () => void) => {
+      const subscription = (): void => {
+        listener();
+      };
+      heard[topic].add(subscription);
+      return () => heard[topic].delete(subscription);
+    };
+    const store = {
+      get: () => session,
+      getChatPageFacts: () => ({
+        projection: projectionOf(source.id),
+        stopped,
+        queued: false,
+        awaiting: false,
+        error: undefined,
+      }),
+      subscribeChat: subscribeTo('chat'),
+      subscribeProjection: subscribeTo('projection'),
+      subscribeMembership: () => () => undefined,
+      isUnread: () => false,
+      isReconnecting: () => false,
+      subscribeUnread: () => () => undefined,
+    } as unknown as ChatSessionStore;
+    vi.mocked(useChatRecords).mockReturnValue({
+      chats: [source],
+      isLoading: false,
+      error: undefined,
+      retry: vi.fn(),
+    } as unknown as ReturnType<typeof useChatRecords>);
+    vi.mocked(useChatSessionStore).mockReturnValue(store);
+    const { result } = renderHook(() => useAgentProjections());
+    expect(result.current.agents[0]?.state).toBe('running');
+
+    act(() => {
+      if (wake === 'projection') {
+        logs.set(source.id, { lifecycle: 'running', approvals: 1 });
+      } else {
+        stopped = true;
+      }
+      for (const listener of heard[wake]) {
+        listener();
+      }
+    });
+    expect(result.current.agents[0]?.state).toBe(wake === 'projection' ? 'waiting' : 'idle');
+  });
+
   it('should refresh a running agent for new tail usage without rebuilding for text-only updates', () => {
     const source = chat('chat-focused', 100, [message('tail', 120)]);
-    const session = buildSession({ chatEntity: source, events: [{ type: 'runLifecycle', phase: 'running' }] });
+    const session = buildSession({ chatEntity: source });
+    logs.set(source.id, { lifecycle: 'running' });
     const listeners = new Set<() => void>();
     const store = {
       get: () => session,
+      getChatPageFacts: () => ({
+        projection: projectionOf(source.id),
+        stopped: false,
+        queued: false,
+        awaiting: false,
+        error: undefined,
+      }),
       subscribeChat: (_chatId: string, listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
+      subscribeProjection: () => () => undefined,
       subscribeMembership: () => () => undefined,
       isUnread: () => false,
       isReconnecting: () => false,

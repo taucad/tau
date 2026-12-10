@@ -40,7 +40,8 @@ const packageRoots = ['packages/ui', 'apps/libs/ui-kit'] as const;
 const componentPrefixes = ['./components/', './icons/'] as const;
 
 /** The catalogue's sections, in order, with the entry basenames each holds. */
-const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly string[] }> = [
+/** A catalogue section: its title, its entry basenames in order, and an optional rule the section's entries share. */
+const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly string[]; readonly note?: string }> = [
   {
     title: 'Text fields and forms',
     entries: [
@@ -55,6 +56,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'select',
       'combobox',
       'combobox-responsive',
+      'combobox-search',
       'checkbox',
       'radio-group',
       'switch',
@@ -76,6 +78,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'button-base',
       'menu-item-button',
       'more-icon',
+      'close-icon',
       'button-group',
       'copy-button',
       'toggle',
@@ -83,6 +86,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'segmented.variants',
       'actions',
       'nested-action.variants',
+      'text-link.variants',
     ],
   },
   {
@@ -93,6 +97,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'command',
       'menu.variants',
       'menu-disclosure-item',
+      'row-label',
       'menu-slider-item',
       'navigation-menu',
       'breadcrumb',
@@ -100,7 +105,9 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
   },
   {
     title: 'Overlays',
+    note: 'Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered once after the application) and writes nothing at document level: no `<style>`, no `<body>` style or child, no scroll lock. `DropdownMenu` and `ContextMenu` are non-modal by default, and they and `Select` draw a transparent backdrop that only dismisses and returns focus. Keyboard, focus and screen-reader behaviour stays that of the Radix primitive (editor layout performance R1, I4 and I6).',
     entries: [
+      'overlay-root',
       'dialog',
       'alert-dialog',
       'sheet',
@@ -115,6 +122,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
   },
   {
     title: 'Layout and panes',
+    note: 'A box a divider resizes is never a query container (`@container`, `container-type`): in WebKit each divider step would restyle its whole subtree. Its layout owner publishes a width tier as an attribute instead, writing it only when a breakpoint is crossed, and CSS reads it through the custom variants in `@taucad/ui/styles/tokens.css`: `data-viewer-width` (`viewer-max-sm:`, `viewer-max-md:`, `viewer-lg:`, `viewer-max-xl:`, `viewer-xl:`; `@taucad/workbench-panes/shell/viewer-width`) and `data-composer-width` (`composer-compact:`; `chatComposerWidthTier` in `@taucad/chat-ui/components/chat-input-styles`). A box no divider resizes publishes from its own ResizeObserver entry (`observeViewerWidth`). A query container is fine on a small leaf no divider resizes (editor layout performance R2, I3).',
     entries: [
       'card',
       'header-bar',
@@ -122,6 +130,7 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'accordion',
       'collapsible',
       'tabs',
+      'tab-bar.variants',
       'responsive-tabs',
       'sidebar',
       'resizable',
@@ -558,8 +567,9 @@ const undocumentedExports = (entries: readonly CatalogueEntry[]): string[] =>
  */
 export const renderCatalogue = (entries: readonly CatalogueEntry[] = collectEntries()): string => {
   const classified = new Set(groups.flatMap((group) => group.entries));
-  const sections: Array<{ title: string; items: CatalogueEntry[] }> = groups.map((group) => ({
+  const sections: Array<{ title: string; note?: string; items: CatalogueEntry[] }> = groups.map((group) => ({
     title: group.title,
+    ...(group.note === undefined ? {} : { note: group.note }),
     items: group.entries.flatMap((basename) => entries.filter((entry) => !entry.icon && entry.basename === basename)),
   }));
   sections.push(
@@ -581,7 +591,10 @@ export const renderCatalogue = (entries: readonly CatalogueEntry[] = collectEntr
   ].join('\n');
   const body = sections
     .filter((section) => section.items.length > 0)
-    .map((section) => `## ${section.title}\n\n${section.items.map((entry) => renderEntry(entry)).join('\n')}`);
+    .map(
+      (section) =>
+        `## ${section.title}\n\n${section.note === undefined ? '' : `${section.note}\n\n`}${section.items.map((entry) => renderEntry(entry)).join('\n')}`,
+    );
   return `${[header, ...body].join('\n\n')}\n`;
 };
 

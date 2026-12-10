@@ -23,7 +23,7 @@ export function PreviewCodeActions({ onEdit, onDownloadZip }: PreviewCodeActions
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant='ghost' size='icon' aria-label='More code actions' data-testid='preview-code-actions-menu'>
-            <MoreIcon className='size-4' />
+            <MoreIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end'>

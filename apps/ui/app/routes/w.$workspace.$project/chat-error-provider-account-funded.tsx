@@ -54,8 +54,8 @@ export const ChatErrorProviderAccountFunded = memo(function ({
           {/* Other suppliers keep working, so switching comes before retrying. */}
           <ChatModelSelector popoverProperties={{ align: 'end' }}>
             {() => (
-              <Button variant='outline' size='xs'>
-                <Repeat className='size-3.5' />
+              <Button variant='outline' size='xs' glyph='sm'>
+                <Repeat />
                 Switch model
               </Button>
             )}
@@ -63,11 +63,12 @@ export const ChatErrorProviderAccountFunded = memo(function ({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               regenerate();
             }}
           >
-            <RefreshCcw className='size-3.5' />
+            <RefreshCcw />
             Try again
           </Button>
         </>

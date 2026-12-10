@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { Suspense, useState, useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { resolveKernel } from '@taucad/types/constants';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
@@ -15,17 +15,6 @@ import { useRemix } from '#components/share/fork-action.js';
 import type { RemixSource } from '#components/share/fork-action.js';
 
 import { projectGridClassName } from '#components/project-grid-layout.js';
-import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
-
-/* A card's live model preview, with its CAD and graphics machines, loads when it is first turned on (PL5). */
-const CommunityCardLivePreview = lazyCode(
-  async () => {
-    const module = await import('#components/community-card-live-preview.js');
-    return { default: module.CommunityCardLivePreview };
-  },
-  // Optional code (FP9): without it the page keeps working, so a failed load renders nothing instead of an error.
-  { fallback: (): undefined => undefined },
-);
 
 export type CommunityProjectGridProperties = {
   readonly projects: readonly BuiltinProjectCardModel[];
@@ -43,8 +32,6 @@ export function CommunityProjectGrid({
   titleLevel = 2,
 }: CommunityProjectGridProperties): React.JSX.Element {
   const displayedProjects = limit ? projects.slice(0, limit) : projects;
-  /* One live preview at a time: opening another card's preview releases this one. */
-  const [previewLocator, setPreviewLocator] = useState<string>();
 
   return (
     <ul role='list' className={cn(projectGridClassName, 'grid-flow-dense')}>
@@ -52,13 +39,7 @@ export function CommunityProjectGrid({
         const isFeatured = project.locator === featuredLocator;
         return (
           <li key={project.id} id={project.locator} className={cn(isFeatured && 'col-span-2 lg:row-span-2')}>
-            <CommunityProjectCard
-              project={project}
-              isFeatured={isFeatured}
-              titleLevel={titleLevel}
-              isPreviewVisible={previewLocator === project.locator}
-              onPreviewLocatorChange={setPreviewLocator}
-            />
+            <CommunityProjectCard project={project} isFeatured={isFeatured} titleLevel={titleLevel} />
           </li>
         );
       })}
@@ -70,28 +51,15 @@ type CommunityProjectCardProperties = {
   readonly project: BuiltinProjectCardModel;
   readonly isFeatured: boolean;
   readonly titleLevel: 2 | 3;
-  readonly isPreviewVisible: boolean;
-  readonly onPreviewLocatorChange: (locator: string | undefined) => void;
 };
 
-function CommunityProjectCard({
-  project,
-  isFeatured,
-  titleLevel,
-  isPreviewVisible,
-  onPreviewLocatorChange,
-}: CommunityProjectCardProperties): React.JSX.Element {
-  const { id, name, description, thumbnail, featuredThumbnail, kernel, tags, assets, locator } = project;
-  const [files, setFiles] = useState<ProjectFiles>();
+function CommunityProjectCard({ project, isFeatured, titleLevel }: CommunityProjectCardProperties): React.JSX.Element {
+  const { name, description, thumbnail, featuredThumbnail, kernel, tags, assets, locator } = project;
   const filesPromise = useRef<Promise<ProjectFiles> | undefined>(undefined);
-
-  const mainFile = assets.main?.entryPath;
 
   const ensureFiles = useCallback(async (): Promise<ProjectFiles> => {
     filesPromise.current ??= loadBuiltinProjectFiles({ project });
-    const loaded = await filesPromise.current;
-    setFiles(loaded);
-    return loaded;
+    return filesPromise.current;
   }, [project]);
 
   const remixSource = useMemo<RemixSource>(
@@ -100,21 +68,12 @@ function CommunityProjectCard({
   );
   const { isBusy: isRemixing, remix } = useRemix(remixSource);
 
-  const handlePreviewVisibilityChange = useCallback(
-    (isVisible: boolean) => {
-      onPreviewLocatorChange(isVisible ? locator : undefined);
-      if (isVisible) {
-        void ensureFiles();
-      }
-    },
-    [ensureFiles, locator, onPreviewLocatorChange],
-  );
-
   return (
     <ProjectCard
       to={formatSharePath({ providerId: 'builtin', reference: locator })}
       linkLabel={`Open ${name}`}
-      className='flex h-full flex-col gap-0 pb-0'
+      /* Its Remix stands 12px in, so its corner follows that inset (OP8). */
+      className='flex h-full flex-col gap-0 pb-0 [--card-control-inset:0.75rem]'
     >
       {/* The wrapper owns the media geometry and the media fills it, so the spanning
           featured card takes its height from the grid rows (size containment). */}
@@ -124,19 +83,7 @@ function CommunityProjectCard({
           isFeatured ? 'aspect-4/3 lg:aspect-auto lg:flex-1 lg:[contain:size]' : 'aspect-4/3',
         )}
       >
-        <ProjectCardMedia
-          shouldFill
-          thumbnailSource={isFeatured ? (featuredThumbnail ?? thumbnail) : thumbnail}
-          isPreviewVisible={isPreviewVisible}
-          onPreviewVisibilityChange={handlePreviewVisibilityChange}
-        >
-          {/* An entry-less project has no model to preview yet. */}
-          {files && mainFile !== undefined ? (
-            <Suspense fallback={null}>
-              <CommunityCardLivePreview projectId={id} mainFile={mainFile} files={files} />
-            </Suspense>
-          ) : null}
-        </ProjectCardMedia>
+        <ProjectCardMedia shouldFill thumbnailSource={isFeatured ? (featuredThumbnail ?? thumbnail) : thumbnail} />
       </div>
       {/* Below sm the action takes its own full-width row so the title keeps its width. */}
       <div
@@ -160,7 +107,9 @@ function CommunityProjectCard({
             {resolveKernel(kernel).name}
           </p>
         </div>
-        <div className='relative z-20 sm:shrink-0'>
+        {/* Remix stands alone in the card's padding, 8px below the text above it: 6px of block reach takes the 36px phone
+            capsule and the 32px button of a touch tablet to a 44px tap (Rule 1). */}
+        <div className='relative z-20 touch-reach-y-1.5 sm:shrink-0'>
           <Button
             variant='outline'
             size='sm'

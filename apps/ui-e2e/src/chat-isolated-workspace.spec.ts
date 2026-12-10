@@ -150,7 +150,8 @@ const openLastWorkedFold = async (): Promise<ReturnType<typeof selectors.getByRo
  *
  * The checks' turn is the last, and finished, so its working narrative rests folded behind its "Worked …" line
  * (#2860). Inside it, the one-turn chat's writes and run share the "Edited files, ran tests" group; the retry turn ran
- * only test_model, and a group of one is that item's own line, opening straight to its detail (#2816).
+ * only test_model, and a group of one still has its own summary line, "Ran tests", like every other run of tools. The
+ * run's failed requirement counts as the group's one failed step, so the line ends " · 1 failed".
  *
  * @param isRetry - The checks ran in a second turn, after a first whose GeoSpec initialization failed.
  */
@@ -158,12 +159,15 @@ const expectChecksRow = async (isRetry: boolean): Promise<void> => {
   // One fold per finished turn: with a retry, the failed first attempt's turn and the retry's.
   await target.expectCount(selectors.getByRole('button', { name: /^Worked\b/u }), isRetry ? 2 : 1, 60_000);
   const narrative = await openLastWorkedFold();
-  await (isRetry
-    ? target.expectCount(narrative.getByRole('button', { name: /ran tests$/iu }), 0)
-    : target.click(narrative.getByRole('button', { name: 'Edited files, ran tests', exact: true })));
-  const testRow = narrative.getByRole('button', { name: 'Tested 3 requirements', exact: true });
+  await target.click(
+    narrative.getByRole('button', {
+      name: isRetry ? 'Ran tests · 1 failed' : 'Edited files, ran tests · 1 failed',
+      exact: true,
+    }),
+  );
+  const testRow = narrative.getByRole('button', { name: '1 of 3 requirements failed', exact: true });
   await target.expectCount(testRow, 1);
-  await target.expectVisible(narrative.getByText('Tested 3 requirements', { exact: true }));
+  await target.expectVisible(narrative.getByText('1 of 3 requirements failed', { exact: true }));
   expect(await target.getAttribute(testRow, 'aria-expanded')).toBe('false');
   await target.click(testRow);
   await target.expectAttribute(testRow, 'aria-expanded', 'true');
@@ -198,9 +202,9 @@ const expectCaptureTurn = async (): Promise<void> => {
     return gpu ? (await gpu.requestAdapter()) !== null : false;
   });
   if (canCapture) {
-    await target.click(selectors.getByRole('button', { name: /Captured 6 screenshots/u }).last());
+    await target.click(selectors.getByRole('button', { name: /Captured 6 views/u }).last());
     await target.expectVisible(selectors.getByCss('img[alt="bottom view"]').last(), 60_000);
-    await target.click(selectors.getByRole('button', { name: /Captured 1 screenshot/u }).last());
+    await target.click(selectors.getByRole('button', { name: /Captured isometric view/u }).last());
     await target.expectVisible(selectors.getByCss('img[alt="isometric view"]').last(), 60_000);
     /* The other half of the contract, on the wire the fixture recorded: all
      * seven views reached the provider as Anthropic image blocks, and no data
@@ -211,9 +215,9 @@ const expectCaptureTurn = async (): Promise<void> => {
     expect(wire).not.toContain('dataUrl');
     return;
   }
-  /* Without WebGPU both captures fail with the image service's IO_ERROR, and a coded failure's row names its code
-   * ("io error screenshot") rather than the generic "Attempted" (455d663a10). */
-  await target.expectCount(selectors.getByRole('button', { name: /^io error screenshot\b/u }), 2, 60_000);
+  /* Without WebGPU both captures fail with the image service's IO_ERROR; a failure with an action reads as the work it
+   * could not do ("Couldn’t capture …"), never as its code. */
+  await target.expectCount(selectors.getByRole('button', { name: /^Couldn.t capture /u }), 2, 60_000);
 };
 
 const expectWorkspaceSuccess = async (): Promise<void> => {
@@ -241,12 +245,13 @@ const expectWorkspaceSuccess = async (): Promise<void> => {
   await target.expectCount(activityGroup, 1);
   await target.click(activityGroup);
   await target.expectAttribute(activityGroup, 'aria-expanded', 'true');
-  await target.click(narrative.getByRole('button', { name: 'Tested 1 requirement' }));
+  await target.click(narrative.getByRole('button', { name: 'Passed 1 requirement' }));
   const geospecResult = selectors.getByCss('[data-target-file]').last();
   await target.expectCount(geospecResult, 1);
   const geospecState = await target.read(geospecResult);
   expect(geospecState.text).toContain('should be watertight and have correct dimensions');
-  await target.expectCount(geospecResult.getByCss('svg.lucide-check'), 2);
+  /* One check per passed requirement; a run of one file leaves its tally to the card's header. */
+  await target.expectCount(geospecResult.getByCss('svg.lucide-check'), 1);
 
   await expectCaptureTurn();
 };

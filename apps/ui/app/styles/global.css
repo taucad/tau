@@ -16,6 +16,7 @@
 @import './scroll-shadows.css';
 @import './syntax-highlight.css';
 @import './shiny-text.css';
+@import './tiptap-base.css';
 
 /*
  * Keep source discovery explicit. The web and desktop Vite roots differ, and
@@ -373,6 +374,24 @@
     @apply scroll-smooth;
     overflow: hidden;
     overscroll-behavior: none;
+  }
+
+  /* R1 (I4): a modal Radix dialog or select writes `pointer-events: none` on <body>. An inherited change there
+     restyles every element in WebKit (about 50 ms); the application and the sprite state their own value, so the
+     change stops at <body>'s children and reaches only the overlay root, whose layers set their own. Outside presses
+     are blocked by each surface's overlay or backdrop instead. */
+  body > div:not([data-slot='overlay-root']) {
+    pointer-events: auto;
+  }
+}
+
+/* WebKit 254868: an installed iOS web app under `viewport-fit=cover` sizes its viewport short of the screen by the
+   status-bar inset. A root this much taller, capped at the large viewport, makes WebKit size the viewport to the
+   screen; where the viewport is already right the cap makes this a no-op. Installed display modes only: a tab's
+   viewport is the browser's. iOS can report `standalone` as `fullscreen` (WebKit 264218). */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
   }
 }
 

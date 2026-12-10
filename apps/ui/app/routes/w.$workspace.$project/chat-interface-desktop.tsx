@@ -34,10 +34,14 @@ import {
   tightWorkspaceWidth,
 } from '@taucad/ui-core/constants/editor.constants';
 import { cn } from '@taucad/ui/utils/cn';
+import { publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { useAdmissionCommitRef, useAdmissionGate } from '#hooks/use-admission.js';
 import type { AdmissionGate } from '#hooks/use-admission.js';
 
 export const compactWorkspaceWidth = 1120;
+
+/** The width of the hairline each lane but the last draws on its right (`border-r` on `.split-view-view`). */
+const laneBorderWidth = 1;
 
 /* E2c: the workbench lane is the workbench unit, and it ends `other`, which the desktop has no pane of its own for. */
 const workbenchUnits = ['workbench', 'other'] as const;
@@ -148,7 +152,26 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
    * same boxes. The commit that reveals the panes marks the workspace ready, which hides the frame's
    * lanes, so each frame draws one set of lanes (A15b). */
   const [areLanesLaidOut, setAreLanesLaidOut] = useState(false);
+  /* The viewer lane publishes its width tier from the sizes Allotment reports at each layout, divider steps included,
+   * and is no query container (R2, I3): the attribute changes only when a tier boundary is crossed. Its content box is
+   * the lane's size less the lane's `border-r`. A lane mounted after the last layout publishes that layout's width. */
+  const viewerLaneRef = useRef<HTMLDivElement | undefined>(undefined);
+  const viewerLaneWidthRef = useRef<number | undefined>(undefined);
+  // oxlint-disable-next-line no-restricted-types -- React passes null to a ref callback on detach.
+  const attachViewerLane = useCallback((element: HTMLDivElement | null) => {
+    viewerLaneRef.current = element ?? undefined;
+    if (element && viewerLaneWidthRef.current !== undefined) {
+      publishViewerWidth(element, viewerLaneWidthRef.current);
+    }
+  }, []);
   const handleLanesChange = useCallback((sizes: readonly number[]) => {
+    const viewerSize = sizes[1];
+    if (viewerSize !== undefined) {
+      viewerLaneWidthRef.current = Math.max(0, viewerSize - laneBorderWidth);
+      if (viewerLaneRef.current) {
+        publishViewerWidth(viewerLaneRef.current, viewerLaneWidthRef.current);
+      }
+    }
     if (sizes.some((size) => size > 0)) {
       setAreLanesLaidOut(true);
     }
@@ -236,8 +259,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
    * rather than through a DOM-shape selector, so a wrapper around the header cannot drop the inset. The archive has
    * no header row, so it starts below the row the host's controls hold. */
   const chatLaneInsets = sidebarOpen
-    ? { header: 'pl-1', archive: undefined }
-    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9' };
+    ? /* Under touch the lane's toggle stands 8 px clear of the boundary, room for its reach (Rule 1). */
+      { header: 'pl-1 pointer-coarse:pl-2', archive: undefined }
+    : { header: 'pl-(--titlebar-controls-width) [app-region:no-drag]', archive: 'pt-9 md:pointer-coarse:pt-10' };
 
   return (
     <ChatContextInsertionProvider>
@@ -259,7 +283,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
           data-chat-lane={areLanesReady ? (chatVisible ? 'shown' : 'hidden') : undefined}
         >
           {isClient && isEditorReady ? (
-            <div className='absolute top-1 right-1 z-10 flex gap-1'>
+            /* Under a coarse pointer from `md` the toggle is centred in the 40 px top row, 6 px clear of its top and
+                the window's edge, room for its reach (Rules 1 and 10); its slot in the viewer's tab bar moves with it. */
+            <div className='absolute top-1 right-1 z-10 flex gap-1 md:pointer-coarse:top-1.5 md:pointer-coarse:right-1.5'>
               <WorkbenchToggle
                 isOpen={workbenchVisible}
                 api={workbenchApi}
@@ -316,8 +342,9 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                         priority={LayoutPriority.High}
                       >
                         <div
+                          ref={attachViewerLane}
                           className={cn(
-                            '@container/viewer relative size-full overflow-hidden',
+                            'relative size-full overflow-hidden',
                             !sidebarOpen && !chatVisible && topLeftTabBarInset,
                           )}
                         >

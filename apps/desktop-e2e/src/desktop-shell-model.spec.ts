@@ -23,6 +23,7 @@ import type { GatewayFixture } from '#support/gateway-fixture.js';
 import { deleteTauTestUser, seedTauTestUser, tauTestAccount } from '#support/tau-account.js';
 import {
   activeChatId,
+  capturedHeadline,
   connectPickedFolder,
   expectLauncher2Turn,
   expectSignedIn,
@@ -200,12 +201,13 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
     }
     phase = 'captured image';
     // The finished turn rests folded behind its "Worked for …" line (#2860), and its only capture is a group of one,
-    // which stands as its own line with no "Captured images" header (#2816).
+    // which, like every run of tools, has a "Captured images" summary line to open first.
     await page
       .getByRole('button', { name: /^Worked\b/u })
       .last()
       .click();
-    await page.getByRole('button', { name: /Captured 1 screenshot of main\.scad/u }).click();
+    await page.getByRole('button', { name: 'Captured images', exact: true }).last().click();
+    await page.getByRole('button', { name: capturedHeadline(1, 'main.scad') }).click();
     const image = page.getByRole('img', { name: 'isometric view', exact: true });
     await expectVisible(image);
     await expect

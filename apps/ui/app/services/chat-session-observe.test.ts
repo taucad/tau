@@ -161,6 +161,7 @@ describe('ChatSessionStore.observe', () => {
           messageId: 'assistant-1',
           contentIndex: 0,
           delta: 'first resumed prefix',
+          offset: 0,
         });
       }
       await vi.waitFor(() => {
@@ -179,15 +180,18 @@ describe('ChatSessionStore.observe', () => {
     }
   });
 
-  it('should refuse cross-project acquisition before allocating a retained session', () => {
+  it("should acquire another working copy's chat of the same id as its own session (project identity W5, audit row 22)", () => {
     const store = new ChatSessionStore({ projectSessions: liveSessions });
-    const release = store.observe('shared-chat', 'original-project');
-    expect(() => store.acquire('shared-chat', 'other-project')).toThrow('already observed');
-    expect(store.get('shared-chat')).toBeUndefined();
-    expect(store.observedChatIdsOf('original-project')).toEqual(['shared-chat']);
-    expect(store.observedChatIdsOf('other-project')).toEqual([]);
+    const release = store.observe('shared-chat', 'original-copy');
+    const session = store.acquire('shared-chat', 'other-copy');
+    expect(session.key).toEqual({ routeKey: 'other-copy', chatId: 'shared-chat' });
+    expect(store.get({ routeKey: 'original-copy', chatId: 'shared-chat' })).toBeUndefined();
+    expect(store.observedChatIdsOf('original-copy')).toEqual(['shared-chat']);
+    expect(store.observedChatIdsOf('other-copy')).toEqual(['shared-chat']);
+    store.release(session.key);
+    expect(store.observedChatIdsOf('other-copy')).toEqual([]);
     release();
-    expect(store.observedChatIdsOf('original-project')).toEqual([]);
+    expect(store.observedChatIdsOf('original-copy')).toEqual([]);
   });
 
   it('should leave the registration probe unowned when a second project observes it', () => {

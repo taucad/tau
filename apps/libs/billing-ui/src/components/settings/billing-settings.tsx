@@ -37,6 +37,7 @@ import { AutoReloadSettings } from '#components/billing/auto-reload-settings.js'
 import { CancelPlanSettings } from '#components/billing/cancel-plan-settings.js';
 import { useBillingBinding } from '#components/billing/use-billing-binding.js';
 import { Button } from '@taucad/ui/components/button';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 const proPlan = tauPlanCatalog.find((entry) => entry.id === 'pro');
 const proMonthlyPriceLabel = formatMonthlyPrice(proPlan?.priceLabel ?? '');
@@ -168,6 +169,7 @@ export function BillingSettings({
     webBillingUrl === undefined ? (
       <Button
         variant='outline'
+        glyph='xs'
         disabled={isPortalBusy || offlineDescription !== undefined}
         aria-describedby={offlineDescription}
         onClick={async () => {
@@ -175,13 +177,13 @@ export function BillingSettings({
         }}
       >
         {label}
-        <ExternalLink aria-hidden='true' className='size-3' />
+        <ExternalLink aria-hidden='true' />
       </Button>
     ) : (
-      <Button asChild variant='outline'>
+      <Button asChild variant='outline' glyph='xs'>
         <a href={webBillingUrl} target='_blank' rel='noreferrer'>
           {label}
-          <ExternalLink aria-hidden='true' className='size-3' />
+          <ExternalLink aria-hidden='true' />
         </a>
       </Button>
     );
@@ -254,7 +256,10 @@ export function BillingSettings({
             {entitlements.tier === 'enterprise' ? (
               <span className='text-muted-foreground'>
                 To change your plan, email{' '}
-                <a href={`mailto:${enterpriseEmail}`} className='text-foreground underline'>
+                <a
+                  href={`mailto:${enterpriseEmail}`}
+                  className={textLinkVariants({ tone: 'foreground', underline: 'always' })}
+                >
                   {enterpriseEmail}
                 </a>
                 .
@@ -365,7 +370,7 @@ export function BillingSettings({
                 )}
                 {/* Buying stays available when the balance cannot be shown: the purchase does not depend on this read. */}
                 <Button variant='outline' disabled={binding === undefined} onClick={openTopup}>
-                  <Plus className='size-4' />
+                  <Plus />
                   Add credits
                 </Button>
               </div>

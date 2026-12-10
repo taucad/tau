@@ -1,5 +1,6 @@
 import { Box, Files, SlidersHorizontal, Info } from 'lucide-react';
 import { TabsList, TabsTrigger } from '@taucad/ui/components/tabs';
+import { tabBarClass, tabBarItemClass } from '@taucad/ui/components/tab-bar.variants';
 import { cn } from '@taucad/ui/utils/cn';
 
 export const previewNavTabs = [
@@ -29,35 +30,26 @@ type PreviewNavProps = {
   readonly className?: string;
 };
 
+/**
+ * The shared preview's bottom tab bar, the project workbench's bar drawn as tabs (`tab-bar.variants`): full-height tabs with
+ * 44px targets and 11px labels in the 48px floating capsule (OP14, F23), the selected one filled with no border (Rule 4). Its
+ * height variables come from the shell (`tabBarHeight`).
+ *
+ * @param props - Classes for the bar's position.
+ * @returns The tab list.
+ */
 export function PreviewNav({ className }: PreviewNavProps): React.JSX.Element {
   return (
     <TabsList
       enableAnimation={false}
-      // Each trigger frames itself; the shared indicator's tighter corners and shadow covered its border's corners.
+      // Each tab draws its own fill; the shared indicator's tighter corners and shadow would sit over it.
       activeClassName='hidden'
-      className={cn(
-        'w-full border-t bg-sidebar',
-        'gap-0.25 rounded-none border-x-0 border-b-0 p-0.5 text-foreground [&_svg]:size-4! [&_svg]:text-foreground',
-        className,
-      )}
+      className={cn(tabBarClass, 'w-auto text-foreground data-[orientation=horizontal]:grid', className)}
     >
       {previewNavTabs.map((tab) => (
-        <TabsTrigger
-          key={tab.id}
-          enableAnimation={false}
-          value={tab.id}
-          className={cn(
-            'flex flex-col items-center justify-center gap-0.5 pb-0.5 text-[10px]',
-            'rounded-lg border border-transparent transition-[color,background-color,border-color] duration-200 ease-linear',
-            'data-[state=active]:border-border',
-            'data-[state=active]:bg-background',
-            'data-[state=active]:text-accent-foreground',
-            'data-[state=active]:[&_svg]:text-accent-foreground',
-            tab.id === 'model' && 'border-sidebar-primary/20 data-[state=inactive]:bg-neutral/20',
-          )}
-        >
+        <TabsTrigger key={tab.id} enableAnimation={false} value={tab.id} className={tabBarItemClass}>
           {tab.icon}
-          {tab.label}
+          <span className='max-w-full truncate'>{tab.label}</span>
         </TabsTrigger>
       ))}
     </TabsList>

@@ -12,6 +12,7 @@ import { createHostEvidence } from '@taucad/agent-observability/host-evidence';
 import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { indexedDbPendingStore } from '@taucad/agent-observability/pending-stores';
 import { randomUuid } from '@taucad/utils/id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** What the worker composes a project's reporter from. @internal */
 export type WorkerEvidenceOptions = Readonly<{
@@ -21,14 +22,19 @@ export type WorkerEvidenceOptions = Readonly<{
   principal: string;
   /** The project id the API knows. */
   projectId: string;
+  /**
+   * The working copy this host serves, whose own queues these are: each host reads its own copy's events (project
+   * identity W5, audit row 17). A migrated key equals its project id, so it names the databases a project id named.
+   */
+  workingCopyId: WorkingCopyId;
   /** This build's release label. */
   hostBuild: string | undefined;
   /** The project host's own rows, read page by page. */
   readEvents: TauAgentHost['readEvents'];
   fetch?: typeof fetch;
-  /** Where unanswered envelopes wait; the project's IndexedDB database when absent. */
+  /** Where unanswered envelopes wait; the working copy's IndexedDB database when absent. */
   store?: PendingEvidenceStore;
-  /** Where unanswered ratings wait, apart from summaries; the project's own IndexedDB database when absent. */
+  /** Where unanswered ratings wait, apart from summaries; the working copy's own IndexedDB database when absent. */
   feedbackStore?: PendingEvidenceStore;
 }>;
 
@@ -50,8 +56,8 @@ export const createWorkerEvidence = (options: WorkerEvidenceOptions): HostEviden
     uploader: `browser-${randomUuid()}`,
     hostBuild: options.hostBuild,
     fetch: options.fetch ?? fetch.bind(globalThis),
-    store: options.store ?? defaultStore(`tau-agent-evidence:${options.projectId}`),
-    feedbackStore: options.feedbackStore ?? defaultStore(`tau-agent-evidence-feedback:${options.projectId}`),
+    store: options.store ?? defaultStore(`tau-agent-evidence:${options.workingCopyId}`),
+    feedbackStore: options.feedbackStore ?? defaultStore(`tau-agent-evidence-feedback:${options.workingCopyId}`),
     host: 'browser',
     /* Content is read with the rows and leaves only while the server's answer allows it (LW6). The browser host has no
      * revision read of its own, so its roots record no design source. */

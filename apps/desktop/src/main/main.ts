@@ -1,4 +1,5 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
+import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
@@ -1634,11 +1635,15 @@ const bootstrapElectronApp = async (): Promise<void> => {
   /* LW8: the account rated a run in this app. Main checks its shape and relays it to the services utility, where the
    * project host that ran the turn reports it under the feedback grant once the run has ended. */
   ipcMain.handle(agentHostRatingChannel, async (event, payload) => {
-    const { projectId, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
+    const { projectId, routeKey, chatId, runId, value, at } = (payload ?? {}) as Record<string, unknown>;
+    /* The project id is the project's own, and a route key is the copy's: a minted key, or on a migrated row the project
+     * id itself (project identity OQ3). A frame naming anything else is refused, never relayed. */
     if (
       !trusted(event.senderFrame) ||
+      !projectIdSchema.safeParse(projectId).success ||
+      (routeKey !== undefined && !workingCopyKeysSchema.safeParse({ workingCopyId: routeKey, projectId }).success) ||
       typeof projectId !== 'string' ||
-      projectId === '' ||
+      (routeKey !== undefined && typeof routeKey !== 'string') ||
       typeof chatId !== 'string' ||
       chatId === '' ||
       typeof runId !== 'string' ||
@@ -1650,7 +1655,17 @@ const bootstrapElectronApp = async (): Promise<void> => {
       throw new Error('Desktop shell refused an invalid agent-host rating.');
     }
     try {
-      services.send({ type: 'agent-host-rated', projectId, chatId, runId, value, at });
+      /* The working copy's route key addresses the copy's open host (project identity W8); a renderer that predates it
+       * sends the project id alone. */
+      services.send({
+        type: 'agent-host-rated',
+        projectId,
+        ...(routeKey === undefined ? {} : { routeKey }),
+        chatId,
+        runId,
+        value,
+        at,
+      });
     } catch (error) {
       /* A quiescing utility takes no request: a lost rating is only a missing feedback fact. */
       log.log('warn', 'main.agent-host-rating', error);

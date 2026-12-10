@@ -34,7 +34,7 @@
     "LiveResume.target.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, no fence, one subscription (two in target-wide)"
+      "ref": "Chat reconnect charter D5 to D7, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on a relaying worker, holders that appear, change, leave or are replaced by this worker, with fences (AllowHandover, W3: the un-anchoring on lt, UnanchorOnLt), one subscription (two in target-wide)"
     },
     "LiveResume.target-wide.cfg": {
       "tier": "nightly",
@@ -51,6 +51,11 @@
       "expect": "pass",
       "ref": "Chat reconnect charter D5 and D6, I5 to I7: every rule on, the checkpoint fold under programme control's ruling of 2026-12-02 (FoldSparesAnchored), the subscriber on the writer's own worker, one live generation, one unit of content per block (two in target-direct-wide)"
     },
+    "LiveResume.target-direct-fits.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "target-direct with SubBudget at the cap (2): every subscribe is sent its whole tail, so a two-block tail with content in both reaches the subscriber; target-direct's budget of 1 explores the withheld branch"
+    },
     "LiveResume.today-Converges.cfg": {
       "tier": "pr",
       "expect": {
@@ -58,7 +63,7 @@
       },
       "kind": "defect",
       "ref": "#2297 and runs F1, G1, G2: the host keeps no tail, so the parked step's text never reaches a late subscriber",
-      "fixedBy": "W2 (chat reconnect charter): the host's live tail"
+      "fixedBy": "#3540, W2 (chat reconnect charter): the host's live tail"
     },
     "LiveResume.today-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -67,7 +72,7 @@
       },
       "kind": "defect",
       "ref": "Run F1 after release: a late subscriber's first delta has no start and no offset, and the page presents it as the block's beginning",
-      "fixedBy": "W4 (chat reconnect charter): anchored presentation"
+      "fixedBy": "fix(ui): Present only anchored live text and let the host's tail replace a checkpoint view"
     },
     "LiveResume.tail-only-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -84,7 +89,7 @@
       },
       "kind": "defect",
       "ref": "Run G1: a page that joins a relaying worker mid-step never has the block's beginning",
-      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync"
     },
     "LiveResume.message-retire-Converges.cfg": {
       "tier": "pr",
@@ -141,7 +146,12 @@
     "LiveResume.target-handover-wide.cfg": {
       "tier": "nightly",
       "expect": "pass",
-      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations (about 90 s wall, 120 s CPU at W1b round 2)"
+      "ref": "target-handover's safety properties at two blocks of one unit each, the checkpoint fold under the ruling, with fences and new generations, SubBudget 1 so a two-block tail is withheld under handovers (about 90 s wall, 120 s CPU at W1b round 2)"
+    },
+    "LiveResume.target-handover-wide-fits.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "target-handover-wide with SubBudget at the cap (2): every tail is sent, the two-block tail with content in both included, while fences and new generations happen; safety only (about 60 s wall, 2.6 M distinct states at #3540 review round 8)"
     },
     "LiveResume.relay-fence-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -150,7 +160,20 @@
       },
       "kind": "defect",
       "ref": "Found by W1b: a subscriber registered before the holder was heard asks it on the first heartbeat and discards frames until the lt; when the holder's generation was fenced, or its tail dropped at the cap, the lt holds nothing of a block the page already anchored, and the block's next delta lands at the wrong position. Chat reconnect charter D7 as ruled by programme control on 2026-12-02 (C15): on its lt the subscriber un-anchors every block it anchored from relayed frames that the lt's tail does not hold",
-      "fixedBy": "W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt"
+      "fixedBy": "#3543, W3 (chat reconnect charter): the relay's tail sync with D7's un-anchoring on lt (UnanchorOnLt, off here)"
+    },
+    "LiveResume.target-relay-drop.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The relaying target past its cap (TailCap 1, three units): every rule on, the checkpoint fold under the ruling, no fence; the holder drops the block's tail at its second unit and the lt that answers the subscriber's ask holds nothing of a block it anchored from relayed frames, which the lt un-anchors (charter D7, C15; W3; #3540's owed drop)"
+    },
+    "LiveResume.relay-drop-ShownIsPrefix.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ShownIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "target-relay-drop without the un-anchoring on lt (UnanchorOnLt = FALSE): the drop is reached, the block anchored from relayed frames before the ask stays anchored after an lt that no longer holds it, and its next relayed delta lands past the frames discarded while the subscriber waited"
     },
     "LiveResume.checkpoint-fold-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -159,7 +182,7 @@
       },
       "kind": "defect",
       "ref": "Found by W1b: the checkpoint fold as the spec plan specified it before programme control's ruling of 2026-12-02 (FoldSparesAnchored = FALSE) raises the block to the row's content and counts it anchored while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. Under the ruling the fold leaves an anchored block alone and shows an unanchored one the row's content as a durable view until a tail entry's delta at 0 replaces it (FoldSparesAnchored = TRUE in the targets)",
-      "fixedBy": "W4"
+      "fixedBy": "fix(ui): Present only anchored live text and let the host's tail replace a checkpoint view"
     },
     "LiveResume.reask-NoResyncLoop.cfg": {
       "tier": "pr",

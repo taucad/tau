@@ -40,6 +40,20 @@ describe('Cookie consent banner', () => {
     });
   });
 
+  it('should stand above the phone tab bar and bottom capsule rather than cover them', () => {
+    render(<CookieConsentBanner />);
+
+    const banner = screen.getByRole('complementary', { name: 'Optional analytics' });
+    // Desktop keeps its corner; below md the bottom edge clears the safe area, the tab bar's `--nav-offset` and the
+    // page's 44px primary capsule, each keyed on the slot that bar renders after the banner (the computed edges are in
+    // `cookie-consent-banner.browser.test.tsx`). Tailwind scans this file, so it names no rule the app must not ship.
+    expect(banner).toHaveClass('bottom-2', 'max-md:bottom-[calc(var(--spacing)*2+env(safe-area-inset-bottom))]');
+    expect(banner.className).toContain('[data-slot=workbench-tab-bar]:not([hidden])');
+    expect(banner.className).toContain('[data-slot=page-action-bar]');
+    expect(banner.className).not.toContain('body:has(');
+    expect(banner.className).toContain('[--nav-offset:');
+  });
+
   it('should record a decline and then stay hidden', async () => {
     render(<CookieConsentBanner />);
 

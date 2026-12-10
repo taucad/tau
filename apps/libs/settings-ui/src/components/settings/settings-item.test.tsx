@@ -69,6 +69,49 @@ describe('SettingsRow htmlFor', () => {
   });
 });
 
+describe('SettingsRow switch target', () => {
+  it("should host its switch's row-wide target and lift the row's other controls above it, under a coarse pointer", () => {
+    render(
+      <SettingsRow
+        title='Share usage'
+        description={<a href='https://example.com/privacy'>Learn more</a>}
+        info={<p>What is shared.</p>}
+        control={<Switch aria-label='Share usage' />}
+      />,
+    );
+
+    const line = screen.getByRole('switch', { name: 'Share usage' }).closest('[data-switch-row]');
+    expect(line).not.toBeNull();
+    expect(line).toHaveClass(
+      'pointer-coarse:has-[[data-slot=switch]]:relative',
+      // The line sets the lift; its links and buttons read it (app-styling-performance, S1).
+      'pointer-coarse:has-[[data-slot=switch]]:[--settings-switch-row-position:relative]',
+      'pointer-coarse:has-[[data-slot=switch]]:[--settings-switch-row-lift:10]',
+      'pointer-coarse:[:where(&_a:not(.touch-target))]:[position:var(--settings-switch-row-position,static)]',
+      'pointer-coarse:[:where(&_a,&_button:not([data-slot=switch]))]:[z-index:var(--settings-switch-row-lift,auto)]',
+      // The row's own padding above and below joins the target, with nothing moved.
+      'pointer-coarse:has-[[data-slot=switch]]:-my-3.5',
+      'pointer-coarse:has-[[data-slot=switch]]:py-3.5',
+    );
+    expect(line).toContainElement(screen.getByRole('link', { name: 'Learn more' }));
+    expect(line).toContainElement(screen.getByRole('button', { name: 'About share usage' }));
+  });
+
+  /*
+   * The computed lift is a browser fact this jsdom suite cannot see (no Tailwind sheet, no `pointer: coarse`), so it
+   * pins the class contract: a `has-*` variant stacked with a descendant variant compiles to a `:has()` followed by a
+   * combinator, which restyles a large ancestor's whole subtree on every mutation under it (app-styling-performance,
+   * S1 and I7).
+   */
+  it('should test for its switch only on the line itself, never to style a descendant', () => {
+    render(<SettingsRow title='Share usage' control={<Switch aria-label='Share usage' />} />);
+
+    const line = screen.getByRole('switch', { name: 'Share usage' }).closest('[data-switch-row]');
+    const nonSubject = [...(line?.classList ?? [])].filter((name) => /has-\[.*\]:\[&[_>]|group-has-/u.test(name));
+    expect(nonSubject).toEqual([]);
+  });
+});
+
 describe('SettingsInfo', () => {
   it('should be a named, focusable button beside the group heading', () => {
     render(

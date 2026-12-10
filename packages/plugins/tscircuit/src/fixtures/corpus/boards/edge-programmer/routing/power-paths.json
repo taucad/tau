@@ -1,0 +1,21 @@
+[
+  {
+    "connection": "J1.pin1",
+    "route": [
+      {
+        "route_type": "wire",
+        "x": -13,
+        "y": 1.5,
+        "width": 0.3,
+        "layer": "top"
+      },
+      {
+        "route_type": "wire",
+        "x": -8.51,
+        "y": 1.5,
+        "width": 0.3,
+        "layer": "top"
+      }
+    ]
+  }
+]

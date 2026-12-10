@@ -347,8 +347,9 @@ describe('ChatInterfaceDesktop', () => {
     expect(document.querySelector('[data-project-workspace]')).toHaveAttribute('data-workspace-lanes', 'ready');
     expect(lanes.className).not.toContain('content-visibility');
     expect(document.querySelector('[data-slot="workspace-frame"]')).toBe(frame);
-    expect(frame?.className).toContain(
-      '[&:has([data-workspace-lanes=ready])>[data-slot=workspace-frame-lanes]]:hidden',
+    /* The lanes layer gives way to the content after it on its own element (app styling performance, S1). */
+    expect(frame?.querySelector('[data-slot=workspace-frame-lanes]')?.className).toContain(
+      '[&:has(~_[data-workspace-lanes=ready],~_*_[data-workspace-lanes=ready])]:hidden',
     );
   });
 
@@ -495,6 +496,24 @@ describe('ChatInterfaceDesktop', () => {
     expect(viewer.parentElement).toHaveClass(
       '[&_.dv-tabs-and-actions-container:not(.dv-view:not(:first-child)_*)]:before:w-[calc(var(--titlebar-controls-width)-var(--spacing))]',
     );
+  });
+
+  /* R2, I3: the divider resizes the viewer lane, so the lane is no query container; it publishes its width tier from
+   * the sizes the split view reports, less its 1 px right border. */
+  it.each([
+    { size: 320, tier: 'xs' },
+    { size: 321, tier: 'sm' },
+    { size: 520, tier: 'md' },
+    { size: 521, tier: 'lg' },
+    { size: 577, tier: 'xl' },
+  ])('publishes a $size px viewer lane as the $tier width tier, with no query container', async ({ size, tier }) => {
+    splitView.laysOut = true;
+    splitView.sizes = [320, size, 420];
+    renderDesktop();
+    const viewerLane = await screen.findByTestId('viewer-lane');
+    const lane = viewerLane.parentElement!;
+    expect(lane).toHaveAttribute('data-viewer-width', tier);
+    expect(lane.className).not.toContain('@container');
   });
 
   it('keeps the Viewer mounted when both auxiliary lanes are closed', async () => {

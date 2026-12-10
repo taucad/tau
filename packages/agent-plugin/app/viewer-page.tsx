@@ -28,6 +28,7 @@ import { Button } from '@taucad/ui/components/button';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { Separator } from '@taucad/ui/components/separator';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { ViewerControls } from '@taucad/viewer/cad/viewer-controls';
 import { ViewerEnvironmentProvider, defaultViewerEnvironment } from '@taucad/viewer/environment/viewer-environment';
@@ -56,6 +57,7 @@ import { WorkbenchTab } from '@taucad/workbench-panes/components/workbench-tab';
 import { WorkbenchToggleButton } from '@taucad/workbench-panes/components/workbench-toggle';
 import type { WorkbenchPaneId } from '@taucad/workbench-panes/registry/pane-registry';
 import { ViewerHeaderActions } from '@taucad/workbench-panes/shell/viewer-header-actions';
+import { observeViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { ViewerStage } from '@taucad/workbench-panes/shell/viewer-stage';
 import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-stage';
 import { createComponentReveal, createPageComponentActions } from '#app/sources/component-menu.jsx';
@@ -491,7 +493,9 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
   const enableLines = useSelector(graphicsRef, (snapshot) => snapshot.context.enableLines);
   const enableSurfaces = useSelector(graphicsRef, (snapshot) => snapshot.context.enableSurfaces);
   const enableMatcap = useSelector(graphicsRef, (snapshot) => snapshot.context.enableMatcap);
-  const enableGizmo = useSelector(graphicsRef, (snapshot) => snapshot.context.enableGizmo);
+  const isMobile = useIsMobile();
+  // A phone draws no view cube, as in the project viewer; Viewer settings offers no switch for one there.
+  const enableGizmo = useSelector(graphicsRef, (snapshot) => snapshot.context.enableGizmo) && !isMobile;
 
   /* The live link (W6) reads the latest of these, not the render they were captured in. */
   const rootRef = useRef<HTMLElement>(null);
@@ -874,7 +878,7 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
               onPointerUp={noteInteraction}
               onKeyUp={noteInteraction}
               onWheel={noteInteraction}
-              className={cn('@container/viewer flex flex-col bg-background text-foreground', !isInline && 'h-dvh')}
+              className={cn('flex flex-col bg-background text-foreground', !isInline && 'h-dvh')}
               style={{
                 height: cardHeight(view),
                 paddingTop: view.safeArea.top,
@@ -884,8 +888,10 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
               }}
             >
               <div className='flex min-h-0 flex-1'>
-                {/* The canvas column: its header and the open lane's tabs make one top row (viewer chrome D4). */}
-                <div className='@container/viewer flex min-w-0 flex-1 flex-col'>
+                {/* The canvas column: its header and the open lane's tabs make one top row (viewer chrome D4). No
+                    divider resizes it, so it publishes its own width tier, which the header actions, the bar and the
+                    issues list lay out by; it is no query container (R2, I3). */}
+                <div ref={observeViewerWidth} className='flex min-w-0 flex-1 flex-col'>
                   {isInline ? null : (
                     <PageHeader
                       model={shown?.model}
@@ -1014,7 +1020,7 @@ export function ViewerPage({ bridge }: Readonly<{ bridge: HostBridge }>): React.
                         void bridge.requestFullscreen();
                       }}
                     >
-                      <Maximize2 className='size-4' />
+                      <Maximize2 />
                       Open full view
                     </Button>
                   ) : null}

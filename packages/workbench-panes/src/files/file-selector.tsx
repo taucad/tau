@@ -10,7 +10,7 @@ import type { ComponentProps, ComponentType } from 'react';
 import { ChevronRight, File as FileIconFallback, Folder, FolderCheck } from 'lucide-react';
 import { Virtuoso } from 'react-virtuoso';
 import { Button } from '@taucad/ui/components/button';
-import { Command, CommandInput, CommandItem, CommandList } from '@taucad/ui/components/command';
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@taucad/ui/components/command';
 import { Loader } from '@taucad/ui/components/loader';
 import { menuItemLayoutClass } from '@taucad/ui/components/menu.variants';
 import { cn } from '@taucad/ui/utils/cn';
@@ -287,7 +287,7 @@ function FileBreadcrumbs({
           variant='ghost'
           size='xs'
           className={cn(
-            'my-1 shrink-0 snap-start rounded-xs',
+            'my-1 shrink-0 snap-start',
             currentPath === '' ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
           )}
           onClick={() => {
@@ -306,7 +306,7 @@ function FileBreadcrumbs({
                 variant='ghost'
                 size='xs'
                 className={cn(
-                  'max-w-32 shrink-0 rounded-xs',
+                  'max-w-32 shrink-0',
                   isLast ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
                 )}
                 onClick={() => {
@@ -486,16 +486,18 @@ export function FileBrowser({
 
   const currentFolderRow =
     shouldShowDirectoriesOnly && !isSearching ? (
-      <div className='px-1 pt-1'>
+      <CommandGroup className='pb-0 text-inherit'>
         <CurrentFolderRow
           currentPath={currentPath}
           rootLabel={rootLabel}
           isSelected={selectedFile === currentPath}
           onSelect={onSelect}
         />
-      </div>
+      </CommandGroup>
     ) : undefined;
 
+  /* The rows are one command group, so a phone drawer's `drawer-command-cards` draws them as a card on its ground, as
+     every drawer menu list is (Mobile UI Policy, Rule 5); a popover's group keeps the rows' 4px inset. */
   const list = (): React.JSX.Element => {
     if (entries.length === 0) {
       return (
@@ -504,22 +506,24 @@ export function FileBrowser({
     }
     if (entries.length > virtualizationThreshold && (!fill || scrollParent !== null)) {
       return (
-        <Virtuoso
-          className='scroll-shadows-y'
-          style={fill ? undefined : { height: '300px' }}
-          customScrollParent={fill ? (scrollParent ?? undefined) : undefined}
-          totalCount={entries.length}
-          defaultItemHeight={40}
-          itemContent={renderItem}
-          components={{
-            List: (properties) => <div {...properties} className='flex flex-col gap-0.5 px-1' />,
-            Header: () => <div className='h-1' />,
-            Footer: () => <div className='h-1' />,
-          }}
-        />
+        <CommandGroup className='p-0 text-inherit'>
+          <Virtuoso
+            className='scroll-shadows-y'
+            style={fill ? undefined : { height: '300px' }}
+            customScrollParent={fill ? (scrollParent ?? undefined) : undefined}
+            totalCount={entries.length}
+            defaultItemHeight={40}
+            itemContent={renderItem}
+            components={{
+              List: (properties) => <div {...properties} className='flex flex-col gap-0.5 px-1' />,
+              Header: () => <div className='h-1' />,
+              Footer: () => <div className='h-1' />,
+            }}
+          />
+        </CommandGroup>
       );
     }
-    return <div className='flex flex-col gap-0.5 p-1'>{entries.map((entry) => row(entry))}</div>;
+    return <CommandGroup className='text-inherit'>{entries.map((entry) => row(entry))}</CommandGroup>;
   };
 
   return (

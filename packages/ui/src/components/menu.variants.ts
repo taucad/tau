@@ -5,6 +5,10 @@ import { popoverSurfaceVariants } from '#components/popover.variants.js';
  * Shared item styling for all menu-like components (dropdown-menu, context-menu, command, select).
  * Compact macOS-inspired design with a neutral focus highlight.
  *
+ * Under a coarse pointer a row is the 44px touch row at phone width (Mobile UI Policy, Rule 2) and, from `md` up, the
+ * compact touch row (Rule 10): 32px, the desktop row a few px taller on its 2px gap, with the desktop's text and
+ * insets. A fine pointer keeps the desktop row at every width.
+ *
  * @public
  *
  * @example <caption>Style a destructive menu item</caption>
@@ -15,7 +19,7 @@ import { popoverSurfaceVariants } from '#components/popover.variants.js';
  * ```
  */
 export const menuItemVariants = cva(
-  "relative flex items-center gap-2 rounded-sm px-3 py-1 text-[13px] outline-hidden pointer-coarse:min-h-touch-row select-none hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-disabled:pointer-events-none data-disabled:text-muted-foreground/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-translate-y-[0.5px] [&_svg:not([class*='size-'])]:size-3.5 [&_svg:not([class*='text-'])]:text-muted-foreground",
+  "relative flex items-center gap-2 rounded-sm px-3 py-1 text-[13px] outline-hidden pointer-coarse:min-h-touch-row md:pointer-coarse:min-h-8 select-none hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-disabled:pointer-events-none data-disabled:text-muted-foreground/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:-translate-y-[0.5px] [&_svg:not([class*='size-'])]:size-3.5 [&_svg:not([class*='text-'])]:text-muted-foreground",
   {
     variants: {
       variant: {
@@ -30,6 +34,10 @@ export const menuItemVariants = cva(
       highlight: {
         // Uses :not([class*='text-']) to match the same SVGs as the base muted rule with higher specificity
         focus: "focus:bg-menu-highlight focus:text-foreground focus:[&_svg:not([class*='text-'])]:text-foreground",
+        /* A phone drawer's row: it lights for keyboard focus only, never for the focus a drawer moves to its first row as
+           it opens (a press lights it through `drawer-row-dividers`). */
+        focusVisible:
+          "focus-visible:bg-menu-highlight focus-visible:text-foreground focus-visible:[&_svg:not([class*='text-'])]:text-foreground",
         selected:
           "hover:bg-menu-highlight hover:text-foreground hover:[&_svg:not([class*='text-'])]:text-foreground data-[selected=true]:bg-menu-highlight data-[selected=true]:text-foreground data-[selected=true]:[&_svg:not([class*='text-'])]:text-foreground",
       },
@@ -222,7 +230,8 @@ export const menuItemIconClass =
  * export const className = menuGroupHeadingClass;
  * ```
  */
-export const menuGroupHeadingClass = 'px-2 py-0.5 text-xs font-medium text-muted-foreground pointer-coarse:py-1.5';
+export const menuGroupHeadingClass =
+  'px-2 py-0.5 text-xs font-medium text-muted-foreground pointer-coarse:py-1.5 md:pointer-coarse:py-0.5';
 
 /**
  * {@link menuGroupHeadingClass} expressed as child selectors for `[cmdk-group-heading]`,
@@ -295,7 +304,7 @@ export const menuSwitchRowVariants = cva('justify-between', {
  * export const className = menuSwitchRowDescriptionClass;
  * ```
  */
-export const menuSwitchRowDescriptionClass = 'text-xs font-medium text-muted-foreground';
+export const menuSwitchRowDescriptionClass = 'text-xs text-muted-foreground';
 
 /**
  * The view-stack Back row: a full-width row at the list's own size, its ChevronLeft and "Back" muted.
@@ -375,7 +384,7 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 
 /**
  * The short horizontal slide a view enters with: from the right when it opens, from the left on a step back, none on
- * the first paint. Motion is skipped when the person prefers reduced motion.
+ * the first paint. Under reduced motion it is a short cross-fade at phone width and nothing on a desktop menu.
  *
  * @public
  *
@@ -389,8 +398,10 @@ export const menuViewTriggerChevronClass = 'ml-auto size-3.5 shrink-0 text-muted
 export const menuViewEnterVariants = cva('', {
   variants: {
     direction: {
-      forward: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2',
-      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2',
+      /* Under reduced motion a phone's view cross-fades in, with no slide (OP19); a desktop menu's swaps. */
+      forward:
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2 max-md:motion-reduce:view-fade',
+      back: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-2 max-md:motion-reduce:view-fade',
       none: '',
     },
   },

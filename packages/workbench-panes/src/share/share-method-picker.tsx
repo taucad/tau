@@ -3,6 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Heading } from '@taucad/ui/components/heading';
+import { RowLabel } from '@taucad/ui/components/row-label';
 import type { ShareMethodSource } from '#share/share-source.js';
 
 const getMethodValue = (method: ShareMethodSource): string => method.id;
@@ -55,13 +56,9 @@ export function ShareMethodPicker({
           const Icon = method.icon;
           return (
             <span className='flex w-full min-w-0 items-start justify-between gap-3'>
-              <span className='flex min-w-0 flex-col gap-0.5'>
-                <span className='flex min-w-0 items-center gap-2'>
-                  <Icon className='size-4 shrink-0' aria-hidden />
-                  <span className='truncate'>{method.label}</span>
-                </span>
-                <span className='text-xs text-muted-foreground'>{method.description}</span>
-              </span>
+              <RowLabel icon={<Icon aria-hidden />} description={method.description}>
+                <span className='truncate'>{method.label}</span>
+              </RowLabel>
               {selectedItem?.id === method.id ? (
                 <span className='flex h-lh shrink-0 items-center'>
                   <Check className='size-4' aria-hidden />
@@ -86,10 +83,10 @@ export function ShareMethodPicker({
           aria-describedby={descriptionId}
         >
           <span className='flex min-w-0 items-center gap-2'>
-            <SelectedIcon className='size-4 shrink-0' aria-hidden />
+            <SelectedIcon className='shrink-0' aria-hidden />
             <span className='truncate'>{value.label}</span>
           </span>
-          <ChevronDown className='size-4 shrink-0 text-muted-foreground' aria-hidden />
+          <ChevronDown className='shrink-0 text-muted-foreground' aria-hidden />
         </Button>
       </ComboBoxResponsive>
       <p id={descriptionId} className='text-sm text-muted-foreground'>

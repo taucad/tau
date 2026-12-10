@@ -1,34 +1,37 @@
-import { X } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
-import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
+import { CollapsibleFileOperation, countTextLines, fileAction } from '#components/chat/chat-tool-file-operation.js';
 
 export function ChatMessageToolDeleteFile({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.deleteFile>;
+  readonly part: AdmittedToolPart<typeof toolName.deleteFile>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const targetFile = part.input?.targetFile ?? '';
+      // A path still streaming in is half a name: the row names the file once the call is complete.
+      const targetFile = part.state === 'input-available' ? part.input.targetFile : '';
       return <CollapsibleFileOperation operation='delete' targetFile={targetFile} toolStatus={part.state} />;
     }
 
     case 'output-available': {
+      const { diffStats } = part.output;
       return (
         <CollapsibleFileOperation
           operation='delete'
           targetFile={part.input.targetFile}
           toolStatus={part.state}
-          diffStats={part.output.diffStats}
+          {...(diffStats === undefined
+            ? {}
+            : { diffStats: { ...diffStats, linesAdded: 0, linesRemoved: countTextLines(diffStats.originalContent) } })}
         />
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={X} noun='file deletion' />;
+      return <ChatToolError errorText={part.errorText} action={fileAction('delete', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

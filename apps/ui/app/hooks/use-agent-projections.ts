@@ -8,10 +8,10 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useModels } from '#hooks/use-models.js';
 import type { ResolvedModel } from '#hooks/use-models.js';
 import { useProject } from '#hooks/use-project.js';
-import { chatStatusLabel, selectChatStatus } from '#hooks/use-sidebar-status.js';
+import { chatStatusLabel, selectSessionChatStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
-import type { ChatHistoricalUsage, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { ChatHistoricalUsage, ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 
 export type AgentProjectionState = 'waiting' | 'running' | 'error' | 'idle';
@@ -72,8 +72,11 @@ type AgentProjectionInput = {
   readonly chat: ChatEntity | ChatRecord;
   readonly history?: ChatHistoricalUsage;
   readonly session?: ChatSession;
-  /** Whether the store says the chat is unread (PV-S8). */
-  readonly unread?: boolean;
+  /**
+   * What the chat is doing, through the sidebar's one selector (turn reduction TD4), for a chat with a session; its
+   * `unread` is the store's answer (PV-S8). Absent for a listed chat without one, which reads `idle`, as built.
+   */
+  readonly status?: ChatSidebarStatus;
   readonly focusedChatId?: string;
   readonly defaultModel: ResolvedModel;
   readonly resolveModel: (id: string) => ResolvedModel;
@@ -84,18 +87,18 @@ type AgentProjectionInput = {
 const emptyMetadataByChatId: Readonly<Record<string, AgentProjectionMetadata>> = {};
 
 /**
- * The pane's four-state vocabulary, folded from the chat's own machine (D32).
+ * The pane's four-state vocabulary, folded from the sidebar's one selector (D32, turn reduction TD4).
  *
- * There is no second derivation any more (R12): the `chat-session` machine is
- * the one thing that says what a chat is doing, this only coarsens its ten
- * states into the four this pane's rail draws, and the row's detail is the
- * sidebar's own sentence so both surfaces say the same words.
+ * There is no second derivation (R12): `selectProjectedChatStatus` is the one
+ * thing that says what a chat is doing, this only coarsens its ten states into
+ * the four this pane's rail draws, and the row's detail is the sidebar's own
+ * sentence so both surfaces say the same words.
  *
- * Ponytail: a chat with no machine is `idle`, full stop. A project session owns
- * a machine for every one of its chats, so the only rows without one are in a
- * project that is not live — and a closed project has no agent running. The one
- * Persisted errors remain diagnostic until the host attachment catches up;
- * this pane follows only projected run lifecycle, never a fabricated failure.
+ * Ponytail: a chat with no session is `idle`, full stop. A project session
+ * owns a session for every one of its open chats, so the only rows without one
+ * are in a project that is not live — and a closed project has no agent
+ * running. A refusal with no run reads `error` once the log is read, as the
+ * chat's card shows it (TD4 rule 3).
  */
 const paneState: Readonly<Record<ChatSidebarState, AgentProjectionState>> = {
   idle: 'idle',
@@ -110,10 +113,12 @@ const paneState: Readonly<Record<ChatSidebarState, AgentProjectionState>> = {
   stopped: 'idle',
 };
 
-const chatStatusOf = (session: ChatSession | undefined, unread = false): ChatSidebarStatus | undefined => {
-  const snapshot = session?.stateActorRef.getSnapshot();
-  return snapshot === undefined ? undefined : selectChatStatus(snapshot, unread);
-};
+/**
+ * What a chat with a session is doing, through the sidebar's one selector (turn reduction TD4): its log as last read,
+ * the page's own turn and Stop, and its saved error. A listed chat without a session stays `idle`, as built.
+ */
+const chatStatusOf = (store: ChatSessionStore, chatId: ChatKey): ChatSidebarStatus | undefined =>
+  selectSessionChatStatus(store, chatId);
 
 const lastMessageActivityAt = (messages: readonly MyUIMessage[], fallback: number): number => {
   let lastActivityAt = fallback;
@@ -137,10 +142,9 @@ const usageOperationIds = (messages: readonly MyUIMessage[]): string[] => {
 
 /** Pure projection builder used by the hook and contract tests. */
 export const buildAgentProjection = (input: AgentProjectionInput): AgentProjection => {
-  const { chat, history, session, unread, focusedChatId, defaultModel, resolveModel, defaultWorkspace, metadata } =
+  const { chat, history, session, status, focusedChatId, defaultModel, resolveModel, defaultWorkspace, metadata } =
     input;
   const messages = session?.messages ?? ('messages' in chat ? chat.messages : []);
-  const status = chatStatusOf(session, unread);
   const persistedSnapshot = session?.persistenceActorRef.getSnapshot();
   const activeExecution = persistedSnapshot?.context.activeExecution ?? chat.activeExecution;
   const activeModelId = activeExecution?.kind === 'tau' ? activeExecution.model : defaultModel.id;
@@ -196,10 +200,13 @@ export const sortAgentProjections = (agents: readonly AgentProjection[]): AgentP
       left.chatId.localeCompare(right.chatId),
   );
 
-const liveProjectionSnapshot = (store: ChatSessionStore, chatIds: readonly string[]): string =>
+/* This working copy's chat (project identity W8): a chat id another copy also holds is never read as that copy's. */
+const chatOf = (routeKey: string, chatId: string): ChatKey => ({ routeKey, chatId });
+
+const liveProjectionSnapshot = (store: ChatSessionStore, routeKey: string, chatIds: readonly string[]): string =>
   JSON.stringify(
     chatIds.map((chatId) => {
-      const session = store.get(chatId);
+      const session = store.get(chatOf(routeKey, chatId));
       if (!session) {
         return [chatId, 'parked'];
       }
@@ -207,7 +214,7 @@ const liveProjectionSnapshot = (store: ChatSessionStore, chatIds: readonly strin
       const tail = session.messages.at(-1);
       return [
         chatId,
-        chatStatusOf(session, store.isUnread(chatId)),
+        chatStatusOf(store, chatOf(routeKey, chatId)),
         persistenceSnapshot.context.activeExecution,
         tail?.id,
         tail?.metadata?.createdAt,
@@ -242,17 +249,20 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
         sessionCleanups = [];
         for (const chatId of chatIds) {
-          const session = store.get(chatId);
+          const session = store.get(chatOf(projectId, chatId));
           if (!session) {
             continue;
           }
           const actorSubscription = session.persistenceActorRef.subscribe(listener);
           const stateSubscription = session.stateActorRef.subscribe(listener);
           const unsubscribeChat = store.subscribeChat(chatId, listener);
+          /* TD4 rule 4, rule 1's ledger read and rule 3's retirement come from the chat's log. */
+          const unsubscribeProjection = store.subscribeProjection(chatId, listener);
           sessionCleanups.push(() => {
             actorSubscription.unsubscribe();
             stateSubscription.unsubscribe();
             unsubscribeChat();
+            unsubscribeProjection();
           });
         }
       };
@@ -271,7 +281,7 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
         }
       };
     },
-    [chatIds, store],
+    [chatIds, projectId, store],
   );
 
   /*
@@ -291,8 +301,8 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           buildAgentProjection({
             chat,
             history: usage.get(chat.id),
-            session: store.get(chat.id),
-            unread: store.isUnread(chat.id),
+            session: store.get(chatOf(projectId, chat.id)),
+            status: chatStatusOf(store, chatOf(projectId, chat.id)),
             focusedChatId,
             defaultModel: selectedModel,
             resolveModel,
@@ -301,19 +311,19 @@ export const useAgentProjections = (options?: UseAgentProjectionsOptions): Agent
           }),
         ),
       ),
-    [chats, defaultWorkspace, focusedChatId, metadataByChatId, resolveModel, selectedModel, store, usage],
+    [chats, defaultWorkspace, focusedChatId, metadataByChatId, projectId, resolveModel, selectedModel, store, usage],
   );
   const cache = useRef<{ build: typeof build; key: string; value: readonly AgentProjection[] } | undefined>(undefined);
   const getSnapshot = useCallback(() => {
     /* Stable while the store's settled key and React's own inputs are
      * unchanged — `build`'s identity is the second half, and it moves exactly
      * when what it reads does. */
-    const key = liveProjectionSnapshot(store, chatIds);
+    const key = liveProjectionSnapshot(store, projectId, chatIds);
     if (cache.current?.key !== key || cache.current.build !== build) {
       cache.current = { build, key, value: build() };
     }
     return cache.current.value;
-  }, [build, chatIds, store]);
+  }, [build, chatIds, projectId, store]);
   const agents = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   return { agents, isLoading, error, retry };

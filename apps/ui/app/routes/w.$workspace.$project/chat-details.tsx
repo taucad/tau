@@ -1,18 +1,14 @@
 import { Heading } from '@taucad/ui/components/heading';
-import { FolderOpen, House, MemoryStick, XIcon } from 'lucide-react';
+import { FolderOpen, House, MemoryStick } from 'lucide-react';
 import { useCallback } from 'react';
 import { useSelector } from '@xstate/react';
 import type { FileSystemBackend } from '@taucad/types';
 import { projectLocationDescriptor } from '@taucad/files-ui/utils/project-creation-location.utils';
-import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
@@ -25,6 +21,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useProject } from '#hooks/use-project.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { useFileManager } from '#hooks/use-file-manager.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 const keyCombinationEditor = projectWorkspaceKeyCombinations.details;
 
@@ -103,22 +100,24 @@ export function DetailsPanelBody({
   );
 
   return (
-    <DetailsPanelContent
-      projectName={projectName}
-      projectDescription={projectDescription}
-      projectTags={projectTags}
-      mainFile={mainFile}
-      isReadOnly={readOnly}
-      hasManifestIssue={needsRepair}
-      backendType={backendType}
-      activeWorkspaceName={activeWorkspaceName}
-      onNameChange={updateName}
-      onDescriptionChange={updateDescription}
-      onTagsChange={handleTagsChange}
-      onMainFileChange={handleMainFileChange}
-      packages={sharedReadOnly ? null : <PackagesPanel />}
-      usage={sharedReadOnly ? null : <ChatDetailsUsage enabled={enableHistory} />}
-    />
+    <PaneSurface>
+      <DetailsPanelContent
+        projectName={projectName}
+        projectDescription={projectDescription}
+        projectTags={projectTags}
+        mainFile={mainFile}
+        isReadOnly={readOnly}
+        hasManifestIssue={needsRepair}
+        backendType={backendType}
+        activeWorkspaceName={activeWorkspaceName}
+        onNameChange={updateName}
+        onDescriptionChange={updateDescription}
+        onTagsChange={handleTagsChange}
+        onMainFileChange={handleMainFileChange}
+        packages={sharedReadOnly ? null : <PackagesPanel />}
+        usage={sharedReadOnly ? null : <ChatDetailsUsage enabled={enableHistory} />}
+      />
+    </PaneSurface>
   );
 }
 
@@ -137,21 +136,7 @@ export function ChatDetails({
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Details</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Details'
-              icon={XIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>
-                  {isOpen ? 'Close' : 'Open'} Details
-                  <KeyShortcut variant='tooltip'>{formattedEditorKeyCombination}</KeyShortcut>
-                </div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Details' closeShortcut={formattedEditorKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
           <DetailsPanelBody />
         </FloatingPanelContentBody>

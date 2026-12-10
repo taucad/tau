@@ -1,28 +1,40 @@
 name: E2E nightly
 
-# The browser-backed suites, out of pull request and `main` CI: every `type:e2e`
-# project's Vitest Browser matrices and development-server qualifications. Its
-# summary ends with the W22 consumer parity table. The rows that need outside state
-# (`test:e2e:webgpu` on real WebGPU hardware, the funded desktop live LLM turn
-# `test:e2e:desktop:live` and the live GitHub account rows `test:e2e:live:github`,
-# C10 and A4) do not run here: they skipped every night for want of a runner or
-# secrets, and their home is the release gate (CI decomposition global review
-# 2026-11-24, ruling 12), which does not run them yet. It has no schedule (operator ruling Q4,
-# 2026-11-24): a row that is red every night on the same files is not coverage, so the workflow
-# runs on `workflow_dispatch` only, for an owner to prove a fix against the head of `main`, and the
-# file is deleted when the last owner issue closes. The GeoSpec engine installs from
-# npm at the workspace's `geospec-engine` catalog pin. A failure here is a red
-# run, never a merge gate. A suite that passed five consecutive runs moves to ci.yml's
-# merge-queue lane for good (`test:e2e:queue`, the end-to-end ratchet) and leaves this matrix;
-# a later suite qualifies through a non-gating shadow row in the queue instead (operator ruling Q1).
-# A dispatch takes an optional commit to run against, and `flag_state` runs the
-# browser and desktop suites with every page opened in one of the four onboarding flag states
-# (`TAU_E2E_FLAG_STATE`, `apps/ui-e2e/src/support/flag-state.ts`); all-off by default.
-# Darwin `runtime-e2e` (#342) stays here until that issue closes, then moves to the desktop
-# candidate gate (`release-desktop-staging.yml`), as the Intel rows did (INTEL-1).
-# The packaged desktop suite runs on every staging candidate (`desktop-packaged.yml`, called from `release-desktop-staging.yml`), not here (DS-4).
+# Ring 2 of the CI flake strategy reset (Brain research/ci-flake-strategy-reset-blueprint.md, WP5; operator ruling O2,
+# 2026-12-09, which reverses Q4-B): the browser-backed suites that are red, slow or measure the runner, out of the merge
+# queue and out of `main` pushes, on a schedule again. It holds:
+#
+# - every `type:e2e` project's Vitest Browser matrices and development-server qualifications that are in neither
+#   `test:e2e:queue` nor `test:e2e:shadow` (the residue: the sharded `ui-e2e test:e2e`, `test:e2e:browser-host`,
+#   `desktop-e2e test:e2e`), the cloud-build load tier and Darwin `runtime-e2e` (#342);
+# - each project's `test:e2e:nightly` suites, one job each: the red or slow former shadow rows, the nine timing-budget
+#   specs (`ui-e2e test:e2e:timing-budgets`, each run `metadata.samples` times and compared with the rolling baseline of
+#   earlier nightlies by `timing-budgets`), and `ui-e2e test:e2e:filesystem-scenarios`, whose wall-clock gates are
+#   asserted here (`TAU_FS_SCENARIO_WALL_CLOCK=assert`) and only reported in the merge queue.
+#
+# Every suite has one owner in `.github/e2e-nightly-owners.json`. `report` writes one row per suite (result, owner, days
+# red since its last green), and the nightly watchdog (`nightly-watchdog.yml`) alerts when no scheduled run was created
+# in 26 hours, when the run's machinery failed (the plan, or a cancelled run), and when a suite has been red for 14
+# days; at 30 days the alert asks for the decision to fix, rewrite or delete the suite (the fix-or-delete rule). A red
+# suite is never a merge gate. A suite that is green on five consecutive nightlies may be proposed for ring 1 or the
+# queue; nothing moves it automatically.
+#
+# The rows that need outside state (`test:e2e:webgpu` on real WebGPU hardware, the funded desktop live LLM turn
+# `test:e2e:desktop:live` and the live GitHub account rows `test:e2e:live:github`, C10 and A4) do not run here: their
+# home is the release gate (CI decomposition global review 2026-11-24, ruling 12). The GeoSpec engine installs from npm
+# at the workspace's `geospec-engine` catalog pin. Each job uploads the outcome rows `@taucad/vitest-ci` writes as
+# `test-outcomes-nightly-<suite>`, which the flake ledger counts as non-gating rows. A dispatch takes an optional commit
+# to run against, and `flag_state` runs the browser and desktop suites with every page opened in one of the four
+# onboarding flag states (`TAU_E2E_FLAG_STATE`, `apps/ui-e2e/src/support/flag-state.ts`); all-off by default. The
+# packaged desktop suite runs on every staging candidate (`desktop-packaged.yml`, called from
+# `release-desktop-staging.yml`), not here (DS-4).
 
 on:
+  # 07:41 UTC: night in the Americas, before Europe's working day. GitHub has started scheduled runs up to 10 hours late
+  # under load (the 13:23 cron of 2026-11 was created between 20:09 and 23:07), so an early hour still ends before the
+  # watchdog's 18:30 run.
+  schedule:
+    - cron: '41 7 * * *'
   workflow_dispatch:
     inputs:
       sha:
@@ -93,22 +105,27 @@ jobs:
           # lane (`e2e-queue`) whenever its project is affected, so it is not run here. It never moves back.
           # A shadow row (`test:e2e:shadow`, operator ruling Q1) runs in ci.yml's `e2e-shadow` lane on the same events,
           # so its nightly row ends when its shadow row starts (CI decomposition global review, ruling 8).
+          # A project's `test:e2e:nightly` (ring 2, WP5) names the suites that run here on purpose, one job each, even
+          # one a queue or shadow list also names (`filesystem-scenarios`, whose wall-clock gates are asserted only here).
+          # A suite whose target declares `metadata.samples` runs that many times in its job (the timing budgets).
+          # A ring 1 suite (`test:e2e:main`, CI flake strategy reset WP7) runs in `main-e2e.yml` after every push to
+          # `main`, so it is not run here unless `test:e2e:nightly` names it.
           pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
           ratcheted=$(jq -c '[.graph.nodes[] | .name as $project | .data.targets as $targets
-            | ["test:e2e:queue", "test:e2e:shadow"][] as $list | $targets[$list].dependsOn // [] | .[]
+            | ["test:e2e:queue", "test:e2e:shadow", "test:e2e:main"][] as $list | $targets[$list].dependsOn // [] | .[]
             | if type == "string" then "\($project):\(.)" else error("\($project):\($list) depends on \(tojson), not a target name") end]' \
             "$RUNNER_TEMP/graph.json")
           echo "Ratcheted into the merge queue: $ratcheted"
           add_suite() {
-            suites=$(jq -c --arg project "$1" --arg target "$2" --argjson shards "$3" \
-              '. + [range(1; $shards + 1) as $i | {project: $project, target: $target}
+            suites=$(jq -c --arg project "$1" --arg target "$2" --argjson shards "$3" --argjson samples "$4" --argjson row "$5" \
+              '. + [range(1; $shards + 1) as $i | {project: $project, target: $target, samples: $samples, row: $row}
                 + if $shards > 1
                   then {shard: "\($i)/\($shards)", label: "\($project) \($target) \($i)/\($shards)", slug: ("\($project)-\($target)--shard-\($i)-of-\($shards)" | gsub(":"; "-"))}
                   else {shard: "", label: "\($project) \($target)", slug: ("\($project)-\($target)" | gsub(":"; "-"))}
                   end
                 + {group: ("\($project)-\($target)" | gsub(":"; "-"))}]' <<< "$suites")
           }
-          for target in test:e2e test:e2e:development test:e2e:browser-host test:e2e:daemon-host test:e2e:non-isolated test:e2e:deploy-skew test:e2e:service-worker test:e2e:filesystem-scenarios; do
+          for target in test:e2e:nightly test:e2e test:e2e:development test:e2e:browser-host test:e2e:daemon-host test:e2e:non-isolated test:e2e:deploy-skew test:e2e:service-worker test:e2e:filesystem-scenarios; do
             for project in $(pnpm nx show projects --with-target "$target" --json | tail -1 | jq -r '.[]'); do
               if jq -e --arg suite "$project:$target" 'index([$suite]) != null' <<< "$ratcheted" > /dev/null; then
                 continue
@@ -120,13 +137,17 @@ jobs:
                     | if length == 0 then error("\($project):\($target) runs a job per dependency but depends on nothing") else . end
                   else [$target] end
                 | map(if type == "string" and $targets[.] != null
-                    then {target: ., shards: ($targets[.].metadata.shards // 1)}
+                    then {target: ., shards: ($targets[.].metadata.shards // 1), samples: ($targets[.].metadata.samples // 1)}
                     else error("\($project):\($target) runs a job per dependency, but \(tojson) is not a target of \($project)") end)')
-              for job in $(jq -r '.[] | "\(.target)=\(.shards)"' <<< "$jobs"); do
-                if jq -e --arg suite "$project:${job%=*}" 'index([$suite]) != null' <<< "$ratcheted" > /dev/null; then
+              for job in $(jq -r '.[] | "\(.target)=\(.shards)=\(.samples)"' <<< "$jobs"); do
+                IFS='=' read -r job_target job_shards job_samples <<< "$job"
+                if [ "$target" != test:e2e:nightly ] && jq -e --arg suite "$project:$job_target" 'index([$suite]) != null' <<< "$ratcheted" > /dev/null; then
                   continue
                 fi
-                add_suite "$project" "${job%=*}" "${job##*=}"
+                if jq -e --arg project "$project" --arg target "$job_target" 'any(.[]; .project == $project and .target == $target)' <<< "$suites" > /dev/null; then
+                  continue
+                fi
+                add_suite "$project" "$job_target" "$job_shards" "$job_samples" "$([ "$target" = test:e2e:nightly ] && echo true || echo false)"
               done
             done
           done
@@ -226,15 +247,33 @@ jobs:
       # A step-level bound: a hung suite otherwise holds the job for the 6 h default
       # with no logs, while this still runs the always() diagnostics below. Streamed,
       # because Nx holds a task's output until it ends and a timed-out step loses it.
+      # A suite with `samples` above 1 (the timing budgets) runs that many times; each sample's timing-budget report is
+      # kept for the `timing-budgets` job, and the job is red when most samples failed, so one slow sample of a shared
+      # runner is a data point, not a verdict. `TAU_FS_SCENARIO_WALL_CLOCK=assert` makes the filesystem scenarios'
+      # wall-clock gates assert here; the merge queue only reports them.
       - name: Run the end-to-end suite
         timeout-minutes: 120
         env:
           TAU_E2E_WEBGPU_PROFILE: software
           TAU_E2E_FLAG_STATE: ${{ inputs.flag_state || '' }}
+          TAU_FS_SCENARIO_WALL_CLOCK: assert
           PROJECT: ${{ matrix.suite.project }}
           TARGET: ${{ matrix.suite.target }}
           SHARD: ${{ matrix.suite.shard }}
-        run: xvfb-run --auto-servernum pnpm nx run-many -t "$TARGET" --projects "$PROJECT" --parallel=1 --outputStyle=stream ${SHARD:+"--shard=$SHARD"}
+          SAMPLES: ${{ matrix.suite.samples || 1 }}
+        run: |
+          failed=0
+          for sample in $(seq 1 "$SAMPLES"); do
+            echo "::group::Sample $sample of $SAMPLES"
+            xvfb-run --auto-servernum pnpm nx run-many -t "$TARGET" --projects "$PROJECT" --parallel=1 --outputStyle=stream ${SHARD:+"--shard=$SHARD"} || failed=$((failed + 1))
+            echo "::endgroup::"
+            if [ -f out/test-results/timing-budgets/report.json ]; then
+              mkdir -p out/test-results/timing-budget-samples
+              mv out/test-results/timing-budgets/report.json "out/test-results/timing-budget-samples/sample-$sample.json"
+            fi
+          done
+          echo "$failed of $SAMPLES samples failed"
+          test $((failed * 2)) -lt "$SAMPLES"
 
       # Field trace validation: every events.jsonl the suites above captured at
       # teardown is validated against ChatLog.tla, including after a failed suite.
@@ -252,14 +291,32 @@ jobs:
       # A shard holds only part of its suite's logs, so `e2e-chat-logs` validates those
       # once all its shards finish: alone, a shard that opens no chat would fail the
       # empty-capture rule and a known defect another shard exercises would read as fixed.
-      - name: Setup formal toolchains
+      # A `test:e2e:nightly` row (`row`, ring 2) is validated when it captured a chat log, as its shadow row was in
+      # ci.yml's `e2e-shadow`: rows such as `journey-shell-2` open no chat and are not in `SUITES_WITHOUT_CHAT`, which
+      # names only suites that gate. A whole suite keeps the empty-capture rule.
+      - name: Find the captured chat logs
+        id: chat-logs
         if: always() && matrix.suite.shard == '' && !contains(fromJSON(env.SUITES_WITHOUT_CHAT), matrix.suite.target)
+        env:
+          PROJECT: ${{ matrix.suite.project }}
+          TARGET: ${{ matrix.suite.target }}
+          ROW: ${{ matrix.suite.row }}
+        run: |
+          if [ "$ROW" = true ] && ! find "out/test-results/chat-logs/$PROJECT" -name '*.jsonl' -print -quit 2> /dev/null | grep -q .; then
+            echo "validate=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No chat log::$PROJECT $TARGET captured no chat log, so it has none to validate."
+          else
+            echo "validate=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup formal toolchains
+        if: always() && steps.chat-logs.outputs.validate == 'true'
         uses: ./.github/actions/setup-formal
         with:
           tools: tlc
 
       - name: Validate captured chat logs
-        if: always() && matrix.suite.shard == '' && !contains(fromJSON(env.SUITES_WITHOUT_CHAT), matrix.suite.target)
+        if: always() && steps.chat-logs.outputs.validate == 'true'
         env:
           PROJECT: ${{ matrix.suite.project }}
         run: pnpm nx run-many -t formal:logs --projects "$PROJECT"
@@ -282,6 +339,26 @@ jobs:
             out/reports/formal
           if-no-files-found: ignore
           retention-days: 7
+
+      # The flake ledger counts these rows as non-gating (the nightly gates nothing); `nightly` keeps them apart from
+      # the merge queue's `test-outcomes-*` names.
+      - name: Upload test outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-outcomes-nightly-${{ matrix.suite.slug }}
+          path: out/test-results/*/*.outcomes.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload the timing-budget samples
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timing-budget-samples-${{ matrix.suite.slug }}
+          path: out/test-results/timing-budget-samples
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload the shard's chat logs
         if: always() && matrix.suite.shard != '' && !contains(fromJSON(env.SUITES_WITHOUT_CHAT), matrix.suite.target)
@@ -422,7 +499,7 @@ jobs:
   # tests pass here: https://github.com/taucad/tau/issues/342. The engine's
   # darwin-arm64 binding installs with the workspace from the catalog pin.
   runtime-e2e-darwin:
-    name: Runtime end-to-end on Darwin (quarantined, #342)
+    name: 'Runtime end-to-end on Darwin (quarantined, #342)'
     runs-on: macos-26
     timeout-minutes: 150
     needs: [plan]
@@ -442,3 +519,78 @@ jobs:
 
       - name: Run the runtime end-to-end suite
         run: pnpm nx run-many -t test --projects tag:ci:nightly-only --skip-nx-cache
+
+  # The timing budgets (D-DC17, ring 2): every spec's samples of this run, its median against the rolling baseline (the
+  # median of the medians the last scheduled nightlies on `main` recorded), in this run's summary. Non-gating, as the
+  # whole nightly is: the spec jobs above are red when most of their samples failed; this job fails only when it cannot
+  # read. Its own summary artifact is the next nights' baseline.
+  timing-budgets:
+    name: Timing-budget baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [plan, e2e]
+    if: always() && needs.plan.result == 'success' && contains(needs.plan.outputs.suites, 'test:e2e:timing-budgets')
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    steps:
+      # This workflow's commit, not the one under test: the report script and its baseline format are this file's.
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Download the timing-budget samples
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: timing-budget-samples-*
+          path: out/timing-budget-samples
+
+      - name: Compare the samples with the baseline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/src/timing-budget-report.ts --reports out/timing-budget-samples --out out/timing-budget-summary/summary.json --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the timing-budget summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timing-budget-summary
+          path: out/timing-budget-summary/summary.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # One row per suite: this run's result, its owner (`.github/e2e-nightly-owners.json`) and the days it has been red
+  # since its last green scheduled run (from the ring-2 epoch on). The watchdog judges the same rows (14-day alert,
+  # 30-day fix-or-delete); this job only reports, and fails when it cannot read the run or a suite has no owner.
+  report:
+    name: Report the nightly suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [plan, e2e, e2e-chat-logs, cloud-load, consumer-parity, runtime-e2e-darwin, timing-budgets]
+    if: always()
+    permissions:
+      contents: 'read'
+      actions: 'read'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Nx Environment
+        uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Write the suite table
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/src/end-to-end-nightly-suites.ts --run "$RUN_ID" --summary "$GITHUB_STEP_SUMMARY"

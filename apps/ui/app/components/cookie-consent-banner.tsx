@@ -1,8 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { writeConsent } from '@taucad/consent';
 import { Button } from '@taucad/ui/components/button';
+import { PageActions } from '#components/layout/page-content.js';
 import { useCookieConsent } from '#hooks/use-privacy-choices.js';
 import { legalUrl } from '#lib/legal-url.js';
+import { tabBarHeight } from '@taucad/ui/components/tab-bar.variants';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { cn } from '@taucad/ui/utils/cn';
 
 /**
  * While the banner is mounted, a focused control scrolls clear of it (WCAG 2.4.11). Scroll margin on the focused
@@ -10,6 +14,22 @@ import { legalUrl } from '#lib/legal-url.js';
  * `<body>` carries no React-owned class, so toggling it here cannot race the root's theme classes.
  */
 const bannerFocusClearanceClass = '[&_:focus]:scroll-mb-48';
+
+/**
+ * Below `md` the banner stands 8px above whatever the page pins to the screen's bottom edge, so it never covers a
+ * control there (Rule 1): the safe-area inset alone, the workbench tab bar (`--nav-offset`, which the banner defines
+ * for itself from the bar's own contract, `tabBarHeight`) or a page's bottom primary capsule (16px above the inset).
+ * The banner mounts in the root, outside the shells that set those variables, so it keys on what the page shows. It is
+ * a child of `<body>` ahead of the application and the overlay root, so it finds a bar among its later siblings and
+ * their subtrees, and tests only itself: a rule on `<body>` that styles the banner made every mutation in the document
+ * restyle it (I7, S1 of `docs/research/app-styling-performance.md`).
+ */
+const bannerBottomClass = cn(
+  tabBarHeight,
+  'max-md:bottom-[calc(var(--spacing)*2+env(safe-area-inset-bottom))]',
+  'max-md:[&:has(~*_[data-slot=page-action-bar],~[data-slot=page-action-bar])]:bottom-[calc(var(--chrome-size)+var(--spacing)*6+env(safe-area-inset-bottom))]',
+  'max-md:[&:has(~*_[data-slot=workbench-tab-bar]:not([hidden]),~[data-slot=workbench-tab-bar]:not([hidden]))]:bottom-[calc(var(--nav-offset)+var(--spacing)*2)]',
+);
 
 const subscribeNever = (): (() => void) => () => undefined;
 /** Do Not Track suppresses the offer, as on the website; it is read in the browser only, after hydration. */
@@ -53,19 +73,28 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
   return (
     <aside
       aria-label='Optional analytics'
-      className='fixed right-2 bottom-2 z-50 flex max-w-sm flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-md duration-300 fade-in slide-in-from-bottom-4 motion-safe:animate-in max-sm:left-2'
+      className={cn(
+        'fixed right-2 bottom-2 z-50 flex max-w-sm flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground shadow-md duration-300 fade-in slide-in-from-bottom-4 motion-safe:animate-in max-sm:left-2',
+        bannerBottomClass,
+      )}
     >
       <p className='text-sm'>
         <strong className='font-semibold'>Help us improve Tau?</strong>
         <br />
         <span className='text-muted-foreground'>
           Allow optional analytics.{' '}
-          <a href={legalUrl('cookies')} target='_blank' rel='noopener noreferrer' className='underline'>
+          <a
+            href={legalUrl('cookies')}
+            target='_blank'
+            rel='noopener noreferrer'
+            className={textLinkVariants({ underline: 'always' })}
+          >
             Cookie policy
           </a>
         </span>
       </p>
-      <div className='flex justify-end gap-2'>
+      {/* T23: over the page, so the floating chrome; 36px capsules 8px apart at phone width. */}
+      <PageActions surface='floating' className='justify-end'>
         <Button
           variant='outline'
           size='sm'
@@ -83,7 +112,7 @@ export function CookieConsentBanner(): React.JSX.Element | undefined {
         >
           Allow analytics
         </Button>
-      </div>
+      </PageActions>
     </aside>
   );
 }

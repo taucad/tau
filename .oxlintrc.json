@@ -119,6 +119,10 @@
     // Storage-policy Rule 0: direct indexedDB access only in allowlisted storage providers.
     "tau-lint/no-bare-random-uuid": "error",
     "tau-lint/no-direct-indexeddb": "error",
+    "tau-lint/no-body-portal": "error",
+    "tau-lint/no-raw-set-from-camera": "error",
+    // Editor layout performance R3/I2: no inherited custom property written through style.setProperty outside the allowlist.
+    "tau-lint/no-style-custom-property-write": "error",
     // Adaptive app deployment mode I8: a Cloud import() only through the one loader; no lazy() of Cloud code.
     "tau-lint/no-cloud-import-outside-loader": "error",
     // PL7 staging defects FP9: every import() and React lazy() in the web app's browser code goes through the one
@@ -537,6 +541,11 @@
               "LucideMoreVertical"
             ],
             "message": "Draw an overflow (More) button with MoreIcon from @taucad/ui/components/more-icon, so the glyph changes in one place."
+          },
+          {
+            "name": "lucide-react",
+            "importNames": ["X", "XIcon", "LucideX"],
+            "message": "Draw a Close, remove or clear × with CloseIcon from @taucad/ui/components/close-icon: one path, so a translucent stroke has no knot where the strokes cross (Mobile UI Policy, OP30)."
           },
           {
             "name": "@nx/vite/plugins/nx-tsconfig-paths.plugin",
@@ -1117,8 +1126,7 @@
         "apps/libs/editor-ui/src/lib/kcl-language/lsp/codec/stream-demuxer.ts",
         "libs/fs-bridge/src/filesystem-bridge-protocol.ts",
         "packages/workbench-panes/src/lane/pane-lane.tsx",
-        "packages/workbench/src/records.schema.ts",
-        "packages/workbench/src/records.ts"
+        "packages/workbench/src/records.schema.ts"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
@@ -2587,6 +2595,16 @@
       }
     },
     {
+      // Page Composition Policy Rule 9 (docs/policy/page-composition-policy.md): a text link takes the shared look,
+      // `Button variant='link'` with `size` and `tone`, or `textLinkVariants`. The rule skips `packages/ui/src`, which
+      // draws that look; apps/www and apps/docs keep their own site styles.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec,stories}.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-raw-text-link": "error"
+      }
+    },
+    {
       // UI Policy §3 (docs/policy/ui-policy.md): the heading scale owns size, weight, line height and
       // tracking on headings and title slots. Every app library renders headings, so the scope is wider
       // than the Page Composition gates below.
@@ -2621,7 +2639,6 @@
         "tau-lint/no-label-replacing-loader": "warn",
         "tau-lint/no-arbitrary-pixel-size": "error",
         "tau-lint/no-accent-hover": "warn",
-        "tau-lint/no-button-size-override": "warn",
         // The jsx-a11y subset that fits Tau's patterns (Page Composition Policy Rules 7 and 13).
         // Left off: prefer-tag-over-role (codified role="status"), anchor-is-valid (Link `to`),
         // no-autofocus (UX Policy inline editors), control-has-associated-label and
@@ -2639,6 +2656,246 @@
         "jsx-a11y/iframe-has-title": "error",
         "jsx-a11y/no-access-key": "error"
       }
+    },
+    {
+      // Page Composition Policy Rule 9 and Mobile UI Policy Rule 2 (docs/policy/page-composition-policy.md,
+      // docs/policy/mobile-ui-policy.md): a Button's geometry is its `size`, `glyph`, `shape`, `controlSize` and `grow`,
+      // never a class, by any route, at every width. `components` names the wrappers that forward `className` or
+      // children to a Button. The only exception is the project's button-override.ceiling.json; a disable comment is
+      // reported.
+      "files": [
+        "apps/ui/app/**/*.{ts,tsx}",
+        "apps/libs/*/src/**/*.{ts,tsx}",
+        "packages/*/src/**/*.{ts,tsx}",
+        "packages/agent-plugin/app/**/*.{ts,tsx}",
+        "apps/docs/app/**/*.{ts,tsx}"
+      ],
+      "excludeFiles": [
+        "**/*.{test,spec,stories}.{ts,tsx}",
+        "**/*.browser.test.{ts,tsx}",
+        "apps/ui/app/routes/?__e2e?.*/**",
+        "packages/ui/src/components/button.tsx",
+        "packages/ui/src/components/button-size.variants.ts"
+      ],
+      "rules": {
+        "tau-lint/no-button-size-override": [
+          "error",
+          {
+            "components": [
+              "AlertDialogAction",
+              "AlertDialogCancel",
+              "ArButton",
+              "ArControl",
+              "CalendarDayButton",
+              "CarouselNext",
+              "CarouselPrevious",
+              "ChatMarkdownHyperlink",
+              "ChatSendAction",
+              "ChatToolCardHeader",
+              "ColorPicker",
+              "CopyButton",
+              "DateRangePicker",
+              "DetailsToggle",
+              "DockviewEmptyAction",
+              "DockviewEmptyCloseAction",
+              "DockviewPaneAction",
+              "DrawerAction",
+              "Dropzone",
+              "FileSelector",
+              "FloatingPanelClose",
+              "FloatingPanelMenuButton",
+              "FloatingPanelTrigger",
+              "FloatingPanelTriggerButton",
+              "HistoryButton",
+              "InputGroupButton",
+              "ModelPinButton",
+              "ModifiedIndicator",
+              "OpenCloudProjectButton",
+              "OpenRenderButton",
+              "PageParentCrumb",
+              "PaneAction",
+              "PaneButton",
+              "PaneHeaderTitle",
+              "PaneviewHeaderAction",
+              "ProjectExportAction",
+              "SidebarGroupAction",
+              "SidebarMenuAction",
+              "SidebarRowAction",
+              "SidebarTrigger",
+              "TitleCapsule",
+              "UserButton",
+              "ViewerSettings",
+              "ViewerToolButton",
+              "WorkbenchToggleButton",
+              "WorkspaceLocationTrigger"
+            ]
+          }
+        ],
+        "tau-lint/no-button-glyph-size": [
+          "error",
+          {
+            "components": [
+              "AlertDialogAction",
+              "AlertDialogCancel",
+              "ArButton",
+              "ArControl",
+              "CalendarDayButton",
+              "CarouselNext",
+              "CarouselPrevious",
+              "ChatMarkdownHyperlink",
+              "ChatSendAction",
+              "ChatToolCardHeader",
+              "ColorPicker",
+              "CopyButton",
+              "DateRangePicker",
+              "DetailsToggle",
+              "DockviewEmptyAction",
+              "DockviewEmptyCloseAction",
+              "DockviewPaneAction",
+              "DrawerAction",
+              "Dropzone",
+              "FileSelector",
+              "FloatingPanelClose",
+              "FloatingPanelMenuButton",
+              "FloatingPanelTrigger",
+              "FloatingPanelTriggerButton",
+              "HistoryButton",
+              "InputGroupButton",
+              "ModelPinButton",
+              "ModifiedIndicator",
+              "OpenCloudProjectButton",
+              "OpenRenderButton",
+              "PageParentCrumb",
+              "PaneAction",
+              "PaneButton",
+              "PaneHeaderTitle",
+              "PaneviewHeaderAction",
+              "ProjectExportAction",
+              "SidebarGroupAction",
+              "SidebarMenuAction",
+              "SidebarRowAction",
+              "SidebarTrigger",
+              "TitleCapsule",
+              "UserButton",
+              "ViewerSettings",
+              "ViewerToolButton",
+              "WorkbenchToggleButton",
+              "WorkspaceLocationTrigger"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Mobile UI Policy gates (docs/policy/mobile-ui-policy.md, Enforcement): every component that renders a control.
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": ["**/*.{test,spec}.tsx", "**/*.stories.tsx", "apps/ui/app/routes/?__e2e?.*/**"],
+      "rules": {
+        "tau-lint/no-local-hit-area": "error",
+        "tau-lint/no-open-state-data-attribute": "error",
+        "tau-lint/no-phone-control-height": "error",
+        "tau-lint/no-raw-text-size-in-density": "error",
+        "tau-lint/no-hover-only-reveal": "error"
+      }
+    },
+    {
+      // Mobile UI Policy Rule 5 outside the primitives: the drawer owns its snaps and height (OP48, OP49), and the one
+      // `Badge` owns every chip (OP46, OP47).
+      "files": ["apps/ui/app/**/*.tsx", "apps/libs/*/src/**/*.tsx", "packages/*/src/**/*.tsx"],
+      "excludeFiles": [
+        "packages/ui/src/**",
+        "**/*.{test,spec}.tsx",
+        "**/*.stories.tsx",
+        "apps/ui/app/routes/?__e2e?.*/**"
+      ],
+      "rules": {
+        "tau-lint/no-drawer-custom-height": "error",
+        "tau-lint/no-adhoc-chip": "error"
+      }
+    },
+    {
+      // Drawers that keep their own snaps or height, each by a ruling, until its owner moves it onto the primitive's:
+      // the phone workbench is the docked pane host on its site's [0.5, 1] snaps (OP50, WP7; `DrawerContent` closes it
+      // by the owned rule, `isDockedHalfFull`); the command palette is the full-height search sheet (OP95, WP4); the
+      // preview route's sheet and the shared-project workbench sheet keep the snaps and height they shipped with (WP6,
+      // WP12c), carried to the final verification pass.
+      "files": [
+        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
+        "apps/ui/app/components/layout/command-palette.tsx",
+        "apps/ui/app/routes/w.$workspace.$project_.preview/preview-mobile.tsx",
+        "apps/ui/app/components/share/preview-workbench-layout.tsx"
+      ],
+      "rules": {
+        "tau-lint/no-drawer-custom-height": "off"
+      }
+    },
+    {
+      // Hover-only reveals that predate the gate (Rule 10, MEA R11), carried to the final verification pass: each gains a
+      // focus and a coarse-pointer reveal there, which changes what a touch screen shows, or is ruled decorative.
+      "files": [
+        "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx",
+        "apps/libs/chat-ui/src/components/chat-tool-card.tsx",
+        "apps/libs/chat-ui/src/components/model-pin-button.tsx",
+        "apps/libs/editor-ui/src/components/external-link.tsx",
+        "apps/libs/editor-ui/src/components/markdown/markdown-header-anchor.tsx",
+        "apps/libs/files-ui/src/components/magicui/file-tree.tsx",
+        "apps/ui/app/components/chat/chat-tool-file-operation.tsx",
+        "apps/ui/app/components/magicui/interactive-hover-button.tsx",
+        "apps/ui/app/components/nav/project-navigation.tsx",
+        "apps/ui/app/components/settings/model-settings.tsx",
+        "apps/ui/app/components/ui/floating-panel.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-editor-file-tree.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/revision-marker.tsx",
+        "packages/ui/src/components/modified-indicator.tsx",
+        "packages/ui/src/components/sidebar.tsx",
+        "packages/viewer/src/cad/part-preview-image.tsx",
+        "packages/viewer/src/panels/structure-section.tsx"
+      ],
+      "rules": { "tau-lint/no-hover-only-reveal": "off" }
+    },
+    {
+      // OP46 debt, burned down in the final verification pass: label badges of the badge inventory's section A (A5,
+      // A9, A14–A16, A18, A20, A23) that still restyle `Badge`; each migration is a named desktop change (D18).
+      "files": [
+        "apps/ui/app/components/chat/chat-kernel-selector.tsx",
+        "apps/ui/app/components/chat/chat-model-selector.funded.tsx",
+        "apps/ui/app/components/chat/question-card.tsx",
+        "apps/ui/app/components/machines/machine-controls.tsx",
+        "apps/ui/app/routes/projects_.new/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-editor-breadcrumbs.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-editor-file-tree.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-message-tool-use-skill.tsx"
+      ],
+      "rules": { "tau-lint/no-adhoc-chip": "off" }
+    },
+    {
+      // Not label badges (the badge inventory's sections B–D and chips it does not list): counts, status and tone pills,
+      // code and key tokens, numbered markers and overlay labels over media. OP44–OP47 do not apply to them.
+      "files": [
+        "apps/libs/chat-ui/src/components/chat-tool-inline.tsx",
+        "apps/libs/chat-ui/src/components/context-chip.tsx",
+        "apps/libs/ui-kit/src/components/image-preview.tsx",
+        "apps/libs/ui-kit/src/components/input-tags.tsx",
+        "apps/ui/app/components/chat/chat-textarea-image-strip.tsx",
+        "apps/ui/app/components/comments/comment-heads.tsx",
+        "apps/ui/app/components/comments/comment-number.tsx",
+        "apps/ui/app/components/comments/image-markup-dialog.tsx",
+        "apps/ui/app/components/machines/machine-monitor.tsx",
+        "apps/ui/app/components/onboarding/how-tau-works.tsx",
+        "apps/ui/app/components/print/machine-profiles.tsx",
+        "apps/ui/app/components/project-library/project-library.tsx",
+        "apps/ui/app/components/ui/image-carousel-dialog.tsx",
+        "apps/ui/app/routes/plugins/route.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-agents.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-console.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-jobs.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/chat-kernel-traces.tsx",
+        "packages/viewer/src/cad/viewer-settings.tsx",
+        "packages/workbench-panes/src/kinematics/kinematics-relation.tsx",
+        "packages/workbench-panes/src/model/part-gallery.tsx",
+        "packages/workbench-panes/src/shell/viewer-status.tsx"
+      ],
+      "rules": { "tau-lint/no-adhoc-chip": "off" }
     },
     {
       // Static `new URL(literal, import.meta.url)` invariant for the runtime.

@@ -33,12 +33,11 @@
  *   across `useRealTimers()`, say); strict matchers traded for loose ones (`toBe` for `toBeTruthy`, `toBeGreaterThan`, …).
  *
  * The classification is the most severe finding: forbidden, then tolerance, then product, else test-only. Only
- * forbidden fails the check. The label routes the fix (autonomous flake blueprint, E1 A):
- * - `flake:test-only`: the fixing agent may enable auto-merge with its stress proof.
+ * forbidden fails the check. The label routes the fix (CI flake strategy reset, O3):
+ * - `flake:test-only`: the fixing agent may enable auto-merge with its before-and-after `flake-repro` proof.
  * - `flake:needs-operator`: human-only. A forbidden fix (it touched what judges it, or broke a rule above), or product
  *   code in a never-quarantine money, data-integrity or security area (`neverQuarantineArea` of `@taucad/vitest-ci`).
- * - `flake:awaiting-review`: every other class. An independent reviewer session judges it, and `flake-review.yml`
- *   attests the verdict that the `validate-flake-review` check reads.
+ * - no label: every other class. The fix takes ordinary pull-request review, as any change does.
  *
  * Node built-ins and the dependency-free `tools/vitest-ci/src/quarantine.ts` only, so the workflow runs it from a
  * sparse checkout without installing the workspace.
@@ -80,17 +79,18 @@ export type Finding = {
 };
 
 /** The routing label of a classified fix. */
-export type Label = 'flake:test-only' | 'flake:awaiting-review' | 'flake:needs-operator';
+export type Label = 'flake:test-only' | 'flake:needs-operator';
 
-/** Every routing label, so the workflow keeps exactly one of them on the pull request. */
-export const labels: readonly Label[] = ['flake:test-only', 'flake:awaiting-review', 'flake:needs-operator'];
+/** Every routing label, so the workflow keeps at most one of them on the pull request. */
+export const labels: readonly Label[] = ['flake:test-only', 'flake:needs-operator'];
 
 /** A changed product path in a never-quarantine area that keeps a human reviewer (E1 A). */
 export type HumanOnly = { readonly path: string; readonly area: string };
 
 export type Verdict = {
   readonly classification: Classification;
-  readonly label: Label;
+  /** The routing label; none for a fix that takes ordinary review. */
+  readonly label: Label | undefined;
   readonly findings: readonly Finding[];
   /** Product paths in a money, data-integrity or security area; any one sends the fix to the operator. */
   readonly humanOnly: readonly HumanOnly[];
@@ -1463,7 +1463,7 @@ export const validateFlakeFix = (changes: readonly Change[], message: string): V
     const area = kind === 'product' ? humanOnlyArea(path) : undefined;
     return area === undefined ? [] : [{ path, area }];
   });
-  let label: Label = 'flake:awaiting-review';
+  let label: Label | undefined;
   if (classification === 'test-only') {
     label = 'flake:test-only';
   } else if (classification === 'forbidden' || humanOnly.length > 0) {
@@ -1479,7 +1479,9 @@ export const summary = (verdict: Verdict): string => {
   const lines = [
     '## validate-flake-fix',
     '',
-    `Classification: **${verdict.classification}**, label \`${verdict.label}\`.`,
+    verdict.label === undefined
+      ? `Classification: **${verdict.classification}**, no label: ordinary review.`
+      : `Classification: **${verdict.classification}**, label \`${verdict.label}\`.`,
     '',
   ];
   if (verdict.humanOnly.length > 0) {
@@ -1619,11 +1621,13 @@ const main = (args: readonly string[]): number => {
   for (const finding of verdict.findings) {
     console.log(annotation(finding));
   }
-  console.log(`classification=${verdict.classification} label=${verdict.label} files=${verdict.files.length}`);
+  console.log(
+    `classification=${verdict.classification} label=${verdict.label ?? 'none'} files=${verdict.files.length}`,
+  );
 
   const output = process.env['GITHUB_OUTPUT'];
   if (output) {
-    appendFileSync(output, `classification=${verdict.classification}\nlabel=${verdict.label}\n`);
+    appendFileSync(output, `classification=${verdict.classification}\nlabel=${verdict.label ?? ''}\n`);
   }
   const stepSummary = process.env['GITHUB_STEP_SUMMARY'];
   if (stepSummary) {

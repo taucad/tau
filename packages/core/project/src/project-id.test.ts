@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { generatePrefixedId, idPrefix } from '@taucad/ids';
+import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 
 import * as projectIdModule from '#project-id.js';
-import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema, workingCopyKeysSchema } from '#project-id.js';
+import {
+  generateProjectId,
+  generateWorkingCopyId,
+  migratedWorkingCopyId,
+  projectIdSchema,
+  workingCopyIdSchema,
+  workingCopyKeysSchema,
+} from '#project-id.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
 const otherProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'b'));
 const mintedKey = examplePrefixedId(idPrefix.workingCopy, 'k');
-/* The mints are W7's (review M3): a key is a parse of a freshly generated value. */
-const generateWorkingCopyId = () => workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
 
 describe('projectIdSchema', () => {
   it('should accept a project id', () => {
@@ -40,8 +45,10 @@ describe('workingCopyIdSchema', () => {
 });
 
 describe('the module', () => {
-  it('should export no mint until W7 mints keys in production (review M3)', () => {
+  it('should export both mints beside the schemas (W7 mints a key for every new row, OQ3)', () => {
     expect(Object.keys(projectIdModule).toSorted()).toEqual([
+      'generateProjectId',
+      'generateWorkingCopyId',
       'migratedWorkingCopyId',
       'projectIdSchema',
       'workingCopyIdSchema',
@@ -51,6 +58,16 @@ describe('the module', () => {
 
   it('should accept a freshly generated key with its own prefix', () => {
     expect(generateWorkingCopyId()).toMatch(/^wc_[\dA-Za-z]{21}$/u);
+  });
+
+  it('should mint a project id that the project id schema accepts and the key schema refuses (I12)', () => {
+    const minted = generateProjectId();
+    expect(projectIdSchema.parse(minted)).toBe(minted);
+    expect(workingCopyIdSchema.safeParse(minted).success).toBe(false);
+  });
+
+  it('should mint a fresh key on every call', () => {
+    expect(generateWorkingCopyId()).not.toBe(generateWorkingCopyId());
   });
 });
 

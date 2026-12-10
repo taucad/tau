@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { composerSelector, prepareComposerPage } from '#support/chat-attachments.js';
+import { closeOpenSheet, navButton, tapDestination } from '#support/phone-shell.js';
 import {
   dismissIosKeyboard,
   installIosKeyboard,
@@ -19,10 +20,9 @@ import {
  */
 
 const drawer = '[data-slot="drawer-content"]';
-const navButton = (name: string): Locator =>
-  selectors.getByRole('navigation', { name: 'Workbench' }).getByRole('button', { name, exact: true });
-/** Secondary surfaces open from the All surfaces sheet. */
+/** Secondary surfaces open from the All surfaces sheet, reached from the Model view (an open drawer hides the nav, OP50). */
 const openSurface = async (name: string): Promise<void> => {
+  await closeOpenSheet();
   await target.click(navButton('All'), { touch: true });
   await target.click(
     selectors.getByRole('dialog', { name: 'All surfaces' }).getByRole('button', { name, exact: true }),
@@ -41,7 +41,7 @@ beforeEach(async () => {
   await target.navigate('/__e2e/chat-attachments');
   await target.expectUrl(/\/w\/[^/]+\/[^/?]+\?/u, 60_000);
   // A project opens on the model stage (Option B); the composer lives on the Chat surface.
-  await target.click(navButton('Chat'), { touch: true });
+  await tapDestination('Chat');
   await target.expectVisible(selectors.getByCss(composerSelector).first(), 60_000);
 });
 
@@ -69,10 +69,24 @@ test.each([{ pan: true }, { pan: false }])(
         }),
       )
       .toBe(true);
-    // The nav would ride up over the composer with Safari's pan, so it steps aside while typing.
+    // OP11: no bottom bar while typing, and the docked drawer, with the composer at its foot, stands on the keyboard.
     await expect.poll(async () => target.isVisible(navButton('Chat'))).toBe(false);
+    await expect
+      .poll(async () =>
+        target.evaluateLocator(selectors.getByCss(drawer).first(), (sheet) => {
+          const viewport = globalThis.visualViewport;
+          const keyboardTop = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight);
+          const composer = sheet.querySelector('[data-slot="drawer-pinned-bottom"]');
+          const { bottom } = (composer ?? sheet).getBoundingClientRect();
+          return Math.abs(bottom - keyboardTop) <= 1;
+        }),
+      )
+      .toBe(true);
 
     await dismissIosKeyboard();
+    // OP50: the drawer stays open over the hidden bar; closing it to the Model view brings the bar back.
+    await expect.poll(async () => target.isVisible(navButton('Chat'))).toBe(false);
+    await closeOpenSheet();
     await expect.poll(async () => target.isVisible(navButton('Chat'))).toBe(true);
   },
 );
@@ -94,11 +108,12 @@ test('keeps the details fields above the keyboard, scrolling a low one into view
 });
 
 test('keeps a picker drawer search above the keyboard', async () => {
+  await closeOpenSheet();
   await target.click(navButton('All'), { touch: true });
   await target.click(
     selectors.getByRole('dialog', { name: 'All surfaces' }).getByRole('button', { name: 'Open file', exact: true }),
     { touch: true },
   );
-  await target.expectVisible(selectors.getByRole('dialog', { name: 'Open File', exact: true }));
+  await target.expectVisible(selectors.getByRole('region', { name: 'Open File', exact: true }));
   await expectTypable(selectors.getByCss(`${drawer} [cmdk-input]`).last());
 });

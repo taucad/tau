@@ -2,7 +2,8 @@ import * as React from 'react';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
+import { readCoarsePointer } from '#hooks/use-coarse-pointer.js';
 
 /**
  * Configure timing for descendants implementing the APG tooltip pattern.
@@ -55,7 +56,19 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
 }
 
 /**
- * Attach a tooltip description to a focusable trigger.
+ * Whether a focus on a touch screen came from no keyboard: a surface handing focus back to its trigger after a tap
+ * (a drawer's or pushed page's close). The person did not ask for the tooltip then.
+ *
+ * @param element - The trigger that took focus.
+ * @returns `true` when a touch screen's focus came without a keyboard.
+ */
+const isTouchFocusWithoutKeyboard = (element: Element): boolean =>
+  readCoarsePointer() && !element.matches(':focus-visible');
+
+/**
+ * Attach a tooltip description to a focusable trigger. It carries `data-tooltip-trigger`, which a child's own
+ * `data-slot` cannot replace, so an opening surface's initial focus can skip it: focus opens the tooltip. On a touch
+ * screen only a keyboard's focus does, so one handed back after a tap never opens it.
  *
  * @public
  * @param properties - Radix tooltip-trigger properties.
@@ -69,8 +82,24 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
  * export const example = createElement(TooltipTrigger, null, 'Export');
  * ```
  */
-function TooltipTrigger({ ...properties }: React.ComponentProps<typeof TooltipPrimitive.Trigger>): React.JSX.Element {
-  return <TooltipPrimitive.Trigger data-slot='tooltip-trigger' {...properties} />;
+function TooltipTrigger({
+  onFocus,
+  ...properties
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger>): React.JSX.Element {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot='tooltip-trigger'
+      data-tooltip-trigger=''
+      {...properties}
+      onFocus={(event) => {
+        onFocus?.(event);
+        /* A prevented focus is one the primitive does not open on. */
+        if (!event.defaultPrevented && isTouchFocusWithoutKeyboard(event.currentTarget)) {
+          event.preventDefault();
+        }
+      }}
+    />
+  );
 }
 
 /**
@@ -94,9 +123,9 @@ function TooltipContent({
   children,
   ...properties
 }: React.ComponentProps<typeof TooltipPrimitive.Content>): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
+  const container = useOverlayContainer();
   return (
-    <TooltipPrimitive.Portal container={fullscreenElement}>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Content
         data-slot='tooltip-content'
         sideOffset={sideOffset}

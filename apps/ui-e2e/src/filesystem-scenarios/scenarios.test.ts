@@ -12,7 +12,6 @@ import {
   pendingRow,
   renderMarkdown,
   scenarioTable,
-  trustGates,
   ratchetAtHead,
   withinBaseline,
   writingScenarios,
@@ -147,6 +146,15 @@ describe('scenarioTable', () => {
       }
       if (gate.qualifier?.kind === 'model-bound') {
         expect(listed.has(gate.id), gate.id).toBe(false);
+      }
+    }
+  });
+
+  it('should mark every count gate on a wall-clock metric as wall-clock, so the merge queue never asserts a time', () => {
+    const timeMetric = /latency|duration|milliseconds|p95$/iu;
+    for (const gate of scenarioTable.flatMap((row) => row.gates)) {
+      if (timeMetric.test(gate.metric)) {
+        expect(gate.qualifier?.kind, gate.id).toBe('wall-clock');
       }
     }
   });
@@ -296,16 +304,6 @@ describe('rows', () => {
 
     expect(markdown).toContain('green (vacuous) S5.network');
     expect(markdown).toContain('declared (model-bound) S5.compares');
-  });
-});
-
-describe('trustGates', () => {
-  it('should name only gates the table declares, on runnable scenarios', () => {
-    const runnable = new Set(
-      scenarioTable.filter((row) => row.pending === undefined).flatMap((row) => row.gates.map((gate) => gate.id)),
-    );
-
-    expect([...trustGates].every((id) => runnable.has(id))).toBe(true);
   });
 });
 

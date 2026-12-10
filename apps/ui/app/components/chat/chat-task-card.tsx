@@ -1,11 +1,18 @@
 import { useId, useState } from 'react';
-import { CircleCheck, CircleDashed } from 'lucide-react';
 import type { TodoItem, TodoItemStatus } from '@taucad/chat';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { TaskInProgressLoader, todoStatusLabels } from '#components/chat/chat-todo-list.js';
+import {
+  TaskDoneIcon,
+  TaskInProgressIcon,
+  TaskPendingIcon,
+  todoStatusLabels,
+} from '#components/chat/chat-task-status.js';
 
-/** The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed. */
+/**
+ * The card's glyph and text styling per status: only the in-progress spinner moves, at half the usual speed, and only
+ * while the agent works.
+ */
 const statusStyles: Record<
   TodoItemStatus,
   {
@@ -17,84 +24,131 @@ const statusStyles: Record<
   // A filled disc with the tick cut out of it, like a checked box.
   // Pointing at a done row reads it plainly: no strike, the normal text colour.
   done: {
-    Icon: CircleCheck,
-    icon: 'fill-muted-foreground/60 text-muted',
+    Icon: TaskDoneIcon,
+    icon: 'text-muted-foreground/60',
     text: 'text-muted-foreground/70 line-through group-hover/task:text-foreground group-hover/task:no-underline',
   },
   // eslint-disable-next-line @typescript-eslint/naming-convention -- keys are the status wire values
-  in_progress: { Icon: TaskInProgressLoader, icon: 'text-foreground', text: 'text-foreground' },
-  pending: { Icon: CircleDashed, icon: 'text-muted-foreground', text: 'text-foreground' },
+  in_progress: { Icon: TaskInProgressIcon, icon: 'text-foreground', text: 'text-foreground' },
+  pending: { Icon: TaskPendingIcon, icon: 'text-muted-foreground', text: 'text-foreground' },
 };
 
-/** The most items a closed card shows. */
+/** The fewest items a closed card shows, when the list is longer than this. */
 export const collapsedItemLimit = 5;
 
 /**
- * The items a closed card shows: {@link collapsedItemLimit} of them from the first unfinished item, moved back so the
- * window stays full, which shows the last ones once every item is done.
+ * The items a closed card shows: every item in progress, bordered by the done item before the first of them and the
+ * item after the last of them, then widened to {@link collapsedItemLimit}, forward first and back once the list ends.
+ * With nothing in progress the first unfinished item stands in for them, and once every item is done the last ones
+ * show. So the window holds the active items plus two at least, and never hides one in progress.
  *
  * @param items - The whole list.
  * @returns The window, in order.
  */
 const collapsedWindow = (items: readonly TodoItem[]): readonly TodoItem[] => {
-  const firstUnfinished = items.findIndex((item) => item.status !== 'done');
-  const from = Math.min(firstUnfinished === -1 ? items.length : firstUnfinished, items.length - collapsedItemLimit);
-  return items.slice(from, from + collapsedItemLimit);
+  const count = items.length;
+  let first = items.findIndex((item) => item.status === 'in_progress');
+  let last = items.findLastIndex((item) => item.status === 'in_progress');
+  if (first === -1) {
+    first = items.findIndex((item) => item.status !== 'done');
+    last = first;
+  }
+  if (first === -1) {
+    return items.slice(Math.max(count - collapsedItemLimit, 0));
+  }
+  const size = Math.min(Math.max(last - first + 3, collapsedItemLimit), count);
+  let from = Math.max(first - 1, 0);
+  const to = Math.min(Math.max(last + 2, from + size), count);
+  from = Math.max(Math.min(from, to - size), 0);
+  return items.slice(from, to);
+};
+
+/** Longest note a task shows beneath its title before it is cut. */
+const noteLimit = 200;
+
+const noteOf = (note: string | undefined): string | undefined => {
+  const folded = note?.replaceAll(/\s+/gu, ' ').trim() ?? '';
+  if (folded === '') {
+    return undefined;
+  }
+  return folded.length > noteLimit ? `${folded.slice(0, noteLimit - 1)}…` : folded;
 };
 
 /**
  * The chat's latest task list, from any agent, standing on its own in the transcript.
  *
- * Only the chat's latest list draws this card. Each item shows a dashed ring for pending, a half-speed spinner for in
- * progress, and a muted filled tick with muted, struck-through text for done, which reads plainly while pointed at.
- * Only done items are muted. A list longer than {@link collapsedItemLimit} shows that many, from its first unfinished
- * item (the last ones when every item is done), with "Show n more" below to open the rest and "Show less" to close it.
+ * Only the chat's latest list draws this card, with no heading: the items' own glyphs show how far it has got, and only
+ * the card's accessible name counts it ("Tasks, 4 of 12 done"). Each item shows a dashed ring for pending, a half-speed
+ * spinner for in progress while the agent works (a still ellipsis ring once it is not), and a muted filled tick with
+ * muted, struck-through text for done, which reads plainly while pointed at; an item's note sits beneath its title as a
+ * muted second line. A list longer than {@link collapsedItemLimit} closes to {@link collapsedWindow}: every item in
+ * progress with its neighbours, at least that many. Two disclosures open the rest, each on its own side and each
+ * staying where it was pressed: "Show n earlier" / "Hide n earlier" above, "Show n more" / "Show less" below.
  *
  * @param props - The list as written.
  * @param props.items - The items in order.
  * @returns The card.
  */
 export function ChatTaskCard({ items }: { readonly items: readonly TodoItem[] }): React.JSX.Element {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isEarlierShown, setIsEarlierShown] = useState(false);
+  const [isLaterShown, setIsLaterShown] = useState(false);
   const listId = useId();
   const done = items.filter((item) => item.status === 'done').length;
-  const hidden = Math.max(items.length - collapsedItemLimit, 0);
-  const shown = isExpanded || hidden === 0 ? items : collapsedWindow(items);
+  const closed = items.length > collapsedItemLimit ? collapsedWindow(items) : items;
+  const earlier = closed.length === 0 ? 0 : items.indexOf(closed[0]!);
+  const later = items.length - closed.length - earlier;
+  const shown = items.slice(isEarlierShown ? 0 : earlier, isLaterShown ? items.length : earlier + closed.length);
+  /* Each control opens only its own side and stays where it was pressed (APG disclosure). */
+  const disclosure = (label: string, isExpanded: boolean, onToggle: () => void): React.JSX.Element => (
+    <div className='pl-6.5'>
+      <Button
+        variant='nested'
+        aria-controls={listId}
+        aria-expanded={isExpanded}
+        className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal text-muted-foreground'
+        onClick={onToggle}
+      >
+        {label}
+      </Button>
+    </div>
+  );
   return (
     <section
       aria-label={`Tasks, ${String(done)} of ${String(items.length)} done`}
       data-testid='chat-task-card'
-      className='my-2.5 rounded-xl bg-muted/60 px-3 py-2'
+      className='rounded-xl bg-muted/60 px-3 py-1.5'
     >
+      {earlier > 0
+        ? disclosure(`${isEarlierShown ? 'Hide' : 'Show'} ${String(earlier)} earlier`, isEarlierShown, () => {
+            setIsEarlierShown(!isEarlierShown);
+          })
+        : undefined}
       <ul id={listId} className='flex flex-col'>
         {shown.map((item) => {
           const { Icon, icon, text } = statusStyles[item.status];
+          const note = noteOf(item.note);
           return (
             <li key={item.id} data-status={item.status} className='group/task flex items-start gap-2.5 py-1.5 text-sm'>
               <Icon aria-hidden='true' className={cn('mt-0.5 size-4 shrink-0', icon)} />
               <span className='min-w-0 flex-1 wrap-break-word'>
                 <span className='sr-only'>{todoStatusLabels[item.status]}: </span>
                 <span className={text}>{item.title}</span>
+                {note === undefined ? undefined : (
+                  <span className='block text-xs text-muted-foreground'>
+                    <span className='sr-only'>, </span>
+                    {note}
+                  </span>
+                )}
               </span>
             </li>
           );
         })}
       </ul>
-      {hidden > 0 ? (
-        <div className='pl-6.5'>
-          <Button
-            variant='nested'
-            aria-controls={listId}
-            aria-expanded={isExpanded}
-            className='my-0.5 -ml-2 h-7 px-2 text-sm font-normal'
-            onClick={() => {
-              setIsExpanded((value) => !value);
-            }}
-          >
-            {isExpanded ? 'Show less' : `Show ${String(hidden)} more`}
-          </Button>
-        </div>
-      ) : undefined}
+      {later > 0
+        ? disclosure(isLaterShown ? 'Show less' : `Show ${String(later)} more`, isLaterShown, () => {
+            setIsLaterShown(!isLaterShown);
+          })
+        : undefined}
     </section>
   );
 }

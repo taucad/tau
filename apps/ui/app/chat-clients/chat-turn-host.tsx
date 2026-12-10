@@ -33,7 +33,8 @@ const eitherStop = (...stops: ReadonlyArray<AbortSignal | undefined>): AbortSign
 /** The route publishes command composition; project-scoped host observation lives in ProjectSessionBinding. */
 export function ChatTurnHost(): ReactNode {
   const agent = useCadAgentConfig();
-  const { activeChatId } = useActiveChatSession();
+  /* This working copy's chat (project identity W8): its turns are admitted, and its fold read, by its own key. */
+  const { activeChatId, activeChatKey } = useActiveChatSession();
   const store = useChatSessionStore();
   const { resolveModel } = useModels();
   const {
@@ -57,10 +58,10 @@ export function ChatTurnHost(): ReactNode {
   const telemetry = useMemo(
     () =>
       createAgentUsageTelemetry({
-        getProjection: () => store.getProjection(activeChatId),
-        subscribe: (listener) => store.subscribeProjection(activeChatId, listener),
+        getProjection: () => store.getProjection(activeChatKey),
+        subscribe: (listener) => store.subscribeProjection(activeChatKey.chatId, listener),
       }),
-    [activeChatId, store],
+    [activeChatKey, store],
   );
   useEffect(() => {
     agentRef.current = agent;
@@ -88,6 +89,7 @@ export function ChatTurnHost(): ReactNode {
       if (gesture.kind === 'send' && gesture.command !== undefined) {
         return {
           runId: gesture.command.payload.runId,
+          attempt: 0,
           leaseTurnId: gesture.message.id,
           request: { kind: 'send', message: gesture.message, command: gesture.command, queueId: gesture.queueId },
         };
@@ -98,10 +100,10 @@ export function ChatTurnHost(): ReactNode {
           ? gesture.execution
           : liveAgent.execution;
       const turnAgent = execution === liveAgent.execution ? liveAgent : { ...liveAgent, execution };
-      const projection = store.getProjection(activeChatId);
+      const projection = store.getProjection(activeChatKey);
       const projectedRun =
         projection !== undefined && selectCaughtUp(projection) ? selectCurrentRun(projection) : undefined;
-      const messages = store.getCurrentTranscript(activeChatId);
+      const messages = store.getCurrentTranscript(activeChatKey);
       const turnTelemetry = telemetry.begin(execution, {
         kernelId: turnAgent.kernel,
         consent: consentRef.current,
@@ -109,7 +111,7 @@ export function ChatTurnHost(): ReactNode {
           ? { autoKernel: { ownerAtAdmission: kernelOwnerRef.current, readOwner: () => kernelOwnerRef.current } }
           : {}),
       });
-      const track = (turn: ChatTurn & { runId: string }): ChatTurn => {
+      const track = (turn: ChatTurn): ChatTurn => {
         turnTelemetry.admitted(turn.runId);
         return turn;
       };
@@ -138,7 +140,7 @@ export function ChatTurnHost(): ReactNode {
         /* A host that unmounted during the catalog wait admits nothing for a closed chat. */
         mountedRef.current?.signal.throwIfAborted();
         /* The waits above can be long (a cloud open): the command is built from the fold as it is now. */
-        const admittedMessages = store.getCurrentTranscript(activeChatId);
+        const admittedMessages = store.getCurrentTranscript(activeChatKey);
         const withPayload = contextPayload === turnAgent.contextPayload ? turnAgent : { ...turnAgent, contextPayload };
         /* C6 (adaptive app deployment mode I4): the routing set is read now, at admission, not from the snapshot a
          * passive effect last handed the ref; an unresolved plan leaves Zoo out of automatic routing. */
@@ -167,9 +169,11 @@ export function ChatTurnHost(): ReactNode {
           setActiveExecutionRef.current(execution);
         }
         if (intent.trigger === 'resume') {
-          const { runId } = projectedRun!;
+          const { runId, attempt } = projectedRun!;
           return track({
             runId,
+            /* Charter D8: a `continue` waits above the attempt its own caught-up read holds. */
+            attempt,
             leaseTurnId: intent.leaseTurnId,
             request: {
               kind: 'continue',
@@ -243,23 +247,23 @@ export function ChatTurnHost(): ReactNode {
                   command,
                 }
               : { kind: 'regenerate', command };
-        return track({ runId, leaseTurnId: intent.leaseTurnId, request });
+        return track({ runId, attempt: 0, leaseTurnId: intent.leaseTurnId, request });
       } catch (error) {
         turnTelemetry.refused(error);
         surfaceDispatchFailure(error, gesture.kind);
         throw error;
       }
     },
-    [activeChatId, admitExecution, store, surfaceDispatchFailure, telemetry],
+    [activeChatId, activeChatKey, admitExecution, store, surfaceDispatchFailure, telemetry],
   );
 
   /* The admitted turn retains its callback; future seeds need a live focused publisher. */
   useEffect(() => {
-    const unpublish = publishChatTurnAdmission(activeChatId, admit);
-    store.startPendingSeed(activeChatId);
-    store.refreshMessageQueue(activeChatId);
+    const unpublish = publishChatTurnAdmission(activeChatKey, admit);
+    store.startPendingSeed(activeChatKey);
+    store.refreshMessageQueue(activeChatKey);
     return unpublish;
-  }, [activeChatId, admit, store]);
+  }, [activeChatKey, admit, store]);
 
   /* Leaving the chat ends its agent session. */
   useEffect(

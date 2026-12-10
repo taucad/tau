@@ -1256,6 +1256,15 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
 describe('RevisionSyncRegion refusals and plan gates', () => {
   const connected = facet({ kind: 'tau', phase: 'connected', url: 'https://api.tau.new/v1/git/p1.git' });
 
+  it('centres the backup status and Manage on one line', () => {
+    renderRegion(connected);
+    const manage = screen.getByRole('button', { name: 'Manage' });
+    expect(manage.parentElement).toBe(
+      screen.getByRole('status', { name: 'Backup status' }).parentElement?.parentElement,
+    );
+    expect(manage.parentElement).toHaveClass('items-center');
+  });
+
   it('keeps a commit affordance when a live connection leaves connected (C9)', () => {
     const region = renderRegion(connected);
     expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();

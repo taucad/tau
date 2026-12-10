@@ -16,7 +16,7 @@ import {
   autoResumableProviderUnavailableCode,
   nextProviderUnavailableRetry,
 } from '@taucad/chat-ui/utils/run-auto-resume';
-import { selectVisibleChatErrorEntry, selectVisibleFailureResumable } from '#utils/run-auto-resume-plan.js';
+import { selectShownChatErrorEntry, selectVisibleFailureResumable } from '#utils/run-auto-resume-plan.js';
 import type { AutoResumePlan, AutoResumeTarget } from '#utils/run-auto-resume-plan.js';
 import { useChatAutoResume, useChatComposer } from '#hooks/active-chat-provider.js';
 import { useOptionalChatSessionStore } from '#hooks/chat-session-store-provider.js';
@@ -38,42 +38,18 @@ import { useOpenNewChat } from '#routes/w.$workspace.$project/use-open-new-chat.
 import { externalAgentStopCodes, externalAgentStopSchema } from '@taucad/agent-host/wire';
 import { selectCurrentRun } from '#machines/chat-projection.logic.js';
 
-type VisibleChatErrorEntry = NonNullable<ReturnType<typeof selectVisibleChatErrorEntry>>;
-
-const isQuiet = (entry: VisibleChatErrorEntry): boolean =>
-  cardOf(entry.error.code, entry.error.category).category === 'quiet';
-
-/**
- * The visible failure the chat shows a card for. A `quiet` code shows none (HA5 code table): a transport or handoff
- * code is re-sent under the "Reconnecting…" cue (HA-I8), and a send a Stop superseded ends without a word. A quiet
- * refusal of a gesture never hides what it outranks: a Resume answered `HOST_CLOSED` leaves the run's own card.
- */
-const shownEntry = (
-  state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
-): VisibleChatErrorEntry | undefined => {
-  const entry = selectVisibleChatErrorEntry(state);
-  if (entry === undefined || !isQuiet(entry)) {
-    return entry;
-  }
-  const beneath =
-    state.persistedError === undefined
-      ? undefined
-      : selectVisibleChatErrorEntry({ ...state, persistedError: undefined });
-  return beneath === undefined || isQuiet(beneath) ? undefined : beneath;
-};
-
 /** The chat's visible failure, if any. */
 export function selectVisibleChatError(
   state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
 ): NormalizedChatError | undefined {
-  return shownEntry(state)?.error;
+  return selectShownChatErrorEntry(state)?.error;
 }
 
 /** The visible failure's durable identity (`run:…`, `refusal:…`), which the phone sheet acknowledges by (I5). */
 export function selectVisibleChatErrorId(
   state: Pick<CombinedChatState, 'projection' | 'attachmentStatus' | 'persistedError'>,
 ): string | undefined {
-  return shownEntry(state)?.id;
+  return selectShownChatErrorEntry(state)?.id;
 }
 
 /**
@@ -176,18 +152,19 @@ const noSubscription = (): void => undefined;
 
 /** Whether the chat's R1 line shows: a remote computer it cannot read, or a message pinned to one. */
 function useR1Shows(): boolean {
-  const { activeChatId: chatId } = useChatContext();
+  /* This working copy's chat (project identity W8). */
+  const { activeChatKey: chat } = useChatContext();
   const store = useOptionalChatSessionStore();
   const subscribe = useCallback(
-    (listener: () => void) => store?.subscribeProjection(chatId, listener) ?? noSubscription,
-    [chatId, store],
+    (listener: () => void) => store?.subscribeProjection(chat.chatId, listener) ?? noSubscription,
+    [chat, store],
   );
   const read = useCallback(
     () =>
       store !== undefined &&
-      store.getRemoteResidual(chatId) === undefined &&
-      (store.getUnreachableComputer(chatId) !== undefined || store.pinnedElsewhereOf(chatId) !== undefined),
-    [chatId, store],
+      store.getRemoteResidual(chat) === undefined &&
+      (store.getUnreachableComputer(chat) !== undefined || store.pinnedElsewhereOf(chat) !== undefined),
+    [chat, store],
   );
   return useSyncExternalStore(subscribe, read, read);
 }
@@ -217,8 +194,8 @@ function ChatErrorTurnNotStarted({
       title='Tau could not start this turn'
       description={error.message}
       actions={
-        <Button variant='outline' size='xs' onClick={onTryAgain}>
-          <RefreshCcw className='size-3.5' />
+        <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+          <RefreshCcw />
           Try again
         </Button>
       }
@@ -338,8 +315,8 @@ function codedErrorCard({
         actions={
           /* A refused Stop: the composer offers Stop again, and Try again would start a turn nobody asked for. */
           error.details?.['commandType'] === 'cancel' ? undefined : (
-            <Button variant='outline' size='xs' onClick={onTryAgain}>
-              <RefreshCcw className='size-3.5' />
+            <Button variant='outline' size='xs' glyph='sm' onClick={onTryAgain}>
+              <RefreshCcw />
               Try again
             </Button>
           )
@@ -359,11 +336,12 @@ function codedErrorCard({
           <Button
             variant='outline'
             size='xs'
+            glyph='sm'
             onClick={() => {
               globalThis.location.reload();
             }}
           >
-            <RefreshCcw className='size-3.5' />
+            <RefreshCcw />
             Reload
           </Button>
         }
@@ -566,8 +544,8 @@ function codedErrorCard({
         title='Nothing left to continue'
         description={error.message}
         actions={
-          <Button variant='outline' size='xs' onClick={onRegenerate}>
-            <RefreshCcw className='size-3.5' />
+          <Button variant='outline' size='xs' glyph='sm' onClick={onRegenerate}>
+            <RefreshCcw />
             Try again
           </Button>
         }
@@ -790,11 +768,12 @@ function ChatErrorBody({
             <Button
               variant='outline'
               size='xs'
+              glyph='sm'
               onClick={() => {
                 regenerate();
               }}
             >
-              <RefreshCcw className='size-3.5' />
+              <RefreshCcw />
               Try again
             </Button>
           )

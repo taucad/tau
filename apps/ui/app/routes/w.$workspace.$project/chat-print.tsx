@@ -3,6 +3,8 @@ import { Loader } from '@taucad/ui/components/loader';
 import { MachinesDisabled } from '#components/machines/machines-disabled.js';
 import { memo, useCallback, useMemo } from 'react';
 import { Button } from '@taucad/ui/components/button';
+import { cn } from '@taucad/ui/utils/cn';
+import { parameterFieldDensityClass } from '@taucad/viewer/parameters/parameter-select';
 import { Link, useSearchParams } from 'react-router';
 import { useSearchParameter } from '#hooks/use-search-parameter.js';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
@@ -40,6 +42,8 @@ import {
 } from '#routes/w.$workspace.$project/chat-print-prepare.js';
 import type { PrepareActionFacts } from '#routes/w.$workspace.$project/chat-print-prepare.js';
 import { ProgramStage } from '#routes/w.$workspace.$project/chat-print-program.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 /** The one primary step the pane offers. @public */
 export type NextAction = Readonly<{
   label: string;
@@ -177,8 +181,8 @@ function ConnectedPrintPanel({
   return (
     <div
       data-slot='print-panel-body'
-      /* Parameter fields take the 40px touch row under a coarse pointer, as in Parameters (I3). */
-      className='flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar [--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] pointer-coarse:[&_input]:text-base'
+      /* Parameter fields take the parameter field density, as in Parameters (I3, Rule 10). */
+      className={cn('flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar', parameterFieldDensityClass)}
       style={
         {
           '--param-field-radius': 'var(--radius-md)',
@@ -210,7 +214,7 @@ function ConnectedPrintPanel({
             {linkedMachine && directory.snapshot ? (
               <PrintNotice tone='warning'>
                 This linked machine is unavailable on this host.{' '}
-                <Link to='/machines' className='underline'>
+                <Link to='/machines' className={textLinkVariants({ underline: 'always' })}>
                   View machines
                 </Link>
                 <Button
@@ -377,7 +381,9 @@ export const PrintPanelBody = ({ isShown = true }: { readonly isShown?: boolean 
     return <MachinesDisabled />;
   }
   return availability === 'ready' ? (
-    <AvailablePrintPanel isShown={isShown} />
+    <PaneSurface>
+      <AvailablePrintPanel isShown={isShown} />
+    </PaneSurface>
   ) : (
     <ProjectWaitSkeleton state={availability} shape='fields' label='Print' />
   );

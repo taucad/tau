@@ -1,12 +1,14 @@
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { CloseIcon } from '#components/close-icon.js';
 import React from 'react';
-import { Input } from '#components/input.js';
+import { Input, InputHost } from '#components/input.js';
 import { Button } from '#components/button.js';
 import { useControlSize } from '#components/control-surface.js';
 import type { ControlSize } from '#components/control-surface.js';
 import { useDensity } from '#components/density-context.js';
 import { KeyShortcut } from '#components/key-shortcut.js';
 import { cn } from '#utils/cn.js';
+import { focusSearchField, useSearchFieldAutoFocus } from '#components/search-surface.js';
 
 /**
  * Properties of {@link SearchInput}.
@@ -34,7 +36,8 @@ export type SearchInputProperties = {
   readonly variant?: 'default' | 'transparent';
   /**
    * Its drawn height at phone width (Mobile UI Policy, Rule 2): `chrome` (44px, a page or sheet search, with the row
-   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px).
+   * text and a 20px glyph inset 12px) or `control` (36px, a pane search, 16px text and a 16px glyph inset 10px). From
+   * `md` up the field keeps the desktop's size under every pointer (Rule 10, compact touch).
    * Defaults to its container's control size, then to its density (`sheet` is chrome, `pane` control), else today's.
    */
   readonly controlSize?: ControlSize;
@@ -43,20 +46,34 @@ export type SearchInputProperties = {
 /* The field, its glyph and its clear button at phone width; from `md` up each keeps today's classes. A field's text is
    never under 16px, where iOS zooms on focus. The row text restates itself under a coarse pointer, because the
    field's own `pointer-coarse:text-base` sorts after a `max-md:` class. */
-const searchInputSizeClasses: Record<ControlSize, { readonly input: string; readonly glyph: string }> = {
+const searchInputSizeClasses: Record<
+  ControlSize,
+  { readonly input: string; readonly glyph: string; readonly clear: string }
+> = {
+  /* A page or sheet search draws 44 with its 20px glyph inset 12 at phone width (OP33). From `md` up a touch tablet
+     keeps the desktop field, as a fine pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's
+     44px field on a touch tablet); its text is the field's 16px there, so iOS does not zoom on focus. */
   chrome: {
     input:
-      'max-md:h-(--chrome-size) max-md:pl-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
+      'max-md:h-(--chrome-size) max-md:pl-10 max-md:not-placeholder-shown:pr-10 max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
     glyph: 'max-md:left-3 max-md:size-5',
+    /* The clear is concentric with the capsule's end: a 28px circle inset (44 − 28) / 2 = 8px from the top, bottom and
+       end; the typed text stops 4px before it (8 + 28 + 4 = 40px). */
+    clear: 'max-md:right-2 max-md:size-7',
   },
   control: {
-    input: 'max-md:h-(--control-size) max-md:pl-8.5 max-md:text-base max-md:placeholder:text-base',
+    input:
+      'max-md:h-(--control-size) max-md:pl-8.5 max-md:not-placeholder-shown:pr-9 max-md:text-base max-md:placeholder:text-base',
     glyph: 'max-md:left-2.5',
+    /* A 24px circle inset (36 − 24) / 2 = 6px; the typed text stops 6px before it (6 + 24 + 6 = 36px). */
+    clear: 'max-md:right-1.5',
   },
 };
 
 /**
- * A search field with a leading glyph and a clear control that returns focus to the field.
+ * A search field with a leading glyph and a clear control that returns focus to the field. `autoFocus` focuses it
+ * with `preventScroll` (a search surface's shared behaviour), so opening a search on a phone never scrolls the field
+ * out of view.
  *
  * @param props - Input properties, the value and the clear handler.
  * @returns The search field.
@@ -73,6 +90,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     keyboardShortcut,
     variant = 'default',
     controlSize,
+    autoFocus,
     ...properties
   },
   reference,
@@ -84,20 +102,23 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   const sizeClasses = resolvedControlSize ? searchInputSizeClasses[resolvedControlSize] : undefined;
   const inputReference = React.useRef<HTMLInputElement>(null);
   React.useImperativeHandle(reference, () => inputReference.current!);
+  const fieldReference = useSearchFieldAutoFocus(autoFocus, inputReference);
 
   const handlePointerDown = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
   };
 
   return (
-    <div className={cn('relative w-full', containerClassName)}>
+    /* The field's tap host (Rule 1): a tap on it or its reach focuses the field. */
+    <InputHost className={cn('relative w-full', containerClassName)}>
       <Input
-        ref={inputReference}
+        ref={fieldReference}
         autoComplete='off'
         type='search'
         placeholder={placeholder}
         value={value}
         className={cn(
+          // eslint-disable-next-line tau-lint/no-raw-text-size-in-density -- the owner: the desktop placeholder size, which the density classes above replace at phone width.
           'peer/search-input pr-2 pl-8 not-placeholder-shown:pr-8 placeholder:text-sm placeholder-shown:truncate focus:placeholder:opacity-0 [&::-webkit-search-cancel-button]:appearance-none',
           keyboardShortcut && 'placeholder-shown:pr-14',
           variant === 'transparent' && 'bg-transparent dark:bg-transparent',
@@ -120,20 +141,27 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
       <Button
         variant='secondary'
         size='icon-xs'
+        glyph='sm'
         /* The field's own inset control keeps its size inside a chrome or sheet surface. */
         surface='none'
-        className='absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground'
+        /* Below `md` the field is `Input`'s capsule (Rule 3), so the clear is a circle concentric with its end: as far
+           from the end as from the top and bottom (4px in today's 32px field, 6 at `control`, 8 at `chrome`). From `md`
+           up it keeps today's corner and inset. */
+        className={cn(
+          'absolute top-1/2 right-1 -translate-y-1/2 bg-neutral/10 text-muted-foreground peer-placeholder-shown/search-input:invisible hover:bg-neutral/20 hover:text-foreground max-md:shape-round',
+          sizeClasses?.clear,
+        )}
         type='button'
         aria-label='Clear search'
         onClick={() => {
           onClear();
           // Clearing hides this button, so focus would otherwise fall to the document body.
-          inputReference.current?.focus();
+          focusSearchField(inputReference.current ?? undefined);
         }}
         onPointerDown={handlePointerDown}
       >
-        <X className='size-3.5' />
+        <CloseIcon />
       </Button>
-    </div>
+    </InputHost>
   );
 });

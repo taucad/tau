@@ -65,6 +65,7 @@ import {
   setErrorDescriber,
 } from '#lib/error-reporting.js';
 import { isCodeLoadFailure, setCodeLoadFailureSink } from '@taucad/ui-core/lib/code-loading';
+import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
 import { isPageHidden, notePageHide, notePageShow } from '@taucad/ui-core/lib/page-visibility';
 import { readSessionStorage } from '@taucad/ui-core/lib/session-storage';
 import { isWeakKey } from '@taucad/ui-core/lib/weak-key';
@@ -147,6 +148,11 @@ export type StaleBuildRecoveryOptions = {
   readonly isSdkLoadFailure?: (failure: unknown) => boolean | Promise<boolean>;
   /** Whether a reload cannot lose user work: nothing has been done on the page since it loaded. */
   readonly canReloadSafely: () => boolean;
+  /**
+   * Whether the page reads offline: a reload then fetches no new code and reruns the same failure, so none starts on
+   * its own, and the surface that failed says it is offline. Defaults to `pageReadsOffline`.
+   */
+  readonly readsOffline?: () => boolean;
   /** Milliseconds a reload may take before it is called stalled; defaults to {@link reloadTimeout}. */
   readonly reloadTimeout?: number;
   /** The wall clock, for the reload budget across page loads; defaults to `Date.now`. */
@@ -590,7 +596,7 @@ export const createStaleBuildRecovery = (options: StaleBuildRecoveryOptions): St
     return 'reloading';
   };
 
-  const decide = async (mayReload: boolean, record?: FailureRecord): Promise<StaleBuildOutcome> => {
+  const decide = async (mayReloadOnline: boolean, record?: FailureRecord): Promise<StaleBuildOutcome> => {
     // A failure while this page's own reload is under way shares its explanation, whatever the server says now.
     if (readReloadState() === 'pending') {
       return 'reloading';
@@ -599,6 +605,8 @@ export const createStaleBuildRecovery = (options: StaleBuildRecoveryOptions): St
     if (readReloadState() === 'pending') {
       return 'reloading';
     }
+    // Offline the verdict is the one held from before; it may offer a reload, never start one.
+    const mayReload = mayReloadOnline && !(options.readsOffline ?? pageReadsOffline)();
     if (verdict === 'live') {
       // The error tracker's own chunk failing on the live build is a content blocker, not a fetch a new realm repairs.
       if (record?.isSdkLoadPending === true) {

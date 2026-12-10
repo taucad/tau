@@ -1,5 +1,3 @@
-import { cva } from 'class-variance-authority';
-
 /**
  * Shared interaction styling for actions nested inside a hovered or selected surface.
  *
@@ -17,6 +15,5 @@ import { cva } from 'class-variance-authority';
  *
  * @public
  */
-export const nestedActionVariants = cva(
-  'hover:bg-nested-action-hover hover:text-foreground dark:hover:bg-nested-action-hover trigger-open:bg-nested-action-hover trigger-open:text-foreground dark:trigger-open:bg-nested-action-hover trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)',
-);
+export const nestedActionClass =
+  'hover:bg-nested-action-hover hover:text-foreground dark:hover:bg-nested-action-hover trigger-open:bg-nested-action-hover trigger-open:text-foreground dark:trigger-open:bg-nested-action-hover trigger-open:inset-ring-[1.5px] trigger-open:inset-ring-(--trigger-open-ring)';

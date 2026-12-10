@@ -8,8 +8,9 @@ import { useNavigate } from 'react-router';
 import type { KernelProvider } from '@taucad/runtime';
 import { availableKernelConfigurations } from '#constants/available-kernel-configurations.js';
 import { Button } from '@taucad/ui/components/button';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@taucad/ui/components/card';
-import { Input } from '@taucad/ui/components/input';
+import { Input, InputHost } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { Badge } from '@taucad/ui/components/badge';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
@@ -42,6 +43,9 @@ import { reportProjectCreationFailure } from '#lib/project-creation-failure-repo
 const homeLocationLabel = projectLocationFullLabel(projectLocationDescriptor({ kind: 'home' }));
 
 export const meta: MetaFunction = () => [{ title: 'New project · Tau' }];
+
+/** A form field's drawn height at phone width: the `control` size of the form's actions (Rule 2, OP1). */
+const formFieldClass = 'max-md:h-(--control-size)';
 
 export const handle: Handle = {
   // Nested under `/projects`, so the phone bar shows "‹ Projects".
@@ -233,201 +237,213 @@ export default function ProjectsNew(): React.JSX.Element {
 
   return (
     <PageContent className='flex flex-col gap-4'>
-      <PageHeader title='New project' />
+      {/* T28, OP1: a form on the page's chrome; its fields and actions are the 36px control size at phone width. */}
+      <ControlSurface surface='chrome'>
+        <PageHeader title='New project' />
 
-      <div>
-        <Card className='flex flex-col bg-sidebar/70'>
-          <CardContent className='shrink-0 space-y-4 border-b pb-6'>
-            <div className='flex flex-col gap-4'>
-              <div className='flex-1 space-y-2'>
-                <Label htmlFor='project-name'>Project Name *</Label>
-                <Input
-                  autoFocus
-                  autoComplete='off'
-                  id='project-name'
-                  ref={adoptProjectName}
-                  value={projectName}
-                  placeholder='Enter your project name…'
-                  maxLength={100}
-                  onChange={(event) => {
-                    setProjectName(event.target.value);
-                  }}
+        <div>
+          <Card className='flex flex-col bg-sidebar/70'>
+            <CardContent className='shrink-0 space-y-4 border-b pb-6'>
+              <div className='flex flex-col gap-4'>
+                <div className='flex-1 space-y-2'>
+                  <Label htmlFor='project-name'>Project Name *</Label>
+                  {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                  <InputHost className='touch-reach-y-1.5'>
+                    <Input
+                      autoFocus
+                      autoComplete='off'
+                      id='project-name'
+                      ref={adoptProjectName}
+                      value={projectName}
+                      placeholder='Enter your project name…'
+                      className={formFieldClass}
+                      maxLength={100}
+                      onChange={(event) => {
+                        setProjectName(event.target.value);
+                      }}
+                    />
+                  </InputHost>
+                </div>
+                <script
+                  // oxlint-disable-next-line react/no-danger -- Fixed source with no interpolated input; focuses the name field as soon as it is parsed.
+                  dangerouslySetInnerHTML={{ __html: focusProjectNameScript }}
                 />
+                <div className='flex-1 space-y-2'>
+                  <Label htmlFor='project-description'>Description (optional)</Label>
+                  {/* The field's tap host: under a coarse pointer it reaches 6px above and below, to 44 (Rule 1). */}
+                  <InputHost className='touch-reach-y-1.5'>
+                    <Input
+                      id='project-description'
+                      ref={adoptProjectDescription}
+                      value={projectDescription}
+                      placeholder="Describe what you're building…"
+                      className={formFieldClass}
+                      maxLength={500}
+                      onChange={(event) => {
+                        setProjectDescription(event.target.value);
+                      }}
+                    />
+                  </InputHost>
+                </div>
               </div>
-              <script
-                // oxlint-disable-next-line react/no-danger -- Fixed source with no interpolated input; focuses the name field as soon as it is parsed.
-                dangerouslySetInnerHTML={{ __html: focusProjectNameScript }}
-              />
-              <div className='flex-1 space-y-2'>
-                <Label htmlFor='project-description'>Description (optional)</Label>
-                <Input
-                  id='project-description'
-                  ref={adoptProjectDescription}
-                  value={projectDescription}
-                  placeholder="Describe what you're building…"
-                  maxLength={500}
-                  onChange={(event) => {
-                    setProjectDescription(event.target.value);
-                  }}
-                />
+              <div className='space-y-2'>
+                <Label>Location</Label>
+                {location.shouldShowPicker ? (
+                  <WorkspaceSelector state={location} variant='field' />
+                ) : (
+                  <p className='text-sm'>{homeLocationLabel}</p>
+                )}
+                {isDesktopTarget() ? undefined : (
+                  <p className='text-xs text-muted-foreground'>
+                    Browser storage can be cleared or evicted. Export important work.
+                  </p>
+                )}
               </div>
-            </div>
-            <div className='space-y-2'>
-              <Label>Location</Label>
-              {location.shouldShowPicker ? (
-                <WorkspaceSelector state={location} variant='field' />
-              ) : (
-                <p className='text-sm'>{homeLocationLabel}</p>
-              )}
-              {isDesktopTarget() ? undefined : (
-                <p className='text-xs text-muted-foreground'>
-                  Browser storage can be cleared or evicted. Export important work.
-                </p>
-              )}
-            </div>
-          </CardContent>
+            </CardContent>
 
-          <CardHeader className='shrink-0 text-sm'>
-            <CardTitle variant='label'>Choose CAD Kernel *</CardTitle>
-            <CardDescription>Select the technology that best fits your project needs</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {/* Mobile Accordion Layout */}
-            <div className='block rounded-lg border border-border bg-card md:hidden'>
-              <RadioGroup
-                value={kernel}
-                onValueChange={(value) => {
-                  setSelectedKernel(value as KernelProvider);
-                }}
-              >
-                <Accordion
-                  type='single'
+            <CardHeader className='shrink-0 text-sm'>
+              <CardTitle variant='label'>Choose CAD Kernel *</CardTitle>
+              <CardDescription>Select the technology that best fits your project needs</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {/* Mobile Accordion Layout */}
+              <div className='block rounded-lg border border-border bg-card md:hidden'>
+                <RadioGroup
                   value={kernel}
                   onValueChange={(value) => {
-                    if (value) {
-                      setSelectedKernel(value as KernelProvider);
-                    }
+                    setSelectedKernel(value as KernelProvider);
                   }}
                 >
-                  {availableKernelConfigurations().map((option) => (
-                    <AccordionItem
-                      key={option.id}
-                      value={option.id}
-                      className={cn(
-                        'border-b border-border last:border-b-0 transition-all',
-                        kernel === option.id && 'bg-accent',
-                      )}
-                    >
-                      <div
-                        className='flex cursor-action items-start gap-3 p-4 transition-colors hover:bg-accent'
-                        onClick={() => {
-                          setSelectedKernel(option.id);
-                        }}
-                      >
-                        <RadioGroupItem
-                          value={option.id}
-                          aria-label={option.name}
-                          id={`mobile-${option.id}`}
-                          className='mt-1'
-                        />
-                        <div className='min-w-0 flex-1'>
-                          <AccordionTrigger
-                            className={cn(
-                              'flex h-auto w-full items-start justify-between gap-3 border-0 p-0 text-left transition-all hover:no-underline',
-                              'bg-transparent hover:bg-transparent data-[state=open]:bg-transparent',
-                            )}
-                          >
-                            <div className='flex min-w-0 flex-1 items-start gap-3'>
-                              <SvgIcon id={option.id} className='mt-0.5 size-6 shrink-0' />
-                              <div className='flex w-full min-w-0 flex-col gap-1'>
-                                <div className='flex w-full flex-wrap items-start justify-between gap-2'>
-                                  <span className='flex items-center gap-1.5 text-sm font-medium'>
-                                    {option.name}
-                                    <KernelCommercialBadge kernelId={option.id} />
-                                  </span>
-                                  <span className='font-mono text-xs text-muted-foreground'>
-                                    {option.backendProvider}
-                                  </span>
-                                </div>
-                                <span className='text-xs leading-relaxed text-muted-foreground'>
-                                  {option.description}
-                                </span>
-                              </div>
-                            </div>
-                          </AccordionTrigger>
-                        </div>
-                      </div>
-                      <AccordionContent className='px-4 pb-4'>
-                        <KernelDetailsContent kernelId={option.id} />
-                      </AccordionContent>
-                    </AccordionItem>
-                  ))}
-                </Accordion>
-              </RadioGroup>
-            </div>
-
-            {/* Desktop: a document page (D4.2); the two columns keep a bounded height and scroll on their own */}
-            <div className='hidden md:flex md:h-[min(36rem,70dvh)] md:gap-6'>
-              <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card md:basis-1/2'>
-                <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto'>
-                  <RadioGroup
+                  <Accordion
+                    type='single'
                     value={kernel}
-                    className='gap-0'
                     onValueChange={(value) => {
-                      setSelectedKernel(value as KernelProvider);
+                      if (value) {
+                        setSelectedKernel(value as KernelProvider);
+                      }
                     }}
                   >
                     {availableKernelConfigurations().map((option) => (
-                      <Label
+                      <AccordionItem
                         key={option.id}
-                        htmlFor={`kernel-${option.id}`}
+                        value={option.id}
                         className={cn(
-                          'flex h-auto cursor-action items-start justify-start gap-3 border-b border-border p-4 text-left transition-all last:border-b-0 hover:bg-accent',
+                          'border-b border-border last:border-b-0 transition-all',
                           kernel === option.id && 'bg-accent',
                         )}
-                        onClick={() => {
-                          setSelectedKernel(option.id);
-                        }}
                       >
-                        <RadioGroupItem
-                          value={option.id}
-                          aria-label={option.name}
-                          id={`kernel-${option.id}`}
-                          className='mt-1'
-                        />
-                        <SvgIcon id={option.id} className='mt-0.5 size-6 shrink-0' />
-                        <div className='flex w-full min-w-0 flex-col gap-1'>
-                          <div className='flex w-full items-start justify-between gap-2'>
-                            <span className='flex items-center gap-1.5 text-sm font-medium'>
-                              {option.name}
-                              <KernelCommercialBadge kernelId={option.id} />
-                            </span>
-                            <span className='font-mono text-xs text-muted-foreground'>{option.backendProvider}</span>
+                        <div
+                          className='flex cursor-action items-start gap-3 p-4 transition-colors hover:bg-accent'
+                          onClick={() => {
+                            setSelectedKernel(option.id);
+                          }}
+                        >
+                          <RadioGroupItem
+                            value={option.id}
+                            aria-label={option.name}
+                            id={`mobile-${option.id}`}
+                            className='mt-1'
+                          />
+                          <div className='min-w-0 flex-1'>
+                            <AccordionTrigger
+                              className={cn(
+                                'flex h-auto w-full items-start justify-between gap-3 border-0 p-0 text-left transition-all hover:no-underline',
+                                'bg-transparent hover:bg-transparent data-[state=open]:bg-transparent',
+                              )}
+                            >
+                              <div className='flex min-w-0 flex-1 items-start gap-3'>
+                                <SvgIcon id={option.id} className='mt-0.5 size-6 shrink-0' />
+                                <div className='flex w-full min-w-0 flex-col gap-1'>
+                                  <div className='flex w-full flex-wrap items-start justify-between gap-2'>
+                                    <span className='flex items-center gap-1.5 text-sm font-medium'>
+                                      {option.name}
+                                      <KernelCommercialBadge kernelId={option.id} />
+                                    </span>
+                                    <span className='font-mono text-xs text-muted-foreground'>
+                                      {option.backendProvider}
+                                    </span>
+                                  </div>
+                                  <span className='text-xs leading-relaxed text-muted-foreground'>
+                                    {option.description}
+                                  </span>
+                                </div>
+                              </div>
+                            </AccordionTrigger>
                           </div>
-                          <span className='text-xs leading-relaxed text-muted-foreground'>{option.description}</span>
                         </div>
-                      </Label>
+                        <AccordionContent className='px-4 pb-4'>
+                          <KernelDetailsContent kernelId={option.id} />
+                        </AccordionContent>
+                      </AccordionItem>
                     ))}
-                  </RadioGroup>
+                  </Accordion>
+                </RadioGroup>
+              </div>
+
+              {/* Desktop: a document page (D4.2); the two columns keep a bounded height and scroll on their own */}
+              <div className='hidden md:flex md:h-[min(36rem,70dvh)] md:gap-6'>
+                <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card md:basis-1/2'>
+                  <div className='min-h-0 flex-1 scroll-shadows-y overflow-y-auto'>
+                    <RadioGroup
+                      value={kernel}
+                      className='gap-0'
+                      onValueChange={(value) => {
+                        setSelectedKernel(value as KernelProvider);
+                      }}
+                    >
+                      {availableKernelConfigurations().map((option) => (
+                        <Label
+                          key={option.id}
+                          htmlFor={`kernel-${option.id}`}
+                          className={cn(
+                            'flex h-auto cursor-action items-start justify-start gap-3 border-b border-border p-4 text-left transition-all last:border-b-0 hover:bg-accent',
+                            kernel === option.id && 'bg-accent',
+                          )}
+                          onClick={() => {
+                            setSelectedKernel(option.id);
+                          }}
+                        >
+                          <RadioGroupItem
+                            value={option.id}
+                            aria-label={option.name}
+                            id={`kernel-${option.id}`}
+                            className='mt-1'
+                          />
+                          <SvgIcon id={option.id} className='mt-0.5 size-6 shrink-0' />
+                          <div className='flex w-full min-w-0 flex-col gap-1'>
+                            <div className='flex w-full items-start justify-between gap-2'>
+                              <span className='flex items-center gap-1.5 text-sm font-medium'>
+                                {option.name}
+                                <KernelCommercialBadge kernelId={option.id} />
+                              </span>
+                              <span className='font-mono text-xs text-muted-foreground'>{option.backendProvider}</span>
+                            </div>
+                            <span className='text-xs leading-relaxed text-muted-foreground'>{option.description}</span>
+                          </div>
+                        </Label>
+                      ))}
+                    </RadioGroup>
+                  </div>
+                </div>
+
+                <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border bg-card p-6 md:basis-1/2'>
+                  <KernelDetailsContent kernelId={kernel} />
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </div>
 
-              <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border bg-card p-6 md:basis-1/2'>
-                <KernelDetailsContent kernelId={kernel} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className='flex shrink-0 flex-col gap-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-between sm:gap-4'>
-        <Button variant='outline' disabled={isCreating} onClick={handleCancel}>
-          Cancel
-        </Button>
-        <Button disabled={isCreateButtonDisabled} className='min-w-30' onClick={handleCreateProject}>
-          {isCreating ? 'Creating…' : `Create Project ${formattedKeyCombination}`}
-        </Button>
-      </div>
+        {/* Stacked below `sm`, 8px apart, each reaching 44px across the gap. */}
+        <div className='flex shrink-0 flex-col touch-gap-y-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-between sm:gap-4'>
+          <Button variant='outline' disabled={isCreating} onClick={handleCancel}>
+            Cancel
+          </Button>
+          <Button disabled={isCreateButtonDisabled} className='min-w-30' onClick={handleCreateProject}>
+            {isCreating ? 'Creating…' : `Create Project ${formattedKeyCombination}`}
+          </Button>
+        </div>
+      </ControlSurface>
     </PageContent>
   );
 }

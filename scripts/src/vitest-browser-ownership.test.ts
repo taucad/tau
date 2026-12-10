@@ -250,7 +250,6 @@ describe('Vitest Browser test-runner ownership', () => {
     // The viewer parity workflow installs the Chromium its viewer-reference capture runs in (Vitest Browser Mode), and
     // its real-GPU check installs the same Chromium on the operator's Mac.
     // The release gate's end-to-end rows install the three engines `ci.yml`'s e2e-queue rows do (C2b).
-    // The timing-budget lane installs the one engine its specs run in (D-DC17).
     // The flake reproduction workflow installs the engines the target under stress selects (FQ-7).
     // The apt-install action installs the browsers' system dependencies those workflows used to fetch with
     // `--with-deps`, and its pinning test drives it (APT-1).
@@ -264,6 +263,7 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/desktop-route-vm-acceptance.yml',
         '.github/workflows/e2e-nightly.yml',
         '.github/workflows/flake-repro.yml',
+        '.github/workflows/main-e2e.yml',
         '.github/workflows/observability-staging.yml',
         '.github/workflows/picogk-browser-archive.yml',
         '.github/workflows/preview-packages.yml',
@@ -272,7 +272,6 @@ describe('Vitest Browser test-runner ownership', () => {
         '.github/workflows/spike-publish-dry-run.yml',
         '.github/workflows/spike-s31.yml',
         '.github/workflows/spike-s32.yml',
-        '.github/workflows/timing-budgets.yml',
         '.github/workflows/ui-asset-integrity.yml',
         '.github/workflows/viewer-parity.yml',
         'scripts/spikes/native-deps/linux/s31/run.ts',
@@ -358,15 +357,18 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/panes/pane-resize.vitest.browser.config.ts',
         'apps/ui/app/components/printer/printer.vitest.browser.config.ts',
         'apps/ui/app/components/project-library/project-cloud-delete.vitest.browser.config.ts',
+        'apps/ui/app/components/subject-has.vitest.browser.config.ts',
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',
         'apps/ui/app/offline/precache-cache-lock.vitest.browser.config.ts',
+        'apps/ui/app/routes/w.$workspace.$project/chat-activity-feed.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-history.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-print.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/chat-viewer.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/history-lanes.vitest.browser.config.ts',
         'apps/ui/app/routes/w.$workspace.$project/use-follow-latest-output.vitest.browser.config.ts',
+        'apps/ui/app/routes/w.$workspace.$project/workspace-frame.vitest.browser.config.ts',
         'apps/ui/app/workers/agent-host.vitest.browser.config.ts',
         'apps/ui/chat-revision-marker.vitest.browser.config.ts',
         'libs/agent-observability/vitest.browser.config.ts',

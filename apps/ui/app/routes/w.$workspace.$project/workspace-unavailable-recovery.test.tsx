@@ -33,8 +33,7 @@ vi.mock('#components/ui/floating-panel.js', () => {
     FloatingPanel: PassThrough,
     FloatingPanelContent: PassThrough,
     FloatingPanelContentBody: PassThrough,
-    FloatingPanelContentHeader: PassThrough,
-    FloatingPanelContentTitle: PassThrough,
+    PaneHeader: ({ title }: { readonly title: string }): JSX.Element => <div>{title}</div>,
   };
 });
 
@@ -161,6 +160,25 @@ describe('WorkspaceUnavailableRecovery', () => {
     expect(mockWorkspaceConnected).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'wsp_existing' });
     expect(mockBindProjectToWorkspace).not.toHaveBeenCalled();
     expect(mockConnectWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('says why a folder nested with another workspace was refused (project identity OQ10)', async () => {
+    const { WorkspaceOverlapError } = await import('@taucad/ui-core/filesystem/workspace-errors');
+    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: 'wsp_other' });
+    mockReplaceWorkspaceHandle.mockRejectedValueOnce(refusal);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    Object.defineProperty(globalThis.window, 'showDirectoryPicker', {
+      configurable: true,
+      value: vi.fn(async () => mock<FileSystemDirectoryHandle>({ name: 'Parts' })),
+    });
+
+    render(<WorkspaceUnavailableRecovery reason='disconnected' workspaceId='wsp_existing' workspaceName='Existing' />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledExactlyOnceWith(refusal.message);
+    });
+    expect(mockSend).not.toHaveBeenCalled();
   });
 
   it('leaves the workspace disconnected when the picker is cancelled', async () => {

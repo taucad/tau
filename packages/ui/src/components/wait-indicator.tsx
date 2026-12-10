@@ -137,7 +137,11 @@ export function WaitIndicator({
   variant = 'inline',
   className,
 }: WaitIndicatorProps): React.JSX.Element {
-  const { timing, wait, stall, revealed } = useWaitClock({ active, startedAt, progress: progressKey ?? progress });
+  const { timing, wait, stall, revealed, concealed } = useWaitClock({
+    active,
+    startedAt,
+    progress: progressKey ?? progress,
+  });
   const isWaiting = timing.state === 'waiting';
   const hasSlowWords = slowLabel !== undefined || onRetry !== undefined;
   const words = wordClasses(timing, hasSlowWords);
@@ -170,6 +174,13 @@ export function WaitIndicator({
               flushSync(revealed);
             }
           }}
+          /* A hold ends when its conceal does, so the hidden body, and its spinner's endless spin, unmount. Only the
+             body's own conceal: the label's slow-mark conceal shares the name and bubbles here. */
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget && event.animationName === 'wait-conceal') {
+              concealed();
+            }
+          }}
         >
           <Loader className='size-3.5 text-primary' />
           {/* Both sets of words share one grid cell, so the slot is as wide as the longer and the swap moves nothing.
@@ -188,7 +199,15 @@ export function WaitIndicator({
               >
                 <span className='first-letter:uppercase'>{slowLabel ?? label}…</span>
                 {onRetry === undefined ? null : (
-                  <Button type='button' variant='ghost' size='xs' className='min-w-6' onClick={onRetry}>
+                  // An inline action (Mobile UI Policy, Rule 4): a 24px chip with the stand-in fill under a coarse pointer.
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='xs'
+                    surface='content'
+                    className='min-w-6'
+                    onClick={onRetry}
+                  >
                     {retryLabel}
                   </Button>
                 )}

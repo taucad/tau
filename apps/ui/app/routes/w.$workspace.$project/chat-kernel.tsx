@@ -1,16 +1,12 @@
-import { XIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { PaneviewApi, PaneviewPanelApi } from 'dockview-react';
 import { Paneview } from '@taucad/workbench-panes/paneview/paneview';
 import {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelContent,
   FloatingPanelContentBody,
-  FloatingPanelContentHeader,
-  FloatingPanelContentHeaderActions,
-  FloatingPanelContentTitle,
+  PaneHeader,
 } from '#components/ui/floating-panel.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { SearchInput } from '@taucad/ui/components/search-input';
@@ -31,6 +27,7 @@ import {
   usePaneviewPersistence,
   getInitialPanelOptions,
 } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
 
 // ---------------------------------------------------------------------------
 // Paneview panel body: timing for a single geometry unit
@@ -62,11 +59,13 @@ function KernelPanelHeader({
   readonly params: KernelPanelParams;
 }): React.JSX.Element {
   return (
-    <PaneviewHeader api={api} title={params.entryPath}>
-      <PaneviewHeaderControls>
-        <GeometryUnitSummary cadRef={params.cadRef} />
-      </PaneviewHeaderControls>
-    </PaneviewHeader>
+    <PaneSurface surface='content'>
+      <PaneviewHeader api={api} title={params.entryPath}>
+        <PaneviewHeaderControls>
+          <GeometryUnitSummary cadRef={params.cadRef} />
+        </PaneviewHeaderControls>
+      </PaneviewHeader>
+    </PaneSurface>
   );
 }
 
@@ -161,25 +160,27 @@ export function TelemetryPanelContent(): React.JSX.Element {
   const [query, setQuery] = useState('');
 
   return (
-    <div data-slot='telemetry-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
-      <PaneSearchRegion data-slot='telemetry-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
-        <SearchInput
-          aria-label='Filter telemetry'
-          placeholder='Filter telemetry…'
-          value={query}
-          className='h-7 min-w-0 bg-background pointer-coarse:h-10'
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onClear={() => {
-            setQuery('');
-          }}
-        />
-      </PaneSearchRegion>
-      <div className='min-h-0 flex-1 overflow-hidden'>
-        <TelemetryPaneviewContent query={query} />
+    <PaneSurface>
+      <div data-slot='telemetry-panel-body' className='flex size-full min-h-0 flex-col overflow-hidden bg-sidebar'>
+        <PaneSearchRegion data-slot='telemetry-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+          <SearchInput
+            aria-label='Filter telemetry'
+            placeholder='Filter telemetry…'
+            value={query}
+            className='h-7 min-w-0 bg-background md:pointer-coarse:h-8'
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onClear={() => {
+              setQuery('');
+            }}
+          />
+        </PaneSearchRegion>
+        <div className='min-h-0 flex-1 overflow-hidden'>
+          <TelemetryPaneviewContent query={query} />
+        </div>
       </div>
-    </div>
+    </PaneSurface>
   );
 }
 
@@ -199,18 +200,7 @@ export const ChatKernel = memo(
   }): React.JSX.Element => (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent className={cn('flex h-full flex-col', className)}>
-        <FloatingPanelContentHeader>
-          <FloatingPanelContentTitle>Telemetry</FloatingPanelContentTitle>
-          <FloatingPanelContentHeaderActions>
-            <FloatingPanelClose
-              label='Close Telemetry'
-              icon={XIcon}
-              tooltipContent={(isOpen) => (
-                <div className='flex items-center gap-2'>{isOpen ? 'Close' : 'Open'} Telemetry</div>
-              )}
-            />
-          </FloatingPanelContentHeaderActions>
-        </FloatingPanelContentHeader>
+        <PaneHeader title='Telemetry' />
 
         <FloatingPanelContentBody className='flex-1 overflow-hidden p-0'>
           <TelemetryPanelContent />

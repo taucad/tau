@@ -169,6 +169,44 @@ describe('All surfaces', () => {
     expect(within(sheet).getByRole('button', { name: 'Files' })).not.toHaveAttribute('aria-current');
   });
 
+  it('should open All from a host control and return focus to it when dismissed (the switcher capsule, OP15)', async () => {
+    function HostedNav(): React.JSX.Element {
+      const [isAllOpen, setIsAllOpen] = useState(false);
+      return (
+        <>
+          <button
+            type='button'
+            onClick={() => {
+              setIsAllOpen(true);
+            }}
+          >
+            Files
+          </button>
+          <ChatInterfaceNav
+            activeTab='files'
+            isAllOpen={isAllOpen}
+            onAllOpenChange={setIsAllOpen}
+            onTabChange={vi.fn()}
+          />
+        </>
+      );
+    }
+    render(<HostedNav />);
+    const capsule = screen.getByRole('button', { name: 'Files' });
+    capsule.focus();
+    fireEvent.click(capsule);
+    const sheet = await screen.findByRole('dialog', { name: 'All surfaces' });
+
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(capsule);
+    });
+  });
+
   it('should lay the sheet out in columns of at least 8rem, so a title is not clipped at 320px', () => {
     render(<ControlledNav />);
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' }));
@@ -182,42 +220,70 @@ describe('All surfaces', () => {
     }
     const sheet = screen.getByRole('dialog', { name: 'All surfaces' });
     for (const button of within(sheet).getAllByRole('button')) {
-      // The touch size: 44px rows and a 44px close action, past the 40px floor for primary targets (I3).
-      expect(button.className).toMatch(/(?:^|\s)(?:h|size)-11(?:\s|$)/u);
+      // The touch size: 44px rows (`controlSize='chrome'`) and a 44px close action, past the 40px floor for primary
+      // targets (I3).
+      expect(button.className).toMatch(/(?:^|\s)(?:(?:h|size)-11|max-md:(?:h|size)-\(--chrome-size\))(?:\s|$)/u);
     }
     expect(within(sheet).getByRole('button', { name: 'Close' })).toHaveClass('size-11', 'rounded-full!');
+  });
+
+  it('should draw each group as its header then its pills, with no group card, the pills on the card ground (OP87)', async () => {
+    render(<ControlledNav />);
+    const navigation = screen.getByRole('navigation', { name: 'Workbench' });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'All surfaces' })).getByRole('button', { name: 'History' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'All surfaces' })).not.toBeInTheDocument();
+    });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'All' }));
+    const sheet = screen.getByRole('dialog', { name: 'All surfaces' });
+
+    expect(sheet.querySelector('[data-slot=drawer-group]')).toBeNull();
+    for (const grid of sheet.querySelectorAll<HTMLElement>('[data-slot=all-surfaces-grid]')) {
+      /* The header is followed directly by its grid, which pads its pills' reach. */
+      expect(grid.previousElementSibling?.tagName).toBe('H3');
+      expect(grid).toHaveClass('py-1');
+    }
+    const current = within(sheet).getByRole('button', { name: 'History' });
+    expect(current).toHaveAttribute('aria-current', 'page');
+    expect(current.className).not.toContain('bg-(--drawer-card)');
+    for (const name of ['Files', 'Model tree', 'Details']) {
+      expect(within(sheet).getByRole('button', { name })).toHaveClass('bg-(--drawer-card)');
+    }
   });
 });
 
 describe('mobile navigation height', () => {
-  it('should fit 40px targets in the bar and keep them above the home indicator', () => {
+  it('should draw full-height destinations with 44px targets in the 48px floating capsule, above the home indicator (OP14)', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
 
-    // 1px top border + 1px + 40px + 2px is the 44px --nav-height; the inset is added below the buttons.
+    // The 48px --nav-height capsule floats --nav-gap above the screen bottom, inset from the sides.
     expect(navigation).toHaveClass(
-      '[--nav-height:calc(var(--spacing)*11)]',
-      'h-(--nav-offset)',
-      'border-t',
-      'pt-px',
-      'pb-[calc(var(--spacing)*0.5_+_env(safe-area-inset-bottom))]',
+      '[--nav-height:calc(var(--spacing)*12)]',
+      'h-(--nav-height)',
+      'mb-(--nav-gap)',
+      'mx-5',
+      'rounded-full',
     );
     for (const button of within(navigation).getAllByRole('button')) {
-      expect(button).toHaveClass('h-10');
-      expect(button).not.toHaveClass('min-h-11');
+      expect(button).toHaveClass('h-full', 'touch-target');
     }
   });
 });
 
-// Preserve the flat edge and single selected frame from current main after moving to the shared nav.
+// The floating capsule's edge, and the selected destination filled rather than framed (Rule 4).
 describe('mobile navigation frame', () => {
-  it('should render a flat bar and one border around the active destination', () => {
+  it('should render a bordered floating capsule and fill the active destination with no border', () => {
     render(<ChatInterfaceNav activeTab='chat' onTabChange={vi.fn()} />);
     const navigation = screen.getByRole('navigation', { name: 'Workbench' });
-    expect(navigation).toHaveClass('rounded-none', 'border-t', 'border-x-0', 'border-b-0');
+    expect(navigation).toHaveClass('rounded-full', 'border');
     const selected = within(navigation).getByRole('button', { name: 'Chat' });
     expect(selected).toHaveAttribute('aria-current', 'page');
-    expect(selected).toHaveClass('border-border', 'bg-background');
+    expect(selected).toHaveClass('[&:is([aria-current=page],[data-state=active])]:bg-accent', 'border-0');
+    expect(selected).not.toHaveClass('border-border');
     expect(selected.querySelector('[data-slot=tabs-active-indicator]')).toBeNull();
   });
 });
@@ -332,7 +398,9 @@ it.each([0, 1])('keeps the real file picker available with %i viewer panels', as
   );
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
-  const picker = await screen.findByRole('dialog', { name: 'Open File' });
+  /* The picker is a page pushed in the All sheet, never a second drawer (Mobile UI Policy, Rule 5). */
+  const picker = await screen.findByRole('region', { name: 'Open File' });
+  expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
   fireEvent.click(await within(picker).findByRole('option', { name: 'main.ts' }));
   expect(openFile).toHaveBeenCalledExactlyOnceWith('main.ts');
   expect(onTabChange).toHaveBeenLastCalledWith('viewer');

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolListDirectory } from '#routes/w.$workspace.$project/chat-message-tool-list-directory.js';
+import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -40,8 +42,8 @@ vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCardContent({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
     return <div data-testid='chat-tool-card-content'>{children}</div>;
   },
-  ChatToolCardList({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <div data-testid='chat-tool-card-list'>{children}</div>;
+  ChatToolCardBody({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+    return <div data-testid='chat-tool-card-body'>{children}</div>;
   },
   ChatToolCardListItem({
     children,
@@ -64,12 +66,6 @@ vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   },
 }));
 
-vi.mock('@taucad/chat-ui/components/chat-tool-text', () => ({
-  ChatToolDescription({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-    return <span data-testid='chat-tool-description'>{children}</span>;
-  },
-}));
-
 vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
   ChatToolLabel({
     verb,
@@ -88,8 +84,20 @@ vi.mock('@taucad/chat-ui/components/chat-tool-label', () => ({
 }));
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
-  ChatToolError({ errorText }: { readonly errorText: string }): React.JSX.Element {
-    return <div data-testid='chat-tool-error'>{errorText}</div>;
+  ChatToolError({
+    errorText,
+    action,
+    reasons,
+  }: {
+    readonly errorText: string;
+    readonly action?: string;
+    readonly reasons?: Readonly<Record<string, string>>;
+  }): React.JSX.Element {
+    return (
+      <div data-testid='chat-tool-error' data-action={action} data-reasons={JSON.stringify(reasons ?? {})}>
+        {errorText}
+      </div>
+    );
   },
 }));
 
@@ -170,6 +178,9 @@ afterEach(() => {
   editorSendMock.mockReset();
 });
 
+/** The row's headline, as one sentence. */
+const headlineText = (): string | undefined => document.querySelector('[data-slot="tool-headline"]')?.textContent;
+
 describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract', () => {
   it('renders Folder rows wrapped in DirectoryLink and extension-iconed file rows wrapped in FileLink in the same pass', () => {
     const part = buildOutputPart({
@@ -181,7 +192,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       ],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const directoryLinks = screen.getAllByTestId('directory-link');
     expect(directoryLinks.map((node) => node.dataset['path'])).toEqual(['.tau']);
@@ -209,7 +220,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [textEntry('helpers.ts', 100, 3)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     await user.click(screen.getByTestId('file-link'));
 
@@ -232,7 +243,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'utils', type: 'dir', size: 3 }],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
     const directoryRowLink = screen
       .getAllByTestId('directory-link')
@@ -251,31 +262,119 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
     });
   });
 
-  it('renders the header path as a DirectoryLink for non-root listings', () => {
+  it('names the count and the listed folder, a nested folder as a link', () => {
     const part = buildOutputPart({
       path: 'src/utils',
       entries: [textEntry('a.ts', 1, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
-    const description = screen.getByTestId('chat-tool-description');
-    const headerLink = within(description).getByTestId('directory-link');
+    expect(headlineText()).toBe('Listed 1 item in src/utils');
+    const target = document.querySelector<HTMLElement>('[data-slot="tool-headline-target"]');
+    expect(target).not.toBeNull();
+    const headerLink = within(target ?? document.body).getByTestId('directory-link');
     expect(headerLink.dataset['path']).toBe('src/utils');
-    expect(headerLink.textContent).toBe('src/utils (1 items)');
   });
 
-  it('renders the header path as plain text for root (empty path) listings', () => {
+  it('names a root listing the project root, in plain text', () => {
     const part = buildOutputPart({
       path: '',
-      entries: [textEntry('a.ts', 1, 1)],
+      entries: [textEntry('a.ts', 1, 1), textEntry('b.ts', 1, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={part} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
 
-    const description = screen.getByTestId('chat-tool-description');
-    expect(within(description).queryByTestId('directory-link')).toBeNull();
-    expect(description.textContent).toBe('/ (1 items)');
+    const target = document.querySelector<HTMLElement>('[data-slot="tool-headline-target"]');
+    expect(within(target ?? document.body).queryByTestId('directory-link')).toBeNull();
+    expect(headlineText()).toBe('Listed 2 items in the project root');
+  });
+
+  it('reads an empty folder as Listed, the folder and empty, on one line', () => {
+    const part = buildOutputPart({ path: 'enclosure', entries: [] });
+
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(part))} />);
+
+    expect(screen.getByTestId('chat-tool-card').dataset['collapsible']).toBe('false');
+    expect(headlineText()).toBe('Listed enclosure · empty');
+    expect(document.querySelector('[data-slot="tool-headline-outcome"]')?.textContent).toBe(' · empty');
+    expect(screen.queryByTestId('chat-tool-card-body')).toBeNull();
+  });
+
+  it('reads an empty project root the same way', () => {
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest(admittedForTest(buildOutputPart({ path: '', entries: [] })))}
+      />,
+    );
+
+    expect(headlineText()).toBe('Listed the project root · empty');
+  });
+
+  it('shows the first 8 of 80 entries and opens the rest with a real control', async () => {
+    const user = userEvent.setup();
+    const entries = Array.from({ length: 80 }, (_, index) =>
+      textEntry(`part-${String(index).padStart(3, '0')}.scad`, 10, 1),
+    );
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest(admittedForTest(buildOutputPart({ path: 'lib/parts', entries })))}
+      />,
+    );
+
+    const body = screen.getByTestId('chat-tool-card-body');
+    expect(within(body).getAllByTestId('chat-tool-card-list-item')).toHaveLength(8);
+    const more = within(body).getByRole('button', { name: 'Show 72 more' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(within(body).getAllByTestId('chat-tool-card-list-item')).toHaveLength(80);
+    expect(more).toHaveAccessibleName('Show less');
+    expect(body.textContent).not.toContain('more items');
+  });
+
+  it('counts the entries past the draw cap as not shown, never as a control', () => {
+    const entries = Array.from({ length: 1440 }, (_, index) =>
+      textEntry(`part-${String(index).padStart(4, '0')}.scad`, 10, 1),
+    );
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest(admittedForTest(buildOutputPart({ path: 'lib/parts', entries })))}
+      />,
+    );
+
+    expect(headlineText()).toBe('Listed 1,440 items in lib/parts');
+    expect(screen.getByRole('button', { name: 'Show 192 more' })).toBeVisible();
+    expect(screen.getByText('1,240 more not shown')).toBeVisible();
+  });
+
+  it('names the folder it could not list, and reads a missing one as a missing folder', () => {
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest({
+          toolCallId: 'list-1',
+          state: 'output-error',
+          input: { path: 'exports/' },
+          errorText: JSON.stringify({ success: false, errorCode: 'FILE_NOT_FOUND', message: 'Not found' }),
+        })}
+      />,
+    );
+
+    const error = screen.getByTestId('chat-tool-error');
+    expect(error.dataset['action']).toBe('list exports');
+    expect(JSON.parse(error.dataset['reasons'] ?? '{}')).toStrictEqual(
+      Object.fromEntries([['FILE_NOT_FOUND', 'folder not found']]),
+    );
+  });
+
+  it('shows only the verb until the call is complete', () => {
+    render(
+      <ChatMessageToolListDirectory
+        part={admittedForTest({ toolCallId: 'list-1', state: 'input-streaming', input: { path: 'li' } })}
+      />,
+    );
+
+    expect(screen.getByTestId('chat-tool-verb').textContent).toBe('Listing a folder…');
+    expect(screen.queryByText(/li…/u)).toBeNull();
   });
 
   it('joins root paths as basenames and nested paths with slash', () => {
@@ -284,7 +383,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'foo', type: 'dir', size: 0 }, textEntry('bar.ts', 0, 1)],
     });
 
-    const { unmount } = render(<ChatMessageToolListDirectory part={rootPart} />);
+    const { unmount } = render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(rootPart))} />);
 
     expect(screen.getByTestId('directory-link').dataset['path']).toBe('foo');
     expect(screen.getByTestId('file-link').dataset['path']).toBe('bar.ts');
@@ -296,7 +395,7 @@ describe('ChatMessageToolListDirectory — mixed listing dual-rendering contract
       entries: [{ name: 'c', type: 'dir', size: 0 }, textEntry('d.ts', 0, 1)],
     });
 
-    render(<ChatMessageToolListDirectory part={nestedPart} />);
+    render(<ChatMessageToolListDirectory part={admittedForTest(admittedForTest(nestedPart))} />);
 
     const directoryLinks = screen.getAllByTestId('directory-link');
     const fileLinks = screen.getAllByTestId('file-link');

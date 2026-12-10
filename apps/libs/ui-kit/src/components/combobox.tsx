@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Combobox as ComboboxPrimitive } from '@base-ui/react';
-import { CheckIcon, ChevronDownIcon, XIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 
 import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
@@ -35,7 +36,7 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props): 
       className={cn(className)}
       {...props}
     >
-      <XIcon className='pointer-events-none' />
+      <CloseIcon className='pointer-events-none' />
     </ComboboxPrimitive.Clear>
   );
 }
@@ -61,7 +62,10 @@ function ComboboxInput({
             variant='ghost'
             asChild
             data-slot='input-group-button'
-            className='group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent'
+            // The clear button replaces the trigger while it shows, which Base UI does while a single or multiple
+            // selection has a value: the trigger's own `data-placeholder` marks the opposite. No `:has()` on the
+            // group, which restyles its whole subtree on every mutation inside it (app-styling-performance, S1, I7).
+            className={cn(withClear && 'not-data-placeholder:hidden', 'data-pressed:bg-transparent')}
             disabled={disabled}
           >
             <ComboboxTrigger />
@@ -233,7 +237,7 @@ function ComboboxChip({
           className='-ml-1 opacity-50 hover:opacity-100'
           data-slot='combobox-chip-remove'
         >
-          <XIcon className='pointer-events-none' />
+          <CloseIcon className='pointer-events-none' />
         </ComboboxPrimitive.ChipRemove>
       )}
     </ComboboxPrimitive.Chip>

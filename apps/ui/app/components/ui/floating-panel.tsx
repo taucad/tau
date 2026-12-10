@@ -8,7 +8,14 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { DrawerClose, drawerActionClass, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { DrawerClose, DrawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { HeaderBar } from '@taucad/ui/components/header-bar';
+import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
+import { PaneHeaderFill, PaneHeaderSlot } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
 import { CollapsibleCodeBlock } from '@taucad/editor-ui/components/ui/collapsible-code-block';
@@ -37,8 +44,10 @@ const floatingPanelContentHeaderVariants = cva(
     'group/floating-panel-content-header',
     'flex shrink-0 items-center justify-between',
     'h-9',
-    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10',
-    'border-b bg-sidebar py-0.5',
+    /* In the web build under a coarse pointer from `md` the row is 40 px, so a header's 28 px controls reach its
+     * height (Rule 10, WCAG 2.5.8); a fine pointer keeps 36. */
+    isDesktopTarget() ? '[app-region:drag] [&_button]:[app-region:no-drag]' : 'max-md:h-10 md:pointer-coarse:h-10',
+    'border-b py-0.5',
     /* The header owns the fade its title may use (`fade-label`): the row widens the mask once its
      * actions are reachable, and the actions' scrim resolves against this background. */
     'fade-row [--fade-scrim-into:var(--sidebar-background)]',
@@ -56,6 +65,18 @@ const floatingPanelContentHeaderVariants = cva(
     },
   },
 );
+
+/**
+ * The one surface of a pane: its header and its content paint the same colour. In a docked phone drawer that is the
+ * drawer's surface (`--drawer-surface`), the colour of the grabber row above them, so the drawer is one colour from the
+ * grabber down and only the header's hairline parts header from body. On desktop the header is the sidebar's colour
+ * over the lane's tint. A pane never names a background for its header or its body: it takes this.
+ */
+const paneSurfaceClass = {
+  header:
+    'bg-sidebar in-data-[placement=docked]:bg-(--drawer-surface) in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
+  content: 'bg-sidebar/50 in-data-[placement=docked]:bg-(--drawer-surface)',
+} as const;
 
 type FloatingPanelContextValue = {
   readonly isOpen: boolean;
@@ -237,12 +258,7 @@ function FloatingPanelClose({
     <FloatingPanelMenuButton
       tooltip={tooltipContent(isOpen)}
       tooltipSide='top'
-      // Inside a drawer the close is a solid DrawerAction; a translucent blur there reads as noise.
-      className={cn(
-        'text-muted-foreground',
-        !isDrawerAction && 'max-md:bg-background/70 max-md:backdrop-blur-lg',
-        className,
-      )}
+      className={cn('text-muted-foreground', className)}
       aria-label={label}
       onClick={close}
     >
@@ -252,19 +268,14 @@ function FloatingPanelClose({
   );
 
   if (isDrawerAction) {
-    return (
-      <>
-        <FloatingPanelSearchToggle />
-        <DrawerClose asChild>{button}</DrawerClose>
-      </>
-    );
+    return <DrawerClose asChild>{button}</DrawerClose>;
   }
 
   return button;
 }
 
 /**
- * The phone pane's search toggle, left of its Close: it shows the pane's filter row and focuses its field, or hides it.
+ * The phone pane's search toggle, the last of its header's trailing actions: it shows the pane's filter row and focuses its field, or hides it.
  * Renders nothing where the pane has no filter row or the row is always shown (desktop).
  */
 function FloatingPanelSearchToggle(): React.ReactNode {
@@ -323,15 +334,11 @@ function FloatingPanelTrigger({
   );
 }
 
-type FloatingPanelContentHeaderProps = {
-  readonly children: React.ReactNode;
-  readonly className?: string;
-};
-
 // Error fallback props passed to custom error fallback components
 type FloatingPanelErrorFallbackProps = {
   readonly error: Error | undefined;
-  readonly onRetry: () => void;
+  /** Renders the content again, from new; absent once a retry failed again, so only Reload is offered (R7). */
+  readonly onRetry?: () => void;
   readonly onReload: () => void;
 };
 
@@ -339,11 +346,6 @@ type FloatingPanelContentProps = {
   readonly children: React.ReactNode;
   readonly className?: string;
   readonly errorFallback?: (props: FloatingPanelErrorFallbackProps) => ReactNode;
-};
-
-type FloatingPanelContentTitleProps = {
-  readonly children: React.ReactNode;
-  readonly className?: string;
 };
 
 type FloatingPanelContentBodyProps = {
@@ -355,30 +357,42 @@ type FloatingPanelContentBodyProps = {
 type FloatingPanelErrorBoundaryState = {
   hasError: boolean;
   error: Error | undefined;
+  /** Bumped by Try Again: the content mounts from new instead of rendering its failed tree again. */
+  generation: number;
+  /** Try Again was used. A failure after it offers Reload only, so the retry cannot loop (R7, TPI-9). */
+  hasRetried: boolean;
 };
 
 // Internal error boundary for FloatingPanelContent
 class FloatingPanelErrorBoundary extends React.Component<
   {
+    /** The panel's identity on this page, for its reports' dedupe key: one panel's loop is one event. */
+    readonly panelId: string;
     readonly children: ReactNode;
     readonly fallback: (props: FloatingPanelErrorFallbackProps) => ReactNode;
   },
   FloatingPanelErrorBoundaryState
 > {
-  public static getDerivedStateFromError(error: Error): FloatingPanelErrorBoundaryState {
+  public static getDerivedStateFromError(error: Error): Partial<FloatingPanelErrorBoundaryState> {
     return { hasError: true, error };
   }
 
   public override state: FloatingPanelErrorBoundaryState = {
     hasError: false,
     error: undefined,
+    generation: 0,
+    hasRetried: false,
   };
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // SB4: one Sentry event per error, with its component stack; `onCaughtError` reporting it too is a no-op.
+    const name = error instanceof Error ? error.name : typeof error;
+    /* SB4, TPI-9: every failure is handed over with the key `floating-panel:<panel>:<error_name>`. The content failing
+     * again after Try Again throws a new error object; the key makes it, and the root hook's copy of each, the same
+     * failure, so `reportUiError` sends one event however often the panel loops. */
     void reportUiError(error, {
       ...reactErrorDetails(errorInfo),
       tags: { boundary: 'floating-panel' },
+      dedupeKey: `floating-panel:${this.props.panelId}:${name}`,
     });
     console.error('FloatingPanel content error:', error, errorInfo);
   }
@@ -387,16 +401,21 @@ class FloatingPanelErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return this.props.fallback({
         error: this.state.error,
-        onRetry: this.handleRetry,
+        ...(this.state.hasRetried ? {} : { onRetry: this.handleRetry }),
         onReload: this.handleReload,
       });
     }
 
-    return this.props.children;
+    return <React.Fragment key={this.state.generation}>{this.props.children}</React.Fragment>;
   }
 
   private readonly handleRetry = (): void => {
-    this.setState({ hasError: false, error: undefined });
+    this.setState((state) => ({
+      hasError: false,
+      error: undefined,
+      generation: state.generation + 1,
+      hasRetried: true,
+    }));
   };
 
   private readonly handleReload = (): void => {
@@ -414,18 +433,31 @@ const FloatingPanelContentDepthContext = React.createContext(0);
  */
 const SheetHeaderStatusContext = React.createContext<ReactNode>(undefined);
 
+/**
+ * How the host draws a phone sheet's title as a control (the All switcher capsule, OP15): the outermost panel's string
+ * title is handed to it in place of the plain heading. Nothing elsewhere, and nothing from `md` up.
+ */
+const SheetTitleContext = React.createContext<((title: string) => ReactNode) | undefined>(undefined);
+
 function FloatingPanelContent({ children, className, errorFallback }: FloatingPanelContentProps): React.JSX.Element {
   const fallback = errorFallback ?? ((props) => <FloatingPanelErrorContent {...props} />);
   const depth = React.useContext(FloatingPanelContentDepthContext) + 1;
   const isMobile = useIsMobile();
   const isInsideDrawer = useIsInsideDrawer();
+  /* The panel's report identity. Its title is content inside the boundary, so the instance stands for it. */
+  const panelId = React.useId();
   return (
-    <div className={cn('flex size-full flex-col bg-sidebar/50', className)} data-slot='floating-panel-content'>
+    <div
+      className={cn('flex size-full flex-col', paneSurfaceClass.content, className)}
+      data-slot='floating-panel-content'
+    >
       <FloatingPanelContentDepthContext.Provider value={depth}>
         {/* A phone sheet is short: the outermost pane folds its filter row behind a header toggle. Desktop keeps the
             row, and a nested panel scopes the fold out so its row never answers the outer pane's toggle. */}
         <PaneSearchProvider isEnabled={isMobile && isInsideDrawer && depth === 1}>
-          <FloatingPanelErrorBoundary fallback={fallback}>{children}</FloatingPanelErrorBoundary>
+          <FloatingPanelErrorBoundary panelId={panelId} fallback={fallback}>
+            {children}
+          </FloatingPanelErrorBoundary>
         </PaneSearchProvider>
       </FloatingPanelContentDepthContext.Provider>
     </div>
@@ -433,45 +465,282 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
 }
 
 /**
- * The panel's title row. In a phone sheet the outermost panel's header is the sheet's grab strip: the grabber's target
- * reaches over it, so dragging the row moves the sheet, while its title menu and actions stay ordinary controls on top
- * (I3, W1).
+ * Holds a drawer bar's two sides at the width of the wider one, so the title column sits on the bar's centre line
+ * whatever Close and the actions measure (Rule 6a). Each side is measured by its content, through a range over it that
+ * also counts what a pane hands to the header's slots, and both sides take the larger width as their minimum. It
+ * measures again when a side's content changes or the bar resizes, never at pointer rate.
+ *
+ * @param barRef - The drawer bar.
+ * @param isEnabled - Whether the header is a drawer bar.
  */
-function FloatingPanelContentHeader({ children, className }: FloatingPanelContentHeaderProps): React.JSX.Element {
+// oxlint-disable-next-line typescript/no-restricted-types -- React's `useRef(null)` object.
+function useSymmetricSides(barRef: React.RefObject<HTMLElement | null>, isEnabled: boolean): void {
+  React.useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!isEnabled || !bar) {
+      return undefined;
+    }
+    const sides = [
+      ...bar.querySelectorAll<HTMLElement>(
+        ':scope > * > [data-slot=header-bar-start], :scope > * > [data-slot=header-bar-end]',
+      ),
+    ];
+    const contentWidth = (side: HTMLElement): number => {
+      const range = document.createRange();
+      range.selectNodeContents(side);
+      // A DOM without layout (jsdom) has no range geometry.
+      return typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : 0;
+    };
+    const measure = (): void => {
+      const width = `${Math.max(0, ...sides.map((side) => contentWidth(side)))}px`;
+      for (const side of sides) {
+        if (side.style.minWidth !== width) {
+          side.style.minWidth = width;
+        }
+      }
+    };
+    measure();
+    /* Not `style`: the sides' own minimum is written here. */
+    const mutations = new MutationObserver(measure);
+    for (const side of sides) {
+      mutations.observe(side, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
+    }
+    const resizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
+    resizes?.observe(bar);
+    return () => {
+      mutations.disconnect();
+      resizes?.disconnect();
+    };
+  }, [barRef, isEnabled]);
+}
+
+/**
+ * A pane's ⋯ in the drawer bar: the pane's `menu` items, opened as a page of the drawer on a phone.
+ *
+ * @param props - The pane's title, its items and what runs as the menu closes.
+ * @returns The ⋯ trigger and its menu.
+ */
+function PaneHeaderMenu({
+  title,
+  children,
+  onCloseAutoFocus,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+  readonly onCloseAutoFocus?: (event: Event) => void;
+}): React.JSX.Element {
+  return (
+    <DropdownMenu modal={false}>
+      <FloatingPanelMenuButton asChild tooltip='More actions' aria-label={`More ${title} actions`}>
+        <DropdownMenuTrigger data-slot='pane-header-menu-trigger'>
+          <MoreIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </FloatingPanelMenuButton>
+      <DropdownMenuContent align='end' drawerTitle={title} onCloseAutoFocus={onCloseAutoFocus}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * A hosted pane body's contextual actions, as menu items behind its drawer bar's ⋯ (Mobile UI Policy, Rule 6a). A pane
+ * whose header the host draws (a phone drawer's `MobilePane`) cannot hand `menu` to that header, so its body hands the
+ * items over here instead: they go to the bar's end before the filter toggle, the same ⋯ a pane's own `menu` makes.
+ * Renders nothing where no drawer bar hosts the pane (`useIsPaneHeaderHosted`), where the body keeps its own buttons.
+ *
+ * @param props - The pane's title, which names the ⋯ ("More Console actions"), and its items.
+ * @returns The ⋯ in the host's drawer bar, or nothing.
+ */
+function PaneHeaderMenuFill({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}): React.ReactNode {
+  return (
+    <PaneHeaderFill name='end'>
+      <PaneHeaderMenu title={title}>{children}</PaneHeaderMenu>
+    </PaneHeaderFill>
+  );
+}
+
+type PaneHeaderProps = {
+  /** The pane's name: its title, and what its Close names ("Close Files"). */
+  readonly title: string;
+  /**
+   * Shown in place of the plain title: a capsule that opens the pane's options (the chat's tasks, a picker) or an
+   * editor that renames in place. The pane keeps its name in `title`.
+   */
+  readonly titleControl?: React.ReactNode;
+  /** The pane's contextual actions (reset, new file, ⋯). The filter toggle follows them by itself. */
+  readonly actions?: React.ReactNode;
+  /**
+   * The pane's actions as menu items (`DropdownMenuItem`, a `DropdownMenuSub`), for the phone drawer bar: there they
+   * replace `actions` behind the pane's ⋯, so the bar's end holds at most ⋯ and the filter toggle and the title keeps
+   * room on the centre line (Rule 6a). The desktop row shows `actions` and ignores this.
+   */
+  readonly menu?: React.ReactNode;
+  /**
+   * Called as the ⋯ menu closes, before focus returns to ⋯: an item that created what takes focus next (a new file's
+   * name field) moves focus there and prevents the return, as `DropdownMenuContent`'s own `onCloseAutoFocus`.
+   */
+  readonly onMenuCloseAutoFocus?: (event: Event) => void;
+  /** `false` for a panel nothing closes (a notice in place of the workspace). */
+  readonly hasClose?: boolean;
+  /** The formatted key combination that toggles the pane, shown in Close's tooltip. */
+  readonly closeShortcut?: string;
+  /** Desktop only: controls before the title, such as the chat lane's toggle. */
+  readonly lead?: React.ReactNode;
+  readonly className?: string;
+};
+
+/**
+ * The header of every pane, and the only one (Mobile UI Policy, Rule 6a). A pane names what goes in it and never where:
+ *
+ * - In a phone drawer it is a drawer bar laid out as a `HeaderBar`: Close at the start, the title centred (a plain
+ *   title, or a capsule where the pane has options to open), the contextual actions at the end, the filter toggle
+ *   last. A pane with several actions hands them over as `menu` items, which fold behind its ⋯. Both sides take the
+ *   wider one's width, so the title's centre is the bar's centre whatever the sides hold. The row is 60px over a full-width hairline, inset 16px on both sides, on the pane's one surface, and it is
+ *   the sheet's grab strip (`DrawerGrabStrip`): a drag that starts anywhere on the row, on Close, the title or an action
+ *   as on the space between them, moves the sheet, and a tap on a control still activates it (I3, W1).
+ * - Elsewhere it is the desktop row: the title at the start, the actions and Close at the end.
+ *
+ * @param props - The pane's name, its optional title control and actions, and whether it closes.
+ * @returns The header row.
+ */
+function PaneHeader({
+  title,
+  titleControl,
+  actions,
+  menu,
+  onMenuCloseAutoFocus,
+  hasClose = true,
+  closeShortcut,
+  lead,
+  className,
+}: PaneHeaderProps): React.JSX.Element {
   const side = React.useContext(FloatingPanelContext)?.side ?? 'right';
   const isMobile = useIsMobile();
   const isInsideDrawer = useIsInsideDrawer();
   // A header sits in its own content (depth 1); one in a panel nested in another's content is deeper.
   const depth = React.useContext(FloatingPanelContentDepthContext);
-  const isGrabStrip = isMobile && isInsideDrawer && depth <= 1;
+  const isDrawerBar = isMobile && isInsideDrawer && depth <= 1;
+  const renderSheetTitle = React.useContext(SheetTitleContext);
+  /* Only the host provides it, and only for its covering sheet. */
+  const sheetStatus = React.useContext(SheetHeaderStatusContext);
   const headerRef = React.useRef<HTMLDivElement>(null);
+  useSymmetricSides(headerRef, isDrawerBar);
+
+  const close = hasClose ? (
+    <FloatingPanelClose
+      label={`Close ${title}`}
+      icon={CloseIcon}
+      tooltipContent={(isOpen) => (
+        <div className='flex items-center gap-2'>
+          {isOpen ? 'Close' : 'Open'} {title}
+          {closeShortcut === undefined ? null : <KeyShortcut variant='tooltip'>{closeShortcut}</KeyShortcut>}
+        </div>
+      )}
+    />
+  ) : null;
+
+  if (isDrawerBar) {
+    const bar = (
+      <div
+        ref={headerRef}
+        className={cn(
+          'group/floating-panel-content-header relative flex shrink-0 items-center border-b',
+          // A drawer bar: a 60px row over its own hairline, inset 16px on both sides, as every drawer's header is.
+          'h-(--drawer-ruled-bar-height)! px-4',
+          'fade-row',
+          paneSurfaceClass.header,
+          className,
+        )}
+        data-slot='floating-panel-content-header'
+        data-pane-header='drawer'
+        onClickCapture={(event) => {
+          // A nested drawer's portaled overlay must not activate any ancestor surface. Its content (a sheet a header
+          // control opened, such as the chat switcher) and a popper's content keep their own clicks.
+          if (!headerRef.current?.contains(event.target as Node)) {
+            const target = event.target as Element;
+            if (!target.closest('[data-radix-popper-content-wrapper], [data-vaul-drawer]')) {
+              event.stopPropagation();
+            }
+          }
+        }}
+      >
+        <HeaderBar
+          /* Both sides take the wider side's width (`useSymmetricSides`), so the title column is centred on the bar
+             whatever Close and the actions measure. */
+          className='min-w-0 flex-1 self-stretch px-0'
+          start={close}
+          end={
+            <>
+              {sheetStatus}
+              <PaneHeaderSlot name='end' />
+              {menu === undefined ? (
+                actions
+              ) : (
+                <PaneHeaderMenu title={title} onCloseAutoFocus={onMenuCloseAutoFocus}>
+                  {menu}
+                </PaneHeaderMenu>
+              )}
+              <FloatingPanelSearchToggle />
+            </>
+          }
+        >
+          <PaneHeaderSlot name='title'>
+            {titleControl ?? (
+              <Heading
+                level={2}
+                variant='item'
+                className={cn(
+                  'min-w-0 text-foreground',
+                  renderSheetTitle === undefined ? 'truncate' : 'flex justify-center',
+                )}
+                data-slot='floating-panel-content-title'
+              >
+                {renderSheetTitle === undefined ? title : renderSheetTitle(title)}
+              </Heading>
+            )}
+          </PaneHeaderSlot>
+        </HeaderBar>
+      </div>
+    );
+    return <DrawerGrabStrip>{bar}</DrawerGrabStrip>;
+  }
+
   return (
     <div
-      ref={headerRef}
       className={cn(
         'relative',
         floatingPanelContentHeaderVariants({ side }),
+        paneSurfaceClass.header,
         isMobile && 'h-10 pr-2',
-        // In a phone drawer the header is a drawer bar: 60px, its actions inset 16px, as every drawer's header is.
-        // `!`: the header's own `max-md:` height and inset come later in the sheet.
-        isMobile && isInsideDrawer && 'h-(--drawer-bar-height)! pr-4!',
         className,
-        isGrabStrip && drawerGrabStrip.className,
       )}
       data-slot='floating-panel-content-header'
-      data-drawer-grab-strip={isGrabStrip ? drawerGrabStrip['data-drawer-grab-strip'] : undefined}
-      onClickCapture={(event) => {
-        // A nested drawer's portaled overlay must not activate any ancestor surface. Its content (a sheet a header
-        // control opened, such as the chat switcher) and a popper's content keep their own clicks.
-        if (isMobile && isInsideDrawer && !headerRef.current?.contains(event.target as Node)) {
-          const target = event.target as Element;
-          if (!target.closest('[data-radix-popper-content-wrapper], [data-vaul-drawer]')) {
-            event.stopPropagation();
-          }
-        }
-      }}
+      data-pane-header='row'
     >
-      {children}
+      {lead}
+      {titleControl ?? (
+        <Heading level={2} variant='label' className='text-nowrap' data-slot='floating-panel-content-title'>
+          {title}
+        </Heading>
+      )}
+      {actions === undefined && close === null ? null : (
+        <FloatingPanelContentHeaderActions>
+          {actions}
+          {close}
+        </FloatingPanelContentHeaderActions>
+      )}
     </div>
   );
 }
@@ -486,10 +755,6 @@ function FloatingPanelContentHeaderActions({
   className,
 }: FloatingPanelContentHeaderActionsProps): React.JSX.Element {
   const isMobile = useIsMobile();
-  const depth = React.useContext(FloatingPanelContentDepthContext);
-  /* Only the host provides it, and only for its covering sheet. Not gated on being inside the drawer: the Terminal
-     sheet renders through a portal outside the drawer's React tree. */
-  const sheetStatus = React.useContext(SheetHeaderStatusContext);
   return (
     <div
       className={cn(
@@ -501,12 +766,14 @@ function FloatingPanelContentHeaderActions({
         'md:opacity-0',
         // Keyboard focus reveals the slot too, or a tabbed-to action is an invisible focus ring.
         'group-hover/floating-panel:opacity-100 md:focus-within:opacity-100',
+        /* Rule 8: an open trigger keeps its context. A menu opened from the slot is portaled, so the pointer and the
+         * focus both leave the panel once they enter it; the slot stays shown while the trigger is open. */
+        'md:has-trigger-open:opacity-100',
         isMobile && 'gap-1 opacity-100 md:opacity-100',
         className,
       )}
       data-slot='floating-panel-content-header-actions'
     >
-      {isMobile && depth <= 1 ? sheetStatus : null}
       {children}
     </div>
   );
@@ -517,20 +784,17 @@ type FloatingPanelMenuButtonProps = React.ComponentProps<typeof PaneButton>;
 /**
  * Styled icon button for floating panel headers.
  *
- * Thin wrapper around the shared `PaneButton` that adds the phone shape (a
- * 32px circle with a single border, or in a phone drawer a 44px drawer action) and the `floating-panel-menu-button`
- * data-slot for styling hooks.
+ * Thin wrapper around the shared `PaneButton` on the `chrome` surface (D7: the phone's 44px outlined circle, the
+ * desktop pane button unchanged) with the `floating-panel-menu-button` data-slot for styling hooks.
  *
- * When rendered inside a mobile drawer, stops click and pointerDown
- * propagation at the button level so parent surfaces do not initiate
- * drag state or respond to an action click. Propagation is stopped here (not on
- * the parent actions container) so that React Portal children like nested
- * drawer overlays are unaffected.
+ * When rendered inside a mobile drawer, stops click propagation at the button level so parent surfaces do not
+ * respond to an action click. Propagation is stopped here (not on the parent actions container) so that React Portal
+ * children like nested drawer overlays are unaffected. Its press still reaches the header's grab strip, so a drag that
+ * starts on it moves the sheet (`DrawerGrabStrip`).
  */
 function FloatingPanelMenuButton({
   className,
   onClick,
-  onPointerDown,
   ...properties
 }: FloatingPanelMenuButtonProps): React.JSX.Element {
   const isMobile = useIsMobile();
@@ -538,20 +802,16 @@ function FloatingPanelMenuButton({
   const isDrawerHandle = isMobile && isInsideDrawer;
 
   return (
-    <PaneButton
-      data-slot='floating-panel-menu-button'
-      className={cn(
-        'max-md:size-8 max-md:rounded-full max-md:border max-md:bg-background max-md:shadow-xs',
-        // An embedded phone surface is not a narrow viewport; `!` outranks the button's own radius there.
-        isMobile && 'size-8 rounded-full! border bg-background shadow-xs',
-        // In a phone drawer it is a drawer action, the same 44px circle as every drawer header's.
-        isDrawerHandle && drawerActionClass,
-        className,
-      )}
-      onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
-      onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
-      {...properties}
-    />
+    /* D7: the chrome surface draws it, at phone width the 44px outlined circle of every drawer and page header (Rules
+       2–4), from `md` up the 28px pane button beside it, square like its neighbours. */
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <PaneButton
+        data-slot='floating-panel-menu-button'
+        className={className}
+        onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
+        {...properties}
+      />
+    </ControlSurface>
   );
 }
 
@@ -573,19 +833,6 @@ function FloatingPanelButtonGroup({ children, className }: FloatingPanelButtonGr
     >
       {children}
     </div>
-  );
-}
-
-function FloatingPanelContentTitle({ children, className }: FloatingPanelContentTitleProps): React.JSX.Element {
-  return (
-    <Heading
-      level={2}
-      variant='label'
-      className={cn('text-nowrap', className)}
-      data-slot='floating-panel-content-title'
-    >
-      {children}
-    </Heading>
   );
 }
 
@@ -675,20 +922,20 @@ function FloatingPanelErrorContent({
 
       {/* Action Buttons */}
       <div className='flex flex-wrap items-center justify-center gap-2'>
-        {isCodeFailure ? undefined : (
+        {isCodeFailure || onRetry === undefined ? undefined : (
           <Button variant='default' size='sm' className='gap-2' onClick={onRetry}>
-            <RotateCcw className='size-4' />
+            <RotateCcw />
             Try Again
           </Button>
         )}
         <Button
-          variant={isCodeFailure ? 'default' : 'outline'}
+          variant={isCodeFailure || onRetry === undefined ? 'default' : 'outline'}
           size='sm'
           className='gap-2'
           disabled={isOffline}
           onClick={onReload}
         >
-          <RefreshCcw className='size-4' />
+          <RefreshCcw />
           {isOffline ? offlineRetryLabel : 'Reload Page'}
         </Button>
       </div>
@@ -698,17 +945,17 @@ function FloatingPanelErrorContent({
 
 export {
   FloatingPanel,
-  FloatingPanelClose,
   FloatingPanelTrigger,
   FloatingPanelContent,
-  FloatingPanelContentHeader,
+  PaneHeader,
+  PaneHeaderMenuFill,
   FloatingPanelContentHeaderActions,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,
-  FloatingPanelContentTitle,
   FloatingPanelContentBody,
   FloatingPanelErrorContent,
   SheetHeaderStatusContext,
+  SheetTitleContext,
   useFloatingPanel,
 };
-export type { Side, Align, FloatingPanelErrorFallbackProps };
+export type { Side, Align, FloatingPanelErrorFallbackProps, PaneHeaderProps };

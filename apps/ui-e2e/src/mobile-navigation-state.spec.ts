@@ -7,6 +7,7 @@ import type { RecordFile } from '#support/chat-attachments.js';
 import { countOf, readHomeJson, recordDraftText, recordPaths, seededChatIds } from '#support/chat-attachments.js';
 import {
   currentPath,
+  closeOpenSheet,
   detent,
   detents,
   expectDetentHeld,
@@ -68,7 +69,8 @@ test.each(phoneViewports)(
     // Reload: the project's surface comes back, at the height a surface reopens at, by name as well as by place.
     await target.reload();
     await target.expectVisible(surface('Parameters'), 60_000);
-    expect(await target.getAttribute(navButton('Parameters'), 'aria-current')).toBe('page');
+    // The open drawer hides the nav (OP50).
+    expect(await target.isVisible(navButton('Parameters'))).toBe(false);
     await expect.poll(detent).toBe(detents.half);
     await target.expectAttribute(grabber(), 'aria-valuetext', 'Half');
 
@@ -314,6 +316,8 @@ test.each(phoneViewports)(
     // Away and back: the question is still waiting, and Chat says so while another surface has the sheet (I5, WB-08).
     await tapDestination('Parameters');
     await target.expectVisible(surface('Parameters'), 60_000);
+    // The open drawer hides the nav (OP50); the cue shows on Chat once the drawer closes to the Model view.
+    await closeOpenSheet();
     await target.expectAccessibleDescription(navButton('Chat'), 'A chat needs you', 30_000);
     await target.expectAttribute(navButton('Chat').getByCss('[data-slot="destination-cue"]'), 'data-tone', 'attention');
     // Back on Chat the question is still there at the half a reopen takes; raised to full, answering it finishes
@@ -338,21 +342,22 @@ test.each(phoneViewports)(
     await send('Thicken the wall');
     await target.waitForAgentHostGatewayGate({ kind: 'stream' });
 
-    // While the run streams, half carries its one activity line above the composer.
-    const activity = surface('Chat').getByRole('status', { name: 'Current activity', exact: true });
+    // While the run streams, the transcript ends on its one live activity line.
+    const activity = surface('Chat').getByCss('[data-slot="activity-status"]');
     await target.expectCount(activity, 1, 60_000);
-    await target.expectCount(selectors.getByRole('status', { name: 'Current activity', exact: true }), 1);
+    await target.expectCount(selectors.getByCss('[data-slot="activity-status"]'), 1);
 
     // Another surface: a run in flight is not a decision, so Chat carries no cue of its own (I5 cues decisions only).
     await tapDestination('Parameters');
     await target.expectVisible(surface('Parameters'), 60_000);
+    await closeOpenSheet();
     await target.expectCount(navButton('Chat').getByCss('[data-slot="destination-cue"]'), 0);
     expect(await target.getAttribute(navButton('Chat'), 'aria-describedby')).toBeNull();
 
     await target.releaseAgentHostGatewayFixture();
     await tapDestination('Chat');
     await target.expectVisible(selectors.getByText('Thickening the wall now.', { exact: true }), 120_000);
-    await target.expectCount(selectors.getByRole('status', { name: 'Current activity', exact: true }), 0, 60_000);
+    await target.expectCount(selectors.getByCss('[data-slot="activity-status"]'), 0, 60_000);
   },
 );
 

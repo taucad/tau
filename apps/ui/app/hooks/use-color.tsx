@@ -42,6 +42,7 @@ export function ColorProvider({ children }: { readonly children: ReactNode }): R
   // Update styles whenever the colorCookie changes
   useEffect(() => {
     const root = document.documentElement;
+    // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the document root on a hue preference change, not a gesture.
     root.style.setProperty(hueCssVariable, `${hue}deg`);
   }, [hue]);
 

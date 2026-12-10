@@ -16,6 +16,7 @@ import { chatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js'
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
+import type { RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
 import {
   ChatSessionStore,
   chatReadLossBoundMilliseconds,
@@ -100,10 +101,15 @@ const createStore = (disk: ReturnType<typeof createDisk>, record: ChatEntity | u
     projectSessions: projectSessionsStandIn(),
     chatSession: chatSessionMachine.provide({ actors: { admitTurn: chatTurnAdmission } }),
   });
+  /* One record that the store's own writes reach: a write's end re-reads the saved error (TQ2 C). */
+  let current: ChatEntity | undefined = record;
   store.setDependencies({
-    getChat: vi.fn(async () => record),
+    getChat: vi.fn(async () => current),
     chatRecordsOf: () => ({
-      patchChat: vi.fn(async () => undefined),
+      patchChat: vi.fn(async (_chatId: string, key: keyof ChatEntity, value: ChatEntity[keyof ChatEntity]) => {
+        current = current === undefined ? current : { ...current, [key]: value };
+        return current;
+      }),
       touchChatRecency: vi.fn(async () => undefined),
       consumeChatStartupRequest: vi.fn(async () => undefined),
       commitCancelledDraftRestore: vi.fn(async () => undefined),
@@ -352,6 +358,14 @@ describe('host attachment regression harness (HA2 rows)', () => {
         expect(chat.store.getAttachedHostId(chatId)).toBe('desktop');
       }, coldBound);
       seen.length = 0;
+      host.push({
+        type: 'text-start',
+        chatId,
+        runId: 'run_1',
+        messageId: 'assistant_1',
+        contentIndex: 0,
+        sourceGeneration: 'writer-a',
+      });
       host.push(delta('before ', 'writer-a'));
       host.push(delta('after', 'writer-b'));
       await vi.waitFor(() => {
@@ -452,6 +466,68 @@ describe('host attachment regression harness (HA2 rows)', () => {
     }
   });
 
+  /* D6, D7: a change of holder on a relaying worker re-sends the new holder's tail on the stream that is already open,
+   * and the attachment's own resubscription follows no loss. Neither ends the stream, so neither starts the cue. */
+  const block = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'writer-a' };
+
+  it('should show a holder change on the open stream once, with no loss and no "Reconnecting…"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
+    try {
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+        expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      }, coldBound);
+      const dials = host.connect.mock.calls.length;
+      host.push({ type: 'text-start', ...block });
+      host.push({ type: 'text-delta', ...block, delta: 'Relayed ' });
+      // The holder changes: the relay asks the new holder and delivers its tail before relaying again.
+      host.push({ type: 'text-start', ...block, sourceGeneration: 'writer-b' });
+      host.push({ type: 'text-delta', ...block, sourceGeneration: 'writer-b', delta: 'Relayed text', offset: 0 });
+      host.push({ type: 'text-delta', ...block, sourceGeneration: 'writer-b', delta: ' continues' });
+      await vi.waitFor(() => {
+        expect(chat.text()).toContain('Relayed text continues');
+      }, coldBound);
+      expect(chat.text()).not.toContain('Relayed Relayed');
+      await vi.advanceTimersByTimeAsync(reconnectingCueMilliseconds + 100);
+      expect(chat.store.isReconnecting(chatId)).toBe(false);
+      expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      expect(host.connect).toHaveBeenCalledTimes(dials);
+      expect(host.released()).toBe(false);
+    } finally {
+      chat.close();
+    }
+  });
+
+  it('should resubscribe for an unanchored block with no loss and no "Reconnecting…"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), host.connect);
+    try {
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+        expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      }, coldBound);
+      const dials = host.connect.mock.calls.length;
+      host.push({ type: 'text-delta', ...block, delta: 'middle of a block' });
+      expect(host.released()).toBe(true);
+      expect(chat.text()).not.toContain('middle of a block');
+      await vi.advanceTimersByTimeAsync(reconnectingCueMilliseconds + 100);
+      expect(chat.store.isReconnecting(chatId)).toBe(false);
+      expect(chat.store.getAttachmentStatus(chatId)).toBe('attached');
+      expect(host.connect).toHaveBeenCalledTimes(dials);
+      // The new subscription's tail shows the block once.
+      host.push({ type: 'text-start', ...block });
+      host.push({ type: 'text-delta', ...block, delta: 'the middle of a block', offset: 0 });
+      await vi.waitFor(() => {
+        expect(chat.text()).toContain('the middle of a block');
+      }, coldBound);
+    } finally {
+      chat.close();
+    }
+  });
+
   it('should say "Reconnecting…" once a subscribed overlay has waited its debounce, and not before', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const host = lostAfterSubscribing('PEER_GONE');
@@ -540,6 +616,38 @@ describe('HA2 successors: a local placement keeps no attachment state', () => {
       const settled = connect.mock.calls.length;
       await vi.advanceTimersByTimeAsync(20_000);
       expect(connect.mock.calls.length - settled).toBeLessThanOrEqual(1);
+    } finally {
+      chat.close();
+    }
+  });
+
+  /* A revocation that closes the first connection while the store still decides the placement: the placement is local,
+   * so the close is a loss of the overlay, and the own reads of the unsettled run start it again. */
+  it('should start the overlay again when its connection closes while a local placement is decided', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const connect = vi.fn(host.connect);
+    connect.mockImplementationOnce(async () => {
+      /* The store hands the attachment the connection it dialled, close events included. */
+      return Object.assign(await host.connect(), {
+        onClose: (handler: (info: RemoteCloseInfo) => void) => {
+          queueMicrotask(() => {
+            handler({ code: 4003, reason: 'device revoked' });
+          });
+          return () => undefined;
+        },
+      });
+    });
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), connect);
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalled();
+      }, coldBound);
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(connect.mock.calls.length).toBeGreaterThan(1);
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+      }, coldBound);
     } finally {
       chat.close();
     }
@@ -948,6 +1056,71 @@ describe('remote read loop (HA3)', () => {
       unsubscribe();
       chat.close();
       vi.useRealTimers();
+    }
+  });
+});
+
+// ===========================================================================
+// Working copies (project identity W5, audit row 22)
+// ===========================================================================
+
+describe('host command answers per working copy (project identity W5, audit row 22)', () => {
+  /* The store loads the own source lazily; a cold import resolves in real time, past this row's fake steps. */
+  beforeAll(async () => {
+    await import('#services/chat-own-segment-source.js');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should wake the own source of the copy a command was sent for, not the copy opened last', async () => {
+    /* Fake timers hold the 1 Hz own reads of the open run still: only a command answer reads the file again. */
+    vi.useFakeTimers();
+    const copies = ['copy_alpha', 'copy_bravo'] as const;
+    const logOf = (copy: string): string => `/projects/${copy}/.tau/chats/${chatId}/events.jsonl`;
+    const disk = createDisk({ [logOf(copies[0])]: unsettledLog, [logOf(copies[1])]: unsettledLog });
+    const readFile = vi.spyOn(disk, 'readFile');
+    const readsOf = (copy: string): number => readFile.mock.calls.filter(([path]) => path === logOf(copy)).length;
+    const store = createStore(disk);
+    const closes = copies.map((copy) => {
+      const unpublish = store.publishProjectHostConnector(
+        copy,
+        silentHost((command) => ({
+          status: 'applied',
+          effect: 'durable',
+          commandId: command.commandId,
+          cursor: Number.MAX_SAFE_INTEGER,
+        })),
+      );
+      const unobserve = store.observe(chatId, copy);
+      const session = store.acquire(chatId, copy);
+      return () => {
+        store.release(session.key);
+        unobserve();
+        unpublish();
+      };
+    });
+    const inA = { routeKey: copies[0], chatId };
+    try {
+      const runOf = (copy: string) => store.getProjection({ routeKey: copy, chatId })?.ledger.currentRunId;
+      for (let step = 0; step < 50 && (runOf(copies[0]) === undefined || runOf(copies[1]) === undefined); step++) {
+        // oxlint-disable-next-line no-await-in-loop -- each step lets the own reads settle.
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(runOf(copies[0])).toBe('run_1');
+      expect(selectCaughtUp(store.getProjection(inA)!)).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      const before = { a: readsOf(copies[0]), b: readsOf(copies[1]) };
+      /* Copy B was opened last; a steer sent for copy A must reach copy A's own source with its answer. */
+      expect(await store.steerProjectedRun(inA, 'steer copy A')).toBe(true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(readsOf(copies[0])).toBeGreaterThan(before.a);
+      expect(readsOf(copies[1])).toBe(before.b);
+    } finally {
+      for (const close of closes) {
+        close();
+      }
     }
   });
 });

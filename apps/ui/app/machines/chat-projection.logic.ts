@@ -50,12 +50,14 @@ import {
   parseAgentHostApproval,
   projectAgentHostEvent,
   projectAgentHostLiveEvent,
+  liveBlockChunks,
   projectAgentHostUserTurn,
   runFailureText,
 } from '@taucad/chat-ui/services/agent-host-event-projection';
 import type { AgentHostApproval, AgentHostLiveBlocks } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import { isQuestionTool } from '@taucad/chat-ui/utils/question-tool';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
 /** One read's answer, as the host's `read` and `attach` return it (W3 CL-R13). @public */
 export type ChatProjectionReadAnswer = Parameters<typeof foldReadAnswer>[1];
@@ -236,6 +238,11 @@ export type ChatProjectionEvent =
   | Readonly<{ type: 'live'; event: AgentLiveEvent }>
   /** Retire only the named ephemeral overlay after terminal delivery or reader loss. */
   | Readonly<{ type: 'clear-live'; runId: string }>
+  /**
+   * A new live subscription replaced the one that fed the overlay (D6): no block is anchored any more, and what the
+   * page shows stays. A block whose checkpoint row was folded is in the durable view again.
+   */
+  | Readonly<{ type: 'unanchor-live' }>
   /**
    * Other devices' projected segment files; no own-log cursor applies to them. `at` is when this device read them, on
    * its own clock: a foreign run's staleness counts from when this device first saw its rows change.
@@ -961,6 +968,48 @@ const foldRunViews = (
 
 const copyBlocks = (blocks: Readonly<Record<string, Block>>): AgentHostLiveBlocks => new Map(Object.entries(blocks));
 
+/** A block whose checkpoint row was folded and that no delta of the current subscription anchored (D6, `DurableView`). */
+const isDurableView = (block: Block): boolean =>
+  block.type !== 'tool' && !block.closed && block.checkpointed === true && block.anchored !== true;
+
+/**
+ * Project one live event the attachment's filter passed, and keep the block's anchoring (D6): a start anchors its block
+ * unless the block is in the durable view, where it changes nothing; a delta at offset 0 anchors it, and for a block in
+ * the durable view it replaces what the block shows with its content (R1). A replacement's chunks start with the
+ * block's start and name the block's id in `replaced`.
+ */
+const projectAnchored = (
+  event: AgentLiveEvent,
+  blocks: AgentHostLiveBlocks,
+): Readonly<{ chunks: readonly UIMessageChunk[]; replaced?: string }> => {
+  if (!event.type.startsWith('text-') && !event.type.startsWith('thinking-')) {
+    return { chunks: projectAgentHostLiveEvent(event, blocks) };
+  }
+  const key = JSON.stringify([event.runId, event.messageId, event.contentIndex]);
+  const before = blocks.get(key);
+  const durableView = before !== undefined && isDurableView(before);
+  const starts = event.type === 'text-start' || event.type === 'thinking-start';
+  if (starts && durableView) {
+    return { chunks: [] };
+  }
+  const atZero = (event.type === 'text-delta' || event.type === 'thinking-delta') && event.offset === 0;
+  const replacing = durableView && atZero;
+  if (replacing) {
+    blocks.set(key, { ...before, content: '' });
+  }
+  const chunks = projectAgentHostLiveEvent(event, blocks);
+  const after = blocks.get(key);
+  if (after !== undefined && after.type !== 'tool' && !after.closed && (atZero || starts)) {
+    blocks.set(key, { ...after, anchored: true });
+  }
+  if (!replacing || after === undefined || after.type === 'tool') {
+    return { chunks };
+  }
+  /* Rebuilt from the block's record, so the part keeps its phase, or its title and start time. */
+  const id = `${event.messageId}:${after.type}:${event.contentIndex}`;
+  return { chunks: liveBlockChunks(after, id, after.content), replaced: id };
+};
+
 /** Apply a durable row to the ephemeral watch too, deduping it against live block offsets. */
 const foldLiveRow = (
   live: NonNullable<ChatProjection['live']>,
@@ -1021,6 +1070,11 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     owner?.messages?.some((message) => message.id === id) === true ||
     owner?.segments?.some((segment) => segment.messages?.some((message) => message.id === id)) === true;
   const extra: UIMessageChunk[] = [];
+  /* Anchored blocks the captured checkpoint is ahead of: they keep what they show (D6, outcome a). */
+  const kept: UIMessageChunk[] = [];
+  const keptIds = new Set<string>();
+  /* An open block the replay keeps anchored: the overlay carries its anchor even when the replay adds no chunk. */
+  let anchoredOpen = false;
   for (const [key, current] of Object.entries(live.blocks)) {
     const prior = previous.blocks[runId]?.[key];
     const durable = blocks.get(key);
@@ -1059,6 +1113,26 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     const messageId = identity[1];
     const contentIndex: unknown = identity[2];
     if (typeof contentIndex !== 'number') {
+      continue;
+    }
+    if (
+      current.anchored === true &&
+      !current.closed &&
+      durable?.type === current.type &&
+      !durable.closed &&
+      durable.content !== current.content &&
+      durable.content.startsWith(current.content)
+    ) {
+      const id = `${messageId}:${current.type}:${contentIndex}`;
+      /* The captured checkpoint's rest fact holds for the text kept: the host stopped writing there (R1). */
+      const record = {
+        ...current,
+        checkpointed: true,
+        ...(durable.type === 'text' ? { resting: durable.resting } : {}),
+      };
+      kept.push(...liveBlockChunks(record, id, current.content));
+      keptIds.add(id);
+      blocks.set(key, record);
       continue;
     }
     if (durable === undefined) {
@@ -1108,6 +1182,16 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
         blocks,
       ),
     );
+    /* The replay rebuilt the block's text; its anchoring and checkpoint mark are the live block's (D6). */
+    const replayed = blocks.get(key);
+    if (replayed !== undefined && replayed.type !== 'tool') {
+      anchoredOpen ||= current.anchored === true && !current.closed;
+      blocks.set(key, {
+        ...replayed,
+        ...(current.anchored === true ? { anchored: true } : {}),
+        ...(current.checkpointed === true || durable?.checkpointed === true ? { checkpointed: true } : {}),
+      });
+    }
     if (current.closed) {
       const ending = liveChunks
         .get(`block:${messageId}:${current.type}:${contentIndex}`)
@@ -1118,9 +1202,13 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
       blocks.set(key, { ...current });
     }
   }
-  return extra.length === 0
+  return extra.length === 0 && kept.length === 0 && !anchoredOpen
     ? undefined
-    : { runId, chunks: appendChunks(view.chunks, extra), blocks: Object.fromEntries(blocks) };
+    : {
+        runId,
+        chunks: appendChunks(kept.length === 0 ? view.chunks : replaceBlockChunks(view.chunks, kept, keptIds), extra),
+        blocks: Object.fromEntries(blocks),
+      };
 };
 
 /** This device's pull answer, which no read of the log replaces (`ChatProjection.pulls`, round 27). */
@@ -1212,7 +1300,7 @@ export const reduceChatProjection = (state: ChatProjection, event: ChatProjectio
     }
     const prior = state.live?.runId === runId ? state.live : undefined;
     const blocks = copyBlocks(prior?.blocks ?? state.blocks[runId] ?? {});
-    const chunks = projectAgentHostLiveEvent(event.event, blocks);
+    const { chunks, replaced } = projectAnchored(event.event, blocks);
     const view = state.views[runId];
     const previousChunks = prior?.chunks ?? view?.chunks ?? [];
     const ending = event.event.type === 'text-end' || event.event.type === 'thinking-end' ? event.event : undefined;
@@ -1222,7 +1310,10 @@ export const reduceChatProjection = (state: ChatProjection, event: ChatProjectio
         : (prior?.blocks ?? state.blocks[runId])?.[JSON.stringify([runId, ending.messageId, ending.contentIndex])];
     const corrected =
       ending !== undefined && priorBlock !== undefined && !ending.content.startsWith(priorBlock.content);
-    let liveChunks = appendChunks(previousChunks, chunks);
+    let liveChunks =
+      replaced === undefined
+        ? appendChunks(previousChunks, chunks)
+        : replaceBlockChunks(previousChunks, chunks, new Set([replaced]));
     if (corrected) {
       const kind = ending.type === 'text-end' ? 'text' : 'reasoning';
       const id = `${ending.messageId}:${ending.type === 'text-end' ? 'text' : 'thinking'}:${ending.contentIndex}`;
@@ -1239,7 +1330,7 @@ export const reduceChatProjection = (state: ChatProjection, event: ChatProjectio
     return {
       state: {
         ...state,
-        ...(corrected && view !== undefined
+        ...((corrected || replaced !== undefined) && view !== undefined
           ? { views: { ...state.views, [runId]: { ...view, streamVersion: (view.streamVersion ?? 0) + 1 } } }
           : {}),
         live: {
@@ -1249,6 +1340,22 @@ export const reduceChatProjection = (state: ChatProjection, event: ChatProjectio
         },
       },
     };
+  }
+  if (event.type === 'unanchor-live') {
+    const { live } = state;
+    if (live === undefined || !Object.values(live.blocks).some((block) => block.type !== 'tool' && block.anchored)) {
+      return { state };
+    }
+    const blocks = Object.fromEntries(
+      Object.entries(live.blocks).map(([key, block]): [string, Block] => {
+        if (block.type === 'tool' || block.anchored !== true) {
+          return [key, block];
+        }
+        const { anchored: _anchored, ...unanchored } = block;
+        return [key, unanchored];
+      }),
+    );
+    return { state: { ...state, live: { ...live, blocks } } };
   }
   if (event.type === 'clear-live') {
     if (state.live?.runId !== event.runId) {
@@ -1408,7 +1515,8 @@ export const chatProjectionLogic = createLogic<
       event.type !== 'remote' &&
       event.type !== 'pulls' &&
       event.type !== 'live' &&
-      event.type !== 'clear-live'
+      event.type !== 'clear-live' &&
+      event.type !== 'unanchor-live'
     ) {
       return undefined;
     }
@@ -1578,6 +1686,22 @@ const transcriptSources: TranscriptSources = new WeakMap();
 /** The same order with retracted runs kept, for the readers that ask for every request the log holds. */
 const transcriptSourcesWithRetracted: TranscriptSources = new WeakMap();
 
+/**
+ * Report the tool outputs a reduction settled before their input (WP6, R8): a recurrence of the producer the fold
+ * guards against. The reporter loads with the first such fold, off Home's critical path; a report that cannot be
+ * loaded or sent never disturbs the transcript.
+ */
+const reportSettledWithoutInput = async (message: MyUIMessage | undefined, count: number): Promise<void> => {
+  try {
+    const { reportToolOutputBeforeInput } = await loadCode(async () => import('#lib/chat-fold-reporting.js'), {
+      optional: true,
+    });
+    await reportToolOutputBeforeInput(message, count);
+  } catch {
+    // Reporting is best effort: the call is already shown as failed.
+  }
+};
+
 /** Each chunks value's reduction; an appended value continues the reduction of the value it extends. */
 const reductions = new WeakMap<ProjectedChunks, ChunkReduction>();
 
@@ -1595,6 +1719,10 @@ const reductionOf = (chunks: ProjectedChunks): ChunkReduction => {
   }
   const reduction = reduceChunks(chunksSince(chunks, base?.length ?? 0), base);
   reductions.set(chunks, reduction);
+  const settledWithoutInput = reduction.settledWithoutInput - (base?.settledWithoutInput ?? 0);
+  if (settledWithoutInput > 0) {
+    void reportSettledWithoutInput(reduction.message, settledWithoutInput);
+  }
   /* A reduced value is where a later walk stops, so its own ancestors (and their reductions) can be collected: a long
    * live run otherwise held every displayed snapshot of its answer until the overlay cleared. */
   extensions.delete(chunks);
@@ -1703,6 +1831,35 @@ export const selectTranscript = (
   return messages.length === previous.length && messages.every((message, index) => message === previous[index])
     ? previous
     : messages;
+};
+
+/** How the live filter sees one text or reasoning block (D6). @public */
+export type LiveAnchorView = Readonly<{
+  /** Its offset-less deltas apply: it was anchored on the current subscription, or it is closed. */
+  anchored: boolean;
+  /** It shows a checkpoint row's content and is not anchored: its live start is withheld. */
+  durableView: boolean;
+}>;
+
+/**
+ * Where one live block stands for the live filter: the overlay's block when the overlay is the run's, else the durable
+ * fold's, as the `live` event reads it.
+ *
+ * @param projection - The chat's projection.
+ * @param block - The block's run, message and content index.
+ * @returns How the filter sees it, or `undefined` when the page holds nothing of it.
+ * @public
+ */
+export const selectLiveAnchor = (
+  projection: Pick<ChatProjection, 'live' | 'blocks'>,
+  block: Readonly<Pick<Extract<AgentLiveEvent, { type: 'text-delta' }>, 'runId' | 'messageId' | 'contentIndex'>>,
+): LiveAnchorView | undefined => {
+  const { runId } = block;
+  const blocks = projection.live?.runId === runId ? projection.live.blocks : projection.blocks[runId];
+  const held = blocks?.[JSON.stringify([runId, block.messageId, block.contentIndex])];
+  return held === undefined || held.type === 'tool'
+    ? undefined
+    : { anchored: held.closed || held.anchored === true, durableView: isDurableView(held) };
 };
 
 /** @public */

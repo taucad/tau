@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.17.0 (2026-12-08)
+
+### Features
+
+- feat(ui): List each working copy and open a project by its id (W8) (#3409) (42b155223)
+- feat(ui): Give every working copy its own device key (W7) (#3397) (a694ca38e)
+- feat(filesystem): Guard aliased folders and restore a clone's identity from its remote (W6) (#3390) (ac565f7dd)
+- feat(ui): Key device state by working copy (W5) (#3383) (3ddbf4774)
+- feat(revisions): Run revisions per working copy and hold a copied folder from the cloud (W4) (#3375) (993a3c337)
+- feat(chat): Admit each tool part for display against its schemas and demote the unreadable ones (WP3) (#3366) (fed10370f)
+- feat(ui): Offer Machines as one Experimental setting, off by default (#3339) (b4b4c9947)
+- feat(api-llm-gateway): Move GPT-6 Astra and Sol to GPT-6.2 (#3344) (5183c2f02)
+- feat(chat): Add a human-prose flag that selects plain-language reply guidance (#3312) (501f4146a)
+- feat(chat-ui): Add the agent prose policy and its plain-words host text (#3321) (ee28f56c5)
+- feat(desktop): Provision the Windows sandbox at install and set it up only on a click (#3320) (021b32a63)
+- feat(ui): Draw agent question cards like Claude's decision card and tidy late answers (#3314) (de5e1ddc2)
+- feat(runtime): Hand shared interrupt words to the client so a superseded build stops its running native call (#3302) (2e9a40121)
+
+### Fixes
+
+- fix(chat): Address review findings on the tool card overhaul (#3453) (908985c14)
+- fix(revisions): Stop a camera save from flipping the project dirty in desktop Chrome (#3408) (ab9c39f7c)
+- fix(ui): Close the tool part isolation review findings (privacy, gate, seam, approvals) (#3381) (522d66d55)
+- fix(chat-ui): Address CodeRabbit findings from the chat reconnect W8 follow-up (#3295) (f4138ace3)
+- fix(backup): Admit every first backup and ship backup admission observability (#3310) (4c6fa3ef3)
+
+### Performance
+
+- perf(revisions): Read cold chat records from the catalogue first (E4e) (#3296) (baddb4451)
+
+### Other changes
+
+- chore(root): Move to GeoSpec 0.7.1 (#3444) (726d12e4b)
+- chore(root): Release the npm packages as v0.1.0-beta.10 (#3417) (8f87cc756)
+- refactor(chat): Derive MyTools from the uiMessageTools registry (WP5) (#3380) (d5cc0cd89)
+- refactor(ui): Render every tool part through one typed renderer map over the registry (WP4) (#3376) (29fce0352)
+- refactor(revisions)!: Delete the row comparison (STO-25 close-out D1) (#3300) (3458f82c5)
+
 ## 0.16.0 (2026-12-03)
 
 ### Features

@@ -1,50 +1,85 @@
-import { FilePlus } from 'lucide-react';
-import type { ToolInvocation } from '@taucad/chat';
+import type { DiffStatsWithContent } from '@taucad/chat';
+import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { toolName } from '@taucad/chat/constants';
-import { CollapsibleFileOperation } from '#components/chat/chat-tool-file-operation.js';
+import { CollapsibleFileOperation, countTextLines, fileAction } from '#components/chat/chat-tool-file-operation.js';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
+
+/**
+ * A write's line counts as a person counts them: a final newline ends the last
+ * line instead of adding one, and an empty file has none. The host counts
+ * `split('\n')` pieces, so a 20-line file with its newline would read `+21`.
+ */
+export const createdFileStats = (diffStats: DiffStatsWithContent): DiffStatsWithContent => ({
+  ...diffStats,
+  linesAdded: countTextLines(diffStats.modifiedContent),
+  linesRemoved: countTextLines(diffStats.originalContent),
+});
+
+type CreatePart = AdmittedToolPart<typeof toolName.createFile>;
+
+/**
+ * A write still arriving: the file once its path is whole, and the content as it streams. Props rather than a
+ * component, so the pending and settled rows are one `CollapsibleFileOperation` and an opened preview stays open.
+ */
+const pendingCreateProps = (
+  part: Extract<CreatePart, { state: 'input-streaming' | 'input-available' }>,
+): React.ComponentProps<typeof CollapsibleFileOperation> => {
+  const { input } = part;
+  // The path is whole once the call is complete or the content has begun after it.
+  const isPathComplete = part.state === 'input-available' || input?.content !== undefined;
+  return {
+    operation: 'create',
+    targetFile: isPathComplete ? (input?.targetFile ?? '') : '',
+    toolStatus: part.state,
+    content: input?.content ?? '',
+  };
+};
 
 export function ChatMessageToolCreateFile({
   part,
 }: {
-  readonly part: ToolInvocation<typeof toolName.createFile>;
+  readonly part: AdmittedToolPart<typeof toolName.createFile>;
 }): React.JSX.Element {
   switch (part.state) {
     case 'input-streaming':
     case 'input-available': {
-      const { input } = part;
-      const targetFile = input?.targetFile ?? '';
-      const content = input?.content ?? '';
-
-      return (
-        <CollapsibleFileOperation
-          operation='create'
-          targetFile={targetFile}
-          toolStatus={part.state}
-          content={content}
-        />
-      );
+      return <CollapsibleFileOperation {...pendingCreateProps(part)} />;
     }
 
     case 'output-available': {
       const { input, output } = part;
-      const { targetFile, content } = input;
-      const { diffStats } = output;
+      const { targetFile } = input;
+      const diffStats = createdFileStats(output.diffStats);
+      const isOverwrite = output.diffStats.linesRemoved > 0 || output.diffStats.originalContent !== '';
+      const isEmpty = diffStats.modifiedContent === '';
+
+      if (isEmpty && !isOverwrite) {
+        return (
+          <CollapsibleFileOperation
+            operation='create'
+            enableFileLink
+            targetFile={targetFile}
+            toolStatus={part.state}
+            note='empty'
+          />
+        );
+      }
 
       return (
         <CollapsibleFileOperation
-          operation='create'
+          operation={isOverwrite ? 'replace' : 'create'}
           enableFileLink
           targetFile={targetFile}
           toolStatus={part.state}
-          content={content}
+          content={diffStats.modifiedContent}
           diffStats={diffStats}
+          {...(isEmpty ? { note: 'now empty' } : { copyContent: diffStats.modifiedContent })}
         />
       );
     }
 
     case 'output-error': {
-      return <ChatToolError errorText={part.errorText} icon={FilePlus} noun='file creation' />;
+      return <ChatToolError errorText={part.errorText} action={fileAction('create', part.input?.targetFile)} />;
     }
 
     case 'approval-requested':

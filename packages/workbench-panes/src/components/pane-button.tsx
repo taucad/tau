@@ -34,7 +34,7 @@ const paneButtonVariants = cva(
 );
 
 /** The `Button` size a pane button draws as: 28px, an icon or a label. */
-const buttonSizeOf = { icon: 'icon-sm', label: 'dense' } as const;
+const buttonSizeOf = { icon: 'icon-dense', label: 'dense' } as const;
 
 /**
  * The classes a surface gives a pane button at phone width and under a coarse pointer (Rules 2–4, 10): exactly what

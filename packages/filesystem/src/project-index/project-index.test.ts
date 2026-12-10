@@ -293,27 +293,6 @@ describe('ProjectIndex', () => {
       expect(index.entry('d')).toBeUndefined();
     });
 
-    it('should settle `observed` once the observations in flight at the call end, not later ones (E1b-2P)', async () => {
-      const index = observed([file('a.ts', 1, 1)]);
-      const first = index.beginObservation();
-      const steps: string[] = [];
-      const observing = (async () => {
-        await index.observed();
-        steps.push('observed');
-      })();
-      /* Begun after the call: not waited for. */
-      index.beginObservation();
-      /* A turn of the event loop: still waiting for the first. */
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve);
-      });
-      steps.push('first ends');
-      index.completeObservation(first, '', [file('a.ts', 1, 1)]);
-      await observing;
-
-      expect(steps).toEqual(['first ends', 'observed']);
-    });
-
     it('should let a walk begun after a measure’s stat merge over what the measure recorded (E1b-2P)', () => {
       const index = observed([file('a', 4, 50)]);
       /* A local write, its mtime still pending; a measure stats it at mtime 100, then a walk begins. */
@@ -2039,5 +2018,185 @@ describe('ProjectIndexes snapshot writes overtaken by a clear or close', () => {
     expect(await persisting).toBe('skipped');
     expect(await indexes.persist('/p')).toBe('skipped');
     expect(snapshotWrites()).toBe(0);
+  });
+});
+
+/* STO-25 #3251: `recordFacts` merges only facts read outside the racy window, never older, never of a path an external
+ * fact left unknown, and never over facts a write recorded before its mtime was known. */
+const blobOid = 'a'.repeat(40);
+const sha256 = 'b'.repeat(64);
+
+describe('ProjectIndex.recordFacts', () => {
+  const observed = (): ProjectIndex => {
+    const index = new ProjectIndex({ trustworthyMtime: true });
+    const start = index.beginObservation();
+    index.completeObservation(start, '', [{ path: 'a.ts', kind: 'file', size: 3, mtimeMs: 1000 }]);
+    return index;
+  };
+
+  it('should replace, never merge, facts read within the racy window of their bytes', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 1000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 1500 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts with an older read', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 20_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts of a path an external fact left unknown', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.invalidate('a.ts');
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+  });
+
+  it('should replace, never merge, facts a write recorded before its mtime was known', () => {
+    /* A write records sha256(A) with no mtime yet; B lands at the same size before the index sees it; a blob id read
+     * of B must not sit beside A's SHA-256, which the clock would later offer. */
+    const index = observed();
+    index.recordFile('a.ts', { size: 3, facts: { contentKind: 'text', sha256 }, observedAt: 500 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid });
+    expect(index.trusted('a.ts')).toBe(true);
+  });
+
+  it('should merge facts read outside the racy window, as before', () => {
+    const index = observed();
+    index.recordFacts('a.ts', { contentKind: 'text', sha256 }, { size: 3, mtimeMs: 1000, observedAt: 10_000 });
+    index.recordFacts('a.ts', { contentKind: 'text', blobOid }, { size: 3, mtimeMs: 1000, observedAt: 11_000 });
+
+    expect(index.factsFor('a.ts')).toEqual({ contentKind: 'text', blobOid, sha256 });
+  });
+});
+
+/* STO-25 W6 (ruling 35): a compare whose index was evicted mid-walk publishes nothing over the index opened after it. */
+describe('ProjectIndexes compare over an evicted index', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("should answer a cold compare with its own index's racy files, not an evicted walk's", async () => {
+    const { provider } = await durableRoot();
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await provider.writeFile('project/racy.txt', 'racy');
+    await provider.writeFile('project/other.txt', 'other');
+    const indexes = indexesOver(provider);
+    /* Opened by a scan: no facts, so its walks name nothing racy. */
+    await indexes.ready('/project');
+    /* Another tab stores facts read within the racy window of the file's mtime. */
+    const writer = indexesOver(provider);
+    await writer.facts('/project', ['racy.txt'], { digests: ['sha256'] });
+    expect(await writer.persist('/project')).toBe('written');
+
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const statGate = Promise.withResolvers<void>();
+    const statReached = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    const stat = provider.stat.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project') {
+        listings += 1;
+        if (listings === 1) {
+          /* The warm walk holds its listing until the index it walks is gone. */
+          listed.resolve();
+          await listing.promise;
+        } else {
+          /* The reopened index's walk meets an external fact, so its open refreshes one path after it. */
+          indexes.invalidate('/project/other.txt');
+        }
+      }
+      return rows;
+    });
+    vi.spyOn(provider, 'stat').mockImplementation(async (path) => {
+      if (path === 'project/other.txt') {
+        statReached.resolve();
+        await statGate.promise;
+      }
+      return stat(path);
+    });
+
+    const evicted = indexes.compare('/project');
+    await listed.promise;
+    indexes.evict('/project');
+    const reopened = indexes.compare('/project');
+    await statReached.promise;
+    listing.resolve();
+    await expect(evicted).resolves.toMatchObject({ racy: [] });
+    statGate.resolve();
+
+    await expect(reopened).resolves.toMatchObject({ racy: ['racy.txt'] });
+    indexes.dispose();
+    writer.dispose();
+  });
+
+  it('should answer a cold compare whose open was evicted with the racy files of the index that replaced it', async () => {
+    const { provider } = await durableRoot();
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    await provider.writeFile('project/racy.txt', 'racy');
+    const writer = indexesOver(provider);
+    await writer.facts('/project', ['racy.txt'], { digests: ['sha256'] });
+    expect(await writer.persist('/project')).toBe('written');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.evict('/project');
+    listing.resolve();
+
+    await expect(compared).resolves.toMatchObject({ racy: ['racy.txt'] });
+    indexes.dispose();
+    writer.dispose();
+  });
+
+  it('should not compare a cold root again once the indexes close while its open walks', async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.txt', 'a');
+    const indexes = indexesOver(provider);
+    const listing = Promise.withResolvers<void>();
+    const listed = Promise.withResolvers<void>();
+    const readdirWithStats = provider.readdirWithStats.bind(provider);
+    let listings = 0;
+    vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path) => {
+      const rows = await readdirWithStats(path);
+      if (path === 'project' && ++listings === 1) {
+        listed.resolve();
+        await listing.promise;
+      }
+      return rows;
+    });
+
+    const compared = indexes.compare('/project');
+    await listed.promise;
+    indexes.dispose();
+    listing.resolve();
+
+    await expect(compared).resolves.toStrictEqual({ checked: 0, mismatched: [], racy: [] });
+    expect(listings).toBe(1);
+    expect(indexes.get('/project')).toBeUndefined();
   });
 });

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
+import type * as DrawerModule from '@taucad/ui/components/drawer';
 import { ChatParameters } from '#routes/w.$workspace.$project/chat-parameters.js';
 
 vi.mock('#hooks/use-project-availability.js', () => ({
@@ -382,39 +383,60 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
   ),
 }));
 
+const docked = vi.hoisted(() => ({ isDocked: false }));
+vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => docked.isDocked }));
+vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
+  ...(await importOriginal<typeof DrawerModule>()),
+  useIsInsideDrawer: () => docked.isDocked,
+}));
+
 vi.mock('@taucad/ui/components/keyboard', () => ({
   useKeybinding: () => ({ formattedKeyCombination: 'Ctrl+X' }),
 }));
 
-vi.mock('#components/ui/floating-panel.js', () => ({
-  FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
-  FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid='panel-body'>{children}</div>
-  ),
-  FloatingPanelContentHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelContentTitle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  FloatingPanelClose: ({ label }: { readonly label?: string }) => (
-    <button type='button' aria-label={label}>
-      Close
-    </button>
-  ),
-  FloatingPanelMenuButton: ({
-    children,
-    onClick,
-    ...rest
-  }: {
-    children: React.ReactNode;
-    onClick?: () => void;
-    'aria-label'?: string;
-  }) => (
-    <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
-      {children}
-    </button>
-  ),
-  FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+vi.mock('#components/ui/floating-panel.js', async () => {
+  const { PaneHeaderSlot } = await import('@taucad/workbench-panes/paneview/pane-header-slots');
+  return {
+    FloatingPanel: ({ children }: { children: React.ReactNode }) => <div data-testid='floating-panel'>{children}</div>,
+    FloatingPanelContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelContentBody: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid='panel-body'>{children}</div>
+    ),
+    FloatingPanelContentHeaderActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    FloatingPanelMenuButton: ({
+      children,
+      onClick,
+      ...rest
+    }: {
+      children: React.ReactNode;
+      onClick?: () => void;
+      'aria-label'?: string;
+    }) => (
+      <button type='button' aria-label={rest['aria-label']} onClick={onClick}>
+        {children}
+      </button>
+    ),
+    FloatingPanelButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    /* As the real header does in a phone drawer: it marks where a pane's title and actions go. */
+    PaneHeader: ({ title }: { readonly title: string }) => (
+      <div data-testid='panel-header'>
+        {docked.isDocked ? (
+          <>
+            <PaneHeaderSlot name='title'>
+              <span>{title}</span>
+            </PaneHeaderSlot>
+            <PaneHeaderSlot name='end' />
+          </>
+        ) : (
+          <span>{title}</span>
+        )}
+        <button type='button' aria-label={`Close ${title}`}>
+          Close
+        </button>
+      </div>
+    ),
+  };
+});
 
 vi.mock('@taucad/ui/components/key-shortcut', () => ({
   KeyShortcut: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -445,10 +467,6 @@ vi.mock('#routes/w.$workspace.$project/use-chat-interface-state.js', () => ({
     _panelId: string,
     defaults: { isExpanded: boolean; size?: number },
   ) => defaults,
-}));
-
-vi.mock('@taucad/files-ui/components/files/export-selector', () => ({
-  ExportSelector: () => <div data-testid='export-selector'>ExportSelector</div>,
 }));
 
 vi.mock('@taucad/ui/components/context-menu', () => ({
@@ -537,6 +555,7 @@ vi.mock('@taucad/ui/components/dropdown-menu', () => ({
 
 describe('ChatParameters', () => {
   beforeEach(() => {
+    docked.isDocked = false;
     mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
     mockSetParameters.mockClear();
     mockSetGeometryUnitParameters.mockClear();
@@ -563,6 +582,34 @@ describe('ChatParameters', () => {
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Close Parameters' })).toBeInTheDocument();
+  });
+
+  it('should draw one header in a phone drawer: the pane hands its More, Reset first, to the panel header (Rule 6, OP17)', () => {
+    docked.isDocked = true;
+    mockGeometryUnits.set('main.ts', mockCadRef);
+
+    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+
+    const header = screen.getByTestId('panel-header');
+    expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
+    expect(within(header).getByText('Parameters')).toBeInTheDocument();
+    // Rule 6a: Reset folds behind the pane's ⋯, so the drawer bar's end stays ⋯ and the filter toggle.
+    const menu = within(header).getByTestId('dropdown-menu-content');
+    expect(within(menu).getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Reset parameters');
+    expect(within(header).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
+  });
+
+  it('should make the panel title the unit picker capsule in a phone drawer with several units', () => {
+    docked.isDocked = true;
+    mockGeometryUnits.set('main.ts', mockCadRef);
+    mockGeometryUnits.set('helper.ts', mockCadRef2);
+
+    render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+
+    const header = screen.getByTestId('panel-header');
+    expect(within(header).queryByText('Parameters')).not.toBeInTheDocument();
+    const capsule = within(header).getByRole('button', { name: 'Compilation unit: main.ts' });
+    expect(capsule).toHaveAttribute('data-title-capsule');
   });
 
   it('should render single geometry unit inside PaneviewReact', async () => {
@@ -927,7 +974,7 @@ describe('ParametersPanelHeader context menu', () => {
     ]);
   });
 
-  it('renders Quick Export and Close renderer items in dropdown menu', async () => {
+  it('renders Close renderer and no Quick export item in the dropdown menu', async () => {
     mockGeometryUnits.set('main.ts', mockCadRef);
     mockGeometryUnits.set('helper.ts', mockCadRef2);
 
@@ -939,8 +986,7 @@ describe('ParametersPanelHeader context menu', () => {
     const closeItems = screen.getAllByText('Close renderer');
     expect(closeItems.length).toBeGreaterThan(0);
 
-    const quickExportLabels = screen.getAllByText('Quick export');
-    expect(quickExportLabels.length).toBeGreaterThan(0);
+    expect(screen.queryByText('Quick export')).toBeNull();
   });
 
   it('renders the same items in the right-click context menu', async () => {
@@ -949,8 +995,9 @@ describe('ParametersPanelHeader context menu', () => {
 
     render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
 
-    expect(screen.getAllByTestId('context-menu-content').length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId('context-menu-sub-content').length).toBeGreaterThan(0);
+    const contextItems = screen.getAllByTestId('context-menu-item').map((node) => node.textContent);
+    expect(contextItems).toEqual(expect.arrayContaining([expect.stringContaining('Close renderer')]));
+    expect(screen.queryByTestId('context-menu-sub-content')).toBeNull();
   });
 
   it('dispatches destroyGeometryUnit when "Close" is selected', async () => {

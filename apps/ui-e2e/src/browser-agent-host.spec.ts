@@ -383,20 +383,26 @@ const activityUxScript: readonly GatewayScriptTurn[] = [
 /*
  * The reasoning disclosure, as the product renders it today: one trigger
  * `Button` named by the thought and one `role='region'` body named
- * `<label> details` (`chat-message-reasoning.tsx:78-101`). The label is
- * `Thinking…` while the last block is still streaming and `Thought briefly` /
- * `Thought for N seconds` once it has ended (`:68-69`), so both locators admit
- * either spelling.
+ * `<label> details` (`chat-message-reasoning.tsx`). The label is `Thinking`
+ * while the last block is still streaming; once it has ended it is the title
+ * the thought wrote for itself (`reasoningTitle`), else `Thought briefly` /
+ * `Thought for N seconds`. While it is the live line, a titled thought is named
+ * by that title too, so the locators admit every spelling.
  */
+const thoughtTitle = 'Confirming test completion and readiness';
 const reasoningTrigger = selectors.getByRole('button', {
-  name: /^(?:Thinking…|Thought (?:briefly|for \d+ seconds?))$/u,
+  name: new RegExp(`^(?:Thinking|${thoughtTitle}|Thought (?:briefly|for \\d+ seconds?))$`, 'u'),
 });
 const reasoningBody = selectors.getByRole('region', {
-  name: /^(?:Thinking…|Thought (?:briefly|for \d+ seconds?)) details$/u,
+  name: new RegExp(`^(?:Thinking|${thoughtTitle}|Thought (?:briefly|for \\d+ seconds?)) details$`, 'u'),
 });
-/* A streaming thought names itself `Thinking…` and rests closed until the reader opens it (#2816: only the reader
- * opens a transcript disclosure), so its live text is read through this line. */
-const liveReasoningTrigger = selectors.getByRole('button', { name: 'Thinking…', exact: true });
+/* A streaming thought rests closed until the reader opens it (#2816: only the reader opens a transcript disclosure),
+ * so its live text is read through this line. As the live turn's trailing group its line is the live line, named by
+ * the title the thought wrote for itself when it has one (`reasoningTitle`, as Claude does), else `Thinking`; its elapsed time is a timer, which
+ * never contributes to the button's name. */
+const liveReasoningTrigger = selectors.getByRole('button', {
+  name: new RegExp(`^(?:Thinking|${thoughtTitle})$`, 'u'),
+});
 
 /** Wait for the streaming thought's closed line, then open it as a reader does. */
 const openLiveReasoning = async (): Promise<void> => {
@@ -416,7 +422,8 @@ describe('live reasoning and activity', () => {
     /* Opening a line while the turn runs keeps the turn unfolded until the next request (#2860), so the settled
      * group below stays in view until the reload. */
     await openLiveReasoning();
-    const firstReasoning = selectors.getByText('Confirming test completion and readiness', { exact: true });
+    /* The line names the thought by the same title, so the body's copy is the later one in the page. */
+    const firstReasoning = selectors.getByText(thoughtTitle, { exact: true }).last();
     await target.expectVisible(firstReasoning, 30_000);
     expect(
       await target.evaluateLocator(firstReasoning, (element) => {
@@ -453,11 +460,12 @@ describe('live reasoning and activity', () => {
      * unmounts its rows: the thought is reachable only through `Read files`. */
     await target.expectCount(reasoningBody, 0);
     await target.click(activityTrigger);
-    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    await target.expectVisible(selectors.getByText(/Read honeycomb\.js/u), 30_000);
     /* A settled thought behind a message that has content stays collapsed. */
     await target.expectCount(reasoningBody, 0);
 
-    const thoughtTrigger = selectors.getByRole('button', { name: /^Thought (?:briefly|for \d+ seconds?)$/u });
+    /* Settled, the thought reads the title it wrote for itself. */
+    const thoughtTrigger = selectors.getByRole('button', { name: thoughtTitle, exact: true });
     await target.expectVisible(thoughtTrigger, 30_000);
     await target.click(thoughtTrigger);
     await target.expectVisible(reasoningBody, 30_000);
@@ -482,7 +490,7 @@ describe('live reasoning and activity', () => {
       const labelBounds = label.getBoundingClientRect();
       return {
         centerDelta: Math.abs(iconBounds.y + iconBounds.height / 2 - (labelBounds.y + labelBounds.height / 2)),
-        usesExactToken: icon.classList.contains('size-3'),
+        usesExactToken: icon.classList.contains('size-3.5'),
       };
     });
     expect(alignment?.usesExactToken).toBe(true);
@@ -490,7 +498,7 @@ describe('live reasoning and activity', () => {
 
     /* The narrow viewport mounts the mobile chat tree (`chat-interface.tsx`), so both disclosures start over. */
     await target.click(activityTrigger);
-    await target.expectVisible(selectors.getByText(/Read public\/models\/honeycomb\.js/u), 30_000);
+    await target.expectVisible(selectors.getByText(/Read honeycomb\.js/u), 30_000);
     await target.click(thoughtTrigger);
     await target.expectVisible(reasoningBody, 30_000);
     await target.screenshot(selectors.getByCss('body'), 'agent-activity-exact-light-narrow.png');
@@ -844,6 +852,40 @@ describe('seeded first turn', () => {
     expect(eventLog(tree).filter((event) => event.type === 'run.lifecycle' && event.state === 'admitted')).toHaveLength(
       1,
     );
+  });
+});
+
+describe('a second page of a running chat', () => {
+  /*
+   * Chat reconnect charter G1 and W3 (D7): the second page's worker does not hold the chat, so it relays the holder's
+   * frames and asks the holder for its tail. Before W3 a page opened while the step was parked mid-block showed none of
+   * the block until the step's rows were durable.
+   */
+  test("shows the parked step's text on a page opened while the step is parked inside it", async () => {
+    await prepareBrowserHost('home');
+    await submitAndWaitForPartial();
+    const url = new URL(await target.currentUrl());
+    await target.openSecondary(`${url.pathname}${url.search}`);
+    try {
+      try {
+        await target.expectVisible(selectors.getByCss(composer), 60_000, 'secondary');
+      } catch {
+        await target.click(selectors.getByCss('[aria-label="Toggle Chat lane"]'), undefined, 'secondary');
+        await target.expectVisible(selectors.getByCss(composer), 60_000, 'secondary');
+      }
+      /* The durable user message shows the second page reads this chat. */
+      await target.expectVisible(selectors.getByText(seedPrompt, { exact: true }).first(), 60_000, 'secondary');
+      await target.expectVisible(selectors.getByText(partialText, { exact: true }).first(), 30_000, 'secondary');
+      /* Still parked: neither page shows the step's final text yet. */
+      expect(await target.isVisible(selectors.getByText(finalText, { exact: true }))).toBe(false);
+      expect(await target.isVisible(selectors.getByText(finalText, { exact: true }).first(), 'secondary')).toBe(false);
+
+      await target.releaseAgentHostGatewayFixture();
+      await target.expectVisible(selectors.getByText(finalText, { exact: true }), 120_000);
+      await target.expectVisible(selectors.getByText(finalText, { exact: true }).first(), 60_000, 'secondary');
+    } finally {
+      await target.closeSecondary();
+    }
   });
 });
 

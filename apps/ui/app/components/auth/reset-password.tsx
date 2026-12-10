@@ -8,7 +8,8 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { Field, FieldDescription, FieldError, FieldGroup } from '@taucad/ui/components/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@taucad/ui/components/input-group';
 import { Spinner } from '@taucad/ui-kit/components/spinner';
@@ -16,6 +17,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Label } from '@taucad/ui/components/label';
 import { passwordResetSignInState } from '#components/auth/sign-in.js';
 import { isDesktopTarget } from '#lib/build-target.js';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 export type ResetPasswordProps = {
   className?: string;
@@ -93,7 +95,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
   }
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <CardTitle level={1} variant='title'>
           {localization.auth.resetPassword}
@@ -136,6 +138,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
 
                 <InputGroupAddon align='inline-end'>
                   <InputGroupButton
+                    surface='none'
                     aria-label={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                     title={isPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword}
                     onClick={() => {
@@ -184,6 +187,7 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
 
                   <InputGroupAddon align='inline-end'>
                     <InputGroupButton
+                      surface='none'
                       aria-label={
                         isConfirmPasswordVisible ? localization.auth.hidePassword : localization.auth.showPassword
                       }
@@ -214,12 +218,15 @@ export function ResetPassword({ className }: ResetPasswordProps): React.JSX.Elem
         <div className='mt-4 flex w-full flex-col items-center gap-3'>
           <FieldDescription className='text-center'>
             {localization.auth.rememberYourPassword}{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               {localization.auth.signIn}
             </Link>
           </FieldDescription>
         </div>
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

@@ -379,6 +379,11 @@ const hoverName = async (
  * @param isOpenAtLoad - Whether the lane is open when the page loads (the tab is at least 720 px wide).
  */
 const checkTabChrome = async (root: Frame | Page, isOpenAtLoad: boolean): Promise<void> => {
+  /* A tab under 768 px starts with the viewer bar closed behind its toggle. */
+  const showTools = root.getByRole('button', { name: 'Show viewer tools' });
+  if ((await showTools.count()) > 0) {
+    await showTools.click();
+  }
   const bar = root.getByRole('group', { name: 'Viewer controls' });
   const barSnapshot = await bar.ariaSnapshot();
   expect(barSnapshot.trimEnd()).toMatch(/- button "Viewer settings"$/u);
@@ -563,6 +568,19 @@ describe('the viewer page in an MCP Apps host', () => {
       await expect.poll(async () => recorded(page, 'displayModeRequests')).toEqual(['fullscreen']);
       await frame.getByRole('group', { name: 'Viewer controls' }).waitFor();
       expect(await frame.getByRole('button', { name: 'Open full view' }).count()).toBe(0);
+      /* R2, I3: the bar lays out by the canvas column's published width tier, and no box around it is a query
+       * container. */
+      const around = await frame.getByRole('group', { name: 'Viewer controls' }).evaluate((controls) => {
+        const containers: string[] = [];
+        for (let element = controls.parentElement; element; element = element.parentElement) {
+          if (getComputedStyle(element).containerType !== 'normal') {
+            containers.push(element.tagName);
+          }
+        }
+        return { tier: controls.closest<HTMLElement>('[data-viewer-width]')?.dataset['viewerWidth'], containers };
+      });
+      expect(around.containers).toEqual([]);
+      expect(around.tier).toMatch(/^(?:xs|sm|md|lg|xl)$/u);
       await capture(page, 'basic-host-fullscreen');
       await checkTabChrome(frame, true);
 

@@ -607,6 +607,7 @@ export type ResidentAgentWorker = Readonly<{
  */
 const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWorker => {
   const tabId = randomUuid();
+  /* By route key (`authority.projectId`): one registration and one provided host per working copy (audit row 22). */
   const projects = new Map<string, ProjectRegistration>();
   let current: Incarnation | undefined;
   /** The agent host's last code load failure, kept for a use after the page took the worker's failures over (FP10). */

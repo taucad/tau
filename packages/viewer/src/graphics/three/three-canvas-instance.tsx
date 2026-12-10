@@ -9,6 +9,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 
 import type { RendererInstance } from '#graphics/three/renderer.js';
 import { RenderFpsOverlay } from '#graphics/three/render-fps-overlay.jsx';
 import { renderLoopObservers } from '#graphics/three/render-loop-observer.js';
+import { canvasResizeSettle, createCanvasResizeHold, stretchCanvas } from '#graphics/three/canvas-resize-hold.js';
+import type { CanvasResizeHold } from '#graphics/three/canvas-resize-hold.js';
 import { createControlsAdapter } from '#graphics/three/adapters/controls-adapter.js';
 import type { CameraInput, CameraInputRouting } from '#graphics/three/controls/camera-wheel-router.js';
 import { createTauR3fGlProp } from '#graphics/three/canvas-three-gl.js';
@@ -20,6 +22,7 @@ import { OverlayDepthProvider, SceneOverlay } from '#graphics/three/scene-overla
 import { ModelEmphasisOverlay } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { Scene } from '#graphics/three/scene.jsx';
 import { AxesHelper } from '#graphics/three/react/axes-helper.jsx';
+import { PageBackgroundProvider } from '#graphics/three/react/page-background.jsx';
 import { ThreeGraphicsBackendProvider } from '#graphics/three/three-graphics-backend-context.jsx';
 import type { ThreeContextProperties } from '#graphics/three/three-viewer-properties.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
@@ -36,6 +39,32 @@ import { selectGraphicsViewportGizmoLocked } from '#machines/graphics.machine.js
 import type { CanvasHostRoot } from '#graphics/three/three-canvas-instance-host.js';
 import type { CanvasEvent, CanvasFailure, CanvasRef, CanvasSnapshot } from '#machines/canvas.machine.js';
 import type { webglContextMachine } from '#machines/webgl-context.machine.js';
+
+/** Applies a measured size: both React roots commit it, then one frame draws at it in the same delivery. */
+const applyCanvasResize = (getState: () => RootState | undefined, measure: () => void): void => {
+  const previousSize = getState()?.size;
+  // Commit both React roots before drawing: the camera, composer and gizmo
+  // must see the new viewport in the same task that draws it, a mount's
+  // prepaint ResizeObserver delivery or a held resize's settle.
+  flushThreeSync(() => {
+    flushSync(measure);
+  });
+  const state = getState();
+  if (state && state.size !== previousSize && state.size.width > 0 && state.size.height > 0) {
+    const render = (): void => {
+      state.advance(performance.now(), false);
+    };
+    const observer = renderLoopObservers.get(state.gl.domElement);
+    if (observer) {
+      observer.withResizeSubmission(render);
+    } else {
+      render();
+    }
+    // Advance runs outside R3F's demand loop. Retain its normal followup
+    // so controls damping/useFrame invalidations cannot be consumed here.
+    state.invalidate();
+  }
+};
 
 /** The world up axis graphics keeps, read when the camera's up changes. */
 const selectGraphicsUpDirection = (graphicsRef: ReturnType<typeof useGraphics>): 'x' | 'y' | 'z' =>
@@ -219,32 +248,29 @@ export function ThreeCanvasInstance({
         typeof ResizeObserver === 'undefined'
           ? undefined
           : class extends ResizeObserver {
+              readonly #hold: CanvasResizeHold;
+
               public constructor(callback: ResizeObserverCallback) {
-                super((entries, observer) => {
-                  const previousSize = rootRef.current?.root.get().size;
-                  // Commit both React roots before drawing: the camera, composer and gizmo
-                  // must see the new viewport in this same prepaint ResizeObserver delivery.
-                  flushThreeSync(() => {
-                    flushSync(() => {
-                      callback(entries, observer);
-                    });
-                  });
-                  const state = rootRef.current?.root.get();
-                  if (state && state.size !== previousSize && state.size.width > 0 && state.size.height > 0) {
-                    const render = (): void => {
-                      state.advance(performance.now(), false);
-                    };
-                    const observer = renderLoopObservers.get(state.gl.domElement);
-                    if (observer) {
-                      observer.withResizeSubmission(render);
-                    } else {
-                      render();
-                    }
-                    // Advance runs outside R3F's demand loop. Retain its normal followup
-                    // so controls damping/useFrame invalidations cannot be consumed here.
-                    state.invalidate();
-                  }
+                const hold = createCanvasResizeHold({
+                  settle: canvasResizeSettle,
+                  hold: () => stretchCanvas(rootRef.current?.root.get().gl.domElement),
                 });
+                super((entries, observer) => {
+                  hold.deliver(() => {
+                    applyCanvasResize(
+                      () => rootRef.current?.root.get(),
+                      () => {
+                        callback(entries, observer);
+                      },
+                    );
+                  });
+                });
+                this.#hold = hold;
+              }
+
+              public override disconnect(): void {
+                this.#hold.cancel();
+                super.disconnect();
               }
             },
     }),
@@ -368,35 +394,37 @@ export function ThreeCanvasInstance({
     >
       <CanvasRendererLifetime factory={glProperty} />
       {/* Both execution backends consume node materials. Effective API is reported above after init. */}
-      <ThreeGraphicsBackendProvider value='webgpu'>
-        <OverlayDepthProvider>
-          <Scene
-            enableGizmo={enableGizmo}
-            enableDamping={enableDamping}
-            enableZoom={enableZoom}
-            enablePan={enablePan}
-            secondaryMouseButtonMode={secondaryMouseButtonMode}
-            stageOptions={stageOptions}
-            zoomSpeed={zoomSpeed}
-            gizmoContainer={gizmoContainer}
-            gizmoStyle={gizmoStyle}
-            orbitStyle={cameraInput?.orbitStyle}
-          >
-            {children}
-          </Scene>
-          <PostProcessing settings={postProcessingSettings} />
-          {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
-          <ModelEmphasisOverlay />
-          <SceneOverlay overlayActive={enableAxes || enableGrid}>
-            {enableAxes ? <AxesHelper /> : null}
-            {enableGrid ? <Grid /> : null}
-          </SceneOverlay>
-          {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
-        </OverlayDepthProvider>
-        {showRenderFps && isTauDebugEnabled ? (
-          <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
-        ) : null}
-      </ThreeGraphicsBackendProvider>
+      <PageBackgroundProvider>
+        <ThreeGraphicsBackendProvider value='webgpu'>
+          <OverlayDepthProvider>
+            <Scene
+              enableGizmo={enableGizmo}
+              enableDamping={enableDamping}
+              enableZoom={enableZoom}
+              enablePan={enablePan}
+              secondaryMouseButtonMode={secondaryMouseButtonMode}
+              stageOptions={stageOptions}
+              zoomSpeed={zoomSpeed}
+              gizmoContainer={gizmoContainer}
+              gizmoStyle={gizmoStyle}
+              orbitStyle={cameraInput?.orbitStyle}
+            >
+              {children}
+            </Scene>
+            <PostProcessing settings={postProcessingSettings} />
+            {isInspectorEnabled ? <WebGpuInspectorOverlay /> : null}
+            <ModelEmphasisOverlay />
+            <SceneOverlay overlayActive={enableAxes || enableGrid}>
+              {enableAxes ? <AxesHelper /> : null}
+              {enableGrid ? <Grid /> : null}
+            </SceneOverlay>
+            {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
+          </OverlayDepthProvider>
+          {showRenderFps && isTauDebugEnabled ? (
+            <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />
+          ) : null}
+        </ThreeGraphicsBackendProvider>
+      </PageBackgroundProvider>
     </Canvas>
   );
 

@@ -11,8 +11,9 @@ import {
   Pencil,
   RotateCw,
   Trash2,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import { RowLabel } from '@taucad/ui/components/row-label';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import {
   AlertDialog,
@@ -146,17 +147,17 @@ export function ConflictDecision({
             };
             return (
               <li key={path} className='flex flex-col gap-1'>
-                <span className='flex min-w-0 items-start gap-2'>
-                  <FileText aria-hidden className='mt-px size-3.5 shrink-0 text-muted-foreground' />
-                  <span className='min-w-0 text-xs break-all'>{path}</span>
-                </span>
                 {/* A parameter record is choose-one: the keys both sides set say what the choice decides. */}
-                {keys === undefined || keys.length === 0 ? null : (
-                  <span className='text-xs text-muted-foreground sm:pl-5'>{`Both changed ${keys.join(', ')}`}</span>
-                )}
+                <RowLabel
+                  className='items-start'
+                  icon={<FileText aria-hidden className='mt-px size-3.5 shrink-0 text-muted-foreground' />}
+                  description={keys === undefined || keys.length === 0 ? undefined : `Both changed ${keys.join(', ')}`}
+                >
+                  <span className='text-xs break-all'>{path}</span>
+                </RowLabel>
                 {/* The Keeps and the tools are pairs that wrap as pairs, so a narrow
                     card never shows Edit manually alone. */}
-                <span className='flex flex-wrap items-center gap-2 sm:pl-5'>
+                <span className='flex flex-wrap items-center gap-2 sm:pl-5.5'>
                   <span className='flex flex-wrap items-center gap-2'>
                     {(['mine', 'theirs'] as const).map((choice) => (
                       <ActionButton
@@ -345,6 +346,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
       <Button
         ref={buttonRef}
         size='xs'
+        glyph='xs'
         variant='ghost'
         disabled={conflict.busy}
         className='text-muted-foreground'
@@ -352,7 +354,7 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
           setRemoval({ isBusy: false, error: undefined });
         }}
       >
-        <Trash2 aria-hidden className='size-3' />
+        <Trash2 aria-hidden />
         Dismiss this conflict…
       </Button>
       <AlertDialog
@@ -585,7 +587,7 @@ export function BranchMenu({
                 onClose(branch);
               }}
             >
-              <X aria-hidden />
+              <CloseIcon aria-hidden />
               Close branch
             </DropdownMenuItem>
           </>

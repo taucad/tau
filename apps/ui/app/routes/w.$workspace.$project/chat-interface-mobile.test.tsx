@@ -191,7 +191,7 @@ const renderShell = (): ReturnType<typeof render> =>
 function resolveLength(
   expression: string,
   classes: string,
-  environment: { readonly viewportHeight: number; readonly safeAreaBottom: number },
+  environment: { readonly viewportHeight: number; readonly safeAreaTop: number; readonly safeAreaBottom: number },
 ): number {
   const variables = new Map<string, string>([['--spacing', '4px']]);
   for (const [, name, value] of classes.matchAll(/\[(--[\w-]+):([^\s\]]+(?:\([^\]]*\))?)\]/gu)) {
@@ -210,6 +210,7 @@ function resolveLength(
         }
         return `(${value})`;
       })
+      .replaceAll('env(safe-area-inset-top)', `(${environment.safeAreaTop})`)
       .replaceAll('env(safe-area-inset-bottom)', `(${environment.safeAreaBottom})`);
   }
   source = source
@@ -390,37 +391,107 @@ describe('ChatInterfaceMobile', () => {
   });
 
   it.each([
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 0.5 },
-    { width: 390, viewportHeight: 844, safeAreaBottom: 34, snapPoint: 0.5 },
-    { width: 390, viewportHeight: 844, safeAreaBottom: 34, snapPoint: 1 },
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 0.25 },
-    { width: 320, viewportHeight: 640, safeAreaBottom: 0, snapPoint: 1 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 1 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.25 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 1 },
+    // The installed iOS app: a 59px status bar above the viewport's top (G6).
+    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 1 },
   ])(
-    'should end the open surface at the top of the nav at $width×$viewportHeight (snap $snapPoint, inset $safeAreaBottom px)',
-    async ({ viewportHeight, safeAreaBottom, snapPoint }) => {
+    'should end the open surface on the safe-area bottom over the hidden nav at $width×$viewportHeight (snap $snapPoint, insets $safeAreaTop/$safeAreaBottom px)',
+    async ({ viewportHeight, safeAreaTop, safeAreaBottom, snapPoint }) => {
       state.drawerOpen = true;
-      state.activeTab = 'chat';
+      state.activeTab = 'parameters';
       state.activeSnapPoint = snapPoint;
       renderShell();
 
-      const surface = await screen.findByRole('region', { name: 'Chat' });
+      const surface = await screen.findByRole('region', { name: 'Parameters' });
       const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
-      const environment = { viewportHeight, safeAreaBottom };
-      // Vaul shows the top `snapPoint` of the viewport-tall sheet; its 1px top border and the grabber row come first, then the surface.
-      const visible = typeof snapPoint === 'string' ? Number.parseFloat(snapPoint) : snapPoint * viewportHeight;
-      const sheetTop = viewportHeight - visible;
+      const environment = { viewportHeight, safeAreaTop, safeAreaBottom };
+      /* The sheet's box is the viewport capped by its `max-h`, standing on the screen bottom; vaul translates it down by
+       * `(1 - snapPoint) × innerHeight`. Its 1px top border and the grabber row come first, then the surface. */
+      const maxHeight = /data-\[vaul-drawer-direction=bottom\]:max-h-\[(\S+)\]/u.exec(drawer.className)?.[1];
+      const box = Math.min(viewportHeight, resolveLength(maxHeight!, drawer.className, environment));
+      const sheetTop = viewportHeight - box + (1 - snapPoint) * viewportHeight;
       const topBorder = drawer.classList.contains('data-[vaul-drawer-direction=bottom]:border-t') ? 1 : 0;
       const grabber = resolveLength('var(--drawer-handle-height)', drawer.className, environment);
       const surfaceBottom =
         sheetTop + topBorder + grabber + resolveLength(surface.style.height, drawer.className, environment);
-      const navTop = viewportHeight - resolveLength('var(--nav-offset)', drawer.className, environment);
+      // OP50: the nav is hidden under the open drawer, which docks on the safe area.
+      const safeAreaLine = viewportHeight - resolveLength('var(--nav-offset)', drawer.className, environment);
 
       // An 8px grabber row: its bar ends where the surface's header begins.
       expect(grabber).toBe(8);
       expect(topBorder).toBe(1);
-      expect(surfaceBottom).toBeCloseTo(navTop);
+      expect(surfaceBottom).toBeCloseTo(safeAreaLine);
+      expect(safeAreaLine).toBe(viewportHeight - safeAreaBottom);
+      // C2: the sheet's top is the detent's line plus the top inset, so at full its grabber is below the status bar.
+      expect(sheetTop).toBeCloseTo((1 - snapPoint) * viewportHeight + safeAreaTop);
+      // The viewer's padding is the sheet's visible height, so the two stay in step.
+      const viewer = [...document.querySelectorAll<HTMLElement>('div')].find((element) =>
+        element.style.paddingBottom.includes('dvh'),
+      );
+      expect(resolveLength(viewer!.style.paddingBottom, drawer.className, environment)).toBeCloseTo(
+        viewportHeight - sheetTop,
+      );
     },
   );
+
+  /* OP26, OP50: the workbench drawer is docked, full width over the tab bar, which is hidden (not dimmed) while it is
+   * open and shown again once it closes to the Model view. */
+  it('should dock the open drawer over the hidden nav and show the nav again once it closes', async () => {
+    state.drawerOpen = true;
+    state.activeTab = 'parameters';
+    renderShell();
+
+    const surface = await screen.findByRole('region', { name: 'Parameters' });
+    const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
+    expect(drawer).toHaveAttribute('data-placement', 'docked');
+    expect(drawer.className).toContain('[--nav-height:0px]');
+    expect(screen.queryByRole('navigation', { name: 'Workbench' })).toBeNull();
+    expect(document.querySelector('nav[aria-label="Workbench"]')).toHaveAttribute('hidden');
+    expect(document.querySelector('[data-slot="drawer-overlay"]')).toBeNull();
+
+    act(() => {
+      selectSurface('viewer');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('navigation', { name: 'Workbench' })).toBeVisible();
+    });
+  });
+
+  /* Only the grabber and the pane's header drag the workbench drawer, so the body's scrolling and gestures never move
+   * it; and the drawer's own fill is the pane's surface, so the grabber row and header match the body. */
+  it('should drag the workbench drawer from its header only and paint it the pane surface from the grabber down', async () => {
+    state.drawerOpen = true;
+    state.activeTab = 'chat';
+    renderShell();
+
+    const surface = await screen.findByRole('region', { name: 'Chat' });
+    const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
+    // A handle-only drawer's grabber is the height slider; the pane's header is a grab strip of its own (`PaneHeader`).
+    expect(within(drawer).getByRole('slider', { name: 'Drawer height' })).toHaveAttribute('data-slot', 'drawer-handle');
+    expect(drawer).toHaveClass('[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]');
+    // The site's surface replaces the primitive's default ground, never both, and no pane swaps it for its own.
+    expect(drawer).not.toHaveClass('[--drawer-surface:var(--drawer-ground)]');
+    expect(drawer.className).not.toContain('parameters-panel-body');
+    // Inside the drawer a pane's own grounds resolve to that surface, so header and content cannot differ (Rule 6a).
+    expect(surface).toHaveClass('[--background:var(--drawer-surface)]', '[--sidebar-background:var(--drawer-surface)]');
+  });
+
+  /* OP83: the chat fills the drawer, so the composer's pinned slot holds the visible bottom; other surfaces take the
+   * detent's visible height. */
+  it('should give the chat the whole drawer for its pinned composer', async () => {
+    state.drawerOpen = true;
+    state.activeTab = 'chat';
+    renderShell();
+
+    const surface = await screen.findByRole('region', { name: 'Chat' });
+    expect(surface.style.height).toBe('');
+    expect(surface).toHaveClass('flex-1');
+  });
 
   /* A stylesheet with a precedence suspends its nearest boundary until it loads. First rendered under the session gate
    * (the viewer's dock), it suspended the layout's boundary above the gate after the session was acquired, and the hide
@@ -433,14 +504,41 @@ describe('ChatInterfaceMobile', () => {
     expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
   });
 
-  it('should hold the model above the nav and its home-indicator inset while no surface is open', () => {
+  /* OP11 and S1 of `docs/research/app-styling-performance.md`: the nav's own owner reads the soft keyboard and hides the
+   * nav under it, so no rule on `:root` tests the drawers (I7). The keyboard covers the bar wherever the field is. */
+  it('should hide the nav while a soft keyboard is up, whatever field has it, and bring it back once it goes', () => {
+    const viewport = Object.assign(new EventTarget(), { height: globalThis.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    state.drawerOpen = false;
+    state.activeTab = 'viewer';
+    renderShell();
+
+    const dock = document.querySelector('[data-slot="mobile-navigation-dock"]');
+    expect(dock).not.toBeNull();
+    expect(dock).toHaveClass('data-[keyboard=open]:hidden');
+    expect(dock).not.toHaveAttribute('data-keyboard');
+    act(() => {
+      viewport.height = globalThis.innerHeight - 300;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).toHaveAttribute('data-keyboard', 'open');
+    expect(dock?.className).not.toContain(':has(');
+    act(() => {
+      viewport.height = globalThis.innerHeight;
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    expect(dock).not.toHaveAttribute('data-keyboard');
+  });
+
+  it('should run the model under the floating nav, lifting the viewer dock above it, while no surface is open', () => {
     state.drawerOpen = false;
     state.activeTab = 'viewer';
     renderShell();
 
     const viewerBox = screen.getByRole('button', { name: 'Viewer controls' }).parentElement!;
-    expect(viewerBox.style.paddingBottom).toBe('var(--nav-offset)');
-    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_env(safe-area-inset-bottom))]');
+    expect(viewerBox.style.paddingBottom).toBe('0px');
+    expect(viewerBox).toHaveClass('[&_[data-slot=viewer-controls-dock]]:mb-(--nav-offset)');
+    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_var(--nav-gap))]');
   });
 
   /* Progressive Loading Policy rules 17 and 21: a sheet at full covers the viewer, which is inert there, so the sheet
@@ -649,31 +747,6 @@ describe('ChatInterfaceMobile', () => {
     renderShell();
 
     const surface = await screen.findByRole('region', { name: 'Agents' });
-    expect(surface).not.toHaveFocus();
-  });
-
-  it('should owe no focus after a person chooses the surface already open', async () => {
-    state.drawerOpen = true;
-    state.activeTab = 'parameters';
-    renderShell();
-    const navigation = screen.getByRole('navigation', { name: 'Workbench' });
-    fireEvent.click(within(navigation).getByRole('button', { name: 'Parameters' }));
-
-    // The app closes the sheet and later opens the same surface itself: that visit takes no focus.
-    act(() => {
-      selectSurface('viewer');
-    });
-    await waitFor(() => {
-      expect(screen.queryByRole('region', { name: 'Parameters' })).not.toBeInTheDocument();
-    });
-    act(() => {
-      selectSurface('parameters');
-    });
-
-    const surface = await screen.findByRole('region', { name: 'Parameters' });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
     expect(surface).not.toHaveFocus();
   });
 
@@ -1118,8 +1191,12 @@ describe('ChatInterfaceMobile', () => {
     state.activeTab = 'parameters';
     renderShell();
 
-    const chat = within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'Chat' });
-    expect(chat).toHaveAccessibleDescription(description);
+    // The open drawer hides the nav (OP50); the cue is there for when it closes to the Model view.
+    const chat = document.querySelector<HTMLElement>('nav[aria-label="Workbench"] [data-destination="chat"]')!;
+    expect(chat.closest('nav')).toHaveAttribute('hidden');
+    expect(document.querySelector(`#${CSS.escape(chat.getAttribute('aria-describedby')!)}`)).toHaveTextContent(
+      description,
+    );
   });
 
   it('should not cue Chat for a checkout conflict or settings issue alone, which the status line owns (I4)', () => {
@@ -1261,11 +1338,6 @@ describe('ChatInterfaceMobile on load', () => {
     const composer = await screen.findByRole('textbox', { name: 'Message' });
     fireEvent.change(composer, { target: { value: 'half-typed draft' } });
 
-    // Choosing the open surface leaves the restored sheet and its composer where they are.
-    fireEvent.click(
-      within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'Chat' }),
-    );
-    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(composer);
     expect(composer).toHaveValue('half-typed draft');
 
     act(() => {
@@ -1330,7 +1402,7 @@ describe('ChatInterfaceMobile on load', () => {
     act(() => {
       selectSurface('editor');
     });
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 1 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 0.5 });
     expect(workspace()).toHaveAttribute('data-mobile-tab', 'editor');
   });
 });

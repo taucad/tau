@@ -22,17 +22,32 @@ type SessionAnswer = Readonly<{
 }>;
 type ProjectsAnswer = Readonly<{ projects: ReadonlyArray<Readonly<{ id: string }>> }>;
 
-const { mockCreateProject, mockSession, mockProjects } = vi.hoisted(() => ({
+const { mockCreateProject, mockSession, mockProjects, device } = vi.hoisted(() => ({
   mockCreateProject: vi.fn(),
   mockSession: vi.fn<() => SessionAnswer>(),
   mockProjects: vi.fn<() => ProjectsAnswer>(),
+  /* What a fresh listing and the project's rows read on this device: nothing, unless a case puts a copy here. */
+  device: { listed: [] as unknown[], rows: [] as unknown[] },
 }));
 
 vi.mock('@better-auth-ui/react', () => ({ useSession: () => mockSession() }));
 vi.mock('#lib/auth-client.js', () => ({ authClient: {} }));
 vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => mockProjects() }));
 vi.mock('#hooks/use-project-manager.js', () => ({
-  useProjectManager: () => ({ createProject: mockCreateProject, getProjects: async () => [] }),
+  useProjectManager: () => ({
+    createProject: mockCreateProject,
+    getProjectListing: async () => ({
+      projects: device.listed,
+      conflicts: [],
+      recoveries: [],
+      workspaceBindingRepairs: [],
+    }),
+  }),
+}));
+/* No working-copy rows unless a case puts a copy here: the granted project is not on this device, so the open clones it. */
+vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getWorkingCopiesOfProject: async () => device.rows,
 }));
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -95,6 +110,8 @@ describe('AcceptInvitation', () => {
       isPending: false,
     });
     mockProjects.mockReturnValue({ projects: [] });
+    device.listed = [];
+    device.rows = [];
     mockCreateProject.mockResolvedValue({
       id: 'proj_shared00000000000000',
       slugs: { workspaceSlug: 'home', projectSlug: 'shared-housing' },
@@ -136,6 +153,36 @@ describe('AcceptInvitation', () => {
     expect(mockCreateProject).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'proj_shared00000000000000', files: {} }),
     );
+  });
+
+  /* An invitation accepted on a page that has just loaded, for a project already in Home: the page's own listing is
+   * still empty, which is not "no copy here". The open reads a fresh listing and opens the Home copy, never asking
+   * about a folder that is not connected and never cloning beside it. */
+  it('opens the Home copy of a granted project from a cold page whose listing is still loading', async () => {
+    const workingCopyId = 'wc_homecopy0000000000000';
+    device.listed = [
+      {
+        projectId: 'proj_shared00000000000000',
+        slugs: { workspaceSlug: 'home', projectSlug: 'housing' },
+        library: { workingCopyId, projectId: 'proj_shared00000000000000', lastActivityAt: 3 },
+      },
+    ];
+    device.rows = [
+      {
+        workingCopyId,
+        projectId: 'proj_shared00000000000000',
+        origin: 'cloned',
+        backend: 'opfs',
+        providerBasePath: '/housing',
+      },
+    ];
+    mountRoute();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pathname').textContent).toBe('/w/home/housing');
+    });
+    expect(mockCreateProject).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   /* F2: `useSession().data` is `null` when signed out, not `undefined`. The

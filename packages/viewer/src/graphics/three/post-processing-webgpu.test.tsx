@@ -326,6 +326,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// The page-background step reads scene state through a render-update uniform; its pixels are covered by the viewer
+// parity captures and page-background.browser.test.ts.
+vi.mock('#graphics/three/page-background-output.js', () => ({
+  createPageBackground: () => (_uv: unknown, toneMapped: unknown) => toneMapped,
+}));
+
 vi.mock('@react-three/fiber', () => ({
   useFrame: (callback: Parameters<typeof mocks.setFrame>[0], priority: number) => {
     switch (priority) {
@@ -878,6 +884,16 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
     mocks.glRender.mockClear();
     mocks.getRestoreDepth()?.();
     expect(mocks.glRender).not.toHaveBeenCalled();
+  });
+
+  it('should ask for no frame when retargeted: the presented change asks for the frame that draws it', async () => {
+    const mounted = await mount();
+    mocks.invalidate.mockClear();
+
+    act(() => mocks.getRetarget()?.(mocks.orthographicCamera, mocks.snapshot));
+
+    expect(mocks.invalidate).not.toHaveBeenCalled();
+    mounted.unmount();
   });
 
   it('should retarget one live graph and frame without rebuilding camera resources', async () => {

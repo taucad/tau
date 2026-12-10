@@ -51,20 +51,35 @@ export function useChatPermissionMode(projectId: string | undefined, chatId: str
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
+  /*
+   * The chat a save is for travels with it, fixed when the save is asked for: a save that runs after the composer has
+   * moved to another chat still writes, and caches, the chat it was asked for.
+   */
   const { mutateAsync, isPending } = useMutation({
-    mutationFn: async ({ mode, confirmed }: { mode: PermissionMode; confirmed: boolean }) => {
-      if (!enabled) {
+    mutationFn: async ({
+      mode,
+      confirmed,
+      target,
+    }: {
+      mode: PermissionMode;
+      confirmed: boolean;
+      target: Readonly<{ projectId: string; chatId: string }> | undefined;
+    }) => {
+      if (bridge === undefined || target === undefined) {
         throw new Error('This chat has no permission mode.');
       }
-      return bridge.setChatMode(await chatOf(projectId, chatId), mode, confirmed);
+      return bridge.setChatMode(await chatOf(target.projectId, target.chatId), mode, confirmed);
     },
-    onSuccess: (mode) => {
-      queryClient.setQueryData(key, mode);
+    onSuccess: (mode, { target }) => {
+      if (target !== undefined) {
+        queryClient.setQueryData(permissionKeys.chat(target.projectId, target.chatId), mode);
+      }
     },
   });
+  const target = enabled ? { projectId, chatId } : undefined;
   return {
     mode: enabled ? data : undefined,
-    setMode: async (mode, confirmed) => mutateAsync({ mode, confirmed }),
+    setMode: async (mode, confirmed) => mutateAsync({ mode, confirmed, target }),
     isSaving: isPending,
   };
 }

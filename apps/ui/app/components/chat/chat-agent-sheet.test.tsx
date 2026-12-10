@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Drawer, DrawerContent, DrawerTitle } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type { Model, ResolvedModel } from '#hooks/use-models.js';
@@ -220,11 +221,11 @@ describe('ChatAgentSheet', () => {
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
     renderSheet();
 
-    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High, recommended' });
+    const trigger = screen.getByRole('button', { name: 'Agent and model: Fable 5.1, effort High' });
     expect(within(trigger).getByTestId('svg-icon')).toHaveAttribute('data-icon', 'claude');
     expect(trigger).toHaveTextContent('High');
-    /* The model's default level carries the Recommended badge on the trigger too. */
-    expect(within(trigger).getByText('Recommended')).toHaveAttribute('data-slot', 'trigger-recommended');
+    /* Recommended is shown only inside the sheet, never on the closed trigger (OP77). */
+    expect(within(trigger).queryByText('Recommended')).toBeNull();
   });
 
   it('holds a fixed-width placeholder, never the raw id or an empty label, until the catalog names the model', () => {
@@ -247,6 +248,11 @@ describe('ChatAgentSheet', () => {
     const effortRow = screen.getByRole('button', { name: 'Effort for Fable 5.1: High, recommended. Change' });
     expect(effortRow).toMatchTextContent(/^EffortRecommendedHigh$/u);
     expect(within(effortRow).getByText('Recommended')).toHaveAttribute('data-slot', 'sheet-effort-recommended');
+    /* OP81: the value never truncates; the label gives way; the badge is the muted one (A11). */
+    expect(within(effortRow).getByText('High')).toHaveClass('shrink-0', 'whitespace-nowrap');
+    expect(within(effortRow).getByText('High')).not.toHaveClass('truncate');
+    expect(within(effortRow).getByText('Effort')).toHaveClass('min-w-0', 'truncate');
+    expect(within(effortRow).getByText('Recommended')).toHaveClass('bg-muted', 'text-muted-foreground');
   });
 
   it('chooses a level on the effort page, Recommended on the model’s default and the lede after the last level', async () => {
@@ -357,11 +363,53 @@ describe('ChatAgentSheet', () => {
       );
       /* A click, not a pointer sequence: vaul reads drag geometry jsdom does not lay out. */
       fireEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
-      expect(screen.getByPlaceholderText('Search models…')).not.toHaveFocus();
+      /* Eight models or fewer: no magnifier, and nothing that raises the keyboard (R3-4). */
+      expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+      expect(screen.queryByPlaceholderText('Search models…')).toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'Back to settings' }));
       fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
       expect(screen.getByPlaceholderText('Search agents…')).not.toHaveFocus();
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
+  it('pushes the sheet as a page of the docked chat drawer on a phone, never a second drawer', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex()];
+    const focusEditor = vi.fn();
+    try {
+      render(
+        <TooltipProvider>
+          <Drawer open modal={false}>
+            <DrawerContent placement='docked' aria-describedby={undefined}>
+              <DrawerTitle>Chat</DrawerTitle>
+              <ChatAgentSheet agentConfig={noConfig} placements={state.placements} focusEditor={focusEditor} />
+            </DrawerContent>
+          </Drawer>
+        </TooltipProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: /^Agent and model/u });
+      fireEvent.click(trigger);
+      const page = await screen.findByRole('region', { name: 'Agent and model' });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(page.closest('[data-slot=drawer-content]')).toHaveAttribute('data-pushed');
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      /* The first view takes the page's Back; a view under it brings its own, and Back steps to the first view. */
+      expect(within(page).getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      fireEvent.click(within(page).getByRole('button', { name: 'Agent: Tau. Change' }));
+      expect(within(page).queryByRole('button', { name: 'Back' })).toBeNull();
+      fireEvent.click(within(page).getByRole('button', { name: 'Back to settings' }));
+      expect(screen.getByRole('region', { name: 'Agent and model' })).toBeInTheDocument();
+
+      fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Agent and model' })).toBeNull();
+      });
+      expect(document.querySelectorAll('[data-slot=drawer-content]')).toHaveLength(1);
+      expect(document.querySelector('[data-slot=drawer-content]')).not.toHaveAttribute('data-pushed');
+      expect(focusEditor).toHaveBeenCalled();
     } finally {
       viewport.isMobile = false;
     }
@@ -375,7 +423,8 @@ describe('ChatAgentSheet', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
     /* Browsing an agent changes nothing, and the way back is to the agents. */
     expect(setActiveExecution).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText('Search Codex models…')).toHaveFocus();
+    /* One model: no search field (R3-4), so the list takes focus and the keyboard drives its rows. */
+    expect(screen.getByRole('listbox').closest('[cmdk-root]')).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Back to agents' })).toMatchTextContent(/^Back$/u);
     await userEvent.click(screen.getByRole('option', { name: 'GPT-5.6-Sol' }));
 
@@ -456,6 +505,23 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByText('EXTERNAL_AGENT_AUTH_REQUIRED')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
     expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('keeps Back on a refused agent’s view in a drawer, which has no models header', async () => {
+    viewport.isMobile = true;
+    state.placements = [codex('EXTERNAL_AGENT_AUTH_REQUIRED')];
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Codex, unavailable' }));
+      expect(screen.getByText("Codex can't start on this computer")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Back to agents/u }));
+      expect(screen.getByRole('option', { name: 'Codex, unavailable' })).toBeInTheDocument();
+    } finally {
+      viewport.isMobile = false;
+    }
   });
 
   it('asks for a fresh listing each time it opens, so a fixed agent can clear', async () => {
@@ -822,7 +888,7 @@ describe('ChatAgentSheet', () => {
     renderSheet(vi.fn(), { options: [effort], valueOf: (option) => option.currentValue, select: vi.fn() });
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium, recommended' }),
+      screen.getByRole('button', { name: 'Agent and model: Claude Code, Opus 5.5, effort Medium' }),
     );
     await userEvent.click(screen.getByRole('button', { name: /^Model: .*Change$/u }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
@@ -979,15 +1045,46 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('option', { name: /^Fable 5\.1/u })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('heads an external agent’s single list only with the search field', async () => {
+  it('heads an external agent’s single list with neither a host heading nor, at eight models or fewer, a search field', async () => {
     state.placements = [codex()];
     renderSheet();
     await openSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
     await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
 
-    expect(screen.getByPlaceholderText('Search Codex models…')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search Codex models…')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Codex' })).toBeNull();
+  });
+
+  it('searches an agent’s models only above eight, inline on a desktop and behind a magnifier on a phone (R3-4)', async () => {
+    const nine = Array.from({ length: 9 }, (_, index) => ({ id: `gpt-5.${index}`, name: `GPT-5.${index}` }));
+    const manyCodex = (): AgentHostPlacementTarget => {
+      const target = codex();
+      return { ...target, externalAgents: [{ ...target.externalAgents![0]!, models: nine, defaultModel: 'gpt-5.0' }] };
+    };
+    state.placements = [manyCodex()];
+    renderSheet();
+    await openSheet();
+    await userEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
+    expect(screen.getByPlaceholderText('Search Codex models…')).toHaveFocus();
+    cleanup();
+
+    viewport.isMobile = true;
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      fireEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Codex' }));
+      /* The sheet's header holds the title and a magnifier; the field opens, focused, only on a tap. */
+      expect(screen.queryByPlaceholderText('Search Codex models…')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      expect(screen.getByPlaceholderText('Search Codex models…')).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus();
+    } finally {
+      viewport.isMobile = false;
+    }
   });
 
   describe('pinned models', () => {

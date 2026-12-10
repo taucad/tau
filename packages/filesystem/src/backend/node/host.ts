@@ -1202,6 +1202,9 @@ const runOperation = async (
     case 'stat': {
       return provider.stat(request.path);
     }
+    case 'realPath': {
+      return provider.realPath(request.path);
+    }
     case 'getFileMode': {
       return (provider.getFileMode ?? refuseFileMode)(request.path);
     }

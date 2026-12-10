@@ -1,6 +1,7 @@
 import { Box, LayoutGrid, MessageCircle, SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { tabBarClass, tabBarHeight, tabBarHiddenHeight, tabBarItemClass } from '@taucad/ui/components/tab-bar.variants';
 import { cn } from '@taucad/ui/utils/cn';
 import { useTourAnchor } from '#components/tour/tour-anchors.js';
 
@@ -21,34 +22,30 @@ export type MobileWorkbenchDestinationCue = Readonly<{
 
 /**
  * The nav's height contract, set on the shell and on any portalled surface that sits above the nav: `--nav-height` is
- * the button row (its top border, 40px targets and 2px of padding), and `--nav-offset` adds the home-indicator inset beneath it.
+ * the 48px floating capsule, and `--nav-offset` adds the gap beneath it (`--nav-gap`, above the home indicator).
+ * The shared tab bar's (`tabBarHeight`), named for the workbench.
  */
-export const mobileWorkbenchNavigationHeight =
-  '[--nav-height:calc(var(--spacing)*11)] [--nav-offset:calc(var(--nav-height)_+_env(safe-area-inset-bottom))]';
+export const mobileWorkbenchNavigationHeight = `${tabBarHeight}`;
 
-const navigationRowClass = cn(
-  'grid h-(--nav-offset) shrink-0 auto-cols-fr grid-flow-col items-center gap-1 rounded-none border-x-0 border-t border-b-0 bg-background px-2 pt-px',
-  // One row whatever the text size: the row's height is fixed (--nav-height), so a destination that wrapped to a
-  // second row would sit under the viewport's edge. 1px border + 1px + 40px buttons + 2px fills --nav-height
-  // exactly; the home-indicator inset goes below the buttons.
-  'pb-[calc(var(--spacing)*0.5_+_env(safe-area-inset-bottom))]',
-  mobileWorkbenchNavigationHeight,
-);
-const destinationClass =
-  'flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-transparent text-xs';
-const activeDestinationClass = 'border-border bg-background font-medium text-foreground';
+/**
+ * The contract while the nav is hidden under a workbench drawer or the All sheet (OP50, OP51): `--nav-height` is 0, so
+ * `--nav-offset` is the home-indicator inset alone and the drawer docks on it. Set it in place of
+ * {@link mobileWorkbenchNavigationHeight} wherever the nav is given `isHidden`.
+ */
+export const mobileWorkbenchNavigationHiddenHeight = `${tabBarHiddenHeight}`;
 
 /**
  * The frame's selected destination, from `data-frame-tab` on `<html>` (the pre-paint script's, then the frame's on the
- * client); with none, the model. Literal for Tailwind.
+ * client); with none, the model. The frame's items are spans with no `aria-current`, so the selected look is keyed on the
+ * root attribute here, as `tabBarItemClass` draws it. Literal for Tailwind.
  */
 const frameSelectedClass: Readonly<Record<Destination, string>> = {
-  chat: '[:root[data-frame-tab=chat]_&]:border-border [:root[data-frame-tab=chat]_&]:bg-background [:root[data-frame-tab=chat]_&]:font-medium [:root[data-frame-tab=chat]_&]:text-foreground',
+  chat: '[:root[data-frame-tab=chat]_&]:bg-accent [:root[data-frame-tab=chat]_&]:font-medium [:root[data-frame-tab=chat]_&]:text-foreground [:root[data-frame-tab=chat]_&]:edge-needed:border [:root[data-frame-tab=chat]_&]:edge-needed:border-(--control-edge)',
   parameters:
-    '[:root[data-frame-tab=parameters]_&]:border-border [:root[data-frame-tab=parameters]_&]:bg-background [:root[data-frame-tab=parameters]_&]:font-medium [:root[data-frame-tab=parameters]_&]:text-foreground',
+    '[:root[data-frame-tab=parameters]_&]:bg-accent [:root[data-frame-tab=parameters]_&]:font-medium [:root[data-frame-tab=parameters]_&]:text-foreground [:root[data-frame-tab=parameters]_&]:edge-needed:border [:root[data-frame-tab=parameters]_&]:edge-needed:border-(--control-edge)',
   model:
-    '[:root[data-frame-tab=model]_&]:border-border [:root[data-frame-tab=model]_&]:bg-background [:root[data-frame-tab=model]_&]:font-medium [:root[data-frame-tab=model]_&]:text-foreground [:root:not([data-frame-tab])_&]:border-border [:root:not([data-frame-tab])_&]:bg-background [:root:not([data-frame-tab])_&]:font-medium [:root:not([data-frame-tab])_&]:text-foreground',
-  all: '[:root[data-frame-tab=all]_&]:border-border [:root[data-frame-tab=all]_&]:bg-background [:root[data-frame-tab=all]_&]:font-medium [:root[data-frame-tab=all]_&]:text-foreground',
+    '[:root[data-frame-tab=model]_&]:bg-accent [:root[data-frame-tab=model]_&]:font-medium [:root[data-frame-tab=model]_&]:text-foreground [:root[data-frame-tab=model]_&]:edge-needed:border [:root[data-frame-tab=model]_&]:edge-needed:border-(--control-edge) [:root:not([data-frame-tab])_&]:bg-accent [:root:not([data-frame-tab])_&]:font-medium [:root:not([data-frame-tab])_&]:text-foreground [:root:not([data-frame-tab])_&]:edge-needed:border [:root:not([data-frame-tab])_&]:edge-needed:border-(--control-edge)',
+  all: '[:root[data-frame-tab=all]_&]:bg-accent [:root[data-frame-tab=all]_&]:font-medium [:root[data-frame-tab=all]_&]:text-foreground [:root[data-frame-tab=all]_&]:edge-needed:border [:root[data-frame-tab=all]_&]:edge-needed:border-(--control-edge)',
 };
 
 /**
@@ -62,15 +59,11 @@ const frameSelectedClass: Readonly<Record<Destination, string>> = {
  */
 export function MobileWorkbenchNavigationFrame({ className }: { readonly className?: string }): React.JSX.Element {
   return (
-    <div data-frame-part='tab-bar' className={cn(navigationRowClass, className)}>
+    <div data-frame-part='tab-bar' className={cn(tabBarClass, tabBarHeight, className)}>
       {destinations.map(({ id, label, icon: Icon }) => (
-        <span
-          key={id}
-          data-destination={id}
-          className={cn(destinationClass, 'text-muted-foreground', frameSelectedClass[id])}
-        >
+        <span key={id} data-destination={id} className={cn(tabBarItemClass, frameSelectedClass[id])}>
           <span className='relative'>
-            <Icon aria-hidden className='size-4' />
+            <Icon aria-hidden />
           </span>
           <span className='max-w-full truncate'>{label}</span>
         </span>
@@ -79,18 +72,38 @@ export function MobileWorkbenchNavigationFrame({ className }: { readonly classNa
   );
 }
 
-/** The mobile workbench's primary destinations; secondary surfaces live under All. */
+/**
+ * The mobile workbench's primary destinations; secondary surfaces live under All. The shared tab bar
+ * (`tab-bar.variants`): full-height destinations with 44px targets in a 48px floating capsule, the current one filled
+ * (OP14, Rule 4).
+ *
+ * @param props - The current destination, the choice handler, cues, and the bar's hidden and All states.
+ * @returns The Workbench navigation landmark.
+ */
 export function MobileWorkbenchNavigation({
   active,
   onSelect,
   className,
   cues,
+  isHidden = false,
+  isAllOpen,
 }: {
   readonly active: string;
   readonly onSelect: (destination: Destination) => void;
   readonly className?: string;
   /** Cues by destination; the name stays the label, the cue is its description (I6). */
   readonly cues?: Partial<Record<Destination, MobileWorkbenchDestinationCue>>;
+  /**
+   * Hide the bar while a workbench drawer or the All sheet covers it (OP50, OP51): it is not rendered visible, never
+   * dimmed under a scrim, and `data-state="hidden"` tells the drawer, which sets
+   * {@link mobileWorkbenchNavigationHiddenHeight} so it docks on the safe area. It shows again when the drawer closes.
+   */
+  readonly isHidden?: boolean;
+  /**
+   * Whether the All sheet is open. Given, All is the sheet's trigger: `aria-haspopup="dialog"` and `aria-expanded`
+   * follow it (Rule 8's open-trigger ARIA).
+   */
+  readonly isAllOpen?: boolean;
 }): React.JSX.Element {
   const cueId = useId();
   /* One region shows at a time on a phone, so the product tour places a tip beside the entry for its target's region. */
@@ -101,7 +114,13 @@ export function MobileWorkbenchNavigation({
     all: useTourAnchor('mobile-tab-all'),
   };
   return (
-    <nav aria-label='Workbench' className={cn(navigationRowClass, className)}>
+    <nav
+      aria-label='Workbench'
+      data-slot='workbench-tab-bar'
+      hidden={isHidden}
+      data-state={isHidden ? 'hidden' : 'shown'}
+      className={cn(tabBarClass, tabBarHeight, className)}
+    >
       {destinations.map(({ id, label, icon: Icon }) => {
         const cue = cues?.[id];
         return (
@@ -110,16 +129,16 @@ export function MobileWorkbenchNavigation({
             ref={tourAnchors[id]}
             aria-current={active === id ? 'page' : undefined}
             aria-describedby={cue ? `${cueId}-${id}` : undefined}
+            aria-haspopup={id === 'all' && isAllOpen !== undefined ? 'dialog' : undefined}
+            aria-expanded={id === 'all' && isAllOpen !== undefined ? isAllOpen : undefined}
+            data-destination={id}
             onClick={() => {
               onSelect(id);
             }}
-            className={cn(
-              destinationClass,
-              active === id ? activeDestinationClass : 'text-muted-foreground hover:bg-accent/60',
-            )}
+            className={tabBarItemClass}
           >
             <span className='relative'>
-              <Icon aria-hidden className='size-4' />
+              <Icon aria-hidden />
               {cue ? (
                 <span
                   aria-hidden
@@ -133,7 +152,7 @@ export function MobileWorkbenchNavigation({
                 />
               ) : null}
             </span>
-            {/* One line: the button is 40px for an icon and a line, so large text truncates the label, never the target. */}
+            {/* One line: the button is 36px for an icon and a line, so large text truncates the label, never the target. */}
             <span className='max-w-full truncate'>{label}</span>
             {cue ? (
               // Hidden from the name computation, still read as the description.

@@ -56,7 +56,9 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
     return 'unchanged';
   }
   const family = activityFamily(part);
-  if (family === 'edit') {
+  /* A parameter change rewrites the model's values just as a file edit rewrites its source, and an install writes the
+   * project's packages. */
+  if (family === 'edit' || family === 'parameter-edit' || family === 'packages') {
     /* Arranging the panes changes the view, not the model. */
     if (part.type === `tool-${arrangeWorkbench}` || agentToolName(part) === arrangeWorkbench) {
       return 'unchanged';
@@ -64,7 +66,8 @@ const callEffect = (part: MyMessagePart): StoppedTurnModelState => {
     /* A change that came back happened; one that failed or never answered may have landed in part. */
     return state === 'output-available' ? 'changed' : 'maybe-changed';
   }
-  if (family === 'execute' || (family === 'other' && isUnplacedWrite(part))) {
+  /* A foreign MCP tool may write anywhere its server reaches. */
+  if (family === 'execute' || family === 'mcp' || (family === 'other' && isUnplacedWrite(part))) {
     return 'maybe-changed';
   }
   return 'unchanged';

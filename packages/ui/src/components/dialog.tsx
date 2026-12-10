@@ -1,12 +1,11 @@
-import { useResponsiveSurfaceContainer } from '#hooks/responsive-surface.js';
+import { useOverlayContainer } from '#hooks/responsive-surface.js';
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { XIcon } from 'lucide-react';
 import { cn } from '#utils/cn.js';
 import { Button } from '#components/button.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { headingVariants } from '#components/heading.variants.js';
-import { useFullscreenElement } from '#hooks/use-fullscreen-element.js';
+import { CloseIcon } from '#components/close-icon.js';
 
 /** Bounds the content to the dynamic viewport less its margin and scrolls its body on both axes (D4.7, D4.9). */
 const overlayScrollClass = 'max-h-[calc(100dvh-2rem)] overflow-x-auto overflow-y-auto';
@@ -44,7 +43,7 @@ function DialogTrigger({ ...properties }: React.ComponentProps<typeof DialogPrim
 }
 
 /**
- * Portals dialog content into the document body.
+ * Portals dialog content into the application's overlay root.
  *
  * @public
  * @example <caption>Render content through the dialog portal.</caption>
@@ -56,15 +55,8 @@ function DialogTrigger({ ...properties }: React.ComponentProps<typeof DialogPrim
  * ```
  */
 function DialogPortal({ ...properties }: React.ComponentProps<typeof DialogPrimitive.Portal>): React.JSX.Element {
-  const fullscreenElement = useFullscreenElement();
-  const surfaceContainer = useResponsiveSurfaceContainer();
-  return (
-    <DialogPrimitive.Portal
-      data-slot='dialog-portal'
-      container={surfaceContainer ?? fullscreenElement}
-      {...properties}
-    />
-  );
+  const container = useOverlayContainer();
+  return <DialogPrimitive.Portal data-slot='dialog-portal' container={container} {...properties} />;
 }
 
 /**
@@ -154,15 +146,16 @@ function DialogContent({
         <ControlSurface surface={undefined}>
           {children}
           <DialogPrimitive.Close asChild data-slot='dialog-close'>
-            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. */}
+            {/* At phone width a chrome circle (OP27): 44px, outlined, inset from the corner. From `md` up under a coarse
+                pointer the 28px control reaches 8px into the free corner, a 44px tap (Rule 1). */}
             <Button
               variant='ghost'
-              size='icon-sm'
+              size='icon-dense'
               surface='chrome'
               controlSize='chrome'
-              className='absolute top-2.5 right-2.5 text-muted-foreground'
+              className='absolute top-2.5 right-2.5 text-muted-foreground touch-reach-2'
             >
-              <XIcon />
+              <CloseIcon />
               <span className='sr-only'>Close</span>
             </Button>
           </DialogPrimitive.Close>

@@ -13,6 +13,7 @@ import { SessionsProvider } from '#hooks/use-sessions.js';
 import type { FocusHostFixture } from '#runtime/app-runtime-focus.fixture.js';
 import { createSessionsActor } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener, SessionWiring } from '#services/sessions-store.js';
+import type { ChatKey } from '#services/chat-session-store.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { openSessionRuntimeStandIn } from '#runtime/project-runtime.session.fixture.js';
 import { sessionRuntimeWork } from '#runtime/project-runtime.session.js';
@@ -117,6 +118,8 @@ const kernelOptionInputs: Array<{ projectId: string; nativeKernelId: string | un
  */
 type ListedProject = Readonly<{
   id: string;
+  /* A `proj_` URL segment is compared with a row's project id (OQ23). */
+  projectId: string;
   locator: { backend: 'opfs' };
   slugs: { workspaceSlug: string; projectSlug: string };
 }>;
@@ -188,7 +191,9 @@ const chatSessionStore = {
   get: () => undefined,
   setRevisionFacts: () => undefined,
   publishProjectHostConnector,
-  getChatHostSettings: async (chatId: string) => storedHostSettings.get(chatId),
+  /* W5: a chat's host settings are read by its working copy's key; a read under another route finds none. */
+  getChatHostSettings: async ({ routeKey, chatId }: ChatKey) =>
+    routeKey === projectA ? storedHostSettings.get(chatId) : undefined,
   cancelProjectedRun,
   ratings: { publishDelivery: publishRatingDelivery },
 };
@@ -512,7 +517,7 @@ vi.mock('#routes/w.$workspace.$project/project-command-items.js', () => ({
 vi.mock('#routes/w.$workspace.$project/project-export-action.js', () => ({
   ProjectExportAction: () => null,
 }));
-vi.mock('#routes/w.$workspace.$project/project-print-route-intent.js', () => ({ ProjectPrintRouteIntent: () => null }));
+vi.mock('#routes/w.$workspace.$project/project-pane-route-intent.js', () => ({ ProjectPaneRouteIntent: () => null }));
 vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({
   ProjectShareRouteIntent: () => null,
 }));
@@ -880,9 +885,9 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
     });
-    expect(cancelProjectedRun).not.toHaveBeenCalledWith('chat-other-build');
+    expect(cancelProjectedRun).not.toHaveBeenCalledWith(expect.objectContaining({ chatId: 'chat-other-build' }));
   });
   it('keeps the project open when a preflight-stoppable run refuses cancellation', async () => {
     cancelProjectedRun.mockResolvedValueOnce('continuing');
@@ -895,7 +900,7 @@ describe('project route session identity', () => {
     session?.send({ type: 'close', reason: 'user' });
     session?.send({ type: 'confirmClose' });
     await waitFor(() => {
-      expect(cancelProjectedRun).toHaveBeenCalledWith('chat-unseen');
+      expect(cancelProjectedRun).toHaveBeenCalledWith({ routeKey: projectA, chatId: 'chat-unseen' });
       expect(session?.getSnapshot().matches('failed')).toBe(true);
     });
     expect(sessionsActor.getSnapshot().context.refs[projectA]).toBe(session);
@@ -920,7 +925,8 @@ describe('project route session identity', () => {
     await expect(deliver(rating)).resolves.toEqual(['pending', 'held']);
 
     expect(noteBrowserRunRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
-    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, ...rating });
+    /* Project identity W8: the desktop host is addressed by the copy's route key beside its row's project id. */
+    expect(desktopRated).toHaveBeenCalledExactlyOnceWith({ projectId: projectA, routeKey: projectA, ...rating });
   });
 
   it('retains one project connector when focus moves to another live project', async () => {
@@ -1512,8 +1518,10 @@ function RouterProbe(): undefined {
   return undefined;
 }
 
+/* Migrated rows: each row's key is the project id it holds. */
 const listed = (id: string, workspaceSlug: string, projectSlug: string): ListedProject => ({
   id,
+  projectId: id,
   locator: { backend: 'opfs' },
   slugs: { workspaceSlug, projectSlug },
 });

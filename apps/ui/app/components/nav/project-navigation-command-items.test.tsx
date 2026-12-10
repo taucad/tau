@@ -41,7 +41,10 @@ const chats = [
 ].map((chat) => ({ workingCopyId: projects[0]!.id, chat }));
 let registered: CommandPaletteItem[] = [];
 
-vi.mock('#hooks/use-projects.js', () => ({ useProjects: () => ({ projects }) }));
+const projectsRead = vi.hoisted(() => ({ error: undefined as Error | undefined }));
+vi.mock('#hooks/use-projects.js', () => ({
+  useProjects: () => ({ projects, error: projectsRead.error, retry: vi.fn() }),
+}));
 vi.mock('#hooks/use-project-thumbnail.js', () => ({
   useProjectThumbnail: () => ({ url: undefined, status: 'ready', error: undefined, refresh: vi.fn() }),
 }));
@@ -73,6 +76,22 @@ describe('ProjectNavigationCommandItems', () => {
       searchValue: 'Refine gusset Bracket Assembly',
       link: '/w/home/Bracket%20Assembly?chat=chat%2Fone',
     });
+  });
+
+  it('marks the Retry of a failed project read as a recovery action, listed before a query on the phone', () => {
+    projectsRead.error = new Error('Projects are offline');
+    try {
+      registered = [];
+      render(<ProjectNavigationCommandItems />);
+
+      expect(registered[0]).toMatchObject({
+        id: 'retry-project-observation',
+        label: 'Retry project updates',
+        isRecovery: true,
+      });
+    } finally {
+      projectsRead.error = undefined;
+    }
   });
 
   /* Project identity W3: a chat opens in the copy that holds it, though both copies' records name one project. */

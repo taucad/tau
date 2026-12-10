@@ -5,10 +5,12 @@
 
 import { agentLogEventSchema, projectionFactSchema } from '@taucad/agent-host';
 import type { ProjectionFact } from '@taucad/agent-host';
-import type { CatchUpFrame } from '@taucad/agent-host/wire';
-import type { ChatSessionStore } from '#services/chat-session-store.js';
+import type { CatchUpFrame, HostCommand } from '@taucad/agent-host/wire';
+import type { ChatKey, ChatSessionStore } from '#services/chat-session-store.js';
 
 type ProjectionReader = Pick<ChatSessionStore, 'receiveHostReadAnswer'>;
+/** A chat id, or one working copy's chat ({@link ChatKey}) while another copy holds the same id. */
+type ChatReference = string | ChatKey;
 
 /**
  * One durable row of a test chat's log.
@@ -52,7 +54,12 @@ export const runningRows = (runId = 'run_1'): Array<Record<string, unknown>> => 
  * @param cursor - The first row's position.
  */
 // oxlint-disable-next-line eslint/max-params -- The read fixture names its reader, chat, rows and optional cursor.
-export const publishLogRows = (store: ProjectionReader, chatId: string, rows: readonly unknown[], cursor = 0): void => {
+export const publishLogRows = (
+  store: ProjectionReader,
+  chatId: ChatReference,
+  rows: readonly unknown[],
+  cursor = 0,
+): void => {
   publishLogPage(store, chatId, rows, { cursor, endCursor: cursor + rows.length });
 };
 
@@ -67,7 +74,7 @@ export const publishLogRows = (store: ProjectionReader, chatId: string, rows: re
 // oxlint-disable-next-line eslint/max-params -- A page needs its reader, chat, rows and cursor/end boundary.
 export const publishLogPage = (
   store: ProjectionReader,
-  chatId: string,
+  chatId: ChatReference,
   rows: readonly unknown[],
   { cursor, endCursor }: Readonly<{ cursor: number; endCursor: number }>,
 ): void => {
@@ -174,3 +181,21 @@ export const prestartedSkillPairRows = (runId = 'run_1'): Array<Record<string, u
   ];
   return rows.map((fields, sequence) => logRow(sequence, { runId, ...fields }));
 };
+
+/** A real `start` command for a run under its command id, carrying a user message (wire schema `start`). */
+type StartCommand = Extract<HostCommand, { type: 'start' }>;
+type StartFields = Pick<StartCommand, 'commandId'> &
+  Pick<StartCommand['payload'], 'chatId'> &
+  Partial<Pick<StartCommand['payload'], 'runId'>> & {
+    messageId?: NonNullable<StartCommand['payload']['message']>['id'];
+  };
+export const startCommand = (fields: Readonly<StartFields>): StartCommand => ({
+  type: 'start',
+  commandId: fields.commandId,
+  payload: {
+    chatId: fields.chatId,
+    runId: fields.runId ?? fields.commandId,
+    trigger: 'submit',
+    message: { id: fields.messageId ?? fields.commandId, role: 'user', content: fields.messageId ?? fields.commandId },
+  },
+});

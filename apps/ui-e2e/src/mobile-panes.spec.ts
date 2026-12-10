@@ -6,7 +6,7 @@ import { waitForStageReady } from '#support/viewer-stage.js';
 
 /**
  * The phone pane pass (charter W6, T6) on the production route at 320px. Each listed pane opens in the sheet with
- * its named Close, without horizontal overflow, with no control under the 24px floor (I3), and with its filter on
+ * its named Close and its title centred in the header (Rule 6a), without horizontal overflow, with no control under the 24px floor (I3), and with its filter on
  * the 40px touch row under a coarse pointer.
  *
  * The seed (`/__e2e/project-file-tree?main=touch-parameters`) renders one number and one boolean parameter, so the
@@ -55,6 +55,21 @@ type Measurement = Readonly<{
  * for a parameter switch, through its switch row: the switch's ::after spans the row, and a pseudo-element has no
  * box of its own to measure. An inline link inside running text is exempt, as WCAG 2.5.8 exempts it.
  */
+/**
+ * How far the pane header's title (its heading or capsule) sits from the header's centre, in px; Rule 6a holds it within
+ * 1. Self-contained: it is serialized into the target page.
+ */
+const measureTitleOffset = (region: Element): number => {
+  const header = region.querySelector('[data-slot=floating-panel-content-header]');
+  const slot = header?.querySelector('[data-slot=header-bar-title]');
+  const title = slot?.querySelector('h2, button') ?? slot;
+  if (!header || !title) {
+    return Number.NaN;
+  }
+  const centreOf = (box: DOMRect): number => box.left + box.width / 2;
+  return centreOf(title.getBoundingClientRect()) - centreOf(header.getBoundingClientRect());
+};
+
 const measurePane = (region: Element): Measurement => {
   const floor = 24;
   const touchRow = 40;
@@ -184,13 +199,18 @@ test('opens every changed pane at 320×640 with no horizontal overflow and no ta
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     const measured = await target.evaluateLocator(surface(title), measurePane);
     expect(measured.overflow, `${title} scrolls sideways at 320px`).toBeLessThanOrEqual(0);
+    // Close at the start, the actions (at most ⋯ and the filter) at the end: the title is on the centre line.
+    // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
+    const titleOffset = await target.evaluateLocator(surface(title), measureTitleOffset);
+    expect(Math.abs(titleOffset), `${title}'s title is off the header's centre`).toBeLessThanOrEqual(1);
     if (title === 'Parameters') {
       expect(measured.parameterFields).toBeGreaterThan(0);
       expect(measured.switchRows).toBeGreaterThan(0);
     }
 
+    // The open drawer hides the nav (OP50): the pane's own Close returns to the Model view.
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
-    await target.click(navButton('Model'), { touch: true });
+    await target.click(surface(title).getByRole('button', { name: `Close ${title}`, exact: true }), { touch: true });
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
   }
@@ -219,15 +239,22 @@ const probeHeaderStrip = (region: Element): Readonly<{ covered: readonly string[
       covered.push(control.getAttribute('aria-label') ?? control.textContent.trim());
     }
   }
-  // The strip's blank middle: between the title and the actions, clear of every control.
+  // The strip's widest blank run, clear of every control: Close at the start, the centred title capsule, the actions.
   const box = header.getBoundingClientRect();
-  const controls = [...header.querySelectorAll('button, a[href], [role=button]')].map((control) =>
-    control.getBoundingClientRect(),
-  );
-  const title = header.firstElementChild?.getBoundingClientRect();
-  const left = Math.max(box.left, ...controls.filter((c) => c.right < box.left + box.width / 2).map((c) => c.right));
-  const right = Math.min(box.right, ...controls.filter((c) => c.left > box.left + box.width / 2).map((c) => c.left));
-  const x = title && title.right < right ? (Math.max(left, title.right) + right) / 2 : (left + right) / 2;
+  const controls = [...header.querySelectorAll('button, a[href], [role=button]')]
+    .map((control) => control.getBoundingClientRect())
+    .filter((control) => control.width > 0 && control.height > 0)
+    .toSorted((first, second) => first.left - second.left);
+  let x = box.left + box.width / 2;
+  let widest = 0;
+  let cursor = box.left;
+  for (const control of [...controls, { left: box.right, right: box.right }]) {
+    if (control.left - cursor > widest) {
+      widest = control.left - cursor;
+      x = (cursor + control.left) / 2;
+    }
+    cursor = Math.max(cursor, control.right);
+  }
   const blank = document.elementFromPoint(x, box.top + box.height / 2);
   return { covered, blankIsGrabber: blank?.closest('[data-vaul-handle]') !== null && blank !== null };
 };
@@ -290,8 +317,9 @@ test('holds Parameters, Files, History and Kinematics at half at 320×640, their
       blankIsGrabber: true,
     });
 
+    // The open drawer hides the nav (OP50): the pane's own Close returns to the Model view.
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
-    await target.click(navButton('Model'), { touch: true });
+    await target.click(surface(title).getByRole('button', { name: `Close ${title}`, exact: true }), { touch: true });
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     await target.expectCount(selectors.getByCss('[data-slot="mobile-surface"]'), 0);
   }

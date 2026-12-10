@@ -68,6 +68,7 @@
     "@taucad/agent-host": "workspace:*",
     "@taucad/editor-ui": "workspace:*",
     "@taucad/events": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/ui-core": "workspace:*",

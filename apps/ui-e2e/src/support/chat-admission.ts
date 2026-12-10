@@ -199,6 +199,18 @@ export const gatewayUserTexts = async (): Promise<readonly string[]> => {
 };
 
 /**
+ * Turn on Settings → Agents → Queue follow-ups for every page this test loads, so a message sent while a turn runs
+ * waits in the queue instead of interrupting the turn (the default). Call it before the page loads.
+ *
+ * @returns Nothing.
+ */
+export const queueFollowUps = async (): Promise<void> => {
+  await target.addInitScript(() => {
+    localStorage.setItem('tau-chat-queue-follow-ups', 'true');
+  });
+};
+
+/**
  * Open the chat fixture with a scripted gateway and pick the fixture's wire model.
  *
  * @param script - The scripted assistant turns.

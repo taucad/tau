@@ -81,7 +81,9 @@ export const viewportGizmoRenderPriority = 3;
  * The view cube element's classes: `viewport-gizmo-cube`, which hosts place it by, and its look in each state the
  * library marks on it (styling guide revision 3): the action cursor over a target (`data-hovered`), the grabbing cursor
  * while a drag turns the view (`data-dragging`), no pointer input while display-only (`data-disabled`, the Axes style,
- * so a press reaches the canvas below), and Tau's foreground and focus ring on the navigation buttons.
+ * so a press reaches the canvas below), and Tau's foreground and focus ring on the navigation buttons. Under a coarse
+ * pointer the 24 px Home view button takes a 44 px hit area from an invisible `::after` (T43, Mobile UI Policy Rule 1);
+ * its drawn circle is unchanged.
  *
  * @public
  */
@@ -92,6 +94,7 @@ export const viewportGizmoClassName = [
   'data-disabled:pointer-events-none',
   '[--viewport-gizmo-button-color:var(--foreground)]',
   '[--viewport-gizmo-button-focus-ring:var(--focus-outline-color)]',
+  "pointer-coarse:[&_[data-navigation=home]]:after:absolute pointer-coarse:[&_[data-navigation=home]]:after:-inset-2.5 pointer-coarse:[&_[data-navigation=home]]:after:content-['']",
 ].join(' ');
 
 /**
@@ -176,9 +179,11 @@ const upVectors = {
 } as const;
 
 /**
- * How far the cube sits in from the stage's edges, in CSS pixels: the navigation buttons ring the cube outside its box.
+ * How far the cube's box sits in from the stage's edges, in CSS pixels. The navigation buttons ring the cube about 6 px
+ * past its 96 px box, their 16 px chips about 2 px past it, so 8 px keeps every chip 6 px inside the stage while the
+ * cube sits tight in its corner.
  */
-const navigationOffset = 24;
+const navigationOffset = 8;
 
 /**
  * The cube's `ViewportGizmo` options for a style, an up axis and an orbit style. Turntable keeps the view upright
@@ -319,19 +324,37 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
         decorate();
       };
 
-      /* Camera to cube: retarget its camera and field of view, follow the target, turn with the camera. */
+      // Set while a presented camera change turns the cube: the change asks for the frame that draws both.
+      let following = false;
+      /* The cube's own frame requests: a hover, a restyle or a step of its animation. */
+      const onGizmoInvalidate = (): void => {
+        if (!following) {
+          invalidate();
+        }
+      };
+
+      /*
+       * Camera to cube: retarget its camera and field of view, follow the target, turn with the camera. A retained
+       * consumer (`CameraUpdateHandler`): the cube's `update()` asks for a frame when the camera turned, which here is
+       * the presented change's, so it is not passed on (asked from inside a frame, it would owe R3F a second one).
+       */
       const follow: CameraUpdateHandler = (camera, snapshot) => {
-        gizmo.camera = camera;
-        const fieldOfView = gizmoFieldOfView(snapshot.view.requestedVerticalFieldOfView);
-        if (gizmo.options.fieldOfView !== fieldOfView) {
-          gizmo.set({ fieldOfView });
+        following = true;
+        try {
+          gizmo.camera = camera;
+          const fieldOfView = gizmoFieldOfView(snapshot.view.requestedVerticalFieldOfView);
+          if (gizmo.options.fieldOfView !== fieldOfView) {
+            gizmo.set({ fieldOfView });
+          }
+          if (!locked && !gizmo.animating) {
+            gizmo.target.copy(
+              toThreeRenderPoint({ renderFrame: snapshot.renderFrame, pointMeters: snapshot.view.target }),
+            );
+          }
+          gizmo.update();
+        } finally {
+          following = false;
         }
-        if (!locked && !gizmo.animating) {
-          gizmo.target.copy(
-            toThreeRenderPoint({ renderFrame: snapshot.renderFrame, pointMeters: snapshot.view.target }),
-          );
-        }
-        gizmo.update();
       };
 
       /* Cube to camera. */
@@ -416,7 +439,7 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
       gizmo.addEventListener('press', onPress);
       gizmo.addEventListener('change', onChange);
       gizmo.addEventListener('end', onEnd);
-      gizmo.addEventListener('invalidate', invalidate);
+      gizmo.addEventListener('invalidate', onGizmoInvalidate);
       consumersRef.current.add(follow);
       follow(rig.activeCamera, selectCameraDriver(rig));
       const root = store.getState();
@@ -430,7 +453,7 @@ export const createViewportGizmoAdapter = (host: ViewportGizmoHost): ViewportGiz
         gizmo.removeEventListener('press', onPress);
         gizmo.removeEventListener('change', onChange);
         gizmo.removeEventListener('end', onEnd);
-        gizmo.removeEventListener('invalidate', invalidate);
+        gizmo.removeEventListener('invalidate', onGizmoInvalidate);
         releaseLock();
         gizmo.dispose();
         for (const material of nodeMaterials) {

@@ -41,8 +41,7 @@ export type UseExportToDiskResult = {
  * `${filenameBase}.${format}`, and surfaces success/failure via toast.
  *
  * The hook is project-context-free: callers pass the `cadActor` per call, so
- * a single hook instance can drive multiple geometry units (e.g. the chat
- * Quick-export submenu) without re-binding.
+ * a single hook instance can drive multiple geometry units without re-binding.
  */
 export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
   const [isExporting, setIsExporting] = useState(false);
@@ -51,8 +50,10 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
     async (cadActor: CadExportActor, format: FileExtension): Promise<void> => {
       const { kernelClient, activeKernelId, document } = cadActor.getSnapshot().context;
 
+      const formatName = format.toUpperCase();
+      const failed = `Couldn’t export as ${formatName}. Try again.`;
       if (!kernelClient || !activeKernelId || !document) {
-        toast.error('Export failed');
+        toast.error(failed);
         return;
       }
 
@@ -60,7 +61,7 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
       try {
         const route = bestRouteForActiveKernel(kernelClient, format, activeKernelId);
         if (!route || route.kernelId !== activeKernelId) {
-          toast.error(`Export failed: ${format.toUpperCase()} is not available for this model`);
+          toast.error(`Couldn’t export as ${formatName}: this model can’t be saved in that format.`);
           return;
         }
         const exportFormat = route.targetFormat;
@@ -71,7 +72,7 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
         const result = await exportDocumentWithValidatedInput(document, route, { options });
 
         if (!result.success) {
-          const message = result.issues[0]?.message ?? 'Export failed';
+          const message = result.issues[0]?.message ?? failed;
           toast.error(message);
           return;
         }
@@ -82,7 +83,7 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
         });
         toast.success(`Exported ${exportFormat.toUpperCase()}`);
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Export failed';
+        const message = error instanceof Error ? error.message : failed;
         toast.error(message);
       } finally {
         setIsExporting(false);

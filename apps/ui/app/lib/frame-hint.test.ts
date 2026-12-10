@@ -207,10 +207,12 @@ describe('frame hint', () => {
     }
   });
 
-  it('records the detent the sheet opens at: full for the Editor, half for any other surface', () => {
+  it('records the detent the sheet opens at: half for every surface, the Editor included (OP48)', () => {
     writePhoneFrameHint('home/one', 'editor');
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 1 });
-    expect(phoneFrameHintVariables(readPhoneFrameHint('home/one')!)['--frame-sheet-height']).toBe('calc(1 * 100dvh)');
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 0.5 });
+    expect(phoneFrameHintVariables(readPhoneFrameHint('home/one')!)['--frame-sheet-height']).toBe(
+      'calc(0.5 * 100dvh - env(safe-area-inset-top))',
+    );
 
     writePhoneFrameHint('home/one', 'chat');
     expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'chat', snap: 0.5 });
@@ -232,7 +234,7 @@ describe('frame hint', () => {
     expect(runScriptAt('/w/home/one')).toEqual(frameHintVariables({ ...workbenchClosed, chatWidth: 500 }));
     expect(runPhoneScriptAt('/w/home/one')).toEqual({
       '--frame-sheet-display': 'flex',
-      '--frame-sheet-height': 'calc(0.5 * 100dvh)',
+      '--frame-sheet-height': 'calc(0.5 * 100dvh - env(safe-area-inset-top))',
       [frameTabAttribute]: 'parameters',
     });
   });

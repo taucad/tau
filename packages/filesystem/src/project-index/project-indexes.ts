@@ -49,10 +49,6 @@ import {
 } from '#pending-content.js';
 import type { MarkAnswer, PendingObject, SettledFile } from '#pending-content.js';
 import { importFactsMaximumBytes, importFactsPath, parseImportFacts, verifiedImportFacts } from '#importer/facts.js';
-import { ruleFiles, trustAnswer, trustContextOf } from '#backend/trust-rule.js';
-import type { TrustContext, TrustedEntry } from '#backend/trust-rule.js';
-import type { TrustMode } from '#backend/trust-switch.js';
-import { rootOf } from '#write-seam.js';
 
 /** Reserved root paths no index ever holds (I9): its own snapshot, and import staging. @public */
 export const reservedIndexPaths: readonly string[] = Object.freeze([projectIndexDirectory, '.tau/staging']);
@@ -97,17 +93,6 @@ export type ProjectIndexesOptions = Readonly<{
   tab?: () => Readonly<{ tabId: string; seq: number }>;
   /** Quiet period before a changed index is persisted. Defaults to 2 s. */
   persistDelayMilliseconds?: number;
-  /**
-   * The `trust` option (E1b): on a root whose trust switch is on, the trust rule's rows decide whether held ids are
-   * offered (ruling 5), and a committed import's facts record is never read (ruling 9). `'off'` by default.
-   */
-  trust?: TrustMode;
-  /**
-   * Remove one absolute path through the authority's own mutation route (its locks, its change event): how a trusted
-   * project root retires its import facts record (ruling 9). Called, never awaited, once the root is open. Without it
-   * the record is left in place, which a trusted root never reads.
-   */
-  remove?: (absolutePath: string) => Promise<void>;
 }>;
 
 /** A lazy facts request: what to measure beyond the classification. @public */
@@ -476,34 +461,22 @@ export class ProjectIndexes {
    *
    * @param root - Absolute root.
    * @param options - `lane: 'background'` for a compare nobody waits on (a poll's, FW4); a cut's is interactive.
-   *   `rule: true` is the trust rule's stat pass (the view's `trustedEntries`): it lists only after this call and
-   *   after every observation of the root in flight at it has ended (an open included), so nothing listed before the
-   *   call merges after this walk (the pass follows the rule's marks); and it leaves the racy paths as the compare
-   *   found them, with no read of the rule, since the caller reads it (one answer, one snapshot).
    * @returns What changed and what is racy.
    */
-  public async compare(
-    root: string,
-    options?: Readonly<{ lane?: IoLane; rule?: boolean }>,
-  ): Promise<IndexCompareResult> {
+  public async compare(root: string, options?: Readonly<{ lane?: IoLane }>): Promise<IndexCompareResult> {
     const key = normalizePath(root);
-    const fresh = options?.rule === true;
-    let index = this._states.get(key)?.index;
-    let walk = index?.isComplete === true;
-    if (!walk) {
-      /* Opening a root is its compare, and a reader waits on it: one this call starts lists after it. */
-      const joined = this._opening.has(key);
-      index = await this.ready(key);
-      /* `ready` answers only a complete index: an open whose listing fails rejects. */
-      walk = fresh && joined;
+    const state = this._states.get(key);
+    if (state?.index.isComplete !== true) {
+      /* Opening a root is its compare, and a reader waits on it; an open evicted meanwhile answers for no index. */
+      const index = await this.ready(key);
+      const opened = this._states.get(key);
+      if (opened?.index === index && opened.lastCompare !== undefined) {
+        return opened.lastCompare;
+      }
+      /* A closed set reads no root again: its caller may move or remove it. */
+      return this._closed ? { checked: 0, mismatched: [], racy: [] } : this.compare(key, options);
     }
-    if (fresh) {
-      await index!.observed();
-    }
-    const result = walk
-      ? await this._observe(key, index!, '', options?.lane)
-      : (this._states.get(key)?.lastCompare ?? { checked: 0, mismatched: [], racy: [] });
-    return fresh ? result : this._vouchRacy(key, result);
+    return this._observe(key, state.index, '', options?.lane);
   }
 
   /**
@@ -536,9 +509,7 @@ export class ProjectIndexes {
    * full for it; a text file is read in full only for a requested line count
    * and only within `byteCap`, and is otherwise answered as text with no count.
    * A requested digest needs the whole file within `byteCap`, and is answered
-   * from the index only when the entry is trusted (racy guard, I5; on a root
-   * whose trust switch is on, a trusted row that vouches for the facts decides
-   * instead of the clock, E1b); a provider
+   * from the index only when the entry is trusted (racy guard, I5); a provider
    * without a trustworthy mtime always pays the read. Directories, missing
    * paths and files whose kind cannot be learned within the cap are left out.
    *
@@ -567,22 +538,12 @@ export class ProjectIndexes {
     const trustworthy = resolution.persist !== undefined;
     const holds = (known: ContentFacts | undefined): known is ContentFacts =>
       known !== undefined && digests.every((digest) => known[digest] !== undefined);
-    /* On a trusted root the rule's row decides what the racy guard would refuse (ruling 5): asked only for those. */
-    const vouching =
-      digests.length > 0 && trustworthy
-        ? await this._vouchingRows(
-            key,
-            paths.filter((path) => holds(index.factsFor(path)) && !index.trusted(path)),
-            options?.signal,
-          )
-        : new Map<string, TrustedEntry>();
     const answers = (path: string, known: ContentFacts | undefined): known is ContentFacts => {
       if (!holds(known)) {
         return false;
       }
       if (digests.length > 0) {
-        const row = vouching.get(path);
-        return trustworthy && (row === undefined ? index.trusted(path) : index.trusted(path, { row, digests }));
+        return trustworthy && index.trusted(path);
       }
       return (
         !lineCount ||
@@ -1904,139 +1865,12 @@ export class ProjectIndexes {
       this._declaration.set(root, 'declared');
       this._release(root);
     }
-    const trust = this._trustOf(root);
-    if (trust !== undefined) {
-      /* A trusted root takes an import's ids from its placement's rows: its facts record is never read (R 9), and a
-       * project root's is removed. */
-      if (trust.base === trust.trustRoot) {
-        this._retireImportFacts(root);
-      }
-    } else if (!usable) {
+    if (!usable) {
       /* A first scan may be of a project an import just committed: its first digest request seeds from the record. */
       this._importFactsPending.add(root);
     }
     this._schedulePersist(root);
     return index;
-  }
-
-  /**
-   * Retire a committed import's facts record from a trusted project root (E1b, ruling 9), unread: the root's rows answer
-   * for the placement. Only a root that is itself a project directory (its trust root), and only at the path the commit
-   * writes: a `.tau/import.json` in a subfolder is the person's own file (`.tau` is reserved at a project's top only).
-   * The removal goes through the authority's mutation route, so it takes the root's locks and publishes its change; it
-   * is not awaited, since an index can open under a writer that holds those locks. Best effort: a record left behind is
-   * never read on a trusted root, and the next open tries again.
-   *
-   * @param root - Absolute root, a project directory.
-   */
-  private _retireImportFacts(root: string): void {
-    const { remove } = this._options;
-    if (remove === undefined) {
-      return;
-    }
-    const { provider, path } = this._resolve(root);
-    // async-iife: bootstrap -- the removal waits for the root's locks, which the opener's caller may hold.
-    void (async () => {
-      try {
-        /* A stat, never a read: the record's bytes are not looked at. */
-        const stat = await provider.stat(joinRelativePath(path, importFactsPath)).catch(() => undefined);
-        if (stat?.type === 'file') {
-          await remove(normalizePath(`${root}/${importFactsPath}`));
-        }
-      } catch (error) {
-        console.warn(`[ProjectIndexes] The import facts record of ${root} is left for the next open.`, error);
-      }
-    })();
-  }
-
-  /**
-   * Where a root's trust switch is on (E1b): its provider's trust context, the trust root holding it, and the root's
-   * provider path. `undefined` while trust is off for it, so nothing here asks the table.
-   *
-   * @param root - Absolute root.
-   * @returns The context, or `undefined`.
-   */
-  private _trustOf(root: string): Readonly<{ context: TrustContext; trustRoot: string; base: string }> | undefined {
-    if (this._options.resolve === undefined) {
-      return undefined;
-    }
-    const { provider, path } = this._resolve(root);
-    /* `undefined` unless the option is on and the switch allows the provider's realm. */
-    const context = trustContextOf(provider, this._options.trust ?? 'off');
-    const base = path.replaceAll(/^\/+|\/+$/gu, '');
-    const trustRoot = context === undefined ? undefined : rootOf(context.layout, base);
-    return context === undefined || trustRoot === undefined ? undefined : { context, trustRoot, base };
-  }
-
-  /**
-   * The trust rule's trusted rows for some of a root's files (E1b-2's predicate), its stat pass a provider stat of
-   * each. Empty while trust is off for the root, for no paths, and when the rule cannot be read: those are measured.
-   *
-   * @param root - Absolute root.
-   * @param paths - Root-relative file paths.
-   * @param signal - Lets go of the rule's reads.
-   * @returns Each trusted path's row.
-   */
-  private async _vouchingRows(
-    root: string,
-    paths: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<ReadonlyMap<string, TrustedEntry>> {
-    const trust = paths.length === 0 ? undefined : this._trustOf(root);
-    if (trust === undefined) {
-      return new Map();
-    }
-    const { context, trustRoot, base } = trust;
-    const { provider } = this._resolve(root);
-    try {
-      const answer = await trustAnswer({
-        context,
-        root: trustRoot,
-        ...(signal === undefined ? {} : { signal }),
-        files: async () => {
-          const stats = await mapConcurrent(paths, statConcurrency, async (path) =>
-            provider.stat(joinRelativePath(base, path)).catch(() => undefined),
-          );
-          return ruleFiles(
-            context,
-            base,
-            paths.flatMap((path, at) => {
-              const stat = stats[at];
-              return stat?.type === 'file' ? [{ path, size: stat.size, mtimeMs: stat.mtimeMs }] : [];
-            }),
-          );
-        },
-      });
-      return new Map(answer.trusted.map((entry) => [entry.path, entry]));
-    } catch (error) {
-      signal?.throwIfAborted();
-      console.warn('[ProjectIndexes] The trust rule could not be read; held ids are measured.', error);
-      return new Map();
-    }
-  }
-
-  /**
-   * A compare's racy paths, less those a trusted row vouches for on a trusted root (ruling 5): the row, not the
-   * clock, says the facts are the bytes'. Unchanged while trust is off.
-   *
-   * @param root - Absolute root.
-   * @param result - The compare.
-   * @returns The compare, its racy paths decided.
-   */
-  private async _vouchRacy(root: string, result: IndexCompareResult): Promise<IndexCompareResult> {
-    const index = this.get(root);
-    if (result.racy.length === 0 || index === undefined || this._trustOf(root) === undefined) {
-      return result;
-    }
-    const rows = await this._vouchingRows(root, result.racy);
-    return {
-      ...result,
-      racy: result.racy.filter((path) => {
-        const row = rows.get(path);
-        /* A racy path is read again for its blob id: the row must vouch for that. */
-        return row === undefined || !index.trusted(path, { row, digests: ['blobOid'] });
-      }),
-    };
   }
 
   /**
@@ -2167,8 +2001,9 @@ export class ProjectIndexes {
     if (!this._scanning.has(index)) {
       this._noteObserved(root, index, result.mismatched);
     }
+    /* Only the registered index's walk: an evicted one's would answer for the index opened after it (ruling 35). */
     const state = this._states.get(root);
-    if (state !== undefined && prefix === '') {
+    if (state?.index === index && prefix === '') {
       state.lastCompare = result;
     }
     /* An adopted mtime changes what the snapshot must hold, not the generation. */

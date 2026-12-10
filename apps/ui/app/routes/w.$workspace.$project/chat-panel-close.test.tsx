@@ -11,9 +11,14 @@ vi.mock('#hooks/use-project-availability.js', () => ({
   useModelAvailability: () => 'ready',
   useLargeObjectPending: () => false,
 }));
-vi.mock('#routes/w.$workspace.$project/chat-editor-file-tree.js', () => ({
-  ChatEditorFileTree: ({ closeButton }: { readonly closeButton?: React.ReactNode }) => <div>{closeButton}</div>,
-}));
+vi.mock('#routes/w.$workspace.$project/chat-editor-file-tree.js', async () => {
+  const { PaneHeader } = await import('#components/ui/floating-panel.js');
+  return {
+    ChatEditorFileTree: ({ closeShortcut }: { readonly closeShortcut?: string }) => (
+      <PaneHeader title='Files' closeShortcut={closeShortcut} />
+    ),
+  };
+});
 vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({ WorkbenchDockview: () => null }));
 
 const { ChatFileTree } = await import('#routes/w.$workspace.$project/chat-file-tree.js');

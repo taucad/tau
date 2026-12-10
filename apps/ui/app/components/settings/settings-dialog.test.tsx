@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SidebarProvider } from '@taucad/ui/components/sidebar';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import {
@@ -80,7 +80,37 @@ vi.mock('#components/settings/general-settings.js', () => {
 vi.mock('#components/settings/experimental-settings.js', () => ({
   ExperimentalSettings: () => <div>Mounted experimental</div>,
 }));
-vi.mock('#components/settings/model-settings.js', () => ({ ModelSettings: () => <div>Mounted models</div> }));
+vi.mock('#components/settings/model-settings.js', async () => {
+  const { useState } = await import('react');
+  const { ComboBoxResponsive } = await import('@taucad/ui/components/combobox-responsive');
+  /** A section picker, as Settings' pickers are: on a phone it pushes a page in place of a drawer (OP93). */
+  function ModelSettings(): React.JSX.Element {
+    const [model, setModel] = useState('fast');
+    return (
+      <div>
+        Mounted models
+        <ComboBoxResponsive
+          title='Default model'
+          description='The model new chats start with.'
+          groups={[
+            {
+              key: 'models',
+              rows: [
+                { value: 'fast', title: 'Fast' },
+                { value: 'deep', title: 'Deep' },
+              ],
+            },
+          ]}
+          value={model}
+          onSelect={setModel}
+        >
+          <button type='button'>Default model: {model}</button>
+        </ComboBoxResponsive>
+      </div>
+    );
+  }
+  return { ModelSettings };
+});
 vi.mock('#components/settings/agent-settings.js', () => ({
   AgentSettings: () => (
     <div>
@@ -317,6 +347,18 @@ describe('SettingsDialog', () => {
     expect(screen.queryByRole('button', { name: 'Back to Settings' })).not.toBeInTheDocument();
   });
 
+  it('should publish no viewport variables from the desktop dialog', async () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+    render(<SettingsTestSurface />);
+    const dialog = await screen.findByRole('dialog');
+
+    expect(dialog.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
+  });
+
   it('should keep the open section mounted when the viewport crosses the phone breakpoint', () => {
     const surface = (isMobile: boolean): React.JSX.Element => (
       <MemoryRouter initialEntries={['/settings/security']}>
@@ -349,6 +391,50 @@ describe('SettingsDialog', () => {
       vi.unstubAllGlobals();
     });
 
+    it('should publish the visual viewport on the full-screen sheet, never on the document (Rule 5)', async () => {
+      vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), { height: 400, offsetTop: 300, scale: 1 }));
+      render(<SettingsTestSurface />);
+      const sheet = await screen.findByRole('dialog');
+
+      expect(sheet.style.getPropertyValue('--visual-viewport-height')).toBe('400px');
+      expect(sheet.style.getPropertyValue('--visual-viewport-top')).toBe('300px');
+      expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    });
+
+    it('should push a picker as a page of the section, never a drawer, and drop it on a section change (OP93)', async () => {
+      const user = userEvent.setup();
+      const surface = (section: 'models' | 'security'): React.JSX.Element => (
+        <MemoryRouter initialEntries={[`/settings/${section}`]}>
+          <SidebarProvider>
+            <ResponsiveSurfaceProvider isMobile container={undefined}>
+              <SettingsSurface isEmbedded activeSection={section} openSection={vi.fn()} close={vi.fn()} />
+            </ResponsiveSurfaceProvider>
+          </SidebarProvider>
+        </MemoryRouter>
+      );
+      const { rerender } = render(surface('models'));
+      await user.click(await screen.findByRole('button', { name: 'Default model: fast' }));
+      const page = await screen.findByRole('region', { name: 'Default model' });
+      expect(document.querySelector('[data-slot=drawer-content]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      // The section and its header give way to the page: the host marks itself pushed, which hides them.
+      expect(screen.getByRole('region', { name: 'Models settings' }).parentElement).toHaveAttribute('data-pushed');
+
+      await user.click(screen.getByRole('option', { name: 'Deep' }));
+      expect(page).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Default model: deep' })).toHaveFocus();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Default model: deep' }));
+      await screen.findByRole('region', { name: 'Default model' });
+      rerender(surface('security'));
+      expect(screen.queryByRole('region', { name: 'Default model' })).not.toBeInTheDocument();
+    });
+
     it('should render the embedded section list outside a dialog', () => {
       render(
         <MemoryRouter initialEntries={['/settings']}>
@@ -372,8 +458,10 @@ describe('SettingsDialog', () => {
 
       const navigation = screen.getByRole('navigation', { name: 'Settings navigation' });
       expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+      // No always-on field: the header's magnifier is the first control (OP92).
+      expect(screen.queryByRole('searchbox', { name: 'Search settings' })).not.toBeInTheDocument();
       await waitFor(() => {
-        expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Search settings' })).toHaveFocus();
       });
       expect(screen.queryByRole('region', { name: 'General settings' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Back to Settings' })).not.toBeInTheDocument();
@@ -427,10 +515,12 @@ describe('SettingsDialog', () => {
       });
     });
 
-    it('should find a setting from the list search, open it, and return to the result', async () => {
+    it('should find a setting from the header search, open it, and return to the result', async () => {
       const user = userEvent.setup();
       render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
       const searchbox = screen.getByRole('searchbox', { name: 'Search settings' });
+      expect(searchbox).toHaveFocus();
 
       await user.type(searchbox, 'theme');
       await user.click(screen.getByRole('button', { name: 'Theme' }));
@@ -447,6 +537,45 @@ describe('SettingsDialog', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Theme' })).toHaveFocus();
       });
+    });
+
+    it('should list the results as one grouped card per section, with no tree, under a muted label (Rule 5)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
+
+      const group = screen.getByRole('group', { name: 'General' });
+      const card = group.querySelector('[data-slot=settings-result-group]');
+      expect(card).toHaveAttribute('data-slot', 'settings-result-group');
+      expect(card).toContainElement(screen.getByRole('button', { name: 'Theme' }));
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveAttribute('data-drawer-row');
+      expect(screen.getByRole('button', { name: 'Theme' })).toHaveClass('min-h-touch-row');
+      expect(document.querySelector('[data-sidebar=menu-sub]')).toBeNull();
+    });
+
+    it('should close the header search with Cancel and return focus to the magnifier (OP92)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'theme');
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('searchbox', { name: 'Search settings' })).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Search settings' })).toHaveFocus();
+      });
+      expect(screen.getByRole('button', { name: 'Security' })).toBeInTheDocument();
+    });
+
+    it('should name the option a search matched under its row (OP94)', async () => {
+      const user = userEvent.setup();
+      render(<SettingsTestSurface />);
+      await user.click(screen.getByRole('button', { name: 'Search settings' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'high contrast');
+
+      expect(screen.getByRole('button', { name: 'Theme › High contrast' })).toBeInTheDocument();
     });
 
     it('should land a link to a section on its detail with a way back to the list', async () => {

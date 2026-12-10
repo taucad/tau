@@ -12,6 +12,9 @@ import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-que
 import type { AgentHostClientOptions, AgentHostClient } from '#services/agent-host-client.js';
 import type * as AgentHostClientModule from '#services/agent-host-client.js';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
+import { store as preferences } from '#hooks/use-cookie.js';
+import { metaConfig } from '#constants/meta.constants.js';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { ChatTurnHost } from '#chat-clients/chat-turn-host.js';
 import { chatTurnAdmit, resetChatTurnServices } from '#chat-clients/_internal/chat-host-binding.js';
 import type { ChatTurn, ChatTurnGesture } from '#machines/chat-session.machine.js';
@@ -254,9 +257,9 @@ const admittedTurns: ChatTurn[] = [];
  */
 const composeTurn = async (gesture: ChatTurnGesture): Promise<ChatTurn> => {
   await waitFor(() => {
-    expect(chatTurnAdmit('chat_test')).toBeDefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
   });
-  const turn = await chatTurnAdmit('chat_test')!(gesture);
+  const turn = await chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })!(gesture);
   admittedTurns.push(turn);
   return turn;
 };
@@ -348,9 +351,10 @@ const installSessionStore = (partial: Partial<ChatSessionStore>): void => {
           position: { cursor: 1 },
           currentRunId: runId,
           runs: {
+            /* A ledger run's attempts start at 1; a continue's turn takes it (turn reduction TD1). */
             [runId]: browserHostHarness.projectedFailure
-              ? { lifecycle: 'failed', failure: browserHostHarness.projectedFailure }
-              : { lifecycle: browserHostHarness.run?.state ?? 'paused' },
+              ? { lifecycle: 'failed', attempt: 1, failure: browserHostHarness.projectedFailure }
+              : { lifecycle: browserHostHarness.run?.state ?? 'paused', attempt: 1 },
           },
         },
         endCursor: 1,
@@ -388,6 +392,8 @@ const renderClient = (): ReturnType<typeof renderHook<ReturnType<typeof useCadCh
 const installActiveSession = (activeChatId: string): void => {
   vi.mocked(useActiveChatSession).mockReturnValue({
     activeChatId,
+    /* The project route's working copy, as `useProject` names it (project identity W8). */
+    activeChatKey: { routeKey: 'proj_test', chatId: activeChatId },
   } as unknown as ActiveChatSessionContextValue);
 };
 
@@ -780,10 +786,36 @@ describe('useCadChatClient', () => {
       });
       expect(actions.sendMessage).toHaveBeenCalledOnce();
       expect(actions.sendMessage.mock.calls[0]?.[1]).toHaveProperty('queueIntent', {});
-      expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test');
+      expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt: true });
       expect(captureMessageQueueIntent.mock.invocationCallOrder[0]).toBeLessThan(
         promoteDraftAttachments.mock.invocationCallOrder[0]!,
       );
+    },
+  );
+
+  it.each([
+    { queueing: false, sendNow: false, interrupt: true },
+    { queueing: false, sendNow: true, interrupt: true },
+    { queueing: true, sendNow: false, interrupt: false },
+    { queueing: true, sendNow: true, interrupt: true },
+  ])(
+    'should interrupt the turn ($interrupt) with Queue follow-ups $queueing and send-now $sendNow',
+    async ({ queueing, sendNow, interrupt }) => {
+      const preferenceName = `${metaConfig.cookiePrefix}${cookieName.chatQueueFollowUps}`;
+      preferences.update(preferenceName, queueing);
+      try {
+        const actions = buildActions();
+        installActions(actions);
+        const captureMessageQueueIntent = vi.fn(() => ({}));
+        installSessionStore({ captureMessageQueueIntent, promoteDraftAttachments });
+        const view = renderClient();
+        await act(async () => {
+          await view.result.current.submit({ text: 'Make it hyper realistic', ...(sendNow ? { sendNow } : {}) });
+        });
+        expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt });
+      } finally {
+        preferences.remove(preferenceName);
+      }
     },
   );
 
@@ -808,7 +840,7 @@ describe('useCadChatClient', () => {
     expect(actions.sendMessage.mock.calls[0]?.[1]).toMatchObject({
       queueIntent: { afterTerminalRunId: 'run-stopped' },
     });
-    expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test');
+    expect(captureMessageQueueIntent).toHaveBeenCalledExactlyOnceWith('chat_test', { interrupt: true });
     expect(captureMessageQueueIntent.mock.invocationCallOrder[0]).toBeLessThan(
       promoteDraftAttachments.mock.invocationCallOrder[0]!,
     );
@@ -1039,7 +1071,7 @@ describe('useCadChatClient', () => {
     unmount();
 
     // An admitted command is already composed; a later seed must not call stale route hooks.
-    expect(chatTurnAdmit('chat_test')).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
   });
 
   /** Mounts the client over a fixed transcript and returns its durable Start command. */
@@ -1093,16 +1125,16 @@ describe('useCadChatClient', () => {
     const { rerender } = renderClient();
 
     await waitFor(() => {
-      expect(chatTurnAdmit('chat_test')).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeDefined();
     });
 
     installActiveSession('chat_second');
     rerender();
 
     await waitFor(() => {
-      expect(chatTurnAdmit('chat_second')).toBeDefined();
+      expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_second' })).toBeDefined();
     });
-    expect(chatTurnAdmit('chat_test')).toBeUndefined();
+    expect(chatTurnAdmit({ routeKey: 'proj_test', chatId: 'chat_test' })).toBeUndefined();
   });
 
   /* Resume never changes kind into a replay after its gesture was taken. */
@@ -1148,6 +1180,7 @@ describe('useCadChatClient', () => {
 
     await expect(composeTurn({ kind: 'continue' })).resolves.toMatchObject({
       runId: 'run_live',
+      attempt: 1,
       leaseTurnId: 'user_1',
       request: { kind: 'continue', command: { type: 'resume', payload: { runId: 'run_live' } } },
     });

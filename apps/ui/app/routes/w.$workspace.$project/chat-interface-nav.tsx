@@ -19,10 +19,10 @@ import {
   SlidersHorizontal,
   SquareTerminal,
   Terminal,
-  X,
 } from 'lucide-react';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
 import {
@@ -37,6 +37,7 @@ import {
   drawerBarTitleClass,
 } from '@taucad/ui/components/drawer';
 import { Button } from '@taucad/ui/components/button';
+import { cn } from '@taucad/ui/utils/cn';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@taucad/ui/components/dropdown-menu';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { ViewerTabContextMenu } from '#components/panes/viewer-tab-context-menu.js';
@@ -119,6 +120,16 @@ export function surfaceTitle(id: MobilePanelId): string {
   return chatTabs.find((tab) => tab.id === id)?.label ?? id;
 }
 
+/**
+ * OP87: the All sheet has no group cards. Each group is its muted header followed directly by its pills on the drawer
+ * ground, and a pill takes the card ground (`--drawer-card`) instead of the grey fill; the current one keeps the
+ * selected treatment. The grid's 4px padding keeps each pill's reach inside it, room a card's padding gave before.
+ */
+const allPillClass =
+  'border-transparent bg-(--drawer-card) shadow-none hover:bg-accent dark:bg-(--drawer-card) dark:hover:bg-accent edge-needed:border-(--control-edge)';
+const allPillVariant = (isCurrent: boolean): 'secondary' | 'outline' => (isCurrent ? 'secondary' : 'outline');
+const allPillLook = (isCurrent: boolean): string | undefined => (isCurrent ? undefined : allPillClass);
+
 const surfaceById = new Map<MobilePanelId, (typeof chatTabs)[number]>(chatTabs.map((tab) => [tab.id, tab]));
 
 export function ChatInterfaceNav({
@@ -129,8 +140,16 @@ export function ChatInterfaceNav({
   viewerApi,
   viewerNames,
   fileActions,
+  isSheetOpen = false,
+  isAllOpen: isAllOpenProperty,
+  onAllOpenChange,
 }: {
   readonly className?: string;
+  /**
+   * Whether a workbench drawer is open over the bar (OP50): the bar hides under it, and under the All sheet (OP51),
+   * and shows again when the drawer closes to the Model view.
+   */
+  readonly isSheetOpen?: boolean;
   readonly activeTab: MobilePanelId;
   readonly onTabChange: (id: MobilePanelId) => void;
   /** A decision or failure waiting in the chat, shown on Chat while another surface has the sheet (I5). */
@@ -140,8 +159,19 @@ export function ChatInterfaceNav({
   readonly viewerNames?: ReadonlyMap<string, string>;
   /** Creates a fresh viewer, including another view of an already-open file. */
   readonly fileActions?: ViewerFileActions;
+  /**
+   * Controlled open state of the All sheet, for a host that opens it from elsewhere too (a pane's switcher capsule,
+   * OP15); omit to let the bar own it.
+   */
+  readonly isAllOpen?: boolean;
+  readonly onAllOpenChange?: (open: boolean) => void;
 }): React.ReactNode {
-  const [isAllOpen, setAllOpen] = useState(false);
+  const [isAllOpenInternal, setAllOpenInternal] = useState(false);
+  const isAllOpen = isAllOpenProperty ?? isAllOpenInternal;
+  const setAllOpen = (open: boolean): void => {
+    setAllOpenInternal(open);
+    onAllOpenChange?.(open);
+  };
   const views = useDockviewPanels(viewerApi);
   // Choosing a surface hands focus to that surface; All must not take it back as it closes.
   const hasChosenSurface = useRef(false);
@@ -150,6 +180,17 @@ export function ChatInterfaceNav({
   // All has no dialog trigger, so Radix has nowhere to return focus; it goes back to what opened All.
   const opener = useRef<HTMLElement | undefined>(undefined);
   const groups = useVisibleSurfaceGroups();
+  /* However All opens (its tab or a pane's switcher capsule), nothing is chosen yet and focus returns to what opened
+     it. Before the sheet's own focus move, which runs in its passive effects. */
+  const wasAllOpen = useRef(isAllOpen);
+  useLayoutEffect(() => {
+    if (isAllOpen && !wasAllOpen.current) {
+      hasChosenSurface.current = false;
+      hasChosenView.current = false;
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    }
+    wasAllOpen.current = isAllOpen;
+  }, [isAllOpen]);
   const active =
     activeTab === 'viewer' ? 'model' : activeTab === 'chat' || activeTab === 'parameters' ? activeTab : 'all';
   return (
@@ -157,12 +198,11 @@ export function ChatInterfaceNav({
       <MobileWorkbenchNavigation
         className={className}
         active={isAllOpen ? 'all' : active}
+        isHidden={isSheetOpen || isAllOpen}
+        isAllOpen={isAllOpen}
         cues={chatCue && activeTab !== 'chat' ? { chat: chatCue } : undefined}
         onSelect={(id) => {
           if (id === 'all') {
-            hasChosenSurface.current = false;
-            hasChosenView.current = false;
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
             setAllOpen(true);
           } else {
             onTabChange(id === 'model' ? 'viewer' : id);
@@ -172,6 +212,8 @@ export function ChatInterfaceNav({
       <Drawer open={isAllOpen} onOpenChange={setAllOpen}>
         <DrawerContent
           ref={sheetRef}
+          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area. */
+          placement='docked'
           className='outline-none'
           onOpenAutoFocus={(event) => {
             // Vaul leaves focus on the opener, outside the modal the page is hidden behind; the sheet takes it (T6).
@@ -187,13 +229,18 @@ export function ChatInterfaceNav({
             }
           }}
         >
-          <DrawerBar>
-            <DrawerTitle className={drawerBarTitleClass}>All surfaces</DrawerTitle>
-            <DrawerClose asChild>
-              <DrawerAction aria-label='Close'>
-                <X aria-hidden className='size-4' />
-              </DrawerAction>
-            </DrawerClose>
+          {/* Rule 6a: Close at the start, the title centred, as every drawer header is. */}
+          <DrawerBar
+            start={
+              <DrawerClose asChild>
+                <DrawerAction aria-label='Close'>
+                  <CloseIcon aria-hidden className='size-4' />
+                </DrawerAction>
+              </DrawerClose>
+            }
+            end={<span aria-hidden />}
+          >
+            <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>All surfaces</DrawerTitle>
           </DrawerBar>
           <DrawerDivider />
           <DrawerDescription className='sr-only'>Choose a workbench surface</DrawerDescription>
@@ -216,15 +263,10 @@ export function ChatInterfaceNav({
           >
             {viewerApi ? (
               <section aria-labelledby='all-views-title'>
-                <Heading
-                  level={3}
-                  variant='overline'
-                  id='all-views-title'
-                  className='px-4 pt-3 pb-1 text-muted-foreground'
-                >
+                <Heading level={3} variant='overline' id='all-views-title' className='px-4 pt-3 text-muted-foreground'>
                   Views
                 </Heading>
-                <div className='grid grid-cols-1 gap-2 px-4'>
+                <div data-slot='all-surfaces-grid' className='grid grid-cols-1 gap-2 px-3 py-1'>
                   <FileSelector
                     dataSource={fileActions?.dataSource}
                     selectedFile={undefined}
@@ -243,8 +285,9 @@ export function ChatInterfaceNav({
                     <Button
                       data-open-view-file
                       variant='outline'
-                      size='touch'
-                      className='justify-start'
+                      size='default'
+                      controlSize='chrome'
+                      className={cn('justify-start', allPillClass)}
                       disabled={!fileActions}
                     >
                       <Plus aria-hidden />
@@ -256,10 +299,14 @@ export function ChatInterfaceNav({
                     return (
                       <div key={panel.id} data-view-id={panel.id} className='flex min-w-0 gap-1'>
                         <Button
-                          variant={panel.id === viewerApi.activePanel?.id ? 'secondary' : 'outline'}
-                          size='touch'
+                          variant={allPillVariant(panel.id === viewerApi.activePanel?.id)}
+                          size='default'
+                          controlSize='chrome'
                           aria-current={panel.id === viewerApi.activePanel?.id ? 'page' : undefined}
-                          className='min-w-0 flex-1 justify-start'
+                          className={cn(
+                            'min-w-0 flex-1 justify-start',
+                            allPillLook(panel.id === viewerApi.activePanel?.id),
+                          )}
                           onClick={() => {
                             hasChosenSurface.current = true;
                             hasChosenView.current = true;
@@ -273,7 +320,13 @@ export function ChatInterfaceNav({
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant='outline' size='icon-touch' aria-label={`More actions for ${title}`}>
+                            <Button
+                              variant='outline'
+                              size='icon'
+                              controlSize='chrome'
+                              aria-label={`More actions for ${title}`}
+                              className={allPillClass}
+                            >
                               <MoreIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
@@ -311,21 +364,25 @@ export function ChatInterfaceNav({
                   level={3}
                   variant='overline'
                   id={`all-surfaces-${group.label}`}
-                  className='px-4 pt-3 pb-1 text-muted-foreground'
+                  className='px-4 pt-3 text-muted-foreground'
                 >
                   {group.label}
                 </Heading>
                 {/* Two columns at 320px, so the longest title keeps its whole word beside its icon. */}
-                <div className='grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 px-4'>
+                <div
+                  data-slot='all-surfaces-grid'
+                  className='grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2 px-3 py-1'
+                >
                   {group.surfaces.map((id) => {
                     const tab = surfaceById.get(id)!;
                     return (
                       <Button
                         key={id}
-                        variant={id === activeTab ? 'secondary' : 'outline'}
-                        size='touch'
+                        variant={allPillVariant(id === activeTab)}
+                        size='default'
+                        controlSize='chrome'
                         aria-current={id === activeTab ? 'page' : undefined}
-                        className='min-w-0 justify-start'
+                        className={cn('min-w-0 justify-start', allPillLook(id === activeTab))}
                         onClick={() => {
                           hasChosenSurface.current = true;
                           onTabChange(id);

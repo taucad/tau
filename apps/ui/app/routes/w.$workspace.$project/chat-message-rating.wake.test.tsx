@@ -123,6 +123,7 @@ describe('ChatMessageRating wake (probe F5)', () => {
     const session = store.acquire(chatId, projectId);
     active.value = {
       activeChatId: chatId,
+      activeChatKey: session.key,
       persistenceActorRef: session.persistenceActorRef,
       draftActorRef: session.draftActorRef,
       composerRecordRef: session.composerRecordRef,

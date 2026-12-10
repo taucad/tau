@@ -1,19 +1,26 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { Button } from '@taucad/ui/components/button';
+import { Button, buttonVariants } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import {
-  chatComposerAddTriggerClassName,
+  chatComposerAddMenuTitle,
+  chatComposerAddTriggerProps,
   chatComposerBarClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
   chatComposerCollapsibleControlsClassName,
+  chatComposerCollapsedBoxClassName,
+  chatComposerCollapsedEditorAreaClassName,
+  chatComposerCollapsedEditorEndClassName,
+  chatComposerCollapsedEditorTextClassName,
   chatComposerEditorAreaClassName,
   chatComposerEditorTextClassName,
   chatComposerMainEditorAreaClassName,
-  chatComposerModelTriggerClassName,
+  chatComposerModelPillProps,
+  chatComposerPaddingClassName,
   chatComposerPlaceholder,
+  chatComposerRestBoxClassName,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ServedSendButton } from '#components/chat/chat-textarea-submit-button.js';
 import { HandOffSlot } from '#components/hand-off/hand-off-slot.js';
@@ -30,6 +37,24 @@ import type { HandOffTarget } from '#components/hand-off/hand-off-store.js';
  * draft queues as any Enter does; the composer replays it only when the chat's record holds that text.
  */
 export const projectComposerBox = { [handOffBoxAttribute]: '', [draftHintAttribute]: '' } as const;
+
+/**
+ * The served composer box's own classes, the rich composer box's: its insets and its one-row rest on a phone, drawn
+ * from the same shared classes (`data-composer-rest` marks the box `composer-collapsed:` reads while it is empty and
+ * unfocused), so the frame's placeholder, + and Send land where the live composer draws them.
+ */
+export const servedComposerBox = { 'data-composer-rest': '' } as const;
+
+/**
+ * The served composer box's insets and collapsed rest, including the values its parts read at rest; the caller adds its
+ * border, fill and corners.
+ */
+export const servedComposerBoxClassName = cn(
+  chatComposerPaddingClassName,
+  chatComposerCollapsedBoxClassName,
+  'composer-collapsed:min-h-0',
+  chatComposerRestBoxClassName,
+);
 
 /**
  * The project composer's hand-off, scoped to the project in the route: the placeholder serves it and the live
@@ -72,8 +97,9 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
   const { surface, scope } = target;
   return (
     /* The composer's own column inside the frame's box, with the composer frame's top inset, so the input row and the
-     * bar sit where the rich composer's do (F7b). The served recorder marks it before React hydrates it. */
-    <div className='flex min-h-0 flex-1 flex-col pt-3' suppressHydrationWarning {...projectComposerBox}>
+     * bar sit where the rich composer's do (F7b): its insets are the box's (`servedComposerBoxClassName`). The served
+     * recorder marks it before React hydrates it. */
+    <div className='flex min-h-0 flex-1 flex-col' suppressHydrationWarning {...projectComposerBox}>
       {/* Says a queued send's cancellation aloud (the send itself is shown by Send's pending state); the served recorder writes it. */}
       <span
         data-slot={queuedSendStatusSlot}
@@ -88,9 +114,15 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
         scope={scope}
         label='Chat message'
         placeholder={chatComposerPlaceholder}
-        className={cn(chatComposerEditorAreaClassName, chatComposerMainEditorAreaClassName)}
+        className={cn(
+          chatComposerEditorAreaClassName,
+          chatComposerMainEditorAreaClassName,
+          chatComposerCollapsedEditorAreaClassName,
+          chatComposerCollapsedEditorEndClassName,
+        )}
         inputClassName={cn(
           chatComposerEditorTextClassName,
+          chatComposerCollapsedEditorTextClassName,
           'block resize-none bg-transparent outline-none field-sizing-content placeholder:text-muted-foreground',
         )}
       />
@@ -101,10 +133,10 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
 
 /**
  * The served composer's bar (programme control's ruling, 2026-11-16T13:30Z; F7b): each control the rich bar draws at
- * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves. The
- * mode and model controls follow the chat's agent and model, which the frame cannot read before the route chunk, so
- * their boxes are reserved empty: the mode at its icon face, the model at its pending face. Their labels arrive into
- * the reserved boxes at adoption (label parity is A10's). Every control but Send is inert; Send queues the input's
+ * rest has its final box here, so adoption moves nothing. The add trigger and Send are drawn as themselves. The model
+ * pill follows the chat's agent and model, which the frame cannot read before the route chunk, so its box is reserved
+ * empty at its pending face, right after the + (OP24); the permission mode lives in the + menu (OP5). Its label arrives
+ * into the reserved box at adoption (label parity is A10's). Every control but Send is inert; Send queues the input's
  * text for the live composer, as Enter does (operator decision 2026-12-02: on a phone, where return is a line break,
  * it is the only way to send early).
  *
@@ -112,38 +144,22 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
  */
 function ServedComposerBar(): React.JSX.Element {
   return (
-    <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto mb-2 shrink-0')}>
+    <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto shrink-0')}>
       <div inert data-slot='composer-left' className={chatComposerBarLeftClassName}>
-        <Button variant='ghost' size='sm' aria-label='Add' className={chatComposerAddTriggerClassName}>
+        <Button {...chatComposerAddTriggerProps} aria-label={chatComposerAddMenuTitle}>
           <Plus className='size-4' aria-hidden='true' />
         </Button>
-        <div
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-0.5 pointer-coarse:gap-2')}
-        >
-          <span
-            data-slot='mode-placeholder'
-            aria-hidden='true'
-            className={cn(chatComposerAddTriggerClassName, 'flex items-center justify-center')}
-          >
-            <span className='size-4' />
-          </span>
-        </div>
-      </div>
-      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
-        <div
-          inert
-          data-slot='composer-collapsible'
-          className={cn(chatComposerCollapsibleControlsClassName, 'gap-1 pointer-coarse:gap-2')}
-        >
+        <div data-slot='composer-collapsible' className={chatComposerCollapsibleControlsClassName}>
           <span
             data-slot='agent-trigger-placeholder'
             aria-hidden='true'
-            className={cn(chatComposerModelTriggerClassName, 'flex items-center')}
+            className={cn(buttonVariants(chatComposerModelPillProps), 'flex items-center')}
           >
             <span className='h-3 w-20 shrink-0' />
           </span>
         </div>
+      </div>
+      <div data-slot='composer-right' className={chatComposerBarRightClassName}>
         <ServedSendButton isEmpty {...{ [handOffSendAttribute]: '' }} />
       </div>
     </div>

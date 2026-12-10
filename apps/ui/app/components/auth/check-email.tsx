@@ -6,9 +6,11 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@taucad/ui/components/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
+import { AuthCard } from '#components/auth/auth-card.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { authErrorMessage } from '@taucad/ui-core/utils/auth-error.utils';
+import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 
 /** Seconds before another verification email may be requested from this view. */
 export const resendCooldownSeconds = 60;
@@ -56,7 +58,7 @@ export function CheckEmail({ className, email, reason, onUseDifferentEmail }: Ch
   });
 
   return (
-    <Card className={cn('w-full max-w-sm', className)}>
+    <AuthCard className={cn('w-full max-w-sm', className)}>
       <CardHeader>
         <div className='mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
           <MailCheck className='size-5' aria-hidden='true' />
@@ -90,12 +92,15 @@ export function CheckEmail({ className, email, reason, onUseDifferentEmail }: Ch
         {reason === 'sign-up' && (
           <p className='text-center text-sm text-muted-foreground'>
             Already verified?{' '}
-            <Link href={`${basePaths.auth}/${viewPaths.auth.signIn}`} className='underline underline-offset-4'>
+            <Link
+              href={`${basePaths.auth}/${viewPaths.auth.signIn}`}
+              className={textLinkVariants({ underline: 'always' })}
+            >
               Sign in
             </Link>
           </p>
         )}
       </CardContent>
-    </Card>
+    </AuthCard>
   );
 }

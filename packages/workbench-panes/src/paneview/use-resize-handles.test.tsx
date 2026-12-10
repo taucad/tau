@@ -117,4 +117,42 @@ describe('useResizeHandles', () => {
     expect(sash).toHaveAttribute('aria-disabled', 'true');
     expect(sash).toHaveAttribute('tabindex', '-1');
   });
+
+  it('should write only the attributes a layout change alters, as a drag moves the sash', async () => {
+    vi.useFakeTimers();
+    let value = 200;
+    const describeHandle = (): ResizeHandle => ({
+      label: 'Resize chat and viewer panes',
+      orientation: 'vertical',
+      minimum: 100,
+      maximum: 400,
+      value,
+      resize: vi.fn(),
+    });
+    render(<Harness describeHandle={describeHandle} />);
+    await deliverMutations();
+    const sash = screen.getByRole('separator', { name: 'Resize chat and viewer panes' });
+    const written: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.target === sash && record.attributeName !== 'style') {
+          written.push(record.attributeName ?? '');
+        }
+      }
+    });
+    observer.observe(sash, { attributes: true });
+
+    /* Each drag step moves the sash: the native engine writes its style, and only the value changes. */
+    value = 216;
+    sash.style.left = '216px';
+    await deliverMutations();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    observer.disconnect();
+
+    /* A rewritten attribute, even an equal one, invalidates style for every [aria-*] and [role] rule. */
+    expect(written.sort()).toEqual(['aria-valuenow', 'aria-valuetext']);
+    expect(sash).toHaveAttribute('aria-valuenow', '216');
+  });
 });

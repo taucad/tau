@@ -146,6 +146,78 @@ describe('reading revisions through the object store (W2)', () => {
     expect(libraryObjectCalls).toStrictEqual([]);
   });
 
+  it('walks one tree once for its listing, its diff and its file reads (W7-1)', async () => {
+    const { provider } = rangedProvider();
+    let writer: ObjectStore | undefined;
+    const port = createIsomorphicGitRevisionPort({
+      filesystem: provider,
+      onObjectStore: (store) => {
+        writer = store;
+      },
+    });
+    await port.init({ author });
+    const receipt = await port.writeRevision({
+      parents: [],
+      tree: tree(),
+      provenance,
+      summary: { generated: 'First' },
+    });
+    await writer!.repack(true);
+    let reader: ObjectStore | undefined;
+    const reopened = createIsomorphicGitRevisionPort({
+      filesystem: provider,
+      onObjectStore: (store) => {
+        reader = store;
+      },
+    });
+    const head = revisionId(receipt.commitId);
+    const reads = (): number => reader!.counters.lookups + reader!.counters.cacheHits + reader!.counters.looseReads;
+
+    const listing = await reopened.listTree!(head);
+    const listed = reads();
+    const changes = await reopened.diff({ from: undefined, to: head });
+    const read = await reopened.readTree(head);
+
+    expect(listing?.map(({ path }) => path)).toStrictEqual(['lib/a.scad', 'lib/deep/b.scad', 'main.scad']);
+    expect(changes.map(({ path }) => path)).toStrictEqual(['lib/a.scad', 'lib/deep/b.scad', 'main.scad']);
+    expect(read?.get('main.scad')).toStrictEqual(encoder.encode('cube(1);\n'));
+    /* The commit and three trees once; then the commit for the diff, and the commit and three blobs for the read. */
+    expect(listed).toBe(4);
+    expect(reads() - listed).toBe(1 + 1 + 3);
+  });
+
+  it('walks a tree again after a walk of it failed, rather than holding the failure (W7-1)', async () => {
+    const { provider } = rangedProvider();
+    const port = createIsomorphicGitRevisionPort({ filesystem: provider });
+    await port.init({ author });
+    const receipt = await port.writeRevision({
+      parents: [],
+      tree: tree(),
+      provenance,
+      summary: { generated: 'First' },
+    });
+    const reopened = createIsomorphicGitRevisionPort({ filesystem: provider });
+    const head = revisionId(receipt.commitId);
+    const { treeId } = (await reopened.readRevision(head))!;
+    /* The root tree's loose object fails once, as a busy store's read would. */
+    const loose = `objects/${treeId.slice(0, 2)}/${treeId.slice(2)}`;
+    let failed = false;
+    const readFile = MemoryProvider.prototype.readFile.bind(provider);
+    vi.spyOn(provider, 'readFile').mockImplementation((async (path: string, encoding?: 'utf8') => {
+      if (!failed && path.endsWith(loose)) {
+        failed = true;
+        throw new Error('The store is busy.');
+      }
+      return encoding === 'utf8' ? readFile(path, 'utf8') : readFile(path);
+    }) as MemoryProvider['readFile']);
+
+    await expect(reopened.listTree!(head)).rejects.toThrow();
+    const listing = await reopened.listTree!(head);
+
+    expect(failed).toBe(true);
+    expect(listing?.map(({ path }) => path)).toStrictEqual(['lib/a.scad', 'lib/deep/b.scad', 'main.scad']);
+  });
+
   it('keeps every byte of .git off the mutation pipeline: no change event and no claim for it', async () => {
     const providerRegistry = new ProviderRegistry({ databasePrefix: 'w2-object-store-gate' });
     const scope = { backend: 'memory', storageRootKey: 'memory:w2-object-store-gate' } as const;

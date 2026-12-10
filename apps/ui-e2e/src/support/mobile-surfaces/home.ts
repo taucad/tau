@@ -1,14 +1,34 @@
 import type { MobileSurface } from '#support/mobile-probe.js';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { composerBarChanges } from './composer.ts';
+// oxlint-disable-next-line no-restricted-imports -- The Node-only suites load this manifest without browser aliases.
+import { projectCardChanges, projectControlsChange } from './cards.ts';
 
 /**
- * Home: the page's own controls, the composer and the examples, with the sidebar beside it (`sidebar.ts`). Legacy
- * until WP6 migrates it; today's numbers.
+ * Controls other packages own and probe through their own manifests: the composer (WP3) and the project cards (WP10).
+ * The example cards' cover link spans its card: it is the card's own target, not a control on the size ladder
+ * (`cards.ts`), so it is left out as there; the cards' other controls are probed. The desktop sweep still covers them.
+ */
+export const homeProbeExclude =
+  '[data-chat-composer], ul[aria-label="Projects"], [data-project-card] > :is(a[href], button):first-child';
+
+/**
+ * A base change, not this program's: #3343 (f83472ea7c) gave Built with Tau's "View all" (`variant='link'`) the shared
+ * text-link look, so its hover underline and focus ring differ from the merge base.
+ */
+const viewAllLinkChange = { id: 'base #3343 text link', selector: 'main a[href="/community"]', outset: 4 } as const;
+
+/**
+ * Home: the phone bar (the sidebar toggle at the start, Rule 6), the composer and the project list with its search and
+ * Filter control, with the sidebar beside it (`sidebar.ts`). Migrated by WP6.
  */
 export const homeSurface: MobileSurface = {
   id: 'home',
-  status: 'legacy',
+  status: 'migrated',
   path: '/',
   scope: '[data-slot="sidebar-inset"]',
+  probeExclude: homeProbeExclude,
+  phoneOnlySizes: true,
   states: [{ name: 'rest', steps: [], ready: '[data-slot="sidebar-inset"]' }],
   expectations: [
     {
@@ -18,8 +38,33 @@ export const homeSurface: MobileSurface = {
       height: 28,
       minCount: 3,
     },
+    {
+      name: 'Phone bar sidebar toggle (Rule 6)',
+      selector: '[data-slot="header-bar-start"] [data-slot="sidebar-trigger"]',
+      at: 'phone',
+      height: 44,
+      width: 44,
+      minCount: 1,
+    },
   ],
-  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 5 },
+  /* The composer bar (D15), the cards (D11) and View all (#3343) are exempt regions, so Build from code is swept. */
+  sweep: { selector: 'button, a[href], [role="combobox"]', minSweep: 1 },
   masks: ['canvas'],
-  intendedDesktopChanges: [],
+  /* The composer's bar (WP3), the project list's Filter control (D10) and its cards (D11). */
+  intendedDesktopChanges: [...composerBarChanges, projectControlsChange, ...projectCardChanges, viewAllLinkChange],
 };
+
+/** Home's own intended changes, which every surface drawn over or beside Home also shows (a dialog, the palette). */
+const homeDesktopChanges = [...composerBarChanges, projectControlsChange, ...projectCardChanges];
+
+/**
+ * Adds Home's intended changes to a surface that draws Home behind or beside itself (path `/`, with or without a query
+ * such as `?settings=general`), as `withSidebarDesktopChanges` adds the sidebar's.
+ *
+ * @param surface - A surface the pixel diff shoots.
+ * @returns The surface, with Home's changes after its own when Home is its page.
+ */
+export const withHomeDesktopChanges = (surface: MobileSurface): MobileSurface =>
+  surface.id === 'home' || (surface.path !== '/' && surface.path?.startsWith('/?') !== true)
+    ? surface
+    : { ...surface, intendedDesktopChanges: [...surface.intendedDesktopChanges, ...homeDesktopChanges] };

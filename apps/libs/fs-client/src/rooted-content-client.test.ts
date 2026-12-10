@@ -14,11 +14,21 @@ const relativePathArbitrary = array(segmentArbitrary, { maxLength: 5 }).map((seg
 const rootedAddressArbitrary = oneof(
   tuple(
     constant('/'),
-    relativePathArbitrary.filter((path) => !/^(?:projects|checkouts|previews)\/[a-z][a-z0-9_-]*(?:\/|$)/u.test(path)),
+    relativePathArbitrary.filter(
+      (path) =>
+        !/^(?:projects|previews)\/[a-z][a-z0-9_-]*(?:\/|$)/u.test(path) &&
+        !/^checkouts\/[a-z][a-z0-9_-]*\/[a-z][a-z0-9_-]*(?:\/|$)/u.test(path),
+    ),
   ).map(([root, path]) => ({ root, path })),
-  tuple(constantFrom('projects', 'checkouts', 'previews'), segmentArbitrary, relativePathArbitrary).map(
-    ([family, id, path]) => ({ root: `/${family}/${id}`, path }),
-  ),
+  tuple(constantFrom('projects', 'previews'), segmentArbitrary, relativePathArbitrary).map(([family, id, path]) => ({
+    root: `/${family}/${id}`,
+    path,
+  })),
+  /* A linked checkout's root is its working copy's key, then its id (OQ6); `/checkouts/<key>` alone is Home's. */
+  tuple(segmentArbitrary, segmentArbitrary, relativePathArbitrary).map(([routeId, checkoutId, path]) => ({
+    root: `/checkouts/${routeId}/${checkoutId}`,
+    path,
+  })),
 );
 
 /** One recording connection per root, so a row can assert both the root and the namespace. */

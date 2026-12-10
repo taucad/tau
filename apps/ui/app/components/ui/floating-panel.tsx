@@ -12,7 +12,9 @@ import { DrawerClose, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/comp
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
-import { PaneHeaderSlot } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { MoreIcon } from '@taucad/ui/components/more-icon';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@taucad/ui/components/dropdown-menu';
+import { PaneHeaderFill, PaneHeaderSlot } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { PaneSearchProvider, usePaneSearch } from '@taucad/ui/components/pane-search';
@@ -470,6 +472,113 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
   );
 }
 
+/**
+ * Holds a drawer bar's two sides at the width of the wider one, so the title column sits on the bar's centre line
+ * whatever Close and the actions measure (Rule 6a). Each side is measured by its content, through a range over it that
+ * also counts what a pane hands to the header's slots, and both sides take the larger width as their minimum. It
+ * measures again when a side's content changes or the bar resizes, never at pointer rate.
+ *
+ * @param barRef - The drawer bar.
+ * @param isEnabled - Whether the header is a drawer bar.
+ */
+// oxlint-disable-next-line typescript/no-restricted-types -- React's `useRef(null)` object.
+function useSymmetricSides(barRef: React.RefObject<HTMLElement | null>, isEnabled: boolean): void {
+  React.useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!isEnabled || !bar) {
+      return undefined;
+    }
+    const sides = [
+      ...bar.querySelectorAll<HTMLElement>(
+        ':scope > * > [data-slot=header-bar-start], :scope > * > [data-slot=header-bar-end]',
+      ),
+    ];
+    const contentWidth = (side: HTMLElement): number => {
+      const range = document.createRange();
+      range.selectNodeContents(side);
+      // A DOM without layout (jsdom) has no range geometry.
+      return typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : 0;
+    };
+    const measure = (): void => {
+      const width = `${Math.max(0, ...sides.map((side) => contentWidth(side)))}px`;
+      for (const side of sides) {
+        if (side.style.minWidth !== width) {
+          side.style.minWidth = width;
+        }
+      }
+    };
+    measure();
+    /* Not `style`: the sides' own minimum is written here. */
+    const mutations = new MutationObserver(measure);
+    for (const side of sides) {
+      mutations.observe(side, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
+    }
+    const resizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined;
+    resizes?.observe(bar);
+    return () => {
+      mutations.disconnect();
+      resizes?.disconnect();
+    };
+  }, [barRef, isEnabled]);
+}
+
+/**
+ * A pane's ⋯ in the drawer bar: the pane's `menu` items, opened as a page of the drawer on a phone.
+ *
+ * @param props - The pane's title, its items and what runs as the menu closes.
+ * @returns The ⋯ trigger and its menu.
+ */
+function PaneHeaderMenu({
+  title,
+  children,
+  onCloseAutoFocus,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+  readonly onCloseAutoFocus?: (event: Event) => void;
+}): React.JSX.Element {
+  return (
+    <DropdownMenu modal={false}>
+      <FloatingPanelMenuButton asChild tooltip='More actions' aria-label={`More ${title} actions`}>
+        <DropdownMenuTrigger data-slot='pane-header-menu-trigger'>
+          <MoreIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </FloatingPanelMenuButton>
+      <DropdownMenuContent align='end' drawerTitle={title} onCloseAutoFocus={onCloseAutoFocus}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * A hosted pane body's contextual actions, as menu items behind its drawer bar's ⋯ (Mobile UI Policy, Rule 6a). A pane
+ * whose header the host draws (a phone drawer's `MobilePane`) cannot hand `menu` to that header, so its body hands the
+ * items over here instead: they go to the bar's end before the filter toggle, the same ⋯ a pane's own `menu` makes.
+ * Renders nothing where no drawer bar hosts the pane (`useIsPaneHeaderHosted`), where the body keeps its own buttons.
+ *
+ * @param props - The pane's title, which names the ⋯ ("More Console actions"), and its items.
+ * @returns The ⋯ in the host's drawer bar, or nothing.
+ */
+function PaneHeaderMenuFill({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}): React.ReactNode {
+  return (
+    <PaneHeaderFill name='end'>
+      <PaneHeaderMenu title={title}>{children}</PaneHeaderMenu>
+    </PaneHeaderFill>
+  );
+}
+
 type PaneHeaderProps = {
   /** The pane's name: its title, and what its Close names ("Close Files"). */
   readonly title: string;
@@ -480,6 +589,17 @@ type PaneHeaderProps = {
   readonly titleControl?: React.ReactNode;
   /** The pane's contextual actions (reset, new file, ⋯). The filter toggle follows them by itself. */
   readonly actions?: React.ReactNode;
+  /**
+   * The pane's actions as menu items (`DropdownMenuItem`, a `DropdownMenuSub`), for the phone drawer bar: there they
+   * replace `actions` behind the pane's ⋯, so the bar's end holds at most ⋯ and the filter toggle and the title keeps
+   * room on the centre line (Rule 6a). The desktop row shows `actions` and ignores this.
+   */
+  readonly menu?: React.ReactNode;
+  /**
+   * Called as the ⋯ menu closes, before focus returns to ⋯: an item that created what takes focus next (a new file's
+   * name field) moves focus there and prevents the return, as `DropdownMenuContent`'s own `onCloseAutoFocus`.
+   */
+  readonly onMenuCloseAutoFocus?: (event: Event) => void;
   /** `false` for a panel nothing closes (a notice in place of the workspace). */
   readonly hasClose?: boolean;
   /** The formatted key combination that toggles the pane, shown in Close's tooltip. */
@@ -494,7 +614,8 @@ type PaneHeaderProps = {
  *
  * - In a phone drawer it is a drawer bar laid out as a `HeaderBar`: Close at the start, the title centred (a plain
  *   title, or a capsule where the pane has options to open), the contextual actions at the end, the filter toggle
- *   last. The row is 60px over a full-width hairline, inset 16px on both sides, on the pane's one surface, and it is
+ *   last. A pane with several actions hands them over as `menu` items, which fold behind its ⋯. Both sides take the
+ *   wider one's width, so the title's centre is the bar's centre whatever the sides hold. The row is 60px over a full-width hairline, inset 16px on both sides, on the pane's one surface, and it is
  *   the sheet's grab strip: dragging the row moves the sheet, while its controls stay ordinary controls (I3, W1).
  * - Elsewhere it is the desktop row: the title at the start, the actions and Close at the end.
  *
@@ -505,6 +626,8 @@ function PaneHeader({
   title,
   titleControl,
   actions,
+  menu,
+  onMenuCloseAutoFocus,
   hasClose = true,
   closeShortcut,
   lead,
@@ -520,6 +643,7 @@ function PaneHeader({
   /* Only the host provides it, and only for its covering sheet. */
   const sheetStatus = React.useContext(SheetHeaderStatusContext);
   const headerRef = React.useRef<HTMLDivElement>(null);
+  useSymmetricSides(headerRef, isDrawerBar);
 
   const close = hasClose ? (
     <FloatingPanelClose
@@ -563,13 +687,21 @@ function PaneHeader({
         }}
       >
         <HeaderBar
+          /* Both sides take the wider side's width (`useSymmetricSides`), so the title column is centred on the bar
+             whatever Close and the actions measure. */
           className='min-w-0 flex-1 self-stretch px-0'
           start={close}
           end={
             <>
               {sheetStatus}
               <PaneHeaderSlot name='end' />
-              {actions}
+              {menu === undefined ? (
+                actions
+              ) : (
+                <PaneHeaderMenu title={title} onCloseAutoFocus={onMenuCloseAutoFocus}>
+                  {menu}
+                </PaneHeaderMenu>
+              )}
               <FloatingPanelSearchToggle />
             </>
           }
@@ -828,6 +960,7 @@ export {
   FloatingPanelTrigger,
   FloatingPanelContent,
   PaneHeader,
+  PaneHeaderMenuFill,
   FloatingPanelContentHeaderActions,
   FloatingPanelMenuButton,
   FloatingPanelButtonGroup,

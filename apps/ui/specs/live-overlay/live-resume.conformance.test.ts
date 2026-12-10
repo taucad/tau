@@ -4,17 +4,19 @@
  * The manifest ties the model to the code that holds its rules, by symbol where a file holds more: the launcher's
  * live fan-out (`createFanOut`), the per-subscriber conflation buffer, the page's live projection
  * (`projectAgentHostLiveEvent`) and its fold of an assistant row (`assistantChunks`, which folds a checkpoint row:
- * `FoldDurable`) and the host's tail (`live-tail.ts`, W2: what a subscriber is sent first, and when a block leaves it).
- * Each is a reviewed source: a change to one adds a file under `LiveResume/reviews/`. W3 adds the relay module and W4
- * the page's filter (`live-anchor.ts`).
+ * `FoldDurable`), the host's tail (`live-tail.ts`, W2: what a subscriber is sent first, and when a block leaves it) and
+ * the relaying worker's tail sync (`live-relay.ts`, its binding in `browser/leadership.ts` and the holder's `liveTail`
+ * answer, W3: what a subscriber of a worker that does not hold the writer is sent, and when). Each is a reviewed
+ * source: a change to one adds a file under `LiveResume/reviews/`. W4 adds the page's filter (`live-anchor.ts`).
  *
  * The committed traces are the covering suites of two labelled graph exports, each with every rule on and the
  * checkpoint fold under programme control's ruling: `LiveResume` (`LiveResume.export.cfg`: one block of two units on
  * the writer's own worker, two subscriptions, losses and final rows) and `LiveResumeRelayGraph`
  * (`LiveResumeRelayGraph.export.cfg`: one block of one unit, one subscription on a relaying worker that may hear the
- * holder late, no change of holder, no fence). Neither holds a fence or a change of generation, which break D7 on a
- * relaying worker until W3's un-anchoring on `lt`; W3's and W4's rows for those are built from the named
- * counterexamples (`relay-fence-ShownIsPrefix`, `checkpoint-fold-ShownIsPrefix`). The rows that replay the traces
+ * holder late, no change of holder, no fence). Neither holds a fence or a change of generation; W3's un-anchoring on
+ * `lt` (`UnanchorOnLt`) is checked by TLC in `target` and `target-relay-drop`, and W3's and W4's rows for those are
+ * built from the named counterexamples (`relay-fence-ShownIsPrefix`, `relay-drop-ShownIsPrefix`,
+ * `checkpoint-fold-ShownIsPrefix`). The rows that replay the traces
  * against the code land red first in the package that creates the code they run against: the host's late subscriber
  * in `packages/agent-host/src/launchers/live-resume.assumptions.test.ts` (W2), the relay's in the same file (W3), and
  * the page's filter here (W4). Until then this file checks, for each graph, that the traces are behaviours of it,
@@ -92,6 +94,13 @@ describe('LiveResume.tla implementation correspondence', () => {
             'packages/agent-host/src/launchers/live-conflater.ts',
             'packages/agent-host/src/launchers/live-tail.ts',
           ]),
+          // The relaying worker's tail sync (`Answer`, `RelayFrame`, `UnanchorOnLt`): ask, discard until lt, un-anchor;
+          // the binding that hears the holder, answers an `ls` and routes an `lt`; and the holder's tail it answers with.
+          ...hashFiles(workspace, [
+            'packages/agent-host/src/browser/leadership.ts',
+            'packages/agent-host/src/browser/live-relay.ts',
+          ]),
+          [`${fanOut}#liveTail`]: sliceHash(fanOut, '    liveTail: (chatId) => {', '\n    },'),
           // The rule Deliver applies behind the filter: an offset placed or dropped, an offset-less delta appended.
           [`${projection}#projectAgentHostLiveEvent`]: sliceHash(
             projection,

@@ -380,6 +380,7 @@ describe('desktop-e2e and ui-e2e browser-host shadow rows (DC-27)', () => {
       'storage ladder',
       'seeded first turn',
       'branch revision mode',
+      'a second page of a running chat',
     ],
   };
   /** The browser-agent-host blocks held out while red, with their owner issues. None is left since #2890's fix. */

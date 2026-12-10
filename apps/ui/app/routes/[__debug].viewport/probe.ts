@@ -12,6 +12,10 @@ export const candidateStyles = {
   none: undefined,
   'C-A': 'html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))) }',
   'C-B': 'html, body { min-height: 100lvh }',
+  /* Does Safari paint in-flow content below the dynamic viewport, under its floating toolbar, without a scroll? The
+     stripes start at 100dvh and run 160px further. */
+  'C-E':
+    "html::after { content: ''; position: absolute; inset-inline: 0; top: 100dvh; height: 160px; background: repeating-linear-gradient(45deg, #e11d48 0 12px, #fde047 12px 24px) }",
 } as const satisfies Record<string, string | undefined>;
 
 /** One of {@link candidateStyles}' keys. */
@@ -48,6 +52,7 @@ export type ProbeReading = {
     readonly screen: { readonly width: number; readonly height: number };
     readonly innerWidth: number;
     readonly innerHeight: number;
+    readonly outerHeight: number;
     readonly clientHeight: number;
     readonly scrollHeight: number;
     readonly scrollY: number;
@@ -122,6 +127,7 @@ const readNumbers = (document: Document): ProbeReading['numbers'] => {
     screen: { width: screen.width, height: screen.height },
     innerWidth: globalThis.innerWidth,
     innerHeight: globalThis.innerHeight,
+    outerHeight: globalThis.outerHeight,
     clientHeight: document.documentElement.clientHeight,
     scrollHeight: document.documentElement.scrollHeight,
     scrollY: round(globalThis.scrollY),

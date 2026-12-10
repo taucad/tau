@@ -9,10 +9,18 @@
 
 /**
  * The floating chrome's surface, shared by the tab bar and the phone top bar's controls so both read as one layer
- * over the viewer: a hairline edge, a near-opaque fill and a soft shadow.
- * The phone project top bar repeats it literally for its controls (`mobile-project-top-bar.tsx`).
+ * over the viewer: a hairline edge, an opaque fill and a soft shadow. The phone project top bar repeats it literally
+ * in a descendant variant for its controls (`mobile-project-top-bar.tsx`); the workspace frame draws its places with it.
+ *
+ * @public
+ * @example <caption>Float a circle over the viewer</caption>
+ * ```typescript
+ * import { floatingChromeClass } from '@taucad/ui/components/tab-bar.variants';
+ *
+ * export const className = `size-11 rounded-full ${floatingChromeClass}`;
+ * ```
  */
-const floatingChromeClass = 'border bg-background/95 shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+export const floatingChromeClass = 'border bg-background shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
 
 /**
  * Classes for the bar: a capsule of equal columns 2px apart inside a 3px inset, in the floating chrome surface
@@ -66,7 +74,8 @@ export const tabBarHeight =
 
 /**
  * The same contract while the bar is hidden under a workbench drawer or the All sheet (OP50, OP51): the bar takes no
- * height, so `--nav-offset` is the safe-area inset alone and a drawer docks on it. Use it in place of
+ * height, so `--nav-offset` is the safe-area inset alone and a drawer docks on it. `--nav-gap` keeps the bar's value, so
+ * a control that rests where the bar would (the chat composer) stands at the bar's height above the screen bottom. Use it in place of
  * {@link tabBarHeight}, never beside it.
  *
  * @public
@@ -77,4 +86,5 @@ export const tabBarHeight =
  * export const shellHeight = (isBarHidden: boolean): string => (isBarHidden ? tabBarHiddenHeight : tabBarHeight);
  * ```
  */
-export const tabBarHiddenHeight = '[--nav-height:0px] [--nav-offset:env(safe-area-inset-bottom)]';
+export const tabBarHiddenHeight =
+  '[--nav-height:0px] [--nav-gap:max(calc(env(safe-area-inset-bottom)_-_14px),12px)] [--nav-offset:env(safe-area-inset-bottom)]';

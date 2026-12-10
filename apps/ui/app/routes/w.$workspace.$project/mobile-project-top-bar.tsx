@@ -464,7 +464,7 @@ function ProjectSheet({
  * capsule and Share. Literal for Tailwind.
  */
 const floatingControlsClass =
-  '[&_[data-slot=header-bar]_button]:border [&_[data-slot=header-bar]_button]:bg-background/95 [&_[data-slot=header-bar]_button]:shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+  '[&_[data-slot=header-bar]_button]:border [&_[data-slot=header-bar]_button]:bg-background [&_[data-slot=header-bar]_button]:shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
 
 export function MobileProjectTopBar(): React.JSX.Element {
   const { projectRef, editorRef } = useProject();

@@ -4,6 +4,11 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { useContext } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WaitClockProvider } from '@taucad/ui/hooks/use-wait-clock';
+import {
+  chatComposerCollapsedBoxClassName,
+  chatComposerCollapsedEditorAreaClassName,
+  chatComposerCollapsedEditorTextClassName,
+} from '@taucad/chat-ui/components/chat-input-styles';
 import { openWaitContext } from '#hooks/use-wait-start.js';
 import type { OpenWait } from '#hooks/use-wait-start.js';
 import { handOffStore, resetHandOffStoreForTest } from '#components/hand-off/hand-off-store.js';
@@ -507,7 +512,7 @@ describe('WorkspaceFrame', () => {
     );
     expect(chat.contains(shapes[0]!)).toBe(true);
     expect(chat.querySelector('[data-frame-chat=header]')?.className).toContain('h-15');
-    expect(chat.querySelector('[data-frame-chat=composer]')?.className).toContain('h-11.5');
+    expect(chat.querySelector('[data-frame-chat=composer]')?.className).toContain('h-11');
     /* Staging re-check 7: a draft grows the composer box upwards, and the live transcript re-lays above it (4 bars to 3,
      * or 1 with two lines); the frame's kept 4, the last behind the box. Its transcript ends at the box's top. */
     expect(chat.querySelector('[data-frame-chat=header]')?.className).toContain('[anchor-name:--frame-chat-header]');
@@ -548,13 +553,13 @@ describe('WorkspaceFrame', () => {
   /* Staging QA 2026-11-27: the phone frame had no composer box, so a phone could not type until the live workspace
    * showed, 4 to 5 s after Create. The one native input is served on a phone too, at the chat sheet's foot above the
    * tab bar where the live composer rests (Progressive Loading Policy rule 20), and the live composer adopts it. */
-  it("serves the composer's one native input at the phone chat sheet's foot, above the tab bar", () => {
+  it("serves the composer's one native input at the phone chat sheet's foot, where the tab bar rests", () => {
     writePhoneFrameHint('home/one', 'chat');
     const frame = renderFrame('/w/home/one');
 
     expect(screen.getAllByRole('textbox', { name: 'Chat message' })).toHaveLength(1);
     const layer = frame.querySelector<HTMLElement>('[data-slot=workspace-frame-composer]')!;
-    /* On a phone the layer shows only while the frame draws the chat sheet, and carries the tab bar's height. */
+    /* On a phone the layer shows only while the frame draws the chat sheet, and carries the hidden tab bar's contract. */
     expect(layer.className).not.toMatch(/(?:^|\s)max-md:hidden(?:\s|$)/u);
     expect(layer.className).toContain('max-md:[:root:not([data-frame-tab=chat])_&]:hidden');
     expect(layer.className).toContain('[--nav-offset:');
@@ -562,16 +567,18 @@ describe('WorkspaceFrame', () => {
     expect(layer.className).toContain('max-md:z-45');
     /* At rest it is the live phone composer's one row, so nothing moves at the hand-over. */
     const box = screen.getByRole('textbox', { name: 'Chat message' }).closest('.rounded-2xl')!;
-    expect(box.className).toContain('max-md:[&:not(:focus-within):has(textarea:placeholder-shown)]:min-h-0');
+    expect(box).toHaveAttribute('data-composer-rest');
+    expect(box.className).toContain('composer-collapsed:min-h-0');
+    expect(box.className).toContain(chatComposerCollapsedBoxClassName);
     /* The phone frame's transcript ends at this box's top, so a draft that grows it moves the bars, as live. */
     expect(box.className).toContain('[anchor-name:--frame-composer]');
-    expect(box.className).toContain(
-      'max-md:[&:not(:focus-within):has(textarea:placeholder-shown)_[data-slot=composer-bar]]:-mt-6.5',
-    );
-    /* Its column is the sheet's foot: the live surface ends at the tab bar, and the composer rests at its foot. */
+    /* Its row is drawn from the live composer's shared classes, so the placeholder lands where the live one does. */
+    expect(box.querySelector('[data-hand-off]')?.className).toContain(chatComposerCollapsedEditorAreaClassName);
+    expect(box.querySelector('textarea')?.className).toContain(chatComposerCollapsedEditorTextClassName);
+    /* Its column is the sheet's foot: the composer rests `--nav-gap` above the screen bottom, where the bar would. */
     const column = layer.firstElementChild!;
     expect(column.className).toContain('max-md:fixed');
-    expect(column.className).toContain('max-md:bottom-(--nav-offset)');
+    expect(column.className).toContain('max-md:bottom-(--nav-gap)');
     /* Once the live phone workspace shows another surface, the box hides and its text waits in the store. */
     expect(frame.className).toContain(
       'max-md:[&:has([data-mobile-workspace=ready]:not([data-mobile-tab=chat]))>[data-slot=workspace-frame-composer]]:hidden',

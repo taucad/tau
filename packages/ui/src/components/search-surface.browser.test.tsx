@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { Command, CommandInput, CommandItem, CommandList } from '#components/command.js';
 import { Drawer, DrawerBar, DrawerContent, DrawerTitle } from '#components/drawer.js';
-import { searchSurfaceFrame } from '#components/search-surface.js';
+import { searchSurfaceFrame, useSearchSurface } from '#components/search-surface.js';
 
 /*
  * A full-screen search sheet, built as the phone search is, under the visual viewport iOS Safari shows with the
@@ -29,9 +29,11 @@ class FakeVisualViewport extends EventTarget {
 const projects = ['Kinetic Desk Sculpture', 'Gridfinity Model', 'Windmill', 'Raspberry Pi', 'Desktop Gadget'];
 
 function SearchSheet(): React.JSX.Element {
+  const surfaceReference = useSearchSurface<HTMLDivElement>();
   return (
     <Drawer defaultOpen snapPoints={[1]}>
       <DrawerContent
+        ref={surfaceReference}
         placement='docked'
         data-testid='sheet'
         className={`data-[vaul-drawer-direction=bottom]:mt-0 ${searchSurfaceFrame('safe-area')}`}

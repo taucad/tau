@@ -77,14 +77,18 @@
 
   name?: string
 
-  shape: "rect"
+  shape: "rect" | "circle" | "rotated_rect" | "pill" | "rotated_pill" | "polygon"
 
+  // Only with shape "rect"|"rotated_rect"|"pill"|"rotated_pill"
   width: Distance
 
+  // Only with shape "rect"|"rotated_rect"|"pill"|"rotated_pill"
   height: Distance
 
+  // Only with shape "rect"
   rectBorderRadius?: Distance
 
+  // Only with shape "rect"|"rotated_rect"
   cornerRadius?: Distance
 
   portHints?: PortHints
@@ -93,36 +97,47 @@
 
   solderMaskMargin?: Distance
 
+  // Only with shape "rect"|"rotated_rect"
   solderMaskMarginLeft?: Distance
 
+  // Only with shape "rect"|"rotated_rect"
   solderMaskMarginRight?: Distance
 
+  // Only with shape "rect"|"rotated_rect"
   solderMaskMarginTop?: Distance
 
+  // Only with shape "rect"|"rotated_rect"
   solderMaskMarginBottom?: Distance
 
   noSolderPaste?: boolean
 
   solderPasteMargin?: Distance
 
+  // Only with shape "circle"|"pill"|"rotated_pill"
   radius: Distance
 
+  // Only with shape "rotated_rect"|"rotated_pill"
   ccwRotation: number
 
+  // Only with shape "polygon"
   points: Point[]
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <solderpaste> with SolderPasteProps & Attributes, required shape
 <solderpaste>: SolderPasteProps & Attributes extends PcbLayoutProps
 
-  shape: "rect"
+  shape: "rect" | "circle" | "pill"
 
+  // Only with shape "rect"|"pill"
   width: Distance
 
+  // Only with shape "rect"|"pill"
   height: Distance
 
+  // Only with shape "rect"
   cornerRadius?: Distance
 
+  // Only with shape "circle"|"pill"
   radius: Distance
 
 // Category: PCB, footprint and CAD primitives
@@ -133,12 +148,15 @@
 
   connectsTo?: string | string[]
 
-  shape: "circle"
+  shape: "circle" | "oval" | "pill" | "circular_hole_with_rect_pad" | "pill_hole_with_rect_pad" | "hole_with_polygon_pad"
 
-  holeDiameter: number | string
+  // Only with shape "circle"|"circular_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "circle"|"circular_hole_with_rect_pad"
+  holeDiameter?: number | string
 
+  // Only with shape "circle"
   outerDiameter: number | string
 
+  // Only with shape "circle"
   padDiameter?: number | string
 
   portHints?: PortHints
@@ -147,38 +165,52 @@
 
   coveredWithSolderMask?: boolean
 
+  // Only with shape "oval"|"pill"
   outerWidth: number | string
 
+  // Only with shape "oval"|"pill"
   outerHeight: number | string
 
-  holeWidth: number | string
+  // Only with shape "oval"|"pill"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "oval"|"pill"|"pill_hole_with_rect_pad"
+  holeWidth?: number | string
 
-  holeHeight: number | string
+  // Only with shape "oval"|"pill"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "oval"|"pill"|"pill_hole_with_rect_pad"
+  holeHeight?: number | string
 
+  // Only with shape "pill"
   rectPad?: boolean
 
+  // Only with shape "pill"|"circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
   holeOffsetX?: number | string
 
+  // Only with shape "pill"|"circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
   holeOffsetY?: number | string
 
+  // Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
   rectPadWidth: number | string
 
+  // Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
   rectPadHeight: number | string
 
+  // Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
   rectBorderRadius?: number | string
 
+  // Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
   holeShape?: "circle"
 
+  // Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
   padShape?: "rect"
 
+  // Only with shape "hole_with_polygon_pad"
   padOutline: Point[]
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <keepout> with PcbKeepoutProps, required shape
 <keepout>: PcbKeepoutProps extends PcbLayoutProps
 
-  shape: "circle"
+  shape: "circle" | "rect"
 
+  // Only with shape "circle"
   radius: string | number
 
   layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
@@ -191,8 +223,10 @@
 
   excludeRefs?: string[]
 
+  // Only with shape "rect"
   width: string | number
 
+  // Only with shape "rect"
   height: string | number
 
 // Category: PCB, footprint and CAD primitives
@@ -201,18 +235,23 @@
 
   name?: string
 
-  shape?: "circle"
+  // Required with shape "pill"|"oval"|"rect"
+  shape?: "circle" | "pill" | "oval" | "rect"
 
+  // Only with shape "circle"
   diameter?: Distance
 
+  // Only with shape "circle"
   radius?: Distance
 
   solderMaskMargin?: Distance
 
   coveredWithSolderMask?: boolean
 
+  // Only with shape "pill"|"oval"|"rect"
   width: Distance
 
+  // Only with shape "pill"|"oval"|"rect"
   height: Distance
 
 // Category: PCB, footprint and CAD primitives
@@ -241,6 +280,7 @@
 
   stepUrl?: string
 
+  // Exactly one of model or modelUrl is required
   model?: string
 
   pcbX?: string | number
@@ -259,6 +299,7 @@
 
   pcbOffsetY?: string | number
 
+  // Exactly one of model or modelUrl is required
   modelUrl?: string
 
   pcbZ?: string | number
@@ -358,14 +399,18 @@
 
   name?: string
 
-  shape: "rect"
+  shape: "rect" | "circle" | "polygon"
 
+  // Only with shape "rect"
   width: Distance
 
+  // Only with shape "rect"
   height: Distance
 
+  // Only with shape "circle"
   radius: Distance
 
+  // Only with shape "polygon"
   points: Point[]
 
 // Category: PCB, footprint and CAD primitives
@@ -599,11 +644,13 @@
 // JSX element <pcbstiffener> with PcbStiffenerProps & Attributes, required shape, thickness, layer, material
 <pcbstiffener>: PcbStiffenerProps & Attributes extends PcbLayoutProps
 
-  shape: "rect"
+  shape: "rect" | "polygon"
 
-  width: string | number
+  // Required with shape "rect"
+  width?: string | number
 
-  height: string | number
+  // Required with shape "rect"
+  height?: string | number
 
   thickness: string | number
 
@@ -611,6 +658,7 @@
 
   name?: string
 
+  // Required with shape "polygon"
   outline?: undefined
 
   adhesiveThickness?: string | number
@@ -619,16 +667,20 @@
 // JSX element <pcbsoldermaskopening> with PcbSoldermaskOpeningProps & Attributes, required shape, layer
 <pcbsoldermaskopening>: PcbSoldermaskOpeningProps & Attributes extends PcbLayoutProps
 
-  shape: "rect"
+  shape: "rect" | "circle" | "polygon"
 
-  width: string | number
+  // Required with shape "rect"
+  width?: string | number
 
-  height: string | number
+  // Required with shape "rect"
+  height?: string | number
 
+  // Required with shape "circle"
   radius?: undefined
 
   name?: string
 
+  // Required with shape "polygon"
   points?: undefined
 
 // Category: PCB, footprint and CAD primitives

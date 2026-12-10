@@ -2,7 +2,10 @@ import '#components/select.browser.css';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commands, page } from 'vitest/browser';
+import { Command, CommandGroup, CommandItem, CommandList } from '#components/command.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#components/dialog.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '#components/dropdown-menu.js';
+import { SearchInput } from '#components/search-input.js';
 import {
   Sidebar,
   SidebarContent,
@@ -39,6 +42,11 @@ const tabletRowPitch = 34;
 
 const tablet = async (): Promise<void> => {
   await page.viewport(1024, 768);
+  await commands.emulateCoarsePointer(true);
+};
+
+const phone = async (): Promise<void> => {
+  await page.viewport(390, 844);
   await commands.emulateCoarsePointer(true);
 };
 
@@ -234,5 +242,100 @@ describe('dialog close on a touch tablet', () => {
     await settled();
 
     expect(hitBox(screen.getByRole('button', { name: 'Close' }))).toEqual({ width: 28, height: 28 });
+  });
+});
+
+/*
+ * The rows and fields that open over a touch tablet's layout follow compact touch too (Rule 10, the owner's decision of
+ * 2026-12-08): a menu or command row is the 32px compact row and a page search field keeps the desktop's 32px, each a
+ * target of at least 24px (WCAG 2.5.8). A phone keeps the 44px rows and field (Rule 2); a desktop keeps its own.
+ */
+describe('menus and fields on a touch tablet', () => {
+  const menuRows = ['Community', 'Convert', 'Import'];
+
+  const OpenMenu = (): React.JSX.Element => (
+    <DropdownMenu open>
+      <DropdownMenuTrigger>More</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {menuRows.map((label) => (
+          <DropdownMenuItem key={label}>{label}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const Commands = (): React.JSX.Element => (
+    <Command>
+      <CommandList>
+        <CommandGroup heading='Projects'>
+          {menuRows.map((label) => (
+            <CommandItem key={label}>{label}</CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+
+  const PageSearch = (): React.JSX.Element => (
+    <SearchInput controlSize='chrome' aria-label='Search projects' value='' onClear={() => undefined} />
+  );
+
+  const commandRowHeights = (): number[] =>
+    [...document.querySelectorAll('[data-slot="command-item"]')].map((row) => row.getBoundingClientRect().height);
+
+  it('should draw a menu row as the 32px compact row', async () => {
+    render(<OpenMenu />);
+    await settled();
+
+    for (const name of menuRows) {
+      expect.soft(screen.getByRole('menuitem', { name }).getBoundingClientRect().height, name).toBe(tabletRowHeight);
+    }
+  });
+
+  it('should draw a command row as the 32px compact row', () => {
+    render(<Commands />);
+
+    expect(commandRowHeights()).toEqual([tabletRowHeight, tabletRowHeight, tabletRowHeight]);
+  });
+
+  it('should keep a page search field at the desktop height with 16px text', () => {
+    render(<PageSearch />);
+
+    const field = screen.getByRole('searchbox', { name: 'Search projects' });
+    expect(field.getBoundingClientRect().height).toBe(32);
+    expect(getComputedStyle(field).fontSize).toBe('16px');
+  });
+
+  it('should keep the 44px command row and search field on a phone', async () => {
+    await phone();
+    render(
+      <>
+        <Commands />
+        <PageSearch />
+      </>,
+    );
+
+    expect(commandRowHeights()).toEqual([touchTarget, touchTarget, touchTarget]);
+    expect(screen.getByRole('searchbox', { name: 'Search projects' }).getBoundingClientRect().height).toBe(touchTarget);
+  });
+
+  it('should keep the desktop menu row, command row and search field under a fine pointer', async () => {
+    await desktop();
+    render(
+      <>
+        <OpenMenu />
+        <Commands />
+        <PageSearch />
+      </>,
+    );
+    await settled();
+
+    for (const name of menuRows) {
+      expect.soft(screen.getByRole('menuitem', { name }).getBoundingClientRect().height, name).toBeLessThan(28);
+    }
+    for (const height of commandRowHeights()) {
+      expect.soft(height).toBeLessThan(28);
+    }
+    expect(screen.getByRole('searchbox', { name: 'Search projects' }).getBoundingClientRect().height).toBe(32);
   });
 });

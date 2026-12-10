@@ -1,0 +1,102 @@
+diff --git a/dist/es2015/SideEffect.js b/dist/es2015/SideEffect.js
+index 68552f3da275fc1d7c0c596ddaa37eec52cedc72..3db750448fe3cdb0cef6d418357bcd24f4f0cf68 100644
+--- a/dist/es2015/SideEffect.js
++++ b/dist/es2015/SideEffect.js
+@@ -136,14 +136,23 @@ export function RemoveScrollSideCar(props) {
+             onWheelCapture: scrollWheel,
+             onTouchMoveCapture: scrollTouchMove,
+         });
+-        document.addEventListener('wheel', shouldPrevent, nonPassive);
+-        document.addEventListener('touchmove', shouldPrevent, nonPassive);
+-        document.addEventListener('touchstart', scrollTouchStart, nonPassive);
++        /* Tau (S3, I10): where the lock lives in `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), its
++           listeners go on that root instead of `document`. In WebKit, adding or removing a non-passive wheel or touchmove
++           listener on `document`, `window` or <body> re-resolves the whole document, on every modal open and close; on
++           the root it restyles nothing outside it. Every lock holder in that root has a full-viewport backdrop there, so
++           each wheel and touch event during the lock still reaches the handler. A lock outside the root (a fullscreen
++           element, an embedded surface, a document without the root) keeps `document`. Captured once, so the removal
++           uses the target the listeners were added to. */
++        var root = document.querySelector('[data-slot="overlay-root"]');
++        var target = root && root.contains(props.lockRef.current) ? root : document;
++        target.addEventListener('wheel', shouldPrevent, nonPassive);
++        target.addEventListener('touchmove', shouldPrevent, nonPassive);
++        target.addEventListener('touchstart', scrollTouchStart, nonPassive);
+         return function () {
+             lockStack = lockStack.filter(function (inst) { return inst !== Style; });
+-            document.removeEventListener('wheel', shouldPrevent, nonPassive);
+-            document.removeEventListener('touchmove', shouldPrevent, nonPassive);
+-            document.removeEventListener('touchstart', scrollTouchStart, nonPassive);
++            target.removeEventListener('wheel', shouldPrevent, nonPassive);
++            target.removeEventListener('touchmove', shouldPrevent, nonPassive);
++            target.removeEventListener('touchstart', scrollTouchStart, nonPassive);
+         };
+     }, []);
+     var removeScrollBar = props.removeScrollBar, inert = props.inert;
+diff --git a/dist/es2019/SideEffect.js b/dist/es2019/SideEffect.js
+index c0a72030fac42b58916982460517f5e0f57a26c6..0db6a3a8d1dcb69061cbe6426924ff0bde8bb540 100644
+--- a/dist/es2019/SideEffect.js
++++ b/dist/es2019/SideEffect.js
+@@ -134,14 +134,23 @@ export function RemoveScrollSideCar(props) {
+             onWheelCapture: scrollWheel,
+             onTouchMoveCapture: scrollTouchMove,
+         });
+-        document.addEventListener('wheel', shouldPrevent, nonPassive);
+-        document.addEventListener('touchmove', shouldPrevent, nonPassive);
+-        document.addEventListener('touchstart', scrollTouchStart, nonPassive);
++        /* Tau (S3, I10): where the lock lives in `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), its
++           listeners go on that root instead of `document`. In WebKit, adding or removing a non-passive wheel or touchmove
++           listener on `document`, `window` or <body> re-resolves the whole document, on every modal open and close; on
++           the root it restyles nothing outside it. Every lock holder in that root has a full-viewport backdrop there, so
++           each wheel and touch event during the lock still reaches the handler. A lock outside the root (a fullscreen
++           element, an embedded surface, a document without the root) keeps `document`. Captured once, so the removal
++           uses the target the listeners were added to. */
++        const root = document.querySelector('[data-slot="overlay-root"]');
++        const target = root && root.contains(props.lockRef.current) ? root : document;
++        target.addEventListener('wheel', shouldPrevent, nonPassive);
++        target.addEventListener('touchmove', shouldPrevent, nonPassive);
++        target.addEventListener('touchstart', scrollTouchStart, nonPassive);
+         return () => {
+             lockStack = lockStack.filter((inst) => inst !== Style);
+-            document.removeEventListener('wheel', shouldPrevent, nonPassive);
+-            document.removeEventListener('touchmove', shouldPrevent, nonPassive);
+-            document.removeEventListener('touchstart', scrollTouchStart, nonPassive);
++            target.removeEventListener('wheel', shouldPrevent, nonPassive);
++            target.removeEventListener('touchmove', shouldPrevent, nonPassive);
++            target.removeEventListener('touchstart', scrollTouchStart, nonPassive);
+         };
+     }, []);
+     const { removeScrollBar, inert } = props;
+diff --git a/dist/es5/SideEffect.js b/dist/es5/SideEffect.js
+index a6d45ed0182b8507b75e18665ca4bf768cf40cd3..c754af0a8c34b9326d7c90ef9c969b763f9a035b 100644
+--- a/dist/es5/SideEffect.js
++++ b/dist/es5/SideEffect.js
+@@ -141,14 +141,23 @@ function RemoveScrollSideCar(props) {
+             onWheelCapture: scrollWheel,
+             onTouchMoveCapture: scrollTouchMove,
+         });
+-        document.addEventListener('wheel', shouldPrevent, aggresiveCapture_1.nonPassive);
+-        document.addEventListener('touchmove', shouldPrevent, aggresiveCapture_1.nonPassive);
+-        document.addEventListener('touchstart', scrollTouchStart, aggresiveCapture_1.nonPassive);
++        /* Tau (S3, I10): where the lock lives in `@taucad/ui`'s overlay root (`[data-slot="overlay-root"]`), its
++           listeners go on that root instead of `document`. In WebKit, adding or removing a non-passive wheel or touchmove
++           listener on `document`, `window` or <body> re-resolves the whole document, on every modal open and close; on
++           the root it restyles nothing outside it. Every lock holder in that root has a full-viewport backdrop there, so
++           each wheel and touch event during the lock still reaches the handler. A lock outside the root (a fullscreen
++           element, an embedded surface, a document without the root) keeps `document`. Captured once, so the removal
++           uses the target the listeners were added to. */
++        var root = document.querySelector('[data-slot="overlay-root"]');
++        var target = root && root.contains(props.lockRef.current) ? root : document;
++        target.addEventListener('wheel', shouldPrevent, aggresiveCapture_1.nonPassive);
++        target.addEventListener('touchmove', shouldPrevent, aggresiveCapture_1.nonPassive);
++        target.addEventListener('touchstart', scrollTouchStart, aggresiveCapture_1.nonPassive);
+         return function () {
+             lockStack = lockStack.filter(function (inst) { return inst !== Style; });
+-            document.removeEventListener('wheel', shouldPrevent, aggresiveCapture_1.nonPassive);
+-            document.removeEventListener('touchmove', shouldPrevent, aggresiveCapture_1.nonPassive);
+-            document.removeEventListener('touchstart', scrollTouchStart, aggresiveCapture_1.nonPassive);
++            target.removeEventListener('wheel', shouldPrevent, aggresiveCapture_1.nonPassive);
++            target.removeEventListener('touchmove', shouldPrevent, aggresiveCapture_1.nonPassive);
++            target.removeEventListener('touchstart', scrollTouchStart, aggresiveCapture_1.nonPassive);
+         };
+     }, []);
+     var removeScrollBar = props.removeScrollBar, inert = props.inert;

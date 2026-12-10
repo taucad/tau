@@ -16,6 +16,7 @@
 @import './scroll-shadows.css';
 @import './syntax-highlight.css';
 @import './shiny-text.css';
+@import './tiptap-base.css';
 
 /*
  * Keep source discovery explicit. The web and desktop Vite roots differ, and

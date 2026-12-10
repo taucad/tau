@@ -139,6 +139,16 @@ describe('LiveResume.tla implementation correspondence', () => {
           // `Resubscribe` on the client the attachment holds, under a new token, and `DoSubscribe`.
           [`${attachment}#subscribeLiveOn`]: sliceHash(attachment, '  const subscribeLiveOn = (', '\n  };\n'),
           [`${attachment}#resubscribeLive`]: sliceHash(attachment, '  resubscribeLive = (): void => {', '\n  };\n'),
+          // The filter's call sites: every live event before the projection, a staged release and a held release.
+          [`${attachment}#publishLive`]: sliceHash(attachment, '  const publishLive = (', '\n  };\n'),
+          [`${attachment}#releaseStaged`]: sliceHash(attachment, '  const releaseStaged = (', '\n  };\n'),
+          [`${attachment}#releaseHeld`]: sliceHash(attachment, '  const releaseHeld = (', '\n  };\n'),
+          // A close while the placement is decided: no subscription on a closed channel, and a loss either way.
+          [`${attachment}#connectLive.close`]: sliceHash(
+            attachment,
+            '      let deciding = placement !== undefined;',
+            '\n      subscribeLiveOn(connected, connection);',
+          ),
         },
         specs: hashFiles(specs, ['LiveResume.tla', 'LiveResumeRelayGraph.tla']),
       }),

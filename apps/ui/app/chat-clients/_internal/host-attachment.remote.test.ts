@@ -384,6 +384,50 @@ describe('hostAttachment remote live before the placement is known', () => {
     }
   });
 
+  it('should report a close while the placement is decided as a loss when the placement is local', async () => {
+    let closeHandler: ((info: RemoteCloseInfo) => void) | undefined;
+    const subscribeLive = vi.fn(() => vi.fn());
+    const connect = vi.fn(async () => ({
+      read: vi.fn(async () => emptyBatch),
+      catchUp: writerOwnedCatchUp,
+      subscribe: vi.fn(() => vi.fn()),
+      subscribeLive,
+      onClose: (handler: (info: RemoteCloseInfo) => void) => {
+        closeHandler ??= handler;
+        return () => undefined;
+      },
+      close: async () => undefined,
+    }));
+    const projection = createActor(chatProjectionLogic).start();
+    const statuses: HostAttachmentStatus[] = [];
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: {
+        chatId,
+        connect,
+        projection,
+        local: async () => placement.promise,
+        onStatus: (event) => statuses.push(event),
+      },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      await Promise.resolve();
+      closeHandler?.({ code: 4003, reason: 'device revoked' });
+      placement.resolve(true);
+      await vi.waitFor(() => {
+        expect(statuses).toEqual([{ type: 'attachment.lost', reason: 'revoked' }]);
+      });
+      expect(subscribeLive).not.toHaveBeenCalled();
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+
   it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
     const block = 'x'.repeat(70_000);
     const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };

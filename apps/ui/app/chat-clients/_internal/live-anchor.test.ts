@@ -64,6 +64,21 @@ describe('createLiveAnchor (D6)', () => {
     expect(other.size).toBe(1);
   });
 
+  it('should owe nothing for a discard the attachment dropped, of one run or of every run', () => {
+    const anchor = createLiveAnchor();
+    anchor.owe(orphan('run_1'));
+    anchor.owe(orphan('run_2'));
+    anchor.forgive('run_1');
+    anchor.resubscribed();
+    expect(anchor.verdict(orphan('run_1'), unanchored)).toBe('resubscribe');
+    expect(anchor.verdict(orphan('run_2'), unanchored)).toBe('withhold');
+    const all = createLiveAnchor();
+    all.owe(orphan('run_1'));
+    all.forgive();
+    all.resubscribed();
+    expect(all.verdict(orphan('run_1'), unanchored)).toBe('resubscribe');
+  });
+
   it("should drop a block's key at its live end", () => {
     const anchor = createLiveAnchor();
     expect(anchor.verdict(orphan(), unanchored)).toBe('resubscribe');

@@ -23,6 +23,7 @@ export type LiveAnchor = Readonly<{
   verdict: (event: SourceLiveEvent, view: LiveAnchorView | undefined) => LiveVerdict;
   owe: (event: SourceLiveEvent) => void;
   resubscribed: () => void;
+  forgive: (runId?: SourceLiveEvent['runId']) => void;
   prune: (ended: (runId: SourceLiveEvent['runId']) => boolean) => void;
   clear: () => void;
   readonly size: number;
@@ -95,6 +96,19 @@ export const createLiveAnchor = (): LiveAnchor => {
       const block = blockOf(event);
       if (block !== undefined && event.type !== 'text-end' && event.type !== 'thinking-end') {
         owed.set(keyOf(block), block.runId);
+      }
+    },
+    /**
+     * The attachment dropped a discard without its resubscription (the run was passed, or the source changed): the
+     * blocks it owed, of one run or of every run, owe nothing, and a later resubscription spends none of them.
+     *
+     * @param runId - The run whose discard was dropped; every run when omitted.
+     */
+    forgive: (runId?: SourceLiveEvent['runId']): void => {
+      for (const [key, owner] of owed) {
+        if (runId === undefined || owner === runId) {
+          owed.delete(key);
+        }
       }
     },
     /** The attachment subscribed once more: every block it owed has taken its resubscription. */

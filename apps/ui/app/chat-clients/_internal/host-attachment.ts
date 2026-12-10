@@ -154,6 +154,11 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
   const anchor = createLiveAnchor();
   let liveToken = 0;
   let resubscribeLive = (): void => undefined;
+  /** Drop what is staged without releasing it: a resubscription it owed is owed no more. */
+  const dropPending = (): void => {
+    pending = undefined;
+    anchor.forgive();
+  };
   const publishLive = (event: SourceLiveEvent): void => {
     const block = 'contentIndex' in event ? event : undefined;
     const verdict = anchor.verdict(
@@ -228,7 +233,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     const previousResetVersion = input.projection.getSnapshot().context.resetVersion;
     const previousSource = input.projection.getSnapshot().context.ledger.position.sourceGeneration;
     if (previousSource !== observedSource) {
-      pending = undefined;
+      dropPending();
     }
     input.projection.send({ type: 'batch', answer });
     observedSource = input.projection.getSnapshot().context.ledger.position.sourceGeneration;
@@ -241,7 +246,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
         // bounded preview staged until the fresh read admits that writer's run.
         const awaitingMatchingSource = source === undefined && answer.sourceGeneration === pending.sourceGeneration;
         if (source !== previousSource && source !== pending.sourceGeneration && !awaitingMatchingSource) {
-          pending = undefined;
+          dropPending();
         } else if (source === pending.sourceGeneration && run !== undefined) {
           const staged = pending;
           pending = undefined;
@@ -264,10 +269,10 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     }
     if (answer.status === 'refused') {
       if (pending?.sourceGeneration === previousSource) {
-        pending = undefined;
+        dropPending();
       }
       if (answer.reason === 'unreadable') {
-        pending = undefined;
+        dropPending();
         liveUnavailable = true;
         clearLive();
         terminalRefusal = true;
@@ -360,7 +365,12 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       const run = ledger.runs[runId];
       if (run !== undefined || ledger.currentRunId !== current) {
         overflowed.delete(runId);
-        owed ||= run !== undefined && !isEnded(run.lifecycle);
+        if (run !== undefined && !isEnded(run.lifecycle)) {
+          owed = true;
+        } else {
+          /* Passed or ended: its discard is dropped, and the blocks it owed owe nothing. */
+          anchor.forgive(runId);
+        }
       }
     }
     for (const [runId, hold] of releasing) {
@@ -466,7 +476,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
         }
         const projection = input.projection.getSnapshot().context;
         if (projection.ledger.position.sourceGeneration !== observedSource) {
-          pending = undefined;
+          dropPending();
           observedSource = projection.ledger.position.sourceGeneration;
         }
         const run = projection.ledger.runs[event.runId];
@@ -480,7 +490,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       },
       (error) => {
         if (token === liveToken && !closed && !terminalRefusal && connection === connections) {
-          pending = undefined;
+          dropPending();
           liveUnavailable = true;
           clearLive();
           report({ type: 'attachment.lost', reason: 'live subscriber ended', error });
@@ -564,13 +574,17 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
         }
       }
       if (closedWhileDeciding !== undefined) {
-        /* The connection is gone: nothing is subscribed on it, and a remote read dials again (`begin`). */
+        /*
+         * The connection is gone: nothing is subscribed on it, and it is a loss either way. A remote read dials again
+         * (`begin`), a revocation being R6's; a local placement's overlay is started again by the own reads (HA2).
+         */
         offClose?.();
         offClose = undefined;
         client = undefined;
         void closeQuietly(connected);
-        if (remoteCloseRefusal(closedWhileDeciding) === undefined) {
-          report({ type: 'attachment.lost', reason: 'connection closed' });
+        const refusal = remoteCloseRefusal(closedWhileDeciding);
+        if (refusal === undefined || local) {
+          report({ type: 'attachment.lost', reason: refusal ?? 'connection closed' });
         } else {
           onConnectionClose(closedWhileDeciding);
         }
@@ -677,7 +691,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
             if (frame.answer.reason === 'unreadable') {
               terminalRefusal = true;
               liveUnavailable = true;
-              pending = undefined;
+              dropPending();
               report({ type: 'attachment.refused', reason: frame.answer.reason });
               return;
             }
@@ -739,7 +753,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
             throw new Error('Catch-up owner refused the validated projection.');
           }
           if (pending !== undefined && pending.sourceGeneration !== sourceGeneration) {
-            pending = undefined;
+            dropPending();
           }
           observedSource = sourceGeneration;
           onAnswer({
@@ -772,7 +786,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
           if (readerClosed() || readerFenced) {
             return;
           }
-          pending = undefined;
+          dropPending();
           liveUnavailable = true;
           clearLive();
           if (!terminalRefusal) {
@@ -821,7 +835,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     if (retired !== undefined) {
       void closeQuietly(retired);
     }
-    pending = undefined;
+    dropPending();
     liveUnavailable = false;
     readerFenced = false;
     clearLive();
@@ -912,7 +926,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     }
     offClose?.();
     capture.abort();
-    pending = undefined;
+    dropPending();
     held.clear();
     overflowed.clear();
     anchor.clear();

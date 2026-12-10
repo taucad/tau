@@ -16,6 +16,7 @@ import { chatTurnAdmission } from '#chat-clients/_internal/chat-host-binding.js'
 import { lifecycleRow, logRow, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import type { AgentHostClient } from '#services/agent-host-client.js';
+import type { RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
 import {
   ChatSessionStore,
   chatReadLossBoundMilliseconds,
@@ -615,6 +616,39 @@ describe('HA2 successors: a local placement keeps no attachment state', () => {
       const settled = connect.mock.calls.length;
       await vi.advanceTimersByTimeAsync(20_000);
       expect(connect.mock.calls.length - settled).toBeLessThanOrEqual(1);
+    } finally {
+      chat.close();
+    }
+  });
+
+  /* A revocation that closes the first connection while the store still decides the placement: the placement is local,
+   * so the close is a loss of the overlay, and the own reads of the unsettled run start it again. */
+  it('should start the overlay again when its connection closes while a local placement is decided', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = overlayHost();
+    const connect = vi.fn(host.connect);
+    connect.mockImplementationOnce(async () => {
+      const client = await host.connect();
+      return {
+        ...client,
+        onClose: (handler: (info: RemoteCloseInfo) => void) => {
+          queueMicrotask(() => {
+            handler({ code: 4003, reason: 'device revoked' });
+          });
+          return () => undefined;
+        },
+      } as unknown as AgentHostClient;
+    });
+    const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), connect);
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalled();
+      }, coldBound);
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(connect.mock.calls.length).toBeGreaterThan(1);
+      await vi.waitFor(() => {
+        expect(host.subscribed()).toBe(true);
+      }, coldBound);
     } finally {
       chat.close();
     }

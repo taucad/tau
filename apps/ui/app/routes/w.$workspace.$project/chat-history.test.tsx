@@ -300,7 +300,7 @@ vi.mock('#hooks/use-chat-records.js', () => ({
 }));
 
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ projectId: 'project_test' }),
+  useProject: () => ({ projectId: 'project_test', geometryUnits: new Map() }),
 }));
 
 const skillsCatalogReads = vi.hoisted(() => vi.fn(() => []));

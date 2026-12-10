@@ -354,24 +354,23 @@ describe('materializeImageOptions', () => {
     const card = materializeImageOptions(buildCardPictureExportOptions({ angles: ['isometric', 'front'] }));
 
     for (const options of [capture, card]) {
-      if (options.mode !== 'batch') {
-        throw new Error('Expected a batch');
-      }
-      expect(options.views.map((view) => view.camera.projection)).toEqual([
-        { kind: 'perspective', verticalFieldOfView: 45 },
-        { kind: 'orthographic' },
-      ]);
+      expect(options).toMatchObject({
+        mode: 'batch',
+        views: [
+          { camera: { projection: { kind: 'perspective', verticalFieldOfView: 45 } } },
+          { camera: { projection: { kind: 'orthographic' } } },
+        ],
+      });
     }
   });
 
-  it('should copy a single view’s camera into plain arrays', () => {
+  it('should copy a single view’s camera as it is', () => {
     const source = buildCaptureExportOptions({ angles: ['isometric'], size: 1600 });
-    const options = materializeImageOptions(source);
 
-    if (options.mode !== 'single' || source.mode !== 'single' || options.camera.framing === 'fixed') {
-      throw new Error('Expected a bounds-framed single view');
-    }
-    expect(options.camera.projection).toEqual({ kind: 'perspective', verticalFieldOfView: 45 });
-    expect(options.camera.direction).not.toBe(source.camera.direction);
+    expect(materializeImageOptions(source)).toMatchObject({
+      mode: 'single',
+      camera: { framing: 'bounds', projection: { kind: 'perspective', verticalFieldOfView: 45 } },
+    });
+    expect(materializeImageOptions(source)).toEqual(source);
   });
 });

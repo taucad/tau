@@ -38,18 +38,26 @@ describe('getIconIdForFilename', () => {
     expect(getIconIdForFilename('model.step')).toBe('step');
   });
 
-  it('resolves C sources and shared headers to the C icon', () => {
+  it('resolves C sources to the C icon', () => {
     expect(getIconIdForFilename('firmware/main.c')).toBe('c');
-    expect(getIconIdForFilename('firmware/board.h')).toBe('c');
     expect(getIconIdForFilename('MAIN.C')).toBe('c');
   });
 
-  it.each(['cpp', 'cc', 'cxx', 'c++', 'cppm', 'ixx', 'hpp', 'hh', 'hxx', 'h++', 'inl', 'ipp', 'tpp'])(
+  it('resolves shared .h headers to the C header icon', () => {
+    expect(getIconIdForFilename('firmware/board.h')).toBe('c-header');
+    expect(getIconIdForFilename('BOARD.H')).toBe('c-header');
+  });
+
+  it.each(['cpp', 'cc', 'cxx', 'c++', 'cppm', 'ixx', 'inl', 'ipp', 'tpp'])(
     'resolves .%s to the C++ icon',
     (extension) => {
       expect(getIconIdForFilename(`firmware/ring_buffer.${extension}`)).toBe('cpp');
     },
   );
+
+  it.each(['hpp', 'hh', 'hxx', 'h++'])('resolves .%s to the C++ header icon', (extension) => {
+    expect(getIconIdForFilename(`firmware/ring_buffer.${extension}`)).toBe('cpp-header');
+  });
 
   it('resolves an Arduino sketch to the Arduino icon', () => {
     expect(getIconIdForFilename('firmware/sketch.ino')).toBe('arduino');

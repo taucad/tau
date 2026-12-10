@@ -58,9 +58,10 @@ const iconConfigMap: Partial<Record<string, IconConfig>> = {
     type: 'lib',
     id: 'c',
   },
+  // `.h` is shared by C and C++; plain C headers are the common case (for example, C firmware).
   h: {
     type: 'lib',
-    id: 'c',
+    id: 'c-header',
   },
   cpp: {
     type: 'lib',
@@ -88,19 +89,19 @@ const iconConfigMap: Partial<Record<string, IconConfig>> = {
   },
   hpp: {
     type: 'lib',
-    id: 'cpp',
+    id: 'cpp-header',
   },
   hh: {
     type: 'lib',
-    id: 'cpp',
+    id: 'cpp-header',
   },
   hxx: {
     type: 'lib',
-    id: 'cpp',
+    id: 'cpp-header',
   },
   'h++': {
     type: 'lib',
-    id: 'cpp',
+    id: 'cpp-header',
   },
   inl: {
     type: 'lib',

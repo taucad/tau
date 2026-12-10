@@ -70,6 +70,10 @@ pnpm nx run ui-kit:generate-svg-sprite
   [`C_Programming_Language.svg`](https://commons.wikimedia.org/wiki/File:C_Programming_Language.svg)
   on Wikimedia Commons, its hexagon, ring and right face kept as path data and redrawn in white
   on a `#3949AB` rounded square (the mark's own indigo) so it matches `cpp.svg` and `csharp.svg`.
+- `c-header.svg` and `cpp-header.svg` keep the hexagon of `c.svg` and of `cpp.svg` (with its
+  "++") unchanged and replace the ring with a lowercase "h" drawn for Tau: the ring's stroke
+  width, an ascender top cut parallel to the hexagon's upper-left edge, and flat feet on one
+  baseline. `.h` takes the C header icon; `.hpp`, `.hh`, `.hxx` and `.h++` take the C++ one.
 - `cpp.svg` and `arduino.svg` use the `cplusplus.svg` and `arduino.svg`
   glyphs of [Simple Icons](https://simpleicons.org/) 16.40.0 (npm `simple-icons`), licensed
   under CC0-1.0, path data unchanged and set in white on the `csharp.svg` rounded square so

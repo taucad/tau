@@ -18,6 +18,32 @@
         "command": "node scripts/src/check-viewer-shell-parity.ts"
       }
     },
+    "test:e2e": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:panes"],
+      "metadata": {
+        "description": "Chromium suites for the panes' selector-driven styles under real Dockview layouts. Named test:e2e so `nx affected -t test:e2e` selects them on the CI lane that installs Chromium. Each Vitest Browser config is its own task (dependsOn), so one failing config does not hide the others' results."
+      }
+    },
+    "test:e2e:shadow": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:panes"],
+      "metadata": {
+        "description": "The shadow rows of this project (testing policy § 16.6): suites on probation for this project's test:e2e:queue, which the first promotion creates. main-e2e.yml (ring 1) runs each one as its own non-gating row after every push to main whenever this project is affected, and e2e-nightly.yml does not run them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4. They open no chat, so they capture no chat log."
+      }
+    },
+    "test:e2e:panes": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "The panes' selector-driven rules as real Chromium computes them under real Dockview layouts: kinematics pane, Dockview theme and paneview (panes.vitest.browser.config.ts). One task of test:e2e, on probation in test:e2e:shadow.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/styles/panes.vitest.browser.config.ts"
+      }
+    },
     "test": {
       "inputs": ["default", "^production", "serviceEnvironment", "reactEventLayer"]
     },

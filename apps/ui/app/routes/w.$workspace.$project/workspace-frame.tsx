@@ -202,20 +202,9 @@ export function WorkspaceFrame({
         /* A15b2: drawn ahead of the route, the frame's layers (the lanes, the phone frame, the destination's composer
          * box) show alone; the page being left stays in place, unseen, until the route's commit replaces it. */
         '[&[data-workspace-pending]>:not([data-slot=workspace-frame-lanes]):not([data-slot=workspace-frame-phone]):not([data-slot=workspace-frame-composer])]:invisible',
-        /* Literal for Tailwind: `workspaceLanesReadyAttribute`. */
-        '[&:has([data-workspace-lanes=ready])>[data-slot=workspace-frame-lanes]]:hidden',
-        /* Literal for Tailwind: the desktop workspace's `data-chat-lane`. The composer box stays past the lanes'
-         * layout until a composer adopts its input, but not over a chat lane the live layout has closed. */
-        '[&:has([data-chat-lane=hidden])>[data-slot=workspace-frame-composer]]:hidden',
-        /* A failure that stands in the content region in the workspace's place (the file service's, the route
-         * chunk's) shows alone, as it did before the frame: no lane or composer box under it. Not while pending: the
-         * content is then the page being left, hidden, and an alert of its own is not the destination's. */
-        '[&:not([data-workspace-pending]):has([role=alert]:not([data-project-workspace]_*))>[data-slot=workspace-frame-lanes]]:hidden',
-        /* Literal for Tailwind: the phone workspace's `data-mobile-workspace`; its own regions are not a failure in its place. */
-        '[&:not([data-workspace-pending]):has([role=alert]:not([data-project-workspace]_*):not([data-mobile-workspace]_*))>[data-slot=workspace-frame-composer]]:hidden',
-        /* Literal for Tailwind: the phone workspace's `data-mobile-tab`. On a phone the composer box stays past the
-         * workspace's reveal until a composer adopts its input, but not once the live sheet shows another surface. */
-        'max-md:[&:has([data-mobile-workspace=ready]:not([data-mobile-tab=chat]))>[data-slot=workspace-frame-composer]]:hidden',
+        /* Each layer gives way to the content after it on its own element (`:has(~ x, ~ * x)`), never by a `:has()`
+         * on the frame: a frame-wide `:has()` anchor restyles the whole workspace on every mutation inside it in
+         * Chromium (app styling performance, S1 and I7). */
       )}
       style={
         wide === undefined || phone === undefined ? undefined : (frameVariables(wide, phone) as React.CSSProperties)
@@ -269,7 +258,16 @@ function WorkspaceFrameLanes({
       <div
         aria-hidden='true'
         data-slot='workspace-frame-lanes' /* The query container is the lanes layer, the frame's own width, so the content over it gains none. */
-        className='@container absolute inset-0 -z-10 flex max-md:hidden'
+        className={cn(
+          '@container absolute inset-0 -z-10 flex max-md:hidden',
+          /* Literal for Tailwind: `workspaceLanesReadyAttribute`, set by the desktop workspace in the content after
+           * this layer. */
+          '[&:has(~_[data-workspace-lanes=ready],~_*_[data-workspace-lanes=ready])]:hidden',
+          /* A failure that stands in the content region in the workspace's place (the file service's, the route
+           * chunk's) shows alone, as it did before the frame: no lane or composer box under it. Not while pending:
+           * the content is then the page being left, hidden, and an alert of its own is not the destination's. */
+          '[[data-slot=workspace-frame]:not([data-workspace-pending])>&:has(~_[role=alert]:not([data-project-workspace]_*),~_*_[role=alert]:not([data-project-workspace]_*))]:hidden',
+        )}
       >
         <div
           data-slot='workspace-lane'
@@ -305,6 +303,15 @@ function WorkspaceFrameLanes({
           'max-md:[:root:not([data-frame-tab=chat])_&]:hidden',
           /* The live chat sheet hides the tab bar under it (OP50), so the box rests on its contract. */
           mobileWorkbenchNavigationHiddenHeight,
+          /* Literal for Tailwind: the desktop workspace's `data-chat-lane`. The box stays past the lanes' layout
+           * until a composer adopts its input, but not over a chat lane the live layout has closed. */
+          '[&:has(~_[data-chat-lane=hidden],~_*_[data-chat-lane=hidden])]:hidden',
+          /* Under a failure in the workspace's place, as the lanes. Literal for Tailwind: the phone workspace's
+           * `data-mobile-workspace`; its own regions are not a failure in its place. */
+          '[[data-slot=workspace-frame]:not([data-workspace-pending])>&:has(~_[role=alert]:not([data-project-workspace]_*):not([data-mobile-workspace]_*),~_*_[role=alert]:not([data-project-workspace]_*):not([data-mobile-workspace]_*))]:hidden',
+          /* Literal for Tailwind: the phone workspace's `data-mobile-tab`. On a phone the box stays past the
+           * workspace's reveal until a composer adopts its input, but not once the live sheet shows another surface. */
+          'max-md:[&:has(~_[data-mobile-workspace=ready]:not([data-mobile-tab=chat]),~_*_[data-mobile-workspace=ready]:not([data-mobile-tab=chat]))]:hidden',
         )}
       >
         {/* The chat lane's box, border included, so the composer box lands on the lane frame's own. On a phone, the live
@@ -390,15 +397,22 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
         mobileWorkbenchNavigationHeight,
         /* A sheet hides the tab bar under it (OP50): the sheet stands on the safe area, as the live drawer does. */
         '[:root[data-frame-tab]:not([data-frame-tab=model])_&]:[--nav-height:0px] [:root[data-frame-tab]:not([data-frame-tab=model])_&]:[--nav-offset:env(safe-area-inset-bottom)]',
-        '[[data-slot=workspace-frame]:not([data-workspace-pending]):has([role=alert]:not([data-mobile-workspace]_*))_&]:hidden',
-        '[[data-slot=workspace-frame]:not([data-workspace-pending]):has([data-slot=project-route-notice])_&]:hidden',
+        /* A failure or a notice in the workspace's place, in the content after this layer. */
+        '[[data-slot=workspace-frame]:not([data-workspace-pending])>&:has(~_[role=alert]:not([data-mobile-workspace]_*),~_*_[role=alert]:not([data-mobile-workspace]_*))]:hidden',
+        '[[data-slot=workspace-frame]:not([data-workspace-pending])>&:has(~_[data-slot=project-route-notice],~_*_[data-slot=project-route-notice])]:hidden',
+        /* The hand-overs to the live parts, each a property its part's `display` or `visibility` reads with its
+         * resting value as the fallback. The phone frame is a few dozen elements, so a flip restyles only it, never the
+         * workspace. */
+        '[&:has(~_[data-mobile-workspace=ready],~_*_[data-mobile-workspace=ready])]:[--frame-phone-live-display:none] [&:has(~_[data-mobile-workspace=ready],~_*_[data-mobile-workspace=ready])]:[--frame-phone-live-visibility:hidden]',
+        '[&:has(~_[data-mobile-workspace=ready]_[data-slot=viewer-stage],~_*_[data-mobile-workspace=ready]_[data-slot=viewer-stage])]:[--frame-phone-stage-display:none]',
       )}
     >
       {/* The live top bar's places (`MobileProjectTopBar`): the sidebar and Share circles in the floating chrome surface,
        * in the same header bar, so the live controls land on them. The title capsule waits for the project's name. */}
       <HeaderBar
         data-frame-part='top-bar'
-        className='absolute inset-x-0 top-0 z-10 h-13 items-start [[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:invisible'
+        /* Hidden, not undrawn: the top bar keeps its box, as the live one takes its place. */
+        className='[visibility:var(--frame-phone-live-visibility,inherit)] absolute inset-x-0 top-0 z-10 h-13 items-start'
         start={
           <span className={cn(frameChromeCircleClassName, floatingChromeClass)}>
             <SvgIcon aria-hidden id='sidebar-open' className='size-5' />
@@ -412,10 +426,7 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
       />
       {/* The live viewer box's inset: the sheet's visible height while it is open; the floating tab bar sits over the viewer otherwise. */}
       <div className='relative min-h-0 flex-1 pb-(--frame-sheet-height,0px)'>
-        <div
-          data-frame-part='viewer'
-          className='flex size-full flex-col [[data-slot=workspace-frame]:has([data-mobile-workspace=ready]_[data-slot=viewer-stage])_&]:hidden'
-        >
+        <div data-frame-part='viewer' className='[display:var(--frame-phone-stage-display,flex)] size-full flex-col'>
           <FrameViewerStatus />
         </div>
       </div>
@@ -424,8 +435,7 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
         className={cn(
           /* The live sheet is the viewport's height, moved down to its detent: the same box. */
           'fixed inset-x-0 top-[calc(100dvh_-_var(--frame-sheet-height,0px))] h-dvh flex-col rounded-t-[calc(var(--spacing)*11)] border-x border-t bg-sidebar',
-          '[display:var(--frame-sheet-display,none)]',
-          '[[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:hidden',
+          '[display:var(--frame-phone-live-display,var(--frame-sheet-display,none))]',
         )}
       >
         <div className='relative h-2 shrink-0'>
@@ -453,7 +463,8 @@ function PhoneFrame({ pathname }: { readonly pathname?: string }): React.JSX.Ele
         />
         <FrameWaitSkeleton shape='list' label='Workbench' className='hidden flex-1 [[data-frame-tab=all]_&]:block' />
       </div>
-      <MobileWorkbenchNavigationFrame className='fixed inset-x-0 bottom-0 [:root[data-frame-tab]:not([data-frame-tab=model])_&]:hidden [[data-slot=workspace-frame]:has([data-mobile-workspace=ready])_&]:hidden' />
+      {/* The phone frame's own child, so the hand-over outranks the bar's own `grid`, and a sheet's rule outranks both. */}
+      <MobileWorkbenchNavigationFrame className='fixed inset-x-0 bottom-0 [:root[data-frame-tab]:not([data-frame-tab=model])_&]:hidden [[data-slot=workspace-frame-phone]>&]:[display:var(--frame-phone-live-display,grid)]' />
     </div>
   );
 }

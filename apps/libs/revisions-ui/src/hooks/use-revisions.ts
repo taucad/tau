@@ -195,10 +195,10 @@ export type HeldRevision = Readonly<{ revisionId: string; parents: readonly stri
  */
 export type RevisionPushRecords = Readonly<{
   /** Remember rows the page has read, so their entries can be joined to a push. Idempotent. */
-  holdRevisionGraph: (projectId: string, rows: readonly HeldRevision[]) => void;
+  holdRevisionGraph: (routeKey: string, rows: readonly HeldRevision[]) => void;
   /** Read the records that follow the ones held, at one of the page's refresh points; the read names the cloud project. */
   refreshPushRecords: (
-    input: Readonly<{ projectId: string; cloudProjectId: ProjectId; accountId: string; token: string | undefined }>,
+    input: Readonly<{ routeKey: string; cloudProjectId: ProjectId; accountId: string; token: string | undefined }>,
   ) => void;
 }>;
 
@@ -494,7 +494,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
     useEffect(() => {
       /* A copy whose cloud project is not known yet reads nothing; it reads once the project resolves (D3). */
       if (isTauCloud && accountId !== undefined && cloudProjectId !== undefined) {
-        services.pushRecords.refreshPushRecords({ projectId, cloudProjectId, accountId, token: backedUpAt });
+        services.pushRecords.refreshPushRecords({ routeKey: projectId, cloudProjectId, accountId, token: backedUpAt });
       }
     }, [accountId, backedUpAt, cloudProjectId, isTauCloud, projectId]);
   };

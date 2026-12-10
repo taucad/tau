@@ -140,6 +140,12 @@
     "tau-lint/branded-id-field": "error",
     "tau-lint/branded-id-signature": "error",
     "tau-lint/id-declaration": "error",
+    // Route-key cloud identity D4 (a): a Tau Cloud project URL is built only by `@taucad/project-core/cloud-path`,
+    // whose builders take a `ProjectId`. The server, tau-files' storage layout and e2e support are exempt in the rule.
+    "tau-lint/cloud-url-via-builder": "error",
+    // Route-key cloud identity D4 (c): in the web app a route key becomes a `ProjectId` only through `cloudProjectOf`;
+    // the modules that read a project id from a row or the wire are allowed by the override near the end.
+    "tau-lint/project-id-parse-owner": "error",
     // A suite passes in any order; `shuffle: false` is never the fix. See docs/policy/testing-policy.md.
     "tau-lint/no-pinned-test-order": "error",
     "tau-lint/plugin-capability-filename": "error",
@@ -1515,6 +1521,52 @@
     },
     // Debt: branded-ids ID5
     { "files": ["packages/workbench-panes/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
+    {
+      // Route-key cloud identity D4 (b): the Tau Cloud clients name the project in a path, a header, a query or a
+      // body, so a project id in their signatures is a `ProjectId`, never a string a route key fits. The rule is
+      // `branded-id-signature` for project ids alone; ids whose kinds are not declared yet stay at its project's level.
+      "files": [
+        "apps/libs/publish-ui/src/components/publish/project-share-panel.tsx",
+        "apps/libs/publish-ui/src/components/publish/project-share-services.tsx",
+        "apps/libs/publish-ui/src/components/publish/publication-access-panel.tsx",
+        "apps/libs/publish-ui/src/hooks/use-publish-cloud-project-preview.ts",
+        "apps/libs/revisions-ui/src/lib/revision-pushes.ts",
+        "apps/libs/revisions-ui/src/lib/revision-ref-removal.ts",
+        "apps/ui/app/chat-clients/_internal/name-generator-client.ts",
+        "apps/ui/app/components/project-library/cloud-project-preview.tsx",
+        "apps/ui/app/components/publish/project-share-panel.tsx",
+        "apps/ui/app/hooks/use-cloud-project-preview.ts",
+        "apps/ui/app/hooks/use-cloud-projects.ts",
+        "apps/ui/app/hooks/use-jobs.ts",
+        "apps/ui/app/hooks/use-publish-cloud-project-preview.ts",
+        "apps/ui/app/hooks/use-telemetry-purposes.ts",
+        "apps/ui/app/lib/remote-host-client.ts",
+        "apps/ui/app/lib/revision-pushes.ts",
+        "apps/ui/app/routes/w.$workspace.$project/revision-collaborators.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/revision-ref-removal.ts"
+      ],
+      "rules": { "tau-lint/project-id-signature": "error" }
+    },
+    {
+      // Route-key cloud identity D4 (c): the modules that read a project id from where it is stored or sent may parse
+      // it with `projectIdSchema`; anywhere else in the web app a route key becomes a `ProjectId` through
+      // `cloudProjectOf`. Row readers: the handle store, the library's stored rows and pending operations, the legacy
+      // operation upgrade and the cloud intent's own record. Route keys to their kinds: `routeIdOf` and
+      // `routeKeysOf`. Wire parsers: the object-store and file-manager workers' options, a supplied create id, and the
+      // agent host's project storage.
+      "files": [
+        "apps/libs/files-ui/src/filesystem/handle-store.ts",
+        "apps/libs/project-library/src/runtime/project-library-commands.ts",
+        "apps/libs/project-library/src/runtime/project-library-storage.ts",
+        "apps/libs/project-library/src/types/project-library.types.ts",
+        "apps/ui/app/db/indexeddb-storage.ts",
+        "apps/ui/app/hooks/object-store.worker.ts",
+        "apps/ui/app/lib/tau-cloud-intent.ts",
+        "apps/ui/app/machines/file-manager.worker.revisions.ts",
+        "apps/ui/app/workers/agent-host.impl.ts"
+      ],
+      "rules": { "tau-lint/project-id-parse-owner": "off" }
+    },
     {
       // Debt for the UI state review's U2 (stable boundaries): the identity selectors that predate
       // `tau-lint/no-identity-selector` (U1). Each file leaves this list when its reader names its facet.

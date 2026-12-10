@@ -49,7 +49,7 @@ import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.j
  */
 export type RefreshPushRecordsInput = Readonly<{
   /** The project's route key, which keys the store's records and rows. */
-  projectId: string;
+  routeKey: string;
   /** The cloud project the request names. */
   cloudProjectId: ProjectId;
   accountId: string;
@@ -75,13 +75,13 @@ export type RevisionPushStore = Readonly<{
   /** The answer of one read, or `notMember` for the route's `404`. */
   fetchPushPage: (cloudProjectId: ProjectId, after: number) => Promise<PushPage | 'notMember'>;
   /** Remember rows the page has read, so their entries can be joined to a push. Idempotent. */
-  holdRevisionGraph: (projectId: string, rows: readonly HeldRevision[]) => void;
+  holdRevisionGraph: (routeKey: string, rows: readonly HeldRevision[]) => void;
   /** Read the push records that follow the ones held, at one of the page's refresh points. */
   refreshPushRecords: (input: RefreshPushRecordsInput) => void;
   /** Subscribe to every change of the store; returns the unsubscribe function. */
   subscribePushRecords: (listener: () => void) => () => void;
   /** The push record one account reads for one project, joined to the rows held. */
-  getPushRecords: (projectId: string | undefined, accountId: string | undefined) => PushRecordSnapshot | undefined;
+  getPushRecords: (routeKey: string | undefined, accountId: string | undefined) => PushRecordSnapshot | undefined;
   /** Forget every project's records and rows, for tests. */
   resetPushRecords: () => void;
 }>;
@@ -224,7 +224,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
    *   account; and the refresh point's token, if any.
    */
   const refreshPushRecords = (input: RefreshPushRecordsInput): void => {
-    const key = stateKey(input.projectId, input.accountId);
+    const key = stateKey(input.routeKey, input.accountId);
     let state = states.get(key);
     if (state === undefined) {
       state = {
@@ -263,7 +263,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
         held.lastToken = undefined;
       } finally {
         held.inFlight = false;
-        invalidate(input.projectId);
+        invalidate(input.routeKey);
         if (held.again) {
           held.again = false;
           held.lastToken = undefined;

@@ -64,7 +64,7 @@ const element = (): React.JSX.Element => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter>
       <TooltipProvider>
-        <ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />
+        <ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />
       </TooltipProvider>
     </MemoryRouter>
   </QueryClientProvider>

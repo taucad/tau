@@ -91,7 +91,7 @@ describe('the early open’s cloud-open port (STO-25 SP6)', () => {
         sync: { hasAppliedRemote: true },
       } as unknown as RevisionStatusProjection;
     });
-    expect(await continueCloudOpen({ projectId, account: 'usr_ada', connect, asserted: true })).toBe(true);
+    expect(await continueCloudOpen({ routeKey: projectId, account: 'usr_ada', connect, asserted: true })).toBe(true);
     expect(connect).toHaveBeenCalledOnce();
   });
 });

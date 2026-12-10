@@ -19,11 +19,12 @@ const apiBaseUrl = (): string => ENV.TAU_API_URL;
  * @returns The capture callback: hand it the bytes of a fresh local capture.
  */
 export const usePublishCloudProjectPreview = (
-  options: Readonly<{ projectId: string; enabled: boolean; captureEnabled?: boolean; backfill?: boolean }>,
+  options: Readonly<{ routeKey: string; enabled: boolean; captureEnabled?: boolean; backfill?: boolean }>,
 ): ((bytes: Uint8Array<ArrayBuffer>) => void) => {
-  const thumbnail = useProjectThumbnail(options.projectId);
+  const thumbnail = useProjectThumbnail(options.routeKey);
   const userId = useRevisionSessionUser()?.id;
   const { cloudProjectId } = useProject();
 
-  return usePublishCloudProjectPreviewWith({ ...options, projectId: cloudProjectId, userId, thumbnail, apiBaseUrl });
+  const { routeKey: _routeKey, ...rest } = options;
+  return usePublishCloudProjectPreviewWith({ ...rest, projectId: cloudProjectId, userId, thumbnail, apiBaseUrl });
 };

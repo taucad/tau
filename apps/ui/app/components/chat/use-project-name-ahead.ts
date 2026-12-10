@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from '@xstate/react';
 import { useSession } from '@better-auth-ui/react';
-import { generatePrefixedId } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import { generateProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectNameFromPrompt, projectNameFromReply } from '@taucad/files-ui/utils/project-name.utils';
 import { defaultProjectName } from '@taucad/ui-core/constants/project-names';
 import { namingImageUrls } from '@taucad/project-library/runtime/project-library-commands';
@@ -18,7 +18,7 @@ export type NameAheadDraft = Readonly<{ text: string; attachments: readonly Init
 /** Asks for a name for a draft under a draft-scoped project id; resolves to the model's reply. */
 export type NameAheadRequest = (
   draft: NameAheadDraft,
-  context: Readonly<{ projectId: string; signal: AbortSignal }>,
+  context: Readonly<{ projectId: ProjectId; signal: AbortSignal }>,
 ) => Promise<string>;
 
 /** What the composer reads from name ahead. */
@@ -82,7 +82,7 @@ export const createProjectNameAhead = (initialRequest: NameAheadRequest): Projec
    * takes. */
   let answered: { readonly text: string; readonly attachments: string; readonly name: string } | undefined;
   let requests = 0;
-  let projectId = generatePrefixedId(idPrefix.project);
+  let projectId = generateProjectId();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const nameFor = async (entry: Named & { readonly controller: AbortController }, draft: NameAheadDraft) => {
@@ -128,7 +128,7 @@ export const createProjectNameAhead = (initialRequest: NameAheadRequest): Projec
         latest = undefined;
         answered = undefined;
         requests = 0;
-        projectId = generatePrefixedId(idPrefix.project);
+        projectId = generateProjectId();
         return;
       }
       const attachments = attachmentsKey(draft.attachments);

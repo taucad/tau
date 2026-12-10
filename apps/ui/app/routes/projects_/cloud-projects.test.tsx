@@ -37,8 +37,8 @@ const trashed: ProjectListItem = createProjectListItemFixture({
   deletedAt: 5,
 });
 const cloud: readonly CloudProject[] = [
-  { id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner', updatedAt: 1 },
-  { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner', updatedAt: 2 },
+  { id: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'), name: 'Gearbox Alpha', role: 'owner', updatedAt: 1 },
+  { id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'), name: 'Bracket Beta', role: 'owner', updatedAt: 2 },
 ];
 
 vi.mock('#hooks/use-project-manager.js', () => ({ useProjectManager: () => ({}) }));

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import type { MyUIMessage } from '@taucad/chat';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { messageRole } from '@taucad/chat/constants';
 import { ENV } from '#environment.config.js';
 import { readIdentityState } from '#lib/identity-answer.js';
@@ -31,8 +32,12 @@ export class NameGeneratorRequestError extends Error {
 
 type NameProfile = 'project_name' | 'commit_name';
 
-type GenerateName = (prompt: string, projectId: string) => Promise<string>;
-type GenerateNameFromParts = (parts: MyUIMessage['parts'], projectId: string, signal?: AbortSignal) => Promise<string>;
+type GenerateName = (prompt: string, projectId: ProjectId) => Promise<string>;
+type GenerateNameFromParts = (
+  parts: MyUIMessage['parts'],
+  projectId: ProjectId,
+  signal?: AbortSignal,
+) => Promise<string>;
 
 /**
  * Public surface of the simple-text name clients (project + commit). These

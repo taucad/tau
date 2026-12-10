@@ -208,7 +208,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
   return (
     <ProjectSharePanel
       key={projectId}
-      projectId={projectId}
+      routeKey={projectId}
       projectName={project?.name ?? 'Untitled'}
       projectDescription={project?.description ?? ''}
       entryPath={entryPath}

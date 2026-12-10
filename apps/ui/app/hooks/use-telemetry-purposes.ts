@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,7 +29,8 @@ export type EffectiveTelemetryPurposes = {
   epoch: string;
   /** Absent while no approved notice is in force, which is when nothing can be decided. */
   noticeVersion?: string;
-  projectId?: string;
+  /** The Tau Cloud project the answer is for, when the question named one. */
+  projectId?: ProjectId;
   purposes: TelemetryPurposeState[];
 };
 
@@ -46,6 +49,9 @@ const subjectKey = (userId: string, projectId: ProjectId | undefined): readonly 
   projectId ?? null,
 ];
 
+/** The project an answer names, parsed. */
+const answerProjectSchema = z.object({ projectId: projectIdSchema.optional() });
+
 const request = async (path: string, init: RequestInit): Promise<EffectiveTelemetryPurposes> => {
   const response = await fetch(`${ENV.TAU_API_URL}/v1/telemetry-purposes${path}`, {
     credentials: 'include',
@@ -57,7 +63,13 @@ const request = async (path: string, init: RequestInit): Promise<EffectiveTeleme
     throw recordApiRequestId(new Error(`Failed to read agent-observability purposes: ${response.status}`), response);
   }
 
-  return (await response.json()) as EffectiveTelemetryPurposes;
+  const body: unknown = await response.json();
+  /* The project the server echoes is parsed where it arrives; an answer whose project does not read as one names none. */
+  const echoed = answerProjectSchema.safeParse(body);
+  const { projectId: _unparsed, ...answer } = body as EffectiveTelemetryPurposes;
+  return echoed.success && echoed.data.projectId !== undefined
+    ? { ...answer, projectId: echoed.data.projectId }
+    : answer;
 };
 
 type UseTelemetryPurposesReturn = {

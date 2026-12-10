@@ -241,7 +241,7 @@ describe('createRevisionHistoryHooks', () => {
 
     await waitFor(() => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
-        projectId: 'p',
+        routeKey: 'p',
         cloudProjectId: cloudProject,
         accountId: 'usr_ada',
         token: 'backedUp:rev-1',
@@ -268,7 +268,7 @@ describe('createRevisionHistoryHooks', () => {
 
     await waitFor(() => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
-        projectId: copy.routeKey,
+        routeKey: copy.routeKey,
         cloudProjectId: copy.projectId,
         accountId: 'usr_ada',
         token: 'backedUp:rev-1',

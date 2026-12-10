@@ -180,7 +180,7 @@ describe('Share pane single scroller', () => {
             {/* The host's box: a sized, non-scrolling slot, as the dock panel and the phone sheet give the pane. */}
             <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
               <ProjectSharePanel
-                projectId='proj_ui'
+                routeKey='proj_ui'
                 projectName='Demo'
                 entryPath='main.ts'
                 initialMethod={method}

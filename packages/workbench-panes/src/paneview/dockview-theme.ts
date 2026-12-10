@@ -247,7 +247,8 @@ export const dockviewStyleOverrides = cn(
 
   // ── Group-hover action button visibility ──
   // Hidden by default, shown on group hover to reduce visual noise.
-  '[&_.dv-pane-action]:opacity-0',
+  // Resting opacity: 0, or 1 where the header strip has no tab (below).
+  '[&_.dv-pane-action]:opacity-[var(--pane-action-rest-opacity,0)]',
   '[&_.dv-pane-action]:transition-opacity',
   '[&_.dv-pane-action]:duration-150',
   '[&_.dv-pane-action]:ease-in-out',
@@ -259,8 +260,9 @@ export const dockviewStyleOverrides = cn(
   // Keep keyboard-focused and expanded actions visible without requiring hover.
   '[&_.dv-groupview:focus-within_.dv-pane-action]:opacity-100',
   '[&_.dv-pane-action[aria-expanded=true]]:opacity-100',
-  // Always show when group has no tabs (empty / watermark state)
-  '[&_.dv-groupview:not(:has(.dv-tab))_.dv-pane-action]:opacity-100',
+  // Always show when group has no tabs (empty / watermark state). The header strip tests itself and its actions
+  // read the result (I7): `.dv-groupview` holds the panel content, so it must not be the anchor.
+  '[&_.dv-tabs-and-actions-container:not(:has(.dv-tab))]:[--pane-action-rest-opacity:1]',
 
   // ── Content container background ──
   '[&_.dv-groupview_>_.dv-content-container]:bg-background',

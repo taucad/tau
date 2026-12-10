@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeAssetImportAttributes, resolveAssetIntent, splitAssetSpecifier } from '#asset-imports.js';
+import {
+  isProjectReferencePath,
+  normalizeAssetImportAttributes,
+  projectFileReference,
+  resolveAssetIntent,
+  splitAssetSpecifier,
+} from '#asset-imports.js';
 
 describe('asset imports', () => {
   it('normalizes supported attributes without moving source locations', async () => {
@@ -29,5 +35,20 @@ describe('asset imports', () => {
       intent: 'text',
     });
     expect(resolveAssetIntent('?binary', { type: 'text' })).toBe('binary');
+  });
+
+  it('names upstream tscircuit static asset extensions as project-file references', () => {
+    expect(
+      ['part.glb', 'part.GLTF', 'a/b.obj', 'x.stl', 'x.step', 'x.stp', 'fp.kicad_mod'].map((path) =>
+        isProjectReferencePath(path),
+      ),
+    ).toEqual([true, true, true, true, true, true, true]);
+    expect(['main.ts', 'data.json', 'part.wrl', 'part.step.ts'].map((path) => isProjectReferencePath(path))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(projectFileReference('models/part.glb')).toBe('/models/part.glb');
   });
 });

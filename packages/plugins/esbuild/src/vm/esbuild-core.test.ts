@@ -62,6 +62,43 @@ describe('core-backed esbuild VM', () => {
   });
 });
 
+describe('static asset imports', () => {
+  it('evaluates a model import to its project path, never its bytes, and names it as a referenced path', async () => {
+    const vm = await createEsbuildModuleVm({
+      filesystem: createFileSystem({
+        'boards/main.tsx': "import model from '../models/part.obj';\nexport default model;",
+        'models/part.obj': 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n',
+      }),
+    });
+    const bundled = await vm.bundle('boards/main.tsx');
+
+    expect(bundled).toMatchObject({
+      success: true,
+      dependencies: ['boards/main.tsx', 'models/part.obj'],
+      referencedPaths: ['models/part.obj'],
+    });
+    expect(bundled.code).toContain('"/models/part.obj"');
+    expect(bundled.code).not.toContain('v 0 0 0');
+    await expect(vm.execute(bundled.code)).resolves.toMatchObject({ value: { default: '/models/part.obj' } });
+    vm.dispose();
+  });
+
+  it('fails a missing asset import at the import, naming the path, and watches for it', async () => {
+    const vm = await createEsbuildModuleVm({
+      filesystem: createFileSystem({ 'main.tsx': "\nimport model from './gone.glb';\nexport default model;" }),
+    });
+    const bundled = await vm.bundle('main.tsx');
+
+    expect(bundled.success).toBe(false);
+    expect(bundled.unresolvedPaths).toEqual(['gone.glb']);
+    expect(bundled.issues).toHaveLength(1);
+    expect(bundled.issues[0]?.severity).toBe('error');
+    expect(bundled.issues[0]?.message).toContain("'gone.glb' is not in the project");
+    expect(bundled.issues[0]?.location).toMatchObject({ fileName: 'main.tsx', startLineNumber: 2 });
+    vm.dispose();
+  });
+});
+
 // Same fixture and expectation as rolldown's lock test: both bundlers must produce identical exports.
 const lockedProject = (dependencies: Readonly<Record<string, string>>): Record<string, string> => {
   const packages: Record<string, string> = {

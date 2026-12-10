@@ -62,7 +62,10 @@ function ComboboxInput({
             variant='ghost'
             asChild
             data-slot='input-group-button'
-            className='group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent'
+            // The clear button replaces the trigger while it shows, which Base UI does while a single or multiple
+            // selection has a value: the trigger's own `data-placeholder` marks the opposite. No `:has()` on the
+            // group, which restyles its whole subtree on every mutation inside it (app-styling-performance, S1, I7).
+            className={cn(withClear && 'not-data-placeholder:hidden', 'data-pressed:bg-transparent')}
             disabled={disabled}
           >
             <ComboboxTrigger />

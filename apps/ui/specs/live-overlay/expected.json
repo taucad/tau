@@ -72,7 +72,7 @@
       },
       "kind": "defect",
       "ref": "Run F1 after release: a late subscriber's first delta has no start and no offset, and the page presents it as the block's beginning",
-      "fixedBy": "W4 (chat reconnect charter): anchored presentation"
+      "fixedBy": "fix(ui): Present only anchored live text and let the host's tail replace a checkpoint view"
     },
     "LiveResume.tail-only-ShownIsPrefix.cfg": {
       "tier": "pr",
@@ -182,7 +182,7 @@
       },
       "kind": "defect",
       "ref": "Found by W1b: the checkpoint fold as the spec plan specified it before programme control's ruling of 2026-12-02 (FoldSparesAnchored = FALSE) raises the block to the row's content and counts it anchored while a native delta the row already holds is still on the wire; the projection appends that delta at the block's end, past what the host produced. Under the ruling the fold leaves an anchored block alone and shows an unanchored one the row's content as a durable view until a tail entry's delta at 0 replaces it (FoldSparesAnchored = TRUE in the targets)",
-      "fixedBy": "W4"
+      "fixedBy": "fix(ui): Present only anchored live text and let the host's tail replace a checkpoint view"
     },
     "LiveResume.reask-NoResyncLoop.cfg": {
       "tier": "pr",

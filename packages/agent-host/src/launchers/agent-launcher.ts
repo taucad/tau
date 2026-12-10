@@ -212,8 +212,8 @@ type FanOutTail<Event> = (chatId: string) => Readonly<{
  * The relay of one subscriber of a chat another worker may hold (D7): it gates what the subscriber is sent and puts the
  * holder's tail on its stream when the holder answers.
  */
-type FanOutRelay<Event> = (
-  chatId: string,
+type FanOutRelay<Event extends { readonly chatId: string }> = (
+  chatId: Event['chatId'],
   sink: Readonly<{ replay: (events: readonly Event[], withheldInputs: ReadonlySet<string>) => void }>,
   sent: readonly Event[],
 ) => Readonly<{ admit: (event: Event) => boolean; close: () => void }> | undefined;

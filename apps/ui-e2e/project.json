@@ -889,14 +889,14 @@
     "test:e2e:browser-agent-host-3": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "browser-agent-host.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2890, whose two live-reasoning rows read a thought that since #2816 rests closed while it streams, and after #2297 closed), since on Chromium the whole file holds 9.7 to 14 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name (Vitest 5 matches it against \"<describe> > <test>\"; .? takes the quotes describe.each may put around a backend), and every test opens its own browser context and project, so a row needs no other block. Each row runs on the Chromium instance as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first), and test:e2e:browser-host still runs the whole file on all three engines. This row: the indexeddb backend (131 s), storage ladder (27 s), seeded first turn (42 s) and branch revision mode (33 s), about 3.9 min of specs in e2e-nightly 45629468788 (713 s for the file); the slowest green night, 45507182642 (838 s), scales it to about 4.5 min.",
+        "description": "browser-agent-host.spec.ts runs as three rows split by its top-level describe blocks (CI decomposition DC-27; re-admitted after #2890, whose two live-reasoning rows read a thought that since #2816 rests closed while it streams, and after #2297 closed), since on Chromium the whole file holds 9.7 to 14 min of passing specs, over the 6.5-min row bound. -t picks the blocks by name (Vitest 5 matches it against \"<describe> > <test>\"; .? takes the quotes describe.each may put around a backend), and every test opens its own browser context and project, so a row needs no other block. Each row runs on the Chromium instance as test:e2e:browser-host runs it (its env fixture with TAU_E2E_HOST_TIER, ui:build first), and test:e2e:browser-host still runs the whole file on all three engines. This row: the indexeddb backend (131 s), storage ladder (27 s), seeded first turn (42 s), branch revision mode (33 s) and a second page of a running chat (about 80 s: 78 s locally and 20 of 20 green on a local burn-in; not yet in a nightly), about 5.2 min of specs against e2e-nightly 45629468788 (713 s for the file); the slowest green night, 45507182642 (838 s), scales it to about 6.1 min.",
         "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{workspaceRoot}/apps/ui-e2e",
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
-          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts -t '^(?:.?indexeddb.? browser agent host|storage ladder|seeded first turn|branch revision mode) > '"
+          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts -t '^(?:.?indexeddb.? browser agent host|storage ladder|seeded first turn|branch revision mode|a second page of a running chat) > '"
         ],
         "parallel": false,
         "env": {

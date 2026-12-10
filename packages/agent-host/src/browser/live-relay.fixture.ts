@@ -67,7 +67,7 @@ export type RelayTab = Readonly<{
  */
 export const relayTab = (
   fileSystem: MemoryFileSystem,
-  tabId: string,
+  tabId: BrowserChatStoreOptions['tabId'],
   options: Readonly<{ build?: string; clock?: BrowserChatStoreOptions['clock'] }> = {},
 ): RelayTab => {
   const handed: ExternalAgentTurn[] = [];
@@ -137,8 +137,8 @@ export const relayTab = (
  */
 export const startTurn = async (
   tab: RelayTab,
-  chatId: string,
-  runId: string,
+  chatId: SourceLiveEvent['chatId'],
+  runId: SourceLiveEvent['runId'],
 ): Promise<Readonly<{ answer: CommandAnswer; turn: ExternalAgentTurn }>> => {
   const answer = await tab.launcher.execute({
     type: 'start',
@@ -175,7 +175,7 @@ export type Subscription = {
  * @param chatId - The chat.
  * @returns The subscription.
  */
-export const subscribe = (launcher: AgentLauncher, chatId: string): Subscription => {
+export const subscribe = (launcher: AgentLauncher, chatId: SourceLiveEvent['chatId']): Subscription => {
   const stop = new AbortController();
   stops.push(stop);
   const rest = launcher.liveEvents({ chatId, signal: stop.signal })[Symbol.asyncIterator]();
@@ -262,8 +262,14 @@ export type PlayedHolder = Readonly<{
  * @returns The played holder.
  */
 export const playHolder = (
-  chatId: string,
-  options: Readonly<{ sender: string; epoch: number; build?: string; runId?: string; generation?: string }>,
+  chatId: SourceLiveEvent['chatId'],
+  options: Readonly<{
+    sender: string;
+    epoch: number;
+    build?: string;
+    runId?: SourceLiveEvent['runId'];
+    generation?: string;
+  }>,
 ): PlayedHolder => {
   const channel = new BroadcastChannel(chatLeadershipNames(projectId, chatId).channel);
   channels.push(channel);

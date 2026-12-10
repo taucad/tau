@@ -80,7 +80,10 @@ const isTailOf =
     event.type === 'text-delta' && event.messageId === messageId && event.offset === 0;
 
 /** Open `chatId` on `tab` as a read does, and wait until it hears the holder of this build. */
-const hearHolder = async (launcher: ReturnType<typeof relayTab>['launcher'], chatId: string): Promise<void> => {
+const hearHolder = async (
+  launcher: ReturnType<typeof relayTab>['launcher'],
+  chatId: SourceLiveEvent['chatId'],
+): Promise<void> => {
   const stop = new AbortController();
   // async-iife: bootstrap -- the read only opens the chat's channel; its answer is not the row's.
   const reading = (async () => {
@@ -315,7 +318,10 @@ describe('the relay across holders (D7)', () => {
 
 describe('the relay un-anchors on lt what the tail does not hold (D7, C15)', () => {
   /** The `relay-fence` trace, with an answer whose tail lost the block: `rest` is what the holder answers. */
-  const unanchored = async (chatId: string, rest: readonly AgentLiveEventPayload[]): Promise<Subscription> => {
+  const unanchored = async (
+    chatId: SourceLiveEvent['chatId'],
+    rest: readonly AgentLiveEventPayload[],
+  ): Promise<Subscription> => {
     const fileSystem = memoryFileSystem();
     const relaying = relayTab(fileSystem, 'tab-b');
     const holder = playHolder(chatId, { sender: 'tab-a', epoch: 1 });

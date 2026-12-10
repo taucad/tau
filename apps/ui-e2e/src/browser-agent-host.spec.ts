@@ -855,11 +855,6 @@ describe('seeded first turn', () => {
   });
 });
 
-/**
- * A browser Worker dies with its document. Reattachment observes its orphan
- * from the durable log, records its failure, and never silently spends another
- * provider ask. A later Resume is a separate person-owned gesture.
- */
 describe('a second page of a running chat', () => {
   /*
    * Chat reconnect charter G1 and W3 (D7): the second page's worker does not hold the chat, so it relays the holder's
@@ -893,6 +888,11 @@ describe('a second page of a running chat', () => {
   });
 });
 
+/**
+ * A browser Worker dies with its document. Reattachment observes its orphan
+ * from the durable log, records its failure, and never silently spends another
+ * provider ask. A later Resume is a separate person-owned gesture.
+ */
 describe('durable log reattach after a reload', () => {
   const assertNoApiRunCalls = async (): Promise<void> => {
     const apiRequests = await target.readAgentHostApiRequests();

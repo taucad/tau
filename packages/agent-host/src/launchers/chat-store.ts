@@ -59,7 +59,7 @@ export type LeadershipHost = Readonly<{
    * The holder's answer to a relaying worker's ask (chat reconnect D7): post every live event still buffered for other
    * tabs, then read the chat's tail as a subscriber here would be sent it (within the subscriber budget).
    */
-  liveTail: (chatId: string) => LiveTailSnapshot;
+  liveTail: (chatId: SourceLiveEvent['chatId']) => LiveTailSnapshot;
 }>;
 
 /**
@@ -111,7 +111,9 @@ export type LeadershipPort = Readonly<{
    * holder it hears for its tail and gates what the subscriber is sent until the answer. A binding with no other tab to
    * relay (Node) leaves it out. `sent` is what the subscriber was sent before the gate, this worker's own tail.
    */
-  relayLive?: ((chatId: string, sink: LiveRelaySink, sent: readonly SourceLiveEvent[]) => LiveRelayGate) | undefined;
+  relayLive?:
+    | ((chatId: SourceLiveEvent['chatId'], sink: LiveRelaySink, sent: readonly SourceLiveEvent[]) => LiveRelayGate)
+    | undefined;
   /** Take the chat to reconcile it; `wait` queues behind another holder instead of skipping it (RH-R16). */
   reconcile: (chatId: string, request: Readonly<{ wait: boolean }>) => void;
   close: () => Promise<void>;

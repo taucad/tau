@@ -72,22 +72,6 @@ const frameRule =
   /^(?<phone>max-md:)?\[(?<selector>.+)\]:(?:hidden|invisible|\[(?<property>--[\w-]+):(?:none|hidden)\])$/u;
 
 /**
- * Whether the element or one of its ancestors matches the selector.
- *
- * @param element - Where to start.
- * @param selector - The selector.
- * @returns Whether any of them matches.
- */
-const matchesSelfOrAncestor = (element: Element, selector: string): boolean => {
-  for (let current: Element | null = element; current !== null; current = current.parentElement) {
-    if (current.matches(selector)) {
-      return true;
-    }
-  }
-  return false;
-};
-
-/**
  * Whether a frame rule takes the element out of view, read from the classes on it and its ancestors with jsdom's own
  * selector engine, so it holds whatever element a rule is written on: the frame testing its child, or the element
  * testing its later siblings. jsdom applies no Tailwind, so each rule's selector is matched against the tree as it is.
@@ -117,7 +101,7 @@ const givesWay = (target: HTMLElement, { isPhone = false }: { readonly isPhone?:
         property === undefined
           ? target.matches(selector)
           : [...target.classList].some((name) => name.includes(`:var(${property},`)) &&
-            matchesSelfOrAncestor(target, selector);
+            target.closest(selector) !== null;
       delete owner.dataset['ruleOwner'];
       if (isHidden) {
         return true;

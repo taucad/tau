@@ -39,7 +39,7 @@ import { WorkspaceOpening } from '#routes/w.$workspace.$project/workspace-frame.
 import { OpenWaitReveal, PaneWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
 import type { ProjectWaitShape } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
-import { frameHintKey, writePhoneFrameHint } from '#lib/frame-hint.js';
+import { browserTopBand, frameHintKey, writePhoneFrameHint } from '#lib/frame-hint.js';
 import {
   FloatingPanel,
   FloatingPanelContent,
@@ -313,9 +313,10 @@ const coveringSheetStatus = <CoveringSheetStatus />;
 
 /**
  * A snap point's visible height as a CSS length, or a fixed height. Full ends below the status bar (C2). A lower
- * detent leaves the viewer above it the rest of that share of the phone's whole screen height (`--screen-height`,
- * set pre-paint by the frame hint), so the viewer is as tall in a Safari tab as in an installed app and the sheet
- * takes what remains (operator, 2026-12-11); vaul reaches it through {@link useVaulSnapPoints}.
+ * detent's top sits `(1 - snap)` of the phone's whole screen height down the screen (`--screen-height`, less a
+ * browser tab's `--screen-top-band`, both set pre-paint by the frame hint), so the viewer above it ends at the same
+ * point on the screen in a Safari tab as in an installed app and the sheet takes what remains (operator,
+ * 2026-12-11); vaul reaches it through {@link useVaulSnapPoints}.
  */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
 function snapPointLength(point: number | string | null): string {
@@ -324,7 +325,7 @@ function snapPointLength(point: number | string | null): string {
   }
   return Number(point) === 1
     ? '100dvh - env(safe-area-inset-top)'
-    : `min(100dvh - ${1 - Number(point)} * var(--screen-height, 100dvh), 100dvh - env(safe-area-inset-top))`;
+    : `min(100dvh - ${1 - Number(point)} * var(--screen-height, 100dvh) + var(--screen-top-band, 0px), 100dvh - env(safe-area-inset-top))`;
 }
 
 /** The top safe area in CSS pixels, read once per viewport change; 0 on the server and before a measure. */
@@ -341,15 +342,16 @@ const readTopInset = (): number => {
   return measuredTopInset;
 };
 
-/** The half detent in vaul's terms. The viewer above the sheet is the rest of the half share of the phone's whole
- * screen height, the same in a Safari tab as in an installed app, and the sheet takes the remaining viewport
- * (operator, 2026-12-11). Vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which starts
+/** The half detent in vaul's terms. The sheet's top sits half the phone's whole screen height down the screen, at the
+ * same point in a Safari tab as in an installed app ({@link browserTopBand}), and the sheet takes the remaining
+ * viewport (operator, 2026-12-11). Vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which starts
  * below the top safe area, so the snap is the sheet's height plus that inset over the viewport, kept short of full. */
 const readVaulHalfSnapPoint = (): number => {
   const viewport = window.innerHeight;
   const topInset = readTopInset();
   const screenHeight = Math.max(window.screen.height || viewport, viewport);
-  const sheet = Math.min(viewport - (1 - mobileDrawerOpenSnapPoint) * screenHeight, viewport - topInset);
+  const band = browserTopBand(screenHeight, viewport, window.matchMedia('(display-mode: browser)').matches);
+  const sheet = Math.min(viewport - (1 - mobileDrawerOpenSnapPoint) * screenHeight + band, viewport - topInset);
   return Math.min((sheet + topInset) / viewport, maxVaulHalfSnapPoint);
 };
 /** The highest the half detent goes, so it stays a detent apart from full on a short viewport. */
@@ -358,6 +360,11 @@ const readServerVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint;
 const subscribeViewportResize = (onChange: () => void): (() => void) => {
   const handleResize = (): void => {
     measuredTopInset = undefined;
+    // The CSS lengths read the band the frame hint set before paint; a resize moves Safari's bars, so refresh it.
+    document.documentElement.style.setProperty(
+      '--screen-top-band',
+      `${browserTopBand(window.screen.height, window.innerHeight, window.matchMedia('(display-mode: browser)').matches)}px`,
+    );
     onChange();
   };
   window.addEventListener('resize', handleResize);

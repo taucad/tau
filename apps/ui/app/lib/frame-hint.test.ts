@@ -211,7 +211,7 @@ describe('frame hint', () => {
     writePhoneFrameHint('home/one', 'editor');
     expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 0.5 });
     expect(phoneFrameHintVariables(readPhoneFrameHint('home/one')!)['--frame-sheet-height']).toBe(
-      'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))',
+      'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
     );
 
     writePhoneFrameHint('home/one', 'chat');
@@ -235,7 +235,7 @@ describe('frame hint', () => {
     expect(runPhoneScriptAt('/w/home/one')).toEqual({
       '--frame-sheet-display': 'flex',
       '--frame-sheet-height':
-        'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))',
+        'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
       [frameTabAttribute]: 'parameters',
     });
   });

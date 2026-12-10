@@ -196,11 +196,13 @@ function resolveLength(
     readonly safeAreaTop: number;
     readonly safeAreaBottom: number;
     readonly screenHeight?: number;
+    readonly topBand?: number;
   },
 ): number {
   const variables = new Map<string, string>([
     ['--spacing', '4px'],
     ['--screen-height', `${environment.screenHeight ?? environment.viewportHeight}px`],
+    ['--screen-top-band', `${environment.topBand ?? 0}px`],
   ]);
   for (const [, name, value] of classes.matchAll(/\[(--[\w-]+):([^\s\]]+(?:\([^\]]*\))?)\]/gu)) {
     variables.set(name!, value!.replaceAll('_', ' '));
@@ -211,7 +213,7 @@ function resolveLength(
       throw new Error(`Unresolved length: ${source}`);
     }
     source = source
-      .replaceAll(/var\((--[\w-]+)(?:, [\d.]+dvh)?\)/gu, (_, name: string) => {
+      .replaceAll(/var\((--[\w-]+)(?:, [\d.]+(?:dvh|px))?\)/gu, (_, name: string) => {
         const value = variables.get(name);
         if (value === undefined) {
           throw new Error(`Undefined ${name} in ${expression}`);
@@ -416,10 +418,19 @@ describe('ChatInterfaceMobile', () => {
     { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 0.5 },
     { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 1 },
     // A browser tab: the viewport is short of the screen by Safari's bars, and half is half the screen.
-    { width: 390, viewportHeight: 700, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.5, screenHeight: 844 },
+    // Safari's top band is the screen less the page and its 97px bottom bar: 47px here (`browserTopBand`).
+    {
+      width: 390,
+      viewportHeight: 700,
+      safeAreaTop: 0,
+      safeAreaBottom: 0,
+      snapPoint: 0.5,
+      screenHeight: 844,
+      topBand: 47,
+    },
   ])(
     'should end the open surface on the safe-area bottom over the hidden nav at $width×$viewportHeight (snap $snapPoint, insets $safeAreaTop/$safeAreaBottom px)',
-    async ({ viewportHeight, safeAreaTop, safeAreaBottom, snapPoint, screenHeight = viewportHeight }) => {
+    async ({ viewportHeight, safeAreaTop, safeAreaBottom, snapPoint, screenHeight = viewportHeight, topBand = 0 }) => {
       state.drawerOpen = true;
       state.activeTab = 'parameters';
       state.activeSnapPoint = snapPoint;
@@ -427,14 +438,17 @@ describe('ChatInterfaceMobile', () => {
 
       const surface = await screen.findByRole('region', { name: 'Parameters' });
       const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
-      const environment = { viewportHeight, safeAreaTop, safeAreaBottom, screenHeight };
+      const environment = { viewportHeight, safeAreaTop, safeAreaBottom, screenHeight, topBand };
       /* The sheet's box is the viewport capped by its `max-h`, standing on the screen bottom; vaul translates it down by
        * `(1 - snapPoint) × innerHeight`. Its 1px top border and the grabber row come first, then the surface. */
       const maxHeight = /data-\[vaul-drawer-direction=bottom\]:max-h-\[(\S+)\]/u.exec(drawer.className)?.[1];
       const box = Math.min(viewportHeight, resolveLength(maxHeight!, drawer.className, environment));
       /* Vaul takes the half detent moved up by the top inset's share (`useVaulSnapPoints`), which jsdom cannot measure,
        * so the test applies it here as the browser does. */
-      const visibleHalf = Math.min(viewportHeight - (1 - snapPoint) * screenHeight, viewportHeight - safeAreaTop);
+      const visibleHalf = Math.min(
+        viewportHeight - (1 - snapPoint) * screenHeight + topBand,
+        viewportHeight - safeAreaTop,
+      );
       const vaulSnapPoint = snapPoint === 1 ? 1 : Math.min((visibleHalf + safeAreaTop) / viewportHeight, 0.9);
       const sheetTop = viewportHeight - box + (1 - vaulSnapPoint) * viewportHeight;
       const topBorder = drawer.classList.contains('data-[vaul-drawer-direction=bottom]:border-t') ? 1 : 0;
@@ -449,8 +463,8 @@ describe('ChatInterfaceMobile', () => {
       expect(topBorder).toBe(1);
       expect(surfaceBottom).toBeCloseTo(safeAreaLine);
       expect(safeAreaLine).toBe(viewportHeight - safeAreaBottom);
-      // C2: at full the grabber is below the status bar; at a lower detent the viewer keeps the rest of that share of
-      // the whole screen's height, in a tab as in an installed app, and the sheet takes what remains.
+      // C2: at full the grabber is below the status bar; at a lower detent the sheet's top is at the same point on the
+      // screen in a tab as in an installed app, and the sheet takes what remains.
       expect(sheetTop).toBeCloseTo(snapPoint === 1 ? safeAreaTop : viewportHeight - visibleHalf);
       // The viewer's padding is the sheet's visible height, so the two stay in step.
       const viewer = [...document.querySelectorAll<HTMLElement>('div')].find((element) =>

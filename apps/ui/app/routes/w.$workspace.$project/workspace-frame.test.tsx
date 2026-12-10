@@ -594,7 +594,7 @@ describe('WorkspaceFrame', () => {
 
     expect(frame.style.getPropertyValue('--frame-sheet-display')).toBe('flex');
     expect(frame.style.getPropertyValue('--frame-sheet-height')).toBe(
-      'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))',
+      'min(calc(100dvh - 0.5 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
     );
     expect(document.documentElement.getAttribute(frameTabAttribute)).toBe('parameters');
   });

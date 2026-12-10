@@ -204,8 +204,31 @@ export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVa
       ? '0px'
       : phone.snap === 1
         ? 'calc(100dvh - env(safe-area-inset-top))'
-        : `min(calc(100dvh - ${1 - phone.snap} * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))`,
+        : phoneSheetLength(phone.snap),
 });
+
+/** iOS 26 Safari's bottom bar, address pill and its margins, in CSS px (measured on an iPhone, operator 2026-12-11). */
+const safariBottomBarHeight = 97;
+/** The tallest top band Safari draws over the status bar. */
+const safariTopBandMax = 62;
+
+/**
+ * How far below the screen's top a browser tab's page starts: the screen less the page and Safari's bottom bar,
+ * kept within the status bar's range; 0 in an installed app, whose page starts at the screen's top. A half sheet
+ * subtracts it so its top lands at the same point on the screen in both modes (operator, 2026-12-11).
+ *
+ * @param screenHeight - `screen.height`.
+ * @param viewportHeight - `innerHeight`.
+ * @param isBrowserTab - Whether the page shows in a browser tab (`display-mode: browser`).
+ * @returns The band in CSS px.
+ */
+export const browserTopBand = (screenHeight: number, viewportHeight: number, isBrowserTab: boolean): number =>
+  isBrowserTab ? Math.min(safariTopBandMax, Math.max(0, screenHeight - viewportHeight - safariBottomBarHeight)) : 0;
+
+/** A lower detent's visible height as CSS: the viewport less the viewer, which ends `(1 - snap)` of the screen's
+ * height down the screen, capped below the status bar. */
+export const phoneSheetLength = (snap: number): string =>
+  `min(calc(100dvh - ${1 - snap} * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))`;
 
 /** The last stored value read, and its parse; `''` before the first read, which no stored record is. */
 let cachedRaw = '';
@@ -380,7 +403,8 @@ export const writePhoneFrameHint = (key: string, tab: MobilePanelId, now: number
 export const buildFrameHintScript = (): string =>
   `(()=>{const h=document.documentElement,s=h.style;` +
   `try{s.setProperty('--wait-offset',-Math.round(performance.now())+'ms')}catch(e){}` +
-  `try{s.setProperty('--screen-height',screen.height+'px')}catch(e){}` +
+  `try{s.setProperty('--screen-height',screen.height+'px');` +
+  `s.setProperty('--screen-top-band',(matchMedia('(display-mode: browser)').matches?Math.min(${safariTopBandMax},Math.max(0,screen.height-innerHeight-${safariBottomBarHeight})):0)+'px')}catch(e){}` +
   `try{const m=/^\\/w\\/([^/]+)\\/([^/]+)/.exec(location.pathname);if(!m)return;` +
   `const r=JSON.parse(localStorage.getItem(${JSON.stringify(frameHintStorageKey)})||'null');` +
   `const e=r&&r.v===1&&r.projects&&r.projects[m[1]+'/'+m[2]];if(!e||typeof e!=='object')return;` +
@@ -398,6 +422,6 @@ export const buildFrameHintScript = (): string =>
   `if(f&&typeof f==='object'&&${JSON.stringify(mobilePanelIds)}.includes(f.tab)&&(f.snap===${mobileDrawerOpenSnapPoint}||f.snap===1)){` +
   `const t=f.tab,v=t==='viewer';` +
   `s.setProperty('--frame-sheet-display',v?'none':'flex');` +
-  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'min(calc(100dvh - '+(1-f.snap)+' * var(--screen-height, 100dvh)), calc(100dvh - env(safe-area-inset-top)))');` +
+  `s.setProperty('--frame-sheet-height',v?'0px':f.snap===1?'calc(100dvh - env(safe-area-inset-top))':'min(calc(100dvh - '+(1-f.snap)+' * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))');` +
   `h.setAttribute(${JSON.stringify(frameTabAttribute)},v?'model':t==='chat'||t==='parameters'?t:'all')}` +
   `}catch(e){}})()`;

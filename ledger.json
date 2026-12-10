@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T22:40:44.510Z",
+  "updatedAt": "2026-12-10T22:43:55.663Z",
   "ingested": [
     {
       "run": 45904963626,
@@ -13,19 +13,6 @@
       "artifacts": 49,
       "counted": 3760,
       "replayed": 24510,
-      "rejected": 0
-    },
-    {
-      "run": 45904966571,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2904",
-      "sha": "16f5a79055a6db8834eca55c2a8963313ba11f98",
-      "at": "2026-11-26T22:41:44Z",
-      "conclusion": "cancelled",
-      "artifacts": 20,
-      "counted": 21409,
-      "replayed": 110,
       "rejected": 0
     },
     {
@@ -24250,6 +24237,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48664316308,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "681f9ec2de55a5fc7f3eec3e945b79137379bc0e",
+      "at": "2026-12-10T22:43:42Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24596,14 +24596,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 536,
-      "tests": 536,
+      "executions": 537,
+      "tests": 537,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-10T22:34:58Z",
+      "lastSeen": "2026-12-10T22:43:42Z",
       "targets": {
-        "vitest linux-x64 project=suites": 503
+        "vitest linux-x64 project=suites": 504
       }
     },
     "archive-core:test": {
@@ -229976,7 +229976,7 @@
     48664006634
   ],
   "quarantineTracks": {
-    "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #3156 2026-12-03": {
+    "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-03": {
       "path": "apps/cli-e2e/quarantine.json",
       "id": "cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns",
       "since": "2026-12-03T23:43:09.258Z",
@@ -229990,7 +229990,7 @@
         "at": "2026-12-10T21:34:20Z"
       }
     },
-    "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #3113 2026-12-01": {
+    "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-01": {
       "path": "apps/react-e2e/quarantine.json",
       "id": "react-e2e › specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
       "since": "2026-12-01T01:18:17.286Z",
@@ -230227,7 +230227,7 @@
         "at": "2026-12-09T02:04:32Z"
       }
     },
-    "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #3440 2026-12-09": {
+    "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept",
       "since": "2026-12-09T05:41:06.892Z",
@@ -230320,7 +230320,7 @@
         "at": "2026-12-10T11:15:58Z"
       }
     },
-    "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #3467 2026-12-09": {
+    "apps/ui-e2e/quarantine.json [\"src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB\",\"firefox\",null,null] #350 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/picovoxel-multi.spec.ts > renders PicoVoxel on the variant its isolation allows and exports the pinned exact STL and GLB",
       "since": "2026-12-09T01:01:48.686Z",
@@ -230353,7 +230353,7 @@
         "at": "2026-12-09T08:56:23Z"
       }
     },
-    "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #3460 2026-12-08": {
+    "apps/ui-e2e/quarantine.json [\"src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets\",null,null,null] #349 2026-12-08": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/project-open-first-paint.spec.ts > opens a project without a page-wide editor splash, a blank workspace, or CDN editor assets",
       "since": "2026-12-08T22:53:29.723Z",
@@ -230500,7 +230500,7 @@
         "at": "2026-12-10T09:42:13Z"
       }
     },
-    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named\",null,null,null] #3388 2026-12-06": {
+    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named\",null,null,null] #348 2026-12-06": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should render a route of a replaced build from the live deploy, then load the next page from it once named",
       "since": "2026-12-06T17:45:40.497Z",
@@ -230767,7 +230767,7 @@
         "at": "2026-12-09T02:48:43Z"
       }
     },
-    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch\",null,null,null] #3497 2026-12-09": {
+    "apps/ui-e2e/quarantine.json [\"src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch\",null,null,null] #352 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",
       "id": "ui-e2e › src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch",
       "since": "2026-12-09T05:41:06.892Z",
@@ -230939,7 +230939,7 @@
         }
       ]
     },
-    "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #3173 2026-11-30": {
+    "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #353 2026-11-30": {
       "path": "apps/ui/quarantine.json",
       "id": "ui › app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
       "since": "2026-11-30T23:26:29.182Z",
@@ -231704,7 +231704,7 @@
         "at": "2026-12-08T20:45:27Z"
       }
     },
-    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it\",null,null,null] #3533 2026-12-09": {
+    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it\",null,null,null] #354 2026-12-09": {
       "path": "packages/agent-plugin/quarantine.json",
       "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it",
       "since": "2026-12-09T10:39:56.848Z",
@@ -231857,7 +231857,7 @@
         "at": "2026-12-10T05:05:15Z"
       }
     },
-    "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #3507 2026-12-09": {
+    "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #355 2026-12-09": {
       "path": "packages/filesystem/quarantine.json",
       "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
       "since": "2026-12-09T07:06:31.829Z",
@@ -231933,7 +231933,7 @@
         }
       ]
     },
-    "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #3519 2026-12-09": {
+    "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #359 2026-12-09": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts",
       "since": "2026-12-09T08:18:03.389Z",
@@ -232026,7 +232026,7 @@
         "at": "2026-12-09T11:39:09Z"
       }
     },
-    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #3283 2026-12-02": {
+    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-02": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
       "since": "2026-12-02T11:00:41.151Z",
@@ -232137,7 +232137,7 @@
         "at": "2026-12-09T08:31:09Z"
       }
     },
-    "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #3234 2026-12-01": {
+    "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-01": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",
       "since": "2026-12-01T09:11:51.613Z",
@@ -232242,7 +232242,7 @@
         "at": "2026-12-09T08:56:23Z"
       }
     },
-    "packages/host/quarantine.json [\"src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store\",null,\"win32\",null] #3473 2026-12-09": {
+    "packages/host/quarantine.json [\"src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store\",null,\"win32\",null] #358 2026-12-09": {
       "path": "packages/host/quarantine.json",
       "id": "host › src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store",
       "since": "2026-12-09T02:10:08.364Z",
@@ -232383,7 +232383,7 @@
         "at": "2026-12-09T06:09:00Z"
       }
     },
-    "packages/plugins/middleware/quarantine.json [\"src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys\",null,null,null] #3505 2026-12-09": {
+    "packages/plugins/middleware/quarantine.json [\"src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys\",null,null,null] #360 2026-12-09": {
       "path": "packages/plugins/middleware/quarantine.json",
       "id": "middleware › src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
       "since": "2026-12-09T07:06:31.829Z",

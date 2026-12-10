@@ -4,7 +4,8 @@
     {
       "test": "src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
       "owner": "rifont",
-      "issue": 3505,
+      "issue": 360,
+      "tracker": "taucad/tau-brain",
       "class": "unreproduced",
       "created": "2026-12-09",
       "expires": "2026-12-23",

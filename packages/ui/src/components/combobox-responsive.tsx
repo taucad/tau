@@ -468,7 +468,7 @@ function ComboBoxList<T>({
     <DrawerList
       /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
       className={cn(
-        'drawer-command-rows drawer-command-cards contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
+        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
         options.isPage &&
           '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
       )}
@@ -1611,7 +1611,7 @@ function NestedItemList<T>({
           groups={actions}
           isShown={view === undefined}
           isHidden={isSearching}
-          isPinned
+          isPinned={!isBackInHeader}
         />
       </CommandList>
     </Command>
@@ -1656,9 +1656,9 @@ const actionValue = (id: string): string => `combobox-action:${id}`;
 
 /**
  * A list's actions (see {@link ComboBoxAction}): each group a command group, so a drawer draws it as a card of standard
- * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. On a desktop
- * each group is the menu's closing band; `isPinned` pins the bands under the choices while they scroll. A drawer lays
- * the bands out in the flow (`drawer-command-cards`).
+ * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. In a popover
+ * each group is the menu's closing band, and `isPinned` pins the bands under the choices while they scroll; a sheet,
+ * whose header carries Back, lays its cards out in the flow.
  */
 function ComboBoxActionGroups({
   groups,

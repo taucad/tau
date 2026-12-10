@@ -1058,6 +1058,7 @@ patchedDependencies:
   circuit-json-to-gltf@0.0.169: de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440
   n8ao@1.10.2: 7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887
   react-remove-scroll-bar@2.3.8: b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013
+  react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
   three@0.184.0: 8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b
   vaul@1.1.2: 4d7c126bc95e7c5da45a5950038e40ad0e127dbf041cd91a85fd7d8fe64380a4
@@ -35207,7 +35208,7 @@ snapshots:
       aria-hidden: 1.2.6
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -35332,7 +35333,7 @@ snapshots:
       aria-hidden: 1.2.6
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -35433,7 +35434,7 @@ snapshots:
       aria-hidden: 1.2.6
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -35572,7 +35573,7 @@ snapshots:
       aria-hidden: 1.2.6
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.2.17
       '@types/react-dom': 19.2.3(@types/react@19.2.17)
@@ -42485,7 +42486,7 @@ snapshots:
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
       scroll-into-view-if-needed: 3.1.0
       shiki: 4.5.0
     optionalDependencies:
@@ -42520,7 +42521,7 @@ snapshots:
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-remove-scroll: 2.7.2(@types/react@19.2.17)(react@19.3.1)
+      react-remove-scroll: 2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1)
       scroll-into-view-if-needed: 3.1.0
       shiki: 4.5.0
     optionalDependencies:
@@ -48006,7 +48007,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.17
 
-  react-remove-scroll@2.7.2(@types/react@19.2.17)(react@19.3.1):
+  react-remove-scroll@2.7.2(patch_hash=6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19)(@types/react@19.2.17)(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-remove-scroll-bar: 2.3.8(patch_hash=b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013)(@types/react@19.2.17)(react@19.3.1)

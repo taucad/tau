@@ -133,6 +133,49 @@ describe('client facts head script', () => {
   });
 });
 
+/** The attribute mutations `<html>` records while `write` runs. */
+const rootMutations = (write: () => void): MutationRecord[] => {
+  const observer = new MutationObserver(() => undefined);
+  observer.observe(root, { attributes: true, attributeOldValue: true });
+  write();
+  const records = observer.takeRecords();
+  observer.disconnect();
+  return records;
+};
+
+describe('applyClientFacts', () => {
+  it.each(matrix)('records no mutation on <html> when nothing changed: %s', (_label, facts, prefersLight) => {
+    applyClientFacts(facts, root, prefersLight);
+
+    const records = rootMutations(() => {
+      applyClientFacts(facts, root, prefersLight);
+    });
+
+    expect(records).toStrictEqual([]);
+  });
+
+  it('still replaces the theme class when the theme changes', () => {
+    applyClientFacts({ theme: 'black' }, root, true);
+
+    const records = rootMutations(() => {
+      applyClientFacts({ theme: 'light' }, root, true);
+    });
+
+    expect([...root.classList]).toStrictEqual(['light']);
+    expect(records.map((record) => record.attributeName)).toContain('class');
+  });
+
+  it('writes only the attribute that changed', () => {
+    applyClientFacts({ theme: 'dark', sidebarOpen: true }, root, true);
+
+    const records = rootMutations(() => {
+      applyClientFacts({ theme: 'dark', sidebarOpen: false }, root, true);
+    });
+
+    expect(records.map((record) => record.attributeName)).toStrictEqual(['data-sidebar-closed']);
+  });
+});
+
 describe('client facts record', () => {
   it('writes one owner fact, keeps the others, applies them and announces the change', () => {
     writeClientFacts({ theme: 'dark', sidebarOpen: false });

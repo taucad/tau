@@ -55,9 +55,29 @@ const subscribeToOverlayRoot = (onChange: () => void): (() => void) => {
   };
 };
 
-/* The server renders no portal, so its answer is never compared; a hydrating client reads the root the server wrote. */
+const noOverlayRoot = (): undefined => undefined;
+
+/* The server and a hydration render read no root (B1): a portal then waits for the render after hydration, so the
+   client's first render matches the server's markup and no commit portals into `<body>` (I4). */
 const useOverlayRoot = (): HTMLElement | undefined =>
-  useSyncExternalStore(subscribeToOverlayRoot, getOverlayRoot, getOverlayRoot);
+  useSyncExternalStore(subscribeToOverlayRoot, getOverlayRoot, noOverlayRoot);
+
+const unsubscribeFromNothing = (): void => undefined;
+const subscribeToNothing = (): (() => void) => unsubscribeFromNothing;
+const isClientRender = (): boolean => true;
+const isServerOrHydrationRender = (): boolean => false;
+
+/**
+ * Whether this render may portal: false on the server and in a hydration render, true once hydration has finished
+ * and in a render on the client alone. A hand-written portal renders nothing until then, so it neither mismatches the
+ * server's markup nor lands in `<body>` before the overlay root is read (B1, I4).
+ *
+ * @internal
+ * @returns Whether hydration has finished.
+ */
+export function useHasHydrated(): boolean {
+  return useSyncExternalStore(subscribeToNothing, isClientRender, isServerOrHydrationRender);
+}
 
 /**
  * Read the portal container of an embedded responsive surface, or else the application's overlay root.

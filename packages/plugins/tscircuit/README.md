@@ -66,6 +66,18 @@ their KiCad footprint and model. Other `kicad:` names and `jlcpcb:` references p
 unplaced part. Set the kernel option `parts: 'online'` to let `kicad:` footprints and
 their models load from tscircuit's part hosts (`*.tscircuit.com`, https only); every other URL stays blocked.
 
+Models and footprints in the project load offline. Importing a `.glb`, `.gltf`, `.obj`, `.stl`, `.step`,
+`.stp` or `.kicad_mod` file evaluates to its root-relative project path (`import body from './part.step'`
+gives `'/part.step'`), and a `cadModel` path string starting with `./` or `/` names a project file too;
+both resolve against the project root. The kernel reads the file from the runtime filesystem, so the
+handle keeps only the reference, never the bytes, and each referenced file is a build dependency: editing
+it re-renders the board. A path string is seen only when it is a literal in the source. A glTF model must
+embed its buffers (`data:` URIs), as the converter does not read sibling files. A missing model renders as
+a placeholder body with a `missing-file` warning; an import of a missing file fails the build at the
+import. A `.kicad_mod` footprint (`import pads from './part.kicad_mod'`, then `footprint={pads}`, or
+the path as a string) places its SMD, plated and non-plated pads and its silkscreen lines; Y is flipped
+from KiCad's frame to tscircuit's.
+
 The `schematic` view takes a `theme` option (`light` by default, `dark`, or `engineering` for KiCad's
 colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing the top side in the
 board's solder mask colour with gold pads, or `engineering`).

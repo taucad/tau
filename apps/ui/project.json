@@ -541,6 +541,7 @@
         "test:e2e:chat-print",
         "test:e2e:follow-latest-output",
         "test:e2e:terminal-renderer",
+        "test:e2e:workspace-frame",
         "test:e2e:history-lanes",
         "test:e2e:precache-cache-lock"
       ],
@@ -644,6 +645,19 @@
       "options": {
         "cwd": "{projectRoot}",
         "command": "vitest run --config app/components/terminal/terminal-renderer.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:workspace-frame": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "dependsOn": ["copy-assets", "^copy-assets"],
+      "metadata": {
+        "description": "Computed-style characterization of the workspace frame's hand-overs, coarse-pointer rows last (workspace-frame.vitest.browser.config.ts). One task of test:e2e.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
+        "command": "vitest run --config workspace-frame.vitest.browser.config.ts"
       }
     },
     "test:e2e:history-lanes": {

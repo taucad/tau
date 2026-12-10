@@ -1,12 +1,13 @@
 import { fileURLToPath } from 'node:url';
-import type { CDPSession, Page } from 'playwright';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
+import type { CDPSession } from '@vitest/browser-playwright';
 import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
+import type { BrowserCommandContext } from 'vitest/node';
 import { tauRuntime } from '@taucad/runtime/vite';
 
-const emulationSessions = new WeakMap<Page, CDPSession>();
+const emulationSessions = new WeakMap<BrowserCommandContext['page'], CDPSession>();
 
 /**
  * Real-browser computed-style characterization of the workspace frame's hand-overs (S1 of

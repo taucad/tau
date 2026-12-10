@@ -225,12 +225,26 @@ const checkDelivery = async (
   /* A view's part must hold a file, or the card would show views over no row. */
   const fileSources = new Set(input.files.flatMap((file) => (file.source === undefined ? [] : [file.source])));
   const orphans = views.filter((view) => view.source !== undefined && !fileSources.has(view.source));
+  /* Every file downloads under its own name, so two files of one name are two things the person cannot tell apart
+   * (chat file send naming blueprint, N4). A capture is saved under the caption and its place, never its path. */
+  const byName = new Map<string, string[]>();
+  for (const path of new Set(input.files.map((file) => file.path))) {
+    if (!isCaptureReference(path)) {
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      byName.set(name.toLowerCase(), [...(byName.get(name.toLowerCase()) ?? []), path]);
+    }
+  }
+  const clashes = [...byName.values()].filter((paths) => paths.length > 1);
   const failures: Failures = {
     refused: [],
     missing: [],
     unreadable: [],
     problems: [
       ...twice.map((path) => `${path} is listed twice.`),
+      ...clashes.map(
+        (paths) =>
+          `${paths.join(' and ')} would ${paths.length === 2 ? 'both' : 'all'} download as ${paths[0]!.slice(paths[0]!.lastIndexOf('/') + 1)}. Give each file its own name: export it again with \`name\`, then send the new paths.`,
+      ),
       ...orphans.map(
         (view) => `No file has the source of view "${view.label}". Give that part's files the same source.`,
       ),

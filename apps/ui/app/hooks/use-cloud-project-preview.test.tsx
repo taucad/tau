@@ -147,9 +147,12 @@ describe('cloud saved previews', () => {
       expect(view.result.current.isSettled).toBe(true);
     });
     vi.mocked(fetch).mockImplementation(
-      async () =>
-        new Promise<Response>(() => {
-          /* Never answers: the refetch stays in flight. */
+      async (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          /* Never answers, so the refetch stays in flight; like a real fetch it ends on abort, which frees its request slot for the next test. */
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason);
+          });
         }),
     );
     act(() => {

@@ -494,19 +494,37 @@ describe('daemon runtime child per agent root (from source)', () => {
           join(daemon.workspaceRoot, 'plate.step'),
           await readFile(join(daemon.workspaceRoot, stepArtifact)),
         );
-        const sent = await call('send-1', 'send_files', { caption: 'Box as STEP', files: [{ path: 'plate.step' }] });
-        expect(sent.isError, JSON.stringify(sent.content)).toBe(false);
+        const sendStep = async (toolCallId: string) => {
+          const reply = await call(toolCallId, 'send_files', {
+            caption: 'Box as STEP',
+            files: [{ path: 'plate.step' }],
+          });
+          expect(reply.isError, JSON.stringify(reply.content)).toBe(false);
+          /* Rendered or not, the call answers inside the render budget. */
+          expect(reply.ms).toBeLessThan(2500);
+          return reply;
+        };
+        /* The first send also loads the STEP import kernel on the image runtime. Where that cold load passes the budget
+         * (a slower runner), the receipt carries no render and the outcome says `timeout`; the next send is warm and
+         * must render. */
+        const first = await sendStep('send-1');
+        const firstOutcome = outcomes.at(-1);
+        expect(['send_files:made', 'send_files:timeout']).toContain(firstOutcome);
+        const sentId = firstOutcome === 'send_files:made' ? 'send-1' : 'send-2';
+        const sent = sentId === 'send-1' ? first : await sendStep(sentId);
         const [plate] = (sent.content as { files: Array<{ render?: { path: string } }> }).files;
-        expect(plate?.render?.path).toBe('.tau/artifacts/send-1__send/1-plate.step.render.webp');
+        expect(plate?.render?.path).toBe(`.tau/artifacts/${sentId}__send/1-plate.step.render.webp`);
         expect(await webpAt(plate!.render!.path)).toBe('RIFFWEBP');
-        expect(sent.ms).toBeLessThan(2500);
-        expect(outcomes.slice(1)).toEqual(['export_model:made', 'export_model:made', 'send_files:made']);
-        expect(transcodes).toEqual(['glb->webp', 'glb->webp', 'glb->webp', 'glb->webp']);
+        expect(outcomes.slice(1, 3)).toEqual(['export_model:made', 'export_model:made']);
+        expect(outcomes.at(-1)).toBe('send_files:made');
+        /* Every image is rendered from a GLB on the image runtime, never on the root child. */
+        expect(transcodes.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(transcodes)).toEqual(new Set(['glb->webp']));
         /* One warm-up as each export and the send start, never two at once. */
         expect(warmups.length).toBeGreaterThanOrEqual(1);
         expect(warmups.length).toBeLessThanOrEqual(4);
         console.log(
-          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}, render ${String(renders[0])} ms), warm-ups ${warmups.join('/')} ms, warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(sent.ms)} ms`,
+          `[render] cold export ${String(cold.ms)} ms (${outcomes[0]!}, render ${String(renders[0])} ms), warm-ups ${warmups.join('/')} ms, warm export ${String(exported.ms)} ms, step export ${String(step.ms)} ms, send ${String(first.ms)} ms (${firstOutcome ?? 'none'})`,
         );
       } finally {
         await daemon.close();

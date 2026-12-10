@@ -95,7 +95,7 @@ describe('transcriptImages with delivered pictures', () => {
         url: 'drawings/plate.png',
         mediaType: 'image/png',
         filename: 'plate.png',
-        id: 'drawings/plate.png',
+        identity: 'drawings/plate.png',
         downloadName: 'plate.png',
       },
     ]);

@@ -105,7 +105,7 @@ describe('chat export geometry download', () => {
     const download = screen.getByRole('button', { name: 'Download netlist.txt' });
 
     expect(trigger).not.toContainElement(download);
-    expect(download.parentElement).toHaveTextContent(/^From main\.tsxDownload$/u);
+    expect(download.parentElement?.textContent).toBe('From main.tsxDownload');
     expect(download).toHaveTextContent('Download');
     expect(download).toHaveClass('touch-target');
     /* Download is the row's only control: another format is made from the Export panel. */
@@ -137,7 +137,11 @@ describe('chat export geometry download', () => {
   it('leads the row with its step glyph while it exports', () => {
     render(
       <ChatMessageToolExportGeometry
-        part={admittedForTest({ toolCallId: 'export-1', state: 'input-available', input: { targetFile: 'a.ts' } })}
+        part={admittedForTest({
+          toolCallId: 'export-1',
+          state: 'input-available',
+          input: { targetFile: 'a.ts', to: 'stl' },
+        })}
       />,
     );
 

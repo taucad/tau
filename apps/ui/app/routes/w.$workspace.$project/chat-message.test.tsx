@@ -875,7 +875,7 @@ describe('ChatMessage export rows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exported bracket.stl · 2.0 KB' }));
 
     const download = screen.getByRole('button', { name: 'Download bracket.stl' });
-    expect(download.parentElement).toHaveTextContent(/^From bracket\.tsDownload$/u);
+    expect(download.parentElement?.textContent).toBe('From bracket.tsDownload');
   });
 
   it('folds a finished turn’s export into its narrative and names it on the fold line', () => {

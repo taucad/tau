@@ -1,7 +1,11 @@
-@import 'tailwindcss' source(none);
+/* `tailwindcss` split into its parts so the preflight can be Tau's copy (see ./preflight.css). */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import './preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
 
 /* Keep typography and code styles without safelisting unused documentation layouts. */
-@import 'fumadocs-ui/css/lib/base.css';
+@import './fumadocs-base.css';
 @import 'fumadocs-ui/css/lib/shiki.css';
 @plugin '@fumadocs/tailwind/typography';
 @source inline('prose prose-sm prose-no-margin');

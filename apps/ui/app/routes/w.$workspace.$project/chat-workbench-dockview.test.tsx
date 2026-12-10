@@ -1814,6 +1814,7 @@ describe('mounted Workbench user activation handoff', () => {
       onDidAddPanel: subscribe,
       onDidAddGroup: subscribe,
       onDidRemoveGroup: subscribe,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Dockview's own event name.
       onDidLayoutFromJSON: subscribe,
       groups: [],
       hasMaximizedGroup: () => false,

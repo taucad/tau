@@ -1012,10 +1012,10 @@ const WorkbenchPhoneProjectionContext = createContext(false);
  * A panel that shows no file draws nothing on a phone: Parameters, Export, History and the other utilities each have
  * their own phone drawer, and the launcher's job is the All sheet's. They stay in the saved layout for desktop.
  */
-function desktopOnlyPanel<Properties>(
-  Panel: (properties: Properties) => ReactNode,
-): (properties: Properties) => ReactNode {
-  function DesktopOnlyPanel(properties: Properties): ReactNode {
+function desktopOnlyPanel<PanelParameters extends Record<string, unknown>>(
+  Panel: (properties: IDockviewPanelProps<PanelParameters>) => ReactNode,
+): (properties: IDockviewPanelProps<PanelParameters>) => ReactNode {
+  function DesktopOnlyPanel(properties: IDockviewPanelProps<PanelParameters>): ReactNode {
     const isPhone = useContext(WorkbenchPhoneProjectionContext);
     return isPhone ? null : <Panel {...properties} />;
   }
@@ -1117,7 +1117,10 @@ export const WorkbenchDockviewTab = withTabContextMenu(WorkbenchTabContextMenu, 
 const tabComponents = { editor: WorkbenchDockviewTab };
 
 /* The launcher a fresh desktop group shows; a phone's empty Editor draws its own empty state instead. */
-const workbenchWatermark = desktopOnlyPanel(WorkbenchEmptyGroupWatermark);
+function WorkbenchPhoneAwareWatermark(properties: IWatermarkPanelProps): ReactNode {
+  const isPhone = useContext(WorkbenchPhoneProjectionContext);
+  return isPhone ? null : <WorkbenchEmptyGroupWatermark {...properties} />;
+}
 
 const legacyWorkbenchFilesPanelId = 'workbench:files';
 const legacyWorkbenchMachinesPanelId = 'workbench:machines';
@@ -2545,7 +2548,7 @@ export const WorkbenchDockview = memo(function ({
               <Dockview
                 components={components}
                 tabComponents={tabComponents}
-                watermarkComponent={workbenchWatermark}
+                watermarkComponent={WorkbenchPhoneAwareWatermark}
                 noPanelsOverlay='emptyGroup'
                 defaultTabComponent={WorkbenchDockviewTab}
                 getTabIcon={getWorkbenchTabIcon}

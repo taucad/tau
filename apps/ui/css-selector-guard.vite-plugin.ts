@@ -85,7 +85,8 @@ const hasNonSubjectHas = (selector: Selector, subject: boolean): boolean => {
 };
 
 /**
- * Replace each `&` with `:is(<parent list>)`, so a nested rule is checked as the selector it means.
+ * Replace each `&` with `:is(<parent list>)`, so a nested rule is checked as the selector it means. An `&` inside the
+ * arguments of `:where()`, `:is()`, `:not()` and the like is replaced too.
  *
  * @param selector - A nested rule's selector; lightningcss has already made an implicit `&` explicit.
  * @param parents - The parent rule's selector list, itself resolved, or `undefined` at the top level.
@@ -94,14 +95,42 @@ const hasNonSubjectHas = (selector: Selector, subject: boolean): boolean => {
 const resolveNesting = (selector: Selector, parents: SelectorList | undefined): Selector =>
   parents === undefined
     ? selector
-    : selector.map((component) =>
-        component.type === 'nesting' ? { type: 'pseudo-class', kind: 'is', selectors: parents } : component,
-      );
+    : selector.map((component) => {
+        if (component.type === 'nesting') {
+          return { type: 'pseudo-class', kind: 'is', selectors: parents };
+        }
+        if (component.type !== 'pseudo-class' && component.type !== 'pseudo-element') {
+          return component;
+        }
+        const resolved = (Object.entries(component) as Array<[string, unknown]>).map(([key, argument]) => {
+          if (isSelectorList(argument)) {
+            return [key, argument.map((member) => resolveNesting(member, parents))];
+          }
+          return [key, isCompound(argument) ? resolveNesting(argument, parents) : argument];
+        });
+        return Object.fromEntries(resolved) as typeof component;
+      });
 
 /** The index just after the next `token` at or after `from`, or the end of `text` when there is none. */
 const skipPast = (text: string, token: string, from: number): number => {
   const found = text.indexOf(token, from);
   return found === -1 ? text.length : found + token.length;
+};
+
+/** The index just after the `quote` that closes the string starting at `from`, skipping escapes, or the end of `text`. */
+const skipString = (text: string, quote: string, from: number): number => {
+  let index = from;
+  while (index < text.length) {
+    const character = text.charAt(index);
+    if (character === '\\') {
+      index += 2;
+    } else if (character === quote) {
+      return index + 1;
+    } else {
+      index += 1;
+    }
+  }
+  return text.length;
 };
 
 /**
@@ -127,7 +156,7 @@ const scanSelectorText = (
       continue;
     }
     if (character === '"' || character === "'") {
-      index = skipPast(text, character, index + 1);
+      index = skipString(text, character, index + 1);
       continue;
     }
     if (character === '/' && text.charAt(index + 1) === '*') {

@@ -68,6 +68,17 @@ describe('findNonSubjectHas', () => {
     expect(reported('.a:has(.b){color:red;& .c{color:blue}.d{color:green}&.e{color:pink}}')).toEqual(['& .c', '.d']);
   });
 
+  it('reports a :has() made non-subject by a nested rule whose & sits inside :where() or :is()', () => {
+    expect(reported('.a:has(.b){:where(&) .c{color:red}}.d:has(.e){:is(.x,&)>.f{color:red}}')).toHaveLength(2);
+    expect(reported('.a:has(.b){:where(&).c{color:red}}')).toEqual([]);
+  });
+
+  it('reads a selector whose attribute value holds an escaped quote and a brace', () => {
+    expect(reported(String.raw`.a[data-x="&\"{&"]:has(.b) .c{color:red}`)).toEqual([
+      String.raw`.a[data-x="&\"{&"]:has(.b) .c`,
+    ]);
+  });
+
   it('reports rules inside @media, @supports, @layer and @container', () => {
     const css = [
       '@media (hover:hover){.a:has(.b) .c{color:red}}',

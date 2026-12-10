@@ -2241,7 +2241,9 @@ export const uiClickTarget: BrowserCommand<
 > = async (commandContext, selector, options, surface) => {
   const { touch = false, ...clickOptions } = options ?? {};
   const locator = pageFor(sessionFor(commandContext), surface).locator(selector);
-  await (touch ? locator.tap() : locator.click(clickOptions));
+  // A tap takes the options a touch has: where on the element, whether to skip the actionability checks, how long.
+  const { position, force, timeout } = clickOptions;
+  await (touch ? locator.tap({ position, force, timeout }) : locator.click(clickOptions));
 };
 
 export const uiFillTarget: BrowserCommand<[selector: string, value: string, surface?: TargetSurface]> = async (

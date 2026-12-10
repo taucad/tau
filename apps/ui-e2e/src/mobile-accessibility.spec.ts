@@ -397,7 +397,8 @@ const surface = (title: string): Locator => selectors.getByRole('region', { name
 const grabber = (): Locator => selectors.getByRole('slider', { name: 'Drawer height' });
 const titleButton = (): Locator => selectors.getByCss('[data-slot="project-title-button"]');
 const projectSheet = (): Locator => selectors.getByCss('[data-slot="project-sheet"]');
-const sidebarSheet = (): Locator => selectors.getByCss('[data-slot="sidebar"][data-mobile="true"]');
+/** The open phone sidebar: its reveal layer stays mounted when closed, a dialog only while open (`SidebarReveal`). */
+const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar', exact: true });
 
 /** Opens the touch-parameters seed on a touch phone, from the project list when a reused browser already holds it. */
 async function openSeed(viewport: { readonly width: number; readonly height: number }): Promise<void> {

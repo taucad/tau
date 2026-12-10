@@ -230,6 +230,11 @@ const auditLayer = async (): Promise<LayerAudit> =>
       if (hitLayer && hitLayer !== (element.closest(layerSelector) ?? undefined) && !hitLayer.contains(element)) {
         return 'behind';
       }
+      /* The orientation cube stacks under the viewer bar by design (`ViewerStage`): on a short stage the bar's tool rows
+       * reach over it and take the taps there, so the cube is behind the bar, not covered within it. */
+      if (element.closest('.viewport-gizmo-cube') && hit.closest('[data-slot="viewer-controls"]')) {
+        return 'behind';
+      }
       return `${describe(element)} is covered by ${describe(hit)}`;
     };
     const problems: string[] = [];

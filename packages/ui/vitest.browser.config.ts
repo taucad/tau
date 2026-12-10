@@ -8,6 +8,7 @@ import { defineConfig } from 'vitest/config';
 const emulationSessions = new WeakMap<Page, CDPSession>();
 /** The suites that call `emulateCoarsePointer`. */
 const coarsePointerSuites = [
+  'src/components/drawer-horizontal-lock.browser.test.tsx',
   'src/components/kit-touch.browser.test.tsx',
   'src/components/mobile-primitives.browser.test.tsx',
   'src/components/segmented.browser.test.tsx',
@@ -59,6 +60,35 @@ export default defineConfig({
           }
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
           await page.mouse.down();
+        },
+        /**
+         * A one-finger touch drag through Chromium's input pipeline, so the browser's own pan and scroll run as on a
+         * phone: it starts at a point in an element's box (fractions of its width and height) and moves by `dx`, `dy`.
+         */
+        async touchDrag(
+          { page, context, iframe },
+          selector: string,
+          drag: { readonly x?: number; readonly y?: number; readonly dx: number; readonly dy: number },
+        ) {
+          const box = await iframe.locator(selector).first().boundingBox();
+          if (!box) {
+            throw new Error(`No box to drag on for ${selector}`);
+          }
+          const session = await context.newCDPSession(page);
+          const x = box.x + box.width * (drag.x ?? 0.5);
+          const y = box.y + box.height * (drag.y ?? 0.5);
+          const steps = 12;
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          for (let step = 1; step <= steps; step += 1) {
+            await session.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [{ x: x + (drag.dx * step) / steps, y: y + (drag.dy * step) / steps }],
+            });
+            /* A frame between moves, as a finger gives, so the browser reads a pan rather than one jump. */
+            await page.waitForTimeout(16);
+          }
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await session.detach();
         },
         /** Releases the primary button `pressPointerOn` holds. */
         async releasePointer({ page }) {

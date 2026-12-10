@@ -6,6 +6,7 @@ import {
   chatComposerCollapsedEditorAreaClassName,
   chatComposerCollapsedEditorTextClassName,
   chatComposerFrameClassName,
+  chatComposerRestBoxClassName,
   chatComposerShellClassName,
   chatComposerWidthTier,
 } from '#components/chat-input-styles.js';
@@ -49,5 +50,40 @@ describe('composer classes', () => {
     expect(chatComposerCollapsedBoxClassName).toContain(
       'pointer-coarse:composer-collapsed:rounded-[calc(var(--spacing)*6)]',
     );
+  });
+});
+
+/* App styling performance, S1 and I7: the served box (`data-composer-rest`) tests its own input and sets properties;
+ * its parts read them, so no rule anchors a `:has()` on the box and styles a part. */
+describe('served composer rest', () => {
+  const parts = [
+    chatComposerBarClassName,
+    chatComposerCollapsibleControlsClassName,
+    chatComposerCollapsedEditorAreaClassName,
+    chatComposerCollapsedEditorTextClassName,
+  ];
+  const set = new Set(
+    [...chatComposerRestBoxClassName.matchAll(/\[(--composer-rest-[\w-]+):/gu)].map((match) => match[1]),
+  );
+  const read = new Set(
+    parts.flatMap((className) => [...className.matchAll(/var\((--composer-rest-[\w-]+),/gu)].map((match) => match[1])),
+  );
+
+  it('sets on the box only, at rest, each property a part reads', () => {
+    expect(set.size).toBeGreaterThan(0);
+    expect(read).toEqual(set);
+    for (const className of chatComposerRestBoxClassName.split(' ')) {
+      expect(className).toMatch(/^(?:pointer-coarse:)?composer-collapsed:\[--composer-rest-[\w-]+:[^\]]+\]$/u);
+    }
+  });
+
+  it('reads each property in the served box only, with a fallback', () => {
+    for (const className of parts
+      .flatMap((part) => part.split(' '))
+      .filter((name) => name.includes('--composer-rest-'))) {
+      expect(className).toMatch(
+        /^(?:pointer-coarse:)?\[\[data-composer-rest\]_&\]:\[[\w-]+:var\(--composer-rest-[\w-]+,[^\]]+\)\]$/u,
+      );
+    }
   });
 });

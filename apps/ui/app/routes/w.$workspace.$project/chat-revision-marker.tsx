@@ -27,7 +27,7 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { selectTurnRevision } from '#machines/chat-projection.logic.js';
 
 /** Tucked under the user bubble, like a status strip attached to a composer (R11, R12). */
-const cardClassName = 'mx-2 -mt-3 rounded-b-lg border border-t-0 bg-muted/40 pt-3';
+export const chatRevisionCardClassName = 'mx-2 -mt-3 rounded-b-lg border border-t-0 bg-muted/40 pt-3';
 
 /**
  * One revision's card: from the loaded page when it is on it, looked up otherwise.
@@ -194,7 +194,7 @@ export const ChatRevisionMarker = memo(function ({
         role='group'
         aria-label='Changes from this request'
         className={cn(
-          cardClassName,
+          chatRevisionCardClassName,
           'relative flex items-center gap-2 pr-3 pl-2 text-xs text-muted-foreground hover:bg-accent/50 has-[button:focus-visible]:focus-outline',
         )}
       >
@@ -218,7 +218,7 @@ export const ChatRevisionMarker = memo(function ({
     <div
       role='group'
       aria-label='Changes from this request'
-      className={cn(cardClassName, 'flex items-center gap-2 pr-1 pl-2 text-xs text-muted-foreground')}
+      className={cn(chatRevisionCardClassName, 'flex items-center gap-2 pr-1 pl-2 text-xs text-muted-foreground')}
     >
       {line}
       {state.kind === 'unconfirmed' ? (

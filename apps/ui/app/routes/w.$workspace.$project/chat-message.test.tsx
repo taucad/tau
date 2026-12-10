@@ -401,7 +401,8 @@ describe('ChatMessage column wrapper layout', () => {
     expect(wrapper.className).not.toContain('overflow-y-scroll');
     expect(wrapper.className).toContain('flex');
     expect(wrapper.className).toContain('flex-col');
-    expect(wrapper.className).toContain('space-y-1');
+    // The request's row stands 4px under its bubble, set by the column's gap, not a margin.
+    expect(wrapper.className).toContain('gap-1');
     expect(wrapper.className).toContain('w-full');
     expect(wrapper.className).toContain('mx-2');
   });
@@ -416,9 +417,20 @@ describe('ChatMessage column wrapper layout', () => {
     expect(wrapper.className).not.toContain('overflow-y-scroll');
     expect(wrapper.className).toContain('flex');
     expect(wrapper.className).toContain('flex-col');
-    expect(wrapper.className).toContain('space-y-2');
+    // The answer's row stands on its surface's own padding: no gap, and no margin to cancel one.
+    expect(wrapper.className).not.toMatch(/space-y-|gap-/u);
     expect(wrapper.className).toContain('w-full');
     expect(wrapper.className).toContain('mx-4');
+  });
+
+  it('draws nothing for an answer with nothing to show, so it takes no gap in its turn', () => {
+    setMessages([
+      { id: 'msg-1', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'text', text: ' ', state: 'done' }] },
+    ] as MyUIMessage[]);
+
+    const { container } = render(<ChatMessage messageId='msg-1' />);
+
+    expect(container.querySelector('article')).toBeNull();
   });
 
   it('attaches the revision footer to the user bubble without a message activity row', () => {

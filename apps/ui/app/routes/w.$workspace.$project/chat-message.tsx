@@ -737,7 +737,7 @@ export const ChatMessage = memo(function ({
   messageId,
   footer,
   isPastTurn = false,
-}: ChatMessageProperties): React.JSX.Element {
+}: ChatMessageProperties): React.JSX.Element | undefined {
   const userMessageCollapseRowThreshold = 8;
   const userMessageCollapseCharacterThreshold = 900;
   const userMessagePreviewCharacterLimit = 220 * (userMessageCollapseRowThreshold + 1);
@@ -768,17 +768,21 @@ export const ChatMessage = memo(function ({
   // being written is not finished enough to: its row waits for the turn to end, as the live line holds its place. A
   // phone draws no task card (the Tasks sheet holds the list), so the latest task list alone is nothing visible there.
   const isMobile = useIsMobile();
-  const hasVisibleContent = useChatSelector((state) => {
+  const shows = useChatSelector((state): 'nothing' | 'parts' | 'parts-and-actions' => {
     const message_ = state.messageEdits[messageId] ?? state.messagesById.get(messageId);
     if (message_?.role === messageRole.user) {
-      return true;
+      return 'parts-and-actions';
     }
     const isStreaming = state.status === 'streaming' && state.messageOrder.at(-1) === messageId;
     const hiddenPart = isMobile ? state.latestTaskList?.part : undefined;
     const parts = message_?.parts ?? [];
     const shownParts = hiddenPart === undefined ? parts : parts.filter((part) => part !== hiddenPart);
-    return !isStreaming && findLastMeaningfulPartIndex(shownParts) >= 0;
+    if (findLastMeaningfulPartIndex(shownParts) < 0) {
+      return 'nothing';
+    }
+    return isStreaming ? 'parts' : 'parts-and-actions';
   });
+  const hasVisibleContent = shows === 'parts-and-actions';
   const { startEditingMessage, exitEditMode } = useChatActions();
   const cadChat = useCadChatClient();
   const [isEditing, setIsEditing] = useState(false);
@@ -913,8 +917,15 @@ export const ChatMessage = memo(function ({
     toggleEdit();
   };
 
+  // An answer with nothing to show draws no element: an empty box in the turn's column would still take its gap.
+  if (shows === 'nothing') {
+    return undefined;
+  }
+
   return (
     <article
+      data-slot='chat-message'
+      data-role={isUser ? 'user' : 'assistant'}
       className={cn(
         'group/chat-message flex w-full flex-row items-start',
         isUser && 'items-end gap-2 space-x-reverse',
@@ -940,10 +951,12 @@ export const ChatMessage = memo(function ({
           // ChatScroller reserves a fixed scrollbar gutter, so dropping the
           // right margin here lets bubbles use that space when the scrollbar
           // is hidden, and the gutter doubles as the right margin when shown.
-          // A request's hover-only row sits 4px under its bubble, so the turn
-          // reads as one exchange rather than two islands; an answer keeps 8px,
-          // which its row's `-mt-2` cancels.
-          isUser ? 'mx-2 space-y-1' : 'mx-4 space-y-2',
+          // The space around the message is the turn's (`chatTurnClassName`);
+          // inside it, only the action row's distance is set here, with no
+          // margin of its own. A request's row stands 4px under its bubble, the
+          // room its touch reach needs; an answer's row stands on the surface's
+          // own 4px of padding.
+          isUser ? 'mx-2 gap-1' : 'mx-4',
         )}
       >
         {/* The bubble and its attached footer (the turn's revision card) read as one surface. */}
@@ -1030,6 +1043,7 @@ export const ChatMessage = memo(function ({
             own column (the user column is mx-2 against the assistant's mx-4). */}
         <When shouldRender={hasVisibleContent}>
           <div
+            data-slot='chat-message-actions'
             className={cn(
               // Centred: the touch-sized copy button is taller than the timestamp.
               'flex flex-row items-center justify-start text-muted-foreground transition-opacity duration-150',
@@ -1038,14 +1052,8 @@ export const ChatMessage = memo(function ({
               'group-focus-within/chat-message:opacity-100',
               // A touch screen has no hover to reveal the row.
               'pointer-coarse:opacity-100',
-              // An answer's last paragraph carries the markdown viewer's own bottom
-              // margin, so its row cancels the column gap; a bubble has none, so a
-              // request's row keeps it above and gives it back below, where the
-              // indicator's margin and the turn-group gap already separate the
-              // request from the answer.
-              isUser ? 'mx-2 -mb-1 flex-row-reverse' : '-mt-2',
-              /* On a phone an answer's row sits 6 px closer to what follows it (operator, 2026-12-10). */
-              !isUser && 'max-md:-mb-1.5',
+              // No margin: what follows the row is the turn's gap, whichever role comes next.
+              isUser && 'mx-2 flex-row-reverse',
             )}
           >
             <CopyButton

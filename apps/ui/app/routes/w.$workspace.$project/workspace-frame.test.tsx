@@ -93,16 +93,16 @@ const givesWay = (target: HTMLElement, { isPhone = false }: { readonly isPhone?:
         continue;
       }
       owner.dataset['ruleOwner'] = '';
-      const matched = [
-        ...document.querySelectorAll(groups['selector']!.replaceAll('_', ' ').replaceAll('&', '[data-rule-owner]')),
-      ];
-      delete owner.dataset['ruleOwner'];
+      const selector = groups['selector']!.replaceAll('_', ' ').replaceAll('&', '[data-rule-owner]');
       const { property } = groups;
+      /* `matches` on the target and its ancestors, not a document-wide `querySelectorAll`: jsdom's `:has()` over the
+       * whole document took about 2 s a row here and timed out under CI load. */
       const isHidden =
         property === undefined
-          ? matched.includes(target)
-          : matched.some((element) => element.contains(target)) &&
-            [...target.classList].some((name) => name.includes(`:var(${property},`));
+          ? target.matches(selector)
+          : [...target.classList].some((name) => name.includes(`:var(${property},`)) &&
+            target.closest(selector) !== null;
+      delete owner.dataset['ruleOwner'];
       if (isHidden) {
         return true;
       }

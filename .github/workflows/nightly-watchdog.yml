@@ -24,6 +24,9 @@ on:
     # Staging CD R2 (Brain research/desktop-staging-cd.md): the desktop staging cadence row alone, every 6 hours between
     # the daily runs, so a stopped staging pipeline pages within hours instead of at the next 18:30.
     - cron: '47 0,6,12 * * *'
+    # Red main (Brain research/ci-standalone-npm-peer-resolution.md): the `main` row alone, hourly, so a red `main`
+    # that blocks the automatic staging release pages within two hours instead of at the next 18:30.
+    - cron: '13 * * * *'
   workflow_dispatch:
     inputs:
       test_alert:
@@ -40,8 +43,8 @@ concurrency:
 jobs:
   inbox:
     name: Read the flake inbox
-    # The 6-hourly cadence-only run reads no issue.
-    if: ${{ github.event.schedule != '47 0,6,12 * * *' }}
+    # The 6-hourly cadence-only run and the hourly main-only run read no issue.
+    if: ${{ github.event.schedule != '47 0,6,12 * * *' && github.event.schedule != '13 * * * *' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Main only (tau-cloud `stacks/repo/tau`): the `tau-flake-bot` key. No deployment record.
@@ -120,6 +123,7 @@ jobs:
           CI_ALERT_WEBHOOK_URL: ${{ secrets.CI_ALERT_WEBHOOK_URL }}
           TEST_ALERT: ${{ inputs.test_alert && '--test-alert' || '' }}
           CADENCE_ONLY: ${{ github.event.schedule == '47 0,6,12 * * *' && '--cadence-only' || '' }}
+          MAIN_ONLY: ${{ github.event.schedule == '13 * * * *' && '--main-only' || '' }}
           # The inbox job's rows; empty when it did not report, which pages.
           INBOX_VERDICTS: ${{ needs.inbox.outputs.verdicts }}
-        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT $CADENCE_ONLY
+        run: node scripts/src/nightly-watchdog.ts --summary "$GITHUB_STEP_SUMMARY" $TEST_ALERT $CADENCE_ONLY $MAIN_ONLY

@@ -57,13 +57,19 @@
  * alerts under its own daily id: the 6-hourly crons run it so a stopped staging pipeline or a stuck quarantine pages
  * within hours (staging CD R2).
  *
+ * With `--main-only` it judges only whether `main` is red (the hourly cron): the newest completed `ci.yml` push run
+ * on `main` failed and the red streak began more than {@link mainRedHours} hour ago. A red `main` skips the automatic
+ * staging release, so the cadence row never sees a failed cut; on 2026-12-10 `main` stayed red about 20 hours. It alerts
+ * under one id per red streak (`tau-main-red-<first red run id>`), so the hourly runs add to one IRM alert group and a
+ * new streak opens a new one.
+ *
  * The owner issues live on the private flake tracker (CI flake strategy reset, ruling O4; `ci-flake-tracker.ts`), whose
  * token is in the `flake-bot` environment while the alert webhook is in `ci-alerts`. So `--inbox-verdicts <file>`
  * computes only the never-quarantine and inbox rows and appends them to `<file>` (`$GITHUB_OUTPUT`) as `verdicts=`, and
  * the alerting run takes them from `INBOX_VERDICTS`. Without `FLAKE_TRACKER_TOKEN` the issues are read on the
  * repository itself, as before the tracker.
  *
- * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only] [--inbox-verdicts <file>]
+ * Usage: node scripts/src/nightly-watchdog.ts [--summary <file>] [--test-alert] [--cadence-only | --main-only] [--inbox-verdicts <file>]
  * Env: GITHUB_TOKEN, GITHUB_REPOSITORY (`owner/name`), CI_ALERT_WEBHOOK_URL (unset: report only and exit 1 on a
  * problem, so the run itself turns red), GITHUB_SERVER_URL, GITHUB_RUN_ID (for the alert's link), INBOX_VERDICTS (the
  * inbox job's rows; unset: read here), FLAKE_TRACKER_TOKEN and FLAKE_TRACKER_REPOSITORY (the tracker).
@@ -501,7 +507,7 @@ export const readQuarantineFiles = async (root: string): Promise<QuarantineFile[
 /** Grafana IRM formatted-webhook fields. */
 export type AlertPayload = {
   alert_uid: string;
-  readonly title: string;
+  title: string;
   readonly state: 'alerting';
   readonly link_to_upstream_details: string;
   readonly message: string;
@@ -775,6 +781,69 @@ export const cadenceVerdicts = (verdicts: readonly Verdict[]): Verdict[] =>
 /** One IRM alert group per day for a stopped staging pipeline, apart from the daily run's own alert. */
 export const cadenceAlertUid = (now: Date): string => `tau-staging-cadence-${now.toISOString().slice(0, 10)}`;
 
+/** The verdict row for `main` itself: whether its newest CI push run is green. */
+export const mainWorkflow: ScheduledWorkflow = { file: 'ci.yml', name: 'main is red', crons: [] };
+
+/** Hours `main` may stay red before the operator is alerted: long enough for the author's own fix-forward. */
+export const mainRedHours = 1;
+
+/** A `ci.yml` push run on `main`, only the fields the check reads. */
+export type MainRun = {
+  readonly id: number;
+  readonly status: string;
+  readonly conclusion: string | undefined;
+  readonly created_at: string;
+  readonly html_url: string;
+  readonly head_sha: string;
+};
+
+/** A cancelled run (a newer push superseded it) says nothing about `main`'s colour. */
+const decides = (run: MainRun): boolean => run.status === 'completed' && run.conclusion !== 'cancelled';
+
+/**
+ * The red streak `main` is in: the completed, not-cancelled push runs, newest first, from the newest down to the last
+ * green one. Empty when the newest such run passed.
+ */
+export const mainRedStreak = (runs: readonly MainRun[]): MainRun[] => {
+  const decided = [...runs]
+    .filter((run) => decides(run))
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+  const green = decided.findIndex((run) => passing.has(run.conclusion ?? ''));
+  return green === -1 ? decided : decided.slice(0, green);
+};
+
+/**
+ * Judge `main`: `failed` when its newest decided CI push run is red and the streak began more than
+ * {@link mainRedHours} ago, naming the newest run's failed jobs; `ok` otherwise (green, or red within the hour).
+ */
+export const judgeMain = (runs: readonly MainRun[] | undefined, failedJobs: readonly string[], now: Date): Verdict => {
+  if (runs === undefined) {
+    return { workflow: mainWorkflow, state: 'failed', detail: "main's CI runs could not be read" };
+  }
+  const streak = mainRedStreak(runs);
+  const [newest] = streak;
+  const first = streak.at(-1);
+  if (newest === undefined || first === undefined) {
+    return { workflow: mainWorkflow, state: 'ok', detail: 'the newest CI push run on main passed' };
+  }
+  const hours = (now.getTime() - Date.parse(first.created_at)) / hour;
+  const since = `red for ${hours.toFixed(1)} h over ${streak.length} push${streak.length === 1 ? '' : 'es'}, since ${first.head_sha.slice(0, 9)}`;
+  if (hours <= mainRedHours) {
+    return { workflow: mainWorkflow, state: 'pending', detail: since, url: newest.html_url };
+  }
+  const jobs = failedJobs.length > 0 ? failedJobs.slice(0, 3).join(', ') : 'no failed job listed';
+  return {
+    workflow: mainWorkflow,
+    state: 'failed',
+    detail: `${since}; newest ${newest.head_sha.slice(0, 9)} red in ${jobs}. A red main blocks the automatic staging release.`,
+    url: newest.html_url,
+  };
+};
+
+/** One IRM alert group per red streak: the hourly runs of one streak share it, and the next streak opens another. */
+export const mainAlertUid = (runs: readonly MainRun[]): string =>
+  `tau-main-red-${mainRedStreak(runs).at(-1)?.id ?? 'unknown'}`;
+
 const githubGet = async <T>(path: string, token: string): Promise<T> => {
   const response = await fetch(`https://api.github.com/${path}`, {
     headers: {
@@ -1035,6 +1104,37 @@ export const nightlyVerdicts = async (
   }
 };
 
+/** The `main` row and its streak's runs (`undefined` when they cannot be read). */
+const mainVerdict = async (
+  repository: string,
+  token: string,
+  now: Date,
+): Promise<{ readonly verdict: Verdict; readonly runs: readonly MainRun[] | undefined }> => {
+  let runs: readonly MainRun[] | undefined;
+  try {
+    ({ workflow_runs: runs } = await githubGet<{ readonly workflow_runs: readonly MainRun[] }>(
+      `repos/${repository}/actions/workflows/${mainWorkflow.file}/runs?branch=main&event=push&per_page=50`,
+      token,
+    ));
+  } catch {
+    return { verdict: judgeMain(undefined, [], now), runs: undefined };
+  }
+  const [newest] = mainRedStreak(runs);
+  let failedJobs: string[] = [];
+  if (newest !== undefined) {
+    try {
+      const { jobs } = await githubGet<{ readonly jobs: readonly RunJob[] }>(
+        `repos/${repository}/actions/runs/${newest.id}/jobs?per_page=100`,
+        token,
+      );
+      failedJobs = jobs.filter((job) => job.conclusion === 'failure').map((job) => job.name);
+    } catch {
+      // The row still alerts without the job names.
+    }
+  }
+  return { verdict: judgeMain(runs, failedJobs, now), runs };
+};
+
 /** Every row of the daily run: scheduled workflows, candidate gates and cadence, and the flake quarantine. */
 const everyVerdict = async (context: {
   readonly repository: string;
@@ -1073,7 +1173,7 @@ const everyVerdict = async (context: {
 const main = async (args: readonly string[]): Promise<number> => {
   let summary: string | undefined;
   let testAlert = false;
-  let cadenceOnly = false;
+  let only: 'cadence' | 'main' | undefined;
   let inboxOutput: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === '--summary' && args[index + 1]) {
@@ -1082,12 +1182,13 @@ const main = async (args: readonly string[]): Promise<number> => {
       inboxOutput = args[++index];
     } else if (args[index] === '--test-alert') {
       testAlert = true;
-    } else if (args[index] === '--cadence-only') {
-      cadenceOnly = true;
+    } else if (args[index] === '--cadence-only' || args[index] === '--main-only') {
+      only = args[index] === '--main-only' ? 'main' : 'cadence';
     } else {
       return 2;
     }
   }
+  const cadenceOnly = only === 'cadence';
   const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, CI_ALERT_WEBHOOK_URL: webhook } = process.env;
   if (!token || !repository) {
     return 2;
@@ -1105,23 +1206,26 @@ const main = async (args: readonly string[]): Promise<number> => {
   const runUrl = `${process.env['GITHUB_SERVER_URL'] ?? 'https://github.com'}/${repository}/actions/runs/${process.env['GITHUB_RUN_ID'] ?? ''}`;
   const now = new Date();
 
-  const verdicts = cadenceOnly
-    ? [
-        ...cadenceVerdicts(await candidateVerdicts(repository, token, now)),
-        ...judgeQuarantinePulls(await openPulls(repository, token), now),
-      ]
-    : await everyVerdict({
-        repository,
-        token,
-        now,
-        inbox: async () => {
-          // The workflow's inbox job reads the owner issues with the tracker's token; a local run reads them itself.
-          const handed = process.env['INBOX_VERDICTS'];
-          return handed === undefined
-            ? inboxVerdicts({ repository, token, root, now, env: process.env })
-            : parseInboxVerdicts(handed);
-        },
-      });
+  const mainRow = only === 'main' ? await mainVerdict(repository, token, now) : undefined;
+  const verdicts = mainRow
+    ? [mainRow.verdict]
+    : cadenceOnly
+      ? [
+          ...cadenceVerdicts(await candidateVerdicts(repository, token, now)),
+          ...judgeQuarantinePulls(await openPulls(repository, token), now),
+        ]
+      : await everyVerdict({
+          repository,
+          token,
+          now,
+          inbox: async () => {
+            // The workflow's inbox job reads the owner issues with the tracker's token; a local run reads them itself.
+            const handed = process.env['INBOX_VERDICTS'];
+            return handed === undefined
+              ? inboxVerdicts({ repository, token, root, now, env: process.env })
+              : parseInboxVerdicts(handed);
+          },
+        });
   const problems = verdicts.filter((verdict) => verdict.state === 'failed' || verdict.state === 'missing');
 
   const table = [
@@ -1156,6 +1260,10 @@ const main = async (args: readonly string[]): Promise<number> => {
   const payload = alertPayload(toSend, now, runUrl);
   if (cadenceOnly) {
     payload.alert_uid = cadenceAlertUid(now);
+  }
+  if (mainRow) {
+    payload.alert_uid = mainAlertUid(mainRow.runs ?? []);
+    payload.title = 'Tau main is red';
   }
   if (testAlert) {
     payload.alert_uid = `tau-nightly-test-${now.toISOString()}`;

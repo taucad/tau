@@ -1,6 +1,6 @@
 ---
 bundler-core: minor
-cli: patch
+cli: minor
 ---
 
 Install resolves peers as npm does, so a project npm installs no longer fails in Tau when an upstream release's peer range lags its own dependency.

@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { Topic } from '@taucad/events';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
@@ -166,12 +167,10 @@ export type WorkingCopyKeys = Readonly<{ workingCopyId: WorkingCopyId; projectId
 const knownCopies = new Map<string, WorkingCopyKeys>();
 
 /* Who re-reads when the remembered rows change: a hook that resolved a route key before its row was read. */
-const workingCopyListeners = new Set<() => void>();
+const workingCopiesTopic = new Topic<void>({ name: 'working-copies' });
 
 const notifyWorkingCopies = (): void => {
-  for (const listener of workingCopyListeners) {
-    listener();
-  }
+  workingCopiesTopic.emit();
 };
 
 /**
@@ -182,12 +181,7 @@ const notifyWorkingCopies = (): void => {
  * @returns Unsubscribe.
  * @public
  */
-export const subscribeWorkingCopies = (listener: () => void): (() => void) => {
-  workingCopyListeners.add(listener);
-  return () => {
-    workingCopyListeners.delete(listener);
-  };
-};
+export const subscribeWorkingCopies = (listener: () => void): (() => void) => workingCopiesTopic.subscribe(listener);
 
 /**
  * Remember the keys of rows this realm read or wrote, so a surface that holds only a route's key (the app's project

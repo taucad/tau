@@ -55,6 +55,7 @@ const installShellGlobal = (
   const completeMachineBinding = vi.fn(
     async (_input: unknown): Promise<unknown> => ({ status: 'bound', machineId: 'bambu:sim' }),
   );
+  const sendMachinesSetting = vi.fn(async (_value: unknown): Promise<void> => undefined);
   const setAppIconTheme = vi.fn();
   let quitHandler: (() => void) | undefined;
   const onQuitAsk = vi.fn((handler: () => void) => {
@@ -71,7 +72,7 @@ const installShellGlobal = (
     relayTag,
     requestServicesPort,
     agentHost: { retain: retainAgentHost, release: releaseAgentHost, rated: rateAgentRun },
-    machines: { completeBinding: completeMachineBinding },
+    machines: { completeBinding: completeMachineBinding, setting: sendMachinesSetting },
     nodeFs: { homeRoot },
     appIcon: { setTheme: setAppIconTheme },
     quit: { isReady: isQuitReady, onAsk: onQuitAsk, reportQuiesced: vi.fn() },
@@ -86,6 +87,7 @@ const installShellGlobal = (
     releaseAgentHost,
     rateAgentRun,
     completeMachineBinding,
+    sendMachinesSetting,
     selectDirectory,
     setAppIconTheme,
     isQuitReady,
@@ -231,9 +233,10 @@ describe('desktopBridge', () => {
     });
   });
 
-  it("should pass the renderer's Machines setting to the agent host", async () => {
+  it("should pass the renderer's Machines setting to the agent host, with when it was read", async () => {
     const { port, requestServicesPort } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
+    const before = performance.timeOrigin + performance.now();
 
     await expect(
       desktopBridge()?.agentHost.connect({
@@ -250,7 +253,25 @@ describe('desktopBridge', () => {
       routeKey: 'wc_widget',
       computeMode: 'memory',
       machines: 'on',
+      machinesAsOf: requestServicesPort.mock.calls[0]![2]?.['machinesAsOf'],
     });
+    expect(Number(requestServicesPort.mock.calls[0]![2]?.['machinesAsOf'])).toBeGreaterThanOrEqual(before);
+  });
+
+  it('should stamp each Machines setting it relays with when it was read, never older than the last', async () => {
+    const { sendMachinesSetting } = installShellGlobal();
+    const { desktopBridge } = await loadBridge();
+
+    await desktopBridge()?.machines.setting(true);
+    await desktopBridge()?.machines.setting(false);
+
+    const [[first], [second]] = sendMachinesSetting.mock.calls as unknown as [
+      [{ enabled: boolean; asOf: number }],
+      [{ enabled: boolean; asOf: number }],
+    ];
+    expect(first).toMatchObject({ enabled: true });
+    expect(second).toMatchObject({ enabled: false });
+    expect(second.asOf).toBeGreaterThanOrEqual(first.asOf);
   });
 
   it('should connect machines without naming a root, since printers belong to the computer', async () => {

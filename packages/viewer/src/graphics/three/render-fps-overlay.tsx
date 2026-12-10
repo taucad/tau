@@ -15,8 +15,10 @@ export function RenderFpsOverlay({ hasTopRightGizmo = false }: { readonly hasTop
       return undefined;
     }
     const output = document.createElement('output');
+    /* Below `md` the viewer runs the full height under the phone's floating top controls (sidebar, title, Share), so
+       the readout sits under their row, never behind them. */
     output.className =
-      'pointer-events-none absolute top-2 right-2 z-10 rounded-sm bg-background px-2 py-1 font-mono text-xs text-foreground tabular-nums';
+      'pointer-events-none absolute top-2 right-2 z-10 rounded-sm bg-background px-2 py-1 font-mono text-xs text-foreground tabular-nums max-md:top-16';
     output.setAttribute('aria-label', 'Render-loop submission FPS');
     output.setAttribute('aria-live', 'off');
     output.setAttribute(

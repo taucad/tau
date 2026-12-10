@@ -307,6 +307,32 @@ export const showAllBranches = async (options?: TargetClickOptions): Promise<voi
 };
 
 /**
+ * A menu row by name: a `menuitem` in a desktop menu, or a row of the page the responsive menu pushes inside a phone
+ * drawer, a button in the page's group (a drawer has no `menu` for the `menuitem` role to need).
+ *
+ * @param name - The row's accessible name.
+ * @returns The row in either shape.
+ */
+const menuRow = (name: string): Locator =>
+  selectors
+    .getByRole('menuitem', { name, exact: true })
+    .or(
+      selectors.getByCss('[data-slot=push-page-layer]').getByRole('group').getByRole('button', { name, exact: true }),
+    );
+
+/**
+ * An open menu's text: in a desktop menu, or on the page a responsive menu pushes inside a phone drawer.
+ *
+ * @param text - The text.
+ * @returns The text in either shape.
+ */
+const openMenuText = (text: string): Locator =>
+  selectors
+    .getByRole('menu')
+    .getByText(text, { exact: true })
+    .or(selectors.getByCss('[data-slot=push-page-layer]').getByRole('group').getByText(text, { exact: true }));
+
+/**
  * Start a branch where the files are, the way a person does: the History
  * header's chip, its last item *New branch…*, the name, *Create branch* (C2,
  * D3). The item is offered once the files have an entry to start from, so the
@@ -320,8 +346,8 @@ export const showAllBranches = async (options?: TargetClickOptions): Promise<voi
  */
 export const createBranchHere = async (name: string, options?: TargetClickOptions): Promise<void> => {
   const chip = branchChip();
-  const newBranch = selectors.getByRole('menuitem', { name: 'New branch…' });
-  const switchBranch = selectors.getByRole('menu').getByText('Switch branch', { exact: true });
+  const newBranch = menuRow('New branch…');
+  const switchBranch = openMenuText('Switch branch');
   await target.expectVisible(chip, 60_000);
   await expect
     .poll(
@@ -373,8 +399,8 @@ export const pickBranchVerb = async (
   { before, click }: { readonly before?: () => Promise<void>; readonly click?: TargetClickOptions } = {},
 ): Promise<void> => {
   const more = branchMore(name);
-  const verb = selectors.getByRole('menuitem', { name: item, exact: true });
-  const branchMenu = selectors.getByRole('menu').getByText(name, { exact: true });
+  const verb = menuRow(item);
+  const branchMenu = openMenuText(name);
   /* History opens on *This branch*, which may not draw this one (D2). */
   await showAllBranches(click);
   await target.expectVisible(more, 60_000);
@@ -411,6 +437,13 @@ export const switchToBranch = async (name: string, options?: TargetClickOptions)
     return;
   }
   await target.click(branchChip(), options);
-  await target.click(selectors.getByRole('menuitemradio', { name: new RegExp(`^${name}\\b`, 'u') }), options);
+  const choice = new RegExp(`^${name}\\b`, 'u');
+  // A desktop menu's radio item, or the radio on the page the menu pushes inside a phone drawer.
+  await target.click(
+    selectors
+      .getByRole('menuitemradio', { name: choice })
+      .or(selectors.getByCss('[data-slot=push-page-layer]').getByRole('radio', { name: choice })),
+    options,
+  );
   await target.expectVisible(branchChipOn(name), 60_000);
 };

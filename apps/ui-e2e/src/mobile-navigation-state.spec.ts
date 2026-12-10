@@ -281,7 +281,8 @@ const expectPersonsDetentsHold = async (parts: readonly Locator[], shownAtHalf: 
  * 390 but not at 320.
  */
 const questionArrivalDetent: Readonly<Record<number, string>> = { 320: detents.full, 390: detents.full };
-const failureArrivalDetent: Readonly<Record<number, string>> = { 320: detents.full, 390: detents.half };
+// Under the floating chrome (#3548) half shows the failure and its recovery whole at 320 too, so it stays there.
+const failureArrivalDetent: Readonly<Record<number, string>> = { 320: detents.half, 390: detents.half };
 
 test.each(phoneViewports)(
   'keeps a pending question and both answers on screen at half and full at $width×$height (I5, WB-09, PN-CHAT-4)',
@@ -332,7 +333,7 @@ test.each(phoneViewports)(
 );
 
 test.each(phoneViewports)(
-  'shows one activity line for a streaming run and no second cue on Chat from another surface at $width×$height (WB-08)',
+  'shows a streaming run by its own words, with no second cue on Chat from another surface at $width×$height (WB-08)',
   async (viewport) => {
     await openPhone(viewport, '/__e2e/chat-attachments');
     await target.installAgentHostGatewayFixture([{ text: 'Thickening the wall now.', gated: true, usage }]);
@@ -342,10 +343,10 @@ test.each(phoneViewports)(
     await send('Thicken the wall');
     await target.waitForAgentHostGatewayGate({ kind: 'stream' });
 
-    // While the run streams, the transcript ends on its one live activity line.
-    const activity = surface('Chat').getByCss('[data-slot="activity-status"]');
-    await target.expectCount(activity, 1, 60_000);
-    await target.expectCount(selectors.getByCss('[data-slot="activity-status"]'), 1);
+    // While the run streams, its own words say the turn is writing: no live line is drawn under them, in the
+    // transcript or anywhere else (`selectChatActivityCue`, as in Claude).
+    await target.expectVisible(surface('Chat').getByText('Thickening the wall now.', { exact: true }), 60_000);
+    await target.expectCount(selectors.getByCss('[data-slot="activity-status"]'), 0);
 
     // Another surface: a run in flight is not a decision, so Chat carries no cue of its own (I5 cues decisions only).
     await tapDestination('Parameters');
@@ -395,7 +396,8 @@ test.each(phoneViewports)(
     await target.setAgentHostGatewayFailure({ status: 400, message: 'Refused once.', type: 'INVALID_REQUEST' });
     await send('Model a bracket');
     const recovery = selectors.getByRole('button', { name: /^(?:Resume|Try again)$/u });
-    const failure = selectors.getByRole('alert').filter({ has: recovery });
+    // The card is a group the chat's own live region reports (`chat-error-card.tsx`), not an alert of its own.
+    const failure = selectors.getByCss('[data-slot="chat-error-card"]').filter({ has: recovery });
     await expect.poll(async () => countOf(recovery), { timeout: 120_000 }).toBeGreaterThan(0);
     await target.setAgentHostGatewayFailure();
     // The failure raises the sheet only as far as it must: it stays at half where half shows it whole.

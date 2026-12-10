@@ -1,5 +1,9 @@
 // oxlint-disable max-lines -- TODO: refactor this component to be more manageable
-import { runWhenRendered, subscribeWorkbenchFileReveal } from '#routes/w.$workspace.$project/workbench-reveal.js';
+import {
+  heldRevealLifetimeMilliseconds,
+  runWhenRendered,
+  subscribeWorkbenchFileReveal,
+} from '#routes/w.$workspace.$project/workbench-reveal.js';
 import { useLargeObjectPending, useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useCallback, useId, useState, useRef, useMemo, useEffect, memo } from 'react';
@@ -1176,7 +1180,35 @@ export const ChatEditorFileTree = memo(function ({
   // Reveal a file in the tree when requested from the tab context menu.
   // Expands all parent directories, focuses the item, and scrolls it into view.
   const cancelRevealScroll = useRef<(() => void) | undefined>(undefined);
+  /* The row a delivered reveal still has to scroll to, until it is scrolled or its reveal lapses. */
+  const pendingRevealScroll = useRef<{ readonly path: string; readonly until: number } | undefined>(undefined);
   useEffect(() => {
+    /* A cold Files pane renders the item only once its parents have loaded, which on a phone can take seconds (the lazy
+     * pane, then each directory listing), well past `scrollTo`'s own one-second wait. Scroll once the row is rendered,
+     * for as long as a held reveal lives; a newer reveal replaces the wait. */
+    const scrollToRevealed = (): void => {
+      cancelRevealScroll.current?.();
+      cancelRevealScroll.current = runWhenRendered(() => {
+        const pending = pendingRevealScroll.current;
+        if (!pending || performance.now() > pending.until) {
+          pendingRevealScroll.current = undefined;
+          return () => undefined;
+        }
+        let item: ReturnType<typeof tree.getItemInstance> | undefined;
+        try {
+          item = tree.getItemInstance(pending.path);
+        } catch {
+          // Not in the tree yet: its parents are still loading.
+        }
+        const row = item;
+        return row?.getElement()
+          ? () => {
+              pendingRevealScroll.current = undefined;
+              void row.scrollTo({ block: 'center' });
+            }
+          : undefined;
+      });
+    };
     const unsubscribe = subscribeWorkbenchFileReveal(
       editorRef,
       (event) => {
@@ -1216,31 +1248,20 @@ export const ChatEditorFileTree = memo(function ({
         setFocusedItem(targetPath);
         setSelectedItems([targetPath]);
 
-        /* A cold Files pane renders the item only once its parents have loaded, which on a phone can take seconds
-         * (the lazy pane, then each directory listing), well past `scrollTo`'s own one-second wait. Scroll once the row
-         * is rendered, for as long as a held reveal lives; a newer reveal replaces the wait. */
-        cancelRevealScroll.current?.();
-        cancelRevealScroll.current = runWhenRendered(() => {
-          let item: ReturnType<typeof tree.getItemInstance> | undefined;
-          try {
-            item = tree.getItemInstance(targetPath);
-          } catch {
-            // Not in the tree yet: its parents are still loading.
-          }
-          const row = item;
-          return row?.getElement()
-            ? () => {
-                void row.scrollTo({ block: 'center' });
-              }
-            : undefined;
-        });
+        pendingRevealScroll.current = { path: targetPath, until: performance.now() + heldRevealLifetimeMilliseconds };
+        scrollToRevealed();
       },
       shouldHandleReveal,
     );
+    /* The same pane subscribing again (a changed dependency, or React's development remount) resumes the scroll its
+     * delivered reveal is still waiting to make: the reveal itself is not delivered twice. */
+    if (pendingRevealScroll.current) {
+      scrollToRevealed();
+    }
 
     return () => {
       unsubscribe();
-      // An unmounted pane, or one subscribing again, never scrolls for a reveal it no longer handles.
+      // An unmounted pane never scrolls for a reveal it no longer handles; one subscribing again resumes it above.
       cancelRevealScroll.current?.();
       cancelRevealScroll.current = undefined;
     };

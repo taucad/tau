@@ -590,6 +590,8 @@ type TurnFacts = {
   readonly toolResults: Map<string, ToolResult>;
   readonly usage: Map<string, Readonly<Record<string, unknown>>>;
   readonly context: ContextFacts;
+  /** Whether a call exported a binary file, and whether a `send_files` call handed anything over. */
+  readonly handOver: { binaryExport: boolean; delivered: boolean };
   /** Milliseconds since admission, read when a fact needs the time. */
   readonly elapsed: () => number;
 };
@@ -599,6 +601,7 @@ const createTurnFacts = (elapsed: () => number): TurnFacts => ({
   calls: new Map(),
   toolResults: new Map(),
   usage: new Map(),
+  handOver: { binaryExport: false, delivered: false },
   context: {
     settled: new Set(),
     writes: new Set(),
@@ -611,6 +614,33 @@ const createTurnFacts = (elapsed: () => number): TurnFacts => ({
     geospec: { runs: 0, passed: 0, failed: 0, statuses: new Map() },
   },
 });
+
+/** A file the person cannot read inline: a `mimeType` neither `text/*` nor `application/json`. */
+const isBinaryMimeType = (mimeType: unknown): boolean =>
+  typeof mimeType === 'string' && !mimeType.startsWith('text/') && mimeType !== 'application/json';
+
+/**
+ * Fold an `export_model` or `send_files` result into the turn's hand-over facts. Only Tau's tool names are read, own or
+ * through Tau's MCP server; the files' names and paths never leave this function.
+ *
+ * @param facts - The turn so far.
+ * @param call - The call the result settles.
+ * @param chunk - Its successful output chunk.
+ */
+const foldHandOver = (
+  facts: TurnFacts,
+  call: CallFacts | undefined,
+  chunk: Readonly<Record<string, unknown>>,
+): void => {
+  if (call?.semantics === 'send_files') {
+    facts.handOver.delivered = true;
+    return;
+  }
+  const files = isRecord(chunk['output']) ? chunk['output']['files'] : undefined;
+  if (call?.semantics === 'export_model' && Array.isArray(files)) {
+    facts.handOver.binaryExport ||= files.some((file: unknown) => isRecord(file) && isBinaryMimeType(file['mimeType']));
+  }
+};
 
 /**
  * Fold one durable chunk.
@@ -634,6 +664,9 @@ const foldChunk = (facts: TurnFacts, chunk: Readonly<Record<string, unknown>>): 
       ...(call?.tool === undefined ? {} : { tool: call.tool }),
       status: type === 'tool-output-error' ? 'failed' : 'completed',
     });
+    if (type === 'tool-output-available') {
+      foldHandOver(facts, call, chunk);
+    }
     if (call !== undefined && !facts.context.settled.has(callId)) {
       facts.context.settled.add(callId);
       foldCallOutput(facts, call, chunk);
@@ -919,6 +952,8 @@ export const trackAgentTurn = (
         ...outcomeOf(run?.lifecycle, run?.failure?.code),
         ...(timeToFirstUpdate === undefined ? {} : { timeToFirstUpdate }),
         ...toolCallsOf(facts, usageMetrics !== undefined),
+        /* A binary export with no successful hand-over: the person was left to find the file. */
+        ...(facts.handOver.binaryExport && !facts.handOver.delivered ? { undeliveredExport: true } : {}),
         ...delivery,
         ...tokensOf(facts),
         ...loopOf(run, initialRun),

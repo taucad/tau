@@ -691,10 +691,15 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
   const pageScrollRef = useRef<HTMLDivElement>(null);
   const previousPathnameRef = useRef(pathname);
   const isRestoringRef = useRef(false);
+  // The entry the document loaded at, until the first navigation away from it.
+  const loadedKeyRef = useRef<string | undefined>(locationKey);
   useLayoutEffect(() => {
     const scroller = pageScrollRef.current;
     const isSamePage = previousPathnameRef.current === pathname;
     previousPathnameRef.current = pathname;
+    if (loadedKeyRef.current !== locationKey) {
+      loadedKeyRef.current = undefined;
+    }
     if (!isDocumentScroll || !scroller) {
       return;
     }
@@ -711,6 +716,11 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
       return;
     }
     const savedTop = readSavedScroll(locationKey);
+    // The loaded entry with no offset of its own keeps where the person has scrolled while the page hydrated: a reset
+    // here moves the page under a finger that is already on it.
+    if (savedTop === 0 && loadedKeyRef.current === locationKey) {
+      return;
+    }
     scroller.scrollTop = savedTop;
     // The top needs no hold, and a fragment names its own place, which the route scrolls to after this.
     if (savedTop === 0 || hash !== '') {

@@ -628,16 +628,15 @@ describe('HA2 successors: a local placement keeps no attachment state', () => {
     const host = overlayHost();
     const connect = vi.fn(host.connect);
     connect.mockImplementationOnce(async () => {
-      const client = await host.connect();
-      return {
-        ...client,
+      /* The store hands the attachment the connection it dialled, close events included. */
+      return Object.assign(await host.connect(), {
         onClose: (handler: (info: RemoteCloseInfo) => void) => {
           queueMicrotask(() => {
             handler({ code: 4003, reason: 'device revoked' });
           });
           return () => undefined;
         },
-      } as unknown as AgentHostClient;
+      });
     });
     const chat = open(createStore(createDisk({ [ownLog]: unsettledLog })), connect);
     try {

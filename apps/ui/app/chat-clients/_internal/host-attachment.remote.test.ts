@@ -486,13 +486,17 @@ describe('hostAttachment remote live before the placement is known', () => {
     }
   });
 
-  /** A fresh remote attach: the projection holds nothing, the read admits the running run, and the host sends `tail`. */
+  /**
+   * A fresh remote attach: the projection holds nothing, the read admits the running run, and the host sends `tail` (or
+   * `tail(n)` to its n-th subscription, from 1) in the step that registers it.
+   */
   const freshAttach = (
-    tail: readonly SourceLiveEvent[],
+    tail: readonly SourceLiveEvent[] | ((subscription: number) => readonly SourceLiveEvent[]),
     rows: readonly unknown[],
     delivery: 'in the subscribing step' | 'a microtask later',
   ) => {
     let subscriptions = 0;
+    let latest: ((chatId: string, event: SourceLiveEvent) => void) | undefined;
     const connect = vi.fn(async () => ({
       read: vi.fn(async () => emptyBatch),
       catchUp: writerOwnedCatchUp,
@@ -513,8 +517,10 @@ describe('hostAttachment remote live before the placement is known', () => {
       }),
       subscribeLive: (_chatId: string, next: (chatId: string, event: SourceLiveEvent) => void) => {
         subscriptions += 1;
+        latest = next;
+        const sent = typeof tail === 'function' ? tail(subscriptions) : tail;
         const send = (): void => {
-          for (const event of tail) {
+          for (const event of sent) {
             next(chatId, event);
           }
         };
@@ -540,6 +546,8 @@ describe('hostAttachment remote live before the placement is known', () => {
       projection,
       losses: () => statuses.filter((status) => status.type === 'attachment.lost'),
       subscriptions: (): number => subscriptions,
+      /** Deliver on the latest subscription. */
+      emit: (event: SourceLiveEvent) => latest?.(chatId, event),
       live: () => shown(projection.getSnapshot().context.live?.chunks),
       durable: () => shown(projection.getSnapshot().context.views['run_1']?.chunks),
       stop: () => {
@@ -625,24 +633,37 @@ describe('hostAttachment remote live before the placement is known', () => {
    */
   // D6 (U17 amended): the tail and the live deltas after it pass the staging's bound before the read admits the run, so
   // what was staged is discarded with no loss and the run is read again on one resubscription when the read admits it.
+  // By then the host's tail holds 70,000 characters, past `liveTailSubscriberBytes`, so the resubscription is sent none
+  // and the block shows whole at its end.
   it('should stage 30 KB of live deltas after a 40,000-character tail on a fresh remote attach with no loss', async () => {
     const block = 'x'.repeat(40_000);
     const later = Array.from({ length: 3 }, () => 'y'.repeat(10_000));
     const attach = freshAttach(
-      [
-        { type: 'text-start', ...live },
-        { type: 'text-delta', ...live, delta: block, offset: 0 },
-        ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
-      ],
+      (subscription) =>
+        subscription === 1
+          ? [
+              { type: 'text-start', ...live },
+              { type: 'text-delta', ...live, delta: block, offset: 0 },
+              ...later.map((delta): SourceLiveEvent => ({ type: 'text-delta', ...live, delta })),
+            ]
+          : [],
       [lifecycleRow(0, 'admitted'), lifecycleRow(1, 'running')],
       'in the subscribing step',
     );
     try {
       await vi.waitFor(() => {
-        expect(attach.live()).toHaveLength(block.length + 30_000);
+        expect(attach.subscriptions()).toBe(2);
       });
-      expect(attach.losses()).toEqual([]);
+      /* The block's next delta states no offset and its start was discarded: it waits for the end, asking for nothing. */
+      attach.emit({ type: 'text-delta', ...live, delta: 'z' });
+      expect(attach.live()).toBe('');
+      const whole = `${block}${later.join('')}z`;
+      attach.emit({ type: 'text-end', ...live, content: whole });
+      await vi.waitFor(() => {
+        expect(attach.live()).toBe(whole);
+      });
       expect(attach.subscriptions()).toBe(2);
+      expect(attach.losses()).toEqual([]);
     } finally {
       attach.stop();
     }

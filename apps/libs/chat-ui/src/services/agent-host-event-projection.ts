@@ -218,6 +218,46 @@ const reasoningMetadata = (
         },
       };
 
+/**
+ * The chunks that show a live text or reasoning block afresh from its record: its start and `content`, each carrying the
+ * block's presentation (a text block's phase; a reasoning block's summary and start time), so a part rebuilt from them
+ * keeps the title and phase the activity cue reads (live presentation D6, a replaced or kept block).
+ *
+ * @param block - The block's record.
+ * @param part - The block's part id.
+ * @param content - What the part shows; none when empty.
+ * @returns The start chunk, then a delta with `content` when there is any.
+ * @public
+ */
+export const liveBlockChunks = (
+  block: Readonly<{
+    type: 'text' | 'thinking';
+    phase?: string | undefined;
+    reasoningSummary?: string | undefined;
+    startedAtMs?: number | undefined;
+  }>,
+  part: string,
+  content: string,
+): UIMessageChunk[] => {
+  const presentation =
+    block.type === 'text'
+      ? textStreamState(undefined, block.phase)
+      : reasoningMetadata(block.reasoningSummary, block.startedAtMs);
+  return [
+    { type: block.type === 'text' ? 'text-start' : 'reasoning-start', id: part, ...presentation },
+    ...(content === ''
+      ? []
+      : [
+          {
+            type: block.type === 'text' ? 'text-delta' : 'reasoning-delta',
+            id: part,
+            delta: content,
+            ...presentation,
+          } as const,
+        ]),
+  ];
+};
+
 const reasoningTiming = (
   metadata: ProviderMessageMetadata | undefined,
   contentIndex: number,

@@ -7,11 +7,10 @@ import { createActor } from 'xstate';
 import { describe, expect, it, vi } from 'vitest';
 import { createReplayFacts } from '@taucad/agent-host';
 import type { ProjectionBatch, SourceLiveEvent } from '@taucad/agent-host';
-import type { AgentHostClient } from '#services/agent-host-client.js';
 import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
-import type { HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
+import type { HostAttachmentInput, HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 
 const chatId = 'chat_anchor';
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
@@ -108,7 +107,7 @@ const attach = (
           return release;
         },
         close,
-      }) as unknown as AgentHostClient,
+      }) satisfies Awaited<ReturnType<HostAttachmentInput['connect']>>,
   );
   const attachment = createActor(hostAttachment, {
     input: {

@@ -50,6 +50,7 @@ import {
   parseAgentHostApproval,
   projectAgentHostEvent,
   projectAgentHostLiveEvent,
+  liveBlockChunks,
   projectAgentHostUserTurn,
   runFailureText,
 } from '@taucad/chat-ui/services/agent-host-event-projection';
@@ -992,7 +993,8 @@ const projectAnchored = (
     return { chunks: [] };
   }
   const atZero = (event.type === 'text-delta' || event.type === 'thinking-delta') && event.offset === 0;
-  if (durableView && atZero) {
+  const replacing = durableView && atZero;
+  if (replacing) {
     blocks.set(key, { ...before, content: '' });
   }
   const chunks = projectAgentHostLiveEvent(event, blocks);
@@ -1000,11 +1002,12 @@ const projectAnchored = (
   if (after !== undefined && after.type !== 'tool' && !after.closed && (atZero || starts)) {
     blocks.set(key, { ...after, anchored: true });
   }
-  if (!durableView || !atZero || before.type === 'tool') {
+  if (!replacing || after === undefined || after.type === 'tool') {
     return { chunks };
   }
-  const id = `${event.messageId}:${before.type}:${event.contentIndex}`;
-  return { chunks: [{ type: before.type === 'text' ? 'text-start' : 'reasoning-start', id }, ...chunks], replaced: id };
+  /* Rebuilt from the block's record, so the part keeps its phase, or its title and start time. */
+  const id = `${event.messageId}:${after.type}:${event.contentIndex}`;
+  return { chunks: liveBlockChunks(after, id, after.content), replaced: id };
 };
 
 /** Apply a durable row to the ephemeral watch too, deduping it against live block offsets. */
@@ -1070,6 +1073,8 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
   /* Anchored blocks the captured checkpoint is ahead of: they keep what they show (D6, outcome a). */
   const kept: UIMessageChunk[] = [];
   const keptIds = new Set<string>();
+  /* An open block the replay keeps anchored: the overlay carries its anchor even when the replay adds no chunk. */
+  let anchoredOpen = false;
   for (const [key, current] of Object.entries(live.blocks)) {
     const prior = previous.blocks[runId]?.[key];
     const durable = blocks.get(key);
@@ -1119,10 +1124,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
       durable.content.startsWith(current.content)
     ) {
       const id = `${messageId}:${current.type}:${contentIndex}`;
-      kept.push(
-        { type: current.type === 'text' ? 'text-start' : 'reasoning-start', id },
-        { type: current.type === 'text' ? 'text-delta' : 'reasoning-delta', id, delta: current.content },
-      );
+      kept.push(...liveBlockChunks(current, id, current.content));
       keptIds.add(id);
       blocks.set(key, { ...current, checkpointed: true });
       continue;
@@ -1177,6 +1179,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     /* The replay rebuilt the block's text; its anchoring and checkpoint mark are the live block's (D6). */
     const replayed = blocks.get(key);
     if (replayed !== undefined && replayed.type !== 'tool') {
+      anchoredOpen ||= current.anchored === true && !current.closed && !replayed.closed;
       blocks.set(key, {
         ...replayed,
         ...(current.anchored === true ? { anchored: true } : {}),
@@ -1193,7 +1196,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
       blocks.set(key, { ...current });
     }
   }
-  return extra.length === 0 && kept.length === 0
+  return extra.length === 0 && kept.length === 0 && !anchoredOpen
     ? undefined
     : {
         runId,

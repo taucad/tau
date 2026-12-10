@@ -16,6 +16,7 @@ import { toolName } from '@taucad/chat/constants';
 import { admitToolPart, isToolMessagePart } from '@taucad/chat/schemas/tool-part-admission';
 import type { AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
 import { isCaptureReference } from '@taucad/chat';
+import { attachmentImageMediaTypes } from '@taucad/agent-host/wire';
 import { opensInViewer } from '@taucad/files-ui/components/files/open-render-button.ignore';
 import type { ViewerKernelRegistrations } from '@taucad/files-ui/components/files/open-render-button.ignore';
 import { useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
@@ -55,7 +56,7 @@ export const activityGroupMedia = (parts: readonly MyMessagePart[]): readonly Ch
 // ---------------------------------------------------------------------------
 
 /** The image types the attachment table admits: the ones a card shows as a picture. */
-const pictureTypes: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const pictureTypes: ReadonlySet<string> = new Set(attachmentImageMediaTypes);
 
 /** The image cap a picture is read under; a larger image is a file row. */
 const pictureCapBytes = 4 * 1024 * 1024;

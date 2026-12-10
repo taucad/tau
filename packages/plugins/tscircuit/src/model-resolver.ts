@@ -204,6 +204,30 @@ export const canonicalModelReferences = <T extends ResolverElement>(circuitJson:
 // data: URLs
 // =============================================================================
 
+const isHexDigit = (byte: number | undefined): boolean =>
+  byte !== undefined &&
+  ((byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x46) || (byte >= 0x61 && byte <= 0x66));
+
+/**
+ * The WHATWG URL percent-decode: the text as UTF-8 bytes with each `%XX` replaced by its byte, so `%80` is byte
+ * 128 rather than invalid UTF-8. A `%` not followed by two hex digits stays as it is.
+ */
+const percentDecode = (text: string): Uint8Array<ArrayBuffer> => {
+  const input = new TextEncoder().encode(text);
+  const output = new Uint8Array(input.length);
+  let length = 0;
+  for (let index = 0; index < input.length; index++) {
+    const byte = input[index] ?? 0;
+    if (byte === 0x25 && isHexDigit(input[index + 1]) && isHexDigit(input[index + 2])) {
+      output[length++] = Number.parseInt(String.fromCodePoint(input[index + 1] ?? 0, input[index + 2] ?? 0), 16);
+      index += 2;
+    } else {
+      output[length++] = byte;
+    }
+  }
+  return output.slice(0, length);
+};
+
 /** The bytes and media type of a `data:` URL, or `undefined` when it is malformed. */
 export const decodeDataUrl = (url: string): { bytes: Uint8Array<ArrayBuffer>; mediaType: string } | undefined => {
   const match = /^data:([^,]*),(.*)$/isu.exec(url);
@@ -214,19 +238,17 @@ export const decodeDataUrl = (url: string): { bytes: Uint8Array<ArrayBuffer>; me
   const parameters = header.split(';');
   const isBase64 = parameters.at(-1)?.toLowerCase() === 'base64';
   const mediaType = (isBase64 ? parameters.slice(0, -1) : parameters).join(';') || 'text/plain;charset=US-ASCII';
+  const decoded = percentDecode(payload);
+  if (!isBase64) {
+    return { bytes: decoded, mediaType };
+  }
   try {
-    if (isBase64) {
-      // oxlint-disable-next-line no-restricted-globals -- the kernel has no base64 dependency; atob exists in every host it targets
-      const binary = atob(decodeURIComponent(payload));
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index++) {
-        bytes[index] = binary.codePointAt(index) ?? 0;
-      }
-      return { bytes, mediaType };
+    // oxlint-disable-next-line no-restricted-globals -- the kernel has no base64 dependency; atob exists in every host it targets
+    const binary = atob(Array.from(decoded, (byte) => String.fromCodePoint(byte)).join(''));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.codePointAt(index) ?? 0;
     }
-    const encoded = new TextEncoder().encode(decodeURIComponent(payload));
-    const bytes = new Uint8Array(encoded.byteLength);
-    bytes.set(encoded);
     return { bytes, mediaType };
   } catch {
     return undefined;
@@ -296,6 +318,53 @@ const placeholderIssue = (
     type: 'runtime',
     severity: 'warning',
     details,
+  };
+};
+
+// =============================================================================
+// Generic body placement
+// =============================================================================
+
+const pointOf = (value: unknown): { x: number; y: number } | undefined =>
+  isRecord(value) && typeof value['x'] === 'number' && typeof value['y'] === 'number'
+    ? { x: value['x'], y: value['y'] }
+    : undefined;
+
+const isFolded = (element: ResolverElement): boolean => Reflect.get(element, 'is_on_folded_board') === true;
+
+/** A folded-board part's `cad_component` placement (position and Z turn), which the converter refolds from. */
+const foldedFrame = (element: ResolverElement): { center: { x: number; y: number }; rotation: number } | undefined => {
+  const center = isFolded(element) ? pointOf(Reflect.get(element, 'position')) : undefined;
+  const rotation: unknown = Reflect.get(element, 'rotation');
+  return center && { center, rotation: isRecord(rotation) && typeof rotation['z'] === 'number' ? rotation['z'] : 0 };
+};
+
+/**
+ * The footprint-owned transform of a generic body built about its own centre: at the body's centre, turned as the
+ * footprint, flipped only for the bottom layer. The converter turns a model by its `cad_component`'s rotation, which
+ * carries any authored model offset and, on the bottom layer, a flip about Y that mirrors an off-centre body, so the
+ * part's own placement would misplace the body. `undefined` for a part on a folded board, which keeps the placement
+ * the converter refolds from, or a part without a board surface height.
+ */
+const ownPlacement = (
+  element: ResolverElement,
+  pcbComponent: ResolverElement,
+  body: { readonly x: number; readonly y: number },
+): { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number } } | undefined => {
+  const position: unknown = Reflect.get(element, 'position');
+  const surface = isRecord(position) && typeof position['z'] === 'number' ? position['z'] : undefined;
+  const centre = pointOf(pcbComponent['center']);
+  if (isFolded(element) || surface === undefined || !centre) {
+    return undefined;
+  }
+  const turn = typeof pcbComponent['rotation'] === 'number' ? pcbComponent['rotation'] : 0;
+  const angle = (turn * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const bottom = (stringField(element, 'layer') ?? stringField(pcbComponent, 'layer')) === 'bottom';
+  return {
+    position: { x: centre.x + body.x * cos - body.y * sin, y: centre.y + body.x * sin + body.y * cos, z: surface },
+    // As core composes a footprint's own CAD turn: the bottom-layer flip negates the board-plane angle.
+    rotation: { x: 0, y: bottom ? 180 : 0, z: bottom && turn !== 0 ? -turn : turn },
   };
 };
 
@@ -394,18 +463,17 @@ export const resolveModels = async (
   const passThrough = new Set<string>();
   const reported = new Set<string>();
 
-  // A generic body about the component centre (or, for a placeholder, the model's own position and turn).
+  const pcbComponents = new Map(
+    circuitJson
+      .filter((element) => element.type === 'pcb_component')
+      .map((element) => [stringField(element, 'pcb_component_id'), element] as const),
+  );
+
+  // A generic body, sized in its footprint's frame and placed by a footprint-owned transform ({@link ownPlacement}).
   const withBody = (element: ResolverElement, placeholder: boolean): ResolverElement | undefined => {
     const pcbComponentId = stringField(element, 'pcb_component_id');
-    const position: unknown = Reflect.get(element, 'position');
-    const rotation: unknown = Reflect.get(element, 'rotation');
-    const frame =
-      placeholder && isRecord(position) && typeof position['x'] === 'number' && typeof position['y'] === 'number'
-        ? {
-            center: { x: position['x'], y: position['y'] },
-            rotation: isRecord(rotation) && typeof rotation['z'] === 'number' ? rotation['z'] : 0,
-          }
-        : undefined;
+    const pcbComponent = pcbComponents.get(pcbComponentId);
+    const frame = placeholder ? foldedFrame(element) : undefined;
     const body =
       pcbComponentId === undefined
         ? undefined
@@ -418,11 +486,12 @@ export const resolveModels = async (
       return undefined;
     }
     const rest = placeholder ? without(element, (key) => authoredModelFields.has(key)) : element;
-    // The body is built about its frame's centre, so its own origin places it.
+    const placement = pcbComponent === undefined ? undefined : ownPlacement(element, pcbComponent, body);
     return {
       ...rest,
+      ...placement,
       type: element.type,
-      model_glb_url: genericBodyUrl(body),
+      model_glb_url: genericBodyUrl(placement ? { ...body, x: 0, y: 0 } : body),
       model_origin_position: { x: 0, y: 0, z: 0 },
     };
   };

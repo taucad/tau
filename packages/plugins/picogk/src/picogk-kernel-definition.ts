@@ -101,6 +101,39 @@ type KeptScene = {
 };
 const keptScenes = new WeakMap<PicogkKernelContext, KeptScene>();
 
+/**
+ * D14: contexts whose native worker reported a working set over the host's threshold after its latest delivered build.
+ * Recycling there would drop the kept scene that serves the next export or remesh, and the build that crossed the
+ * threshold has already peaked. The worker keeps serving that scene, and is recycled at the start of the next build that
+ * runs the model, which releases the scene anyway: that build then starts from a fresh worker.
+ */
+const pendingRecycles = new WeakSet<PicogkKernelContext>();
+
+/**
+ * D14: mark the worker for a recycle before the next build that runs the model when the working set it reported is over
+ * the host's threshold; until then it keeps serving its kept scene. The mark holds until the worker is recycled: the
+ * threshold moves with the host's available memory, so a later report just under it does not mean the worker shrank. A
+ * worker that asked to be recycled after this response clears it.
+ * @param context - The context whose worker delivered the build.
+ * @param result - The delivered build or remesh.
+ * @returns Whether the worker is now marked because of this report.
+ */
+const markPendingRecycle = (
+  context: PicogkKernelContext,
+  { recycleAfterResponse, metrics: { processWorkingSetBytes } }: PicogkBuild,
+): boolean => {
+  const overThreshold =
+    !recycleAfterResponse &&
+    processWorkingSetBytes !== null &&
+    context.recycleWorkingSet?.(processWorkingSetBytes) === true;
+  if (overThreshold) {
+    pendingRecycles.add(context);
+  } else if (recycleAfterResponse) {
+    pendingRecycles.delete(context);
+  }
+  return overThreshold;
+};
+
 /** Environment-owned resources behind the shared PicoGK behavior. @internal */
 export type PicogkKernelContext = {
   readonly mirror: {
@@ -124,9 +157,9 @@ export type PicogkKernelContext = {
   };
   readonly computeTransport?: ReturnType<typeof createComputeWorkerTransport>;
   /**
-   * D14: whether the working set a native worker reports after a build calls for recycling it once the build is
-   * delivered, as the browser worker is recycled above its heap threshold. Without it only the worker's own request
-   * recycles.
+   * D14: whether the working set a native worker reports after a build calls for recycling it before the next build
+   * that runs the model, as the browser worker is recycled above its heap threshold. Remeshes of the kept scene keep
+   * the worker. Without it only the worker's own request recycles.
    */
   readonly recycleWorkingSet?: (workingSetBytes: number) => boolean;
   readonly artifactPath: string;
@@ -303,6 +336,8 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
         let result: PicogkBuild | undefined;
         // The kept scene this evaluation was served from, when the worker meshed it again instead of running the model.
         let servedFrom: KeptScene | undefined;
+        // Whether this build runs on a worker recycled for it, because the previous build left it over the threshold.
+        let recycledFirst = false;
         if (kept && kept.revision === revision && kept.entryPath === entryPath && kept.parameters === inputs) {
           try {
             result = await context.session.request({
@@ -328,6 +363,14 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
         if (!result) {
           // A build releases whatever scene the worker kept before it starts.
           keptScenes.delete(context);
+          /* D14: a worker left over the threshold is replaced before this build, never mid-build, so the build starts
+           * from a fresh worker's memory. Its resident compute records stay in this realm, so the preload below names
+           * no session and sends every one to the new worker as a file. */
+          if (pendingRecycles.delete(context)) {
+            recycledFirst = true;
+            context.computeTransport?.recycled();
+            await context.session.recycle();
+          }
           try {
             computeJob = await context.computeTransport?.open({
               compute: services.compute,
@@ -353,11 +396,9 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             cancelMethod: 'cancel',
           });
         }
-        /* D14: a worker whose working set is over the host's threshold is recycled once this build is delivered, never
-         * mid-build. Its resident compute records stay in this realm and are sent to the next worker as files. */
-        const workingSet = result.metrics.processWorkingSetBytes;
-        const recycle =
-          result.recycleAfterResponse || (workingSet !== null && context.recycleWorkingSet?.(workingSet) === true);
+        // The worker's own request (the browser's heap threshold) recycles once this build is delivered.
+        const recycle = result.recycleAfterResponse;
+        const overThreshold = markPendingRecycle(context, result);
         try {
           if (meshing && !sameMeshing(meshing, result.meshing)) {
             /* A worker that predates adaptive meshing ignores the request and builds the uniform mesh, which its
@@ -417,7 +458,8 @@ export const createPicogkKernelDefinition = <OptionsSchema extends z.ZodType>(se
             ...(processWorkingSetBytes === null ? {} : { processWorkingSetBytes }),
             ...sizing,
             ...(servedFrom ? { remeshed: true } : {}),
-            ...(recycle ? { recycled: true } : {}),
+            ...(recycledFirst ? { recycled: true } : {}),
+            ...(overThreshold ? { recyclePending: true } : {}),
           });
           // A remesh runs no model, so it writes no files: the kept build's are the ones this build would write.
           const authoredFiles: Array<NonNullable<PicogkNativeHandle['authoredFiles']>[number]> = servedFrom

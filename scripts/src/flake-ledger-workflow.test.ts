@@ -135,6 +135,7 @@ describe('flake ledger workflow', () => {
       'scripts/src/ci-flake-quarantine-release-cli.ts',
       'scripts/src/ci-flake-metrics-cli.ts',
       'scripts/src/ci-flake-escalation-cli.ts',
+      'scripts/src/ci-flake-tracker-migration-cli.ts',
     ]);
     // A Set's iteration visits what is added during it, so this walks the whole import graph.
     for (const file of imported) {
@@ -261,8 +262,32 @@ describe('flake ledger workflow', () => {
     }
   });
 
+  it('should move the owner issues to the tracker only with its token, before the entry step (ruling O4)', () => {
+    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps) as Array<
+      Step & { if?: string; env?: Record<string, string>; 'continue-on-error'?: boolean }
+    >;
+    const at = (cli: string): number => steps.findIndex((step) => step.run?.startsWith(`node scripts/src/${cli}`));
+    const move = steps[at('ci-flake-tracker-migration-cli.ts')];
+    expect(move?.run).toBe('node scripts/src/ci-flake-tracker-migration-cli.ts');
+    // Without the tracker token it is skipped, and the CLI itself does nothing without one.
+    expect(move?.if).toBe(`\${{ !cancelled() && steps.flake-tracker.outputs.token != '' }}`);
+    const githubToken = 'GITHUB_TOKEN';
+    const trackerToken = 'FLAKE_TRACKER_TOKEN';
+    expect(move?.env).toEqual({
+      [githubToken]: `\${{ steps.flake-bot.outputs.token || github.token }}`,
+      [trackerToken]: `\${{ steps.flake-tracker.outputs.token }}`,
+    });
+    // A failed move must not skip the entry step, which runs only after steps that succeeded.
+    expect(move?.['continue-on-error']).toBe(true);
+    expect(at('ci-flake-tracker-migration-cli.ts')).toBeGreaterThan(
+      steps.findIndex((step) => (step as { id?: string }).id === 'flake-tracker'),
+    );
+    expect(at('ci-flake-tracker-migration-cli.ts')).toBeLessThan(at('ci-flake-quarantine-entry-cli.ts'));
+  });
+
   it('should never approve a pull request: no CLI it runs posts a review', () => {
     for (const cli of [
+      'ci-flake-tracker-migration-cli.ts',
       'ci-flake-quarantine-entry-cli.ts',
       'ci-flake-quarantine-release-cli.ts',
       'ci-flake-escalation-cli.ts',

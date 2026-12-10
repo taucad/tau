@@ -72,7 +72,9 @@
 # The owner issues live on the private tracker `taucad/tau-brain` (CI flake strategy reset, ruling O4;
 # `ci-flake-tracker.ts`): the entry, release and escalation steps open, update and close them there with a second
 # `tau-flake-bot` token, the metrics step reads them there with it, and a new entry records the tracker in its
-# `tracker` field. An entry without one keeps its issue on this repository. Without the App on the tracker the steps fall back to this repository and warn. The last
+# `tracker` field. An entry without one keeps its issue on this repository until the migration step moves it: it
+# copies the issue to the tracker, points the entry at the copy through a merge-queue pull request and then closes the
+# issue here. Without the App on the tracker the steps fall back to this repository, warn and move nothing. The last
 # step renders `INBOX.md` on the state branch, which replaces the "Flake inbox" dashboard issue.
 name: Flake ledger
 
@@ -164,6 +166,7 @@ jobs:
             scripts/src/ci-flake-inbox.ts
             scripts/src/ci-flake-inbox-cli.ts
             scripts/src/ci-flake-tracker.ts
+            scripts/src/ci-flake-tracker-migration-cli.ts
             scripts/src/validate-quarantine.ts
             scripts/src/flake-regression.ts
             scripts/src/flake-repro.ts
@@ -224,6 +227,21 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: tau-brain
           permission-issues: write
+
+      # The owner issues left on this repository move to the tracker (ruling O4, `ci-flake-tracker-migration-cli.ts`):
+      # those of entries on `main` without a `tracker`, and the open `flake` issues the automation opened here (a run
+      # whose tracker mint failed opens them here). Each is copied once, marked with the number it came from; an entry
+      # is pointed at its copy on a `flake-tracker/*` pull request that lands through the merge queue; the issue here
+      # closes as not planned once no entry on `main` names it. Only with the tracker token, and before the entry step,
+      # so the entry step links an offender's moved issue instead of opening another. A failure is annotated and left
+      # to the next run: it must not keep the entry step, which runs only after steps that succeeded, from running.
+      - name: Move owner issues to the flake tracker
+        if: ${{ !cancelled() && steps.flake-tracker.outputs.token != '' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ steps.flake-bot.outputs.token || github.token }}
+          FLAKE_TRACKER_TOKEN: ${{ steps.flake-tracker.outputs.token }}
+        run: node scripts/src/ci-flake-tracker-migration-cli.ts
 
       # The entry step reads the state the ingestion wrote, only after a complete ingestion: a partial one may lack a
       # newer failure of a test it would otherwise quarantine. The next ingestion that completes runs it again. The

@@ -58,6 +58,7 @@ import type {
   QuarantinedTest,
   RemovalPlan,
 } from '#ci-flake-quarantine-release.js';
+import { movedFromMarker } from '#ci-flake-tracker.js';
 import { GitHubError, isMarkerAuthor, markerAuthors } from '#ci-github-client.js';
 import type { Client } from '#ci-github-client.js';
 
@@ -429,6 +430,23 @@ describe('the count in run order', () => {
     history(state, tests, { count: 5, from: '2026-11-24T20:00:00Z', firstRun: 3000, everyHours: 1 });
 
     expect(state.quarantineTracks?.[tests[0]?.key ?? '']).toMatchObject({ since: '2026-11-25T00:00:00Z', streak: 1 });
+  });
+
+  it('should keep the count of an entry whose owner issue moved to the tracker (ruling O4)', () => {
+    const before = testsOf([entryOf({ issue: 3234 })]);
+    const state = emptyState(new Date('2026-11-20T00:00:00Z'));
+    openQuarantineTracks(state, before, '2026-11-20T12:00:00Z');
+    history(state, before, { count: 50, from: '2026-11-20T13:00:00Z' });
+    // The pointer pull request lands: the same entry names its copy on the tracker.
+    const after = testsOf([entryOf({ issue: 40, tracker: 'taucad/tau-brain' })]);
+
+    expect(openQuarantineTracks(state, after, '2026-11-24T00:00:00Z')).toEqual([]);
+    expect(retainQuarantineTracks(state, after)).toEqual([]);
+    expect(Object.keys(state.quarantineTracks ?? {})).toEqual([after[0]?.key]);
+    expect(state.quarantineTracks?.[after[0]?.key ?? '']).toMatchObject({ since: '2026-11-20T12:00:00Z', streak: 50 });
+    // An entry for the same test made on another day is another entry: it starts its own count.
+    const other = testsOf([entryOf({ issue: 41, created: '2026-11-21', expires: '2026-12-05' })]);
+    expect(openQuarantineTracks(state, other, '2026-11-24T00:00:00Z')).toEqual([other[0]?.key]);
   });
 
   it('should end the count at a run whose outcome files held unreadable lines', () => {
@@ -1330,6 +1348,20 @@ describe('the release job', () => {
     expect(outcome).toEqual([
       '`flake-expiry/2026-12-04-aaaa` is not opened: an entry it removes changed on `main` since this run planned.',
     ]);
+  });
+
+  it('should keep the fixes linked to the issue an owner issue was moved from (ruling O4)', async () => {
+    const { github, requests } = fakeGitHub({
+      '/pulls?': (requested: string) =>
+        requested.includes(encodeURIComponent('taucad:flake/3234'))
+          ? [{ number: 50, state: 'closed', merged_at: '2026-11-21T00:00:00Z' }]
+          : [],
+      '/timeline': [],
+      '/issues/40': { number: 40, body: `${movedFromMarker('taucad/tau', 3234)}\nMoved from taucad/tau#3234` },
+    });
+
+    expect(await readLinkedFixes(github, 40)).toEqual([{ pull: 50, mergedAt: '2026-11-21T00:00:00Z' }]);
+    expect(requests.some((request) => request.path.startsWith('/repos/taucad/tau/issues/3234/timeline'))).toBe(true);
   });
 
   it('should read every page of the timeline for a linked fix', async () => {

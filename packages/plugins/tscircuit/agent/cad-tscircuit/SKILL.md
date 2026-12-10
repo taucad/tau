@@ -13,7 +13,7 @@ description: Guides tscircuit TSX electronics authoring in main.tsx. Use when cr
 4. `footprint` is a footprinter string (`0402`, `0805`, `soic8`, `dip8`, `tssop16`, `pinrow4_p2.54mm`, `axial_p10mm`, `radial_p5mm`, `to220_3`) or a `kicad:` footprint. Place with `pcbX`/`pcbY` (mm) and `schX`/`schY`.
 5. Wire with `<trace from='.R1 > .pin1' to='.U1 > .VCC' />`, `to='net.GND'`, or `connections` on a part. Selectors name a pin by its label or `pinN`. Prefer named nets for power and ground.
 6. Parameters: export `defaultParameters` (a plain object); Tau passes edited values as props.
-7. Rendering and routing are offline by default. URL footprints and CAD models are never fetched and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render offline with their real KiCad 3D body (see Real parts); other `kicad:` names stay unplaced unless the kernel option `parts` is `'online'`, which loads them from tscircuit's part hosts.
+7. Rendering and routing are offline by default. URL footprints and CAD models are never fetched and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render offline with their real KiCad 3D body (see Real parts); other `kicad:` names stay unplaced unless the kernel option `parts` is `'online'`, which loads them from tscircuit's part hosts. Project files load offline: import a model (`import body from './models/part.step'`, also `.glb`, `.gltf`, `.obj`, `.stl`) and pass `cadModel={{ stepUrl: body }}`, or write the path as a string (`objUrl: './models/part.obj'`); an imported `.kicad_mod` works as `footprint`.
 8. Views: `board` (3D GLB, default; layered copper, mask and silkscreen; `finish` option `enig`, `hasl` or `bare`; edge lines follow the viewer's edge toggle), `schematic` (SVG sheets; `theme` option `light`, `dark` or `engineering`), `pcb` (SVG; `pinNumbers`, and `palette` option `fabrication` or `engineering`). `screenshot.view` selects one, `screenshot.instance` a sheet. Export IDs for `export_model.to`: `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), `circuit` (`json`).
 
 ## Real parts
@@ -275,21 +275,6 @@ CapacitorPinLabels: "pin1" | "pin2" | "pos" | "neg" | "anode" | "cathode"
   // Connections to other components
   connections?: Connections<string>
   // … 16 more members in the API reference: pitch, schFacingDirection, gender, connectsFromAbove, connectsFromBelow, showSilkscreenPinLabels, pcbPinLabels, doubleRow, rightAngle, pcbOrientation, platedDiameter, facingDirection, schPinArrangement, schPinStyle, schWidth, schHeight
-
-// JSX element <diode> with DiodeProps, required name
-<diode>: DiodeProps extends CommonComponentProps
-  pinLabels?: DiodePinLabelsProp<PinLabel>
-  connections?: {anode?: string | string[] | readonly string[]; cathode?: string | string[] | readonly string[]; pin1?: string | string[] | readonly string[]; pin2?: string | string[] | readonly string[]; pos?: string | string[] | readonly string[]; neg?: string | string[] | readonly string[]; }
-  variant?: "standard" | "schottky" | "zener" | "avalanche" | "photo" | "tvs"
-  standard?: boolean
-  schottky?: boolean
-  zener?: boolean
-  avalanche?: boolean
-  photo?: boolean
-  tvs?: boolean
-  schOrientation?: SchematicOrientation
-  // Select a compact schematic symbol
-  schSize?: SchematicSymbolSize
 ```
 
 ### Connectivity
@@ -380,6 +365,13 @@ PortHints: (string | number)[]
   knockoutPaddingRight?: string | number
   knockoutPaddingTop?: string | number
   knockoutPaddingBottom?: string | number
+
+// JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
+<silkscreencircle>: SilkscreenCircleProps extends Omit<PcbLayoutProps, "pcbRotation">
+  radius: string | number
+  strokeWidth?: string | number
+  isFilled?: boolean
+  isOutline?: boolean
 ```
 
 ## API reference

@@ -8,6 +8,11 @@ export type BundleResult = {
   issues: KernelIssue[];
   success: boolean;
   dependencies: string[];
+  /**
+   * The dependencies the code names by path instead of embedding (an imported 3D model is a project-file
+   * reference). A build key read from the bundle (`sourceIdentity: 'bundle'`) still reads their content.
+   */
+  referencedPaths?: string[];
   unresolvedPaths: string[];
 };
 

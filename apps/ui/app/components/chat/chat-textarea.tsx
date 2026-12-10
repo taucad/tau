@@ -335,6 +335,16 @@ export const ChatTextarea = memo(function ({
     onViewerScreenshotDrop: handleViewerScreenshotDrop,
     onAddContextChips: handleAddContextChips,
   });
+  /* A send on a phone ends the person's turn at the composer: it folds unless the editor kept focus through it. */
+  const { isSubmitting, handleTextareaRelease } = logic;
+  const wasSubmittingRef = useRef(false);
+  useEffect(() => {
+    const wasSubmitting = wasSubmittingRef.current;
+    wasSubmittingRef.current = isSubmitting;
+    if (enableMobileCollapse && wasSubmitting && !isSubmitting) {
+      handleTextareaRelease();
+    }
+  }, [enableMobileCollapse, handleTextareaRelease, isSubmitting]);
   const markUp = useComposerMarkUp({
     mode,
     markupByAttachment: logic.markupByAttachment,

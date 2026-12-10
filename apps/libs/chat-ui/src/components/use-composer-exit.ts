@@ -41,8 +41,11 @@ const hasOpenSurface = (): boolean =>
  * press or focus outside then counts as leaving, unless the press dismisses one of the composer's
  * own open surfaces.
  *
+ * A press outside also leaves while a control of the composer, not its editor, holds focus. A send
+ * leaves unless the editor still holds focus after it (`handleRelease`).
+ *
  * @param options - The composer's container and the callback to run when the user leaves it.
- * @returns The container's blur handler.
+ * @returns The container's blur handler, and the handler a finished send calls.
  */
 export function useComposerExit({
   containerReference,
@@ -51,7 +54,7 @@ export function useComposerExit({
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- React ref object
   readonly containerReference: React.RefObject<HTMLElement | null>;
   readonly onExit?: () => void;
-}): { readonly handleBlur: () => void } {
+}): { readonly handleBlur: () => void; readonly handleRelease: () => void } {
   const onExitReference = useRef(onExit);
   const wasPressedInside = useRef(false);
   /* Focus fell to the body after a press inside: the user has not left yet. */
@@ -76,8 +79,19 @@ export function useComposerExit({
       onExitReference.current?.();
     };
     const handlePointerDown = (event: PointerEvent): void => {
-      wasPressedInside.current = isOwned(event.target) || hasOpenSurface();
-      if (isAwaitingNextTouch.current && !wasPressedInside.current) {
+      const isPressInside = isOwned(event.target) || hasOpenSurface();
+      /* A press on the editor focuses it, so no blur after it can be that press leaving focus nowhere: tapping to move
+       * the caret and then the keyboard's Done leaves, as it does after the tap that first focused the editor. */
+      wasPressedInside.current = isPressInside && !isTextEntry(event.target);
+      if (isPressInside) {
+        return;
+      }
+      /* WebKit moves no focus for a press on something that takes none, so a control of the composer that holds focus
+       * (Dictation's microphone after a dictation, a trigger a closed drawer handed focus back to, the box itself after
+       * a send) would keep it unfolded under a press outside. Typing in the editor is not left this way: the keyboard is
+       * still up. */
+      const { activeElement } = document;
+      if (isAwaitingNextTouch.current || (isOwned(activeElement) && !isTextEntry(activeElement))) {
         leave();
       }
     };
@@ -120,5 +134,26 @@ export function useComposerExit({
     });
   }, [containerReference]);
 
-  return { handleBlur };
+  /* A send ends the person's turn at the composer: Send takes no focus in WebKit, and a locked editor hands its focus
+   * to the box, so neither the press nor the box's focus may hold the composer as if the person were still in it. */
+  const handleRelease = useCallback((): void => {
+    // After the unlock settles, so an editor the send left focused is seen as such.
+    requestAnimationFrame(() => {
+      const container = containerReference.current;
+      const { activeElement } = document;
+      if (!container || (activeElement && isTextEntry(activeElement) && isComposerOwned(activeElement, container))) {
+        return;
+      }
+      wasPressedInside.current = false;
+      isAwaitingNextTouch.current = false;
+      if (activeElement instanceof HTMLElement && isComposerOwned(activeElement, container)) {
+        // Its blur leaves, through `handleBlur`.
+        activeElement.blur();
+        return;
+      }
+      onExitReference.current?.();
+    });
+  }, [containerReference]);
+
+  return { handleBlur, handleRelease };
 }

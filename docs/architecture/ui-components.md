@@ -162,7 +162,7 @@ Every overlay mounts in the one persistent overlay root (`OverlayRoot`, rendered
 - `@taucad/ui/components/sheet`: Owns the open state and focus lifecycle for a side sheet.
   - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - `@taucad/ui/components/drawer`: Owns the open state and gesture lifecycle for a drawer.
-  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `drawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `drawerGroupCardClass`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
+  - Exports: `drawerActionClass`, `drawerBarTitleClass`, `DrawerGrabStrip`, `DrawerAction`, `DrawerBar`, `Drawer`, `DrawerNestedRoot`, `DrawerPushPage`, `DrawerPortal`, `DrawerOverlay`, `DrawerTrigger`, `DrawerClose`, `DrawerHandle`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`, `DrawerList`, `DrawerDivider`, `DrawerGroup`, `DrawerGroupLabel`, `drawerGroupCardClass`, `DrawerPinnedBottom`, `drawerListItemClass`, `drawerRowAttributes`, `drawerRowClass`, `useIsInsideDrawer`
   - Types: `DrawerFit`, `DrawerPlacement`, `DrawerPushPageProperties`, `DrawerReach`
 - `@taucad/ui/components/popover`: Coordinate an anchored non-modal surface.
   - Exports: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
@@ -200,8 +200,8 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui/components/tabs`: Provide the ARIA tabs pattern.
   - Exports: `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `TabsContents`
   - Types: `TabsProps`, `TabsListProps`, `TabsTriggerProps`, `TabsContentProps`, `TabsContentsProps`
-- `@taucad/ui/components/tab-bar.variants`: Classes for the bar: a grid of equal columns, 8px apart (`touch-gap-2`, so each item reaches 4px along the bar), that gives each item 4px of block reach and puts the home-indicator inset below the row.
-  - Exports: `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
+- `@taucad/ui/components/tab-bar.variants`: The floating chrome's surface, shared by the tab bar and the phone top bar's controls so both read as one layer over the viewer: a hairline edge, an opaque fill and a soft shadow.
+  - Exports: `floatingChromeClass`, `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
 - `@taucad/ui-kit/components/responsive-tabs`: Responsive tabs component that switches between:
   - Exports: `ResponsiveTabs`
   - Types: `ResponsiveTabItem`

@@ -10,10 +10,15 @@ import {
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
   chatComposerCollapsibleControlsClassName,
+  chatComposerCollapsedBoxClassName,
+  chatComposerCollapsedEditorAreaClassName,
+  chatComposerCollapsedEditorEndClassName,
+  chatComposerCollapsedEditorTextClassName,
   chatComposerEditorAreaClassName,
   chatComposerEditorTextClassName,
   chatComposerMainEditorAreaClassName,
   chatComposerModelPillProps,
+  chatComposerPaddingClassName,
   chatComposerPlaceholder,
 } from '@taucad/chat-ui/components/chat-input-styles';
 import { ServedSendButton } from '#components/chat/chat-textarea-submit-button.js';
@@ -31,6 +36,20 @@ import type { HandOffTarget } from '#components/hand-off/hand-off-store.js';
  * draft queues as any Enter does; the composer replays it only when the chat's record holds that text.
  */
 export const projectComposerBox = { [handOffBoxAttribute]: '', [draftHintAttribute]: '' } as const;
+
+/**
+ * The served composer box's own classes, the rich composer box's: its insets and its one-row rest on a phone, drawn
+ * from the same shared classes (`data-composer-rest` marks the box `composer-collapsed:` reads while it is empty and
+ * unfocused), so the frame's placeholder, + and Send land where the live composer draws them.
+ */
+export const servedComposerBox = { 'data-composer-rest': '' } as const;
+
+/** The served composer box's insets and collapsed rest; the caller adds its border, fill and corners. */
+export const servedComposerBoxClassName = cn(
+  chatComposerPaddingClassName,
+  chatComposerCollapsedBoxClassName,
+  'composer-collapsed:min-h-0',
+);
 
 /**
  * The project composer's hand-off, scoped to the project in the route: the placeholder serves it and the live
@@ -73,8 +92,9 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
   const { surface, scope } = target;
   return (
     /* The composer's own column inside the frame's box, with the composer frame's top inset, so the input row and the
-     * bar sit where the rich composer's do (F7b). The served recorder marks it before React hydrates it. */
-    <div className='flex min-h-0 flex-1 flex-col pt-3' suppressHydrationWarning {...projectComposerBox}>
+     * bar sit where the rich composer's do (F7b): its insets are the box's (`servedComposerBoxClassName`). The served
+     * recorder marks it before React hydrates it. */
+    <div className='flex min-h-0 flex-1 flex-col' suppressHydrationWarning {...projectComposerBox}>
       {/* Says a queued send's cancellation aloud (the send itself is shown by Send's pending state); the served recorder writes it. */}
       <span
         data-slot={queuedSendStatusSlot}
@@ -89,9 +109,15 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
         scope={scope}
         label='Chat message'
         placeholder={chatComposerPlaceholder}
-        className={cn(chatComposerEditorAreaClassName, chatComposerMainEditorAreaClassName)}
+        className={cn(
+          chatComposerEditorAreaClassName,
+          chatComposerMainEditorAreaClassName,
+          chatComposerCollapsedEditorAreaClassName,
+          chatComposerCollapsedEditorEndClassName,
+        )}
         inputClassName={cn(
           chatComposerEditorTextClassName,
+          chatComposerCollapsedEditorTextClassName,
           'block resize-none bg-transparent outline-none field-sizing-content placeholder:text-muted-foreground',
         )}
       />
@@ -113,7 +139,7 @@ export function ProjectComposerHandOff({ target }: { readonly target: HandOffTar
  */
 function ServedComposerBar(): React.JSX.Element {
   return (
-    <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto mb-2 shrink-0')}>
+    <div data-slot='composer-bar' className={cn(chatComposerBarClassName, 'mt-auto shrink-0')}>
       <div inert data-slot='composer-left' className={chatComposerBarLeftClassName}>
         <Button {...chatComposerAddTriggerProps} aria-label={chatComposerAddMenuTitle}>
           <Plus className='size-4' aria-hidden='true' />

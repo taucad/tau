@@ -471,12 +471,9 @@ describe('ChatInterfaceMobile', () => {
 
     const surface = await screen.findByRole('region', { name: 'Chat' });
     const drawer = surface.closest<HTMLElement>('[data-slot="drawer-content"]')!;
-    // A handle-only drawer's grabber is the height slider whose target reaches over the header's grab strip.
+    // A handle-only drawer's grabber is the height slider; the pane's header is a grab strip of its own (`PaneHeader`).
     expect(within(drawer).getByRole('slider', { name: 'Drawer height' })).toHaveAttribute('data-slot', 'drawer-handle');
-    expect(drawer).toHaveClass(
-      'has-[[data-drawer-grab-strip]]:[--drawer-handle-reach:var(--drawer-grab-strip-height)]',
-      '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
-    );
+    expect(drawer).toHaveClass('[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]');
     // The site's surface replaces the primitive's default ground, never both, and no pane swaps it for its own.
     expect(drawer).not.toHaveClass('[--drawer-surface:var(--drawer-ground)]');
     expect(drawer.className).not.toContain('parameters-panel-body');
@@ -507,14 +504,15 @@ describe('ChatInterfaceMobile', () => {
     expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
   });
 
-  it('should hold the model above the nav and its home-indicator inset while no surface is open', () => {
+  it('should run the model under the floating nav, lifting the viewer dock above it, while no surface is open', () => {
     state.drawerOpen = false;
     state.activeTab = 'viewer';
     renderShell();
 
     const viewerBox = screen.getByRole('button', { name: 'Viewer controls' }).parentElement!;
-    expect(viewerBox.style.paddingBottom).toBe('var(--nav-offset)');
-    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_env(safe-area-inset-bottom))]');
+    expect(viewerBox.style.paddingBottom).toBe('0px');
+    expect(viewerBox).toHaveClass('[&_[data-slot=viewer-controls-dock]]:mb-(--nav-offset)');
+    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_var(--nav-gap))]');
   });
 
   /* Progressive Loading Policy rules 17 and 21: a sheet at full covers the viewer, which is inert there, so the sheet

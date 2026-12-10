@@ -1,3 +1,4 @@
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
@@ -85,16 +86,23 @@ vi.mock('#hooks/use-privacy-preferences.js', () => ({
     preferences: allowsAiTraining === undefined ? undefined : { allowsAiTraining, allowsUsageMetrics: true },
   }),
 }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project-1' }) }));
+const ratedProject = projectIdSchema.parse('proj_RatedRatedRatedRated0');
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ projectId: 'project-1', cloudProjectId: ratedProject }),
+}));
 vi.mock('#hooks/chat-session-store-provider.js', () => ({ useChatSessionStore: () => store }));
+const purposesAsked = vi.fn();
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({
-  useTelemetryPurposes: () => ({
-    isAllowed: (purpose: string) => allowed && purpose === 'feedback',
-    stateOf: () => ({ refusal }),
-    canDecide,
-    decide,
-    isDeciding: false,
-  }),
+  useTelemetryPurposes: (options: unknown) => {
+    purposesAsked(options);
+    return {
+      isAllowed: (purpose: string) => allowed && purpose === 'feedback',
+      stateOf: () => ({ refusal }),
+      canDecide,
+      decide,
+      isDeciding: false,
+    };
+  },
 }));
 
 describe('ChatMessageRating', () => {
@@ -110,6 +118,16 @@ describe('ChatMessageRating', () => {
       files.set(path, bytes);
     });
     store.ratings = openRatings();
+  });
+
+  /* Route-key cloud identity S12: the consent question names the cloud project; the device's record keeps the route. */
+  it('asks consent for the cloud project the copy holds, and keeps the rating under the route', () => {
+    const rated = rateRun();
+    render(<ChatMessageRating messageId='reply-2' />);
+    fireEvent.click(screen.getByRole('button', { name: 'Good reply' }));
+
+    expect(purposesAsked).toHaveBeenCalledWith({ projectId: ratedProject, enabled: true });
+    expect(rated).toHaveBeenCalledWith('project-1', { chatId: 'chat-1', runId: 'run_1' }, 'positive');
   });
 
   it('rates the ended run that answered the turn once, and then shows only that choice', async () => {

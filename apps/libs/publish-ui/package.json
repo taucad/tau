@@ -53,6 +53,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@taucad/files-ui": "workspace:*",
     "@taucad/types": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
@@ -65,6 +66,7 @@
   "dependencies": {
     "@tanstack/react-query": "catalog:",
     "@taucad/filesystem": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/share": "workspace:*",
     "@taucad/ui": "workspace:*",

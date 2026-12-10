@@ -7,6 +7,8 @@ import { toast } from '@taucad/ui/components/sonner';
 import { copyText } from '@taucad/ui/utils/clipboard';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { PublicationEmailTagsField, getPublicationEmailTagsError } from '#components/publish/publication-email-tags.js';
 
 /** One person invited to a project's cloud link, as `GET /v1/projects/:id/share` lists them. */
@@ -23,8 +25,11 @@ export type PublicationAccessGrant = {
 
 type PublicationAccessPanelProps = {
   readonly apiBaseUrl: string;
-  /** The project whose cloud link this is; its invited people are kept on the link across every publish. */
-  readonly projectId: string;
+  /**
+   * The cloud project whose link this is, never a working copy's route key; its invited people are kept on the link
+   * across every publish.
+   */
+  readonly projectId: ProjectId;
   /** The link itself, for "Copy link" when an invite email could not be sent. */
   readonly shareUrl: string;
   readonly visibility: 'private' | 'public';
@@ -179,7 +184,7 @@ export function PublicationAccessPanel({
   const mutating = activeMutations > 0;
   const [isListExpanded, setIsListExpanded] = useState(false);
   const helpId = useId();
-  const endpoint = `${apiBaseUrl}/v1/projects/${encodeURIComponent(projectId)}/share/access`;
+  const endpoint = cloudProjectUrl(apiBaseUrl, projectId, 'share', 'access');
   const emailError = getPublicationEmailTagsError(pendingEmails);
   const controlsDisabled = mutating || visibilityMutating;
   const canAdd = visibility === 'private' && pendingEmails.length > 0 && !emailError && !controlsDisabled;

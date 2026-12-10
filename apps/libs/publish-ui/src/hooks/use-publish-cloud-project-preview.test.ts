@@ -4,11 +4,18 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { publishCloudProjectPreview, usePublishCloudProjectPreview } from '#hooks/use-publish-cloud-project-preview.js';
 
 // This test exercises the producer boundary: the app's session user, thumbnail and API base arrive as inputs.
 const apiBaseUrl = (): string => 'https://api.test/';
 const readyThumbnail = (url?: string) => ({ url, status: 'ready' }) as const;
+const project = projectIdSchema.parse('proj_PrevwPrevwPrevwPrevwP');
+const otherProject = projectIdSchema.parse('proj_OthrPOthrPOthrPOthrP0');
+/* The hook's saved-preview set lives for the module, so the backfill test uses an id no other test uses. */
+const project2012 = projectIdSchema.parse('proj_Issue2012Issue2012Is0');
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -45,7 +52,7 @@ describe('saved catalog preview producer', () => {
     vi.stubGlobal('fetch', fetcher);
     await publishCloudProjectPreview({
       apiBaseUrl,
-      projectId: 'project',
+      projectId: project,
       source: 'blob:local-thumbnail',
       createOnly: true,
       signal: new AbortController().signal,
@@ -53,7 +60,7 @@ describe('saved catalog preview producer', () => {
     expect(dimensions).toEqual([[768, 576]]);
     expect(close).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenLastCalledWith(
-      'https://api.test/v1/projects/project/preview',
+      `https://api.test/v1/projects/${project}/preview`,
       expect.objectContaining({
         headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' },
         method: 'PUT',
@@ -87,7 +94,7 @@ describe('saved catalog preview producer', () => {
     const { result, rerender, unmount } = renderHook(
       ({ enabled }) =>
         usePublishCloudProjectPreview({
-          projectId: 'project',
+          projectId: project,
           enabled,
           captureEnabled: true,
           userId: 'owner',
@@ -124,7 +131,7 @@ describe('saved catalog preview producer', () => {
       const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
       const { result, rerender, unmount } = renderHook((props) => usePublishCloudProjectPreview(props), {
         initialProps: {
-          projectId: 'project',
+          projectId: project,
           enabled: false,
           captureEnabled: true,
           userId: 'owner',
@@ -137,7 +144,7 @@ describe('saved catalog preview producer', () => {
         result.current(new Uint8Array([1]));
       });
       const userId = change === 'account' ? 'other' : 'owner';
-      const projectId = change === 'project' ? 'other-project' : 'project';
+      const projectId = change === 'project' ? otherProject : project;
       const scope = { projectId, userId, thumbnail: readyThumbnail(), apiBaseUrl };
       rerender({ ...scope, enabled: false, captureEnabled: change !== 'disconnect' });
       await act(async () => {
@@ -151,7 +158,6 @@ describe('saved catalog preview producer', () => {
 
   it('should backfill a project the server already holds a preview for once per session, not on every open', async () => {
     // Tau #2012: each open re-sent the create-only backfill and the API answered 412 every time.
-    // The hook's saved-preview set lives for the module, so this test uses ids no other test uses.
     const scope = { userId: 'owner-2012', thumbnail: readyThumbnail('blob:local-thumbnail'), apiBaseUrl };
     vi.stubGlobal(
       'createImageBitmap',
@@ -179,12 +185,9 @@ describe('saved catalog preview producer', () => {
     const uploads = (): number => fetcher.mock.calls.filter(([input]) => urlOf(input).startsWith('https:')).length;
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
-    const first = renderHook(
-      () => usePublishCloudProjectPreview({ ...scope, projectId: 'project-2012', enabled: true }),
-      {
-        wrapper,
-      },
-    );
+    const first = renderHook(() => usePublishCloudProjectPreview({ ...scope, projectId: project2012, enabled: true }), {
+      wrapper,
+    });
     await waitFor(() => {
       expect(uploads()).toBe(1);
     });
@@ -193,7 +196,7 @@ describe('saved catalog preview producer', () => {
     });
     first.unmount();
     const second = renderHook(
-      () => usePublishCloudProjectPreview({ ...scope, projectId: 'project-2012', enabled: true }),
+      () => usePublishCloudProjectPreview({ ...scope, projectId: project2012, enabled: true }),
       {
         wrapper,
       },
@@ -206,6 +209,64 @@ describe('saved catalog preview producer', () => {
     expect(uploads()).toBe(1);
     second.unmount();
     client.clear();
+  });
+
+  it("should save a working copy's preview under its cloud project, and send nothing before that is known", async () => {
+    // Route-key cloud identity S7: the open copy's route key named the preview, and the API answered 404.
+    const copy = mintWorkingCopyFixture();
+    const unresolved: { projectId: ProjectId | undefined } = { projectId: undefined };
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 768, height: 576, close: vi.fn() })),
+    );
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        public width = 768;
+        public height = 576;
+        public getContext() {
+          return { drawImage: vi.fn() };
+        }
+        public async convertToBlob() {
+          return new Blob([new Uint8Array([1])], { type: 'image/webp' });
+        }
+      },
+    );
+    const fetcher = vi.fn<typeof fetch>(async () => new Response());
+    vi.stubGlobal('fetch', fetcher);
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const { result, rerender, unmount } = renderHook(
+      ({ projectId }) =>
+        usePublishCloudProjectPreview({
+          projectId,
+          enabled: true,
+          backfill: false,
+          userId: 'owner-s7',
+          thumbnail: readyThumbnail(),
+          apiBaseUrl,
+        }),
+      {
+        initialProps: unresolved,
+        wrapper: ({ children }) => createElement(QueryClientProvider, { client }, children),
+      },
+    );
+    act(() => {
+      result.current(new Uint8Array([1]));
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    rerender({ projectId: copy.projectId });
+    act(() => {
+      result.current(new Uint8Array([1]));
+    });
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalledOnce();
+    });
+    const [url] = fetcher.mock.calls[0] ?? [];
+    expect(url).toBe(`https://api.test/v1/projects/${copy.projectId}/preview`);
+    expect(url).not.toContain(copy.routeKey);
+    unmount();
+    client.clear();
+    copy.forget();
   });
 
   it('should release the bitmap and refuse oversized derivatives without uploading', async () => {
@@ -232,7 +293,7 @@ describe('saved catalog preview producer', () => {
     await expect(
       publishCloudProjectPreview({
         apiBaseUrl,
-        projectId: 'project',
+        projectId: project,
         source: 'blob:local-thumbnail',
         signal: new AbortController().signal,
       }),

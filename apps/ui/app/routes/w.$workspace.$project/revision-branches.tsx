@@ -306,10 +306,12 @@ const isConflictLine = (line: string | undefined): line is `conflicts/${string}`
  * back from here (I11).
  *
  * @param props - The conflict.
- * @returns The button and its confirmation, or nothing for anyone but the owner of a connected project.
+ * @returns The button and its confirmation, or nothing for anyone but the owner of a connected project whose cloud
+ *   project is known.
  */
 function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFacet }): React.JSX.Element | undefined {
-  const { projectId } = useProject();
+  /* Tau Cloud holds the line under the cloud project, never under the open copy's route key (route-key cloud identity S6). */
+  const { cloudProjectId } = useProject();
   const status = useRevisionStatus();
   const role = useProjectRole();
   const { syncNow } = useRevisionCommands();
@@ -323,14 +325,15 @@ function ConflictDismissal({ conflict }: { readonly conflict: RevisionConflictFa
     line === conflict.into ||
     status?.remote.kind !== 'tau' ||
     status.remote.phase !== 'connected' ||
-    role !== 'owner'
+    role !== 'owner' ||
+    cloudProjectId === undefined
   ) {
     return undefined;
   }
   const names = conflict.paths.map(({ path }) => path);
   const remove = async (): Promise<void> => {
     setRemoval({ isBusy: true, error: undefined });
-    const answer = await requestRefRemoval(projectId, `refs/heads/${line}`);
+    const answer = await requestRefRemoval(cloudProjectId, `refs/heads/${line}`);
     if (answer.kind === 'removed') {
       setRemoval(undefined);
       syncNow();

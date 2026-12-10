@@ -8,7 +8,12 @@
 import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { generateProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
+
+/* The store's key (`prj_1`) is the project's route key; the read names the cloud project the route's copy holds (D8). */
+const cloudProjectId = generateProjectId();
 
 /* The app's API origin, with the trailing `/` the store drops. */
 const { getPushRecords, holdRevisionGraph, refreshPushRecords, resetPushRecords } = createRevisionPushStore({
@@ -76,7 +81,7 @@ describe('the push store', () => {
       'prj_1',
       [...parents].map(([revisionId, of]) => ({ revisionId, parents: of })),
     );
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: undefined });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
     await waitFor(() => {
       expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
     });
@@ -85,7 +90,7 @@ describe('the push store', () => {
     expect(getPushRecords('prj_1', 'user-a')?.memberCount).toBe(1);
 
     /* A second open asks for nothing; a settled backup reads what follows generation 4. */
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: undefined });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
     fetchMock.mockResolvedValueOnce(
       answer({
         format: 1,
@@ -100,14 +105,14 @@ describe('the push store', () => {
         members,
       }),
     );
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: 'backedUp:m5' });
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: 'backedUp:m5' });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: 'backedUp:m5' });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: 'backedUp:m5' });
     await waitFor(() => {
       expect(getPushRecords('prj_1', 'user-a')?.pushOf('m5')?.generation).toBe(5);
     });
     expect(urls()).toEqual([
-      'https://api.test.local/v1/projects/prj_1/git/pushes?after=0',
-      'https://api.test.local/v1/projects/prj_1/git/pushes?after=4',
+      `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=0`,
+      `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=4`,
     ]);
   });
 
@@ -120,35 +125,58 @@ describe('the push store', () => {
         ...(next === undefined ? {} : { next }),
       });
     fetchMock.mockResolvedValueOnce(page(1, 1)).mockResolvedValueOnce(page(2));
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: undefined });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
     await waitFor(() => {
       expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
     });
     expect(urls()).toEqual([
-      'https://api.test.local/v1/projects/prj_1/git/pushes?after=0',
-      'https://api.test.local/v1/projects/prj_1/git/pushes?after=1',
+      `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=0`,
+      `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=1`,
     ]);
   });
 
   it('resolves nothing for an account that is not a member, and asks no more', async () => {
     fetchMock.mockResolvedValue(answer({ statusCode: 404 }, 404));
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-z', token: undefined });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-z', token: undefined });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     await Promise.resolve();
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-z', token: 'backedUp:m5' });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-z', token: 'backedUp:m5' });
     expect(getPushRecords('prj_1', 'user-z')).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps each account its own answer for the same project', async () => {
     fetchMock.mockResolvedValueOnce(answer({ format: 1, pushes: [], members }));
-    refreshPushRecords({ projectId: 'prj_1', accountId: 'user-a', token: undefined });
+    refreshPushRecords({ projectId: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
     await waitFor(() => {
       expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
     });
     expect(getPushRecords('prj_1', 'user-b')).toBeUndefined();
     expect(getPushRecords(undefined, 'user-a')).toBeUndefined();
+  });
+
+  /* Route-key cloud identity S1, D8: a working copy's minted route key keys the store, and the read names its project. */
+  it('reads a working copy under its cloud project and keeps its records under its route key', async () => {
+    const copy = mintWorkingCopyFixture();
+    try {
+      fetchMock.mockResolvedValueOnce(answer({ format: 1, pushes: [], members }));
+      refreshPushRecords({
+        projectId: copy.routeKey,
+        cloudProjectId: copy.projectId,
+        accountId: 'user-a',
+        token: undefined,
+      });
+      await waitFor(() => {
+        expect(getPushRecords(copy.routeKey, 'user-a')).toBeDefined();
+      });
+
+      expect(urls()).toEqual([`https://api.test.local/v1/projects/${copy.projectId}/git/pushes?after=0`]);
+      expect(urls().join(' ')).not.toContain(copy.routeKey);
+      expect(getPushRecords(copy.projectId, 'user-a')).toBeUndefined();
+    } finally {
+      copy.forget();
+    }
   });
 });

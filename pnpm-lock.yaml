@@ -4482,6 +4482,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../../packages/filesystem
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
@@ -4516,6 +4519,9 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
     devDependencies:
+      '@taucad/files-ui':
+        specifier: workspace:*
+        version: link:../files-ui
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -4571,6 +4577,9 @@ importers:
         specifier: workspace:*
         version: link:../../../libs/utils
     devDependencies:
+      '@taucad/files-ui':
+        specifier: workspace:*
+        version: link:../files-ui
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2

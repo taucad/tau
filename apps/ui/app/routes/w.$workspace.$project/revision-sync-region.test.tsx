@@ -5,7 +5,7 @@
  * for a given `RemoteFacet` — no worker, no actor, no network.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -17,6 +17,8 @@ import type { RevisionSyncRegionProps } from '#routes/w.$workspace.$project/revi
 import { GithubRequestError } from '#lib/github-connections.js';
 import type * as GithubConnectionsModule from '#lib/github-connections.js';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
@@ -1547,6 +1549,7 @@ describe('RevisionSyncRegion refusals and plan gates', () => {
  */
 describe('RevisionSyncRegion collaborators', () => {
   const connected = facet({ kind: 'tau', phase: 'connected' });
+  const sharedProject = projectIdSchema.parse('proj_SharedSharedShared100');
 
   const answer = (
     rows: readonly unknown[],
@@ -1589,11 +1592,14 @@ describe('RevisionSyncRegion collaborators', () => {
       { email: 'sam@example.test', role: 'read', status: 'pending', expiresAt: '2026-10-02T00:00:00.000Z' },
       { email: 'old@example.test', role: 'read', status: 'revoked', expiresAt: '2026-10-02T00:00:00.000Z' },
     ]);
-    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'owner', projectId: 'proj_1' });
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'owner', cloudProjectId: sharedProject });
 
     const backup = screen.getByRole('status', { name: 'Backup status' });
     expect(await within(backup).findByText('Shared with 2 people')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('https://api.test/v1/projects/proj_1/collaborators', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://api.test/v1/projects/${sharedProject}/collaborators`,
+      expect.anything(),
+    );
     expect(screen.queryByRole('textbox', { name: 'Email address' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Collaborators' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Email address' })).toBeNull();
@@ -1601,12 +1607,39 @@ describe('RevisionSyncRegion collaborators', () => {
 
   it('says nothing about sharing when nobody else has access', async () => {
     const fetchMock = answer([]);
-    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'owner', projectId: 'proj_1' });
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), { role: 'owner', cloudProjectId: sharedProject });
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
     });
     expect(screen.queryByText(/^Shared with/u)).toBeNull();
+  });
+
+  /* Route-key cloud identity S2: the open copy's route key named the listing, and the API answered 404. */
+  it('reads the count by the cloud project a working copy holds, and nothing before that is known', async () => {
+    const copy = mintWorkingCopyFixture();
+    const fetchMock = answer([
+      { email: 'maya@example.test', role: 'write', status: 'accepted', expiresAt: '2026-10-02T00:00:00.000Z' },
+    ]);
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), {
+      role: 'owner',
+      projectId: copy.routeKey,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    cleanup();
+
+    renderRegion(connected, syncFacet({ state: 'backedUp' }), {
+      role: 'owner',
+      projectId: copy.routeKey,
+      cloudProjectId: copy.projectId,
+    });
+    expect(await screen.findByText('Shared with 1 person')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://api.test/v1/projects/${copy.projectId}/collaborators`,
+      expect.anything(),
+    );
+    expect(fetchMock.mock.calls.every(([url]) => !String(url).includes(copy.routeKey))).toBe(true);
+    copy.forget();
   });
 
   /* N4: collaboration is a Tau Cloud fact, and the listing is the owner's. */
@@ -1620,7 +1653,7 @@ describe('RevisionSyncRegion collaborators', () => {
     { name: 'a view-only collaborator', remote: connected, role: 'read' },
   ] as const)('reads no listing for $name', ({ remote, role }) => {
     const fetchMock = answer([]);
-    renderRegion(remote, syncFacet({ state: 'backedUp' }), { role, projectId: 'proj_1' });
+    renderRegion(remote, syncFacet({ state: 'backedUp' }), { role, cloudProjectId: sharedProject });
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByText(/^Shared with/u)).toBeNull();

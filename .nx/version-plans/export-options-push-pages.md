@@ -1,6 +1,6 @@
 ---
 viewer: minor
-workbench-panes: patch
+workbench-panes: minor
 ---
 
 On a phone inside a docked drawer, the Export pane's file, format and options are drawer rows in one card, and the export options open as a pushed page. In that page every choice and every nested group (an object, a discriminated union, a `oneOf`/`anyOf` choice or an array) is a card row that pushes its own page, to any depth, as viewer settings do. Desktop is unchanged.

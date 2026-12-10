@@ -1,12 +1,199 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClassValue } from 'clsx';
+import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+import { Box, Copy, FileCode, FilePlus, FolderOpen, FolderTree, XCircle } from 'lucide-react';
+import { useSelector } from '@xstate/react';
 import { FloatingPanel, FloatingPanelContent, PaneHeader } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
-import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import { Button } from '@taucad/ui/components/button';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import type { ComboBoxGroup } from '@taucad/ui/components/combobox-responsive';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@taucad/ui/components/dropdown-menu';
+import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
-import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
+import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { DockviewTabIcon } from '#components/panes/dockview-tab.js';
+import { DockviewOpenFilesComboBox, useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
+import { closeAllFilePanels, panelFilePath } from '#components/panes/tab-context-menu-actions.js';
+import { useFileTabActions } from '#components/panes/use-file-tab-actions.js';
+import { useProject } from '#hooks/use-project.js';
+import { NativeFileManagerIcon } from '#hooks/use-native-file-manager.js';
+import {
+  getWorkbenchTabIcon,
+  WorkbenchDockview,
+  workbenchFilePanels,
+} from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import {
+  projectWorkspaceKeyCombinations,
+  useProjectWorkspace,
+  useWorkspaceLayoutReady,
+} from '#routes/w.$workspace.$project/project-workspace-context.js';
+import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
+import { requestWorkbenchNewFile } from '#routes/w.$workspace.$project/workbench-reveal.js';
 
 export const keyCombinationEditor = projectWorkspaceKeyCombinations.editor;
 
+const openFileAction = 'action:open-file';
+const newFileAction = 'action:new-file';
+const closeAllAction = 'action:close-all';
+
+/** The Open files page's action cards: open or start a file, then close them all. */
+const openFilesActions: readonly ComboBoxGroup[] = [
+  {
+    key: 'file-actions',
+    rows: [
+      { value: openFileAction, title: 'Open file', leading: { icon: <FolderOpen aria-hidden /> } },
+      { value: newFileAction, title: 'New file', leading: { icon: <FilePlus aria-hidden /> } },
+    ],
+  },
+  {
+    key: 'close-files',
+    rows: [{ value: closeAllAction, title: 'Close all files', leading: { icon: <XCircle aria-hidden /> } }],
+  },
+];
+
+const isOpenFileActionKeptOpen = (value: string): boolean => value === openFileAction;
+
+/** A file's folder, `''` for the project root. */
+const folderOf = (path: string | undefined): string => {
+  const slash = path?.lastIndexOf('/') ?? -1;
+  return path === undefined || slash <= 0 ? '' : path.slice(0, slash);
+};
+
+type EditorHeaderProperties = Readonly<{
+  titleControl?: React.ReactNode;
+  closeShortcut?: string;
+}>;
+
+/**
+ * The phone Editor's header with the shown file's actions behind its ⋯ (Mobile UI Policy, Rule 6a): the desktop tab
+ * menu's actions from the same hook, without split or close to the left or right. The items are the menu's own
+ * children, so its separators part them into cards.
+ */
+function EditorFileHeader({
+  panel,
+  containerApi,
+  titleControl,
+  closeShortcut,
+}: EditorHeaderProperties &
+  Readonly<{
+    panel: IDockviewPanel;
+    containerApi: DockviewApi;
+  }>): React.JSX.Element {
+  const filePath = panelFilePath(panel);
+  const actions = useFileTabActions({ api: panel.api, containerApi, filePath, revealTarget: 'files-pane' });
+  const hasOtherFiles = workbenchFilePanels(containerApi).length > 1;
+  const { revealInFileManager } = actions;
+  return (
+    <PaneHeader
+      title='Editor'
+      titleControl={titleControl}
+      closeShortcut={closeShortcut}
+      className='md:hidden'
+      menu={
+        <>
+          <DropdownMenuItem onSelect={actions.openInViewer}>
+            <Box aria-hidden />
+            Open in viewer
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={actions.revealInFiles}>
+            <FolderTree aria-hidden />
+            Reveal in Files
+          </DropdownMenuItem>
+          {revealInFileManager && filePath ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                void revealInFileManager.reveal(filePath);
+              }}
+            >
+              <NativeFileManagerIcon icon={revealInFileManager.icon} />
+              {revealInFileManager.label}
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem onSelect={actions.copyPath}>
+            <Copy aria-hidden />
+            Copy path
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={actions.close}>
+            <CloseIcon aria-hidden />
+            Close file
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!hasOtherFiles} onSelect={actions.closeOtherFiles}>
+            <XCircle aria-hidden />
+            Close other files
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={actions.closeAllFiles}>
+            <XCircle aria-hidden />
+            Close all files
+          </DropdownMenuItem>
+        </>
+      }
+    />
+  );
+}
+
+/** The phone Editor's file state: the open files, the shown one, and the main file opened when nothing is. */
+function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean) {
+  const { editorRef, mainEntryPath } = useProject();
+  const workspace = useProjectWorkspace({ enableNoContext: true });
+  const isLayoutReady = useWorkspaceLayoutReady();
+  const panels = useDockviewPanels(isEnabled ? api : undefined);
+  const filePanels = useMemo(() => (api ? workbenchFilePanels({ panels }) : []), [api, panels]);
+  const shownPanel = filePanels.find((panel) => panel.id === api?.activePanel?.id);
+  const hasOpenFiles = useSelector(editorRef, (state) => state.context.openFiles.length > 0);
+
+  /* Nothing open: the project's main file, once, after the saved layout has had its turn to open its files. Once it has
+   * opened or failed here, an Editor emptied later shows the empty state instead of opening it again. */
+  const mainRequested = useRef(false);
+  const [mainOutcome, setMainOutcome] = useState<'opened' | 'failed'>();
+  useEffect(() => {
+    if (!isEnabled || !api || !isLayoutReady || hasOpenFiles || mainRequested.current || !mainEntryPath) {
+      return;
+    }
+    mainRequested.current = true;
+    editorRef.send({ type: 'openFile', path: mainEntryPath, source: 'user' });
+  }, [api, editorRef, hasOpenFiles, isEnabled, isLayoutReady, mainEntryPath]);
+  useEffect(() => {
+    const opened = editorRef.on('fileOpened', () => {
+      setMainOutcome('opened');
+    });
+    const failed = editorRef.on('fileOpenFailed', (event) => {
+      if (event.path === mainEntryPath) {
+        setMainOutcome((current) => current ?? 'failed');
+      }
+    });
+    return () => {
+      opened.unsubscribe();
+      failed.unsubscribe();
+    };
+  }, [editorRef, mainEntryPath]);
+
+  const openFile = useCallback(
+    (path: string) => {
+      editorRef.send({ type: 'openFile', path, source: 'user' });
+    },
+    [editorRef],
+  );
+  const openPanel = workspace?.openPanel;
+  const startNewFile = useCallback(() => {
+    requestWorkbenchNewFile(editorRef, { parentPath: folderOf(shownPanel ? panelFilePath(shownPanel) : undefined) });
+    openPanel?.('files');
+  }, [editorRef, openPanel, shownPanel]);
+
+  const isEmpty = filePanels.length === 0 && !hasOpenFiles && (!mainEntryPath || mainOutcome !== undefined);
+  return { filePanels, shownPanel, openFile, startNewFile, isEmpty };
+}
+
+/**
+ * The phone Editor: one file at a time under the pane's header (Mobile UI Policy, Rule 6a). The title pill names the
+ * shown file and pushes the Open files page; ⋯ pushes the file's actions. The workbench dock stays mounted under it,
+ * projected to the shown file, with no tab strip, split, utility tab or launcher (`WorkbenchDockview`). With no file
+ * open it opens the project's main file, as the desktop Editor shortcut does.
+ */
 export function ChatEditorLayout({
   className,
   isExpanded = true,
@@ -21,14 +208,93 @@ export function ChatEditorLayout({
   };
 
   const { formattedKeyCombination: formattedEditorKeyCombination } = useKeybinding(keyCombinationEditor, toggleEditor);
+  const isMobile = useIsMobile();
+  const [api, setApi] = useState<DockviewApi>();
+  const { filePanels, shownPanel, openFile, startNewFile, isEmpty } = usePhoneEditor(api, isMobile);
+  const [isOpenFilesShown, setIsOpenFilesShown] = useState(false);
+  const [isFilePickerShown, setIsFilePickerShown] = useState(false);
+  const shownPath = shownPanel ? panelFilePath(shownPanel) : undefined;
+
+  const handleOpenFilesAction = useCallback(
+    (value: string) => {
+      if (value === openFileAction) {
+        setIsFilePickerShown(true);
+      } else if (value === newFileAction) {
+        startNewFile();
+      } else if (value === closeAllAction && api) {
+        closeAllFilePanels(api);
+      }
+    },
+    [api, startNewFile],
+  );
+
+  const titleControl =
+    isMobile && shownPanel && api ? (
+      <DockviewOpenFilesComboBox
+        panels={filePanels}
+        shownPanel={shownPanel}
+        getIcon={getWorkbenchTabIcon}
+        actions={openFilesActions}
+        isActionKeptOpen={isOpenFileActionKeptOpen}
+        isOpen={isOpenFilesShown}
+        onOpenChange={setIsOpenFilesShown}
+        onAction={handleOpenFilesAction}
+      >
+        <TitleCapsule
+          title={shownPanel.api.title ?? shownPanel.id}
+          aria-description='Switch file'
+          leading={
+            <DockviewTabIcon title={shownPanel.api.title ?? shownPanel.id} icon={getWorkbenchTabIcon(shownPanel)} />
+          }
+        />
+      </DockviewOpenFilesComboBox>
+    ) : undefined;
 
   return (
     <FloatingPanel isOpen={isExpanded} side='right' onOpenChange={setIsExpanded}>
       <FloatingPanelContent>
-        <PaneHeader title='Editor' closeShortcut={formattedEditorKeyCombination} className='md:hidden' />
-        <div className={cn('h-full', className)}>
-          <WorkbenchDockview />
-        </div>
+        <PaneHeaderSlots>
+          {isMobile && shownPanel && api ? (
+            <EditorFileHeader
+              panel={shownPanel}
+              containerApi={api}
+              titleControl={titleControl}
+              closeShortcut={formattedEditorKeyCombination}
+            />
+          ) : (
+            <PaneHeader title='Editor' closeShortcut={formattedEditorKeyCombination} className='md:hidden' />
+          )}
+          <div className={cn('relative h-full min-h-0', className)}>
+            <WorkbenchDockview onApiChange={setApi} />
+            {isMobile && isEmpty ? (
+              <PanelEmptyState icon={FileCode} title='No file open' className='absolute inset-0 bg-background'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={() => {
+                    setIsFilePickerShown(true);
+                  }}
+                >
+                  <FolderOpen aria-hidden />
+                  Open file
+                </Button>
+              </PanelEmptyState>
+            ) : null}
+          </div>
+          {isMobile ? (
+            <FileSelector
+              isOpen={isFilePickerShown}
+              selectedFile={shownPath}
+              title='Open file'
+              description='Choose a file to open in the Editor.'
+              onOpenChange={setIsFilePickerShown}
+              onSelect={(path) => {
+                openFile(path);
+                setIsOpenFilesShown(false);
+              }}
+            />
+          ) : null}
+        </PaneHeaderSlots>
       </FloatingPanelContent>
     </FloatingPanel>
   );

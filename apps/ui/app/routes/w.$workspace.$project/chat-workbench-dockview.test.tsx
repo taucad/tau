@@ -1812,6 +1812,12 @@ describe('mounted Workbench user activation handoff', () => {
       onWillDragPanel: subscribe,
       onUnhandledDragOver: subscribe,
       onDidAddPanel: subscribe,
+      onDidAddGroup: subscribe,
+      onDidRemoveGroup: subscribe,
+      onDidLayoutFromJSON: subscribe,
+      groups: [],
+      hasMaximizedGroup: () => false,
+      exitMaximizedGroup: vi.fn(),
     });
     readyDockviewApi = dockview.api;
     mobileState.value = isMobile;
@@ -1834,14 +1840,16 @@ describe('mounted Workbench user activation handoff', () => {
     render(<WorkbenchDockview />);
     const chosen = dockview.panels.find((entry) => entry.id === 'chosen');
     expect(chosen).toBeDefined();
-    expect(chosen?.api.setActive).not.toHaveBeenCalled();
+    // A phone's Editor shows its one file at once (its projection); a desktop dock waits for the activation.
+    const shownAtMount = isMobile ? 1 : 0;
+    expect(chosen?.api.setActive).toHaveBeenCalledTimes(shownAtMount);
     expect(activateFile).toBeTypeOf('function');
     const snapshot = currentEditorSnapshot;
 
     act(() => activateFile?.('chosen-folder.md'));
 
     expect(currentEditorSnapshot).toBe(snapshot);
-    expect(chosen?.api.setActive).toHaveBeenCalledOnce();
+    expect(chosen?.api.setActive).toHaveBeenCalledTimes(shownAtMount + 1);
   });
 });
 

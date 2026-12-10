@@ -25,6 +25,9 @@
  * - a flagged or debug pane (Telemetry, Console, Print, Browser, Jobs, Terminal) drawn other than through
  *   `MobilePane`, or a body under `MobilePane` handing actions to the header other than through `PaneHeaderMenuFill`
  *   behind `useIsPaneHeaderHosted`, which is how Console came to keep a toolbar of its own under the header;
+ * - a dock that draws tabs or splits on a phone: the shared `Dockview` wrapper hides every tab strip under `md`, only
+ *   the reviewed shared preview drawer keeps its strip, the phone Editor names its shown file in a title capsule, and its
+ *   dock draws no utility tab, launcher or split there;
  * - a sheet header (`DrawerBar`) that holds a Close anywhere but its `start` slot, which is how the project sheet came
  *   to keep its name at the start and Close at the end after every pane had moved, and a phone sheet listed in
  *   `closeAtStartSheets` whose header no longer lays out through `DrawerBar`'s slots.
@@ -41,6 +44,8 @@ import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 const appRoot = import.meta.dirname;
 const projectRoute = join(appRoot, 'routes', 'w.$workspace.$project');
 const floatingPanelFile = join(appRoot, 'components', 'ui', 'floating-panel.tsx');
+const dockviewWrapperFile = join(appRoot, 'components', 'panes', 'dockview.tsx');
+const workbenchDockFile = join(projectRoute, 'chat-workbench-dockview.tsx');
 const mobileHostFile = join(projectRoute, 'chat-interface-mobile.tsx');
 const parametersPaneFile = join(
   appRoot,
@@ -291,6 +296,45 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     const surfaceOverrides = hostSource.match(/has-\[[^\]]*]]?:\[--drawer-surface:[^\]]*]/g) ?? [];
     expect(surfaceOverrides, 'no pane swaps the drawer surface for a ground of its own').toEqual([]);
     expect(hostSource).toContain('[--background:var(--drawer-surface)] [--sidebar-background:var(--drawer-surface)]');
+  });
+
+  it('should draw no tabs or splits on a phone by design: the shared Dockview wrapper hides every strip under md', () => {
+    const wrapper = readFileSync(dockviewWrapperFile, 'utf8');
+    expect(wrapper).toContain(
+      "export const phoneHiddenTabStripClass = 'max-md:[&_.dv-tabs-and-actions-container]:!hidden';",
+    );
+    expect(wrapper).toContain('!isTabStripKeptOnPhones && phoneHiddenTabStripClass');
+    const sources = sourceFiles(appRoot).map((file) => [relative(appRoot, file).replaceAll('\\', '/'), file] as const);
+    // No dock hides or keeps its strip by a rule of its own: the wrapper alone decides.
+    const ownRules = sources
+      .filter(([path]) => path !== 'components/panes/dockview.tsx')
+      .filter(([, file]) => readFileSync(file, 'utf8').includes('dv-tabs-and-actions-container]:!hidden'))
+      .map(([path]) => path);
+    expect(ownRules).toEqual([]);
+    // Only the shared preview's drawer, where the strip is the sheet's grab strip, keeps it (a follow-up rules on it).
+    const optOuts = sources
+      .filter(([path]) => path !== 'components/panes/dockview.tsx')
+      .filter(([, file]) => readFileSync(file, 'utf8').includes('isTabStripKeptOnPhones'))
+      .map(([path]) => path);
+    expect(optOuts).toEqual(['routes/w.$workspace.$project/chat-workbench-dockview.tsx']);
+    const workbench = readFileSync(workbenchDockFile, 'utf8');
+    expect(workbench).toContain("isTabStripKeptOnPhones={profile === 'shared'}");
+  });
+
+  it('should show one file in the phone Editor: a title capsule, no utility tab, launcher or strip action', () => {
+    const editor = readFileSync(join(projectRoute, 'chat-editor-layout.tsx'), 'utf8');
+    expect(editor, 'the pill names the shown file and lists the open files').toMatch(/titleControl=\{titleControl\}/u);
+    expect(editor).toContain('<DockviewOpenFilesComboBox');
+    const workbench = readFileSync(workbenchDockFile, 'utf8');
+    expect(workbench).toContain('leftHeaderActionsComponent={isPhoneProjection ? undefined : WorkbenchLeftActions}');
+    expect(workbench).toContain('projectWorkbenchForPhone(api,');
+    // Every panel but a file's draws nothing on a phone: utilities have their own drawers, the launcher is All's.
+    const start = workbench.indexOf('const components = {');
+    const map = workbench.slice(start, workbench.indexOf('\n};\n', start));
+    const entries = map.split('\n').filter((line) => /^\s{2}\S.*: /u.test(line));
+    expect(entries.length, 'the panel map is read').toBeGreaterThan(10);
+    const unwrapped = entries.filter((line) => !line.includes('desktopOnlyPanel(') && !line.includes('EditorPanel'));
+    expect(unwrapped).toEqual([]);
   });
 
   it('should put a sheet header’s Close in its start slot', () => {

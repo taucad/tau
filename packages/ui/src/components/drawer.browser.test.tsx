@@ -13,7 +13,7 @@ import {
   DrawerPinnedBottom,
   DrawerTitle,
   DrawerTrigger,
-  drawerGrabStrip,
+  DrawerGrabStrip,
   drawerRowAttributes,
 } from '#components/drawer.js';
 
@@ -405,12 +405,15 @@ describe('the primitive owns a bottom drawer snaps', () => {
   /** A docked pane on its site's [0.5, 1] snaps, as the phone workbench drawer is: a full-screen box, closed its Model view. */
   const DockedPane = ({
     onOpenChange,
+    onHeaderClose,
     initialSnap,
     slotRelease,
     isHandleOnly,
     className,
   }: {
     readonly onOpenChange?: (open: boolean) => void;
+    /** The header's Close, a control of the grab strip. */
+    readonly onHeaderClose?: () => void;
     readonly initialSnap: number;
     readonly slotRelease?: Promise<void>;
     /** Only the grabber and the pane's header (its grab strip) drag, as on the phone workbench. */
@@ -435,11 +438,16 @@ describe('the primitive owns a bottom drawer snaps', () => {
           className={`data-[vaul-drawer-direction=bottom]:mt-0 ${className ?? ''}`}
           style={{ height: '100%' }}
         >
-          <div data-testid='pane-header' {...drawerGrabStrip} className={`${drawerGrabStrip.className} flex border-b`}>
-            <button type='button' className='size-11'>
-              Close
-            </button>
-          </div>
+          <DrawerGrabStrip>
+            <div data-testid='pane-header' className='flex h-15 items-center border-b'>
+              <button type='button' className='size-11' onClick={onHeaderClose}>
+                Close
+              </button>
+              <span data-testid='pane-title' className='mx-auto'>
+                Rows
+              </span>
+            </div>
+          </DrawerGrabStrip>
           <DrawerTitle>Pane</DrawerTitle>
           <DrawerDescription className='sr-only'>Rows</DrawerDescription>
           <div className='min-h-0 flex-1 overflow-y-auto'>{rows(30)}</div>
@@ -506,13 +514,64 @@ describe('the primitive owns a bottom drawer snaps', () => {
     render(<DockedPane isHandleOnly initialSnap={1} onOpenChange={onOpenChange} />);
     await settle();
 
-    /* The middle of the 60px header, clear of its Close: the grabber's target reaches over the strip. */
+    /* The middle of the 60px header, clear of its Close: the header is a grab strip of its own. */
     await dragDown(680, () => {
       const header = screen.getByTestId('pane-header').getBoundingClientRect();
       return { x: header.left + header.width / 2, y: header.top + header.height / 2 };
     });
 
     await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  it('should drag a handle-only docked pane from its header controls without clicking them, and keep their taps', async () => {
+    holdPointer();
+    const onHeaderClose = vi.fn<() => void>();
+    render(<DockedPane isHandleOnly initialSnap={0.5} onHeaderClose={onHeaderClose} />);
+    await settle();
+    const half = content().getBoundingClientRect().top;
+    const close = screen.getByRole('button', { name: 'Close' });
+    /* No header control opts out of the drag. */
+    expect(screen.getByTestId('pane-header').querySelector('[data-vaul-no-drag]')).toBeNull();
+
+    /* A press on Close that travels up takes the sheet to full, and its click, as a browser would fire it, is swallowed. */
+    const at = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    };
+    for (const control of [close, screen.getByTestId('pane-title')]) {
+      const { x, y } = at(control);
+      control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+      for (let step = 1; step <= 12; step += 1) {
+        control.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y - step * 25, pointerId: 1 }),
+        );
+        // oxlint-disable-next-line no-await-in-loop -- one pointer move per frame, in order, as a finger drags
+        await new Promise((resolve) => {
+          setTimeout(resolve, 16);
+        });
+      }
+      control.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y - 300, pointerId: 1 }),
+      );
+      control.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y - 300 }));
+      // oxlint-disable-next-line no-await-in-loop -- each drag settles before the next one starts
+      await settle();
+      expect(content().getBoundingClientRect().top).toBeLessThan(half - 100);
+      // oxlint-disable-next-line no-await-in-loop -- back to 50% from the same control
+      await dragDown(300, () => at(control));
+      // oxlint-disable-next-line no-await-in-loop -- each drag settles before the next one starts
+      await settle();
+      expect(content().getBoundingClientRect().top).toBeCloseTo(half, 0);
+    }
+    expect(onHeaderClose).not.toHaveBeenCalled();
+
+    /* A tap, which moves nothing, is Close's own. */
+    const { x, y } = at(close);
+    close.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    close.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    close.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y }));
+    expect(onHeaderClose).toHaveBeenCalledTimes(1);
+    expect(content().getBoundingClientRect().top).toBeCloseTo(half, 0);
   });
 
   it('should paint the grabber row, the sheet and the pinned slot one colour: the ground, or the surface a site sets', async () => {

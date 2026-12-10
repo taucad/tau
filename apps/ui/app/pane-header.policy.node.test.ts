@@ -69,7 +69,7 @@ const ownHeaderPanels: Readonly<Partial<Record<MobilePanelId, string>>> = {
 /** What only the pane header itself may name; a hand-built header in a drawer needs at least one. */
 const headerOnlyTokens: readonly string[] = [
   'floating-panel-content-header',
-  'drawerGrabStrip',
+  'DrawerGrabStrip',
   'data-drawer-grab-strip',
   '--drawer-ruled-bar-height',
   '--drawer-bar-height',

@@ -39,7 +39,11 @@ vi.mock('@taucad/ui/components/drawer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useIsInsideDrawer: () => mockUseIsInsideDrawer(),
   drawerActionClass: 'drawer-action',
-  drawerGrabStrip: { 'data-drawer-grab-strip': '', className: 'drawer-grab-strip' },
+  DrawerGrabStrip: ({ children }: { readonly children: React.ReactNode }) => (
+    <div data-testid='drawer-grab-strip' data-drawer-grab-strip=''>
+      {children}
+    </div>
+  ),
   DrawerHandle: ({ children, ...props }: React.ComponentProps<'div'>) => (
     <div data-testid='drawer-handle' {...props}>
       {children}
@@ -320,7 +324,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
     expect(header().querySelector('[data-slot=header-bar]')).toHaveClass('px-0');
   });
 
-  it('should give its content the same surface, above the grabber’s target', () => {
+  it('should give its content the same surface, and no layer that would cover the grabber row', () => {
     renderInPanel(
       <FloatingPanelContent>
         <PaneHeader title='Files' />
@@ -328,18 +332,28 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
     );
 
     const content = document.querySelector('[data-slot=floating-panel-content]');
-    expect(content).toHaveClass('in-data-[placement=docked]:bg-(--drawer-surface)', 'relative', 'z-2');
+    expect(content).toHaveClass('in-data-[placement=docked]:bg-(--drawer-surface)');
+    expect(content).not.toHaveClass('z-2');
   });
 
-  it('is the sheet’s grab strip, so the grabber’s target reaches over it (I3, W1)', () => {
+  it('is the sheet’s grab strip, controls and all (I3, W1)', () => {
     renderInPanel(
       <FloatingPanelContent>
-        <PaneHeader title='Files' />
+        <PaneHeader
+          title='Files'
+          actions={<FloatingPanelMenuButton aria-label='New file'>New</FloatingPanelMenuButton>}
+        />
       </FloatingPanelContent>,
     );
 
-    expect(header()).toHaveAttribute('data-drawer-grab-strip');
-    expect(header()).toHaveClass('drawer-grab-strip');
+    const strip = screen.getByTestId('drawer-grab-strip');
+    expect(strip.firstElementChild).toBe(header());
+    for (const name of ['Close Files', 'New file']) {
+      const control = screen.getByRole('button', { name });
+      expect(strip.contains(control)).toBe(true);
+      // No header control opts out of the drag.
+      expect(control.closest('[data-vaul-no-drag]')).toBeNull();
+    }
   });
 
   it('leaves a header nested in another panel’s content an ordinary row: only the outermost is under the grabber', () => {
@@ -353,8 +367,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
     );
 
     const [outer, inner] = document.querySelectorAll('[data-slot=floating-panel-content-header]');
-    expect(outer).toHaveAttribute('data-drawer-grab-strip');
-    expect(inner).not.toHaveAttribute('data-drawer-grab-strip');
+    expect(screen.getAllByTestId('drawer-grab-strip').map((strip) => strip.firstElementChild)).toEqual([outer]);
     expect(inner).toHaveAttribute('data-pane-header', 'row');
   });
 
@@ -636,7 +649,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
       expect(handleHandleClick).not.toHaveBeenCalled();
     });
 
-    it('should stop pointerDown propagation from actions to the drawer handle', async () => {
+    it('should let an action’s press reach the drawer’s grab strip, so a drag from it moves the sheet', async () => {
       const handlePointerDown = vi.fn();
       renderUnderHandle(
         { onPointerDown: handlePointerDown },
@@ -645,7 +658,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Test action' }));
 
-      expect(handlePointerDown).not.toHaveBeenCalled();
+      expect(handlePointerDown).toHaveBeenCalledOnce();
     });
 
     it('should allow non-button clicks inside the actions to propagate past the header', async () => {

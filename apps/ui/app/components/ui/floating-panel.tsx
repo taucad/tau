@@ -8,7 +8,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import { Button } from '@taucad/ui/components/button';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { DrawerClose, drawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
+import { DrawerClose, DrawerGrabStrip, useIsInsideDrawer } from '@taucad/ui/components/drawer';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
@@ -448,15 +448,7 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
   const panelId = React.useId();
   return (
     <div
-      className={cn(
-        'flex size-full flex-col',
-        paneSurfaceClass.content,
-        /* The header is the sheet's grab strip, painted above the grabber's target (`z-1`). A pane whose content is a
-           stacking context of its own (containment, a transform) would hold the strip under that target and its
-           controls would take no tap, so in a sheet the outermost content takes the strip's layer itself. */
-        isMobile && isInsideDrawer && depth === 1 && 'relative z-2',
-        className,
-      )}
+      className={cn('flex size-full flex-col', paneSurfaceClass.content, className)}
       data-slot='floating-panel-content'
     >
       <FloatingPanelContentDepthContext.Provider value={depth}>
@@ -593,7 +585,8 @@ type PaneHeaderProps = {
  *   title, or a capsule where the pane has options to open), the contextual actions at the end, the filter toggle
  *   last. A pane with several actions hands them over as `menu` items, which fold behind its ⋯. Both sides take the
  *   wider one's width, so the title's centre is the bar's centre whatever the sides hold. The row is 60px over a full-width hairline, inset 16px on both sides, on the pane's one surface, and it is
- *   the sheet's grab strip: dragging the row moves the sheet, while its controls stay ordinary controls (I3, W1).
+ *   the sheet's grab strip (`DrawerGrabStrip`): a drag that starts anywhere on the row, on Close, the title or an action
+ *   as on the space between them, moves the sheet, and a tap on a control still activates it (I3, W1).
  * - Elsewhere it is the desktop row: the title at the start, the actions and Close at the end.
  *
  * @param props - The pane's name, its optional title control and actions, and whether it closes.
@@ -636,22 +629,19 @@ function PaneHeader({
   ) : null;
 
   if (isDrawerBar) {
-    return (
+    const bar = (
       <div
         ref={headerRef}
         className={cn(
           'group/floating-panel-content-header relative flex shrink-0 items-center border-b',
           // A drawer bar: a 60px row over its own hairline, inset 16px on both sides, as every drawer's header is.
-          // `!`: the grab strip's own height (the bar's 60px) comes later in the list.
           'h-(--drawer-ruled-bar-height)! px-4',
           'fade-row',
           paneSurfaceClass.header,
           className,
-          drawerGrabStrip.className,
         )}
         data-slot='floating-panel-content-header'
         data-pane-header='drawer'
-        data-drawer-grab-strip={drawerGrabStrip['data-drawer-grab-strip']}
         onClickCapture={(event) => {
           // A nested drawer's portaled overlay must not activate any ancestor surface. Its content (a sheet a header
           // control opened, such as the chat switcher) and a popper's content keep their own clicks.
@@ -701,6 +691,7 @@ function PaneHeader({
         </HeaderBar>
       </div>
     );
+    return <DrawerGrabStrip>{bar}</DrawerGrabStrip>;
   }
 
   return (
@@ -773,16 +764,14 @@ type FloatingPanelMenuButtonProps = React.ComponentProps<typeof PaneButton>;
  * Thin wrapper around the shared `PaneButton` on the `chrome` surface (D7: the phone's 44px outlined circle, the
  * desktop pane button unchanged) with the `floating-panel-menu-button` data-slot for styling hooks.
  *
- * When rendered inside a mobile drawer, stops click and pointerDown
- * propagation at the button level so parent surfaces do not initiate
- * drag state or respond to an action click. Propagation is stopped here (not on
- * the parent actions container) so that React Portal children like nested
- * drawer overlays are unaffected.
+ * When rendered inside a mobile drawer, stops click propagation at the button level so parent surfaces do not
+ * respond to an action click. Propagation is stopped here (not on the parent actions container) so that React Portal
+ * children like nested drawer overlays are unaffected. Its press still reaches the header's grab strip, so a drag that
+ * starts on it moves the sheet (`DrawerGrabStrip`).
  */
 function FloatingPanelMenuButton({
   className,
   onClick,
-  onPointerDown,
   ...properties
 }: FloatingPanelMenuButtonProps): React.JSX.Element {
   const isMobile = useIsMobile();
@@ -797,7 +786,6 @@ function FloatingPanelMenuButton({
         data-slot='floating-panel-menu-button'
         className={className}
         onClick={isDrawerHandle ? chainStopPropagation(onClick) : onClick}
-        onPointerDown={isDrawerHandle ? chainStopPropagation(onPointerDown) : onPointerDown}
         {...properties}
       />
     </ControlSurface>

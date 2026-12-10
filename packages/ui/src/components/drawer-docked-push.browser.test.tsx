@@ -1,7 +1,7 @@
 import '#components/select.browser.css';
 import * as React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
 import type { ComboBoxGroup } from '#components/combobox-responsive.js';
@@ -13,7 +13,7 @@ import {
   DrawerList,
   DrawerPushPage,
   DrawerTitle,
-  drawerGrabStrip,
+  DrawerGrabStrip,
 } from '#components/drawer.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
 
@@ -71,11 +71,13 @@ function DockedPane({ initialSnap }: { readonly initialSnap: number }): React.JS
           className='data-[vaul-drawer-direction=bottom]:mt-0'
           style={{ height: '100%' }}
         >
-          <div data-testid='pane-header' {...drawerGrabStrip} className={`${drawerGrabStrip.className} flex border-b`}>
-            <button type='button' className='size-11'>
-              Close
-            </button>
-          </div>
+          <DrawerGrabStrip>
+            <div data-testid='pane-header' className='flex h-15 items-center border-b'>
+              <button type='button' className='size-11'>
+                Close
+              </button>
+            </div>
+          </DrawerGrabStrip>
           <DrawerTitle>Chat</DrawerTitle>
           <DrawerDescription className='sr-only'>The thread</DrawerDescription>
           <div data-testid='thread' className='min-h-0 flex-1 overflow-y-auto'>
@@ -160,13 +162,42 @@ describe('a picker opened from a docked workbench pane on a phone (OP19)', () =>
 
     const header = pushed.querySelector<HTMLElement>('[data-drawer-grab-strip]')!;
     expect(header).not.toBeNull();
-    const bar = header.getBoundingClientRect();
-    /* Off its controls the header falls through to the grabber's target, which drags the sheet. */
-    const grabbed = document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2);
-    expect(grabbed?.closest('[data-vaul-handle]')).not.toBeNull();
-    const back = screen.getByRole('button', { name: 'Back' }).getBoundingClientRect();
+    /* The whole header, Back included, is the strip: a press on Back reaches Back and drags the sheet. */
+    const backButton = screen.getByRole('button', { name: 'Back' });
+    expect(header.contains(backButton)).toBe(true);
+    expect(backButton.closest('[data-vaul-no-drag]')).toBeNull();
+    const back = backButton.getBoundingClientRect();
     const pressed = document.elementFromPoint(back.left + back.width / 2, back.top + back.height / 2);
-    expect(pressed?.closest('button')).toBe(screen.getByRole('button', { name: 'Back' }));
+    expect(pressed?.closest('button')).toBe(backButton);
+    vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => undefined);
+    const swallowPointerOut = (event: Event): void => {
+      event.stopPropagation();
+    };
+    globalThis.addEventListener('pointerout', swallowPointerOut, { capture: true });
+    onTestFinished(() => {
+      globalThis.removeEventListener('pointerout', swallowPointerOut, { capture: true });
+    });
+    const sheetTop = content().getBoundingClientRect().top;
+    const x = back.left + back.width / 2;
+    const y = back.top + back.height / 2;
+    backButton.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    for (let step = 1; step <= 12; step += 1) {
+      backButton.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y - step * 25, pointerId: 1 }),
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one pointer move per frame, in order, as a finger drags
+      await new Promise((resolve) => {
+        setTimeout(resolve, 16);
+      });
+    }
+    backButton.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y - 300, pointerId: 1 }),
+    );
+    backButton.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y - 300 }));
+    await settle();
+    /* The sheet went to full, and the drag's click did not take the page back. */
+    expect(content().getBoundingClientRect().top).toBeLessThan(sheetTop - 100);
+    expect(pushed).toBeVisible();
     /* Below the header the page's rows take their own taps. */
     const row = screen.getByRole('option', { name: /Model 3$/u }).getBoundingClientRect();
     const tapped = document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2);

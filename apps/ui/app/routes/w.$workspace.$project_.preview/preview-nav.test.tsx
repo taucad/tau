@@ -5,7 +5,7 @@ import { Tabs } from '@taucad/ui/components/tabs';
 import { PreviewNav } from '#routes/w.$workspace.$project_.preview/preview-nav.js';
 
 describe('mobile preview navigation', () => {
-  it('draws a flat bar with one top hairline instead of a partial rounded frame', () => {
+  it('draws the floating capsule inset from the screen edges, not a full-width band', () => {
     render(
       <Tabs value='model'>
         <PreviewNav />
@@ -13,11 +13,11 @@ describe('mobile preview navigation', () => {
     );
 
     const classes = screen.getByRole('tablist').className.split(/\s+/u);
-    expect(classes).toEqual(expect.arrayContaining(['border-t', 'border-x-0', 'border-b-0', 'rounded-none']));
-    expect(classes.filter((name) => name.startsWith('rounded-t') || name.startsWith('rounded-b'))).toEqual([]);
+    expect(classes).toEqual(expect.arrayContaining(['rounded-full', 'border', 'mx-5', 'mb-(--nav-gap)', 'w-auto']));
+    expect(classes).not.toContain('w-full');
   });
 
-  it('fills the selected tab with no border and draws 36px tabs with 12px labels', () => {
+  it('fills the selected tab with no border and draws full-height pills with 11px labels', () => {
     render(
       <Tabs value='files'>
         <PreviewNav />
@@ -31,9 +31,9 @@ describe('mobile preview navigation', () => {
     expect(classes).toEqual(
       expect.arrayContaining([
         '[&:is([aria-current=page],[data-state=active])]:bg-accent',
-        'h-(--control-size)',
+        'h-full',
         'touch-target',
-        'text-xs',
+        'text-[11px]',
       ]),
     );
     expect(classes).not.toContain('data-[state=active]:border-border');

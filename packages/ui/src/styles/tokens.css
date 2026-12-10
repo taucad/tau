@@ -643,6 +643,34 @@
    layout performance, I3). The nearest publisher decides. `composer-compact:` was `@max-[768px]/composer:`. */
 @custom-variant composer-compact (&:where([data-composer-width='compact'] *):not(:where([data-composer-width='compact'] [data-composer-width='wide'] *)));
 
+/* COMPOSER COLLAPSED — a composer resting as one row, and anything inside it (`in-composer-collapsed:`): the rich
+   composer's box while it marks itself `data-collapsed` in a compact layout, or, on a phone, a served composer box
+   (`data-composer-rest`, the workspace frame's) while it is empty and unfocused. Both draw the one row from the same
+   classes (`@taucad/chat-ui/components/chat-input-styles`), so the frame's row is the live row. */
+@custom-variant composer-collapsed {
+  &:where([data-composer-width='compact'] [data-collapsed]) {
+    @slot;
+  }
+
+  @media (width < 48rem) {
+    &:where([data-composer-rest]:not(:focus-within):has(textarea:placeholder-shown)) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant in-composer-collapsed {
+  &:where([data-composer-width='compact'] [data-collapsed] *) {
+    @slot;
+  }
+
+  @media (width < 48rem) {
+    &:where([data-composer-rest]:not(:focus-within):has(textarea:placeholder-shown) *) {
+      @slot;
+    }
+  }
+}
+
 /* EDGE NEEDED (Rule 4) — where a fill one step off its surface cannot mark a control's or a card's edge: the
    Black and High contrast themes, `prefers-contrast: more` and forced colours. A control or card that relies
    on a fill adds `edge-needed:border edge-needed:border-(--control-edge)`. */

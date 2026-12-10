@@ -1731,9 +1731,7 @@ describe('ChatTextareaDesktop draft rehydration', () => {
       expect(composerBox()).toHaveAttribute('data-collapsed');
       expect(restingControls()).toEqual(['Add context', 'Dictate', 'Send']);
       const agent = document.querySelector('[data-slot=agent-trigger]')!;
-      expect(agent.closest('[data-slot=composer-collapsible]')).toHaveClass(
-        'composer-compact:group-data-[collapsed]/chat-textarea:invisible',
-      );
+      expect(agent.closest('[data-slot=composer-collapsible]')).toHaveClass('in-composer-collapsed:invisible');
     });
 
     it('should unfold to [+][model pill] … [microphone][Send] once focused (D18, OP24)', async () => {

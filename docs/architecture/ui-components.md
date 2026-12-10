@@ -342,7 +342,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui-kit/icons/svg-sprite-append`: The attribute naming the sprite a container holds.
   - Exports: `svgSpriteIdAttribute`, `appendSvgSprite`
 - `@taucad/ui-kit/icons/svg-sprite-loader`: Loads the generated SVG icon sprites once per document so every `<SvgIcon>` `<use href="#id" />` resolves as a same-document reference.
-  - Exports: `svgSpriteElementId`, `buildSvgSpriteScript`, `SvgSpriteLoader`
+  - Exports: `svgSpriteElementId`, `loadSvgSprite`, `buildSvgSpriteScript`, `SvgSpriteLoader`
 - `@taucad/ui-kit/icons/tau-text-wordmark`: _No doc comment._
   - Exports: `TauTextWordmark`
   - No doc comment: `TauTextWordmark`

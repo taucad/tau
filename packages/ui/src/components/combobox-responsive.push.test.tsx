@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -237,6 +238,33 @@ describe('DrawerPushPage stacking', () => {
   });
 });
 
+describe('DrawerPushPage heading', () => {
+  it('should draw a heading of its own in the header and keep the title as the page name', async () => {
+    render(
+      <Drawer open>
+        <DrawerContent aria-describedby={undefined}>
+          <DrawerTitle>Chat</DrawerTitle>
+          <DrawerPushPage
+            title='Tasks'
+            heading={
+              <span data-slot='heading-row'>
+                Tasks <span aria-hidden>1/3</span>
+              </span>
+            }
+            onBack={() => undefined}
+          >
+            Body
+          </DrawerPushPage>
+        </DrawerContent>
+      </Drawer>,
+    );
+    const page = await screen.findByRole('region', { name: 'Tasks' });
+    const header = page.querySelector('[data-slot=push-page-header]');
+    expect(header?.querySelector('h2 [data-slot=heading-row]')).toHaveTextContent('Tasks 1/3');
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+  });
+});
+
 /** The Settings page's host (OP93): a page, not a drawer, that keeps its page open on a choice. */
 function SettingsPage({
   isMobile,
@@ -305,5 +333,155 @@ describe('the Settings page host (OP93)', () => {
     await user.click(screen.getByRole('button', { name: 'Unit: mm' }));
     await screen.findByRole('dialog');
     expect(screen.queryByRole('region', { name: 'Unit' })).not.toBeInTheDocument();
+  });
+});
+
+type Fruit = { readonly name: string };
+
+/** A picker with a sub-view and a dismissal hook, as a composer's + menu has, opened by a tap that focuses nothing. */
+function FruitPicker({ onClose }: { readonly onClose: () => void }): React.JSX.Element {
+  return (
+    <ComboBoxResponsive<Fruit>
+      title='Fruit'
+      description='Choose a fruit.'
+      groupedItems={[{ name: '', items: [{ name: 'Apple' }] }]}
+      subViews={[
+        {
+          id: 'citrus',
+          title: 'Citrus',
+          label: <span>Citrus</span>,
+          groupedItems: [{ name: '', items: [{ name: 'Lemon' }] }],
+        },
+      ]}
+      getValue={(fruit) => fruit.name}
+      renderLabel={(fruit) => fruit.name}
+      isSearchEnabled={false}
+      onClose={onClose}
+    >
+      <button type='button'>Fruit</button>
+    </ComboBoxResponsive>
+  );
+}
+
+function FruitPane({ onClose }: { readonly onClose: () => void }): React.JSX.Element {
+  return (
+    <ResponsiveSurfaceProvider isMobile container={undefined}>
+      <Drawer open>
+        <DrawerContent placement='docked' aria-describedby={undefined}>
+          <DrawerTitle>Chat</DrawerTitle>
+          <FruitPicker onClose={onClose} />
+        </DrawerContent>
+      </Drawer>
+    </ResponsiveSurfaceProvider>
+  );
+}
+
+describe('a pushed page returning focus to its trigger', () => {
+  /* A tap on iOS focuses no button: what held focus as the page opened is not its trigger. */
+  const openByTap = async (): Promise<HTMLElement> => {
+    const trigger = screen.getByRole('button', { name: 'Fruit' });
+    act(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+    fireEvent.click(trigger);
+    await screen.findByRole('region', { name: 'Fruit' });
+    expect(trigger).not.toHaveFocus();
+    return trigger;
+  };
+
+  const expectClosedOnTrigger = async (trigger: HTMLElement): Promise<void> => {
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: /Fruit|Citrus/u })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  };
+
+  it('should focus the trigger after Back, never handing the close to onClose', async () => {
+    const onClose = vi.fn<() => void>();
+    render(<FruitPane onClose={onClose} />);
+    const trigger = await openByTap();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectClosedOnTrigger(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('should focus the trigger after Escape', async () => {
+    const onClose = vi.fn<() => void>();
+    render(<FruitPane onClose={onClose} />);
+    const trigger = await openByTap();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await expectClosedOnTrigger(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('should focus the trigger after stepping back from a sub-view to the root and closing', async () => {
+    const onClose = vi.fn<() => void>();
+    render(<FruitPane onClose={onClose} />);
+    const trigger = await openByTap();
+    fireEvent.click(screen.getByRole('option', { name: /Citrus/u }));
+    await screen.findByRole('region', { name: 'Citrus' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Fruit' }));
+    await screen.findByRole('region', { name: 'Fruit' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectClosedOnTrigger(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('should focus the trigger after a choice in a sub-view', async () => {
+    render(<FruitPane onClose={vi.fn<() => void>()} />);
+    const trigger = await openByTap();
+    fireEvent.click(screen.getByRole('option', { name: /Citrus/u }));
+    await screen.findByRole('region', { name: 'Citrus' });
+    fireEvent.click(screen.getByRole('option', { name: /Lemon/u }));
+    await expectClosedOnTrigger(trigger);
+  });
+
+  it('should return focus to the control a bare page names, not to what held focus as it opened', async () => {
+    function Page(): React.JSX.Element {
+      const [isOpen, setIsOpen] = useState(false);
+      const opener = React.useRef<HTMLButtonElement>(null);
+      return (
+        <ResponsiveSurfaceProvider isMobile container={undefined}>
+          <Drawer open>
+            <DrawerContent aria-describedby={undefined}>
+              <DrawerTitle>Settings</DrawerTitle>
+              <input aria-label='Name' />
+              <button
+                ref={opener}
+                type='button'
+                onClick={() => {
+                  setIsOpen(true);
+                }}
+              >
+                Display
+              </button>
+              {isOpen ? (
+                <DrawerPushPage
+                  title='Display'
+                  returnFocus={() => opener.current ?? undefined}
+                  onBack={() => {
+                    setIsOpen(false);
+                  }}
+                />
+              ) : null}
+            </DrawerContent>
+          </Drawer>
+        </ResponsiveSurfaceProvider>
+      );
+    }
+    render(<Page />);
+    act(() => {
+      screen.getByRole('textbox', { name: 'Name' }).focus();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Display' }));
+    await screen.findByRole('region', { name: 'Display' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Display' })).toHaveFocus();
+    });
   });
 });

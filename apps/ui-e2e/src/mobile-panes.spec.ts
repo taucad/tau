@@ -6,7 +6,7 @@ import { waitForStageReady } from '#support/viewer-stage.js';
 
 /**
  * The phone pane pass (charter W6, T6) on the production route at 320px. Each listed pane opens in the sheet with
- * its named Close, without horizontal overflow, with no control under the 24px floor (I3), and with its filter on
+ * its named Close and its title centred in the header (Rule 6a), without horizontal overflow, with no control under the 24px floor (I3), and with its filter on
  * the 40px touch row under a coarse pointer.
  *
  * The seed (`/__e2e/project-file-tree?main=touch-parameters`) renders one number and one boolean parameter, so the
@@ -55,6 +55,21 @@ type Measurement = Readonly<{
  * for a parameter switch, through its switch row: the switch's ::after spans the row, and a pseudo-element has no
  * box of its own to measure. An inline link inside running text is exempt, as WCAG 2.5.8 exempts it.
  */
+/**
+ * How far the pane header's title (its heading or capsule) sits from the header's centre, in px; Rule 6a holds it within
+ * 1. Self-contained: it is serialized into the target page.
+ */
+const measureTitleOffset = (region: Element): number => {
+  const header = region.querySelector('[data-slot=floating-panel-content-header]');
+  const slot = header?.querySelector('[data-slot=header-bar-title]');
+  const title = slot?.querySelector('h2, button') ?? slot;
+  if (!header || !title) {
+    return Number.NaN;
+  }
+  const centreOf = (box: DOMRect): number => box.left + box.width / 2;
+  return centreOf(title.getBoundingClientRect()) - centreOf(header.getBoundingClientRect());
+};
+
 const measurePane = (region: Element): Measurement => {
   const floor = 24;
   const touchRow = 40;
@@ -184,6 +199,10 @@ test('opens every changed pane at 320×640 with no horizontal overflow and no ta
     // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
     const measured = await target.evaluateLocator(surface(title), measurePane);
     expect(measured.overflow, `${title} scrolls sideways at 320px`).toBeLessThanOrEqual(0);
+    // Close at the start, the actions (at most ⋯ and the filter) at the end: the title is on the centre line.
+    // oxlint-disable-next-line no-await-in-loop -- one pane at a time.
+    const titleOffset = await target.evaluateLocator(surface(title), measureTitleOffset);
+    expect(Math.abs(titleOffset), `${title}'s title is off the header's centre`).toBeLessThanOrEqual(1);
     if (title === 'Parameters') {
       expect(measured.parameterFields).toBeGreaterThan(0);
       expect(measured.switchRows).toBeGreaterThan(0);

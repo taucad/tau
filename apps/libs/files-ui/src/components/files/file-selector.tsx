@@ -113,6 +113,10 @@ const triggerLabel = (
   return selectedFile ? selectedFile.split('/').pop() : undefined;
 };
 
+/* In a phone drawer or a drawer's page the browser's rows are a group card on the ground (Mobile UI Policy, Rule 5),
+   as a responsive combobox's are. */
+const sheetListClass = 'drawer-command-rows drawer-command-cards contents drawer-inset-hairlines';
+
 export function FileSelector({
   dataSource: explicitSource,
   shouldIncludeDirectories,
@@ -276,7 +280,7 @@ export function FileSelector({
             }}
           >
             <span className='sr-only'>{description}</span>
-            <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
+            <DrawerList className={sheetListClass}>{content}</DrawerList>
           </DrawerPushPage>
         ) : null}
       </>
@@ -287,8 +291,8 @@ export function FileSelector({
     return (
       <Drawer open={open} onOpenChange={handleOpenChange}>
         <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-        {/* One colour from the grabber down: the drawer takes the browser's own surface, so no band parts header from list. */}
-        <DrawerContent className='[--drawer-surface:var(--popover)]'>
+        {/* The drawer keeps its ground, the list's command paints none, and its rows sit in a card on it (Rule 5). */}
+        <DrawerContent className='[&_[data-slot=command]]:bg-transparent'>
           {/* Mobile UI Policy, Rule 6a: Close at the start, the title centred, a hairline under the bar. */}
           <DrawerBar
             start={
@@ -304,7 +308,7 @@ export function FileSelector({
           </DrawerBar>
           <DrawerDivider />
           <DrawerDescription className='sr-only'>{description}</DrawerDescription>
-          <DrawerList className='drawer-command-rows contents drawer-inset-hairlines'>{content}</DrawerList>
+          <DrawerList className={sheetListClass}>{content}</DrawerList>
         </DrawerContent>
       </Drawer>
     );

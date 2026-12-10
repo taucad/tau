@@ -716,26 +716,32 @@ describe('ParametersPane section header', () => {
 });
 
 describe('ParametersPane under a host header', () => {
-  it('should draw no section header and put Reset and More in the host header', () => {
+  it('should draw no section header and put one More, holding Reset, in the host header', () => {
     renderHostedPane();
 
     const hostHeader = screen.getByTestId('host-header');
     expect(screen.queryByTestId('paneview')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot=paneview-header]')).toBeNull();
-    const actions = within(hostHeader).getByRole('group', { name: 'Parameter actions' });
-    expect(within(actions).getByRole('button', { name: 'Reset parameters' })).toBeEnabled();
-    expect(within(actions).getByRole('button', { name: 'More parameter actions' })).toBeInTheDocument();
+    // Rule 6a: the drawer bar's end keeps ⋯ (and the host's filter toggle), so the title stays centred.
+    const headerButtons = within(hostHeader)
+      .getAllByRole('button')
+      // The mocked menu renders its items in place; they are not header buttons.
+      .filter((button) => button.dataset['testid'] !== 'dropdown-menu-item');
+    expect(headerButtons.map((button) => button.getAttribute('aria-label'))).toEqual(['More parameter actions']);
+    const reset = within(hostHeader).getAllByTestId('dropdown-menu-item')[0]!;
+    expect(reset).toHaveTextContent('Reset parameters');
+    expect(reset).toBeEnabled();
     expect(within(hostHeader).getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
   });
 
-  it('should keep Reset rendered but disabled when the active group holds no values', () => {
+  it('should keep Reset listed but disabled when the active group holds no values', () => {
     entries.set('main.ts', { manifest, entry: entryOf('default', { default: {} }), failure: undefined });
     renderHostedPane();
 
     expect(screen.getByRole('button', { name: 'Reset parameters' })).toBeDisabled();
   });
 
-  it('should reset the entry to the model defaults from the header Reset', () => {
+  it('should reset the entry to the model defaults from Reset behind More', () => {
     const { source } = renderHostedPane();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset parameters' }));
@@ -743,15 +749,15 @@ describe('ParametersPane under a host header', () => {
     expect(source.replaceValues).toHaveBeenCalledWith('main.ts', manifest, {});
   });
 
-  it('should offer collapse all, the group and the entry actions behind More', () => {
+  it('should offer reset, collapse all, the group and the entry actions behind More', () => {
     const openInViewer = vi.fn();
     renderHostedPane({ openInViewer, groups: groupOperations() });
 
     const items = screen.getAllByTestId('dropdown-menu-item').map((node) => node.textContent);
-    expect(items).toEqual(['Collapse all', 'Group: default', 'Open in viewer']);
-    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[0]!);
+    expect(items).toEqual(['Reset parameters', 'Collapse all', 'Group: default', 'Open in viewer']);
+    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[1]!);
     expect(screen.getByTestId('parameters-component')).toBeInTheDocument();
-    expect(screen.getAllByTestId('dropdown-menu-item')[0]).toHaveTextContent('Expand all');
+    expect(screen.getAllByTestId('dropdown-menu-item')[1]).toHaveTextContent('Expand all');
   });
 
   it('should keep the host title when the pane has one unit', () => {

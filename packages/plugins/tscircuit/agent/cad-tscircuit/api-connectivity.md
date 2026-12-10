@@ -8,11 +8,11 @@
 
   name?: string
 
-  connectsTo?: string | string[]
+  direction?: "up" | "down" | "left" | "right"
 
   layers?: string[]
 
-  direction?: "up" | "down" | "left" | "right"
+  connectsTo?: string | string[]
 
   pinNumber?: number
 
@@ -65,6 +65,8 @@
 
   nominalTraceWidth?: Distance
 
+  minTraceClearance?: Distance
+
 // Category: Connectivity
 // JSX element <trace> with TraceProps
 <trace>: TraceProps
@@ -75,23 +77,29 @@
 
   name?: string
 
-  connectsTo?: string | string[]
+  displayName?: string
 
   thickness?: string | number
 
   highlightColor?: string
 
-  displayName?: string
-
-  routingPhaseIndex?: number | null
+  connectsTo?: string | string[]
 
   maxLength?: string | number
+
+  routingPhaseIndex?: number | null
 
   pcbPath?: (string | {x: string | number; y: string | number; via?: boolean | undefined; fromLayer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; toLayer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; })[]
 
   schematicRouteHints?: {x: string | number; y: string | number; }[]
 
   pcbRouteHints?: {x: string | number; y: string | number; via?: boolean | undefined; to_layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; trace_width?: string | number | undefined; }[]
+
+  pcbTeardrops?: boolean
+
+  pcbTeardropStart?: boolean
+
+  pcbTeardropEnd?: boolean
 
   pcbPathRelativeTo?: string
 
@@ -119,6 +127,26 @@
 
   name?: string
 
+  // Match these trace/port/bus/pair selectors as well as this element's members
+  lengthMatchTo?: string | string[]
+
+  // Minimum/maximum pad-to-pad planar length for each member
+  minLength?: RouteLength
+
+  maxLength?: RouteLength
+
+  // Nominal member length, absolute or relative to selected endpoints
+  targetLength?: RouteLength
+
+  // Allowed deviation above/below targetLength, in mm
+  lengthTolerance?: number | string
+
+  // Minimum centreline spacing between bus members, excluding declared pair partners
+  pcbTraceSpacing?: TraceSpacing
+
+  // Minimum centreline spacing to traces outside this bus/pair (mm or e.g
+  pcbSpacingToOtherSignals?: TraceSpacing
+
   // One or more trace names or port selectors for the connections in the bus
   connections: string[]
 
@@ -128,8 +156,13 @@
   // Maximum routed-length difference between bus members
   maxLengthSkew?: number | string
 
-  // Intended single-ended characteristic impedance
-  targetImpedance?: number | string
+  // Intended single-ended impedance, e.g
+  targetImpedance?: ImpedanceTarget
+
+  // Inclusive minimum/maximum acceptable impedance, in ohms
+  targetImpedanceMin?: number | string
+
+  targetImpedanceMax?: number | string
 
   // Explicit PCB trace width for every bus member
   pcbTraceWidth?: number | string
@@ -149,17 +182,39 @@
 
   name?: string
 
-  // Name of the trace or pin carrying the positive signal
+  // Match these trace/port/bus/pair selectors as well as this element's members
+  lengthMatchTo?: string | string[]
+
+  // Minimum/maximum pad-to-pad planar length for each member
+  minLength?: RouteLength
+
+  maxLength?: RouteLength
+
+  // Nominal member length, absolute or relative to selected endpoints
+  targetLength?: RouteLength
+
+  // Allowed deviation above/below targetLength, in mm
+  lengthTolerance?: number | string
+
+  // Minimum centreline spacing to traces outside this bus/pair (mm or e.g
+  pcbSpacingToOtherSignals?: TraceSpacing
+
+  // Trace name, pin selector, or net (e.g
   positiveConnection: string
 
-  // Name of the trace or pin carrying the negative signal
+  // Trace name, pin selector, or net (e.g
   negativeConnection: string
 
   // Maximum permitted routed-length skew
   maxLengthSkew?: number | string
 
-  // Intended differential characteristic impedance
-  targetDifferentialImpedance?: number | string
+  // Intended differential impedance, e.g
+  targetDifferentialImpedance?: ImpedanceTarget
+
+  // Inclusive minimum/maximum acceptable impedance, in ohms
+  targetDifferentialImpedanceMin?: number | string
+
+  targetDifferentialImpedanceMax?: number | string
 
   // Edge-to-edge PCB copper gap between the pair
   pcbTraceGap?: number | string
@@ -185,8 +240,8 @@
 // JSX element <pcbtrace> with PcbTraceProps, required route
 <pcbtrace>: PcbTraceProps
 
-  route: {x: string | number; y: string | number; via?: boolean | undefined; to_layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; trace_width?: string | number | undefined; }[]
+  route: ({x: string | number; y: string | number; width: string | number; layer: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }; route_type: "wire"; start_width?: string | number | undefined; end_width?: string | number | undefined; width_interpolation_mode?: "linear" | "quadratic" | undefined; copper_pour_id?: string | undefined; is_inside_copper_pour?: boolean | undefined; start_pcb_port_id?: string | undefined; end_pcb_port_id?: string | undefined; } | {x: string | number; y: string | number; to_layer: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }; route_type: "via"; from_layer: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }; hole_diameter?: string | number | undefined; outer_diameter?: string | number | undefined; copper_pour_id?: string | undefined; is_inside_copper_pour?: boolean | undefined; tented_on_top?: boolean | undefined; tented_on_bottom?: boolean | undefined; } | {width: string | number; start: {x: string | number; y: string | number; }; end: {x: string | number; y: string | number; }; route_type: "through_pad"; start_layer: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }; end_layer: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }; pcb_plated_hole_id?: string | undefined; pcb_smtpad_id?: string | undefined; } | {x: string | number; y: string | number; trace_width?: string | number | undefined; })[]
 
   thickness?: string | number
 
-  layer?: string
+  layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }

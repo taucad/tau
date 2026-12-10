@@ -667,6 +667,10 @@ type PinnedSlot = { readonly slot: HTMLElement; readonly lift: HTMLElement };
  */
 const PushPageStripContext = React.createContext(false);
 
+/** A push host's own parts, which stay live while a page covers its content: the grabber, its release and the layer. */
+const pushOverlayKeptSelector =
+  '[data-slot=drawer-handle-row], [data-slot=drawer-release-close], [data-slot=push-page-layer]';
+
 /** Whether a {@link DrawerBar} is the header of a pushed page that is a grab strip. */
 const DrawerBarStripContext = React.createContext(false);
 
@@ -1128,6 +1132,26 @@ function DrawerContent({
       motion.current?.wake();
     }
   }, [isPushOverlay, isPushed, contentElement]);
+  /* The pane under a page over a docked pane keeps its box and its scroll, but is inert and transparent: never
+     `visibility: hidden`, which its descendants inherit, so one with a visibility transition (the composer's collapse)
+     would stay hidden for a frame after the page leaves and refuse the focus that returns to its trigger. Inert goes in
+     the commit that removes the page, before its focus returns. */
+  React.useLayoutEffect(() => {
+    if (!isPushOverlay || !isPushed || !contentElement) {
+      return undefined;
+    }
+    const covered = [...contentElement.children].filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && !child.matches(pushOverlayKeptSelector),
+    );
+    for (const child of covered) {
+      child.inert = true;
+    }
+    return () => {
+      for (const child of covered) {
+        child.inert = false;
+      }
+    };
+  }, [isPushOverlay, isPushed, contentElement]);
   /* A docked pane on its site's [0.5, 1] snaps (the workbench, closed being its Model view) closes on the same release
      rule as a drawer the primitive owns (OP84): its box is the full screen, as an owned full-reach drawer's is. */
   const isDockedHalfFull =
@@ -1246,7 +1270,7 @@ function DrawerContent({
           /* While a page is pushed, it alone shows under the grabber; the content it replaces stays mounted. Under a
              docked pane's page the content also keeps its box, and the sheet takes the page's ground up to its grabber. */
           isPushOverlay
-            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:invisible data-pushed:[--drawer-surface:var(--drawer-ground)]!'
+            ? '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:pointer-events-none [&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:opacity-0 data-pushed:[--drawer-surface:var(--drawer-ground)]!'
             : '[&[data-pushed]>:not([data-slot=drawer-handle-row]):not([data-slot=drawer-release-close]):not([data-slot=push-page-layer])]:hidden',
           'data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-(--drawer-radius) data-[vaul-drawer-direction=top]:border-x data-[vaul-drawer-direction=top]:border-b',
           'data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=right]:sm:max-w-sm',
@@ -1790,6 +1814,11 @@ const keepHeaderEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void =>
 type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> & {
   /** The page's heading, centred in its header, and its accessible name. */
   readonly title: string;
+  /**
+   * What the header draws in the title's place, such as the title with its status (a progress glyph and a count);
+   * `title` stays the page's accessible name. Only the page's own header shows it.
+   */
+  readonly heading?: React.ReactNode;
   /** Step back: close the page, or first step back a view inside it. */
   readonly onBack: () => void;
   /** The Back control's accessible name. */
@@ -1809,6 +1838,12 @@ type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> &
   readonly onEscape?: () => boolean;
   /** Where focus lands when the page opens; the page's first tab stop by default, else the page itself. */
   readonly initialFocus?: (page: HTMLElement) => HTMLElement | undefined;
+  /**
+   * The control that opened the page, which takes focus back when it closes: a picker's or menu's trigger. Read at the
+   * close. By default, what held focus as the page opened, which a tap does not always give: iOS Safari focuses no
+   * button it taps.
+   */
+  readonly returnFocus?: () => HTMLElement | undefined;
   /**
    * Called after the page closes, before focus returns to what opened it.
    *
@@ -1839,12 +1874,14 @@ type DrawerPushPageProperties = Omit<React.ComponentProps<'section'>, 'title'> &
  */
 function DrawerPushPage({
   title,
+  heading,
   onBack,
   backLabel = 'Back',
   end,
   header,
   onEscape,
   initialFocus,
+  returnFocus,
   onClosed,
   className,
   children,
@@ -1855,8 +1892,8 @@ function DrawerPushPage({
   const id = React.useId();
   const titleId = `${id}-title`;
   const pageReference = React.useRef<HTMLElement>(null);
-  const handlers = React.useRef({ onBack, onEscape, onClosed, initialFocus });
-  handlers.current = { onBack, onEscape, onClosed, initialFocus };
+  const handlers = React.useRef({ onBack, onEscape, onClosed, initialFocus, returnFocus });
+  handlers.current = { onBack, onEscape, onClosed, initialFocus, returnFocus };
   const { open: openPage, remove: removePage } = host ?? {};
   const isTop = host?.pages.at(-1) === id;
   const hasEntered = host?.pages.includes(id) ?? false;
@@ -1865,9 +1902,10 @@ function DrawerPushPage({
     if (openPage === undefined || removePage === undefined) {
       return undefined;
     }
-    /* What opened the page takes focus back when it closes, unless focus has moved on outside the host. */
+    /* What opened the page takes focus back when it closes (Close, Back, Escape, a choice), unless focus has moved on
+       outside the host. */
     const { activeElement } = document;
-    const origin = activeElement instanceof HTMLElement ? activeElement : undefined;
+    const focusedAtOpen = activeElement instanceof HTMLElement ? activeElement : undefined;
     openPage({
       key: id,
       onEscape() {
@@ -1884,6 +1922,7 @@ function DrawerPushPage({
         if (handlers.current.onClosed?.() === true) {
           return;
         }
+        const origin = handlers.current.returnFocus?.() ?? focusedAtOpen;
         const focused = document.activeElement;
         /* Lost: on nothing, or on a container around the opener (a dialog's focus trap takes it when the page goes). */
         const isFocusLost =
@@ -1956,11 +1995,13 @@ function DrawerPushPage({
     <section
       ref={pageReference}
       data-slot='push-page'
-      aria-labelledby={titleId}
+      {...(heading === undefined ? { 'aria-labelledby': titleId } : { 'aria-label': title })}
       tabIndex={-1}
       hidden={!isTop}
       className={cn(
-        'flex min-h-0 flex-1 flex-col bg-(--drawer-ground) outline-none',
+        /* A page is the ground: a list shared with a popover (a command) paints no surface of its own here, so its
+           rows' cards sit on the ground as a drawer's do (Rule 5). */
+        'flex min-h-0 flex-1 flex-col bg-(--drawer-ground) outline-none [&_[data-slot=command]]:bg-transparent',
         viewStackEnterClass('forward'),
         className,
       )}
@@ -1980,7 +2021,7 @@ function DrawerPushPage({
               end={endControl}
             >
               <h2 id={titleId} className={cn(drawerBarTitleClass, 'text-center')}>
-                {title}
+                {heading ?? title}
               </h2>
             </DrawerBar>
             <DrawerDivider />

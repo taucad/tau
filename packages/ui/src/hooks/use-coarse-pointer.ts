@@ -12,7 +12,13 @@ const subscribeCoarsePointer = (onChange: () => void): (() => void) => {
     query.removeEventListener('change', onChange);
   };
 };
-const readCoarsePointer = (): boolean =>
+/**
+ * Read once whether the primary pointer is a finger, outside React.
+ *
+ * @internal
+ * @returns `true` under a coarse primary pointer; `false` where `matchMedia` is missing.
+ */
+export const readCoarsePointer = (): boolean =>
   typeof globalThis.matchMedia === 'function' && globalThis.matchMedia(coarsePointerQuery).matches;
 const readNoCoarsePointer = (): boolean => false;
 

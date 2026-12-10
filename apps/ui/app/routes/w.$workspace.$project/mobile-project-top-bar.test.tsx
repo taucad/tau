@@ -666,6 +666,23 @@ describe('MobileProjectTopBar', () => {
     expect(document.activeElement).not.toBe(titleButton());
   });
 
+  it('lays the sheet header out as every drawer header: Close at the start, the name centred, no Close at the end (Rule 6a)', async () => {
+    render(<MobileProjectTopBar />, { wrapper });
+
+    fireEvent.click(titleButton());
+    const sheet = await screen.findByRole('dialog', { name: projectName });
+    const header = sheet.querySelector<HTMLElement>('[data-slot=drawer-bar]');
+    expect(header).not.toBeNull();
+    const close = within(sheet).getByRole('button', { name: 'Close project sheet' });
+    const start = header!.querySelector('[data-slot=header-bar-start]');
+    const centre = header!.querySelector('[data-slot=header-bar-title]');
+    const end = header!.querySelector('[data-slot=header-bar-end]');
+    expect(start).toContainElement(close);
+    expect(within(centre as HTMLElement).getByRole('heading', { name: projectName })).toHaveClass('text-center');
+    expect(centre).toContainElement(statusLine(sheet));
+    expect(within(end as HTMLElement).queryByRole('button')).toBeNull();
+  });
+
   it('moves focus into the project sheet as it opens, so a keyboard user is inside the modal sheet', async () => {
     render(<MobileProjectTopBar />, { wrapper });
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T12:48:06.589Z",
+  "updatedAt": "2026-12-10T12:49:38.801Z",
   "ingested": [
     {
       "run": 45821539303,
@@ -24537,6 +24537,19 @@
       "counted": 3528,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48549100511,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3591",
+      "sha": "d886465f3d4680dd27feb2f78bbe5167859def1d",
+      "at": "2026-12-10T12:49:10Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 802,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24938,14 +24951,14 @@
       }
     },
     "billing-ui:test": {
-      "executions": 366,
-      "tests": 84972,
+      "executions": 367,
+      "tests": 85226,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T12:47:55Z",
+      "lastSeen": "2026-12-10T12:49:10Z",
       "targets": {
-        "test linux-x64": 351
+        "test linux-x64": 352
       }
     },
     "billing:test": {
@@ -25786,14 +25799,14 @@
       }
     },
     "openscad-language:test": {
-      "executions": 308,
-      "tests": 8624,
+      "executions": 309,
+      "tests": 8652,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T12:47:55Z",
+      "lastSeen": "2026-12-10T12:49:10Z",
       "targets": {
-        "test linux-x64": 296
+        "test linux-x64": 297
       }
     },
     "oxlint:test": {
@@ -26233,14 +26246,14 @@
       }
     },
     "tau-examples:test": {
-      "executions": 515,
-      "tests": 51950,
+      "executions": 516,
+      "tests": 52055,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T12:47:55Z",
+      "lastSeen": "2026-12-10T12:49:10Z",
       "targets": {
-        "test linux-x64": 495
+        "test linux-x64": 496
       }
     },
     "taucad-ui:test": {
@@ -27056,14 +27069,14 @@
       }
     },
     "workbench-panes:test": {
-      "executions": 310,
-      "tests": 117998,
+      "executions": 311,
+      "tests": 118413,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-10T12:47:55Z",
+      "lastSeen": "2026-12-10T12:49:10Z",
       "targets": {
-        "test linux-x64": 297
+        "test linux-x64": 298
       }
     },
     "workbench-panes:test:e2e:panes": {

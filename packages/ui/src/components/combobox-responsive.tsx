@@ -82,10 +82,11 @@ export type ComboBoxSubView<T> = {
   /** Sub-views pushed from this one, in the same popover or drawer. */
   readonly subViews?: ReadonlyArray<ComboBoxSubView<T>>;
   /**
-   * `false` hides this view's own search control while it is open (OP89). Its items still count toward the levels
-   * above and a search typed there lists them (OP94).
+   * This view's own search setting while it is open, in place of the list's: `false` hides its search control (OP89),
+   * `'auto'` or `true` gives a long view a search under a level that has none (a short list's "More formats"). Its
+   * items still count toward the levels above and a search typed there lists them (OP94).
    */
-  readonly isSearchEnabled?: false;
+  readonly isSearchEnabled?: ComboBoxSearchSetting;
 };
 
 /** A sub-view a row opens itself (a rich row's chevron, value or ⋯), with no trigger row of its own. */
@@ -270,12 +271,11 @@ function ComboBoxList<T>({
     () => (getSubViewOf === undefined ? undefined : (item: T): boolean => getSubViewOf(item) !== undefined),
     [getSubViewOf],
   );
-  const isLevelSearchEnabled =
-    resolveSearchEnabled(
-      isSearchEnabled,
-      searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
-      { isPaged: onLoadMore !== undefined },
-    ) && openSubView?.isSearchEnabled !== false;
+  const isLevelSearchEnabled = resolveSearchEnabled(
+    openSubView?.isSearchEnabled ?? isSearchEnabled,
+    searchableLevel(openSubView ?? { groupedItems, subViews: subViews ?? [] }, isNavigation),
+    { isPaged: onLoadMore !== undefined },
+  );
   const [ownSearch, setOwnSearch] = React.useState('');
   const currentSearch = search ?? ownSearch;
   const setCurrentSearch = React.useCallback(
@@ -1330,6 +1330,9 @@ const comboboxGroupFootnoteClass = 'px-2 pt-1 pb-2 text-xs text-muted-foreground
 const viewValue = (id: string): string => `combobox-sub-view:${id}`;
 const backValue = 'combobox-view-back';
 
+/** A highlight that names no row: what a touch list holds after a step, so cmdk lights nothing (see `clearHighlight`). */
+const noRowValue = 'combobox-no-row:';
+
 /** Merge groups of the same name, keeping first-seen order and dropping repeated items. */
 function mergeGroups<T>(groups: ReadonlyArray<GroupedItems<T>>, getValue: (item: T) => string): Array<GroupedItems<T>> {
   const seen = new Set<string>();
@@ -1439,10 +1442,26 @@ function NestedItemList<T>({
       setHighlighted(value);
     }
   };
+  /*
+   * Under a finger a step into or out of a view lights no row. A tap on a row sets cmdk's own value even while the list
+   * is controlled, cmdk re-reads the controlled value only when it changes, and an empty value lets it pick the new
+   * view's first row: so each clear names a fresh value that matches no row.
+   */
+  const clearCount = React.useRef(0);
+  const clearHighlight = (): void => {
+    clearCount.current += 1;
+    setHighlighted(`${noRowValue}${clearCount.current}`);
+  };
   const { returnedTo, depth } = stack;
   React.useEffect(() => {
-    if (returnedTo !== undefined) {
+    /* A step back lights the row it left for the keyboard. */
+    if (returnedTo === undefined) {
+      return;
+    }
+    if (isKeyboardHighlight.current) {
       setHighlighted(returnedTo);
+    } else {
+      clearHighlight();
     }
   }, [returnedTo, depth]);
   /* A search group's key tells same-title groups apart; a level's own groups are keyed by name. */
@@ -1472,6 +1491,10 @@ function NestedItemList<T>({
   const open = (subView: ComboBoxSubView<T>): void => {
     stack.push(subView.id, { returnKey: viewValue(subView.id) });
     const first = subView.groupedItems.find((group) => group.items.length > 0)?.items[0];
+    if (!isKeyboardHighlight.current) {
+      clearHighlight();
+      return;
+    }
     setHighlighted(
       first === undefined ? (subView.subViews?.[0] ? viewValue(subView.subViews[0].id) : backValue) : getValue(first),
     );

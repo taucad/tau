@@ -14,6 +14,9 @@
  * - a hand-drawn separator line between a drawer's groups (an inset `before:` hairline above every group or list item
  *   after the first);
  * - a reviewed drawer menu that lights its rows on any focus (`highlight='focus'` with no drawer branch);
+ * - a hand-built navigation row: a `MenuItemButton` with a chevron that is not a drawer row of a card, which a phone
+ *   drawer draws as a bare line outside its cards (the export pane's "More formats" did). A row that opens more items
+ *   in a picker is its sub-view (`subViews`) or a chevron row, which the shared list draws as a card row of its own;
  * - a composer that renders its own model selector: every composer renders `ChatTextarea`, whose one selector is
  *   `ChatAgentSheet` (`chat-textarea-desktop.tsx`), so the home, project chat and hand-off composers open the same
  *   drawer.
@@ -41,6 +44,13 @@ function sourceFiles(directory: string): string[] {
 }
 
 const read = (path: string): string => readFileSync(join(appRoot, path), 'utf8');
+
+/** The source roots whose rows reach a phone drawer: the app and the shared panes it renders. */
+const rowSourceRoots: readonly string[] = [
+  appRoot,
+  join(appRoot, '../../../packages/workbench-panes/src'),
+  join(appRoot, '../../../packages/viewer/src'),
+];
 
 /** The drawer menus this gate reviewed, relative to `apps/ui/app`. */
 const drawerMenus: readonly string[] = [
@@ -83,6 +93,25 @@ describe('drawer menus (Rule 5)', () => {
     expect(source).not.toMatch(/not-first-of-type:before:|\[&>li:not\(:first-child\)\]:before:/u);
     // A drawer row lights for keyboard focus only (`focusVisible`); `focus` lights it as the drawer opens.
     expect(source).not.toMatch(/highlight=['"]focus['"]/u);
+  });
+});
+
+describe('navigation rows (Rule 5)', () => {
+  it('should open more items from a shared list row, never a chevron drawn on an action row', () => {
+    const offenders = rowSourceRoots.flatMap((root) =>
+      sourceFiles(root).flatMap((path) => {
+        const source = readFileSync(path, 'utf8');
+        const rows = source.match(/<MenuItemButton\b[\s\S]*?<\/MenuItemButton>/gu) ?? [];
+        // A chevron row is a drawer row of a card (its `drawerRowAttributes`, spread or direct), or not hand-built.
+        const isDrawerRow = (row: string): boolean =>
+          /\bdrawerRow(Attributes|Class)\b/u.test(row) ||
+          (/\{\.\.\.\w+\}/u.test(row) && /\bdrawerRowAttributes\b/u.test(source));
+        return rows.some((row) => /\bChevron(Right|Left)\b/u.test(row) && !isDrawerRow(row))
+          ? [relative(join(appRoot, '../../..'), path)]
+          : [];
+      }),
+    );
+    expect(offenders).toEqual([]);
   });
 });
 

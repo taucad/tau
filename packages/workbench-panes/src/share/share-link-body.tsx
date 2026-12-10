@@ -3,10 +3,12 @@ import { Loader } from '@taucad/ui/components/loader';
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { Checkbox } from '@taucad/ui/components/checkbox';
+import { DrawerCheckboxRow, DrawerGroup, useIsInsideDrawer } from '@taucad/ui/components/drawer';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { PasswordInput } from '@taucad/ui/components/password-input';
 import { useTickAnimation } from '@taucad/ui/hooks/use-tick-animation';
+import { cn } from '@taucad/ui/utils/cn';
 import { copyText } from '@taucad/ui/utils/clipboard';
 import type { CopyTextOutcome } from '@taucad/ui/utils/clipboard';
 import type {
@@ -43,7 +45,20 @@ const passwordHelp = (encryption: ShareEncryption, password: string): string =>
     : `Use at least ${String(encryption.minBytes)} characters.`;
 
 /**
- * One checkbox with its label and, when given, a line under the label that the checkbox is described by.
+ * A card of {@link ShareLinkCheckbox} rows in a phone drawer: the shared drawer group card its rows sit in (Mobile UI
+ * Policy, Rule 5). Elsewhere the rows stand on their own.
+ *
+ * @param props - The rows.
+ * @returns The rows, in a card inside a drawer.
+ */
+function ShareLinkChoices({ children }: { readonly children: React.ReactNode }): React.ReactNode {
+  const isInsideDrawer = useIsInsideDrawer();
+  return isInsideDrawer ? <DrawerGroup className='mx-0'>{children}</DrawerGroup> : children;
+}
+
+/**
+ * One checkbox with its label and, when given, a line under the label that the checkbox is described by. In a phone
+ * drawer it is the shared drawer checkbox row, so the whole row toggles; place it in {@link ShareLinkChoices}.
  *
  * @param props - The checkbox's id, label, optional description, value and where a change goes.
  * @returns The row.
@@ -64,6 +79,19 @@ function ShareLinkCheckbox({
   readonly onChange: (checked: boolean) => void;
 }): React.JSX.Element {
   const descriptionId = useId();
+  const isInsideDrawer = useIsInsideDrawer();
+  if (isInsideDrawer) {
+    return (
+      <DrawerCheckboxRow
+        description={description}
+        isChecked={isChecked}
+        isDisabled={isLocked}
+        onIsCheckedChange={onChange}
+      >
+        {label}
+      </DrawerCheckboxRow>
+    );
+  }
   return (
     <div className='flex items-start gap-2'>
       <span className='flex h-lh shrink-0 items-center text-sm'>
@@ -125,20 +153,24 @@ function ShareLinkEncryption({
   readonly onIncludePasswordChange: (includePassword: boolean) => void;
 }): React.JSX.Element {
   const helpId = useId();
+  const isInsideDrawer = useIsInsideDrawer();
   return (
     <>
-      <ShareLinkCheckbox
-        id='portable-share-encrypted'
-        label='Protect with a password'
-        description={
-          isEncrypted ? 'The project is encrypted on this device. People need the password to open it.' : undefined
-        }
-        isChecked={isEncrypted}
-        isLocked={isLocked}
-        onChange={onEncryptedChange}
-      />
+      <ShareLinkChoices>
+        <ShareLinkCheckbox
+          id='portable-share-encrypted'
+          label='Protect with a password'
+          description={
+            isEncrypted ? 'The project is encrypted on this device. People need the password to open it.' : undefined
+          }
+          isChecked={isEncrypted}
+          isLocked={isLocked}
+          onChange={onEncryptedChange}
+        />
+      </ShareLinkChoices>
       {isEncrypted ? (
-        <div className='ml-6 flex flex-col gap-4'>
+        /* Beside a checkbox the fields line up with its label; under a drawer card they take the body's width. */
+        <div className={cn('flex flex-col gap-4', !isInsideDrawer && 'ml-6')}>
           <div className='flex flex-col gap-2'>
             <Label htmlFor='portable-share-password'>Password</Label>
             <PasswordInput
@@ -182,18 +214,20 @@ function ShareLinkEncryption({
               </Button>
             </div>
           </div>
-          <ShareLinkCheckbox
-            id='portable-share-include-password'
-            label='Include password in the link'
-            description={
-              shouldIncludePassword
-                ? 'Anyone with the link can open the project.'
-                : 'People need the link and the password. Send the password separately.'
-            }
-            isChecked={shouldIncludePassword}
-            isLocked={isLocked}
-            onChange={onIncludePasswordChange}
-          />
+          <ShareLinkChoices>
+            <ShareLinkCheckbox
+              id='portable-share-include-password'
+              label='Include password in the link'
+              description={
+                shouldIncludePassword
+                  ? 'Anyone with the link can open the project.'
+                  : 'People need the link and the password. Send the password separately.'
+              }
+              isChecked={shouldIncludePassword}
+              isLocked={isLocked}
+              onChange={onIncludePasswordChange}
+            />
+          </ShareLinkChoices>
         </div>
       ) : null}
     </>
@@ -239,7 +273,7 @@ function ShareLinkOptions({
   readonly onChange: (id: string, value: boolean) => void;
 }): React.JSX.Element {
   return (
-    <>
+    <ShareLinkChoices>
       {options.map((option) => (
         <ShareLinkCheckbox
           key={option.id}
@@ -253,7 +287,7 @@ function ShareLinkOptions({
           }}
         />
       ))}
-    </>
+    </ShareLinkChoices>
   );
 }
 

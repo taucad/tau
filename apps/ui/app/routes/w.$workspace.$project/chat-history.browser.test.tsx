@@ -80,7 +80,9 @@ vi.doMock('#chat-clients/use-cad-chat-client.js', () => ({
   useCadChatClient: () => ({ submit: vi.fn(), steerOrSubmit: vi.fn() }),
 }));
 vi.doMock('#hooks/use-chat-records.js', () => ({ useChatRecords: () => ({ chats: [] }) }));
-vi.doMock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: 'project_tray' }) }));
+vi.doMock('#hooks/use-project.js', () => ({
+  useProject: () => ({ projectId: 'project_tray', mainEntryPath: 'main.ts', geometryUnits: new Map() }),
+}));
 vi.doMock('#hooks/use-skills-catalog.js', () => ({
   useSkillsCatalog: () => [],
   skillMetadataToSlashCommand: (skill: unknown) => skill,

@@ -45,7 +45,7 @@ import {
   formatTestModelHeadline as chatFormatTestModelHeadline,
   runStatusFromCounts as chatRunStatusFromCounts,
 } from '@taucad/chat/schemas/tools/test-model-summary';
-import type { RpcGeoSpecClient, RpcRenderOutcomeEvent, RpcSkillResolver } from '@taucad/chat/rpc';
+import type { RpcGeoSpecClient, RpcSkillResolver } from '@taucad/chat/rpc';
 import type { TestModelOutput } from '@taucad/chat/schemas/tools/test-model';
 import {
   createChatToolRegistry,
@@ -179,6 +179,28 @@ export type HostExportFile = ExportFile;
  * @public
  */
 export type HostImageClient = Pick<RuntimeClient, 'transcode'>;
+
+/**
+ * What became of one model render `export_model` or `send_files` made: `made`, `skipped` (not a model), `too-large`
+ * (past the size gate), `timeout` (past the render budget) or the renderer's failure code. Stated here, not imported,
+ * so the published declarations name no bundled package; the registry's call checks it still takes every outcome.
+ *
+ * @public
+ */
+export type HostRenderOutcomeEvent = Readonly<{
+  tool: 'export_model' | 'send_files';
+  outcome:
+    | 'made'
+    | 'skipped'
+    | 'too-large'
+    | 'timeout'
+    | 'adapter-unavailable'
+    | 'device-lost'
+    | 'driver-unsupported'
+    | 'gpu'
+    | 'parse'
+    | 'encode';
+}>;
 
 /**
  * The runtime surface the daemon's tools need.
@@ -663,7 +685,7 @@ export type HostToolRegistryOptions = {
    * Records what became of each model render `export_model` and `send_files` make (chat file delivery blueprint,
    * Observability): `made`, `skipped`, `too-large`, `timeout` or the renderer's failure code. Never shown to the model.
    */
-  readonly recordRenderOutcome?: ((event: RpcRenderOutcomeEvent) => void) | undefined;
+  readonly recordRenderOutcome?: ((event: HostRenderOutcomeEvent) => void) | undefined;
   /** Open the one host-owned semantic parameter client for a source target. */
   readonly parameterActor?:
     | ((workspaceRoot: string, targetFile: string) => ParameterActor | Promise<ParameterActor>)

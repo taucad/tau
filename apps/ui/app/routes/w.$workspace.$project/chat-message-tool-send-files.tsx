@@ -99,14 +99,16 @@ function useFileStates(
 ): ReadonlyMap<string, Readonly<{ state: FileState; size?: number }>> {
   const fileManager = useOptionalFileManager();
   const [found, setFound] = useState<ReadonlyMap<string, Readonly<{ state: FileState; size?: number }>>>(new Map());
-  const key = files.map((file) => `${file.path}\t${String(file.byteLength ?? '')}`).join('\n');
+  // The files the card checks, as a value: `files` is a fresh array on every render.
+  const key = JSON.stringify(files.map(({ path, byteLength, isCapture }) => ({ path, byteLength, isCapture })));
   useEffect(() => {
     if (fileManager === undefined) {
       return undefined;
     }
     let isActive = true;
+    const wanted = JSON.parse(key) as ReadonlyArray<Pick<DeliveredFile, 'path' | 'byteLength' | 'isCapture'>>;
     const check = async (
-      file: DeliveredFile,
+      file: Pick<DeliveredFile, 'path' | 'byteLength' | 'isCapture'>,
     ): Promise<readonly [string, Readonly<{ state: FileState; size?: number }>]> => {
       if (file.isCapture) {
         const isHere =
@@ -130,7 +132,7 @@ function useFileStates(
       }
     };
     const run = async (): Promise<void> => {
-      const results = await Promise.all(files.map(async (file) => check(file)));
+      const results = await Promise.all(wanted.map(async (file) => check(file)));
       if (isActive) {
         setFound(new Map(results));
       }
@@ -140,7 +142,6 @@ function useFileStates(
     return () => {
       isActive = false;
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `key` names the files and their sizes; `files` is a fresh array on every render
   }, [directory, fileManager, key]);
   return found;
 }

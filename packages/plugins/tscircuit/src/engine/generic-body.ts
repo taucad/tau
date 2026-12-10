@@ -153,8 +153,8 @@ export type GenericBodyOptions = {
   /** Stand in for an authored model: never `undefined` while the `pcb_component` has a centre. */
   readonly placeholder?: boolean;
   /**
-   * The frame the converter places the model in, when it differs from the component's: the
-   * `cad_component`'s position and Z rotation (which include an authored model offset).
+   * The frame the converter places the model in, when the caller cannot give the body the component's own
+   * frame (a part on a folded board keeps its `cad_component` placement): that position and Z rotation.
    */
   readonly frame?: { readonly center: { readonly x: number; readonly y: number }; readonly rotation: number };
 };

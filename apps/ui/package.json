@@ -165,6 +165,7 @@
     "@types/web-app-manifest": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "bson": "^6.10.4",
+    "lightningcss": "1.32.0",
     "oxc-transform-react": "catalog:",
     "vite": "catalog:",
     "workbox-build": "catalog:"

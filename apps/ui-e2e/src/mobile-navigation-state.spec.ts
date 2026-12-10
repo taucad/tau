@@ -71,7 +71,7 @@ test.each(phoneViewports)(
     await target.expectVisible(surface('Parameters'), 60_000);
     // The open drawer hides the nav (OP50).
     expect(await target.isVisible(navButton('Parameters'))).toBe(false);
-    await expect.poll(detent).toBe(detents.half);
+    expect(await stableDetent()).toBe(detents.half);
     await target.expectAttribute(grabber(), 'aria-valuetext', 'Half');
 
     // Another project: its own state, never the surface this one had open.
@@ -88,7 +88,7 @@ test.each(phoneViewports)(
     await target.expectVisible(projectTitle('Project Navigation A'), 60_000);
     await target.expectVisible(surface('Parameters'), 60_000);
     await target.expectCount(surface('Files'), 0);
-    await expect.poll(detent).toBe(detents.half);
+    expect(await stableDetent()).toBe(detents.half);
 
     expect(await traverseHistory('forward')).toBe(projectB);
     await target.expectVisible(projectTitle('Project Navigation B'), 60_000);
@@ -122,7 +122,7 @@ test.each(phoneViewports)('reopens a surface collapsed from full at half at $wid
   // No detent is stored: the surface comes back at the height every reopen takes.
   await tapDestination('Parameters');
   await target.expectVisible(surface('Parameters'), 60_000);
-  await expect.poll(detent).toBe(detents.half);
+  expect(await stableDetent()).toBe(detents.half);
   await target.expectAttribute(grabber(), 'aria-valuetext', 'Half');
 });
 

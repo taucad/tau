@@ -11,6 +11,10 @@
  * not yet assigned goes to that push. Chat refs never reach the page; the
  * server lists `refs/heads/*` only.
  *
+ * The store is keyed by the project's route key, on the writer's side and the
+ * reader's alike; only the request names the cloud project (route-key cloud
+ * identity D8), which each refresh carries beside the key.
+ *
  * One store per account and project, for the session: the page reads only the
  * records after the last generation it holds (`after=`), at the refresh points
  * the History hook already has (the project opening, and each time the backup
@@ -29,11 +33,28 @@
  */
 
 import { Topic } from '@taucad/events';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import type { HeldRevision } from '#hooks/use-revisions.js';
 import { joinPushes, parsePushPage } from '#lib/revision-push-records.js';
 import type { PushMember, PushPage } from '#lib/revision-push-records.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
+
+/**
+ * One refresh of the push records: the store is keyed by the project's route key (D8), and the read names the cloud
+ * project the route's copy holds.
+ *
+ * @public
+ */
+export type RefreshPushRecordsInput = Readonly<{
+  /** The project's route key, which keys the store's records and rows. */
+  projectId: string;
+  /** The cloud project the request names. */
+  cloudProjectId: ProjectId;
+  accountId: string;
+  token: string | undefined;
+}>;
 
 /**
  * What only the app can give the push store.
@@ -52,11 +73,11 @@ export type RevisionPushStoreServices = Readonly<{
  */
 export type RevisionPushStore = Readonly<{
   /** The answer of one read, or `notMember` for the route's `404`. */
-  fetchPushPage: (projectId: string, after: number) => Promise<PushPage | 'notMember'>;
+  fetchPushPage: (cloudProjectId: ProjectId, after: number) => Promise<PushPage | 'notMember'>;
   /** Remember rows the page has read, so their entries can be joined to a push. Idempotent. */
   holdRevisionGraph: (projectId: string, rows: readonly HeldRevision[]) => void;
   /** Read the push records that follow the ones held, at one of the page's refresh points. */
-  refreshPushRecords: (input: Readonly<{ projectId: string; accountId: string; token: string | undefined }>) => void;
+  refreshPushRecords: (input: RefreshPushRecordsInput) => void;
   /** Subscribe to every change of the store; returns the unsubscribe function. */
   subscribePushRecords: (listener: () => void) => () => void;
   /** The push record one account reads for one project, joined to the rows held. */
@@ -99,13 +120,13 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
   /**
    * The answer of one read, or `notMember` for the route's `404`.
    *
-   * @param projectId - The cloud project.
+   * @param cloudProjectId - The cloud project, never the route key the store is keyed by.
    * @param after - The generation to read after; `0` from the start.
    * @returns The page, or `notMember`.
    */
-  const fetchPushPage = async (projectId: string, after: number): Promise<PushPage | 'notMember'> => {
+  const fetchPushPage = async (cloudProjectId: ProjectId, after: number): Promise<PushPage | 'notMember'> => {
     const response = await fetch(
-      `${services.apiBaseUrl().replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(projectId)}/git/pushes?after=${String(after)}`,
+      `${cloudProjectUrl(services.apiBaseUrl(), cloudProjectId, 'git', 'pushes')}?after=${String(after)}`,
       // eslint-disable-next-line @typescript-eslint/naming-convention -- HTTP header names retain TitleCase on the wire.
       { credentials: 'include', headers: { Accept: 'application/json' } },
     );
@@ -163,10 +184,10 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
     }
   };
 
-  const readPages = async (projectId: string, state: PushState): Promise<void> => {
+  const readPages = async (cloudProjectId: ProjectId, state: PushState): Promise<void> => {
     for (let page = 0; page < maximumPagesPerRefresh; page += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each page's `after` comes from the one before it.
-      const answer = await fetchPushPage(projectId, state.after);
+      const answer = await fetchPushPage(cloudProjectId, state.after);
       if (answer === 'notMember') {
         state.notMember = true;
         return;
@@ -199,11 +220,10 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
    * first read, when the project opens. A failed read keeps what is
    * held and waits for the next refresh point.
    *
-   * @param input - The cloud project, the signed-in account and the refresh point's token, if any.
+   * @param input - The project's route key, which keys the store; the cloud project the read names; the signed-in
+   *   account; and the refresh point's token, if any.
    */
-  const refreshPushRecords = (
-    input: Readonly<{ projectId: string; accountId: string; token: string | undefined }>,
-  ): void => {
+  const refreshPushRecords = (input: RefreshPushRecordsInput): void => {
     const key = stateKey(input.projectId, input.accountId);
     let state = states.get(key);
     if (state === undefined) {
@@ -237,7 +257,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
     // async-iife: bootstrap -- the answer lands in the store and re-renders every reader.
     void (async (): Promise<void> => {
       try {
-        await readPages(input.projectId, held);
+        await readPages(input.cloudProjectId, held);
       } catch {
         /* Offline or refused: what is held stands until the next refresh point. */
         held.lastToken = undefined;

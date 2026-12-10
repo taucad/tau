@@ -88,8 +88,8 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
       { name: 'evaluate_model', input: { targetFile: 'main.ts' } },
       { name: 'evaluate_model', input: { targetFile: 'drawing.ts' } },
       { name: 'export_model', input: { targetFile: 'main.ts', to: 'glb' } },
-      { name: 'screenshot', input: { targetFile: 'main.ts', mode: 'single' } },
-      { name: 'screenshot', input: { targetFile: 'drawing.ts', mode: 'single' } },
+      { name: 'screenshot', input: { targetFile: 'main.ts', angles: ['isometric'] } },
+      { name: 'screenshot', input: { targetFile: 'drawing.ts', angles: ['isometric'] } },
       { name: 'test_model', input: { files: ['checks.geospec.ts'] } },
     ],
   });

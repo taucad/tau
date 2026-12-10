@@ -241,6 +241,9 @@ export class TelemetryController {
         this.metrics.agentReasoningOmittedBlocks.add(reasoningOmitted, broken);
       }
     }
+    if (entry.detail.undeliveredExport === true) {
+      this.metrics.agentUndeliveredExports.add(1, turn);
+    }
     if (errorCode !== undefined && (outcome === 'error' || outcome === 'refused')) {
       this.metrics.agentErrors.add(1, { ...agent, [AttributeKey.AGENT_ERROR_CODE]: errorCode });
     }

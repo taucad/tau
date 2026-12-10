@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ShareMethod } from '@taucad/publish-ui/components/publish/project-share-panel';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /*
  * The Share pane scrolls as one, at phone and desktop sizes, with Collaborators present: the reported failure was
@@ -17,6 +18,9 @@ vi.mock('#environment.config.js', async (importOriginal) => ({
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Match the existing environment module's exported names.
   ENV: { TAU_API_URL: 'http://localhost:4000', TAU_FRONTEND_URL: 'http://localhost:3000' },
 }));
+/* The cloud project the open copy holds: the share and collaborator endpoints name it. */
+const sharedProject = projectIdSchema.parse('proj_ScrollScrollScroll100');
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ cloudProjectId: sharedProject }) }));
 vi.mock('#hooks/use-revision-status.js', () => {
   const commands = {
     publishProject: () => undefined,
@@ -181,7 +185,7 @@ describe('Share pane single scroller', () => {
                 entryPath='main.ts'
                 initialMethod={method}
                 collectSnapshot={async () => ({ entryPath: 'main.ts', files: [], warnings: [] })}
-                extraSections={<ProjectPeopleWithAccess projectId='proj_ui' />}
+                extraSections={<ProjectPeopleWithAccess cloudProjectId={sharedProject} />}
               />
             </div>
           </TooltipProvider>

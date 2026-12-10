@@ -9,6 +9,9 @@ import type { ReactElement } from 'react';
 import { PublicationAccessPanel } from '#components/publish/publication-access-panel.js';
 import type { PublicationAccessGrant } from '#components/publish/publication-access-panel.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const panelProject = projectIdSchema.parse('proj_PaneLPaneLPaneLPaneLP');
 
 const toastSuccessMock = vi.fn();
 const toastWarningMock = vi.fn();
@@ -62,7 +65,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -93,7 +96,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -124,7 +127,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -155,7 +158,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -172,7 +175,7 @@ describe('PublicationAccessPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_panel/share/access', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${panelProject}/share/access`, {
         method: 'POST',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -191,7 +194,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -218,7 +221,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -238,11 +241,14 @@ describe('PublicationAccessPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: /remove access for friend@example.com/i }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_panel/share/access/pva_1', {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `https://api.example/v1/projects/${panelProject}/share/access/pva_1`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        },
+      );
     });
     expect(onGrantsChanged).toHaveBeenCalledTimes(1);
     const [message, options] = toastSuccessMock.mock.calls[0] as [string, { action: { label: string } }];
@@ -255,7 +261,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -280,12 +286,15 @@ describe('PublicationAccessPanel', () => {
     options.action.onClick();
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenLastCalledWith('https://api.example/v1/projects/proj_panel/share/access', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'friend@example.com', notifyRecipient: false }),
-      });
+      expect(globalThis.fetch).toHaveBeenLastCalledWith(
+        `https://api.example/v1/projects/${panelProject}/share/access`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'friend@example.com', notifyRecipient: false }),
+        },
+      );
     });
     await waitFor(() => {
       expect(onGrantsChanged).toHaveBeenCalledTimes(2);
@@ -297,7 +306,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[
@@ -337,7 +346,7 @@ describe('PublicationAccessPanel', () => {
       renderPanel(
         <PublicationAccessPanel
           apiBaseUrl='https://api.example'
-          projectId='proj_panel'
+          projectId={panelProject}
           shareUrl='https://tau.example/s/tau~shr_panel'
           visibility='private'
           grants={[]}
@@ -366,7 +375,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -396,7 +405,7 @@ describe('PublicationAccessPanel', () => {
       renderPanel(
         <PublicationAccessPanel
           apiBaseUrl='https://api.example'
-          projectId='proj_panel'
+          projectId={panelProject}
           shareUrl='https://tau.example/s/tau~shr_panel'
           visibility='private'
           grants={[]}
@@ -440,7 +449,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -469,7 +478,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -494,7 +503,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={[]}
@@ -529,7 +538,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='private'
         grants={grants}
@@ -555,7 +564,7 @@ describe('PublicationAccessPanel', () => {
     renderPanel(
       <PublicationAccessPanel
         apiBaseUrl='https://api.example'
-        projectId='proj_panel'
+        projectId={panelProject}
         shareUrl='https://tau.example/s/tau~shr_panel'
         visibility='public'
         grants={[

@@ -9,7 +9,8 @@ import { selectCameraViewDirection } from '#graphics/graphics-camera.js';
 import { useCameraRig, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 
 /**
- * A tool the viewer bar moved into its ⋯ "More tools" drawer, as the drawer lists it.
+ * A tool the viewer bar moved into its ⋯ "More tools" drawer, as the drawer lists it. When it is the only one, the bar
+ * draws it as its own button in place of ⋯, so the row also carries what that button shows.
  *
  * @public
  */
@@ -21,6 +22,12 @@ export type ViewerToolRow = Readonly<{
   isActive?: boolean;
   /** The tool cannot run now (no model yet, or busy). */
   isDisabled?: boolean;
+  /** The tool's work is in flight (`aria-busy`). */
+  isBusy?: boolean;
+  /** The button's tooltip; defaults to `name`. */
+  tooltip?: React.ReactNode;
+  /** The formatted shortcut the button's tooltip shows. */
+  shortcut?: string;
   /** Runs the tool, as a press on its button does. */
   onSelect: () => void;
 }>;
@@ -39,15 +46,26 @@ export type ViewerToolOverflow = Readonly<{
   subscribe: (listener: OverflowListener) => () => void;
   /** The overflowed slots' tools, in line order; a new array only when the list or what a row shows changes. */
   tools: () => readonly string[];
-  /** A row as it is now: its glyph and handler stay current without a re-render. */
+  /** A row as it is now: its handler stays current without a re-render. */
   get: (tool: string) => ViewerToolRow | undefined;
-  /** The ⋯ trigger, which a tool's own popover (AR's failure) anchors to while the tool is overflowed. */
+  /**
+   * The ⋯ trigger, or the one overflowed tool's button drawn in its place, which a tool's own popover (AR's failure)
+   * anchors to while the tool is overflowed.
+   */
   // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
   anchorRef: React.RefObject<HTMLButtonElement | null>;
 }>;
 
+/** Whether a row shows the same: its glyph and tooltip count, since a lone row is drawn as a button that shows them. */
 const sameRow = (a: ViewerToolRow | undefined, b: ViewerToolRow): boolean =>
-  a !== undefined && a.name === b.name && a.isActive === b.isActive && a.isDisabled === b.isDisabled;
+  a !== undefined &&
+  a.name === b.name &&
+  a.isActive === b.isActive &&
+  a.isDisabled === b.isDisabled &&
+  a.isBusy === b.isBusy &&
+  a.icon === b.icon &&
+  a.tooltip === b.tooltip &&
+  a.shortcut === b.shortcut;
 
 /**
  * Creates the store of overflowed tool rows. Rows are listed in the order of `order`.
@@ -169,7 +187,10 @@ const useOverflowRow = (row: ViewerToolRow | undefined): boolean => {
   const name = row?.name;
   const isActive = row?.isActive;
   const isDisabled = row?.isDisabled;
+  const isBusy = row?.isBusy;
   const icon = row?.icon;
+  const tooltip = row?.tooltip;
+  const shortcut = row?.shortcut;
   useLayoutEffect(() => {
     if (!slot || !isOverflowed || name === undefined) {
       return;
@@ -179,6 +200,9 @@ const useOverflowRow = (row: ViewerToolRow | undefined): boolean => {
       icon,
       isActive,
       isDisabled,
+      isBusy,
+      tooltip,
+      shortcut,
       onSelect: () => {
         onSelectRef.current?.();
       },
@@ -246,7 +270,7 @@ export function ViewerToolButton({
   label,
   tool,
 }: ViewerToolButtonProps): React.JSX.Element | undefined {
-  const isOverflowed = useOverflowRow({ name, icon, isActive, isDisabled, onSelect });
+  const isOverflowed = useOverflowRow({ name, icon, isActive, isDisabled, isBusy, tooltip, shortcut, onSelect });
   if (isOverflowed) {
     return undefined;
   }

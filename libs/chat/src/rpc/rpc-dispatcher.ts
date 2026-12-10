@@ -12,6 +12,7 @@ import { handleEvaluateModel } from '#rpc/handlers/handle-evaluate-model.js';
 import { handleCaptureImages } from '#rpc/handlers/handle-capture-images.js';
 import { handleRunGeoSpecTests } from '#rpc/handlers/handle-run-geospec-tests.js';
 import { handleExportModel } from '#rpc/handlers/handle-export-model.js';
+import { handleSendFiles } from '#rpc/handlers/handle-send-files.js';
 import { handleAppendFile } from '#rpc/handlers/handle-append-file.js';
 import { handleEditFile } from '#rpc/handlers/handle-edit-file.js';
 import { handleResolveSkill } from '#rpc/handlers/handle-resolve-skill.js';
@@ -56,6 +57,8 @@ export function createRpcDispatcher(deps: RpcDependencies): RpcDispatcher {
     [rpcName.runGeoSpecTests]: async (args, context) => handleRunGeoSpecTests(args, deps.geospec, context),
     [rpcName.exportModel]: async (args, context) =>
       handleExportModel(args, { graphics: deps.graphics, fileSystem: deps.fileSystem }, context),
+    [rpcName.sendFiles]: async (args, context) =>
+      handleSendFiles(args, { graphics: deps.graphics, fileSystem: deps.fileSystem }, context),
     [rpcName.appendFile]: async (args) => handleAppendFile(args, deps.fileSystem),
     [rpcName.editFile]: async (args) => handleEditFile(args, deps.fileSystem),
     [rpcName.resolveSkill]: async (args) => handleResolveSkill(args, deps.skillResolver),

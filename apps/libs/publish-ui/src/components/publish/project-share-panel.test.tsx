@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // oxlint-disable-next-line import/no-unassigned-import -- installs Vitest DOM matchers.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
@@ -21,6 +21,8 @@ import {
 } from '#components/publish/project-share-panel.js';
 import { ProjectShareServicesProvider } from '#components/publish/project-share-services.js';
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 const portableProviderPublish = vi.hoisted(() => vi.fn());
@@ -132,6 +134,10 @@ const revisionClient = {
 // Pro by default so the pre-existing private-flow tests exercise
 // publish behaviour, not the tier gate; the gate suite flips this per-test.
 const plan = { canCreatePrivateShares: true, isResolved: true };
+
+/* The cloud project the panel's copy holds (route-key cloud identity D3); `undefined` while it is not known. */
+const shareProject = generateProjectId();
+const cloudProjectHarness: { id: ProjectId | undefined } = { id: shareProject };
 const openSettingsDialogMock = vi.hoisted(() => vi.fn());
 
 /* The app's services, as `apps/ui` binds them, over the scripted fakes above. */
@@ -162,6 +168,7 @@ const services: ProjectShareServices = {
   useAuthLinks: ({ redirectTo }) => ({ signIn: `/auth/sign-in?redirectTo=${encodeURIComponent(redirectTo)}` }),
   useSettingsDialog: () => ({ open: openSettingsDialogMock }),
   apiBaseUrl: () => 'https://api.example',
+  useCloudProjectId: () => cloudProjectHarness.id,
   useShareMethodPreference: () => {
     const [method, setMethod] = useState(() => shareMethodPreference.get('method'));
     return [
@@ -345,6 +352,7 @@ const panelElement = (projectId: string): React.JSX.Element => (
 
 describe('ProjectSharePanel', () => {
   beforeEach(() => {
+    cloudProjectHarness.id = shareProject;
     planIs('pro');
     revisionStatusHarness.reset();
     openSettingsDialogMock.mockClear();
@@ -882,6 +890,31 @@ describe('ProjectSharePanel', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  /* Route-key cloud identity S4: a working copy's cloud link is read under its project, never its route key. */
+  it("reads a working copy's cloud link under its cloud project, and nothing before that is known", async () => {
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    cloudProjectHarness.id = undefined;
+    const view = renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    view.unmount();
+
+    cloudProjectHarness.id = copy.projectId;
+    renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+
+    await screen.findByRole('region', { name: 'Link' });
+    expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    const urls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
+    expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
+  });
+
   it('offers Publish and copy link for a project with no link, private by default and with nothing to name', async () => {
     renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
 
@@ -899,7 +932,7 @@ describe('ProjectSharePanel', () => {
     expect(screen.queryByRole('combobox', { name: /invite people/iu })).not.toBeInTheDocument();
     expect(screen.queryByText(/stopped sharing/iu)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /publish and copy link/i })).toBeEnabled();
-    expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+    expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
     });
@@ -1054,7 +1087,10 @@ describe('ProjectSharePanel', () => {
     });
   });
 
-  it("invites and removes people on the project's link", async () => {
+  /* Route-key cloud identity S5: a working copy's link invitees are kept under its cloud project. */
+  it("invites and removes people on the project's link, under a working copy's cloud project", async () => {
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    cloudProjectHarness.id = copy.projectId;
     const reloadedEnvelope = { ...publishedEnvelope, share: { ...sharedLink, access: { grants: [] } } };
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(mockJsonResponse(publishedEnvelope))
@@ -1063,7 +1099,7 @@ describe('ProjectSharePanel', () => {
       .mockResolvedValueOnce(mockJsonResponse({ status: 'revoked' }))
       .mockResolvedValueOnce(mockJsonResponse(reloadedEnvelope));
 
-    renderPanel(<ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />);
+    renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
 
     await userEvent.type(
       await screen.findByRole('combobox', { name: 'Invite people by email' }),
@@ -1072,7 +1108,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share/access', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share/access`, {
         method: 'POST',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1086,12 +1122,19 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: /remove access for friend@example.com/i }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share/access/sga_1', {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        `https://api.example/v1/projects/${copy.projectId}/share/access/sga_1`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        },
+      );
     });
+    const urls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
+    expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
   });
 
   it('says the project changed since the version the link shows and publishes the changes to the same link', async () => {
@@ -1250,7 +1293,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Anyone with the link' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1281,7 +1324,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Only people you invite' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -1329,7 +1372,7 @@ describe('ProjectSharePanel', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
 
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example/v1/projects/proj_ui/share', {
+      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${shareProject}/share`, {
         method: 'DELETE',
         credentials: 'include',
         headers: { Accept: 'application/json' },
@@ -1784,7 +1827,7 @@ describe('ProjectSharePanel free-tier visibility gate (T5)', () => {
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        'https://api.example/v1/projects/proj_ui/share',
+        `https://api.example/v1/projects/${shareProject}/share`,
         expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ visibility: 'private' }) }),
       );
     });

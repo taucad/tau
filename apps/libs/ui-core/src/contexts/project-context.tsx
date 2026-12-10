@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { AnyActorRef } from 'xstate';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { FileOpenSource } from '#types/editor.types.js';
 
 /** The editor events a library component sends to open or reveal a project file. */
@@ -34,7 +35,17 @@ export type ProjectModelInteractionRef = Readonly<{
  * the app's type.
  */
 export type ProjectContextValue = Readonly<{
+  /**
+   * The open project's route key: the `$project` route segment, a working copy's device-local key (`wc_…`), or a
+   * migrated copy's own project id. It keys this device's stores, channels and routes. It is not the Tau Cloud project:
+   * a cloud call names {@link ProjectContextValue.cloudProjectId}.
+   */
   projectId: string;
+  /**
+   * The Tau Cloud project the open copy holds (route-key cloud identity D3), resolved once by the project provider from
+   * the copy's row. `undefined` while the row is not read: a cloud query is then disabled and sends nothing.
+   */
+  cloudProjectId: ProjectId | undefined;
   projectRef: Readonly<{ send: (event: Readonly<{ type: 'openInViewer'; entryPath: string }>) => void }>;
   editorRef: Readonly<{ send: (event: ProjectEditorEvent) => void }>;
   modelInteractionRef: ProjectModelInteractionRef;

@@ -94,6 +94,17 @@
       }
     },
     "test": {
+      "dependsOn": [
+        "copy-assets",
+        "^copy-assets",
+        {
+          "projects": ["brep", "image", "replicad"],
+          "target": "copy-assets"
+        }
+      ],
+      "metadata": {
+        "description": "The host's unit and integration suite. The daemon integration cases start the CLI's runtime and image children from source (packages/cli imports @taucad/host, so the host cannot depend on it), which load the brep, image and replicad plugins' copied WASM assets: their copy-assets tasks run first."
+      },
       "inputs": [
         "default",
         "^production",

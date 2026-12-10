@@ -8,6 +8,11 @@
  * `attachments/<sha256>.<ext>` and the row keeps only that reference; a model
  * request restores the `data:` URL transiently, as a `file-ref` is restored.
  *
+ * The model reads each capture's reference (chat file delivery blueprint, WP6), so it can hand a capture over with
+ * `send_files`: the host names it from the bytes as soon as the result returns ({@link nameScreenshotImages}), and
+ * the restored copy keeps it. A capture of a 3D view may carry a card picture, the same view in the delivery card's
+ * look; it is stored beside the capture, named on the row as `cardPicture`, and never restored into a model request.
+ *
  * @module
  */
 import { base64ToUint8Array } from 'uint8array-extras';
@@ -24,6 +29,14 @@ import { sniffAttachmentMediaType } from '#wire/attachment-media.js';
 const dataUrlPattern = /^data:(image\/[\w.+-]+);base64,(.+)$/u;
 
 type InlineCapture = { readonly mediaType: AttachmentMediaType; readonly base64: string };
+
+/**
+ * The reference form `send_files` takes for a capture: a PNG or WebP stored under the chat. A JPEG machine camera
+ * still is stored too, but is not a capture the model can hand over, so it is never named to the model.
+ *
+ * @internal
+ */
+export const captureReferencePattern = /^attachments\/[\da-f]{64}\.(?:png|webp)$/u;
 
 const sha256Hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (byte) =>
@@ -80,11 +93,80 @@ const inlineCapture = (image: JsonValue): InlineCapture | undefined => {
     : undefined;
 };
 
+/** The reference a capture's bytes are stored under: content-addressed, so it is known before the write. */
+const referenceOf = async (
+  capture: InlineCapture,
+): Promise<{ readonly path: string; readonly sha256: string; readonly bytes: Uint8Array<ArrayBuffer> }> => {
+  const bytes = base64ToUint8Array(capture.base64);
+  const sha256 = await sha256Hex(bytes);
+  return { path: `attachments/${sha256}.${attachmentExtensionOf(capture.mediaType)}`, sha256, bytes };
+};
+
+/** The inline card picture a capture carries, when it carries a valid one. */
+const inlineCardPicture = (image: JsonValue): InlineCapture | undefined =>
+  zodUtility.isObject(image) && zodUtility.isObject(image['cardPicture']) && !Array.isArray(image['cardPicture'])
+    ? inlineCapture(image['cardPicture'])
+    : undefined;
+
+/**
+ * Name each inline capture of a screenshot result by the reference its bytes will be stored under.
+ *
+ * The live result and the row a later request is rebuilt from then show the model the same reference line, so the
+ * request prefix holds across the store (context engineering policy, Part 3). A result with no inline capture is
+ * returned as it is.
+ *
+ * @param content - A tool result, as the registry returned it.
+ * @returns The result, each inline capture with its `path`.
+ * @internal
+ */
+export const nameScreenshotImages = async (content: JsonValue): Promise<JsonValue> => {
+  if (!zodUtility.isObject(content) || Array.isArray(content) || !Array.isArray(content['images'])) {
+    return content;
+  }
+  const result: JsonObject = content;
+  const candidates: readonly JsonValue[] = Array.isArray(result['images']) ? result['images'] : [];
+  if (!candidates.some((image) => inlineCapture(image) !== undefined)) {
+    return content;
+  }
+  const images = await Promise.all(
+    candidates.map(async (image): Promise<JsonValue> => {
+      const match = inlineCapture(image);
+      if (match === undefined || !zodUtility.isObject(image)) {
+        return image;
+      }
+      const { path } = await referenceOf(match);
+      return captureReferencePattern.test(path) ? { ...image, path } : image;
+    }),
+  );
+  return { ...result, images };
+};
+
+/** Write a capture's card picture beside it; `undefined` when there is none or its write failed. */
+const storeCardPicture = async (
+  card: InlineCapture | undefined,
+  write: (path: string, bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
+): Promise<JsonObject | undefined> => {
+  if (card === undefined) {
+    return undefined;
+  }
+  const { path, bytes } = await referenceOf(card);
+  try {
+    await write(path, bytes);
+  } catch (error) {
+    console.warn(`Tau could not store a card picture as ${path}; the card shows the capture.`, error);
+    return undefined;
+  }
+  return { path };
+};
+
 /**
  * Write each inline capture of a screenshot result once and keep only its reference.
  *
  * A row with no inline capture is returned as it is. A capture whose write
- * fails stays inline: the row is never left naming bytes this device lacks.
+ * fails stays inline, with the reference the model was already shown. A card
+ * picture is written beside its capture and named on the row as
+ * `cardPicture: { path }`; one whose write fails, or whose capture stayed
+ * inline, is dropped: it is best effort and the card then shows the capture.
  *
  * @param message - The row about to be appended.
  * @param write - Writes one attachment path of the owning chat.
@@ -106,17 +188,24 @@ export const storeScreenshotImages = async (
         return image;
       }
       const { mediaType: mimeType } = match;
-      const bytes = base64ToUint8Array(match.base64);
-      const sha256 = await sha256Hex(bytes);
-      const path = `attachments/${sha256}.${attachmentExtensionOf(mimeType)}`;
+      const { path, sha256, bytes } = await referenceOf(match);
+      const { cardPicture: _card, ...capture } = image;
       try {
         await write(path, bytes);
       } catch (error) {
         console.warn(`Tau could not store a screenshot as ${path}; it stays inline.`, error);
-        return image;
+        return { ...capture, path };
       }
-      const { dataUrl: _inline, ...facts } = image;
-      return { ...facts, path, mimeType, byteLength: bytes.byteLength, sha256 };
+      const { dataUrl: _inline, ...facts } = capture;
+      const cardPicture = await storeCardPicture(inlineCardPicture(image), write);
+      return {
+        ...facts,
+        path,
+        mimeType,
+        byteLength: bytes.byteLength,
+        sha256,
+        ...(cardPicture === undefined ? {} : { cardPicture }),
+      };
     }),
   );
   return { ...screenshot.message, content: { ...screenshot.result, images } };
@@ -125,7 +214,9 @@ export const storeScreenshotImages = async (
 /**
  * Restore each stored capture of a screenshot result as the `data:` URL a model reads.
  *
- * Returns a transient copy. A capture whose bytes are absent or unreadable is
+ * Returns a transient copy that keeps each capture's reference, which the model
+ * reads and may pass to `send_files`, and leaves out its card picture, which no
+ * model request holds. A capture whose bytes are absent or unreadable is
  * omitted and its path reported in `absent`; it never throws.
  *
  * @param message - A row for which {@link hasStoredScreenshot} holds.
@@ -148,7 +239,7 @@ export const restoreScreenshotImages = async (
       if (!isStoredImage(image)) {
         return [image];
       }
-      const { path, mimeType, byteLength: _length, sha256: _hash, ...facts } = image;
+      const { path, mimeType, byteLength: _length, sha256: _hash, cardPicture: _card, ...facts } = image;
       const bytes = await read(path).catch(() => undefined);
       if (bytes === undefined) {
         absent.push(path);
@@ -156,7 +247,8 @@ export const restoreScreenshotImages = async (
       }
       // Labelled from the bytes, as a `file-ref` is (I1); the recorded type only names bytes no probe recognises.
       const label = sniffAttachmentMediaType(bytes) ?? mimeType;
-      return [{ ...facts, dataUrl: `data:${label};base64,${encodeBase64(bytes)}` }];
+      const dataUrl = `data:${label};base64,${encodeBase64(bytes)}`;
+      return [captureReferencePattern.test(path) ? { ...facts, dataUrl, path } : { ...facts, dataUrl }];
     }),
   );
   return { ...screenshot.message, content: { ...screenshot.result, images: images.flat() } };

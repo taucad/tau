@@ -127,6 +127,20 @@ describe('PicoGK compute budget gated on the worker working set', () => {
     expect(limit(budget)).toBe(512 * mebibyte);
   });
 
+  it("should hold the limit after a recycle rather than answer the old worker's working set", () => {
+    const { state, memory } = host(6 * gibibyte, 16 * gibibyte);
+    const budget = createComputeMemoryBudget(memory);
+    expect(limit(budget)).toBe(768 * mebibyte);
+    // The old worker reported 4.6 GiB, over its target. It is recycled before the next build reads the limits, while
+    // the host has not yet counted its memory as available again: the limit holds instead of shrinking.
+    budget.observe({ session, nativeBytes: 100 * mebibyte, workingSetBytes: 4.6 * gibibyte });
+    state.available = 4 * gibibyte;
+    budget.recycled();
+    expect(limit(budget)).toBe(768 * mebibyte);
+    // The new worker's own report moves it again.
+    expect(build(budget, 4.6 * gibibyte)).toBe(640 * mebibyte);
+  });
+
   it('should drop to the floor at once when memory gets tight', () => {
     const { state, memory } = host(8 * gibibyte, 32 * gibibyte);
     const budget = createComputeMemoryBudget(memory);

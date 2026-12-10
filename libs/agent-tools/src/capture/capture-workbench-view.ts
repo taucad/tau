@@ -90,11 +90,11 @@ export const materializeCaptureCamera = (
   camera:
     | WorkbenchCaptureCamera
     | Readonly<{
-        framing: 'bounds';
+        framing: 'bounds' | 'fit';
         direction: Vector;
         up: Vector;
         margin: number;
-        projection: Readonly<{ kind: 'perspective'; verticalFieldOfView: number }>;
+        projection: Readonly<{ kind: 'perspective'; verticalFieldOfView: number }> | Readonly<{ kind: 'orthographic' }>;
       }>,
 ): MaterializedCaptureCamera =>
   camera.framing === 'fixed'

@@ -5,7 +5,9 @@
 import { z } from 'zod';
 import { Topic } from '@taucad/events';
 import { getRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
-import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { cloudProjectOf, knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 
 export const deletionReceiptSchema = z.discriminatedUnion('state', [
   z.object({ id: z.string(), name: z.string(), state: z.enum(['checking', 'deleting']) }),
@@ -58,7 +60,11 @@ export type TauCloudIntent = 'default' | 'noticed' | 'connected' | 'open';
 
 const intentKeyPrefix = 'tau:tau-cloud-intent:';
 const intentKey = (routeKey: string): string => `${intentKeyPrefix}${routeKey}`;
-type TransientIntent = { intent: TauCloudIntent | undefined; account: string | undefined; projectId: string };
+type TransientIntent = {
+  intent: TauCloudIntent | undefined;
+  account: string | undefined;
+  projectId: string | undefined;
+};
 const transientIntents = new Map<string, TransientIntent>();
 const intentOwnerKey = (routeKey: string): string => `${intentKey(routeKey)}:account`;
 /*
@@ -72,26 +78,37 @@ const isIntent = (value: unknown): value is TauCloudIntent =>
   value === 'default' || value === 'noticed' || value === 'connected' || value === 'open';
 
 /**
- * The project a working copy's intent belongs to (W7): the one recorded beside it, else the one its row holds, else
- * the key itself, which is a migrated key's own project id. Keys are minted now, so a key alone no longer names its
- * project, and a deletion receipt, which names projects, must be checked against this.
+ * The project a working copy's intent belongs to (W7): the one its row holds, else the one recorded beside the intent,
+ * which names a project before its row is read, else the key's own project when it is a migrated key
+ * (`cloudProjectOf`, route-key cloud identity D2). Keys are minted now, so a key alone no longer names its project, and
+ * a deletion receipt, which names projects, must be checked against this.
+ *
+ * `undefined` means no project is known yet: never the key itself. At every deletion fence it reads as "no deletion
+ * known", which is what a minted key always read as; `assertCloudProjectActive` refuses it as not resolved yet.
  *
  * @param routeKey - The copy's route key.
- * @returns Its project id.
+ * @returns Its project id, or `undefined` while none is known.
  * @public
  */
-export const intentProjectOf = (routeKey: string): string => {
-  const pending = transientIntents.get(routeKey);
-  if (pending !== undefined) {
-    return pending.projectId;
+export const intentProjectOf = (routeKey: string): ProjectId | undefined => {
+  const row = knownWorkingCopy(routeKey);
+  if (row !== undefined) {
+    return row.projectId;
   }
   let recorded: string | undefined;
-  try {
-    recorded = globalThis.localStorage.getItem(intentProjectKey(routeKey)) ?? undefined;
-  } catch {
-    // Unreadable storage records nothing; the row read below still names the project.
+  const pending = transientIntents.get(routeKey);
+  if (pending === undefined) {
+    try {
+      recorded = globalThis.localStorage.getItem(intentProjectKey(routeKey)) ?? undefined;
+    } catch {
+      // Unreadable storage records nothing; the key's own reading below still names a migrated project.
+    }
+  } else {
+    recorded = pending.projectId;
   }
-  return recorded ?? knownWorkingCopy(routeKey)?.projectId ?? routeKey;
+  /* The record is storage this module wrote; a value that does not read as a project id names none. */
+  const parsed = projectIdSchema.safeParse(recorded);
+  return parsed.success ? parsed.data : cloudProjectOf(routeKey);
 };
 
 /** The keys whose intent belongs to a project: its migrated key, and every other working copy recorded as its. */
@@ -146,14 +163,18 @@ export const tauCloudIntent = Object.freeze({
    * @param projectId - The copy's project, whose cloud deletion clears it; by default the one `intentProjectOf` reads,
    * so a caller holding only a minted key is still fenced by its project's deletion (W7).
    */
-  set(routeKey: string, intent: TauCloudIntent | undefined, projectId: string = intentProjectOf(routeKey)): void {
+  set(
+    routeKey: string,
+    intent: TauCloudIntent | undefined,
+    projectId: string | undefined = intentProjectOf(routeKey),
+  ): void {
     /*
      * W7, from the W5 review: the guard checks the copy's project, never its key; the `:project` record is written
      * before the intent, so no stored intent names no project; and a copy's intent goes when the copy does (a
      * permanent delete or a pass dropping its row, through the library's `cloudIntent.clear`). Trash keeps it: a
      * trashed copy is restored under the same key.
      */
-    if (intent !== undefined && getCloudDeletionState(projectId) !== undefined) {
+    if (intent !== undefined && projectId !== undefined && getCloudDeletionState(projectId) !== undefined) {
       return;
     }
     try {
@@ -162,7 +183,7 @@ export const tauCloudIntent = Object.freeze({
         globalThis.localStorage.removeItem(intentKey(routeKey));
         globalThis.localStorage.removeItem(intentProjectKey(routeKey));
       } else {
-        if (projectId !== routeKey) {
+        if (projectId !== undefined && projectId !== routeKey) {
           globalThis.localStorage.setItem(intentProjectKey(routeKey), projectId);
         }
         globalThis.localStorage.setItem(intentKey(routeKey), intent);
@@ -201,8 +222,9 @@ export const cloudOpenAccountReason = 'Sign in with the account you used to open
 
 /** Prevent a pending gesture from connecting under a different signed-in account. */
 export const canOpenCloudProject = (projectId: string): boolean => {
-  /* The argument is the copy's route key: its project is what a deletion receipt names (W7). */
-  if (getCloudDeletionState(intentProjectOf(projectId)) !== undefined) {
+  /* The argument is the copy's route key: its project is what a deletion receipt names (W7); none known, none fenced. */
+  const cloudProjectId = intentProjectOf(projectId);
+  if (cloudProjectId !== undefined && getCloudDeletionState(cloudProjectId) !== undefined) {
     return false;
   }
   const pending = transientIntents.get(projectId);

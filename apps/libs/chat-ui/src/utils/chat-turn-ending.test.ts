@@ -106,6 +106,21 @@ describe('stoppedTurnModelState', () => {
     ).toBe('unchanged');
   });
 
+  it.each(['input-available', 'output-available', 'output-error'])(
+    'should not count an export or a hand-over (%s), native or through Tau MCP, as a change to the model',
+    (state) => {
+      expect(
+        stoppedTurnModelState([
+          call('tool-export_model', state),
+          call('tool-send_files', state),
+          external({ presentation: 'tau-mcp', nativeName: 'export_model' }, state),
+          external({ presentation: 'tau-mcp', nativeName: 'export_geometry' }, state),
+          external({ presentation: 'tau-mcp', nativeName: 'send_files' }, state),
+        ]),
+      ).toBe('unchanged');
+    },
+  );
+
   it('should not count arranging the panes as a change to the model', () => {
     expect(stoppedTurnModelState([call('tool-arrange_workbench')])).toBe('unchanged');
     expect(stoppedTurnModelState([external({ presentation: 'tau-mcp', nativeName: 'arrange_workbench' })])).toBe(

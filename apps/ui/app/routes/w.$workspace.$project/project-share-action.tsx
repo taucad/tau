@@ -94,7 +94,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
   const location = useLocation();
   const navigate = useNavigate();
   const [navigationIntent] = useState(() => parseProjectShareNavigationIntent(location.search));
-  const { parameterService, projectId, projectRef, entriesRecord } = useProject();
+  const { parameterService, projectId, cloudProjectId, projectRef, entriesRecord } = useProject();
   const { recordFiles: fileClient } = useFileManager();
   const project = useSelector(projectRef, (state) => state.context.project);
 
@@ -217,7 +217,7 @@ export function ProjectShareWorkbenchPanel(): React.JSX.Element {
       githubAuthorizationOutcome={navigationIntent.githubAuthorizationOutcome}
       githubAuthorizationFailure={navigationIntent.githubAuthorizationFailure}
       host={ProjectShareHost}
-      extraSections={<ProjectPeopleWithAccess projectId={projectId} />}
+      extraSections={<ProjectPeopleWithAccess cloudProjectId={cloudProjectId} />}
     />
   );
 }

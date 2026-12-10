@@ -7,6 +7,7 @@ import { CommercialUpgradeLabel, useCommercialFeatures } from '#cloud/commercial
 import { githubGistServices } from '#components/share/github-gist-services.js';
 import { ENV } from '#environment.config.js';
 import { useCookie } from '#hooks/use-cookie.js';
+import { useProject } from '#hooks/use-project.js';
 import { useRevisionClient, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { shareProviderRegistry } from '#lib/share-providers.js';
 
@@ -23,6 +24,7 @@ const projectShareServices: ProjectShareServices = {
     load: async (providerId) => shareProviderRegistry.load(providerId),
   },
   apiBaseUrl: () => ENV.TAU_API_URL,
+  useCloudProjectId: () => useProject().cloudProjectId,
   useShareMethodPreference: () => {
     const [method, setMethod] = useCookie<unknown>(cookieName.shareProvider, undefined);
     return [method, setMethod] as const;

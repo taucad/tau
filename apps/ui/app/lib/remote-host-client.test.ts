@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import {
   createRemoteHostSession,
   listRemoteHosts,
@@ -64,7 +65,7 @@ describe('remote host runtime environment', () => {
       ),
     );
 
-    const refusal = await provisionCloudHost('project-a').catch((error: unknown) => error);
+    const refusal = await provisionCloudHost(generateProjectId()).catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(RemoteHostApiError);
     expect(refusal).toMatchObject({ code: 'CLOUD_HOST_UNAVAILABLE' });

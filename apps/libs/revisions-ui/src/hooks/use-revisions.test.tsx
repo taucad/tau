@@ -7,6 +7,10 @@ import type { RevisionGraph, RevisionLogRequest, RevisionRow, RevisionStatusProj
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+
+const cloudProject = generateProjectId();
 
 const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
   revisionNumber: undefined,
@@ -30,12 +34,15 @@ const line = (count: number): readonly RevisionRow[] =>
 
 /* What the services answer, and what the hooks asked of them. */
 const state = {
+  routeKey: 'p',
   status: undefined as RevisionStatusProjection | undefined,
   rows: [] as readonly RevisionRow[],
   graph: undefined as RevisionGraph | undefined,
   logRequests: [] as RevisionLogRequest[],
   settlements: [] as Array<{ turnId: string; revisionId: string; changedPaths: readonly string[] }>,
 };
+/* The cloud project the route's copy holds; the route key above is 'p'. */
+const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
   projectId: 'p',
@@ -152,7 +159,8 @@ const holdRevisionGraph = vi.fn<RevisionHistoryServices['pushRecords']['holdRevi
 const refreshPushRecords = vi.fn<RevisionHistoryServices['pushRecords']['refreshPushRecords']>();
 
 const hooks = createRevisionHistoryHooks({
-  useProjectId: () => 'p',
+  useProjectId: () => state.routeKey,
+  useCloudProjectId: () => cloud.projectId,
   useRevisionClient: () => client,
   useRevisionStatus: () => state.status,
   useSettlementStore: () => store,
@@ -180,6 +188,8 @@ beforeEach(() => {
   state.graph = undefined;
   state.logRequests = [];
   state.settlements = [];
+  state.routeKey = 'p';
+  cloud.projectId = cloudProject;
   holdRevisionGraph.mockClear();
   refreshPushRecords.mockClear();
 });
@@ -232,6 +242,34 @@ describe('createRevisionHistoryHooks', () => {
     await waitFor(() => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
         projectId: 'p',
+        cloudProjectId: cloudProject,
+        accountId: 'usr_ada',
+        token: 'backedUp:rev-1',
+      });
+    });
+  });
+
+  /* Route-key cloud identity S1: a working copy's records are read under its project, and only once it is known. */
+  it("should read a working copy's push records under its cloud project, and none before that is known", async () => {
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    state.routeKey = copy.routeKey;
+    cloud.projectId = undefined;
+    state.rows = line(1);
+    state.status = statusOn('rev-1', {
+      remote: { ...emptyStatus.remote, kind: 'tau', phase: 'connected' },
+      sync: { ...emptyStatus.sync, state: 'backedUp' },
+    });
+    const { rerender } = renderHook(() => hooks.useRevisions(), { wrapper });
+    await Promise.resolve();
+    expect(refreshPushRecords).not.toHaveBeenCalled();
+
+    cloud.projectId = copy.projectId;
+    rerender();
+
+    await waitFor(() => {
+      expect(refreshPushRecords).toHaveBeenCalledWith({
+        projectId: copy.routeKey,
+        cloudProjectId: copy.projectId,
         accountId: 'usr_ada',
         token: 'backedUp:rev-1',
       });

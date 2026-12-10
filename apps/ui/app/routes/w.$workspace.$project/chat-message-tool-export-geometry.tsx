@@ -11,6 +11,7 @@ import {
   ChatToolCardBody,
   ChatToolCardContent,
   ChatToolCardHeader,
+  ChatToolCardIcon,
   ChatToolCardListItem,
   ChatToolCardTitle,
   ChatToolRowAction,
@@ -137,8 +138,9 @@ export const exportOutcome = (output: Pick<ExportOutput, 'files' | 'validation' 
 };
 
 /**
- * The row's own control, beside its trigger: "Download" saves the files this step made, under a name and a label that
- * never change. Exporting in another format belongs to the Export panel, not to a transcript row.
+ * The opened row's one quiet control, at the far edge of its first line: "Download" saves the files this step made,
+ * under a name and a label that never change. Exporting in another format belongs to the Export panel, not to a
+ * transcript row.
  */
 function ExportDownloadControl({
   files,
@@ -176,8 +178,8 @@ function ExportDownloadControl({
     }
   }, [exportId, exportedFormat, fileManager, filenameBase, files]);
 
-  /* The row's own control (`ChatToolRowAction`): the row box owns its size, look and place, so it can't stand taller
-     than the row or nearer than the stack's gap to the block above it. */
+  /* The row's own control (`ChatToolRowAction`): the row box owns its size and look, `ghost` inside an activity group,
+     so it can't stand taller than the line it sits on. */
   return (
     <ChatToolRowAction
       aria-label={files.length === 1 ? `Download ${files[0]!.name}` : `Download ${formatCount(files.length)} files`}
@@ -193,7 +195,10 @@ function ExportDownloadControl({
   );
 }
 
-/** What an opened export row holds: where it came from, the files of a set, a mesh that is not closed, the warnings. */
+/**
+ * What an opened export row holds: where it came from with the Download beside it, the files of a set, a mesh that is
+ * not closed, the warnings.
+ */
 function ExportBody({
   output,
   targetFile,
@@ -204,9 +209,17 @@ function ExportBody({
   const groups = groupExportWarnings(output.warnings ?? []);
   return (
     <ChatToolCardBody>
-      <p>
-        From <ViewerLink path={targetFile}>{getBasename(targetFile)}</ViewerLink>
-      </p>
+      <div className='flex min-w-0 items-center gap-2'>
+        <p className='min-w-0 flex-1 truncate'>
+          From <ViewerLink path={targetFile}>{getBasename(targetFile)}</ViewerLink>
+        </p>
+        <ExportDownloadControl
+          exportId={output.exportId}
+          exportedFormat={exportedFormatFor(output.to, output.files[0]?.name)}
+          files={output.files}
+          targetFile={targetFile}
+        />
+      </div>
       {output.files.length > 1 ? (
         <ChatToolCappedList
           label='Exported files'
@@ -240,11 +253,13 @@ function ExportBody({
 }
 
 /**
- * The transcript's record of one `export_model` call: the file it made and what it was made from, its size, and how many
- * warnings the build carries, with a Download control beside the line and the warnings, grouped by kind, on opening.
+ * The transcript's record of one `export_model` call, a row of its activity group: the file it made, its size, and how
+ * many warnings the build carries. Opened, it names what the file was made from with one quiet Download beside it, then
+ * the files of a set and the warnings, grouped by kind.
  *
- * The row has no leading glyph: "Exported" and the Download control say what it is. A mesh that is not closed, the one
- * check the export makes on its own bytes, shows as "not watertight" in the outcome and gives the card its warning status.
+ * The row leads with the step glyph its file list uses, as every row of a group leads with one, and holds no control on
+ * its line. A mesh that is not closed, the one check the export makes on its own bytes, shows as "not watertight" in
+ * the outcome and gives the glyph and the card their warning tone.
  *
  * @param props - The tool part this message carries.
  * @param props.part - The `export_model` invocation, in whatever state it is in.
@@ -268,6 +283,7 @@ export function ChatMessageToolExportGeometry({
       return (
         <ChatToolCard variant='minimal' status='loading' isCollapsible={false}>
           <ChatToolCardHeader>
+            <ChatToolCardIcon icon={FileOutput} />
             <ChatToolCardTitle>
               <ChatToolHeadline verb='Exporting' target={target} />
             </ChatToolCardTitle>
@@ -287,16 +303,8 @@ export function ChatMessageToolExportGeometry({
           status={isLeaky ? 'warning' : 'ready'}
           isDefaultOpen={false}
         >
-          <ChatToolCardHeader
-            actions={
-              <ExportDownloadControl
-                exportId={output.exportId}
-                exportedFormat={exportedFormatFor(output.to, output.files[0]?.name)}
-                files={output.files}
-                targetFile={input.targetFile}
-              />
-            }
-          >
+          <ChatToolCardHeader>
+            {isLeaky ? <ChatToolCardIcon icon={FileOutput} tone='warning' /> : <ChatToolCardIcon icon={FileOutput} />}
             <ChatToolCardTitle>
               <ChatToolHeadline
                 verb='Exported'

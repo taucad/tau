@@ -24,3 +24,11 @@ export {
   type EntryAdoptionPackageFiles,
   type WithEntryAdoptionOptions,
 } from '#runtime/entry-adoption.js';
+export {
+  buildCardLookOptions,
+  buildImageWarmup,
+  buildModelRenderOptions,
+  type CardLookCamera,
+  type CardLookInput,
+  type CardLookOptions,
+} from '#runtime/card-look.js';

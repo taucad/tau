@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ENV } from '#environment.config.js';
 import { useProject } from '#hooks/use-project.js';
@@ -51,7 +52,8 @@ export const fetchProjectJobs = async ({
   fetcher = fetch,
 }: {
   readonly apiBaseUrl: string;
-  readonly projectId: string;
+  /** The Tau Cloud project whose jobs these are: never a working copy's route key (route-key cloud identity). */
+  readonly projectId: ProjectId;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
 }): Promise<readonly JobSnapshot[]> => {
@@ -283,7 +285,8 @@ const canConnect = (): boolean => {
 export const useJobs = (): JobsView => {
   'use no memo';
 
-  const { projectId } = useProject();
+  /* Tau Cloud lists jobs by the project the open copy holds; until that is known, nothing is polled. */
+  const { cloudProjectId: projectId } = useProject();
   const apiBaseUrl = ENV.TAU_API_URL;
   const projectionsRef = useRef(new Map<string, JobProjection>());
   const projectionProjectIdRef = useRef(projectId);
@@ -341,6 +344,12 @@ export const useJobs = (): JobsView => {
     }
     // oxlint-disable-next-line react/set-state-in-effect -- This imperative polling lifecycle resets view state when its external transport subscription restarts.
     setError(undefined);
+    if (projectId === undefined) {
+      setIsLoading(false);
+      return () => {
+        controller.abort();
+      };
+    }
     setIsLoading(true);
 
     if (!canConnect()) {

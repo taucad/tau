@@ -133,7 +133,7 @@ export function DebugProbes(): ReactNode {
           const files = await captureSettledCadImages({
             cadSnapshot,
             imageService,
-            recipe: { purpose: 'agent', mode: 'isometric', includeEdges: true },
+            recipe: { purpose: 'agent', angles: ['isometric'], includeEdges: true },
             presentation: {
               upDirection: 'z',
               enableSurfaces: true,

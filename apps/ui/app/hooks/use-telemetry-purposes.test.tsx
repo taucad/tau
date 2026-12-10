@@ -5,6 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { EffectiveTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
 import { telemetryPurposes, useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+
+const projectA = projectIdSchema.parse('proj_ProjAProjAProjAProjA0');
 
 const session = vi.hoisted((): { current: { user: { id: string } } | undefined } => ({
   current: { user: { id: 'user-a' } },
@@ -140,10 +145,10 @@ describe('useTelemetryPurposes', () => {
   });
 
   it('refetches the project-scoped answer instead of caching the account-level PUT answer', async () => {
-    const scoped = answer({ projectId: 'project-a' });
+    const scoped = answer({ projectId: projectA });
     const accountLevel = answer({ purposes: [{ purpose: 'summary', allowed: true, decided: true, granted: true }] });
     const fetchMock = respond(scoped, accountLevel, scoped);
-    const { result } = renderHook(() => useTelemetryPurposes({ projectId: 'project-a' }), { wrapper });
+    const { result } = renderHook(() => useTelemetryPurposes({ projectId: projectA }), { wrapper });
     await waitFor(() => {
       expect(result.current.canDecide).toBe(true);
     });
@@ -154,7 +159,7 @@ describe('useTelemetryPurposes', () => {
       expect(fetchMock).toHaveBeenCalledTimes(3);
     });
     await waitFor(() => {
-      expect(result.current.effective?.projectId).toBe('project-a');
+      expect(result.current.effective?.projectId).toBe(projectA);
     });
     expect(result.current.isAllowed('summary')).toBe(false);
   });
@@ -191,13 +196,13 @@ describe('useTelemetryPurposes', () => {
   });
 
   it('reads one answer for every rating mounted within the stale time (WP-02)', async () => {
-    const fetchMock = respond(answer({ projectId: 'project-a' }));
-    const first = renderHook(() => useTelemetryPurposes({ projectId: 'project-a' }), { wrapper });
+    const fetchMock = respond(answer({ projectId: projectA }));
+    const first = renderHook(() => useTelemetryPurposes({ projectId: projectA }), { wrapper });
     await waitFor(() => {
       expect(first.result.current.canDecide).toBe(true);
     });
 
-    const second = renderHook(() => useTelemetryPurposes({ projectId: 'project-a' }), { wrapper });
+    const second = renderHook(() => useTelemetryPurposes({ projectId: projectA }), { wrapper });
 
     expect(second.result.current.canDecide).toBe(true);
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -205,13 +210,13 @@ describe('useTelemetryPurposes', () => {
 
   it('asks again for every subject of the account after a decision, not only the one that decided', async () => {
     const fetchMock = respond(
-      answer({ projectId: 'project-a' }),
+      answer({ projectId: projectA }),
       answer(),
       answer(),
-      answer({ projectId: 'project-a' }),
+      answer({ projectId: projectA }),
       answer(),
     );
-    const project = renderHook(() => useTelemetryPurposes({ projectId: 'project-a' }), { wrapper });
+    const project = renderHook(() => useTelemetryPurposes({ projectId: projectA }), { wrapper });
     await waitFor(() => {
       expect(project.result.current.canDecide).toBe(true);
     });
@@ -228,6 +233,49 @@ describe('useTelemetryPurposes', () => {
     const urls = fetchMock.mock.calls.map(([input]) =>
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
     );
-    expect(urls.filter((url) => url.includes('projectId=project-a'))).toHaveLength(2);
+    expect(urls.filter((url) => url.includes(`projectId=${projectA}`))).toHaveLength(2);
+  });
+
+  /* Route-key cloud identity S12: the open copy's route key scoped the question, and the API named no such project. */
+  it("asks about a working copy's cloud project, and nothing while that is not known", async () => {
+    const copy = mintWorkingCopyFixture();
+    const unresolved: { projectId: ProjectId | undefined } = { projectId: undefined };
+    const fetchMock = respond(answer({ projectId: copy.projectId }));
+    const { rerender } = renderHook(
+      ({ projectId }) => useTelemetryPurposes({ projectId, enabled: projectId !== undefined }),
+      { wrapper, initialProps: unresolved },
+    );
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender({ projectId: copy.projectId });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+    const [input] = fetchMock.mock.calls[0] ?? [];
+    const url = typeof input === 'string' || input instanceof URL ? input.toString() : input?.url;
+    expect(url).toContain(`projectId=${copy.projectId}`);
+    expect(url).not.toContain(copy.routeKey);
+    copy.forget();
+  });
+
+  /* A disabled scoped caller shares the account's key while its project is unknown: the account's cached answer is not its. */
+  it("keeps a disabled caller's answer unknown even when the account's answer is cached", () => {
+    const fetchMock = respond();
+    queryClient.setQueryData(
+      ['telemetry-purposes', 'user-a', null],
+      answer({
+        purposes: answer().purposes.map((state) => ({ ...state, allowed: true, decided: true, granted: true })),
+      }),
+    );
+
+    const { result } = renderHook(() => useTelemetryPurposes({ projectId: undefined, enabled: false }), { wrapper });
+
+    expect(result.current.effective).toBeUndefined();
+    expect(telemetryPurposes.every((purpose) => !result.current.isAllowed(purpose))).toBe(true);
+    expect(result.current.canDecide).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

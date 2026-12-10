@@ -1397,6 +1397,14 @@
       "owner": "viewer memory"
     },
     {
+      "id": "CARD-PICTURE",
+      "bound": "A capture's card pictures (cardPictureBudget, 2 s): a second image job on the same GLB; past it the card shows the capture and the capture is unchanged",
+      "site": "apps/ui/app/services/headless-capture.ts",
+      "token": "AbortSignal.timeout(cardPictureBudget)",
+      "class": "Presentation",
+      "owner": "chat file delivery WP6"
+    },
+    {
       "id": "AI1",
       "bound": "Composer attachment worker idle release (60 s after the last conversion)",
       "site": "apps/ui/app/services/attachment-image.service.ts",

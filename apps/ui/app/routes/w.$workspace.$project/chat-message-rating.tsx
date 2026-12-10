@@ -30,10 +30,14 @@ const choices = [
  * @returns The two rating buttons, or nothing.
  */
 export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>): React.JSX.Element | undefined {
-  const { projectId } = useProject();
+  /* The device's rating record is keyed by the route; the consent question names the cloud project the copy holds. */
+  const { projectId, cloudProjectId } = useProject();
   const { activeChatId } = useChatContext();
   const store = useChatSessionStore();
-  const { isAllowed, stateOf, canDecide, decide, isDeciding } = useTelemetryPurposes({ projectId });
+  const { isAllowed, stateOf, canDecide, decide, isDeciding } = useTelemetryPurposes({
+    projectId: cloudProjectId,
+    enabled: cloudProjectId !== undefined,
+  });
   const { preferences } = usePrivacyPreferences();
   /* The turn's request opens its group; only the group's last message carries the control. */
   const turnId = useChatSelector((state) => {

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Pencil } from 'lucide-react';
+import { Download, Pencil } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import {
@@ -24,6 +24,8 @@ type ImageCarouselDialogItem = {
   readonly mediaType: string;
   readonly alt: string;
   readonly label?: string;
+  /** The name the viewer's Download saves this image under; `image.<ext>` when absent. */
+  readonly downloadName?: string;
 };
 
 type ImageCarouselDialogProperties = {
@@ -45,6 +47,8 @@ type ImageCarouselDialogProperties = {
    * by passing `markup`, which the viewer then shows in place of the image.
    */
   readonly onMarkUp?: (image: { readonly src: string; readonly mediaType: string }, index: number) => void;
+  /** Told after the viewer's Download has saved an image, for the caller's analytics. */
+  readonly onDownload?: (item: ImageCarouselDialogItem, index: number) => void;
   /**
    * Mark up in place: while set, this viewer becomes the mark up surface. Its slides, arrows, count, close and annotate
    * buttons give way to the content, which brings its own Save and Close, and a press on the backdrop no longer closes
@@ -117,6 +121,62 @@ function MarkUpButton({ directory, item, onMarkUp }: MarkUpButtonProperties): Re
         }}
       >
         <Pencil />
+      </Button>
+    </ControlTooltip>
+  );
+}
+
+/** The extension an image of this type is saved with. */
+const imageExtensionOf = (mediaType: string): string => {
+  const subtype = mediaType.slice(mediaType.indexOf('/') + 1).toLowerCase();
+  return subtype === 'jpeg' ? 'jpg' : subtype === 'svg+xml' ? 'svg' : subtype;
+};
+
+/**
+ * The name an image is saved under: the caller's, else `image.<ext>`. Never the stored attachment's name, which is a
+ * hash.
+ *
+ * @param item - The shown image.
+ * @returns For example `cable-notch.webp`.
+ */
+const downloadNameOf = (item: ImageCarouselDialogItem): string =>
+  item.downloadName ?? `image.${imageExtensionOf(item.mediaType)}`;
+
+type DownloadButtonProperties = {
+  readonly directory: AttachmentDirectories;
+  readonly item: ImageCarouselDialogItem;
+  readonly onDownloaded: () => void;
+};
+
+/** Saves the shown image under its name, once its bytes can be read; until then it stays in place, disabled. */
+function DownloadButton({ directory, item, onDownloaded }: DownloadButtonProperties): React.JSX.Element {
+  const source = useAttachmentSource(directory, { url: item.src, mediaType: item.mediaType });
+  const name = downloadNameOf(item);
+  return (
+    <ControlTooltip label='Download'>
+      <Button
+        aria-label={`Download ${name}`}
+        className={imageCarouselControlClassName}
+        disabled={source.status !== 'ready'}
+        size='icon-lg'
+        type='button'
+        variant='outline'
+        onClick={(event) => {
+          event.stopPropagation();
+          if (source.status !== 'ready') {
+            return;
+          }
+          /* The shown bytes as they are: an object URL or a `data:` URL, saved by the browser under the name. */
+          const anchor = document.createElement('a');
+          anchor.href = source.src;
+          anchor.download = name;
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          onDownloaded();
+        }}
+      >
+        <Download />
       </Button>
     </ControlTooltip>
   );
@@ -238,6 +298,7 @@ function ImageCarouselDialog({
   isLooping,
   contentClassName,
   onMarkUp,
+  onDownload,
   markup,
   dialogProps,
 }: ImageCarouselDialogProperties): React.JSX.Element | undefined {
@@ -382,7 +443,8 @@ function ImageCarouselDialog({
             }}
           />
           {currentItem && !isMarkingUp ? (
-            /* Close, then annotate, in a column beside the picture's top right edge. Mark up brings its own Close. */
+            /* Close, download, then annotate, in a column beside the picture's top right edge. Mark up brings its own
+               Close. */
             <div
               className={cn(
                 'fixed z-2 flex flex-col items-center gap-2',
@@ -408,6 +470,13 @@ function ImageCarouselDialog({
                     </Button>
                   </DialogClose>
                 </ControlTooltip>
+                <DownloadButton
+                  directory={directory}
+                  item={currentItem}
+                  onDownloaded={() => {
+                    onDownload?.(currentItem, clampedActiveIndex);
+                  }}
+                />
                 {onMarkUp ? (
                   <MarkUpButton
                     directory={directory}

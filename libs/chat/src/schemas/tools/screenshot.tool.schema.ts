@@ -17,7 +17,7 @@ const sectionOffset = z
 const sectionKeep = z
   .enum(['negative', 'positive'])
   .describe(
-    'The side to retain along the normal axis: negative keeps coordinates at or below offset. Defaults to the side whose cut face looks at the single-mode camera.',
+    'The side to retain along the normal axis: negative keeps coordinates at or below offset. Defaults to the side whose cut face looks at the isometric camera.',
   );
 
 /**
@@ -32,16 +32,42 @@ export const screenshotSectionSchema = z
 /** A section: its offset is metres. @public */
 export type ScreenshotSection = z.infer<typeof screenshotSectionSchema>;
 
+/** Canonical camera angles produced by screenshot capture of a 3D view. @public */
+export const screenshotAngleSchema = z.enum(['isometric', 'front', 'back', 'right', 'left', 'top', 'bottom']);
+/** @public */
+export type ScreenshotAngle = z.infer<typeof screenshotAngleSchema>;
+
+/**
+ * Whether a capture asks only for the default isometric image.
+ *
+ * @param angles - The parsed `angles` of a screenshot input.
+ * @returns `true` for `['isometric']`.
+ * @public
+ */
+export const isDefaultCaptureAngles = (angles: readonly ScreenshotAngle[]): boolean =>
+  angles.length === 1 && angles[0] === 'isometric';
+
+/**
+ * The camera angles one capture of a 3D view draws, each once, as one batch in the order given. `['isometric']` is the
+ * default; the six orthographic angles are named when all are wanted. It replaced `mode` with no alias (chat file
+ * delivery blueprint, R14 and R17): `single` is `['isometric']`, `multi_angle` the six orthographic angles.
+ * @public
+ */
+export const screenshotAnglesSchema = z
+  .array(screenshotAngleSchema)
+  .min(1)
+  .max(screenshotAngleSchema.options.length)
+  .refine((angles) => new Set(angles).size === angles.length, 'Name each angle once.')
+  .default(['isometric'])
+  .describe('Camera angles for a 3D view, one image each in this order. Default ["isometric"].');
+
 /**
  * Input schema for screenshot tool.
  * @public
  */
 export const screenshotInputSchema = z
   .object({
-    mode: z
-      .enum(['single', 'multi_angle'])
-      .default('single')
-      .describe('single (default): deterministic perspective isometric view. multi_angle: all 6 orthographic views'),
+    angles: screenshotAnglesSchema,
     targetFile: rootedFilePathSchema
       .optional()
       .describe(
@@ -87,25 +113,27 @@ export const screenshotInputSchema = z
         message: `workbenchView carries its own ${key === 'section' ? 'section cuts' : 'kernel view, instance and options'}; omit ${key}, or capture without workbenchView.`,
       });
     }
-    if (input.mode === 'multi_angle') {
+    if (!isDefaultCaptureAngles(input.angles)) {
       context.addIssue({
         code: 'custom',
-        path: ['mode'],
-        message:
-          "workbenchView captures the view's own camera; omit mode, or capture multi_angle without workbenchView.",
+        path: ['angles'],
+        message: "workbenchView captures the view's own camera; omit angles, or capture angles without workbenchView.",
       });
     }
   });
 /** @public */
 export type ScreenshotInput = z.infer<typeof screenshotInputSchema>;
 
-/** Canonical camera angles produced by screenshot capture of a 3D view. @public */
-export const screenshotAngleSchema = z.enum(['isometric', 'front', 'back', 'right', 'left', 'top', 'bottom']);
-/** @public */
-export type ScreenshotAngle = z.infer<typeof screenshotAngleSchema>;
+/** A capture's stored reference in its chat, `attachments/<sha256>.<png|webp>`. */
+const captureReferencePathSchema = z
+  .string()
+  .regex(/^attachments\/[\da-f]{64}\.(?:png|webp)$/u)
+  .describe('Chat attachment reference');
 
 /**
- * Screenshot image entry.
+ * Screenshot image entry, with its bytes inline. `path` is the reference the agent host names the capture by once it
+ * has the bytes, before it stores them. `cardPicture` is the same view drawn in the delivery card's look, which the
+ * host stores beside the capture and never shows the model.
  * @public
  */
 export const screenshotImageSchema = z
@@ -114,6 +142,11 @@ export const screenshotImageSchema = z
     instance: z.string().optional().describe('Captured sheet or drawing ID.'),
     angle: screenshotAngleSchema.optional().describe('Camera angle for a 3D view only.'),
     dataUrl: z.string().describe('Base64 data URL of the captured image'),
+    path: captureReferencePathSchema.optional(),
+    cardPicture: z
+      .object({ dataUrl: z.string().describe('Base64 data URL of the card picture') })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -123,10 +156,7 @@ export const screenshotArtifactImageSchema = z
     view: z.string().describe('Kernel view ID captured.'),
     instance: z.string().optional().describe('Captured sheet or drawing ID.'),
     angle: screenshotAngleSchema.optional().describe('Camera angle for a 3D view only.'),
-    path: z
-      .string()
-      .regex(/^attachments\/[\da-f]{64}\.(?:png|webp)$/u)
-      .describe('Chat attachment reference'),
+    path: captureReferencePathSchema,
     absolutePath: z.string().min(1).describe('Local image path readable by the agent image viewer'),
     mimeType: z.enum(['image/png', 'image/webp']),
     byteLength: z.number().int().positive(),
@@ -134,8 +164,17 @@ export const screenshotArtifactImageSchema = z
   })
   .strict();
 
-/** A capture the agent host stored as a chat attachment; a model request restores its bytes. @public */
-export const screenshotStoredImageSchema = screenshotArtifactImageSchema.omit({ absolutePath: true }).strict();
+/**
+ * A capture the agent host stored as a chat attachment; a model request restores its bytes and names `path`.
+ * `cardPicture` names the card picture stored beside it: the same view, cuts, pose and display in the delivery card's
+ * look. It is never restored into a model request and never in the MCP result; it is absent for a 2D view, a capture
+ * stored before it existed, or a card picture that failed or ran past its budget.
+ * @public
+ */
+export const screenshotStoredImageSchema = screenshotArtifactImageSchema
+  .omit({ absolutePath: true })
+  .extend({ cardPicture: z.object({ path: captureReferencePathSchema }).strict().optional() })
+  .strict();
 
 /** MCP screenshot result: full bytes live in the chat attachment, not the tool response. @public */
 export const screenshotMcpOutputSchema = z

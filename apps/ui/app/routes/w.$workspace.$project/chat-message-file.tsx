@@ -70,6 +70,8 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
         mediaType: part.mediaType,
         alt: part.filename ?? `Uploaded image ${index + 1}`,
         label: part.filename,
+        /* The carousel's Download saves an attached image under the name it was attached with. */
+        ...(part.filename === undefined ? {} : { downloadName: part.filename }),
       })),
     [imageParts],
   );

@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseMutationResult } from '@tanstack/react-query';
@@ -39,7 +40,7 @@ export const telemetryPurposesQueryKey = ['telemetry-purposes'] as const;
 /** How long one subject's answer is used without asking again. Milliseconds. @public */
 export const telemetryPurposesStaleTime = 5 * 60 * 1000;
 
-const subjectKey = (userId: string, projectId: string | undefined): readonly unknown[] => [
+const subjectKey = (userId: string, projectId: ProjectId | undefined): readonly unknown[] => [
   ...telemetryPurposesQueryKey,
   userId,
   projectId ?? null,
@@ -92,14 +93,18 @@ const unknownState = (purpose: TelemetryPurpose): TelemetryPurposeState => ({
  * sign-out drops every cached answer. Nothing here infers a permission from a
  * missing field — an unknown purpose is a refused purpose.
  *
- * @param options - `projectId` scopes the question to one project.
+ * @param options - `projectId` scopes the question to one Tau Cloud project: never a working copy's route key (route-key
+ *   cloud identity S12). `enabled: false` asks nothing, as while a scoped caller's project is not known yet; its answer
+ *   then stays unknown, which refuses every purpose.
  * @returns The effective state, the decision mutation and their query state.
  */
-export function useTelemetryPurposes(options: Readonly<{ projectId?: string }> = {}): UseTelemetryPurposesReturn {
+export function useTelemetryPurposes(
+  options: Readonly<{ projectId?: ProjectId | undefined; enabled?: boolean }> = {},
+): UseTelemetryPurposesReturn {
   const queryClient = useQueryClient();
   const { data: session } = useSession(authClient);
   const userId = session?.user.id;
-  const { projectId } = options;
+  const { projectId, enabled = true } = options;
 
   /* A sign-out or an account switch invalidates every subject's answer. A
    * response already in flight for the previous principal lands under that
@@ -112,14 +117,14 @@ export function useTelemetryPurposes(options: Readonly<{ projectId?: string }> =
 
   const queryKey = subjectKey(userId ?? '', projectId);
   const {
-    data: effective,
+    data: cached,
     isLoading,
     error,
   } = useQuery({
     queryKey,
     queryFn: async () =>
       request(projectId === undefined ? '' : `?projectId=${encodeURIComponent(projectId)}`, { method: 'GET' }),
-    enabled: userId !== undefined,
+    enabled: userId !== undefined && enabled,
     /* Every rating under every assistant message reads this answer: without a stale time each mount asked again,
      * about 25 requests in 15 s of a turn (chat performance plan WP-02). A decision made here invalidates every subject
      * of the account below, and the server checks consent again on every upload, so a cached answer only ever shows. */
@@ -127,6 +132,10 @@ export function useTelemetryPurposes(options: Readonly<{ projectId?: string }> =
     retry: 1,
     retryDelay: 1000,
   });
+
+  /* A disabled caller's key can name an answer another caller cached, such as the account's while a scoped caller's
+   * project is not known yet: it must not read that answer as its own, so it stays unknown and can decide nothing. */
+  const effective = enabled ? cached : undefined;
 
   const mutation = useMutation({
     mutationKey: [...queryKey, 'decide'],

@@ -74,6 +74,8 @@ validates it.
 | `migratedWorkingCopyId`                | The one named conversion: a row carried over from before working copies keeps its project id as its key.    |
 | `workingCopyKeysSchema`                | Re-validates a stored row's two keys together: a minted key, or the row's own project id on a migrated row. |
 
+`@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.
+
 ## Generated identity
 
 The authored manifest uses `https://tau.new/schemas/tau-v1.json` and rejects `id`.

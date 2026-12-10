@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { PublishDraft, RevisionDivergence, RevisionStatusProjection } from '@taucad/revisions';
 import type { ShareProviderDescriptor } from '@taucad/share/provider';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { GithubGistServices } from '#components/share/github-gist-services.js';
 
 /**
@@ -17,6 +18,11 @@ export type ProjectShareServices = GithubGistServices &
       Readonly<{ descriptors: readonly ShareProviderDescriptor[] }>;
     /** The Tau API origin, read when the cloud link body mounts. */
     apiBaseUrl: () => string;
+    /**
+     * The Tau Cloud project the open copy holds, never its route key (route-key cloud identity D3): every cloud link
+     * request names it. `undefined` while it is not known, and the cloud link then reads and sends nothing.
+     */
+    useCloudProjectId: () => ProjectId | undefined;
     /** The sharing method this person chose last time (R8), unvalidated, and its setter. */
     useShareMethodPreference: () => readonly [unknown, (method: string) => void];
     /** The project's revision projection, `undefined` before the worker answers. */

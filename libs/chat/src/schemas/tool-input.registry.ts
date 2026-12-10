@@ -16,6 +16,7 @@ import { globSearchInputSchema, globSearchOutputSchema } from '#schemas/tools/gl
 import { evaluateModelInputSchema, evaluateModelOutputSchema } from '#schemas/tools/evaluate-model.tool.schema.js';
 import { screenshotInputSchema, screenshotOutputSchema } from '#schemas/tools/screenshot.tool.schema.js';
 import { exportModelInputSchema, exportModelOutputSchema } from '#schemas/tools/export-model.tool.schema.js';
+import { sendFilesInputSchema, sendFilesOutputSchema } from '#schemas/tools/send-files.tool.schema.js';
 import { testModelInputSchema, testModelOutputSchema } from '#schemas/tools/test-model.tool.schema.js';
 import { revisionsInputSchema, revisionsOutputSchema } from '#schemas/tools/revisions.tool.schema.js';
 import { updateTodosInputSchema, updateTodosOutputSchema } from '#schemas/tools/update-todos.tool.schema.js';
@@ -136,6 +137,10 @@ export const uiMessageTools = {
   [toolName.screenshot]: {
     inputSchema: screenshotInputSchema,
     outputSchema: screenshotOutputSchema,
+  },
+  [toolName.sendFiles]: {
+    inputSchema: sendFilesInputSchema,
+    outputSchema: sendFilesOutputSchema,
   },
   [toolName.history]: {
     inputSchema: revisionsInputSchema,

@@ -14,6 +14,8 @@ export type {
   CaptureWorkbenchView,
   RpcGeoSpecClient,
   RpcGraphicsExportModelResult,
+  RpcRenderOutcome,
+  RpcRenderOutcomeEvent,
   RpcSkillResolver,
   RpcRevisionsClient,
   RpcHistoryRow,
@@ -46,7 +48,21 @@ export { handleGlobSearch } from '#rpc/handlers/handle-glob-search.js';
 export { handleEvaluateModel } from '#rpc/handlers/handle-evaluate-model.js';
 export { handleCaptureImages } from '#rpc/handlers/handle-capture-images.js';
 export { handleRunGeoSpecTests } from '#rpc/handlers/handle-run-geospec-tests.js';
-export { slugifyTargetFile, writeArtifactSet, type WrittenArtifactFile } from '#rpc/handlers/write-artifact.js';
+export {
+  artifactSourceKey,
+  exportFileName,
+  modelRenderPath,
+  slugifyTargetFile,
+  writeArtifactSet,
+  type WrittenArtifactFile,
+} from '#rpc/handlers/write-artifact.js';
+export {
+  handleSendFiles,
+  modelRenderBudget,
+  modelRenderSizeGate,
+  sendFilesDownloadLimit,
+  sendFilesViewImageLimit,
+} from '#rpc/handlers/handle-send-files.js';
 export { handleResolveSkill } from '#rpc/handlers/handle-resolve-skill.js';
 export { handleReadRevisions } from '#rpc/handlers/handle-read-revisions.js';
 export { handleApplyParameterOperation, handleGetParameters } from '#rpc/handlers/handle-parameters.js';

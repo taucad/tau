@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
+import { ChatActivityGroup, ChatActivityRow } from '@taucad/chat-ui/components/chat-activity-group';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
 
 const mocks = vi.hoisted(() => {
@@ -89,14 +90,22 @@ describe('chat export geometry download', () => {
     vi.clearAllMocks();
   });
 
-  it('downloads what the step made from beside the row, without opening it', async () => {
+  it('holds no control beside the closed row', () => {
+    render(<ChatMessageToolExportGeometry part={admittedForTest(netlist())} />);
+
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: stagingName })]);
+    expect(document.querySelector('[data-slot="tool-card-actions"]')).toBeNull();
+  });
+
+  it('downloads what the step made from the opened row’s first line, beside where it came from', async () => {
     const user = userEvent.setup();
     render(<ChatMessageToolExportGeometry part={admittedForTest(netlist())} />);
     const trigger = screen.getByRole('button', { name: stagingName });
+    await user.click(trigger);
     const download = screen.getByRole('button', { name: 'Download netlist.txt' });
 
     expect(trigger).not.toContainElement(download);
-    expect(download.closest('[data-slot="tool-card-actions"]')).not.toBeNull();
+    expect(download.parentElement?.textContent).toBe('From main.tsxDownload');
     expect(download).toHaveTextContent('Download');
     expect(download).toHaveClass('touch-target');
     /* Download is the row's only control: another format is made from the Export panel. */
@@ -107,10 +116,40 @@ describe('chat export geometry download', () => {
       expect(mocks.downloadExportArtifactSet).toHaveBeenCalledTimes(1);
     });
     expect(mocks.readRawBytes).toHaveBeenCalledWith('.tau/artifacts/netlist.txt', expect.anything());
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('names a set by how many files it downloads', () => {
+  it('draws the Download quiet as a row of its activity group', async () => {
+    const user = userEvent.setup();
+    render(
+      <ChatActivityGroup summary='Exported models' isSettled>
+        <ChatActivityRow>
+          <ChatMessageToolExportGeometry part={admittedForTest(netlist())} />
+        </ChatActivityRow>
+      </ChatActivityGroup>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Exported models' }));
+    await user.click(screen.getByRole('button', { name: stagingName }));
+
+    expect(screen.getByRole('button', { name: 'Download netlist.txt' })).toHaveAttribute('data-variant', 'ghost');
+  });
+
+  it('leads the row with its step glyph while it exports', () => {
+    render(
+      <ChatMessageToolExportGeometry
+        part={admittedForTest({
+          toolCallId: 'export-1',
+          state: 'input-available',
+          input: { targetFile: 'a.ts', to: 'stl' },
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Exporting').closest('[data-slot="chat-row"]')?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('names a set by how many files it downloads', async () => {
+    const user = userEvent.setup();
     const file = { name: 'a.stl', artifactPath: '.tau/artifacts/a.stl', mimeType: 'model/stl', byteLength: 1 };
     render(
       <ChatMessageToolExportGeometry
@@ -124,6 +163,7 @@ describe('chat export geometry download', () => {
         })}
       />,
     );
+    await user.click(screen.getByRole('button', { name: /^Exported part-0\.stl and 11 more/u }));
     expect(screen.getByRole('button', { name: 'Download 12 files' })).toBeInTheDocument();
   });
 
@@ -131,6 +171,7 @@ describe('chat export geometry download', () => {
     const user = userEvent.setup();
     mocks.readRawBytes.mockRejectedValueOnce(new Error('gone'));
     render(<ChatMessageToolExportGeometry part={admittedForTest(netlist())} />);
+    await user.click(screen.getByRole('button', { name: stagingName }));
     await user.click(screen.getByRole('button', { name: 'Download netlist.txt' }));
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Couldn’t read the exported file. Export it again.');
@@ -144,8 +185,11 @@ describe('chat export geometry row', () => {
     const trigger = screen.getByRole('button', { name: stagingName });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    /* No leading glyph: the line starts with "Exported"; no link and no format in capitals. */
-    expect(trigger.querySelectorAll('svg:not(.lucide-chevron-right)')).toHaveLength(0);
+    /* One leading step glyph, the file list's own, in no tone; no link and no format in capitals. */
+    const glyphs = trigger.querySelectorAll('svg:not(.lucide-chevron-right)');
+    expect(glyphs).toHaveLength(1);
+    expect(glyphs[0]).toHaveClass('lucide-file-output');
+    expect(glyphs[0]).not.toHaveAttribute('data-tone');
     expect(within(trigger).queryByRole('link')).toBeNull();
     expect(document.body.textContent).not.toMatch(/\bTXT\b|NETLIST/u);
     /* Nothing of the warnings until the row is opened. */
@@ -186,7 +230,7 @@ describe('chat export geometry row', () => {
     expect(screen.getByText('Kind xxxxxxxxx')).toBeInTheDocument();
   });
 
-  it('says so, with no glyph, only when the mesh is not watertight', async () => {
+  it('says so, and tones its glyph as a warning, only when the mesh is not watertight', async () => {
     const user = userEvent.setup();
     render(
       <ChatMessageToolExportGeometry
@@ -197,7 +241,10 @@ describe('chat export geometry row', () => {
       />,
     );
     const trigger = screen.getByRole('button', { name: 'Exported other.glb · 4 B · not watertight' });
-    expect(trigger.querySelectorAll('svg:not(.lucide-chevron-right)')).toHaveLength(0);
+    const glyphs = trigger.querySelectorAll('svg:not(.lucide-chevron-right)');
+    expect(glyphs).toHaveLength(1);
+    expect(glyphs[0]).toHaveClass('lucide-file-output', 'text-warning');
+    expect(glyphs[0]).toHaveAttribute('data-tone', 'warning');
     await user.click(trigger);
     expect(
       screen.getByText('The mesh isn’t watertight: some edges aren’t shared by exactly two triangles.'),

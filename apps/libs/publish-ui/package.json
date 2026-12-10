@@ -65,6 +65,7 @@
   "dependencies": {
     "@tanstack/react-query": "catalog:",
     "@taucad/filesystem": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/share": "workspace:*",
     "@taucad/ui": "workspace:*",

@@ -2,10 +2,14 @@
  * Resolve a file part's URL to something an `<img>` or download link can use
  * (blueprint §Flows: Render).
  *
- * An `attachments/<hash>.<ext>` reference is read from the directory that owns
- * it and served as an object URL. One object URL exists per source capability and absolute path,
- * however many consumers show it, and it is revoked when the last of them
- * unmounts. A `data:` URL (legacy rows, D14) passes through unchanged.
+ * Three addresses are read. An `attachments/<hash>.<ext>` reference is read from
+ * the directory that owns it; a project path (`exports/plate.png`, a file a
+ * `send_files` call delivered) is read from the project that owns that
+ * directory, within the attachment cap of its kind (chat file delivery
+ * blueprint, "Carousel integration"). Either is served as an object URL. One
+ * object URL exists per source capability and absolute path, however many
+ * consumers show it, and it is revoked when the last of them unmounts. A
+ * `data:` URL (legacy rows, D14) passes through unchanged.
  *
  * `absent` is settled for the life of the consumer: bytes that arrive later (a
  * sync still landing) show once the part remounts. D19 asks only for the
@@ -16,9 +20,11 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
 import { createAttachmentStore } from '#db/attachment-store.js';
 import {
+  attachmentCapBytes,
   attachmentFileName,
   attachmentReferenceOf,
   attachmentUrlPrefix,
+  isAttachmentUrl,
   isSupportedAttachmentMediaType,
 } from '#utils/attachment.utils.js';
 
@@ -58,15 +64,60 @@ const cacheFor = (client: AttachmentReader): Map<string, CacheEntry> => {
 
 type AttachmentRequest = {
   readonly client: AttachmentReader;
-  readonly directory: string;
+  /** The absolute path the bytes are read from: the cache's key. */
+  readonly path: string;
   readonly url: string;
   readonly mediaType: string;
+  /** A project path, read as it is, rather than an attachment reference read through its store. */
+  readonly isProjectPath: boolean;
 };
 
 const pathOf = (directory: string, url: string): string => `${directory}/${url.slice(attachmentUrlPrefix.length)}`;
 
+/** A URL that names its scheme (`data:`, `blob:`, `https:`): never a project path. */
+const schemePattern = /^[a-z][\d+.a-z-]*:/iu;
+
+/**
+ * Whether a part's URL is a project path: relative to the project root, with no scheme, no leading `/` and no `.` or
+ * `..` segment, and not an attachment reference.
+ *
+ * @param url - A file part's URL.
+ * @returns True for a project path such as `exports/plate.png`.
+ */
+export const isProjectPathUrl = (url: string): boolean =>
+  url !== '' &&
+  !isAttachmentUrl(url) &&
+  !schemePattern.test(url) &&
+  !url.startsWith('/') &&
+  url.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+
+/**
+ * The project root that owns an attachment directory: `/projects/<id>` for a chat's or a record's directory under it.
+ *
+ * @param directory - An absolute attachment directory.
+ * @returns The root, or undefined for a directory outside a project.
+ */
+export const projectRootOf = (directory: string): string | undefined =>
+  /^(?<root>\/projects\/[^/]+)\//u.exec(directory)?.groups?.['root'];
+
+/** A project file's bytes, or undefined when it is not there or is past the cap of its kind. */
+const readProjectFile = async (request: AttachmentRequest): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+  const cap = attachmentCapBytes(request.mediaType.startsWith('image/') ? 'image' : 'document');
+  try {
+    const bytes = await request.client.readFile(request.path);
+    return bytes.byteLength > cap ? undefined : bytes;
+  } catch {
+    // Gone, not yet on this device, or not readable here: each shows the same placeholder.
+    return undefined;
+  }
+};
+
 const load = async (entry: CacheEntry, request: AttachmentRequest): Promise<AttachmentSource> => {
-  const bytes = await createAttachmentStore(request.client, request.directory).read(request.url);
+  const bytes = request.isProjectPath
+    ? await readProjectFile(request)
+    : await createAttachmentStore(request.client, request.path.slice(0, request.path.lastIndexOf('/'))).read(
+        request.url,
+      );
   if (bytes === undefined) {
     return absent;
   }
@@ -81,7 +132,7 @@ const load = async (entry: CacheEntry, request: AttachmentRequest): Promise<Atta
 };
 
 const acquire = (request: AttachmentRequest): CacheEntry => {
-  const path = pathOf(request.directory, request.url);
+  const { path } = request;
   const cache = cacheFor(request.client);
   const existing = cache.get(path);
   if (existing) {
@@ -149,12 +200,18 @@ export function useAttachmentSource(
     { client: AttachmentReader; key: string; source: AttachmentSource } | undefined
   >(undefined);
   const isReference = attachmentReferenceOf(part) !== undefined;
+  const isProjectPath = !isReference && isProjectPathUrl(part.url);
   const listed = typeof directories === 'string' ? [directories] : (directories ?? []);
+  const projectRoot = isProjectPath
+    ? listed.map((directory) => projectRootOf(directory)).find((root) => root !== undefined)
+    : undefined;
+  const paths = isReference
+    ? listed.map((directory) => pathOf(directory, part.url))
+    : projectRoot === undefined
+      ? []
+      : [`${projectRoot}/${part.url}`];
   // A string, so a caller's fresh array of the same directories does not re-read.
-  const key =
-    isReference && listed.length > 0 && client !== undefined
-      ? listed.map((directory) => pathOf(directory, part.url)).join('\n')
-      : undefined;
+  const key = paths.length > 0 && client !== undefined ? paths.join('\n') : undefined;
   const passthrough = useMemo<AttachmentSource>(() => ({ status: 'ready', src: part.url }), [part.url]);
 
   useEffect(() => {
@@ -165,8 +222,7 @@ export function useAttachmentSource(
     let active = true;
     const settle = async (): Promise<void> => {
       for (const path of key.split('\n')) {
-        const directory = path.slice(0, path.lastIndexOf('/'));
-        const entry = acquire({ client, directory, url: part.url, mediaType: part.mediaType });
+        const entry = acquire({ client, path, url: part.url, mediaType: part.mediaType, isProjectPath });
         held.push({ path, entry });
         // oxlint-disable-next-line no-await-in-loop -- directories are tried in order; a later one is read only when an earlier one lacks the bytes
         const source = await entry.source;
@@ -188,9 +244,9 @@ export function useAttachmentSource(
         release(client, path, entry);
       }
     };
-  }, [client, key, part.mediaType, part.url]);
+  }, [client, isProjectPath, key, part.mediaType, part.url]);
 
-  if (!isReference) {
+  if (!isReference && !isProjectPath) {
     // `data:` and other legacy URLs render as they are.
     return passthrough;
   }

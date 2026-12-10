@@ -7,6 +7,9 @@
  * ({@link RevisionRefRemovalServices}) and read on every request.
  */
 
+import { cloudGitUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
+
 /**
  * A conflict line's full ref, the only ref the removal verb takes.
  *
@@ -42,11 +45,11 @@ export type RevisionRefRemoval = Readonly<{
    *
    * A line the remote never held is not a refusal: there is nothing there to remove.
    *
-   * @param projectId - The project, which names its Tau Cloud repository.
+   * @param projectId - The cloud project, which names its Tau Cloud repository: never a working copy's route key.
    * @param ref - The conflict line's full ref, `refs/heads/conflicts/<line>`.
    * @returns What the remote answered.
    */
-  requestRefRemoval: (projectId: string, ref: ConflictLineRef) => Promise<RemovalAnswer>;
+  requestRefRemoval: (projectId: ProjectId, ref: ConflictLineRef) => Promise<RemovalAnswer>;
 }>;
 
 /**
@@ -58,10 +61,10 @@ export type RevisionRefRemoval = Readonly<{
  */
 export const createRevisionRefRemoval = (services: RevisionRefRemovalServices): RevisionRefRemoval => ({
   async requestRefRemoval(projectId, ref) {
-    const base = services.apiBaseUrl().replace(/\/$/u, '');
+    const endpoint = cloudGitUrl(services.apiBaseUrl(), projectId, 'refs');
     const query = new URLSearchParams({ name: ref });
     try {
-      const response = await fetch(`${base}/v1/git/${encodeURIComponent(projectId)}/refs?${query.toString()}`, {
+      const response = await fetch(`${endpoint}?${query.toString()}`, {
         method: 'DELETE',
         credentials: 'include',
         // eslint-disable-next-line @typescript-eslint/naming-convention -- an HTTP header name

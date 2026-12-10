@@ -62,6 +62,7 @@
     "./machines/file-manager-worker-name": "./src/machines/file-manager-worker-name.ts",
     "./machines/file-manager-worker-node-port": "./src/machines/file-manager-worker-node-port.ts",
     "./machines/workspace-connection.machine": "./src/machines/workspace-connection.machine.ts",
+    "./testing/working-copy.fixture": "./src/testing/working-copy.fixture.ts",
     "./utils/export-formats.utils": "./src/utils/export-formats.utils.ts",
     "./utils/file-tree-download-policy": "./src/utils/file-tree-download-policy.ts",
     "./utils/file-tree.utils": "./src/utils/file-tree.utils.ts",

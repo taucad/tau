@@ -32,7 +32,12 @@ vi.mock('@taucad/editor-ui/components/markdown/markdown-viewer', () => ({
 vi.mock('#hooks/use-project.js', () => ({
   useProject: () => ({ geometryUnits: new Map(), projectRef: { send: vi.fn(), getSnapshot: vi.fn() } }),
 }));
-vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ readRawBytes: vi.fn() }) }));
+vi.mock('#hooks/use-file-manager.js', () => ({
+  useFileManager: () => ({ readRawBytes: vi.fn() }),
+  /* The delivery card stats its files on mount; with no manager it shows each file as sent. */
+  useOptionalFileManager: () => undefined,
+}));
+vi.mock('#hooks/use-analytics.js', () => ({ useAnalytics: () => ({ capture: vi.fn() }) }));
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useProjectWorkspace: () => ({ openPanel: vi.fn() }),
 }));
@@ -87,6 +92,18 @@ const propose = {
   operation: { kind: 'native-value', group: 'Default', pointer: '/height', value: 900 },
 };
 
+const sendFiles = (paths: readonly string[]): Step => ({
+  type: 'tool-send_files',
+  input: { caption: 'Bracket, ready to print', files: paths.map((path) => ({ path })) },
+});
+const exportStl = { type: 'tool-export_model', input: { targetFile: 'bracket.ts', to: 'stl' } } as const;
+const bracketStl = {
+  name: 'bracket.stl',
+  artifactPath: '.tau/artifacts/call-1__bracket-stl/bracket.stl',
+  mimeType: 'model/stl',
+  byteLength: 48_000,
+};
+
 const fixtures: readonly Fixture[] = [
   errored('read error', { type: 'tool-read_file', input: { targetFile: 'lid.scad' } }, notFound),
   errored('read stopped', { type: 'tool-read_file', input: { targetFile: 'lid.scad' } }, stopped),
@@ -128,6 +145,29 @@ const fixtures: readonly Fixture[] = [
       warnings: [{ code: 'UNKNOWN', severity: 'warning', message: 'Port pin1 on LED1 is missing a trace' }],
     },
   ),
+  settled('export', exportStl, { to: 'stl', exportId: 'stl', files: [bracketStl] }),
+  errored('export error', exportStl, notFound),
+  errored('export stopped', exportStl, stopped),
+  errored(
+    'send validation error',
+    sendFiles(['parts']),
+    JSON.stringify({
+      success: false,
+      errorCode: 'VALIDATION_ERROR',
+      message: 'parts is a folder. Name its files or send an archive.',
+    }),
+  ),
+  errored('send not found', sendFiles(['bracket.stl']), notFound),
+  errored('send stopped', sendFiles(['bracket.stl']), stopped),
+  settled('send one file', sendFiles([bracketStl.artifactPath]), {
+    files: [{ path: bracketStl.artifactPath, name: 'bracket.stl', mimeType: 'model/stl', byteLength: 48_000 }],
+  }),
+  settled('send a set', sendFiles([bracketStl.artifactPath, 'notes/assembly.txt']), {
+    files: [
+      { path: bracketStl.artifactPath, name: 'bracket.stl', mimeType: 'model/stl', byteLength: 48_000 },
+      { path: 'notes/assembly.txt', name: 'assembly.txt', mimeType: 'text/plain', byteLength: 900 },
+    ],
+  }),
   settled(
     'render error verdict',
     { type: 'tool-evaluate_model', input: { targetFile: 'main.scad' } },
@@ -295,9 +335,42 @@ describe('the stack owns the space between blocks, and a row’s controls are it
     expect(root!.getAttribute('class') ?? '').not.toMatch(blockMargin);
   });
 
-  it('reaches a row that has its own controls', () => {
-    const { container } = render(<Row part={fixtures.find(({ name }) => name === 'export with warnings')!.part} />);
+  it('keeps an export row bare until it is opened, then gives it one quiet Download (R5, R6)', async () => {
+    for (const name of ['export', 'export with warnings']) {
+      const { container, unmount } = render(<Row part={fixtures.find((each) => each.name === name)!.part} />);
 
-    expect(container.querySelectorAll('[data-row-action]').length).toBeGreaterThan(0);
+      expect(container.querySelectorAll('[data-row-action]')).toHaveLength(0);
+      // oxlint-disable-next-line no-await-in-loop -- one row at a time, each opened before it is read
+      await userEvent.click(screen.getByRole('button', { name: /^Exported/u }));
+      const controls = container.querySelectorAll('[data-row-action]');
+      expect(controls).toHaveLength(1);
+      expect(controls[0]).toHaveAccessibleName(/^Download /u);
+      unmount();
+    }
+  });
+
+  it('draws every Download of a delivery card as a row action, the set’s "Download all" first (D3)', () => {
+    const downloadsOf = (container: HTMLElement): HTMLElement[] =>
+      [...container.querySelectorAll<HTMLElement>('button')].filter((button) =>
+        (button.getAttribute('aria-label') ?? '').startsWith('Download'),
+      );
+
+    const set = render(<Row part={fixtures.find(({ name }) => name === 'send a set')!.part} />);
+    const setDownloads = downloadsOf(set.container);
+    expect(setDownloads.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Download all 2 files',
+      'Download bracket.stl, 46.9 KB',
+      'Download assembly.txt, 900 B',
+    ]);
+    for (const button of setDownloads) {
+      expect(button).toHaveAttribute('data-row-action');
+    }
+    set.unmount();
+
+    /* One file has no control of its own: its format is the control. */
+    const one = render(<Row part={fixtures.find(({ name }) => name === 'send one file')!.part} />);
+    const oneDownloads = downloadsOf(one.container);
+    expect(oneDownloads.map((button) => button.getAttribute('aria-label'))).toEqual(['Download bracket.stl, 46.9 KB']);
+    expect(oneDownloads[0]).toHaveAttribute('data-row-action');
   });
 });

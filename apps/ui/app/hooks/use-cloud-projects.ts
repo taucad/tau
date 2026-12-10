@@ -37,6 +37,12 @@ import { firstTurnBackupHold, subscribeFirstTurnBackupHolds } from '#lib/first-t
 import { peekRevisionClient } from '@taucad/revisions-ui/services/revision-client-registry';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 
+/* A deletion fence over a route key: the project its copy holds, and none known is no deletion known (D2). */
+const isCloudDeletionKnown = (routeKey: string): boolean => {
+  const projectId = intentProjectOf(routeKey);
+  return projectId !== undefined && getCloudDeletionState(projectId) !== undefined;
+};
+
 /** What this account may do with a project on Tau Cloud (D27). @public */
 export type ProjectRole = 'owner' | 'write' | 'read';
 
@@ -285,13 +291,30 @@ export class CloudProjectUnavailableError extends Error {
 }
 
 /**
+ * A route key whose cloud project is not known yet: its row has not been read here, and no intent recorded it. Never a
+ * refusal: the next attempt, once the row is read, asks again (route-key cloud identity D2).
+ */
+export class CloudProjectUnresolvedError extends Error {
+  public override readonly name = 'CloudProjectUnresolvedError';
+
+  public constructor() {
+    super('This project isn’t ready to open from the cloud yet. Try again in a moment.');
+  }
+}
+
+/**
  * Revalidate immediately before and after materialization, including collaborators.
  *
  * @param routeKey - The project's id, or the route key of a working copy of it (W7), which is read as its project.
+ * @throws CloudProjectUnresolvedError When the key names no project yet; retry, it is not a refusal.
+ * @throws CloudProjectUnavailableError When the project is being deleted or is no longer listed.
  */
 export const assertCloudProjectActive = async (routeKey: string): Promise<void> => {
   /* W7: an open continued on a route is asked under the copy's minted key, and the listing names projects. */
   const projectId = intentProjectOf(routeKey);
+  if (projectId === undefined) {
+    throw new CloudProjectUnresolvedError();
+  }
   const account = getRevisionSessionUser()?.id;
   if (getCloudDeletionState(projectId) !== undefined) {
     throw new CloudProjectUnavailableError(
@@ -602,7 +625,7 @@ export const useCloudProjects = (
  * project is on a Tau remote, which is the only thing that makes a cloud row
  * exist for it.
  *
- * @param projectId - The open project's route key: a migrated project's own id, or a working copy's minted key (W7).
+ * @param routeKey - The open project's route key: a migrated project's own id, or a working copy's minted key (W7).
  * @param isTauRemote - Whether this project is *connected* to the Tau remote.
  * Connected, not merely chosen: the row is written while connecting, so a
  * listing asked for any earlier races the registration and loses.
@@ -610,7 +633,7 @@ export const useCloudProjects = (
  * or `undefined` when nothing is known.
  * @public
  */
-export const useProjectAccessRole = (projectId: string, isTauRemote: boolean): ProjectAccessRole | undefined => {
+export const useProjectAccessRole = (routeKey: string, isTauRemote: boolean): ProjectAccessRole | undefined => {
   /* Never from the shared cache's stale window: *Connect Tau Cloud* is what
      registers the project, so a listing the library read seconds earlier cannot
      name it, and answering from it told the owner their access was revoked. */
@@ -619,7 +642,11 @@ export const useProjectAccessRole = (projectId: string, isTauRemote: boolean): P
     return undefined;
   }
   /* W7: a route's key is a working copy's own key, and the listing names projects, so the key is read as its project. */
-  const cloudProjectId = intentProjectOf(projectId);
+  const cloudProjectId = intentProjectOf(routeKey);
+  /* A key whose project is not known yet says nothing: absent from the listing is not revoked (D2). */
+  if (cloudProjectId === undefined) {
+    return undefined;
+  }
   const listed = projects.find((project) => project.id === cloudProjectId);
   if (listed !== undefined) {
     return listed.cloudState === 'deleting' ? 'revoked' : listed.role;
@@ -774,7 +801,7 @@ const runCloudOpen = async (input: CloudOpenContinuation): Promise<boolean> => {
     const owed = (): boolean =>
       signal?.aborted !== true &&
       /* The route's own check, shared by every caller: a gesture's assertion does not outlive a deletion. */
-      getCloudDeletionState(intentProjectOf(projectId)) === undefined &&
+      !isCloudDeletionKnown(projectId) &&
       getRevisionSessionUser()?.id === account &&
       tauCloudIntent.get(projectId) === 'open' &&
       canOpenCloudProject(projectId) &&
@@ -895,7 +922,7 @@ export const useTauCloudIntentConnection = ({
   );
   useEffect(() => {
     if (
-      getCloudDeletionState(intentProjectOf(projectId)) !== undefined ||
+      isCloudDeletionKnown(projectId) ||
       getRevisionSessionUser()?.id !== account ||
       tauCloudIntent.get(projectId) !== intent
     ) {

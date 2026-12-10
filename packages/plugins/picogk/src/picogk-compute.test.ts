@@ -1107,7 +1107,7 @@ describe('PicoGK compute limits sized from host memory', () => {
     const root = await temporary();
     let sized = { maxEncodedBytes: 1_000_000, maxNativeBytes: 1_000_000 };
     const state = { limitBytes: 1_000_000, nativeBytes: 300, availableBytes: 8000, targetBytes: 6000 };
-    const memory = { limits: vi.fn(() => sized), observe: vi.fn(), state: vi.fn(() => state) };
+    const memory = { limits: vi.fn(() => sized), observe: vi.fn(), state: vi.fn(() => state), recycled: vi.fn() };
     const transport = createComputeWorkerTransport({ ...options, memory });
     const first = await makeVoxelRecord({ tag: 51, allowance: 100, nativeBytes: 100, computeDuration: 5 });
     const second = await makeVoxelRecord({ tag: 52, allowance: 200, nativeBytes: 200, computeDuration: 6 });
@@ -1164,6 +1164,10 @@ describe('PicoGK compute limits sized from host memory', () => {
     expect(transport.resident.contains({ digest: first.actionDigest })).toBe(false);
     // A build without a result measures nothing.
     expect(memory.observe).toHaveBeenCalledTimes(4);
+    // A recycled worker's last working set is the old process's: the budget is told, so it does not answer it.
+    expect(memory.recycled).not.toHaveBeenCalled();
+    transport.recycled();
+    expect(memory.recycled).toHaveBeenCalledOnce();
     transport.dispose();
   });
 });
@@ -1317,8 +1321,11 @@ describe('PicoGK resident records across a desktop worker recycle (D14)', () => 
       expect(result.issues).toEqual([]);
       glbs.push(result.handle.glb);
     }
-    // The first build was over the threshold and recycled the worker after it was delivered; the later ones were not.
+    /* The first build left the worker over the threshold, so the second recycled it before it started, never mid-build.
+     * The restarted worker stayed under it, so the third build ran on it. */
     expect(recycle).toHaveBeenCalledOnce();
+    expect(recycle.mock.invocationCallOrder[0]).toBeGreaterThan(request.mock.invocationCallOrder[0]!);
+    expect(recycle.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[1]!);
     // The restarted worker named no session and read the record from its file: a hit. Then it held it by session.
     expect(worker.hits).toEqual([0, 1, 1]);
     expect(worker.unresolved).toEqual([[], [], []]);

@@ -238,9 +238,35 @@ describe('ViewerControls phone overflow (WP8)', () => {
     ]);
   });
 
-  it('should list exactly the tools that left the line at 320 px, and run one chosen there', async () => {
+  it('should draw no More tools when the line holds every tool', () => {
+    renderPhoneBar(414);
+    expect(controlNames()).not.toContain('More tools');
+  });
+
+  it('should draw the one tool that left the line at 320 px in place of More tools, and run it from there', () => {
     renderPhoneBar(320);
-    expect(controlNames()).toEqual(['Section view', 'Fit view', 'View in your space', 'Viewer settings', 'More tools']);
+    expect(controlNames()).toEqual([
+      'Section view',
+      'Fit view',
+      'View in your space',
+      'Viewer settings',
+      'Capture view to chat',
+    ]);
+    // A toolbar button like the rest of the line, named and tooltipped as the tool, not a menu of one.
+    const lone = screen.getByRole('button', { name: 'Capture view to chat' });
+    expect(lone).not.toHaveAttribute('aria-haspopup');
+    expect(lone).toHaveAttribute('data-size', 'icon-dense');
+
+    fireEvent.click(lone);
+    expect(capture).toHaveBeenCalledOnce();
+    expect(launchAr).not.toHaveBeenCalled();
+  });
+
+  it('should list two or more tools that left the line in the More tools drawer, and run one chosen there', async () => {
+    mocks.isMobile = true;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    renderBar(hostAr, { capture: hostCapture }, { pins: [], onPlace: vi.fn() });
+    expect(controlNames()).toEqual(['Section view', 'Comment', 'Fit view', 'Viewer settings', 'More tools']);
 
     // Vaul's drag handlers need pointer capture, which jsdom lacks: the drawer is driven by clicks.
     fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
@@ -248,7 +274,7 @@ describe('ViewerControls phone overflow (WP8)', () => {
     const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
       .getAllByRole('button')
       .map((row) => row.textContent);
-    expect(rows).toEqual(['Capture view to chat']);
+    expect(rows).toEqual(['View in your space', 'Capture view to chat']);
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Capture view to chat' }));
     expect(capture).toHaveBeenCalledOnce();

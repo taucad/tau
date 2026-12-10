@@ -424,12 +424,35 @@ describe('stored screenshot captures (D-UI-04)', () => {
           view: '3d',
           angle: 'front',
           dataUrl: `data:image/webp;base64,${base64(webpBytes)}`,
+          path: webpPath,
         },
       ],
       message: 'No section cut.',
     });
     expect(hasFileRef(outcome.messages[0]!)).toBe(false);
     expect(row).toEqual(stored());
+  });
+
+  it('should keep the reference the model passes to send_files and leave the card picture out of its copy', async () => {
+    const cardPath = `attachments/${'c'.repeat(64)}.webp`;
+    const row = stored();
+    const content = row.content as { images: Array<Record<string, unknown>> };
+    content.images[0]!['cardPicture'] = { path: cardPath };
+    const read = reader({ [webpPath]: webpBytes, [cardPath]: webpBytes });
+
+    const outcome = await materializeAttachments([row], read);
+
+    const [image] = (outcome.messages[0]!.content as { images: Array<Record<string, unknown>> }).images;
+    expect(image).toStrictEqual({
+      view: '3d',
+      angle: 'front',
+      dataUrl: `data:image/webp;base64,${base64(webpBytes)}`,
+      path: webpPath,
+    });
+    /* The form `send_files` takes for a capture (libs/chat `captureReferenceSchema`, which this package cannot import). */
+    expect(image!['path']).toMatch(/^attachments\/[\da-f]{64}\.(?:png|webp)$/u);
+    expect(read.mock.calls.map(([path]) => path)).toStrictEqual([webpPath]);
+    expect(JSON.stringify(outcome.messages)).not.toContain(cardPath);
   });
 
   it('should restore a capture recorded as image/webp that holds PNG bytes as a PNG data URL', async () => {
@@ -442,6 +465,7 @@ describe('stored screenshot captures (D-UI-04)', () => {
           view: '3d',
           angle: 'front',
           dataUrl: `data:image/png;base64,${base64(png)}`,
+          path: webpPath,
         },
       ],
       message: 'No section cut.',

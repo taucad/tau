@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildCaptureExportOptions,
+  buildCardPictureExportOptions,
   canonicalCaptureViews,
+  cardPictureSize,
   describeCaptureSection,
   resolveCaptureSectionKeep,
 } from '#capture/capture-views.js';
 import { buildViewerCaptureImageOptions } from '#capture/viewer-capture-options.js';
+
+const sixAngles = ['front', 'back', 'right', 'left', 'top', 'bottom'] as const;
 
 /* The literals the three call sites carried before this module existed
  * (`apps/ui/app/workers/agent-host.impl.ts`, `packages/host/src/agent-tools.ts`,
@@ -64,20 +68,43 @@ const previousSingle = {
 };
 
 describe('buildCaptureExportOptions', () => {
-  it('should build the multi-angle recipe with the viewer look', () => {
-    expect(buildCaptureExportOptions({ mode: 'multi_angle', size: 1600 })).toStrictEqual(previousMultiAngle);
+  it('should build the six orthographic angles as the multi-angle recipe with the viewer look', () => {
+    expect(buildCaptureExportOptions({ angles: sixAngles, size: 1600 })).toStrictEqual(previousMultiAngle);
   });
 
-  it('should build the single-view recipe with the viewer look', () => {
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600 })).toStrictEqual(previousSingle);
+  it('should build the isometric default as the single-view recipe with the viewer look', () => {
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600 })).toStrictEqual(previousSingle);
+  });
+
+  it('should batch any other angle list in one export, in the order asked, with only those views', () => {
+    const options = buildCaptureExportOptions({ angles: ['left', 'isometric', 'top'], size: 1600 });
+    expect(options.mode).toBe('batch');
+    expect(options).toMatchObject({
+      views: [
+        {
+          id: 'left',
+          label: 'Left — View From −X',
+          camera: { direction: [-1, 0, 0], projection: { kind: 'orthographic' } },
+        },
+        { id: 'isometric', label: 'Isometric', camera: previousSingle.camera },
+        { id: 'top', label: 'Top — View From +Z', camera: { direction: [0, 0, 1], up: [0, 1, 0] } },
+      ],
+    });
+    expect('views' in options ? options.views : []).toHaveLength(3);
+    expect(buildCaptureExportOptions({ angles: ['front'], size: 1600 })).toMatchObject({
+      mode: 'batch',
+      views: [{ id: 'front' }],
+    });
   });
 
   it('drops line rendering only when edges are explicitly disabled', () => {
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600, includeEdges: false })).toMatchObject({
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600, includeEdges: false })).toMatchObject({
       lines: false,
     });
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600, includeEdges: true })).not.toHaveProperty('lines');
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600 })).not.toHaveProperty('lines');
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600, includeEdges: true })).not.toHaveProperty(
+      'lines',
+    );
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600 })).not.toHaveProperty('lines');
   });
 
   it('exposes the six canonical views in their canonical order', () => {
@@ -124,15 +151,79 @@ describe('capture sections', () => {
     ({ section, keep, plane, kept }) => {
       expect(resolveCaptureSectionKeep(section)).toBe(keep);
       expect(describeCaptureSection(section)).toContain(kept);
-      for (const mode of ['single', 'multi_angle'] as const) {
-        expect(buildCaptureExportOptions({ mode, size: 1600, section })).toMatchObject({
+      for (const angles of [['isometric'], sixAngles] as const) {
+        expect(buildCaptureExportOptions({ angles, size: 1600, section })).toMatchObject({
           sections: { planes: [plane] },
         });
+        expect(buildCardPictureExportOptions({ angles, section })).toMatchObject({ sections: { planes: [plane] } });
       }
     },
   );
 
   it('adds no section to an uncut capture', () => {
-    expect(buildCaptureExportOptions({ mode: 'single', size: 1600 })).not.toHaveProperty('sections');
+    expect(buildCaptureExportOptions({ angles: ['isometric'], size: 1600 })).not.toHaveProperty('sections');
+  });
+});
+
+describe('buildCardPictureExportOptions', () => {
+  it('should draw the same angles in the card look: light, edged, transparent, no gizmo, scale bar or label, 4:3', () => {
+    const card = buildCardPictureExportOptions({ angles: ['front', 'isometric'] });
+    expect(card).toMatchObject({
+      width: cardPictureSize.width,
+      height: cardPictureSize.height,
+      axes: false,
+      scaleBar: false,
+      mode: 'batch',
+      views: [
+        { id: 'front', camera: { direction: [0, -1, 0], projection: { kind: 'orthographic' } } },
+        { id: 'isometric', camera: previousSingle.camera },
+      ],
+    });
+    expect(card.width / card.height).toBe(4 / 3);
+    expect(card).not.toHaveProperty('background');
+    expect(card.lineWidth).toBeGreaterThanOrEqual(1);
+    expect(card.lineColor).toBe(
+      buildViewerCaptureImageOptions({ width: 800, height: 600, colorScheme: 'light' }).lineColor,
+    );
+    expect('views' in card ? card.views.map((view) => Object.keys(view)) : []).toStrictEqual([
+      ['id', 'camera'],
+      ['id', 'camera'],
+    ]);
+  });
+
+  it('should draw one angle as a single export and keep the working capture as it was', () => {
+    const working = buildCaptureExportOptions({ angles: ['isometric'], size: 1600 });
+    expect(buildCardPictureExportOptions({ angles: ['isometric'] })).toMatchObject({
+      mode: 'single',
+      camera: previousSingle.camera,
+    });
+    expect(working).toStrictEqual(previousSingle);
+  });
+
+  it("should follow the working capture's edges and a saved view's camera, cuts and display", () => {
+    expect(buildCardPictureExportOptions({ angles: ['top'], includeEdges: false })).toMatchObject({ lines: false });
+    const camera = {
+      framing: 'fixed',
+      position: [1, -1, 1],
+      target: [0, 0, 0],
+      up: [0, 0, 1],
+      projection: { kind: 'orthographic', verticalSpan: 0.1, zoom: 1 },
+    } as const;
+    const card = buildCardPictureExportOptions({
+      angles: ['isometric'],
+      workbench: {
+        camera,
+        planes: [{ point: [0, 0, 0.01], normal: [0, 0, -1] }],
+        display: { surfaces: false, lines: true, gizmo: true },
+      },
+    });
+    expect(card).toMatchObject({
+      mode: 'single',
+      camera,
+      surfaces: false,
+      axes: false,
+      sections: { planes: [{ point: [0, 0, 0.01], normal: [0, 0, -1] }] },
+    });
+    expect(card).not.toHaveProperty('lines');
   });
 });

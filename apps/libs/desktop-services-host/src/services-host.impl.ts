@@ -375,9 +375,10 @@ export type ServicesHostOptions = {
   readonly agentHostReleased?: (requestId: string, error?: string) => void;
   /**
    * Reply to main with the open host's answer to one rating it relayed (chat reconnect D11): `held` once that host's
-   * feedback reporter settled it, else `pending`.
+   * feedback reporter settled it, else `pending`. `request` is the broker's correlation token for that one question: a
+   * counter main mints and forgets once answered, naming no entity.
    */
-  readonly agentHostRatingAnswered?: (requestId: string, answer: 'held' | 'pending') => void;
+  readonly agentHostRatingAnswered?: (request: string, answer: 'held' | 'pending') => void;
   /** Reply to main with one binding ceremony's outcome, or why it failed. */
   readonly machineBindingCompleted?: (
     requestId: string,
@@ -1968,7 +1969,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
           answer('pending');
           return;
         }
-        void (async () => {
+        const rateAndAnswer = async (): Promise<void> => {
           let rated: 'held' | 'pending' = 'pending';
           try {
             rated = (await evidence.rate({ chatId, runId, value, at })) === 'held' ? 'held' : 'pending';
@@ -1976,7 +1977,9 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
             /* Unsettled: the page delivers it again. */
           }
           answer(rated);
-        })();
+        };
+        /* Answered on its own: the frame handler is synchronous, and main waits on the request's answer. */
+        void rateAndAnswer();
         return;
       }
       case 'agent-host-release': {

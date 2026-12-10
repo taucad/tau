@@ -1705,10 +1705,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
     workspaces.push(evidenceDirectory);
     const answered = vi.fn();
-    const { host, workspaceRoot } = await configuredHost(
-      {},
-      { evidenceDirectory, agentHostRatingAnswered: answered },
-    );
+    const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory, agentHostRatingAnswered: answered });
     const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
     await attachUnwritten(client, 'chat-1');
     const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');

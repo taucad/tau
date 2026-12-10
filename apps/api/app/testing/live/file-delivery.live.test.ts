@@ -12,6 +12,7 @@ import type {
 } from '@taucad/agent-host';
 import { sendFilesInputSchema } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
+import { exportVariantOf } from '@taucad/chat/rpc';
 import { isModelListEntryEnabled, modelList } from '@taucad/api-llm-gateway';
 import {
   createLiveSession,
@@ -44,6 +45,8 @@ import type { DeliveryTask } from '#testing/live/file-delivery.tasks.js';
  * - G3: at most one call per file set; target at least 98% of runs.
  * - G4: a hand-over costs at most one model request of its own: the median number of model steps that carry only
  *   `send_files` is at most one, and the steps of a delivery turn are reported beside the others.
+ * - G6: on the naming request, two parts of one source are sent under names of their own, neither the source's stem,
+ *   with no source file split to get them (chat file send naming blueprint); target at least 95% of runs.
  *
  * `board-export-evidence.live.test.ts` is the G9 guard and runs on its own. Every row skips without its credential.
  */
@@ -111,8 +114,11 @@ const createProject = () => {
   const exportModel = (invocation: HostToolInvocation): HostToolResult => {
     const source = textField(invocation.input, 'targetFile', 'main.ts');
     const to = textField(invocation.input, 'to', 'stl').toLowerCase();
-    const name = `${stemOf(source)}.${to}`;
-    const path = `.tau/artifacts/${invocation.toolCallId}__${source.replaceAll('/', '_')}-${to}/${name}`;
+    /* As the handler names it: the call's `name`, or the source's stem; a variant folder for parameter overrides. */
+    const name = `${textField(invocation.input, 'name', stemOf(source))}.${to}`;
+    const overrides = field(invocation.input, 'parameters');
+    const variant = overrides === undefined ? '' : `~${exportVariantOf(overrides as Record<string, unknown>) ?? ''}`;
+    const path = `.tau/artifacts/${invocation.toolCallId}__${source.replaceAll('/', '_')}${variant}-${to}/${name}`;
     const file: KnownFile = {
       path,
       byteLength: 48_000,
@@ -139,6 +145,15 @@ const createProject = () => {
       .filter((path) => !known.has(path));
     if (missing.length > 0) {
       return failure('FILE_NOT_FOUND', `Not found: ${missing.join(', ')}`);
+    }
+    /* As the handler refuses it: two files that would download under one name. */
+    const names = parsed.data.files.map(({ path }) => path.slice(path.lastIndexOf('/') + 1).toLowerCase());
+    const clash = parsed.data.files.filter((_file, index) => names.indexOf(names[index]!) !== index);
+    if (clash.length > 0) {
+      return failure(
+        'VALIDATION_ERROR',
+        `${clash.map(({ path }) => path).join(' and ')} would download under a name another file has. Give each file its own name: export it again with \`name\`, then send the new paths.`,
+      );
     }
     return success({
       files: parsed.data.files.map(({ path }) => {
@@ -236,6 +251,8 @@ type Grade = Readonly<{
   handOverSteps: number;
   /** G5: calls the handler refused. */
   refusedCalls: number;
+  /** G6: on a naming request, every sent file has a name of its own that is not its source's; undefined elsewhere. */
+  namedApart?: boolean;
 }>;
 
 /** Whether a step (an assistant row) carries a tool call, and the names of the calls it carries. */
@@ -288,7 +305,17 @@ const grade = (
           (exportedHere === 0 && earlierExports.some(({ path }) => sentPaths.includes(path))))
       : undefined;
   const steps = messages.filter((message) => message.role === 'assistant');
+  const sentNames = sentPaths.map((path) => stemOf(path).toLowerCase());
+  const sourceStems = new Set(deliveryProject.map(({ path }) => stemOf(path).toLowerCase()));
+  const namedApart =
+    task.namesDistinct === true
+      ? sentNames.length > 1 &&
+        new Set(sentNames).size === sentNames.length &&
+        sentNames.every((name) => !sourceStems.has(name)) &&
+        toolCalls(messages, toolName.createFile).length === 0
+      : undefined;
   return {
+    ...(namedApart === undefined ? {} : { namedApart }),
     task: task.id,
     expects: task.expects,
     ...(delivered === undefined ? {} : { delivered }),
@@ -428,6 +455,7 @@ for (const modelId of modelIds) {
           g4StepsDelivery: median(fileRuns.map(({ steps }) => steps)),
           g4StepsOther: median(otherRuns.map(({ steps }) => steps)),
           g5Refused: grades.reduce((total, { refusedCalls }) => total + refusedCalls, 0),
+          g6NamedApart: share(grades.flatMap(({ namedApart }) => (namedApart === undefined ? [] : [namedApart]))),
         };
         console.log(`[file-delivery-live] metric ${JSON.stringify(report)}`);
         expect(grades.length, 'every request ran').toBe(deliveryTasks.length * runs);
@@ -435,6 +463,10 @@ for (const modelId of modelIds) {
         expect(report.g2SentUnasked, 'G2: no files sent on a request for none').toBeLessThanOrEqual(0.02);
         expect(report.g3SentOnce, 'G3: one call per file set').toBeGreaterThanOrEqual(0.98);
         expect(report.g4HandOverSteps, 'G4: a hand-over costs at most one request').toBeLessThanOrEqual(1);
+        expect(
+          report.g6NamedApart,
+          'G6: two parts of one source reach the person under names of their own',
+        ).toBeGreaterThanOrEqual(0.95);
       });
     },
   );

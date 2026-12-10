@@ -225,3 +225,35 @@ describe('ComboBoxResponsive sub-view search setting', () => {
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['PLY']);
   });
 });
+
+describe('ComboBoxResponsive sub-views under a finger', () => {
+  it('should light no row in the view it opens, nor on the step back', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string): MediaQueryList =>
+        ({
+          matches: query === '(pointer: coarse)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <KernelPicker onSelect={vi.fn()} />
+      </ResponsiveSurfaceProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Kernel' }));
+    await screen.findByRole('dialog');
+    const lit = (): HTMLElement[] =>
+      screen.queryAllByRole('option').filter((option) => option.getAttribute('aria-selected') === 'true');
+
+    fireEvent.click(screen.getByRole('option', { name: 'More kernels' }));
+    expect(await screen.findByRole('option', { name: 'Manifold' })).toBeDefined();
+    expect(lit()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Select kernel' }));
+    expect(await screen.findByRole('option', { name: 'Replicad' })).toBeDefined();
+    expect(lit()).toEqual([]);
+  });
+});

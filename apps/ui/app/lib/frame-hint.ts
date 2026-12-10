@@ -207,7 +207,8 @@ export const phoneFrameHintVariables = (phone: PhoneFrameHint): PhoneFrameHintVa
         : phoneSheetLength(phone.snap),
 });
 
-/** iOS 26 Safari's bottom bar, address pill and its margins, in CSS px (measured on an iPhone, operator 2026-12-11). */
+/** The height of iOS 26 Safari's bottom bar, its address pill and margins, in CSS px (measured on an iPhone, operator
+ * 2026-12-11). */
 const safariBottomBarHeight = 97;
 /** The tallest top band Safari draws over the status bar. */
 const safariTopBandMax = 62;

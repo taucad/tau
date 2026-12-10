@@ -350,7 +350,7 @@ const readVaulHalfSnapPoint = (): number => {
   const viewport = window.innerHeight;
   const topInset = readTopInset();
   const screenHeight = Math.max(window.screen.height || viewport, viewport);
-  const band = browserTopBand(screenHeight, viewport, window.matchMedia('(display-mode: browser)').matches);
+  const band = browserTopBand(screenHeight, viewport, globalThis.matchMedia('(display-mode: browser)').matches);
   const sheet = Math.min(viewport - (1 - mobileDrawerOpenSnapPoint) * screenHeight + band, viewport - topInset);
   return Math.min((sheet + topInset) / viewport, maxVaulHalfSnapPoint);
 };
@@ -361,10 +361,12 @@ const subscribeViewportResize = (onChange: () => void): (() => void) => {
   const handleResize = (): void => {
     measuredTopInset = undefined;
     // The CSS lengths read the band the frame hint set before paint; a resize moves Safari's bars, so refresh it.
-    document.documentElement.style.setProperty(
-      '--screen-top-band',
-      `${browserTopBand(window.screen.height, window.innerHeight, window.matchMedia('(display-mode: browser)').matches)}px`,
-    );
+    const band = `${browserTopBand(window.screen.height, window.innerHeight, globalThis.matchMedia('(display-mode: browser)').matches)}px`;
+    const root = document.documentElement.style;
+    if (root.getPropertyValue('--screen-top-band') !== band) {
+      // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- the document root on a viewport resize that moves Safari's bars, not a gesture.
+      root.setProperty('--screen-top-band', band);
+    }
     onChange();
   };
   window.addEventListener('resize', handleResize);

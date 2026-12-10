@@ -10,8 +10,8 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import { cloudProjectOf, knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 
 export const deletionReceiptSchema = z.discriminatedUnion('state', [
-  z.object({ id: z.string(), name: z.string(), state: z.enum(['checking', 'deleting']) }),
-  z.object({ id: z.string(), state: z.literal('deleted') }),
+  z.object({ id: projectIdSchema, name: z.string(), state: z.enum(['checking', 'deleting']) }),
+  z.object({ id: projectIdSchema, state: z.literal('deleted') }),
 ]);
 /** A cloud deletion this account started on this device. @public */
 export type DeletionReceipt = z.infer<typeof deletionReceiptSchema>;

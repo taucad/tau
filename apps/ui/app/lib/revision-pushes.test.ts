@@ -20,7 +20,7 @@ describe('refreshPushRecords in safe mode (W9 R5)', () => {
     const { refreshPushRecords } = await import('#lib/revision-pushes.js');
 
     refreshPushRecords({
-      projectId: 'proj_1',
+      routeKey: 'proj_1',
       cloudProjectId: generateProjectId(),
       accountId: 'user_1',
       token: undefined,

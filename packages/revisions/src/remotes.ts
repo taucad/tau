@@ -271,6 +271,7 @@ export const isTauApiUrl = (apiBaseUrl: string, url: string): boolean => {
  * ```
  */
 export const gitProxyUrl = (apiBaseUrl: string, url: string): string =>
+  // oxlint-disable-next-line tau-lint/cloud-url-via-builder -- the git proxy's fixed route names no project, so no project id can reach it.
   `${apiBaseUrl.replace(/\/+$/u, '')}/v1/git/proxy?url=${encodeURIComponent(url)}`;
 
 /**

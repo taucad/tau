@@ -30,6 +30,8 @@ import type {
 } from '@taucad/project-library/runtime/project-library-storage';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
+const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
+
 const routerContent = createContext<React.ReactNode>(null);
 
 function RouterContent(): React.ReactNode {
@@ -348,7 +350,7 @@ describe('ProjectLibrary', () => {
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
       cloudListing.current = [
         {
-          id: 'proj_ddddddddddddddddddddd',
+          id: projectIdSchema.parse('proj_ddddddddddddddddddddd'),
           name: 'Hinge Delta',
           role: 'owner',
           cloudState: 'active',
@@ -479,8 +481,8 @@ describe('ProjectLibrary', () => {
 
     it('should list local-only, both and Tau-Cloud-only projects in the same grid, with no second section', () => {
       cloudListing.current = [
-        { id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner' },
-        { id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' },
+        { id: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'), name: 'Gearbox Alpha', role: 'owner' },
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
       ];
       renderLibrary();
 
@@ -496,8 +498,8 @@ describe('ProjectLibrary', () => {
     it('should mark each row local, both or Tau Cloud only', () => {
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
       cloudListing.current = [
-        { id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner' },
-        { id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' },
+        { id: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'), name: 'Gearbox Alpha', role: 'owner' },
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
       ];
       renderLibrary();
 
@@ -512,7 +514,9 @@ describe('ProjectLibrary', () => {
     /* OQ7: the mark is each copy's own connection, read from its row, and the catalogue's only while that is unknown. */
     it('should mark a copy whose own git config names no cloud repository as not in the cloud', () => {
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
-      cloudListing.current = [{ id: 'proj_aaaaaaaaaaaaaaaaaaaaa', name: 'Gearbox Alpha', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'), name: 'Gearbox Alpha', role: 'owner' },
+      ];
       mockUseProjectsResult = {
         ...createUseProjectsResult(),
         projects: [
@@ -529,7 +533,9 @@ describe('ProjectLibrary', () => {
     /* OQ5: a project whose only copy is in a folder that is not connected keeps its cloud row, which says where. */
     it.each(['grid', 'table'])('should say in %s where a cloud row’s away copy is', (viewMode) => {
       mockCookieValues = { [cookieName.projectViewMode]: viewMode };
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       mockUseProjectsResult = {
         ...createUseProjectsResult(),
         awayCopies: [
@@ -550,14 +556,14 @@ describe('ProjectLibrary', () => {
       mockCookieValues = { [cookieName.projectViewMode]: viewMode };
       cloudListing.current = [
         {
-          id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+          id: projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa'),
           name: 'Gearbox Alpha',
           role: 'owner',
           cloudState: 'deleting',
           canDeleteCloud: false,
         },
         {
-          id: 'proj_ddddddddddddddddddddd',
+          id: projectIdSchema.parse('proj_ddddddddddddddddddddd'),
           name: 'Hinge Delta',
           role: 'owner',
           cloudState: 'deleting',
@@ -581,7 +587,9 @@ describe('ProjectLibrary', () => {
       mockTrashedProjects = [
         { ...makeProject('proj_ddddddddddddddddddddd', 'Hinge Delta', '/hinge-delta'), deletedAt: 5 },
       ];
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       expect(screen.queryByRole('button', { name: 'Open Hinge Delta' })).toBeNull();
@@ -589,7 +597,9 @@ describe('ProjectLibrary', () => {
     });
 
     it('should open a Tau-Cloud-only project by cloning it under the remote’s id', async () => {
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       const open = screen.getByRole('button', { name: 'Open Hinge Delta' });
@@ -614,7 +624,9 @@ describe('ProjectLibrary', () => {
             };
           }),
       );
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       fireEvent.click(screen.getByRole('button', { name: 'Open Hinge Delta' }));
@@ -629,11 +641,15 @@ describe('ProjectLibrary', () => {
     });
 
     it('should say whose a shared Tau-Cloud-only project is before it is opened', () => {
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Reference Jig', role: 'read' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Reference Jig', role: 'read' },
+      ];
       renderLibrary();
 
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Reference Jig', role: 'read' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Reference Jig', role: 'read' },
+      ];
       renderLibrary();
 
       const card = screen.getByRole('row', { name: /Reference Jig/u });
@@ -643,7 +659,9 @@ describe('ProjectLibrary', () => {
 
     it('should show a Tau-Cloud-only project instead of the empty state when this device has none', () => {
       mockUseProjectsResult = { ...createUseProjectsResult(), projects: [] };
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       expect(screen.getByRole('button', { name: 'Open Hinge Delta' })).toBeInTheDocument();
@@ -652,7 +670,9 @@ describe('ProjectLibrary', () => {
 
     it('should leave Tau-Cloud-only projects out of the table’s selection', () => {
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       /* Two local rows can be selected; the Tau Cloud row has nothing here to trash. */
@@ -662,7 +682,9 @@ describe('ProjectLibrary', () => {
 
     it('should select only this device’s projects on Select all', () => {
       mockCookieValues = { [cookieName.projectViewMode]: 'table' };
-      cloudListing.current = [{ id: 'proj_ddddddddddddddddddddd', name: 'Hinge Delta', role: 'owner' }];
+      cloudListing.current = [
+        { id: projectIdSchema.parse('proj_ddddddddddddddddddddd'), name: 'Hinge Delta', role: 'owner' },
+      ];
       renderLibrary();
 
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
@@ -2240,7 +2262,7 @@ describe('ProjectLibrary', () => {
     /* D21 round 5: a Retry over a failed refresh of listed projects is a wait the person sees and hears. */
     it('C14: says a Retry over a failed refresh of listed projects is loading, and its answer again', async () => {
       cloudListing.current = [
-        { id: 'cloud-1', name: 'Listed cube', role: 'owner', canDeleteCloud: true, cloudState: 'active' },
+        { id: listedCloudProject, name: 'Listed cube', role: 'owner', canDeleteCloud: true, cloudState: 'active' },
       ];
       cloudListing.isFailed = true;
       let answer: () => void = () => undefined;

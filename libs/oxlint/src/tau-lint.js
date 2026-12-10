@@ -76,6 +76,9 @@ import { noKernelTypeAssertionRule } from './rules/no-kernel-type-assertion.js';
 import { noPinnedTestOrderRule } from './rules/no-pinned-test-order.js';
 import { brandedIdFieldRule } from './rules/branded-id-field.js';
 import { brandedIdSignatureRule } from './rules/branded-id-signature.js';
+import { projectIdSignatureRule } from './rules/project-id-signature.js';
+import { cloudUrlViaBuilderRule } from './rules/cloud-url-via-builder.js';
+import { projectIdParseOwnerRule } from './rules/project-id-parse-owner.js';
 import { idDeclarationRule } from './rules/id-declaration.js';
 import { noStyleCustomPropertyWriteRule } from './rules/no-style-custom-property-write.js';
 import { noNonSubjectHasRule } from './rules/no-non-subject-has.js';
@@ -156,6 +159,9 @@ const plugin = {
     'no-pinned-test-order': noPinnedTestOrderRule,
     'branded-id-field': brandedIdFieldRule,
     'branded-id-signature': brandedIdSignatureRule,
+    'project-id-signature': projectIdSignatureRule,
+    'cloud-url-via-builder': cloudUrlViaBuilderRule,
+    'project-id-parse-owner': projectIdParseOwnerRule,
     'id-declaration': idDeclarationRule,
     'no-style-custom-property-write': noStyleCustomPropertyWriteRule,
     'no-non-subject-has': noNonSubjectHasRule,

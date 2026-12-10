@@ -74,7 +74,8 @@ export type ProjectShareHost = ComponentType<{
 }>;
 
 export type ProjectSharePanelProps = {
-  readonly projectId: string;
+  /** The project's route key, which keys its revision reads; the cloud project comes from the services. */
+  readonly routeKey: string;
   readonly projectName: string;
   readonly projectDescription?: string;
   readonly entryPath: string;
@@ -833,7 +834,7 @@ const usePortableShareMethods = (
 };
 
 type TauShareOptions = {
-  readonly projectId: string;
+  readonly routeKey: string;
   readonly projectName: string;
   readonly projectDescription: string;
   readonly entryPath: string;
@@ -1082,7 +1083,7 @@ function StopSharingDialog({
  * @returns What the pane draws for the method.
  */
 function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
-  const { projectId, projectName, projectDescription, entryPath, isActive, signIn, onUseDirectLink } = options;
+  const { routeKey, projectName, projectDescription, entryPath, isActive, signIn, onUseDirectLink } = options;
   /*
    * Publishing is the project's own `publish.machine`, invoked by the revision
    * root in the file-manager worker (A38, S32). This panel holds no actor: it
@@ -1143,7 +1144,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
   const headOfMain = headOfMainOf(status);
   const publishedRevisionId = envelope?.share?.currentVersion?.revisionId;
   const linkRelationQuery = useQuery({
-    queryKey: ['revisions', projectId, 'divergence', headOfMain, publishedRevisionId],
+    queryKey: ['revisions', routeKey, 'divergence', headOfMain, publishedRevisionId],
     queryFn: async () => {
       if (revisionClient === undefined || headOfMain === undefined || publishedRevisionId === undefined) {
         throw new Error('NO_LINK_RELATION');
@@ -1736,7 +1737,7 @@ function useTauShareBody(options: TauShareOptions): () => React.JSX.Element {
  */
 export function useProjectShareSource(properties: Omit<ProjectSharePanelProps, 'host' | 'extraSections'>): ShareSource {
   const {
-    projectId,
+    routeKey,
     projectName,
     projectDescription = '',
     entryPath,
@@ -1785,7 +1786,7 @@ export function useProjectShareSource(properties: Omit<ProjectSharePanelProps, '
     githubAuthorizationFailure,
   });
   const renderTau = useTauShareBody({
-    projectId,
+    routeKey,
     projectName,
     projectDescription,
     entryPath,
@@ -1847,7 +1848,7 @@ export function ProjectSharePanel(properties: ProjectSharePanelProps): React.JSX
     /* A form (Mobile UI Policy, Rule 4): its controls are outlined 36px capsules at phone width. */
     <ControlSurface surface='chrome'>
       <ProjectSharePanelBody
-        key={`${properties.projectId}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
+        key={`${properties.routeKey}\0${properties.projectName}\0${properties.projectDescription ?? ''}`}
         {...properties}
       />
     </ControlSurface>

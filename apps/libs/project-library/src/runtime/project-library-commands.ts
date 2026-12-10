@@ -271,7 +271,7 @@ type ManifestRead = Extract<ProjectManifestReadResult, { success: true }>;
  * @public
  */
 export type ProjectNaming = Readonly<{
-  generate: (input: Readonly<{ projectId: string; text: string; imageUrls?: readonly string[] }>) => Promise<string>;
+  generate: (input: Readonly<{ projectId: ProjectId; text: string; imageUrls?: readonly string[] }>) => Promise<string>;
 }>;
 
 /**
@@ -1203,7 +1203,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    */
   async #projectName(
     options: CreateProjectOptions,
-    projectId: string,
+    projectId: ProjectId,
     naming: ProjectNaming | undefined,
   ): Promise<string> {
     /* A create from data keeps its own manifest, and so its own name. */

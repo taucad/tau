@@ -4,6 +4,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCloudProjectPreview, useCloudProjectPreview } from '#hooks/use-cloud-project-preview.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const projectOne = projectIdSchema.parse('proj_projone00000000000000');
+const previewProject = projectIdSchema.parse('proj_project00000000000000');
 
 const session = vi.hoisted(() => ({ id: 'account-one' as string | undefined }));
 vi.mock('@taucad/revisions-ui/lib/revision-actor', () => ({
@@ -31,13 +35,13 @@ describe('cloud saved previews', () => {
   it('should fetch only the authenticated image and distinguish no preview from denied access', async () => {
     const fetcher = vi.mocked(fetch);
     fetcher.mockResolvedValueOnce(new Response(undefined, { status: 204 }));
-    await expect(fetchCloudProjectPreview('proj-one', new AbortController().signal)).resolves.toBeUndefined();
-    expect(fetcher.mock.calls[0]?.[0]).toBe('https://api.test/v1/projects/proj-one/preview');
+    await expect(fetchCloudProjectPreview(projectOne, new AbortController().signal)).resolves.toBeUndefined();
+    expect(fetcher.mock.calls[0]?.[0]).toBe(`https://api.test/v1/projects/${projectOne}/preview`);
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: 'include', cache: 'no-store' });
     fetcher.mockResolvedValueOnce(new Response(undefined, { status: 404 }));
-    await expect(fetchCloudProjectPreview('proj-one', new AbortController().signal)).rejects.toThrow('404');
+    await expect(fetchCloudProjectPreview(projectOne, new AbortController().signal)).rejects.toThrow('404');
     fetcher.mockResolvedValueOnce(new Response(new Uint8Array(262_145), { headers: { 'content-type': 'image/webp' } }));
-    await expect(fetchCloudProjectPreview('proj-one', new AbortController().signal)).rejects.toThrow('too large');
+    await expect(fetchCloudProjectPreview(projectOne, new AbortController().signal)).rejects.toThrow('too large');
   });
 
   it('should bound concurrent reads and abort queued work without issuing a request', async () => {
@@ -52,7 +56,7 @@ describe('cloud saved previews', () => {
     );
     const controllers = Array.from({ length: 6 }, () => new AbortController());
     const requests = controllers.map(async (controller, index) =>
-      fetchCloudProjectPreview(`p${String(index)}`, controller.signal),
+      fetchCloudProjectPreview(projectIdSchema.parse(`proj_${String(index).padStart(21, '0')}`), controller.signal),
     );
     const outcomes = Promise.allSettled(requests);
     expect(fetch).toHaveBeenCalledTimes(4);
@@ -76,7 +80,7 @@ describe('cloud saved previews', () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     vi.mocked(fetch).mockResolvedValueOnce(new Response(undefined, { status: 503 }));
-    const view = renderHook(() => useCloudProjectPreview('project', true), { wrapper });
+    const view = renderHook(() => useCloudProjectPreview(previewProject, true), { wrapper });
     await waitFor(() => {
       expect(view.result.current.isFailed).toBe(true);
     });
@@ -112,7 +116,7 @@ describe('cloud saved previews', () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const view = renderHook(() => useCloudProjectPreview('project', true), { wrapper });
+    const view = renderHook(() => useCloudProjectPreview(previewProject, true), { wrapper });
     await waitFor(() => {
       expect(view.result.current.url).toBe('blob:saved-preview');
     });
@@ -138,7 +142,7 @@ describe('cloud saved previews', () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const view = renderHook(() => useCloudProjectPreview('project', true), { wrapper });
+    const view = renderHook(() => useCloudProjectPreview(previewProject, true), { wrapper });
     await waitFor(() => {
       expect(view.result.current.isSettled).toBe(true);
     });

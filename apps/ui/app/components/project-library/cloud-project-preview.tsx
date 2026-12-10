@@ -4,6 +4,7 @@ import { Loader } from '@taucad/ui/components/loader';
 import { Button } from '@taucad/ui/components/button';
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { cn } from '@taucad/ui/utils/cn';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { useCloudProjectPreview } from '#hooks/use-cloud-project-preview.js';
 
 export function CloudProjectPreview({
@@ -11,7 +12,7 @@ export function CloudProjectPreview({
   name,
   isCompact = false,
 }: {
-  readonly projectId: string;
+  readonly projectId: ProjectId;
   readonly name: string;
   readonly isCompact?: boolean;
 }): React.JSX.Element {

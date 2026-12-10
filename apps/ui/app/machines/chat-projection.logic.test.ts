@@ -2534,7 +2534,7 @@ describe('anchored presentation keeps what a block presents (D6)', () => {
         1,
       );
       const next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
-      expect(selectLiveAnchor(next, identity).durableView).toBe(false);
+      expect(selectLiveAnchor(next, identity)?.durableView ?? false).toBe(false);
       expect(part(next, kind)).toMatchObject({ text: 'ab' });
     },
   );

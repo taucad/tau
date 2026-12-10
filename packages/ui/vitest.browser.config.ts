@@ -80,11 +80,13 @@ export default defineConfig({
           const steps = 12;
           await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
           for (let step = 1; step <= steps; step += 1) {
+            // oxlint-disable-next-line no-await-in-loop -- touch moves must reach the browser in order, one at a time
             await session.send('Input.dispatchTouchEvent', {
               type: 'touchMove',
               touchPoints: [{ x: x + (drag.dx * step) / steps, y: y + (drag.dy * step) / steps }],
             });
             /* A frame between moves, as a finger gives, so the browser reads a pan rather than one jump. */
+            // oxlint-disable-next-line no-await-in-loop -- the frame gap between moves is the point
             await page.waitForTimeout(16);
           }
           await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

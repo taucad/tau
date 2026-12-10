@@ -37,7 +37,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
-import { useProject } from '#hooks/use-project.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { ENV } from '#environment.config.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -177,10 +176,7 @@ export type ProjectPeopleWithAccessProps = {
  * @returns The section: the invite form, the one-time link it issues, and the people list.
  */
 export function RevisionCollaborators({ projectId }: RevisionCollaboratorsProps): React.JSX.Element {
-  /* Proof only: a raw route key handed to a ProjectId-typed builder, and a hand-built cloud URL. */
-  const routeKeyEndpoint = cloudProjectUrl(ENV.TAU_API_URL, useProject().projectId, 'collaborators');
-  const endpoint = `${ENV.TAU_API_URL}/v1/projects/${projectId}/collaborators`;
-  void routeKeyEndpoint;
+  const endpoint = collaboratorsEndpoint(projectId);
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'read' | 'write'>('write');

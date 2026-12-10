@@ -4,7 +4,8 @@
     {
       "test": "src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns",
       "owner": "rifont",
-      "issue": 3156,
+      "issue": 346,
+      "tracker": "taucad/tau-brain",
       "class": "unreproduced",
       "created": "2026-12-03",
       "expires": "2026-12-17",

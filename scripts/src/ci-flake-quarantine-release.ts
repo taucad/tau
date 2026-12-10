@@ -84,7 +84,9 @@ export type QuarantinedTest = {
 
 /**
  * A track's key: an entry is one test and variant in one file, made for one owner issue on one day. A renewal keeps
- * both, so it keeps its count; an entry that replaces another for the same test starts a count of its own.
+ * both, so it keeps its count; an entry that replaces another for the same test starts a count of its own. An entry
+ * whose owner issue moved to the private tracker (ruling O4) is the same entry: `openQuarantineTracks` carries its
+ * count over to the new key.
  */
 export const trackKey = (path: string, entry: QuarantineEntry): string =>
   `${path} ${entryKey(entry)} #${entry.issue} ${entry.created}`;
@@ -172,15 +174,46 @@ const countAttempt = (track: StreakTrack, attempt: StreakRun, failures: number):
 };
 
 /**
- * Start the track of every entry on `main` that has none, from `now`: the ingestion that first sees an entry on `main`
- * counts only runs created after it, so a backlog of runs from before the entry landed (or before a returned entry
- * re-entered) never counts. Call it before counting runs; `retainQuarantineTracks` drops a track whose entry left.
+ * The track an entry had before its owner issue moved to the tracker (ruling O4): the same file, test, variant and
+ * day under another issue number, whose entry is no longer on `main`.
+ */
+const movedTrack = (
+  tracks: Readonly<Record<string, ReleaseTrack>>,
+  test: QuarantinedTest,
+  current: ReadonlySet<string>,
+): string | undefined => {
+  const prefix = `${test.path} ${entryKey(test.entry)} #`;
+  const suffix = ` ${test.entry.created}`;
+  return Object.keys(tracks).find(
+    (key) =>
+      !current.has(key) &&
+      key.startsWith(prefix) &&
+      key.endsWith(suffix) &&
+      /^\d+$/u.test(key.slice(prefix.length, -suffix.length)),
+  );
+};
+
+/**
+ * Start the track of every entry on `main` that has none, from `now`, unless it is an entry whose owner issue moved
+ * (`movedTrack`), which keeps its count: the ingestion that first sees an entry on `main` counts only runs created after
+ * it, so a backlog of runs from before the entry landed (or before a returned entry re-entered) never counts. Call it
+ * before counting runs; `retainQuarantineTracks` drops a track whose entry left.
  */
 export const openQuarantineTracks = (state: LedgerState, tests: readonly QuarantinedTest[], now: string): string[] => {
   state.quarantineTracks ??= {};
   const opened: string[] = [];
+  const current = new Set(tests.map((test) => test.key));
   for (const test of tests) {
-    if (state.quarantineTracks[test.key] === undefined) {
+    if (state.quarantineTracks[test.key] !== undefined) {
+      continue;
+    }
+    const moved = movedTrack(state.quarantineTracks, test, current);
+    const track = moved === undefined ? undefined : state.quarantineTracks[moved];
+    if (moved !== undefined && track !== undefined) {
+      state.quarantineTracks[test.key] = track;
+      // oxlint-disable-next-line @typescript-eslint/no-dynamic-delete -- the state is a record keyed by entry
+      delete state.quarantineTracks[moved];
+    } else {
       state.quarantineTracks[test.key] = {
         path: test.path,
         id: test.id,

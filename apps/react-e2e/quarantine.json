@@ -4,7 +4,8 @@
     {
       "test": "specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
       "owner": "rifont",
-      "issue": 3113,
+      "issue": 347,
+      "tracker": "taucad/tau-brain",
       "class": "unreproduced",
       "created": "2026-12-01",
       "expires": "2026-12-15",

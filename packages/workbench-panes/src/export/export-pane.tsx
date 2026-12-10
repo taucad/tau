@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import type { ComboBoxSubView } from '@taucad/ui/components/combobox-responsive';
 import {
+  DrawerCheckboxRow,
   DrawerGroup,
   DrawerGroupLabel,
   DrawerPushPage,
@@ -910,22 +911,58 @@ function DestinationSection({
   readonly onSaveToggle: (checked: boolean | 'indeterminate') => void;
   readonly onExport: () => void;
 }): ReactElement {
+  const footer = (
+    <div data-slot='export-action-footer' className={isCard ? undefined : 'p-3'}>
+      <Button className='w-full whitespace-normal' size='sm' disabled={isExportDisabled} onClick={onExport}>
+        <Download />
+        <span className='min-w-0 wrap-break-word'>{exportLabel}</span>
+      </Button>
+      {status ? (
+        <p
+          role={status.tone === 'error' ? 'alert' : 'status'}
+          className={cn('mt-2 text-xs', status.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
+        >
+          {status.message}
+        </p>
+      ) : null}
+    </div>
+  );
+  if (isCard) {
+    /* A phone's destinations are the shared drawer card's checkbox rows (Rule 5): each whole row toggles, its text and
+       divider line up with the rows of the card above, and the Export action stands under the card, not in it. */
+    return (
+      <section aria-label='Destination' className='flex flex-col'>
+        <DrawerGroupLabel role='heading' aria-level={2} className='mx-0'>
+          Destination
+        </DrawerGroupLabel>
+        <DrawerGroup className='mx-0'>
+          {hasDownload ? (
+            <DrawerCheckboxRow
+              isChecked={shouldDownload}
+              isDisabled={isDestinationFixed}
+              onIsCheckedChange={onDownloadToggle}
+            >
+              Download to disk
+            </DrawerCheckboxRow>
+          ) : null}
+          {hasProject ? (
+            <DrawerCheckboxRow
+              isChecked={shouldSaveToProject}
+              isDisabled={isDestinationFixed}
+              onIsCheckedChange={onSaveToggle}
+            >
+              Save to project
+            </DrawerCheckboxRow>
+          ) : null}
+        </DrawerGroup>
+        <div className='mt-4'>{footer}</div>
+      </section>
+    );
+  }
   return (
-    <section
-      aria-label='Destination'
-      className={isCard ? undefined : 'overflow-hidden rounded-xl border border-border bg-card'}
-    >
-      {/* A phone's card has its name as the muted label above it, lined up with its rows' text (Rule 5). */}
-      <h2
-        className={
-          isCard
-            ? 'mb-2 px-4 text-sm font-medium text-muted-foreground'
-            : 'border-b px-3 py-2 text-[13px] font-medium text-foreground'
-        }
-      >
-        Destination
-      </h2>
-      <div className={cn('divide-y divide-border', isCard && cn(drawerGroupCardClass, 'mx-0'))}>
+    <section aria-label='Destination' className='overflow-hidden rounded-xl border border-border bg-card'>
+      <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Destination</h2>
+      <div className='divide-y divide-border'>
         {hasDownload ? (
           <div className='flex min-h-9 items-center gap-2 px-3 py-2 transition-colors hover:bg-accent/50'>
             <Checkbox
@@ -960,20 +997,7 @@ function DestinationSection({
           </div>
         ) : null}
 
-        <div data-slot='export-action-footer' className='p-3'>
-          <Button className='w-full whitespace-normal' size='sm' disabled={isExportDisabled} onClick={onExport}>
-            <Download />
-            <span className='min-w-0 wrap-break-word'>{exportLabel}</span>
-          </Button>
-          {status ? (
-            <p
-              role={status.tone === 'error' ? 'alert' : 'status'}
-              className={cn('mt-2 text-xs', status.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
-            >
-              {status.message}
-            </p>
-          ) : null}
-        </div>
+        {footer}
       </div>
     </section>
   );

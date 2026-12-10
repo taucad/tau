@@ -5,9 +5,11 @@ import { ChevronLeft } from 'lucide-react';
 import { CloseIcon } from '#components/close-icon.js';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '#components/button.js';
+import { Checkbox } from '#components/checkbox.js';
 import { ControlSurface } from '#components/control-surface.js';
 import { DensityProvider } from '#components/density-context.js';
 import { HeaderBar } from '#components/header-bar.js';
+import { RowLabel } from '#components/row-label.js';
 import { headingVariants } from '#components/heading.variants.js';
 import { cn } from '#utils/cn.js';
 import { readSoftKeyboardFrame, subscribeVisualViewport } from '#hooks/use-visual-viewport.js';
@@ -1843,6 +1845,89 @@ function DrawerGroupLabel({ className, ...properties }: React.ComponentProps<'di
   );
 }
 
+/**
+ * Properties of {@link DrawerCheckboxRow}.
+ *
+ * @public
+ */
+type DrawerCheckboxRowProperties = Omit<React.ComponentProps<'label'>, 'children' | 'onChange'> & {
+  /** The title: it names the checkbox. */
+  readonly children: React.ReactNode;
+  /** A muted line under the title, which describes the checkbox. */
+  readonly description?: React.ReactNode;
+  readonly isChecked: boolean;
+  readonly onIsCheckedChange?: (isChecked: boolean) => void;
+  readonly isDisabled?: boolean;
+};
+
+/**
+ * A row of a {@link DrawerGroup} card that turns one option on or off with a checkbox (Mobile UI Policy, Rules 1 and
+ * 5): the checkbox leads, in the row's icon slot, and the title and description follow it as every drawer row's text
+ * does, so the card's divider starts where the title starts. The whole row is the checkbox's label, so a tap anywhere
+ * on it toggles; the checkbox keeps its own focus, Space toggles it, and the row lights while pressed or while the
+ * checkbox has keyboard focus, as a drawer row does.
+ *
+ * @param properties - The checked state, its change handler, the title, an optional description and the label's own
+ *   properties.
+ * @returns A label that holds the checkbox, its title and its description.
+ *
+ * @public
+ * @example <caption>A destination choice in a drawer card.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { DrawerCheckboxRow, DrawerGroup } from '@taucad/ui/components/drawer';
+ *
+ * createElement(DrawerGroup, null, createElement(DrawerCheckboxRow, { isChecked: true }, 'Download to disk'));
+ * ```
+ */
+function DrawerCheckboxRow({
+  children,
+  description,
+  isChecked,
+  onIsCheckedChange,
+  isDisabled = false,
+  className,
+  ...properties
+}: DrawerCheckboxRowProperties): React.JSX.Element {
+  const id = React.useId();
+  const isDescribed = description !== undefined && description !== null && description !== false;
+  return (
+    <label
+      {...drawerRowAttributes}
+      data-slot='drawer-checkbox-row'
+      data-disabled={isDisabled ? '' : undefined}
+      className={cn(
+        'relative flex items-center outline-hidden select-none',
+        drawerRowClass,
+        isDescribed && 'py-2.5',
+        isDisabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-action',
+        className,
+      )}
+      {...properties}
+    >
+      <RowLabel
+        icon={
+          <Checkbox
+            checked={isChecked}
+            disabled={isDisabled}
+            aria-labelledby={`${id}-title`}
+            {...(isDescribed ? { 'aria-describedby': `${id}-description` } : {})}
+            onCheckedChange={(checked) => {
+              onIsCheckedChange?.(checked === true);
+            }}
+          />
+        }
+        description={isDescribed ? description : undefined}
+        titleId={`${id}-title`}
+        descriptionId={`${id}-description`}
+        className='flex-1'
+      >
+        {children}
+      </RowLabel>
+    </label>
+  );
+}
+
 /** The elements a pushed page's opening focus can land on, in document order. */
 const pushPageFocusSelector =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -2097,6 +2182,7 @@ export {
   DrawerGrabStrip,
   DrawerAction,
   DrawerBar,
+  DrawerCheckboxRow,
   Drawer,
   DrawerNestedRoot,
   DrawerPushPage,
@@ -2121,4 +2207,4 @@ export {
   drawerRowClass,
   useIsInsideDrawer,
 };
-export type { DrawerFit, DrawerPlacement, DrawerPushPageProperties, DrawerReach };
+export type { DrawerCheckboxRowProperties, DrawerFit, DrawerPlacement, DrawerPushPageProperties, DrawerReach };

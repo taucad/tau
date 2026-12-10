@@ -353,6 +353,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/chat/chat-textarea.vitest.browser.config.ts',
         'apps/ui/app/components/code/code-editor.vitest.browser.config.ts',
         'apps/ui/app/components/geometry/viewer-resize.vitest.browser.config.ts',
+        'apps/ui/app/components/icons/svg-sprite.vitest.browser.config.ts',
         'apps/ui/app/components/panes/editor-layout.vitest.browser.config.ts',
         'apps/ui/app/components/panes/pane-resize.vitest.browser.config.ts',
         'apps/ui/app/components/printer/printer.vitest.browser.config.ts',

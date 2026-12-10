@@ -217,6 +217,16 @@ vi.mock('#routes/w.$workspace.$project/chat-message-tool-request-job.js', () => 
   ),
 }));
 
+vi.mock('#hooks/use-file-manager.js', () => ({
+  useFileManager: () => ({ readRawBytes: async () => new Uint8Array([1]) }),
+}));
+
+vi.mock('@taucad/files-ui/components/files/viewer-link', () => ({
+  ViewerLink: ({ children, path }: { readonly children: React.ReactNode; readonly path: string }) => (
+    <a href={`#viewer:${path}`}>{children}</a>
+  ),
+}));
+
 vi.mock('#components/chat/chat-textarea.js', () => ({
   ChatTextarea: () => <div data-testid='chat-textarea' />,
 }));
@@ -812,6 +822,102 @@ describe('ChatMessage activity composition', () => {
   });
 });
 
+describe('ChatMessage export rows', () => {
+  /* Written as transcripts were before files were handed over: an export and the words after it, no `send_files` and
+   * no render. It renders by today's rules, with nothing to tell its age (file delivery blueprint R17). */
+  const recordedBeforeHandOver: MyUIMessage = {
+    id: 'msg-recorded-export',
+    role: 'assistant',
+    parts: [
+      { type: 'step-start' },
+      {
+        type: 'tool-export_model',
+        toolCallId: 'call_export_bracket',
+        state: 'output-available',
+        input: { targetFile: 'models/bracket.ts', to: 'stl' },
+        output: {
+          to: 'stl',
+          exportId: 'stl',
+          files: [
+            {
+              name: 'bracket.stl',
+              artifactPath: '.tau/artifacts/call_export_bracket/bracket.stl',
+              mimeType: 'model/stl',
+              byteLength: 2048,
+            },
+          ],
+          validation: { watertight: true },
+          warnings: [],
+        },
+      },
+      { type: 'text', text: 'The bracket is exported as STL.', state: 'done' },
+    ],
+  };
+
+  it('draws an export that is a turn’s only step as a group of one row, with no control in view', () => {
+    setMessages([recordedBeforeHandOver]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} />);
+
+    const [group, ...others] = screen.getAllByTestId('chat-activity-group');
+    expect(others).toHaveLength(0);
+    expect(group).toHaveAttribute('data-summary', 'Exported models');
+    expect(within(group!).getAllByTestId('chat-activity-row')).toHaveLength(1);
+    expect(within(group!).getByRole('button', { name: 'Exported bracket.stl · 2.0 KB' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Download/u })).not.toBeInTheDocument();
+    expect(screen.getByText('The bracket is exported as STL.')).toBeVisible();
+  });
+
+  it('keeps the Download on the opened row’s first line', () => {
+    setMessages([recordedBeforeHandOver]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exported bracket.stl · 2.0 KB' }));
+
+    const download = screen.getByRole('button', { name: 'Download bracket.stl' });
+    expect(download.parentElement).toHaveTextContent(/^From bracket\.tsDownload$/u);
+  });
+
+  it('folds a finished turn’s export into its narrative and names it on the fold line', () => {
+    setMessages([
+      { ...recordedBeforeHandOver, metadata: { createdAt: 1_788_220_800_000, endedAt: 1_788_220_807_000 } },
+    ]);
+
+    render(<ChatMessage messageId={recordedBeforeHandOver.id} isPastTurn />);
+
+    expect(screen.getByRole('button', { name: /^Worked for 7s · exported models$/u })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByRole('button', { name: /^Exported bracket\.stl/u })).not.toBeInTheDocument();
+    expect(screen.getByText('The bracket is exported as STL.')).toBeVisible();
+  });
+
+  it('folds the export and stands the hand-over beside the group, not in it', () => {
+    const handedOver: MyUIMessage = {
+      ...recordedBeforeHandOver,
+      id: 'msg-handed-over',
+      parts: [
+        ...recordedBeforeHandOver.parts.slice(0, 2),
+        {
+          type: 'tool-send_files',
+          toolCallId: 'call_send_bracket',
+          state: 'input-available',
+          input: { caption: 'The bracket, ready to print', files: [{ path: 'bracket.stl' }] },
+        },
+      ],
+    };
+    setMessages([handedOver], 'streaming');
+
+    render(<ChatMessage messageId={handedOver.id} />);
+
+    const [group, ...others] = screen.getAllByTestId('chat-activity-group');
+    expect(others).toHaveLength(0);
+    expect(group).toHaveAttribute('data-summary', 'Exported models');
+    expect(within(group!).getAllByTestId('chat-activity-row')).toHaveLength(1);
+  });
+});
+
 describe('ChatMessage older turn fold', () => {
   const read = (toolCallId: string): MyUIMessage['parts'][number] => ({
     type: 'tool-read_file',
@@ -830,8 +936,13 @@ describe('ChatMessage older turn fold', () => {
   const exported: MyUIMessage['parts'][number] = {
     type: 'tool-export_model',
     toolCallId: 'export-1',
-    state: 'input-available',
+    state: 'output-available',
     input: { targetFile: 'main.scad', to: 'stl' },
+    output: {
+      to: 'stl',
+      exportId: 'stl',
+      files: [{ name: 'main.stl', artifactPath: '.tau/artifacts/main.stl', mimeType: 'model/stl', byteLength: 4 }],
+    },
   };
   const narrated: MyUIMessage = {
     id: 'msg-narrated',
@@ -847,12 +958,15 @@ describe('ChatMessage older turn fold', () => {
     ],
   };
 
-  it('folds the narrative of a turn a later request follows, and keeps its answer and deliverables in view', () => {
+  it('folds the narrative of a turn a later request follows, its export among the work, and keeps its answer', () => {
     setMessages([narrated]);
 
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
-    const line = screen.getByRole('button', { name: /^Worked · read files, ran commands · 1 failed$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked · read files, ran commands, exported models · 1 failed$/u,
+    });
+    expect(screen.queryByRole('button', { name: /^Exported main\.stl/u })).not.toBeInTheDocument();
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -864,7 +978,7 @@ describe('ChatMessage older turn fold', () => {
     const narrative = screen.getByRole('region', { name: 'Working narrative' });
     expect(within(narrative).getByText('Reading the model first.')).toBeVisible();
     expect(within(narrative).getByText('Now the tests.')).toBeVisible();
-    expect(within(narrative).getAllByTestId('chat-activity-group')).toHaveLength(3);
+    expect(within(narrative).getAllByTestId('chat-activity-group')).toHaveLength(2);
     // The fold's count is the sum of its group lines' counts.
     expect(
       within(narrative)
@@ -872,9 +986,9 @@ describe('ChatMessage older turn fold', () => {
         .map((group) => [group.dataset['summary'], group.dataset['failures']]),
     ).toEqual([
       ['Read files', '0'],
-      ['Ran commands', '1'],
-      ['Read files', '0'],
+      ['Ran commands, exported models, read files', '1'],
     ]);
+    expect(within(narrative).getByRole('button', { name: 'Exported main.stl · 4 B' })).toBeVisible();
     expect(within(narrative).queryByText('The nut is 8 mm across flats.')).not.toBeInTheDocument();
   });
 
@@ -906,7 +1020,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    const line = screen.getByRole('button', { name: /^Worked for 5m 32s · read files, ran commands · 1 failed$/u });
+    const line = screen.getByRole('button', {
+      name: /^Worked for 5m 32s · read files, ran commands, exported models · 1 failed$/u,
+    });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('The nut is 8 mm across flats.')).toBeVisible();
     expect(screen.queryByText('Reading the model first.')).not.toBeInTheDocument();
@@ -918,7 +1034,7 @@ describe('ChatMessage older turn fold', () => {
     render(<ChatMessage messageId={narrated.id} isPastTurn />);
 
     expect(
-      screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands · 1 failed$/u }),
+      screen.getByRole('button', { name: /^Worked for 7s · read files, ran commands, exported models · 1 failed$/u }),
     ).toBeVisible();
   });
 
@@ -1085,7 +1201,9 @@ describe('ChatMessage older turn fold', () => {
 
     render(<ChatMessage messageId={narrated.id} />);
 
-    expect(screen.getByRole('button', { name: /^Worked · read files, ran commands · 1 failed$/u })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /^Worked · read files, ran commands, exported models · 1 failed$/u }),
+    ).toBeVisible();
   });
 
   it('leaves a turn whose narrative is one line alone', () => {

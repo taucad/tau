@@ -3,6 +3,7 @@ import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { cn } from '#utils/cn.js';
 import { popoverSurfaceVariants } from '#components/popover.variants.js';
 import { useOverlayContainer } from '#hooks/responsive-surface.js';
+import { readCoarsePointer } from '#hooks/use-coarse-pointer.js';
 
 /**
  * Configure timing for descendants implementing the APG tooltip pattern.
@@ -57,9 +58,12 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
 /**
  * Whether a focus on a touch screen came from no keyboard: a surface handing focus back to its trigger after a tap
  * (a drawer's or pushed page's close). The person did not ask for the tooltip then.
+ *
+ * @param element - The trigger that took focus.
+ * @returns `true` when a touch screen's focus came without a keyboard.
  */
 const isTouchFocusWithoutKeyboard = (element: Element): boolean =>
-  globalThis.matchMedia('(pointer: coarse)').matches && !element.matches(':focus-visible');
+  readCoarsePointer() && !element.matches(':focus-visible');
 
 /**
  * Attach a tooltip description to a focusable trigger. It carries `data-tooltip-trigger`, which a child's own

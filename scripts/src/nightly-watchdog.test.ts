@@ -22,11 +22,14 @@ import {
   nightlyVerdicts,
   scheduledWorkflows,
   judgeInbox,
+  judgeMain,
   judgeQuarantinePulls,
+  mainAlertUid,
   parseInboxVerdicts,
 } from '#nightly-watchdog.js';
 import type {
   CandidateRun,
+  MainRun,
   LedgerRun,
   OpenPull,
   RunJob,
@@ -458,9 +461,10 @@ describe('nightly watchdog', () => {
         readonly on: { readonly schedule: ReadonlyArray<{ readonly cron: string }> };
         readonly jobs: { readonly watch: { readonly steps: ReadonlyArray<{ readonly env?: Record<string, string> }> } };
       };
-      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *']);
+      expect(workflow.on.schedule.map((entry) => entry.cron)).toEqual(['30 18 * * *', '47 0,6,12 * * *', '13 * * * *']);
       const env = workflow.jobs.watch.steps.find((step) => step.env?.['CADENCE_ONLY'])?.env;
       expect(env?.['CADENCE_ONLY']).toContain("github.event.schedule == '47 0,6,12 * * *' && '--cadence-only'");
+      expect(env?.['MAIN_ONLY']).toContain("github.event.schedule == '13 * * * *' && '--main-only'");
     });
   });
 
@@ -971,5 +975,64 @@ describe('the e2e nightly (ring 2, WP5)', () => {
         detail: "the nightly's runs could not be read: GitHub API 502",
       },
     ]);
+  });
+});
+
+describe('the red main row (hourly main-only run)', () => {
+  const at = new Date('2026-12-10T13:30:00Z');
+  const ci = (
+    id: number,
+    createdAt: string,
+    { conclusion, status = 'completed' }: { readonly conclusion?: string; readonly status?: string },
+  ): MainRun => ({
+    id,
+    status,
+    conclusion,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    created_at: createdAt,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    html_url: `https://github.com/taucad/tau/actions/runs/${id}`,
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub REST field.
+    head_sha: `${id}`.padEnd(40, '0'),
+  });
+  // The 2026-12-10 streak: green at 00:40, red from the 00:57 merge on, a cancelled and a running run on top.
+  const runs = [
+    ci(5, '2026-12-10T13:20:00Z', { status: 'in_progress' }),
+    ci(4, '2026-12-10T13:10:00Z', { conclusion: 'cancelled' }),
+    ci(3, '2026-12-10T12:48:00Z', { conclusion: 'failure' }),
+    ci(2, '2026-12-10T00:57:00Z', { conclusion: 'failure' }),
+    ci(1, '2026-12-10T00:40:00Z', { conclusion: 'success' }),
+  ];
+
+  it('should alert when main has been red for more than an hour, naming the newest red run and its jobs', () => {
+    const verdict = judgeMain(runs, ['Standalone projects / Standalone projects (npm)'], at);
+    expect(verdict.workflow.file).toBe('ci.yml');
+    expect(verdict).toMatchObject({
+      state: 'failed',
+      detail:
+        'red for 12.6 h over 2 pushes, since 200000000; newest 300000000 red in Standalone projects / Standalone projects (npm). A red main blocks the automatic staging release.',
+      url: 'https://github.com/taucad/tau/actions/runs/3',
+    });
+  });
+
+  it('should not alert within the first hour, nor when the newest decided run passed', () => {
+    expect(judgeMain(runs, [], new Date('2026-12-10T01:30:00Z')).state).toBe('pending');
+    expect(judgeMain([ci(6, '2026-12-10T13:25:00Z', { conclusion: 'success' }), ...runs], [], at).state).toBe('ok');
+  });
+
+  it('should alert when the runs cannot be read', () => {
+    expect(judgeMain(undefined, [], at).state).toBe('failed');
+  });
+
+  it('should keep one alert id per red streak', () => {
+    expect(mainAlertUid(runs)).toBe('tau-main-red-2');
+    expect(mainAlertUid([ci(7, '2026-12-10T14:00:00Z', { conclusion: 'failure' }), ...runs])).toBe('tau-main-red-2');
+    expect(
+      mainAlertUid([
+        ci(9, '2026-12-11T09:00:00Z', { conclusion: 'failure' }),
+        ci(8, '2026-12-11T08:00:00Z', { conclusion: 'success' }),
+        ...runs,
+      ]),
+    ).toBe('tau-main-red-9');
   });
 });

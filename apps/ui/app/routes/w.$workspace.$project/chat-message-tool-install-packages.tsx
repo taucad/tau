@@ -17,6 +17,7 @@ import { ChatToolHeadline } from '@taucad/chat-ui/components/chat-tool-headline'
 import { ChatToolCappedList } from '@taucad/chat-ui/components/chat-tool-capped-list';
 import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
 import { isRefusedInstall } from '@taucad/chat-ui/utils/tool-outcome';
+import { packageWarningCodes } from '@taucad/bundler-core';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 
 type InstallPackagesInvocation = ToolInvocation<typeof toolName.installPackages>;
@@ -50,6 +51,7 @@ const issueWords: Readonly<Record<PackageIssue['code'], string>> = {
   'registry-unavailable': 'registry unavailable',
   'no-matching-version': 'no matching version',
   'peer-conflict': 'conflicting peer versions',
+  'peer-override': 'peer version kept as npm does',
   'unsupported-dependency-protocol': 'unsupported dependency source',
   'package-unavailable-in-host': 'not available here',
   'install-script-skipped': 'install script skipped',
@@ -58,7 +60,7 @@ const issueWords: Readonly<Record<PackageIssue['code'], string>> = {
 };
 
 /** Issues the resolver reports beside a lock it still wrote (`@taucad/bundler-core` `resolveDependencyTree`). */
-const warningIssueCodes: ReadonlySet<PackageIssue['code']> = new Set(['install-script-skipped']);
+const warningIssueCodes: ReadonlySet<PackageIssue['code']> = packageWarningCodes;
 
 /** `simplex-noise 4.0.3` when its locked version is known, else its name. */
 const named = (name: string, output: InstallPackagesOutput | undefined): string => {

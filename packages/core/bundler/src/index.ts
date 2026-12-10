@@ -24,6 +24,7 @@ export type { BundlerFileSystem, PackageArtifactIdentity } from '#package-artifa
 
 export { lockMatchesManifest, parsePackageLock, readPackageLock, serializePackageLock } from '#package-lock.js';
 export type { PackageLockRead } from '#package-lock.js';
+export { packageWarningCodes } from '#package-lock.types.js';
 export type {
   InstallState,
   PackageIssue,

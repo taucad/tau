@@ -57,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** The P2 facts matrix: each row is a device the document must paint correctly before hydration. */
@@ -183,6 +184,18 @@ describe('client facts head script sash sizes', () => {
     const expected = allotmentSetsSashSize(userAgents[device], points);
     expect(root.style.getPropertyValue('--sash-size') !== '').toBe(expected);
     expect(root.style.getPropertyValue('--sash-hover-size') !== '').toBe(expected);
+  });
+
+  it('sets the sash sizes and the theme when reading localStorage itself throws', () => {
+    vi.stubGlobal('navigator', { userAgent: userAgents.ipad, maxTouchPoints: 5 });
+    vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+
+    expect(runHeadScript).not.toThrow();
+
+    expect(sashState()).not.toStrictEqual({ sashSize: '', sashHoverSize: '' });
+    expect(root.classList.contains('light')).toBe(true);
   });
 
   it("writes the values Allotment's setSashSize(20) writes, so its later write changes no computed value", () => {

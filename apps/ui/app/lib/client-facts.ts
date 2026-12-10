@@ -231,14 +231,15 @@ const touchSashSizes = { '--sash-size': '20px', '--sash-hover-size': '8px' } as 
 
 /**
  * The inline head script. It reads only the record, `matchMedia` and the platform, never throws, and leaves the
- * neutral default when storage fails. The platform is no stored fact: `data-platform="other"` (Windows, Linux and the
+ * neutral default when storage fails, even when reading `localStorage` itself throws. The platform is no stored fact: `data-platform="other"` (Windows, Linux and the
  * rest, as `detectPlatform` in `@taucad/ui/utils/platform` decides) lets a key chip drawn at first paint show its
  * label before hydration (`KeyShortcut`'s `combination`). On the first load with no record it folds the {@link legacyKeys} stores in.
  * On the devices Allotment's own test names (a user agent with Macintosh, iPad or iPhone, and touch points) it sets
  * the {@link touchSashSizes} inline. Keep it in step with {@link applyClientFacts} and with Allotment.
  */
 export const clientFactsScript = String.raw`(function(){try{
-var d=document.documentElement,s=window.localStorage,k=${JSON.stringify(clientFactsStorageKey)},f=null;
+var d=document.documentElement,s=null,k=${JSON.stringify(clientFactsStorageKey)},f=null;
+try{s=window.localStorage}catch(e){}
 try{var u=navigator.userAgentData,m=(u&&u.platform)||navigator.platform||"";if(!/mac|iphone|ipad|ipod/i.test(m))d.setAttribute("data-platform","other")}catch(e){}
 try{var g=navigator.userAgent;if((g.indexOf("Macintosh")>=0||g.indexOf("iPad")>=0||g.indexOf("iPhone")>=0)&&navigator.maxTouchPoints>0){var z=${JSON.stringify(touchSashSizes)};for(var y in z)d.style.setProperty(y,z[y])}}catch(e){}
 try{f=JSON.parse(s.getItem(k))}catch(e){}

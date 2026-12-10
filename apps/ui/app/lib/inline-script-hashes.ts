@@ -24,7 +24,7 @@
  */
 export const tauInlineScriptHashes = {
   /** `clientFactsScript` (`#lib/client-facts`), in every document's `<head>`. */
-  clientFacts: "'sha256-/iplWn+JzROXY28NS6aZHvjw96IoxqbySqSzNA8APdY='",
+  clientFacts: "'sha256-Mq/UWmrmpCOUICPR14p/RSDsedPKDnpDBxXP5tKzbag='",
   /** `buildFrameHintScript()` (`#lib/frame-hint`), in every document's `<head>`. */
   frameHint: "'sha256-JW6mDNAVVjIbWJYG+ArwWW3FOP2p6JwGvE3IraUXKII='",
   /** The hand-off recorder served in a `HandOffSlot` of the `project-composer` surface. */

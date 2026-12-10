@@ -382,6 +382,8 @@ describe('Vitest Browser test-runner ownership', () => {
         'packages/viewer/src/graphics/three/utils/gltf-batches.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-resize.vitest.browser.config.ts',
+        'packages/viewer/src/parameters/rjsf-theme.vitest.browser.config.ts',
+        'packages/workbench-panes/src/styles/panes.vitest.browser.config.ts',
       ].sort(),
     );
 

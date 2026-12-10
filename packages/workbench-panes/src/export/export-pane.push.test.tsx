@@ -71,11 +71,11 @@ const source: ExportSource = {
 };
 
 /** A phone's docked pane drawer: the push host the pane's pickers and options push their pages into (OP19). */
-function DockedDrawer(): React.JSX.Element {
+function DockedDrawer({ exportSource = source }: { readonly exportSource?: ExportSource }): React.JSX.Element {
   const pages = usePushPageHostState();
   const host: WorkbenchPanesHost = {
     useUnits: () => [{ entryPath: 'model.ts', graphicsRef: undefined }],
-    export: source,
+    export: exportSource,
   };
   return (
     <ResponsiveSurfaceProvider isMobile container={undefined}>
@@ -111,6 +111,24 @@ describe('ExportPane on a phone inside a docked drawer', () => {
       expect(screen.queryByRole('region', { name: 'Export format' })).not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: 'Export format, STL' })).toBeInTheDocument();
+  });
+
+  it('should draw the destinations as the shared drawer checkbox rows, each row toggling its checkbox', () => {
+    render(<DockedDrawer exportSource={{ ...source, destinations: ['download', 'project'] }} />);
+
+    const destination = screen.getByRole('region', { name: 'Destination' });
+    const save = within(destination).getByRole('checkbox', { name: 'Save to project' });
+    const row = save.closest('[data-slot=drawer-checkbox-row]');
+    expect(row).not.toBeNull();
+    expect(row!.parentElement).toHaveAttribute('data-slot', 'drawer-group');
+    expect(within(destination).getByRole('checkbox', { name: 'Download to disk' })).toBeEnabled();
+    const wasChecked = save.getAttribute('aria-checked') === 'true';
+
+    fireEvent.click(row!);
+
+    expect(save).toHaveAttribute('aria-checked', String(!wasChecked));
+    /* The Export action stands under the card, never inside it as a row. */
+    expect(within(row!.parentElement!).queryByRole('button', { name: /export/iu })).toBeNull();
   });
 
   it('should push the options, then each choice and each nested group, as their own pages', async () => {

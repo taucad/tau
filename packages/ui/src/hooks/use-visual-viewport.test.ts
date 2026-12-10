@@ -7,7 +7,6 @@ import {
   readVisualViewport,
   subscribeVisualViewport,
   useVisualViewport,
-  useVisualViewportVariables,
 } from '#hooks/use-visual-viewport.js';
 
 /** A stand-in for `window.visualViewport`: an event target whose geometry a test sets. */
@@ -90,49 +89,72 @@ describe('use-visual-viewport', () => {
     expect(result.current).toEqual({ top: 300, height: 480 });
   });
 
-  it('should publish the visual viewport as CSS variables while any install holds them', () => {
-    const releaseRoot = installVisualViewportVariables();
-    const releaseSurface = installVisualViewportVariables();
+  it('should publish the visual viewport on the element it is given and nothing on the document element', () => {
+    const surface = document.createElement('div');
+    const release = installVisualViewportVariables(surface);
 
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('844px');
-    expect(root().getPropertyValue('--visual-viewport-top')).toBe('0px');
+    expect(surface.style.getPropertyValue('--visual-viewport-height')).toBe('844px');
+    expect(surface.style.getPropertyValue('--visual-viewport-top')).toBe('0px');
 
     viewport.set({ height: 480 });
     viewport.set({ offsetTop: 260 });
 
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('480px');
-    expect(root().getPropertyValue('--visual-viewport-top')).toBe('260px');
-
-    releaseSurface();
-    releaseSurface();
-
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('480px');
-
-    releaseRoot();
-
+    expect(surface.style.getPropertyValue('--visual-viewport-height')).toBe('480px');
+    expect(surface.style.getPropertyValue('--visual-viewport-top')).toBe('260px');
     expect(root().getPropertyValue('--visual-viewport-height')).toBe('');
     expect(root().getPropertyValue('--visual-viewport-top')).toBe('');
-  });
-
-  it('should drop the variables while pinch-zoomed, so surfaces fall back to the layout viewport', () => {
-    const release = installVisualViewportVariables();
-
-    viewport.set({ scale: 2, height: 422 });
-
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(document.documentElement.getAttribute('style')).toBeNull();
 
     release();
   });
 
-  it('should install the variables for as long as the hook is mounted', () => {
-    const { unmount } = renderHook(() => {
-      useVisualViewportVariables();
-    });
+  it('should remove the variables and stop following the viewport on release, once', () => {
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    const releaseFirst = installVisualViewportVariables(first);
+    const releaseSecond = installVisualViewportVariables(second);
 
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('844px');
+    releaseFirst();
+    releaseFirst();
+    viewport.set({ height: 500 });
 
-    unmount();
+    expect(first.style.getPropertyValue('--visual-viewport-height')).toBe('');
+    expect(first.style.getPropertyValue('--visual-viewport-top')).toBe('');
+    expect(second.style.getPropertyValue('--visual-viewport-height')).toBe('500px');
 
-    expect(root().getPropertyValue('--visual-viewport-height')).toBe('');
+    releaseSecond();
+
+    expect(second.style.getPropertyValue('--visual-viewport-height')).toBe('');
+  });
+
+  it('should drop the variables while pinch-zoomed, so surfaces fall back to the layout viewport', () => {
+    const surface = document.createElement('div');
+    const release = installVisualViewportVariables(surface);
+
+    viewport.set({ scale: 2, height: 422 });
+
+    expect(surface.style.getPropertyValue('--visual-viewport-height')).toBe('');
+
+    release();
+  });
+
+  it('should register both variables once as non-inherited, so a write restyles the surface element alone', async () => {
+    const registerProperty = vi.fn();
+    vi.stubGlobal('CSS', { registerProperty });
+    vi.resetModules();
+    const fresh = await import('#hooks/use-visual-viewport.js');
+    const releases = [
+      fresh.installVisualViewportVariables(document.createElement('div')),
+      fresh.installVisualViewportVariables(document.createElement('div')),
+    ];
+
+    expect(registerProperty.mock.calls).toEqual([
+      [{ name: '--visual-viewport-height', syntax: '*', inherits: false }],
+      [{ name: '--visual-viewport-top', syntax: '*', inherits: false }],
+    ]);
+
+    for (const release of releases) {
+      release();
+    }
   });
 });

@@ -358,5 +358,5 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 ## Unclassified (add to a group in scripts/src/generate-ui-components.ts)
 
 - `@taucad/ui/components/search-surface`: The geometry of a fixed, full-screen surface whose search field sits at its top (the phone search sheet, the phone Settings page): it fills the visual viewport, not the layout viewport, so iOS Safari's keyboard pan never carries the field off screen.
-  - Exports: `searchSurfaceFrame`, `focusSearchField`, `useSearchFieldAutoFocus`
+  - Exports: `searchSurfaceFrame`, `useSearchSurface`, `focusSearchField`, `useSearchFieldAutoFocus`
   - Types: `SearchSurfaceInset`

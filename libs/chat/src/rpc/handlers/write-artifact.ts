@@ -18,20 +18,21 @@ export function slugifyTargetFile(targetFile: string): string {
  * STEP of one part share a name and parts in one download stay apart. A set of several files keeps the producer's
  * names, because they refer to one another (an OBJ to its MTL).
  *
- * @param targetFile - The project-relative source the export was made from.
+ * @param source - The export call's source.
+ * @param source.targetFile - The project-relative source the export was made from.
+ * @param source.name - The call's name for a one-file export, without its extension; one that already ends with the
+ *   export's extension keeps it once.
  * @param producerNames - Every file name the producer wrote, in order.
  * @param producerName - The one file name to rename.
- * @param name - The call's name for a one-file export, without its extension; one that already ends with the
- *   export's extension keeps it once.
  * @returns The file name to write.
  * @public
  */
 export function exportFileName(
-  targetFile: string,
+  source: { readonly targetFile: string; readonly name?: string | undefined },
   producerNames: readonly string[],
   producerName: string,
-  name?: string,
 ): string {
+  const { targetFile, name } = source;
   if (producerNames.length !== 1) {
     return producerName;
   }
@@ -69,6 +70,7 @@ export function exportVariantOf(parameters: Readonly<Record<string, unknown>> | 
   }
   let hash = 0x81_1c_9d_c5;
   for (const unit of new TextEncoder().encode(canonicalJson(parameters))) {
+    // oxlint-disable-next-line no-bitwise -- FNV-1a mixes each byte in with XOR and keeps 32 unsigned bits.
     hash = Math.imul(hash ^ unit, 0x01_00_01_93) >>> 0;
   }
   return hash.toString(16).padStart(8, '0');

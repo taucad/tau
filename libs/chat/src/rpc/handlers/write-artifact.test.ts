@@ -19,22 +19,30 @@ const file = (name: string, bytes: number[]): ExportFile => ({
 
 describe('export naming and the source key', () => {
   it('should name a one-file export after its source and keep a set of several files under the producer names', () => {
-    expect(exportFileName('models/card-holder.ts', ['model.stl'], 'model.stl')).toBe('card-holder.stl');
-    expect(exportFileName('main.scad', ['assembly.step'], 'assembly.step')).toBe('main.step');
-    expect(exportFileName('models/bin.ts', ['model.gcode.3mf'], 'model.gcode.3mf')).toBe('bin.gcode.3mf');
-    expect(exportFileName('models/bin.ts', ['report'], 'report')).toBe('bin');
-    expect(exportFileName('models/bin.ts', ['model.obj', 'model.mtl'], 'model.mtl')).toBe('model.mtl');
+    expect(exportFileName({ targetFile: 'models/card-holder.ts' }, ['model.stl'], 'model.stl')).toBe('card-holder.stl');
+    expect(exportFileName({ targetFile: 'main.scad' }, ['assembly.step'], 'assembly.step')).toBe('main.step');
+    expect(exportFileName({ targetFile: 'models/bin.ts' }, ['model.gcode.3mf'], 'model.gcode.3mf')).toBe(
+      'bin.gcode.3mf',
+    );
+    expect(exportFileName({ targetFile: 'models/bin.ts' }, ['report'], 'report')).toBe('bin');
+    expect(exportFileName({ targetFile: 'models/bin.ts' }, ['model.obj', 'model.mtl'], 'model.mtl')).toBe('model.mtl');
   });
 
   it("should name a one-file export by the call's name, adding the export's extension once", () => {
-    expect(exportFileName('main.scad', ['model.3mf'], 'model.3mf', 'roof')).toBe('roof.3mf');
-    expect(exportFileName('main.scad', ['model.3mf'], 'model.3mf', 'Dollhouse body')).toBe('Dollhouse body.3mf');
-    expect(exportFileName('main.scad', ['model.3mf'], 'model.3mf', 'roof.3MF')).toBe('roof.3MF');
-    expect(exportFileName('main.scad', ['model.stl'], 'model.stl', 'plate-1.5mm')).toBe('plate-1.5mm.stl');
-    expect(exportFileName('models/bin.ts', ['model.gcode.3mf'], 'model.gcode.3mf', 'bin-fine')).toBe(
-      'bin-fine.gcode.3mf',
+    expect(exportFileName({ targetFile: 'main.scad', name: 'roof' }, ['model.3mf'], 'model.3mf')).toBe('roof.3mf');
+    expect(exportFileName({ targetFile: 'main.scad', name: 'Dollhouse body' }, ['model.3mf'], 'model.3mf')).toBe(
+      'Dollhouse body.3mf',
     );
-    expect(exportFileName('models/bin.ts', ['model.obj', 'model.mtl'], 'model.obj', 'roof')).toBe('model.obj');
+    expect(exportFileName({ targetFile: 'main.scad', name: 'roof.3MF' }, ['model.3mf'], 'model.3mf')).toBe('roof.3MF');
+    expect(exportFileName({ targetFile: 'main.scad', name: 'plate-1.5mm' }, ['model.stl'], 'model.stl')).toBe(
+      'plate-1.5mm.stl',
+    );
+    expect(
+      exportFileName({ targetFile: 'models/bin.ts', name: 'bin-fine' }, ['model.gcode.3mf'], 'model.gcode.3mf'),
+    ).toBe('bin-fine.gcode.3mf');
+    expect(exportFileName({ targetFile: 'models/bin.ts', name: 'roof' }, ['model.obj', 'model.mtl'], 'model.obj')).toBe(
+      'model.obj',
+    );
   });
 
   it('should give exports with different overrides different variants, and none without overrides', () => {

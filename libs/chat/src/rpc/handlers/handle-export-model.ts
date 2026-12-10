@@ -53,10 +53,9 @@ export async function handleExportModel(
       files: result.files.map((file) => ({
         ...file,
         name: exportFileName(
-          input.targetFile,
+          { targetFile: input.targetFile, name: input.name },
           result.files.map(({ name }) => name),
           file.name,
-          input.name,
         ),
       })),
     },

@@ -42,6 +42,13 @@ const formats: ExportFormatEntry[] = [
         type: 'object',
         properties: {
           lane: { type: 'string', enum: ['exact', 'fast'], default: 'exact', description: 'How the model replays.' },
+          quality: {
+            title: 'Quality',
+            oneOf: [
+              { title: 'Preset', type: 'object', properties: { preset: { type: 'string', enum: ['low', 'high'] } } },
+              { title: 'Explicit', type: 'object', properties: { tolerance: { type: 'number' } } },
+            ],
+          },
           region: {
             type: 'object',
             title: 'Region',
@@ -135,8 +142,18 @@ describe('ExportPane on a phone inside a docked drawer', () => {
     expect(within(regionPage).getByRole('group', { name: 'Parameter: Margin' })).toBeInTheDocument();
     expect(within(regionPage).getByRole('switch', { name: 'Toggle for Clip' })).toBeInTheDocument();
 
-    // Back returns to the options page, and Back again to the pane.
+    // A choice between schemas is a group too: its page holds the choice and the chosen schema's fields.
     fireEvent.click(within(regionPage).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(page('Export options')).getByRole('button', { name: /^Quality/u }));
+    expect(within(page('Quality')).getByText('Type')).toBeInTheDocument();
+    expect(within(page('Quality')).getByRole('button', { name: 'Select for Quality type' })).toHaveTextContent(
+      'Preset',
+    );
+    // The chosen schema's fields are rows of the same page, not one more group to open.
+    expect(within(page('Quality')).getByRole('button', { name: 'Select for Preset' })).toBeInTheDocument();
+
+    // Back returns to the options page, and Back again to the pane.
+    fireEvent.click(within(page('Quality')).getByRole('button', { name: 'Back' }));
     fireEvent.click(within(page('Export options')).getByRole('button', { name: 'Back' }));
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Export options' })).not.toBeInTheDocument();

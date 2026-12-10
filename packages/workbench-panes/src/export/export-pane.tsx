@@ -920,10 +920,19 @@ function DestinationSection({
   return (
     <section
       aria-label='Destination'
-      className={isCard ? cn(drawerGroupCardClass, 'mx-0') : 'overflow-hidden rounded-xl border border-border bg-card'}
+      className={isCard ? undefined : 'overflow-hidden rounded-xl border border-border bg-card'}
     >
-      <h2 className='border-b px-3 py-2 text-[13px] font-medium text-foreground'>Destination</h2>
-      <div className='divide-y divide-border'>
+      {/* A phone's card has its name as the muted label above it, lined up with its rows' text (Rule 5). */}
+      <h2
+        className={
+          isCard
+            ? 'mb-2 px-4 text-sm font-medium text-muted-foreground'
+            : 'border-b px-3 py-2 text-[13px] font-medium text-foreground'
+        }
+      >
+        Destination
+      </h2>
+      <div className={cn('divide-y divide-border', isCard && cn(drawerGroupCardClass, 'mx-0'))}>
         {hasDownload ? (
           <div className='flex min-h-9 items-center gap-2 px-3 py-2 transition-colors hover:bg-accent/50'>
             <Checkbox

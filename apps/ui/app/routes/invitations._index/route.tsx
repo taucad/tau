@@ -144,7 +144,11 @@ const serverHeld = (): string | undefined | null => null;
 export default function AcceptInvitation(): React.JSX.Element {
   const held = useSyncExternalStore(subscribeHeld, readPendingInvitation, serverHeld);
   const token = held ?? undefined;
-  const { data: session, isPending } = useSession(authClient);
+  const { data: session, isPending, errorUpdateCount } = useSession(authClient);
+  /* A check that failed has answered as far as this page can use: with no session, accepting waits for a sign-in.
+     TanStack Query puts a query with no data back to pending on each retry cycle, so `isPending` alone would hold the
+     spinner for as long as the API is unreachable. */
+  const isCheckingSession = isPending && errorUpdateCount === 0;
   const { signIn } = useAuthLinks();
   const navigate = useNavigate();
   const awayCopy = useAwayCopyPrompt();
@@ -243,7 +247,7 @@ export default function AcceptInvitation(): React.JSX.Element {
     );
   }
 
-  if (isPending || held === null) {
+  if (isCheckingSession || held === null) {
     return page(
       <div
         role='status'

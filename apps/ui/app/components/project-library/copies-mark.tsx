@@ -36,7 +36,8 @@ export function CopiesMark({ others }: { readonly others: readonly OtherCopy[] }
   }
   return (
     <Popover>
-      <PopoverTrigger className='relative z-20 shrink-0 rounded-sm px-1 text-xs text-muted-foreground hover:text-foreground'>
+      {/* A 24px box at least, so the small count is a whole target beside the card's title (WCAG 2.5.8). */}
+      <PopoverTrigger className='relative z-20 inline-flex min-h-6 shrink-0 items-center rounded-sm px-1 text-xs text-muted-foreground hover:text-foreground'>
         {others.length + 1} copies
       </PopoverTrigger>
       <PopoverContent align='start' className='w-auto max-w-80 text-sm'>

@@ -238,6 +238,7 @@ function SidebarRevealLayer({
   readonly children: React.ReactNode;
 }): React.ReactNode {
   const layer = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
   const container = useOverlayContainer();
   const hasHydrated = useHasHydrated();
   const opener = React.useRef<HTMLElement | undefined>(undefined);
@@ -313,7 +314,7 @@ function SidebarRevealLayer({
       /* A dialog only while open: closed, it is no region at all, so `[role=dialog]` finds only open surfaces. */
       role={isOpen ? 'dialog' : undefined}
       aria-modal={isOpen ? 'true' : undefined}
-      aria-label={isOpen ? 'Sidebar' : undefined}
+      aria-labelledby={isOpen ? titleId : undefined}
       aria-hidden={isOpen ? undefined : true}
       inert={!isOpen}
       data-slot='sidebar'
@@ -341,6 +342,11 @@ function SidebarRevealLayer({
           revealMotion,
         )}
       >
+        {/* Named by a heading, as every other sheet is by its title: with the page behind hidden, assistive technology
+            still finds a heading to navigate by (WCAG 2.4.1). */}
+        <h2 id={titleId} className='sr-only'>
+          Sidebar
+        </h2>
         {children}
         <div
           aria-hidden

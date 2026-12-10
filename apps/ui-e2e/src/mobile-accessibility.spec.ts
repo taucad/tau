@@ -95,6 +95,24 @@ const adjudications: readonly Adjudication[] = [
   },
   {
     rule: 'color-contrast',
+    message: /overlapped by another element/u,
+    // A drawer with a full snap draws its grabber as the Expand / Collapse button, a transparent 44px target centred on
+    // the sheet's top edge (Rule 5, WCAG 2.5.7). It reaches over the top of the header's centred title, which is plain
+    // text, never a control (I3), and paints nothing behind it: the title stands on the sheet's own fill.
+    reason: 'the grabber button is a transparent target over the top of the centred drawer title',
+    recheck: "[data-slot='drawer-expand'] { visibility: hidden !important; }",
+  },
+  {
+    rule: 'color-contrast',
+    message: /overlapped by another element/u,
+    // Under a coarse pointer a boolean parameter's row is one transparent `switch` over the whole row, its track at the
+    // end (`ParametersBoolean`'s `isRowControl`, canvas review R2): the parameter's name lies under that button, which
+    // paints nothing behind it, so the name stands on the pane's own fill.
+    reason: 'a boolean row is one transparent switch over its name and track',
+    recheck: "[data-slot='parameter-switch-row'] { visibility: hidden !important; }",
+  },
+  {
+    rule: 'color-contrast',
     message: /partially overlaps other elements/u,
     // A phone menu drawer lies over the sidebar sheet's footer and the workbench nav. Its last row, the Help
     // menu's version label, sits level with them, and axe gives up there although nothing paints over the label (the
@@ -379,7 +397,8 @@ const surface = (title: string): Locator => selectors.getByRole('region', { name
 const grabber = (): Locator => selectors.getByRole('slider', { name: 'Drawer height' });
 const titleButton = (): Locator => selectors.getByCss('[data-slot="project-title-button"]');
 const projectSheet = (): Locator => selectors.getByCss('[data-slot="project-sheet"]');
-const sidebarSheet = (): Locator => selectors.getByCss('[data-slot="sidebar"][data-mobile="true"]');
+/** The open phone sidebar: its reveal layer stays mounted when closed, a dialog only while open (`SidebarReveal`). */
+const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar', exact: true });
 
 /** Opens the touch-parameters seed on a touch phone, from the project list when a reused browser already holds it. */
 async function openSeed(viewport: { readonly width: number; readonly height: number }): Promise<void> {
@@ -913,6 +932,15 @@ describe('phone project route keyboard-only completion (T6)', () => {
       await target.keyboardPress('Enter');
       await target.expectVisible(allSheet());
       await sheetSettled();
+      /* All rests at 50% with its lower rows off screen (OP79); a keyboard user raises it with the grabber's Expand
+       * button (Rule 5, WCAG 2.5.7) before tabbing down to them, so every stop is shown. */
+      const expandAll = allSheet().getByRole('button', { name: 'Expand', exact: true });
+      if (await target.isVisible(expandAll)) {
+        await target.focus(expandAll);
+        await target.keyboardPress('Enter');
+        await target.expectVisible(allSheet().getByRole('button', { name: 'Collapse', exact: true }));
+        await sheetSettled();
+      }
       const files = await tabTo('Files', { limit: 30 });
       expectFocusShown(files, 'Files in All');
       await target.keyboardPress('Enter');

@@ -3,6 +3,7 @@ import { page as selectors } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import * as target from '#support/external-target.js';
 import { prepareComposerPage } from '#support/chat-attachments.js';
+import { motionSettled } from '#support/phone-shell.js';
 import { openPhoneSearch, phoneSearchField, phoneSearchResults, phoneSearchSheet } from '#support/phone-search.js';
 
 /**
@@ -33,6 +34,12 @@ const chatTitle = (): Locator =>
   selectors.getByCss('[data-slot="floating-panel-content-header"] [data-slot="header-bar-title"]');
 /** The chat header's ⋯ menu, a drawer on a phone (OP53). */
 const chatOptions = (): Locator => selectors.getByRole('button', { name: 'Options', exact: true });
+/** A row of the chat's Options, a page pushed inside the Chat drawer, whose rows are buttons in its group. */
+const chatOptionsItem = (name: string): Locator =>
+  selectors
+    .getByCss('[data-slot=push-page-layer]')
+    .getByRole('group', { name: 'Options', exact: true })
+    .getByRole('button', { name, exact: true });
 const composer = (): Locator => selectors.getByRole('textbox', { name: 'Ask Tau to build anything...', exact: true });
 /** Whether a located element holds focus. */
 const hasFocus = async (locator: Locator): Promise<boolean> =>
@@ -48,12 +55,11 @@ const openSeededProject = async (viewport: { readonly width: number; readonly he
   await target.expectVisible(navigation(), 60_000);
 };
 
-/** Waits for every transition under the document to end, so boxes are read where they settle. */
-const settleMotion = async (): Promise<void> => {
-  await target.evaluate(async () => {
-    await Promise.all(document.getAnimations().map(async (animation) => animation.finished.catch(() => undefined)));
-  });
-};
+/**
+ * Waits for every transition under the document with an end to finish, so boxes are read where they settle. The
+ * seed's live activity spins without an end, so it is not waited on (`motionSettled`).
+ */
+const settleMotion = motionSettled;
 
 const openSidebarSheet = async (): Promise<void> => {
   await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
@@ -508,12 +514,13 @@ test('starts a new chat with the composer focused and renames in place from the 
   await target.click(navigation().getByRole('button', { name: 'Chat', exact: true }), { touch: true });
   await target.expectVisible(chatTitle(), 60_000);
   await target.expectVisible(composer(), 60_000);
-  // The chat header lists no chats: the sidebar has them (OP53).
-  expect(await target.textContent(chatTitle())).not.toContain(chatNames[1]);
+  // The chat header lists no chats: it names the open one alone, and the sidebar has the rest (OP53).
+  const headerTitle = (await target.textContent(chatTitle())) ?? '';
+  expect(chatNames.filter((name) => headerTitle.includes(name))).toHaveLength(1);
 
   const urlBefore = await target.currentUrl();
   await target.click(chatOptions(), { touch: true });
-  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'New chat', exact: true }), { touch: true });
+  await target.click(chatOptionsItem('New chat'), { touch: true });
   await expect.poll(async () => target.textContent(chatTitle())).toContain('New chat');
   await expect.poll(async () => target.currentUrl()).not.toBe(urlBefore);
   // PN-CHAT-3: the new chat's composer takes focus.
@@ -521,7 +528,7 @@ test('starts a new chat with the composer focused and renames in place from the 
 
   // Rename: the editor starts once the menu has gone, and the page is left scrollable.
   await target.click(chatOptions(), { touch: true });
-  await target.click(menuDrawer('Options').getByRole('menuitem', { name: 'Rename', exact: true }), { touch: true });
+  await target.click(chatOptionsItem('Rename'), { touch: true });
   const field = selectors.getByRole('textbox', { name: 'Chat name' });
   await target.expectVisible(field);
   await expect.poll(async () => hasFocus(field)).toBe(true);

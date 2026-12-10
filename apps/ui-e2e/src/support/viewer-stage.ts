@@ -83,14 +83,35 @@ export const waitForModelReady = async (options: Readonly<{ diagnostics?: string
   }
   // A phone's bar starts closed behind its toggle; Section view is read from the open bar.
   await openViewerTools();
-  await expect
-    .poll(
-      async () =>
-        target.getAttribute(
-          viewerControls().getByRole('button', { name: 'Section view', exact: true }),
-          'aria-disabled',
-        ),
-      { timeout: 60_000 },
-    )
-    .toBe('false');
+  const inLine = viewerControls().getByRole('button', { name: 'Section view', exact: true });
+  if (await target.isVisible(inLine)) {
+    await expect.poll(async () => target.getAttribute(inLine, 'aria-disabled'), { timeout: 60_000 }).toBe('false');
+    return;
+  }
+  /* A frame too narrow for Section view lists it under the bar's trailing More tools (⋯), as a row that is disabled
+   * until the model has geometry; the menu is closed again once it is read. */
+  await target.click(viewerControls().getByRole('button', { name: 'More tools', exact: true }));
+  const row = selectors.getByRole('menuitemcheckbox', { name: 'Section view', exact: true });
+  await target.expectVisible(row);
+  await expect.poll(async () => target.getAttribute(row, 'aria-disabled'), { timeout: 60_000 }).not.toBe('true');
+  await target.keyboardPress('Escape');
+  await target.expectCount(row, 0, 30_000);
+};
+
+/**
+ * Start a viewer tool from its button in the bar, or from its row under More tools (⋯) when the frame is too narrow to
+ * hold it in the line.
+ *
+ * @param name - The tool's name, e.g. `Section view` or `Measure`.
+ * @param options - How to tap.
+ * @param options.touch - Tap by touch.
+ */
+export const startViewerTool = async (name: string, options: Readonly<{ touch?: boolean }> = {}): Promise<void> => {
+  const inLine = viewerControls().getByRole('button', { name, exact: true });
+  if (await target.isVisible(inLine)) {
+    await target.click(inLine, options);
+    return;
+  }
+  await target.click(viewerControls().getByRole('button', { name: 'More tools', exact: true }), options);
+  await target.click(selectors.getByRole('menuitemcheckbox', { name, exact: true }), options);
 };

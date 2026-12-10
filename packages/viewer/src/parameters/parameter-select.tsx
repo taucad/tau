@@ -44,6 +44,15 @@ export const parameterFieldDensityClass =
   '[--param-field-h:1.5rem] pointer-coarse:[--param-field-h:2.5rem] max-md:pointer-coarse:[--param-field-h:var(--control-size)] md:pointer-coarse:[--param-field-h:1.75rem] pointer-coarse:[&_input]:text-base';
 
 /**
+ * A parameter form's whole field surface: {@link parameterFieldDensityClass} with the fields' radius and colours. A
+ * pane sets it once on its body; a page pushed from the pane (a phone's nested group) sets it again, since a page
+ * portals out of the pane.
+ *
+ * @public
+ */
+export const parameterFieldSurfaceClass = `${parameterFieldDensityClass} [--param-field-radius:var(--radius-md)] [--param-field-color:var(--color-muted-foreground)] [--param-field-color-focus:var(--color-foreground)]`;
+
+/**
  * A parameter field's height (`--param-field-h`, {@link parameterFieldDensityClass}), shared by the trigger and its
  * options so the selected option still lands on the trigger. The options are portaled outside the pane, so they read
  * the fallback and take the coarse-pointer height themselves: 40px on a phone, 28px on a touch tablet.

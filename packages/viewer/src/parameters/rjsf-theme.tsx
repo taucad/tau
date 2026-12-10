@@ -13,11 +13,13 @@ import type {
   RJSFSchema,
 } from '@rjsf/utils';
 import { getSchemaType } from '@rjsf/utils';
-import { ChevronDown, Info, SearchX, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info, SearchX, Trash2 } from 'lucide-react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { projectParameterField } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
+import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
@@ -30,7 +32,7 @@ import { ModifiedIndicator } from '@taucad/ui/components/modified-indicator';
 import { HighlightText } from '@taucad/ui/components/highlight-text';
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
 import { paneFieldGroupSpacingClassName } from '@taucad/ui/components/pane-spacing.variants';
-import { ParameterGroupCard } from '#parameters/parameter-group-card.jsx';
+import { ParameterGroupCard, ParameterPushGroup, useCanPushParameterPages } from '#parameters/parameter-group-card.jsx';
 import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
 import {
   isSchemaMatchingSearch,
@@ -73,6 +75,17 @@ const ArrayItemRemoveAction = ({ action }: { readonly action: RjsfLayoutContextV
   );
 };
 
+/**
+ * Whether this form's groups and choices push pages (`groupNesting: 'push'` on a phone inside a push host).
+ *
+ * @param formContext - The form's context.
+ * @returns Whether a group or a choice opens as a pushed page.
+ */
+function useIsPushNesting(formContext: RJSFContext): boolean {
+  const canPush = useCanPushParameterPages();
+  return formContext.groupNesting === 'push' && canPush;
+}
+
 function useParameterDisclosure(formContext: RJSFContext, id: string) {
   const { arrayDisclosure } = useRjsfLayoutContext();
   const path = useRenderedFieldPath()?.path;
@@ -97,6 +110,10 @@ function useParameterDisclosure(formContext: RJSFContext, id: string) {
   return [isOpen, setIsOpen] as const;
 }
 
+/** A discriminated union's body: the discriminator's name and select on the first row, the branch's fields under it. */
+const compositeBodyClassName =
+  'grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center [&>.panel]:contents [&>.panel>.field-group]:col-span-2 [&>.panel>[data-slot=parameter-field]]:col-span-2 [&>.panel>.form-group]:col-start-2 [&>.panel>.form-group]:row-start-1 [&>.panel>.form-group]:flex [&>.panel>.form-group]:justify-end [&>.panel>.form-group]:py-1.5 [&>.panel>.form-group]:pr-2.5 max-md:[&>.panel>.form-group]:pr-4';
+
 function CompositeFieldTemplate({
   children,
   formData,
@@ -118,6 +135,7 @@ function CompositeFieldTemplate({
 
   const union = getDiscriminatedUnionInfo(schema);
   const { arrayDisclosure } = useRjsfLayoutContext();
+  const isPushNesting = useIsPushNesting(formContext);
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, id);
   const selectedBranchContext = useMemo(
     () => ({ embeddedDiscriminator: union?.discriminator, arrayDisclosure }),
@@ -144,20 +162,44 @@ function CompositeFieldTemplate({
   const propertyCount = Object.keys(selectedBranch?.properties ?? {}).length;
   const prettyTitle = formatFieldLabel(label, schema.title);
   const discriminatorLabel = formatDisplayLabel(union.discriminator);
+  const discriminatorName = (
+    <span
+      className={cn(
+        'col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground max-md:px-4',
+        isPushNesting && 'text-foreground',
+      )}
+    >
+      {discriminatorLabel}
+    </span>
+  );
+  const count = <span className='shrink-0 text-xs text-muted-foreground tabular-nums'>({propertyCount})</span>;
+
+  if (isPushNesting) {
+    return (
+      <ParameterPushGroup
+        title={prettyTitle}
+        trailing={count}
+        headerActions={<ArrayItemRemoveAction action={action} />}
+      >
+        <div className={compositeBodyClassName}>
+          {discriminatorName}
+          <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
+        </div>
+      </ParameterPushGroup>
+    );
+  }
 
   return (
     <ParameterGroupCard
       title={prettyTitle}
       searchTerm={formContext.searchTerm}
-      trailing={<span className='shrink-0 text-xs text-muted-foreground tabular-nums'>({propertyCount})</span>}
+      trailing={count}
       isOpen={isOpen}
       headerActions={<ArrayItemRemoveAction action={action} />}
-      bodyClassName='grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center [&>.panel]:contents [&>.panel>.field-group]:col-span-2 [&>.panel>.form-group]:col-start-2 [&>.panel>.form-group]:row-start-1 [&>.panel>.form-group]:flex [&>.panel>.form-group]:justify-end [&>.panel>.form-group]:py-1.5 [&>.panel>.form-group]:pr-2.5'
+      bodyClassName={compositeBodyClassName}
       onOpenChange={setIsOpen}
     >
-      <span className='col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground'>
-        {discriminatorLabel}
-      </span>
+      {discriminatorName}
       <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
     </ParameterGroupCard>
   );
@@ -171,6 +213,15 @@ function CompositeFieldTemplate({
 const phoneFieldRowClassName =
   "max-md:relative max-md:my-0 max-md:min-h-touch-row max-md:justify-center max-md:px-4 max-md:py-1 max-md:[[data-slot=parameter-field]+&]:before:pointer-events-none max-md:[[data-slot=parameter-field]+&]:before:absolute max-md:[[data-slot=parameter-field]+&]:before:inset-x-4 max-md:[[data-slot=parameter-field]+&]:before:top-0 max-md:[[data-slot=parameter-field]+&]:before:border-t max-md:[[data-slot=parameter-field]+&]:before:border-border max-md:[[data-slot=parameter-field]+&]:before:content-['']";
 
+/** The name of a pushed choice's own select (its `Type`), which sits in no field row. */
+const choiceLabelContext = createContext<string | undefined>(undefined);
+
+/** The layout a pushed choice gives its chosen schema: its object's fields join the choice's card. */
+const choiceBranchLayout: RjsfLayoutContextValue = { isChoiceBranch: true };
+
+/** A group's row in its level's card when groups push pages: a field row, with the row as its trigger's target. */
+const pushGroupRowClassName = cn('flex flex-col', phoneFieldRowClassName);
+
 // Custom Field Template with Reset Button and Search Filtering
 // oxlint-disable-next-line complexity -- consider refactoring.
 function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
@@ -183,6 +234,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     fieldPath?.slice(0, -1).some((segment) => formContext.shouldShowField(formatDisplayLabel(segment))) ?? false;
   const instancePointer = fieldPath === undefined ? undefined : toInstancePointer(fieldPath);
   const { parameterManifest, parameterGroup } = formContext;
+  const isPushNesting = useIsPushNesting(formContext);
   /* Every field template re-renders on each filter keystroke; the projection depends on none of it.
    * A group's pointer has no binding, so projecting it returns at once. */
   const fieldProjection = useMemo(
@@ -204,7 +256,12 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     }
 
     return (
-      <div data-slot='field-group' className={cn('field-group group/field-group', paneFieldGroupSpacingClassName)}>
+      <div
+        data-slot={isPushNesting ? 'parameter-field' : 'field-group'}
+        className={
+          isPushNesting ? pushGroupRowClassName : cn('field-group group/field-group', paneFieldGroupSpacingClassName)
+        }
+      >
         <CompositeFieldTemplate
           id={id}
           formData={formData}
@@ -232,6 +289,24 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       return null;
     }
 
+    /* A pushed choice's chosen object spans the choice's grid; its fields are the card's rows. */
+    if (isPushNesting && !isRoot && layoutContext.isChoiceBranch === true) {
+      return (
+        <div data-slot='field-group' className='field-group'>
+          {children}
+        </div>
+      );
+    }
+
+    /* Pushed, a nested group is one row of its level's card (the root stays the card's rows). */
+    if (isPushNesting && !isRoot) {
+      return (
+        <div data-slot='parameter-field' className={pushGroupRowClassName}>
+          {children}
+        </div>
+      );
+    }
+
     return (
       <div data-slot='field-group' className={cn('field-group group/field-group', paneFieldGroupSpacingClassName)}>
         {children}
@@ -254,6 +329,24 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     if (!shouldShow) {
       return null;
     }
+  }
+
+  /* Pushed, a choice between schemas (`oneOf`, `anyOf`) is a group: its row pushes a page with the choice and the
+   * chosen schema's fields as rows, in the union's grid. */
+  if (isPushNesting && (Array.isArray(schema.oneOf) || Array.isArray(schema.anyOf))) {
+    const choiceName = `${prettyLabel} type`;
+    return (
+      <div data-slot='parameter-field' className={pushGroupRowClassName}>
+        <ParameterPushGroup title={prettyLabel} description={descriptionText || undefined}>
+          <div className={compositeBodyClassName}>
+            <span className='col-start-1 row-start-1 truncate px-4 text-sm text-foreground'>Type</span>
+            <choiceLabelContext.Provider value={choiceName}>
+              <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
+            </choiceLabelContext.Provider>
+          </div>
+        </ParameterPushGroup>
+      </div>
+    );
   }
 
   // Get the appropriate default value (handles array items specially)
@@ -303,6 +396,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
         /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
         'max-md:font-normal',
+        /* A pushed form's rows read as drawer rows: every name in the foreground, as its group rows' are. */
+        isPushNesting && 'text-foreground',
       )}
       role='group'
       aria-label={`Parameter: ${prettyLabel}`}
@@ -402,6 +497,7 @@ function ObjectFieldTemplate(
 
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, fieldPathId.$id);
   const isRoot = fieldPathId.$id === formContext.idPrefix;
+  const isPushNesting = useIsPushNesting(formContext);
 
   // Check if the group should be visible by checking:
   // 1. If the group title itself matches the search term, OR
@@ -482,6 +578,20 @@ function ObjectFieldTemplate(
     );
   }
 
+  if (isPushNesting && layoutContext.isChoiceBranch === true) {
+    return (
+      <rjsfLayoutContext.Provider value={descendantLayout}>
+        {optionalDataControl}
+        <ParameterPropertyList
+          properties={properties}
+          schema={schema}
+          searchTerm={formContext.searchTerm}
+          title={prettyTitle}
+        />
+      </rjsfLayoutContext.Provider>
+    );
+  }
+
   // Don't render the group if neither title nor children would be visible
   if (!shouldShowGroup) {
     return null;
@@ -511,15 +621,38 @@ function ObjectFieldTemplate(
     ? `(${filteredPropertiesCount}/${totalPropertiesCount})`
     : `(${totalPropertiesCount})`;
 
+  const count = (
+    <span className={cn('shrink-0 text-xs tabular-nums text-muted-foreground', isCountFiltered && 'italic')}>
+      {countDisplay}
+    </span>
+  );
+
+  if (isPushNesting) {
+    return (
+      <ParameterPushGroup
+        title={prettyTitle}
+        trailing={count}
+        headerActions={<ArrayItemRemoveAction action={layoutContext.arrayItemAction} />}
+        description={description}
+      >
+        <rjsfLayoutContext.Provider value={descendantLayout}>
+          {optionalDataControl}
+          <ParameterPropertyList
+            properties={properties}
+            schema={schema}
+            searchTerm={formContext.searchTerm}
+            title={prettyTitle}
+          />
+        </rjsfLayoutContext.Provider>
+      </ParameterPushGroup>
+    );
+  }
+
   return (
     <ParameterGroupCard
       title={prettyTitle}
       searchTerm={formContext.searchTerm}
-      trailing={
-        <span className={cn('shrink-0 text-xs tabular-nums text-muted-foreground', isCountFiltered && 'italic')}>
-          {countDisplay}
-        </span>
-      }
+      trailing={count}
       isOpen={isOpen}
       headerActions={<ArrayItemRemoveAction action={layoutContext.arrayItemAction} />}
       onOpenChange={setIsOpen}
@@ -547,6 +680,7 @@ function ArrayFieldTemplate(
   const { formContext, schemaUtils } = registry;
 
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, fieldPathId.$id);
+  const isPushNesting = useIsPushNesting(formContext);
 
   // Check if the array should be visible by checking:
   // 1. If the array title itself matches the search term, OR
@@ -577,6 +711,26 @@ function ArrayFieldTemplate(
   const countDisplay = `(${itemCount})`;
   const itemSchema = typeof schema.items === 'object' && !Array.isArray(schema.items) ? schema.items : undefined;
   const hasObjectItems = itemSchema !== undefined && isObjectLikeSchema(schemaUtils.retrieveSchema(itemSchema));
+  const addItem = canAdd ? (
+    <Button type='button' variant='outline' size='sm' className='my-1.5' onClick={onAddClick}>
+      Add item ({prettyTitle})
+    </Button>
+  ) : null;
+
+  if (isPushNesting) {
+    return (
+      <ParameterPushGroup
+        title={prettyTitle}
+        trailing={<span className='shrink-0 text-xs text-muted-foreground tabular-nums'>{countDisplay}</span>}
+        footer={addItem}
+      >
+        {optionalDataControl}
+        <arrayTitleContext.Provider value={prettyTitle}>
+          <ParameterArrayList items={items} title={prettyTitle} hasObjectItems={hasObjectItems} />
+        </arrayTitleContext.Provider>
+      </ParameterPushGroup>
+    );
+  }
 
   return (
     <Collapsible
@@ -604,11 +758,7 @@ function ArrayFieldTemplate(
         <arrayTitleContext.Provider value={prettyTitle}>
           <ParameterArrayList items={items} title={prettyTitle} hasObjectItems={hasObjectItems} />
         </arrayTitleContext.Provider>
-        {canAdd ? (
-          <Button type='button' variant='outline' size='sm' className='my-1.5' onClick={onAddClick}>
-            Add item ({prettyTitle})
-          </Button>
-        ) : null}
+        {addItem}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -692,9 +842,14 @@ const ParameterArrayList = memo(function ParameterArrayList({
 });
 
 // Custom Select Widget for Enums
-function SelectWidget(props: WidgetProps): React.ReactNode {
-  const { id, options, onChange, onBlur, onFocus, placeholder, name, disabled, readonly, autofocus } = props;
+function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
+  const { id, options, onChange, onBlur, onFocus, placeholder, name, disabled, readonly, autofocus, schema, registry } =
+    props;
   const layoutContext = useRjsfLayoutContext();
+  const isPushNesting = useIsPushNesting(registry.formContext);
+  /* A select in a field's row makes that row its target; one a template draws on its own (a union's choice) does not. */
+  const isInFieldRow = useContext(FieldLabelContext) !== undefined;
+  const choiceLabel = useContext(choiceLabelContext);
   const fieldLabel = useFieldLabel(name);
   // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- RJSF leaves widget values untyped.
   const { value } = props;
@@ -722,7 +877,48 @@ function SelectWidget(props: WidgetProps): React.ReactNode {
 
   const prettyLabel = layoutContext.embeddedDiscriminator
     ? formatDisplayLabel(layoutContext.embeddedDiscriminator)
-    : fieldLabel;
+    : isPushNesting && !isInFieldRow && choiceLabel !== undefined
+      ? choiceLabel
+      : fieldLabel;
+
+  if (isPushNesting) {
+    const selected = enumOptions.find((option) => String(option.value) === selectedValue);
+    return (
+      <ComboBoxResponsive
+        title={prettyLabel === '' ? 'Option' : prettyLabel}
+        description={typeof schema.description === 'string' ? schema.description : 'Choose an option'}
+        groups={[
+          {
+            key: 'options',
+            rows: enumOptions.map((option) => ({
+              value: String(option.value),
+              title: String(option.label),
+              // oxlint-disable-next-line @typescript-eslint/no-unsafe-argument -- value is untyped in RJSF
+              isDisabled: enumDisabled?.includes(option.value) === true,
+            })),
+          },
+        ]}
+        value={selectedValue}
+        onSelect={handleChange}
+      >
+        {/* The row's value and a chevron, as a Settings choice row: the whole row pushes the options page, except a
+            union's discriminator, which shares its row with the union's grid. */}
+        <ButtonBase
+          id={id}
+          disabled={isDisabled}
+          autoFocus={autofocus}
+          aria-label={prettyLabel ? `Select for ${prettyLabel}` : 'Select option'}
+          className={cn(
+            'flex min-h-9 max-w-full min-w-0 cursor-action items-center justify-end gap-1 text-sm text-muted-foreground',
+            isInFieldRow && "after:absolute after:inset-0 after:content-['']",
+          )}
+        >
+          <span className='min-w-0 truncate'>{selected ? String(selected.label) : (placeholder ?? 'Choose')}</span>
+          <ChevronRight aria-hidden='true' className='size-4 shrink-0' />
+        </ButtonBase>
+      </ComboBoxResponsive>
+    );
+  }
 
   return (
     <ParameterSelect

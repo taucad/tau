@@ -493,6 +493,8 @@ function DropdownMenuContent({
     return (
       <DrawerPushPage
         data-slot='dropdown-menu-page'
+        /* However the page closes, focus returns to the trigger unless an item moved it on. */
+        returnFocus={() => drawer.triggerRef.current}
         title={drawerTitle}
         onBack={() => {
           if (!stack.pop()) {

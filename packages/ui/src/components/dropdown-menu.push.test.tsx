@@ -170,3 +170,48 @@ describe('a responsive menu drawer header end control (OP17)', () => {
     expect(within(drawer).getByRole('heading', { name: 'Export' })).toHaveClass('text-center');
   });
 });
+
+describe('a pushed menu page returning focus to its trigger', () => {
+  it('should focus the trigger after Back, Escape, a sub-view and a choice, though the tap that opened it focused nothing', async () => {
+    render(<Sheet placement='docked' />);
+    const trigger = screen.getByRole('button', { name: 'Export' });
+    /* A tap on iOS focuses no button: the page cannot learn its trigger from what held focus. */
+    const openByTap = async (): Promise<HTMLElement> => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      fireEvent.click(trigger);
+      const page = await screen.findByRole('region', { name: 'Export' });
+      expect(trigger).not.toHaveFocus();
+      return page;
+    };
+    const expectBackOnTrigger = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Export' })).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(trigger).toHaveFocus();
+      });
+    };
+
+    await openByTap();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectBackOnTrigger();
+
+    await openByTap();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await expectBackOnTrigger();
+
+    const page = await openByTap();
+    fireEvent.click(within(page).getByRole('button', { name: /More formats/u }));
+    await within(page).findByRole('button', { name: /STEP/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await within(page).findByRole('button', { name: /STL/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await expectBackOnTrigger();
+
+    await openByTap();
+    fireEvent.click(screen.getByRole('button', { name: /STL/u }));
+    await expectBackOnTrigger();
+  });
+});

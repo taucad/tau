@@ -55,8 +55,16 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
 }
 
 /**
+ * Whether a focus on a touch screen came from no keyboard: a surface handing focus back to its trigger after a tap
+ * (a drawer's or pushed page's close). The person did not ask for the tooltip then.
+ */
+const isTouchFocusWithoutKeyboard = (element: Element): boolean =>
+  globalThis.matchMedia('(pointer: coarse)').matches && !element.matches(':focus-visible');
+
+/**
  * Attach a tooltip description to a focusable trigger. It carries `data-tooltip-trigger`, which a child's own
- * `data-slot` cannot replace, so an opening surface's initial focus can skip it: focus opens the tooltip.
+ * `data-slot` cannot replace, so an opening surface's initial focus can skip it: focus opens the tooltip. On a touch
+ * screen only a keyboard's focus does, so one handed back after a tap never opens it.
  *
  * @public
  * @param properties - Radix tooltip-trigger properties.
@@ -70,8 +78,24 @@ function Tooltip({ ...properties }: React.ComponentProps<typeof TooltipPrimitive
  * export const example = createElement(TooltipTrigger, null, 'Export');
  * ```
  */
-function TooltipTrigger({ ...properties }: React.ComponentProps<typeof TooltipPrimitive.Trigger>): React.JSX.Element {
-  return <TooltipPrimitive.Trigger data-slot='tooltip-trigger' data-tooltip-trigger='' {...properties} />;
+function TooltipTrigger({
+  onFocus,
+  ...properties
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger>): React.JSX.Element {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot='tooltip-trigger'
+      data-tooltip-trigger=''
+      {...properties}
+      onFocus={(event) => {
+        onFocus?.(event);
+        /* A prevented focus is one the primitive does not open on. */
+        if (!event.defaultPrevented && isTouchFocusWithoutKeyboard(event.currentTarget)) {
+          event.preventDefault();
+        }
+      }}
+    />
+  );
 }
 
 /**

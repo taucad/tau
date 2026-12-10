@@ -155,6 +155,11 @@ export type ComboBoxResponsiveProperties<T> = Omit<
   /** Controlled selection (`selectedItem` in `renderLabel` + checkmark alignment). Mirrors parent source of truth — no internal snapshot stalemate. */
   readonly value?: T | undefined;
   readonly onSelect?: (value: string) => void;
+  /**
+   * Called when the popover or drawer is dismissed without a choice, where it would hand focus back to its trigger,
+   * to move focus elsewhere instead (a composer's editor). A page pushed inside a drawer (OP19) returns focus to its
+   * trigger and does not call it.
+   */
   readonly onClose?: () => void;
   /** Controlled open state. When provided, parent owns open/close. */
   readonly isOpen?: boolean;
@@ -290,6 +295,7 @@ function ComboBoxList<T>({
   const selectionMadeReference = React.useRef(false);
   const pointerDismissedReference = React.useRef(false);
   const closeFocusReference = React.useRef(false);
+  const pageTriggerReference = React.useRef<HTMLElement>(null);
   /* `onClose` runs where the surface hands focus back: called on the close
      itself, the popover or drawer would move focus to its trigger right after. */
   const handleCloseAutoFocus = (event: Event): void => {
@@ -373,7 +379,8 @@ function ComboBoxList<T>({
     // Pointer dismissal owns the next focus target. Refocusing the composer here
     // races a sibling picker opening from the same click and closes it again.
     if (!isOpen && !selectionMadeReference.current && !pointerDismissedReference.current && open) {
-      closeFocusReference.current = onClose !== undefined;
+      /* A page hands focus back to its trigger, never to `onClose` (below). */
+      closeFocusReference.current = onClose !== undefined && !isPage;
     }
 
     // Reset the selection flag when opening
@@ -472,6 +479,7 @@ function ComboBoxList<T>({
     return (
       <>
         <SlotPrimitive.Slot
+          ref={pageTriggerReference}
           aria-haspopup='dialog'
           aria-expanded={open}
           data-state={open ? 'open' : 'closed'}
@@ -500,14 +508,10 @@ function ComboBoxList<T>({
               return true;
             }}
             initialFocus={(page) => page.querySelector<HTMLElement>('[data-slot=command][tabindex="-1"]') ?? undefined}
-            onClosed={() => {
-              if (closeFocusReference.current) {
-                closeFocusReference.current = false;
-                onClose?.();
-                return true;
-              }
-              return false;
-            }}
+            /* However it closes (Back, Escape, a choice), the page returns focus to its trigger, as a drawer does
+               (Mobile UI Policy, Rule 5), unless what it chose moved focus on. `onClose` is not called: what it would
+               focus (a composer's editor) sits under this page, or under the page this one was pushed from. */
+            returnFocus={() => pageTriggerReference.current ?? undefined}
           >
             <span className='sr-only'>{description}</span>
             {sheetList(

@@ -482,11 +482,10 @@ function SidebarFooter({ className, ...properties }: React.ComponentProps<'div'>
       data-sidebar='footer'
       className={cn(
         'flex flex-col gap-2 p-0.5',
-        /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges, its bottom gap equal to its
-           side one: one token, `--sidebar-content-inset`, set by the phone layer. Over a home indicator the gap is the
-           floating tab bar's (the inset less 14px), never less than the side one, so an installed app's controls sit as
-           low as a Safari tab's rather than the whole safe area higher (operator, 2026-12-10). */
-        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-(--sidebar-content-inset) in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[max(var(--sidebar-content-inset),calc(env(safe-area-inset-bottom)-14px))]',
+        /* Rule 11 (OP71): at phone width the bottom bar sits on the sidebar's content edges. Its bottom gap is the
+           floating tab bar's (`--nav-gap`): the home-indicator inset less 14px, never less than 12px, so a Safari tab's
+           controls sit 12px above the toolbar and an installed app's as low as the tab bar (operator, 2026-12-10). */
+        'in-data-[mobile=true]:flex-row in-data-[mobile=true]:items-center in-data-[mobile=true]:border-t in-data-[mobile=true]:px-(--sidebar-content-inset) in-data-[mobile=true]:pt-2 in-data-[mobile=true]:pb-[max(12px,calc(env(safe-area-inset-bottom)-14px))]',
         className,
       )}
       {...properties}

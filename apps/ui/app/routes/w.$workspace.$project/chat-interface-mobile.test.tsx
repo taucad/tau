@@ -507,14 +507,15 @@ describe('ChatInterfaceMobile', () => {
     expect(screen.getByTestId('session-gate').contains(sheet)).toBe(false);
   });
 
-  it('should hold the model above the nav and its home-indicator inset while no surface is open', () => {
+  it('should run the model under the floating nav, lifting the viewer dock above it, while no surface is open', () => {
     state.drawerOpen = false;
     state.activeTab = 'viewer';
     renderShell();
 
     const viewerBox = screen.getByRole('button', { name: 'Viewer controls' }).parentElement!;
-    expect(viewerBox.style.paddingBottom).toBe('var(--nav-offset)');
-    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_env(safe-area-inset-bottom))]');
+    expect(viewerBox.style.paddingBottom).toBe('0px');
+    expect(viewerBox).toHaveClass('[&_[data-slot=viewer-controls-dock]]:mb-(--nav-offset)');
+    expect(viewerBox.parentElement).toHaveClass('[--nav-offset:calc(var(--nav-height)_+_var(--nav-gap))]');
   });
 
   /* Progressive Loading Policy rules 17 and 21: a sheet at full covers the viewer, which is inert there, so the sheet

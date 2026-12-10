@@ -30,8 +30,9 @@ const arrangeWorkbench = 'arrange_workbench';
 /**
  * Whether an external agent's call that fits no family could still have written to the project.
  *
- * Tau's own steps with no family (an export, a printer step, a question) never write the model, and neither do an
- * external agent's task list, question or approval. Any other call Tau cannot place might have.
+ * Only an external agent's call is weighed here: Tau's own steps outside the edit families (an export, which now
+ * folds in its own `export` family, a hand-over, a printer step, a question) never write the model. Neither does an
+ * external agent's Tau MCP call, task list, question or approval. Any other call Tau cannot place might have.
  */
 const isUnplacedWrite = (part: MyMessagePart): boolean => {
   if (part.type !== 'dynamic-tool') {

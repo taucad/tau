@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 /**
  * The part of the layout viewport the user can see, in CSS pixels and layout-viewport coordinates: `top` is how far
@@ -14,16 +14,18 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 export type VisualViewportFrame = { readonly top: number; readonly height: number };
 
 /**
- * The CSS custom property holding the visual viewport's height, in px, while {@link useVisualViewportVariables} is
- * mounted. Read it with a fallback: `var(--visual-viewport-height, 100dvh)`.
+ * The CSS custom property holding the visual viewport's height, in px, on an element that
+ * {@link installVisualViewportVariables} was given. It is registered as non-inherited, so only that element reads it.
+ * Read it with a fallback: `var(--visual-viewport-height, 100dvh)`.
  *
  * @public
  */
 export const visualViewportHeightVariable = '--visual-viewport-height';
 
 /**
- * The CSS custom property holding how far the visual viewport is panned down from the layout viewport's top, in px.
- * Read it with a fallback: `var(--visual-viewport-top, 0px)`.
+ * The CSS custom property holding how far the visual viewport is panned down from the layout viewport's top, in px, on
+ * an element that {@link installVisualViewportVariables} was given. Non-inherited, like
+ * {@link visualViewportHeightVariable}. Read it with a fallback: `var(--visual-viewport-top, 0px)`.
  *
  * @public
  */
@@ -127,78 +129,74 @@ export function readSoftKeyboardFrame(): SoftKeyboardFrame | undefined {
   return keyboardFrame;
 }
 
-let variableUsers = 0;
-let releaseVariables: (() => void) | undefined;
+let isRegistered = false;
 
-function writeVariables(root: HTMLElement): void {
+/*
+ * Registered as non-inherited, so a write restyles the element that carries the variables and none of its descendants
+ * (WebKit restyles a 600-element surface for an inherited one). Once per document: a second registration throws.
+ */
+function registerVariables(): void {
+  if (isRegistered || typeof CSS === 'undefined' || typeof CSS.registerProperty !== 'function') {
+    return;
+  }
+  isRegistered = true;
+  for (const name of [visualViewportHeightVariable, visualViewportTopVariable]) {
+    try {
+      CSS.registerProperty({ name, syntax: '*', inherits: false });
+    } catch {
+      /* Already registered: another copy of this module (a hot reload, a second bundle) did it. */
+    }
+  }
+}
+
+function writeVariables(target: HTMLElement): void {
   const visible = readVisualViewport();
   if (visible) {
     // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- a visual-viewport change (the on-screen keyboard), not a pointer gesture.
-    root.style.setProperty(visualViewportHeightVariable, `${visible.height}px`);
+    target.style.setProperty(visualViewportHeightVariable, `${visible.height}px`);
     // oxlint-disable-next-line tau-lint/no-style-custom-property-write -- a visual-viewport change (the on-screen keyboard), not a pointer gesture.
-    root.style.setProperty(visualViewportTopVariable, `${visible.top}px`);
+    target.style.setProperty(visualViewportTopVariable, `${visible.top}px`);
   } else {
-    root.style.removeProperty(visualViewportHeightVariable);
-    root.style.removeProperty(visualViewportTopVariable);
+    target.style.removeProperty(visualViewportHeightVariable);
+    target.style.removeProperty(visualViewportTopVariable);
   }
 }
 
 /**
- * Keep {@link visualViewportHeightVariable} and {@link visualViewportTopVariable} on the document element in step with
- * the visual viewport. Reference-counted: the first caller subscribes, the last release removes the variables, so the
- * app root and every search surface may each install it.
+ * Keep {@link visualViewportHeightVariable} and {@link visualViewportTopVariable} on `target` in step with the visual
+ * viewport, until released. The variables are registered as non-inherited, so they style `target` alone: install on
+ * the surface whose own geometry reads them (see `searchSurfaceFrame` and `useSearchSurface` in
+ * `@taucad/ui/components/search-surface`), never on the document element.
  *
- * @returns Releases this install.
+ * @param target - The element that reads the variables.
+ * @returns Releases this install: stops following the viewport and removes the variables from `target`.
  *
  * @public
+ * @example <caption>Size a fixed panel to the visible screen while it is open.</caption>
+ * ```typescript
+ * import { installVisualViewportVariables } from '@taucad/ui/hooks/use-visual-viewport';
+ *
+ * const panel = document.createElement('div');
+ * panel.style.height = 'var(--visual-viewport-height, 100dvh)';
+ * const release = installVisualViewportVariables(panel);
+ * release();
+ * ```
  */
-export function installVisualViewportVariables(): () => void {
-  if (typeof document === 'undefined') {
-    return () => undefined;
-  }
-  variableUsers += 1;
-  if (variableUsers === 1) {
-    const root = document.documentElement;
-    const update = (): void => {
-      writeVariables(root);
-    };
-    update();
-    const unsubscribe = subscribeVisualViewport(update);
-    releaseVariables = () => {
-      unsubscribe();
-      root.style.removeProperty(visualViewportHeightVariable);
-      root.style.removeProperty(visualViewportTopVariable);
-    };
-  }
+export function installVisualViewportVariables(target: HTMLElement): () => void {
+  registerVariables();
+  const update = (): void => {
+    writeVariables(target);
+  };
+  update();
+  const unsubscribe = subscribeVisualViewport(update);
   let isReleased = false;
   return () => {
     if (isReleased) {
       return;
     }
     isReleased = true;
-    variableUsers -= 1;
-    if (variableUsers === 0) {
-      releaseVariables?.();
-      releaseVariables = undefined;
-    }
+    unsubscribe();
+    target.style.removeProperty(visualViewportHeightVariable);
+    target.style.removeProperty(visualViewportTopVariable);
   };
-}
-
-/**
- * Publish the visual viewport as CSS variables (`--visual-viewport-height`, `--visual-viewport-top`) for as long as
- * the caller is mounted. Mount it once at the app root; search surfaces install it too, so they work without it.
- *
- * @public
- * @example <caption>Publish the visual viewport from the app root.</caption>
- * ```typescript
- * import { useVisualViewportVariables } from '@taucad/ui/hooks/use-visual-viewport';
- *
- * export function AppRoot(): null {
- *   useVisualViewportVariables();
- *   return null;
- * }
- * ```
- */
-export function useVisualViewportVariables(): void {
-  useLayoutEffect(() => installVisualViewportVariables(), []);
 }

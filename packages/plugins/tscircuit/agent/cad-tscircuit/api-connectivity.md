@@ -127,7 +127,7 @@
 
   name?: string
 
-  // Match these trace/port/bus/pair selectors as well as this element's members
+  // Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as this element's members
   lengthMatchTo?: string | string[]
 
   // Minimum/maximum pad-to-pad planar length for each member
@@ -135,10 +135,10 @@
 
   maxLength?: RouteLength
 
-  // Nominal member length, absolute or relative to selected endpoints
+  // Requires lengthTolerance — Nominal member length, absolute or relative to selected endpoints
   targetLength?: RouteLength
 
-  // Allowed deviation above/below targetLength, in mm
+  // Requires targetLength — Allowed deviation above/below targetLength, in mm
   lengthTolerance?: number | string
 
   // Minimum centreline spacing between bus members, excluding declared pair partners
@@ -182,7 +182,7 @@
 
   name?: string
 
-  // Match these trace/port/bus/pair selectors as well as this element's members
+  // Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as this element's members
   lengthMatchTo?: string | string[]
 
   // Minimum/maximum pad-to-pad planar length for each member
@@ -190,10 +190,10 @@
 
   maxLength?: RouteLength
 
-  // Nominal member length, absolute or relative to selected endpoints
+  // Requires lengthTolerance — Nominal member length, absolute or relative to selected endpoints
   targetLength?: RouteLength
 
-  // Allowed deviation above/below targetLength, in mm
+  // Requires targetLength — Allowed deviation above/below targetLength, in mm
   lengthTolerance?: number | string
 
   // Minimum centreline spacing to traces outside this bus/pair (mm or e.g

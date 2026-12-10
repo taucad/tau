@@ -36,7 +36,11 @@ interface BoardProps extends Omit<SubcircuitGroupProps, "connections"> { title?:
 declare const ledProps: z.ZodObject<{ color: z.ZodOptional<z.ZodString> }, "strip", z.ZodTypeAny, { color?: string | undefined }, { color?: string | undefined }>;
 type LedProps = CommonComponentProps & z.input<typeof ledProps>;
 type TraceProps = { from: string; to: string; width?: number } | { path: string[]; width?: number };
-export type { BaseGroupProps, BoardProps, ChipProps, CommonComponentProps, CommonLayoutProps, LedProps, PcbLayoutProps, ResistorProps, SubcircuitGroupProps, TraceProps };
+interface RectPasteProps extends PcbLayoutProps { shape: "rect"; width: number; height: number; cornerRadius?: number; }
+interface CirclePasteProps extends PcbLayoutProps { shape: "circle"; radius: number; }
+interface PillPasteProps extends PcbLayoutProps { shape: "pill"; width: number; height: number; radius: number; }
+type SolderPasteProps = RectPasteProps | CirclePasteProps | PillPasteProps;
+export type { BaseGroupProps, BoardProps, ChipProps, CommonComponentProps, CommonLayoutProps, LedProps, PcbLayoutProps, ResistorProps, SolderPasteProps, SubcircuitGroupProps, TraceProps };
 `;
 
 const zodSource = `export declare namespace z {
@@ -56,6 +60,7 @@ interface TscircuitElements {
   board: _tscircuit_props.BoardProps;
   led: _tscircuit_props.LedProps;
   trace: _tscircuit_props.TraceProps;
+  solderpaste: _tscircuit_props.SolderPasteProps;
   custom: any;
 }
 /** Build a selector. */
@@ -99,7 +104,7 @@ describe('extractTscircuitApi over a fixture', () => {
   it('should name each intrinsic element by its JSX tag and skip untyped ones', () => {
     expect(
       corpus.entries.filter((candidate) => candidate.name.startsWith('<')).map((candidate) => candidate.name),
-    ).toEqual(['<resistor>', '<chip>', '<board>', '<led>', '<trace>', '<bug>']);
+    ).toEqual(['<resistor>', '<chip>', '<board>', '<led>', '<trace>', '<solderpaste>', '<bug>']);
     expect(entry('<resistor>')?.type?.text).toBe('ResistorProps extends CommonComponentProps');
     expect(entry('<resistor>')?.docs?.summary).toBe(
       'JSX element <resistor> with ResistorProps, required resistance, name',
@@ -121,6 +126,18 @@ describe('extractTscircuitApi over a fixture', () => {
 
   it("should list every variant's props for a union of prop shapes", () => {
     expect(memberNames('<trace>')).toEqual(['from', 'to', 'width', 'path']);
+  });
+
+  it('should name the variants that take each prop of a tagged union', () => {
+    const members = entry('<solderpaste>')?.members ?? [];
+    const member = (name: string) => members.find((candidate) => candidate.name === name);
+    expect(member('shape')).toMatchObject({ type: { text: '"rect" | "circle" | "pill"' } });
+    expect(member('shape')?.optional).toBeUndefined();
+    expect(member('cornerRadius')).toMatchObject({ optional: true, docs: { summary: 'Only with shape "rect"' } });
+    expect(member('radius')).toMatchObject({ docs: { summary: 'Only with shape "circle"|"pill"' } });
+    expect(member('radius')?.optional).toBeUndefined();
+    // Untagged variants have no short name, so their props carry no note.
+    expect(entry('<trace>')?.members?.every((candidate) => candidate.docs === undefined)).toBe(true);
   });
 
   it('should follow referenced prop types and state their required keys', () => {
@@ -163,6 +180,21 @@ describe('committed tscircuit corpus', () => {
     expect(entry('<chip>')?.members?.map((member) => member.name)).toContain('schPinArrangement');
     expect(entry('PinSideDefinition')?.docs?.summary).toBe('Required pins, direction');
     expect(entry('CadModelProp')).toBeDefined();
+  });
+
+  it('should note the props @tscircuit/props only checks at runtime and the variants that take each prop', () => {
+    const summary = (tag: string, memberName: string): string | undefined =>
+      entry(tag)?.members?.find((member) => member.name === memberName)?.docs?.summary;
+    for (const tag of ['<bus>', '<differentialpair>']) {
+      expect(summary(tag, 'targetLength')).toMatch(/^Requires lengthTolerance/u);
+      expect(summary(tag, 'lengthTolerance')).toMatch(/^Requires targetLength/u);
+      expect(summary(tag, 'lengthMatchTo')).toMatch(/^Requires maxLengthSkew/u);
+    }
+    expect(summary('<cadmodel>', 'model')).toBe('Exactly one of model or modelUrl is required');
+    expect(summary('<cadmodel>', 'modelUrl')).toBe('Exactly one of model or modelUrl is required');
+    expect(summary('<solderpaste>', 'radius')).toMatch(/^Only with shape "circle"\|"pill"/u);
+    expect(summary('<solderpaste>', 'cornerRadius')).toMatch(/^Only with shape "rect"/u);
+    expect(summary('<hole>', 'width')).toMatch(/^Only with shape "pill"\|"oval"\|"rect"/u);
   });
 
   it('should group every entry under a named category', () => {

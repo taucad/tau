@@ -44,4 +44,17 @@ describe('file tree rows under a coarse pointer', () => {
     // The actions' host span gives its control 10px of reach on each axis: the gap and end padding above.
     expect(screen.getByRole('button', { name: 'Actions for src' }).parentElement).toHaveClass('*:touch-reach-2.5');
   });
+
+  it('should draw the 32px compact touch row on a touch tablet, its actions reaching only the row and half the gap', () => {
+    renderTree();
+
+    for (const name of ['src']) {
+      const row = screen.getByRole('button', { name }).parentElement;
+      // Compact touch (Rule 10): from `md` up the desktop row 4px taller, with the desktop's gap and inset.
+      expect(row).toHaveClass('md:pointer-coarse:min-h-8', 'md:pointer-coarse:gap-2', 'md:pointer-coarse:pr-2');
+    }
+    for (const name of ['Actions for src']) {
+      expect(screen.getByRole('button', { name }).parentElement).toHaveClass('md:pointer-coarse:*:touch-reach-1');
+    }
+  });
 });

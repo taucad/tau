@@ -624,8 +624,9 @@ type DrawerFit = 'snaps' | 'content';
 
 /*
  * A bottom drawer's geometry per placement, on a site's own snaps or none. `docked` is full width on the bottom safe
- * area with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides
- * and above the bottom safe area (`--drawer-dock`), with a border all round, top corners at `--drawer-top-radius` and
+ * area with the concentric top corners. `floating` stands 8px (`--drawer-inset`) inside the sides and above the
+ * screen bottom (`--drawer-dock` adds a host's bar; none by default, operator 2026-12-10: the home indicator's safe area
+ * is not added, so an installed app's bubble keeps the same 8px all round), with a border all round, top corners at `--drawer-top-radius` and
  * bottom corners at `--drawer-radius`; vaul's exit runs the extra distance and its `::after` (painted below a bottom
  * drawer in its own colour) is hidden, so the page shows in the gap. While the keyboard is open the bottom corners
  * square on its edge.
@@ -637,10 +638,10 @@ const bottomPlacementClasses: Record<DrawerPlacement, string> = {
   ),
   floating: cn(
     '[--drawer-inset:calc(var(--spacing)*2)]',
-    'data-[vaul-drawer-direction=bottom]:inset-x-(--drawer-inset) data-[vaul-drawer-direction=bottom]:bottom-[calc(var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[vaul-drawer-direction=bottom]:inset-x-(--drawer-inset) data-[vaul-drawer-direction=bottom]:bottom-[calc(var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:overflow-hidden data-[vaul-drawer-direction=bottom]:border data-[vaul-drawer-direction=bottom]:pb-0 data-[vaul-drawer-direction=bottom]:after:hidden',
     'data-[vaul-drawer-direction=bottom]:rounded-t-(--drawer-top-radius) data-[vaul-drawer-direction=bottom]:rounded-b-(--drawer-radius)',
-    'data-[vaul-drawer-direction=bottom]:[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    'data-[vaul-drawer-direction=bottom]:[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:rounded-b-none',
   ),
 };
@@ -683,7 +684,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
   floating: cn(
     '[--drawer-inset:calc(var(--spacing)*2)] [--drawer-float:1]',
     'right-[calc(var(--drawer-inset)*var(--drawer-float))] left-[calc(var(--drawer-inset)*var(--drawer-float))]',
-    'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))*var(--drawer-float))]',
+    'bottom-[calc((var(--drawer-inset)+var(--drawer-dock,0px))*var(--drawer-float))]',
     'border after:hidden',
     'rounded-t-(--drawer-top-radius) rounded-b-[calc(var(--drawer-radius)*var(--drawer-float))]',
     /* The clip only cuts the bottom: its top corners stay square, since the box's own radius already rounds them, and a
@@ -691,7 +692,7 @@ const ownedPlacementClasses: Record<DrawerPlacement, string> = {
     '[clip-path:inset(0_0_var(--drawer-clip,0px)_0_round_0_0_calc(var(--drawer-radius)*var(--drawer-float))_calc(var(--drawer-radius)*var(--drawer-float)))]',
     /* At full the box stands on the screen bottom: its body ends above the home indicator, counted once (R3-1). */
     'pb-[calc(env(safe-area-inset-bottom)*(1-var(--drawer-float)))]',
-    '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,env(safe-area-inset-bottom)))]',
+    '[--initial-transform:calc(100%+var(--drawer-inset)+var(--drawer-dock,0px))]',
     'data-[keyboard=open]:rounded-b-none data-[keyboard=open]:[clip-path:none]',
     floatingFullReachEdgeClasses,
   ),
@@ -1304,7 +1305,7 @@ function DrawerContent({
                 /* Sized to its content (`fit='content'`): no top margin, capped at the screen below its top safe area
                    less the placement's bottom inset, and its list scrolls inside it. */
                 isContentFit &&
-                  'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,env(safe-area-inset-bottom)))]',
+                  'data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top)-var(--drawer-inset,0px)*2-var(--drawer-dock,0px))]',
               )
             : cn(
                 ownedReachClasses[reach],

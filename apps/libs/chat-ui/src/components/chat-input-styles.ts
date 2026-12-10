@@ -25,13 +25,12 @@ export const chatComposerTrayHeaderClassName =
 /**
  * A composer docked at a phone's screen bottom (the chat drawer, the Chat tab): 20 px at the sides and 8 px above its
  * box, as the floating tab bar's inset, and a full-width 1 px hairline across its top in the header divider's token
- * (OP73 addendum). Its box rests where the tab bar would, `--nav-gap` above the screen bottom (operator, 2026-12-10):
- * the docked drawer's stand adds the safe area once (R3-1), and the dock reaches back into it by the difference. With
- * the keyboard open the drawer stands on the keyboard and the box keeps 8 px above it. From `md` up the caller's own
- * layout applies.
+ * (OP73 addendum). It adds nothing below its box: the docked chat pane stands on `--nav-gap`, so the box rests where the
+ * tab bar would (operator, 2026-12-10). With the keyboard open the drawer stands on the keyboard and the box keeps 8 px
+ * above it. From `md` up the caller's own layout applies.
  */
 export const chatComposerDockClassName =
-  'max-md:border-t max-md:border-border max-md:px-5 max-md:pt-2 max-md:pb-0 max-md:-mb-[calc(env(safe-area-inset-bottom)_-_var(--nav-gap,calc(env(safe-area-inset-bottom)_+_8px)))] max-md:in-data-[keyboard=open]:mb-0 max-md:in-data-[keyboard=open]:pb-2';
+  'max-md:border-t max-md:border-border max-md:px-5 max-md:pt-2 max-md:pb-0 max-md:in-data-[keyboard=open]:pb-2';
 
 /** The + trigger's name, its tooltip and the menu's title, as Claude's (OP32). */
 export const chatComposerAddMenuTitle = 'Add context';

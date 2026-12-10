@@ -312,13 +312,87 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
 const coveringSheetStatus = <CoveringSheetStatus />;
 
 /**
- * A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. The sheet's box is the
- * viewport less the top safe area and vaul translates it by `(1 - snap) × innerHeight`, so a fraction's visible height
- * is `snap × 100dvh` less the inset: full ends below the status bar and half is the 50% line plus the inset (C2).
+ * A snap point's visible height as a CSS length: a fraction of the viewport, or a fixed height. Full ends below the
+ * status bar (C2); every lower detent is that fraction of the whole viewport, so half is a true 50% (operator,
+ * 2026-12-10), which vaul reaches through {@link useVaulSnapPoints}.
  */
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
 function snapPointLength(point: number | string | null): string {
-  return typeof point === 'string' ? point : `${Number(point)} * 100dvh - env(safe-area-inset-top)`;
+  if (typeof point === 'string') {
+    return point;
+  }
+  return Number(point) === 1 ? '100dvh - env(safe-area-inset-top)' : `${Number(point)} * 100dvh`;
+}
+
+/** The top safe area in CSS pixels, read once per viewport change; 0 on the server and before a measure. */
+let measuredTopInset: number | undefined;
+
+const readTopInset = (): number => {
+  if (measuredTopInset === undefined) {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+    document.body.append(probe);
+    measuredTopInset = probe.getBoundingClientRect().height;
+    probe.remove();
+  }
+  return measuredTopInset;
+};
+
+/** The half detent in vaul's terms: vaul translates the sheet by `(1 - snap) × innerHeight` from its box's top, which
+ * starts below the top safe area, so a true 50% is 0.5 plus that inset's share of the viewport. */
+const readVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint + readTopInset() / window.innerHeight;
+const readServerVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint;
+const subscribeViewportResize = (onChange: () => void): (() => void) => {
+  const handleResize = (): void => {
+    measuredTopInset = undefined;
+    onChange();
+  };
+  window.addEventListener('resize', handleResize);
+  return () => {
+    window.removeEventListener('resize', handleResize);
+  };
+};
+
+/**
+ * The sheet's snaps as vaul takes them: the half detent moved up by the top safe area's share (see
+ * {@link readVaulHalfSnapPoint}), so its visible height is half the viewport. The state keeps the plain detents (0.5
+ * and 1), which the frame hint stores; only vaul sees the moved half.
+ *
+ * @param snapPoints - The plain detents.
+ * @param activeSnapPoint - The plain active detent.
+ * @param onChange - Takes a plain detent.
+ * @returns Vaul's snap points, active snap point and change handler.
+ */
+function useVaulSnapPoints(
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  snapPoints: Array<number | string>,
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  activeSnapPoint: number | string | null,
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  onChange: (value: number | string | null) => void,
+): {
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  readonly snapPoints: Array<number | string>;
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  readonly activeSnapPoint: number | string | null;
+  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+  readonly setActiveSnapPoint: (value: number | string | null) => void;
+} {
+  const half = useSyncExternalStore(subscribeViewportResize, readVaulHalfSnapPoint, readServerVaulHalfSnapPoint);
+  const toVaul = useCallback(
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+    (point: number | string | null) => (point === mobileDrawerOpenSnapPoint ? half : point),
+    [half],
+  );
+  const vaulSnapPoints = useMemo(() => snapPoints.map((point) => toVaul(point) ?? point), [snapPoints, toVaul]);
+  const setActiveSnapPoint = useCallback(
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+    (value: number | string | null) => {
+      onChange(value === half ? mobileDrawerOpenSnapPoint : value);
+    },
+    [half, onChange],
+  );
+  return { snapPoints: vaulSnapPoints, activeSnapPoint: toVaul(activeSnapPoint), setActiveSnapPoint };
 }
 
 /* E2c: the phone has the viewer's pane and no pane of its own for the workbench and `other` units. */
@@ -700,6 +774,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
     },
     [acknowledgeDecisions, drawerOpen, handleSnapChange],
   );
+  const vaulSnaps = useVaulSnapPoints(snapPoints, activeSnapPoint, chooseSnapPoint);
 
   /* The frame hint mirrors the surface the editor machine holds, so the next load of this project draws its phone
    * frame with that tab selected and the sheet where it opens (A15c). Only once the editor state has loaded: before
@@ -818,10 +893,10 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                       handleOnly
                       modal={false}
                       open={drawerOpen}
-                      snapPoints={snapPoints}
+                      snapPoints={vaulSnaps.snapPoints}
                       detentNames={mobileDrawerDetentNames}
-                      activeSnapPoint={activeSnapPoint}
-                      setActiveSnapPoint={chooseSnapPoint}
+                      activeSnapPoint={vaulSnaps.activeSnapPoint}
+                      setActiveSnapPoint={vaulSnaps.setActiveSnapPoint}
                       onOpenChange={handleDrawerChange}
                     >
                       <DrawerTitle className='sr-only' id='drawer-title'>
@@ -845,6 +920,10 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           'flex-1',
                           // The drawer is portalled out of the shell; the bar is hidden under it, so it docks on the safe area.
                           mobileWorkbenchNavigationHiddenHeight,
+                          /* The chat's composer rests where the tab bar would, `--nav-gap` above the screen bottom
+                             (operator, 2026-12-10): its pane stands on that gap rather than the whole safe area, so the
+                             composer stays inside the pane's clip at every detent. */
+                          isPinnedSurface && 'data-[vaul-drawer-direction=bottom]:pb-(--nav-gap)',
                           // C2: at full the box starts below the top safe area, as an owned drawer's does.
                           'data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-env(safe-area-inset-top))]',
                           'data-[vaul-drawer-direction=bottom]:mt-0',

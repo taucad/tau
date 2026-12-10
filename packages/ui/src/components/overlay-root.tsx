@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { publishOverlayRoot, useOverlayContainer } from '#hooks/responsive-surface.js';
+import { publishOverlayRoot, useHasHydrated, useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /**
  * The application's one overlay root: a persistent, empty element after the application, rendered once by the
@@ -42,11 +42,12 @@ function OverlayRoot(): React.JSX.Element {
  * ```
  * @param props - The overlay to mount.
  * @param props.children - The overlay's content.
- * @returns The portalled children, or nothing during server rendering.
+ * @returns The portalled children, or nothing on the server and until hydration has finished.
  */
 function OverlayPortal({ children }: { readonly children: React.ReactNode }): React.ReactNode {
   const container = useOverlayContainer();
-  if (typeof document === 'undefined') {
+  const hasHydrated = useHasHydrated();
+  if (!hasHydrated) {
     return undefined;
   }
   return createPortal(children, container ?? document.body);

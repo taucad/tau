@@ -70,6 +70,16 @@ describe('groupDeliveredFiles', () => {
     expect(rowsOf(files)).toEqual([['card-holder.stl', 'card-holder.step'], ['card-holder.step']]);
   });
 
+  it('should never join two variants of one source, even under one name, and join each variant across formats', () => {
+    const files = [
+      entry('.tau/artifacts/call_1__main.scad~0a1b2c3d-stl/main.stl'),
+      entry('.tau/artifacts/call_2__main.scad~4e5f6a7b-step/main.step'),
+      entry('.tau/artifacts/call_3__main.scad~4e5f6a7b-stl/main.stl'),
+    ];
+
+    expect(rowsOf(files)).toEqual([['main.stl'], ['main.step', 'main.stl']]);
+  });
+
   it("should make an export's companions formats of its model's part, and never pictures", () => {
     const files = [
       entry('.tau/artifacts/call_1__models_mug.ts-obj/mug.obj'),
@@ -133,6 +143,8 @@ describe('deliveryArtifactSourceKey', () => {
       '.tau/artifacts/call_1__models_card-holder.ts-stl/card-holder.stl',
       '.tau/artifacts/call_2__models_card-holder.ts-step-ap214/card-holder.step',
       '.tau/artifacts/call_3__main-stl/main.stl',
+      '.tau/artifacts/call_4__main.scad~0a1b2c3d-3mf/roof.3mf',
+      '.tau/artifacts/call_5__Makefile~0a1b2c3d-stl/part.stl',
       '.tau/artifacts/call_1__send/1-plate.step.render.webp',
       '.tau/artifacts/card-holder.stl',
       'models/card-holder.stl',

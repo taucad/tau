@@ -66,7 +66,7 @@ const folderOf = (path: string): string => (path.includes('/') ? path.slice(0, p
 
 /**
  * The source key of an export's artifact path, as `export_model` writes it: `.tau/artifacts/<call>__<source,
- * slugged>-<format>/<name>`. It is `artifactSourceKey` beside `writeArtifactSet` in `@taucad/chat/rpc`, which the
+ * slugged>[~<variant>]-<format>/<name>`, the variant naming the parameter overrides it was made with. It is `artifactSourceKey` beside `writeArtifactSet` in `@taucad/chat/rpc`, which the
  * transcript cannot import (the RPC handler stack loads on demand); a parity test holds the two equal.
  *
  * @param artifactPath - A project-relative path.
@@ -89,8 +89,8 @@ export const deliveryArtifactSourceKey = (artifactPath: string): string | undefi
 };
 
 /**
- * Where a file stands: its project folder, or for an export the source its folder names, so two exports of one source
- * share a place and exports of two sources never do.
+ * Where a file stands: its project folder, or for an export the source and variant its folder names, so two exports
+ * of one source and variant share a place, and exports of two sources or two variants never do.
  *
  * @param path - A delivered file's path.
  * @returns The place.

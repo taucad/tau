@@ -4,6 +4,23 @@ import { kernelIssueSchema } from '#schemas/tools/issue.schema.js';
 import { parameterOverridesSchema } from '#schemas/tools/parameter.tool.schema.js';
 import { sourceRevisionSchema } from '#schemas/tools/source-revision.schema.js';
 
+/**
+ * Person-visible: the name of a one-file export without its extension (agent prose policy, rule 16). It names the
+ * file on every surface, so two exports of one source can be told apart (chat file send naming blueprint, N2).
+ * @public
+ */
+export const exportNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((name) => !/[/\\:*?"<>|\p{Cc}]/u.test(name) && !name.startsWith('.'), {
+    message: 'A name is plain words: no path, no leading dot and none of / \\ : * ? " < > |.',
+  })
+  .describe(
+    "The file's name without its extension (the export adds it), in the person's words, such as roof or dollhouse-body. Give one whenever a source makes more than one file the person gets.",
+  );
+
 /** @public */
 export const exportModelInputSchema = z
   .object({
@@ -26,6 +43,7 @@ export const exportModelInputSchema = z
       .optional()
       .describe('What the export carries besides geometry; a route that cannot carry a key set to true refuses it.'),
     parameters: parameterOverridesSchema.optional(),
+    name: exportNameSchema.optional(),
   })
   .strict();
 

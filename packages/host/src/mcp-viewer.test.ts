@@ -276,6 +276,18 @@ describe('createLocalMcpViewer', () => {
     expect(runtime.documents).toHaveLength(0);
   });
 
+  it('should show an export of a parameter variant with its source', async () => {
+    const folder = join(root, '.tau', 'artifacts', 'tc-10__src_bracket.ts~0a1b2c3d-glb');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'roof.glb'), glb);
+
+    const exported = shownModel(
+      await viewer.show({ targetFile: '.tau/artifacts/tc-10__src_bracket.ts~0a1b2c3d-glb/roof.glb' }, inline),
+    );
+
+    expect(exported.model).toMatchObject({ sourceFile: 'src/bracket.ts' });
+  });
+
   it('should name the source of an exported STEP it converts, and none for a source or an unmatched export', async () => {
     const folder = join(root, '.tau', 'artifacts', 'tc-8__src_bracket.ts-step');
     await mkdir(folder, { recursive: true });

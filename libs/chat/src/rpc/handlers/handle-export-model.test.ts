@@ -164,6 +164,86 @@ describe('handleExportModel', () => {
     expect(recordRenderOutcome).toHaveBeenCalledExactlyOnceWith({ tool: 'export_model', outcome: 'made' });
   });
 
+  it("should name each variant of one source by the call's name, in a folder of its own, with its render beside it", async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: '3mf',
+      files: [{ name: 'model.3mf', bytes: new Uint8Array([1]), mimeType: 'model/3mf' }],
+      render: { name: 'render.webp', bytes: new Uint8Array([9]), mimeType: 'image/webp' },
+      renderOutcome: 'made',
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const body = await handleExportModel(
+      { toolCallId: 'call_1', targetFile: 'main.scad', to: '3mf', parameters: { part: 'body' }, name: 'body' },
+      { graphics, fileSystem },
+    );
+    const roof = await handleExportModel(
+      { toolCallId: 'call_2', targetFile: 'main.scad', to: '3mf', parameters: { part: 'roof' }, name: 'roof' },
+      { graphics, fileSystem },
+    );
+
+    const [bodyFile] = body.success ? body.files : [];
+    const [roofFile] = roof.success ? roof.files : [];
+    expect(bodyFile?.name).toBe('body.3mf');
+    expect(roofFile?.name).toBe('roof.3mf');
+    expect(bodyFile?.artifactPath).toMatch(/^\.tau\/artifacts\/call_1__main\.scad~[\da-f]{8}-3mf\/body\.3mf$/u);
+    expect(roofFile?.artifactPath).toMatch(/^\.tau\/artifacts\/call_2__main\.scad~[\da-f]{8}-3mf\/roof\.3mf$/u);
+    expect(bodyFile?.artifactPath.split('/')[2]!.slice(8)).not.toBe(roofFile?.artifactPath.split('/')[2]!.slice(8));
+    expect(roof).toMatchObject({ render: { path: `${roofFile?.artifactPath}.render.webp` } });
+    /* The name is the file's, never the kernel's: the client is asked for the export alone. */
+    expect(graphics.exportModel).toHaveBeenLastCalledWith(
+      { targetFile: 'main.scad', to: '3mf', parameters: { part: 'roof' } },
+      undefined,
+    );
+  });
+
+  it('should keep the names of a set of several files and say so in a warning when the call names it', async () => {
+    const graphics = mock<RpcGraphicsClient>();
+    graphics.exportModel.mockResolvedValue({
+      success: true,
+      exportId: 'obj',
+      files: [
+        { name: 'model.obj', bytes: new Uint8Array([1]), mimeType: 'model/obj' },
+        { name: 'model.mtl', bytes: new Uint8Array([2]), mimeType: 'model/mtl' },
+      ],
+    });
+    const fileSystem = mock<RpcFileSystem>();
+    fileSystem.writeBinaryFile.mockResolvedValue(undefined);
+
+    const result = await handleExportModel(
+      { toolCallId: 'call_1', targetFile: 'main.scad', to: 'obj', name: 'roof' },
+      { graphics, fileSystem },
+    );
+
+    expect(rpcSchemasRegistry[rpcName.exportModel].resultSchema.parse(result)).toMatchObject({
+      success: true,
+      files: [{ name: 'model.obj' }, { name: 'model.mtl' }],
+      warnings: [
+        {
+          code: 'REPRESENTATION_UNSUPPORTED',
+          severity: 'warning',
+          message:
+            'This export writes 2 files that refer to one another, so they keep their own names and `name` was not used.',
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['a path', 'parts/roof'],
+    ['a leading dot', '.roof'],
+    ['a reserved character', 'roof?'],
+    ['nothing but spaces', '   '],
+    ['more than 64 characters', 'r'.repeat(65)],
+  ])('should refuse a name with %s', (_case, name) => {
+    expect(
+      exportModelInputSchema.safeParse({ toolCallId: 'tc-1', targetFile: 'main.ts', to: 'stl', name }).success,
+    ).toBe(false);
+  });
+
   it('should return no render for an export the client did not render, such as a text export', async () => {
     const graphics = mock<RpcGraphicsClient>();
     const recordRenderOutcome = vi.fn();

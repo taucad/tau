@@ -7,9 +7,10 @@ import type {
   RpcInvocationContext,
   RpcRenderOutcome,
 } from '#rpc/rpc-dependencies.js';
-import { exportFileName, modelRenderPath, writeArtifactSet } from '#rpc/handlers/write-artifact.js';
+import { exportFileName, exportVariantOf, modelRenderPath, writeArtifactSet } from '#rpc/handlers/write-artifact.js';
 import type { WrittenArtifactFile } from '#rpc/handlers/write-artifact.js';
 import type { ExportFile } from '@taucad/types';
+import type { KernelIssue } from '@taucad/runtime';
 
 export async function handleExportModel(
   input: ExportModelRpcInput,
@@ -42,15 +43,17 @@ export async function handleExportModel(
     return result;
   }
 
+  const variant = exportVariantOf(input.parameters);
   const files = await writeArtifactSet(
     {
       toolCallId: input.toolCallId,
       targetFile: input.targetFile,
       format: input.to,
+      ...(variant === undefined ? {} : { variant }),
       files: result.files.map((file) => ({
         ...file,
         name: exportFileName(
-          input.targetFile,
+          { targetFile: input.targetFile, name: input.name },
           result.files.map(({ name }) => name),
           file.name,
         ),
@@ -72,7 +75,19 @@ export async function handleExportModel(
   context?.signal?.throwIfAborted();
 
   /* A transcoder can succeed with less than was asked, such as one colour for a multi-colour model; the agent must hear it. */
-  const warnings = result.issues?.filter((issue) => issue.severity === 'warning') ?? [];
+  const warnings: KernelIssue[] = [
+    ...(result.issues?.filter((issue) => issue.severity === 'warning') ?? []),
+    /* A set's files refer to one another by name, so a name for the call cannot rename them (naming blueprint, N3). */
+    ...(input.name !== undefined && result.files.length > 1
+      ? [
+          {
+            code: 'REPRESENTATION_UNSUPPORTED',
+            severity: 'warning',
+            message: `This export writes ${String(result.files.length)} files that refer to one another, so they keep their own names and \`name\` was not used.`,
+          } satisfies KernelIssue,
+        ]
+      : []),
+  ];
   return {
     success: true,
     to: input.to,

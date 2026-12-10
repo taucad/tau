@@ -51,6 +51,7 @@ export { handleRunGeoSpecTests } from '#rpc/handlers/handle-run-geospec-tests.js
 export {
   artifactSourceKey,
   exportFileName,
+  exportVariantOf,
   modelRenderPath,
   slugifyTargetFile,
   writeArtifactSet,

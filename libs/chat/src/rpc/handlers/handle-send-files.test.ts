@@ -237,6 +237,40 @@ describe('handleSendFiles', () => {
     });
   });
 
+  it('should refuse two files that would download under one name, compared without case, and name both', async () => {
+    const body = '.tau/artifacts/call_1__main.scad~0a1b2c3d-3mf/main.3mf';
+    const roof = '.tau/artifacts/call_2__main.scad~4e5f6a7b-3mf/Main.3mf';
+    const fileSystem = fileSystemOf({ [body]: fileStat(10), [roof]: fileStat(10) });
+
+    const result = await handleSendFiles(
+      { toolCallId: 'call_3', caption: 'Dollhouse', files: [{ path: body }, { path: roof }] },
+      { fileSystem },
+    );
+
+    expect(result).toEqual({
+      success: false,
+      errorCode: rpcClientErrorCode.validationError,
+      message: `${body} and ${roof} would both download as main.3mf. Give each file its own name: export it again with \`name\`, then send the new paths.`,
+    });
+  });
+
+  it('should accept files of one stem in different formats, and captures beside a project image of any name', async () => {
+    const stl = '.tau/artifacts/call_1__main.scad-stl/roof.stl';
+    const step = '.tau/artifacts/call_2__main.scad-step/roof.step';
+    const fileSystem = fileSystemOf({ [stl]: fileStat(10), [step]: fileStat(10) });
+
+    const result = await handleSendFiles(
+      {
+        toolCallId: 'call_3',
+        caption: 'Roof',
+        files: [{ path: stl }, { path: step }, { path: capture }, { path: captureWebp }],
+      },
+      { fileSystem },
+    );
+
+    expect(result.success).toBe(true);
+  });
+
   it.each([
     ['a file that is not an image', 'notes.md', fileStat(10)],
     ['an image over 4 MiB', 'drawing.png', fileStat(sendFilesViewImageLimit + 1)],

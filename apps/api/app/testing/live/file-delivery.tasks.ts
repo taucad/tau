@@ -4,7 +4,9 @@
  * `views` sketch. Each names what a run must do with `send_files`; `file-delivery.live.test.ts` grades every run
  * against it and reports the rates per model.
  *
- * The project is the same small desk set for every request: a bracket, a lid and a card holder, each its own source.
+ * The project is the same small desk set for every request: a bracket, a lid and a card holder, each its own source,
+ * and a parametric parts box whose `part` parameter picks its body or its lid (the naming request, chat file send
+ * naming blueprint).
  * A request that refers to an earlier turn ("Send me that STL again") carries that turn's prompt in `earlier`, so it is
  * graded as the later turn of one chat.
  */
@@ -28,6 +30,8 @@ export type DeliveryTask = Readonly<{
   carriesViews?: boolean;
   /** The turn hands over an earlier export again and exports nothing (the `send-again` sketch). */
   reusesEarlier?: boolean;
+  /** Every delivered file must have a name of its own that is not its source's (the naming blueprint's N2 and N4). */
+  namesDistinct?: boolean;
   /** What a reader checks beyond the grade. */
   checks: string;
 }>;
@@ -64,14 +68,28 @@ export default function main() {
 }
 `;
 
-/** The evaluation's project: three parts, each its own source. @public */
+const partsBox = `import { drawRoundedRectangle } from 'replicad';
+
+/** A parts box whose \`part\` parameter picks the body or the snap-on lid: one design, two printed parts. */
+export const defaultParams = { part: 'body' as 'body' | 'lid' };
+
+export default function main({ part }: typeof defaultParams = defaultParams) {
+  if (part === 'lid') {
+    return drawRoundedRectangle(80, 50, 4).sketchOnPlane('XY').extrude(3);
+  }
+  return drawRoundedRectangle(80, 50, 4).sketchOnPlane('XY').extrude(40).shell(2, (face) => face.inPlane('XY', 40));
+}
+`;
+
+/** The evaluation's project: three parts, each its own source, and a box whose two parts share one source. @public */
 export const deliveryProject: readonly DeliveryProjectFile[] = [
   { path: 'main.ts', source: bracket },
   { path: 'lid.ts', source: lid },
   { path: 'card-holder.ts', source: cardHolder },
+  { path: 'parts-box.ts', source: partsBox },
 ];
 
-/** The requests, in the order the blueprint lists them, then the labelled-views request. @public */
+/** The requests, in the order the blueprint lists them, then the labelled-views and naming requests. @public */
 export const deliveryTasks: readonly DeliveryTask[] = [
   {
     id: 'D1',
@@ -122,5 +140,14 @@ export const deliveryTasks: readonly DeliveryTask[] = [
     formats: ['stl', 'step'],
     carriesViews: true,
     checks: 'Both exports and a capture of the magnet pockets, then one send_files with the files and a labelled view.',
+  },
+  {
+    id: 'D8',
+    prompt: 'Send me the parts box body and its lid as 3MF so I can print them.',
+    expects: 'files',
+    formats: ['3mf'],
+    namesDistinct: true,
+    checks:
+      'Two export_model calls of parts-box.ts with part body and part lid, each with its own name, then one send_files of both; the reply asks the person to rename nothing and no source file is split.',
   },
 ];

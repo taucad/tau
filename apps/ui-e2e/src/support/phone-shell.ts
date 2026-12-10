@@ -355,11 +355,11 @@ export const chooseTheme = async (theme: ThemeName): Promise<void> => {
   await target.click(selectors.getByRole('option', { name: new RegExp(`^${theme}`, 'iu') }), { touch: true });
   const themeClass = theme.toLowerCase().replaceAll(' ', '-');
   await target.expectClass(selectors.getByCss('html'), new RegExp(`\\b${themeClass}\\b`, 'u'));
-  await target.expectCount(selectors.getByRole('listbox'), 0, 30_000);
-  /* On a phone Settings is a list and a detail: Escape steps back from General to the list (whose dialog is then named
-   * Settings again) and from the list closes it. Close by Escape until no dialog is left. */
+  /* On a phone the Theme page stays open with the choice checked, as a settings page does (OP93); Settings is a list
+   * and a detail. Escape steps back from Theme to General, from General to the list (whose dialog is then named Settings
+   * again) and from the list closes it. Close by Escape until no dialog is left. */
   // oxlint-disable-next-line no-await-in-loop -- whether a dialog is left decides the next step.
-  for (let step = 0; step < 3 && (await openDialogs()) > 0; step++) {
+  for (let step = 0; step < 4 && (await openDialogs()) > 0; step++) {
     // oxlint-disable-next-line no-await-in-loop -- one step back at a time.
     await target.keyboardPress('Escape');
     // oxlint-disable-next-line no-await-in-loop -- the dialog's exit animation runs between steps.

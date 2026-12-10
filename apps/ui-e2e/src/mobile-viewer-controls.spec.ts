@@ -181,7 +181,9 @@ test.each([
   expect(box.x).toBeGreaterThanOrEqual(-0.5);
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
   expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
+  /* Its top is on screen; below it the drawer is laid out at full height, the rest off screen until it is raised, never
+   * squeezed into the detent (OP79). */
+  expect(box.y).toBeLessThan(viewport.height);
 
   // One reset for the whole sheet, disabled while every setting has its default, and no per-setting reset (OP17).
   await target.expectCount(drawer.getByRole('button', { name: /^Reset /u }), 1);
@@ -189,6 +191,14 @@ test.each([
   // The field of view takes the Parameters pane's number field (OP86).
   await target.expectVisible(drawer.getByRole('spinbutton', { name: 'Field of view, 0° is orthographic' }));
 
+  /* Its lower rows are reached by raising it to full, as a person drags it up or taps the grabber's Expand (Rule 5,
+   * WCAG 2.5.7). */
+  const expand = drawer.getByRole('button', { name: 'Expand', exact: true });
+  if (await target.isVisible(expand)) {
+    await target.click(expand, { touch: true });
+    await target.expectVisible(drawer.getByRole('button', { name: 'Collapse', exact: true }));
+    await sheetSettled(drawer);
+  }
   // Grid & units opens in the same drawer under a Back row, and Back returns to the settings.
   await target.click(drawer.getByRole('button', { name: /^Grid & units, /u }), { touch: true });
   await target.expectVisible(drawer.getByRole('group', { name: 'Grid & units' }));

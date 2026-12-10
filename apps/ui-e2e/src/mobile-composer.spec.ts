@@ -52,21 +52,24 @@ const touchTargetMisses = async (): Promise<readonly string[]> =>
       for (const button of buttons) {
         const box = button.getBoundingClientRect();
         const ring = getComputedStyle(button, '::after');
-        /* A ring with no inset (`auto`, or no ::after at all) reaches nowhere, so it counts as 0, never as NaN. */
-        const reach = (offset: string): number => {
-          const value = Math.abs(Number.parseFloat(offset));
-          return Number.isFinite(value) ? value : 0;
+        /* `touch-target`'s ring is centred on the control and as large as it plus its reach on each side, clipped so it
+         * never passes 44 on an axis (tokens.css): what it adds on a side is the reach, capped at half of what the
+         * control lacks of 44. No ring (no ::after, or `auto` sizes) adds nothing, never NaN. */
+        const reach = (ringSize: string, borders: readonly string[], size: number): number => {
+          const drawn = Number.parseFloat(ringSize) + borders.reduce((sum, width) => sum + Number.parseFloat(width), 0);
+          const side = (drawn - size) / 2;
+          return Number.isFinite(side) && side > 0 ? Math.min(side, Math.max(0, (44 - size) / 2)) : 0;
         };
-        const block = reach(ring.top);
-        const inline = reach(ring.left);
+        const block = reach(ring.height, [ring.borderTopWidth, ring.borderBottomWidth], box.height);
+        const inline = reach(ring.width, [ring.borderLeftWidth, ring.borderRightWidth], box.width);
         if (box.height + 2 * block < 44 || box.width + 2 * inline < Math.min(44, box.width + 8)) {
           misses.push(`${button.ariaLabel}: ${box.width}×${box.height} with a ${inline}×${block} ring`);
         }
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
         /* 3px out where the ring grows; 1px in where a wide pill needs none along the bar. */
-        const across = inline > 0 ? 3 : -1;
-        const along = block > 0 ? 3 : -1;
+        const across = inline >= 3 ? 3 : -1;
+        const along = block >= 3 ? 3 : -1;
         for (const [px, py] of [
           [box.left - across, y],
           [box.right + across, y],

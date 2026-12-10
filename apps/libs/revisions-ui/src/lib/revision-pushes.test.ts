@@ -8,8 +8,7 @@
 import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { generateProjectId } from '@taucad/project-core/project-id';
-import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
 
 /* The store's key (`prj_1`) is the project's route key; the read names the cloud project the route's copy holds (D8). */
@@ -159,24 +158,20 @@ describe('the push store', () => {
 
   /* Route-key cloud identity S1, D8: a working copy's minted route key keys the store, and the read names its project. */
   it('reads a working copy under its cloud project and keeps its records under its route key', async () => {
-    const copy = mintWorkingCopyFixture();
-    try {
-      fetchMock.mockResolvedValueOnce(answer({ format: 1, pushes: [], members }));
-      refreshPushRecords({
-        projectId: copy.routeKey,
-        cloudProjectId: copy.projectId,
-        accountId: 'user-a',
-        token: undefined,
-      });
-      await waitFor(() => {
-        expect(getPushRecords(copy.routeKey, 'user-a')).toBeDefined();
-      });
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    fetchMock.mockResolvedValueOnce(answer({ format: 1, pushes: [], members }));
+    refreshPushRecords({
+      projectId: copy.routeKey,
+      cloudProjectId: copy.projectId,
+      accountId: 'user-a',
+      token: undefined,
+    });
+    await waitFor(() => {
+      expect(getPushRecords(copy.routeKey, 'user-a')).toBeDefined();
+    });
 
-      expect(urls()).toEqual([`https://api.test.local/v1/projects/${copy.projectId}/git/pushes?after=0`]);
-      expect(urls().join(' ')).not.toContain(copy.routeKey);
-      expect(getPushRecords(copy.projectId, 'user-a')).toBeUndefined();
-    } finally {
-      copy.forget();
-    }
+    expect(urls()).toEqual([`https://api.test.local/v1/projects/${copy.projectId}/git/pushes?after=0`]);
+    expect(urls().join(' ')).not.toContain(copy.routeKey);
+    expect(getPushRecords(copy.projectId, 'user-a')).toBeUndefined();
   });
 });

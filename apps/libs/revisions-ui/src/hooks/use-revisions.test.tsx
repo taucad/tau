@@ -7,9 +7,8 @@ import type { RevisionGraph, RevisionLogRequest, RevisionRow, RevisionStatusProj
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
-import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
 const cloudProject = generateProjectId();
 
@@ -252,33 +251,29 @@ describe('createRevisionHistoryHooks', () => {
 
   /* Route-key cloud identity S1: a working copy's records are read under its project, and only once it is known. */
   it("should read a working copy's push records under its cloud project, and none before that is known", async () => {
-    const copy = mintWorkingCopyFixture();
-    try {
-      state.routeKey = copy.routeKey;
-      cloud.projectId = undefined;
-      state.rows = line(1);
-      state.status = statusOn('rev-1', {
-        remote: { ...emptyStatus.remote, kind: 'tau', phase: 'connected' },
-        sync: { ...emptyStatus.sync, state: 'backedUp' },
-      });
-      const { rerender } = renderHook(() => hooks.useRevisions(), { wrapper });
-      await Promise.resolve();
-      expect(refreshPushRecords).not.toHaveBeenCalled();
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    state.routeKey = copy.routeKey;
+    cloud.projectId = undefined;
+    state.rows = line(1);
+    state.status = statusOn('rev-1', {
+      remote: { ...emptyStatus.remote, kind: 'tau', phase: 'connected' },
+      sync: { ...emptyStatus.sync, state: 'backedUp' },
+    });
+    const { rerender } = renderHook(() => hooks.useRevisions(), { wrapper });
+    await Promise.resolve();
+    expect(refreshPushRecords).not.toHaveBeenCalled();
 
-      cloud.projectId = copy.projectId;
-      rerender();
+    cloud.projectId = copy.projectId;
+    rerender();
 
-      await waitFor(() => {
-        expect(refreshPushRecords).toHaveBeenCalledWith({
-          projectId: copy.routeKey,
-          cloudProjectId: copy.projectId,
-          accountId: 'usr_ada',
-          token: 'backedUp:rev-1',
-        });
+    await waitFor(() => {
+      expect(refreshPushRecords).toHaveBeenCalledWith({
+        projectId: copy.routeKey,
+        cloudProjectId: copy.projectId,
+        accountId: 'usr_ada',
+        token: 'backedUp:rev-1',
       });
-    } finally {
-      copy.forget();
-    }
+    });
   });
 
   it("should carry a settled turn the graph does not hold, with the host's paths and no number", async () => {

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateProjectId } from '@taucad/project-core/project-id';
-import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { createRevisionRefRemoval } from '#lib/revision-ref-removal.js';
 
 const projectId = generateProjectId();
@@ -71,21 +70,17 @@ describe('requestRefRemoval (D24)', () => {
 
   /* Route-key cloud identity S6: a working copy's conflict line is removed from its project's repository. */
   it("should name a working copy's cloud project, never its route key", async () => {
-    const copy = mintWorkingCopyFixture();
-    try {
-      vi.mocked(fetch).mockResolvedValue(answer(200, {}));
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    vi.mocked(fetch).mockResolvedValue(answer(200, {}));
 
-      await requestRefRemoval(copy.projectId, line);
+    await requestRefRemoval(copy.projectId, line);
 
-      const [url] = vi.mocked(fetch).mock.calls[0] ?? [];
-      expect(url).toBe(`https://api.tau.test/v1/git/${copy.projectId}/refs?name=${encodeURIComponent(line)}`);
-      expect(url).not.toContain(copy.routeKey);
-      // @ts-expect-error -- a route key is not a cloud project id (D1, D4b).
-      const misuse = async (): Promise<unknown> => requestRefRemoval(copy.routeKey, line);
-      expect(misuse).toBeTypeOf('function');
-    } finally {
-      copy.forget();
-    }
+    const [url] = vi.mocked(fetch).mock.calls[0] ?? [];
+    expect(url).toBe(`https://api.tau.test/v1/git/${copy.projectId}/refs?name=${encodeURIComponent(line)}`);
+    expect(url).not.toContain(copy.routeKey);
+    // @ts-expect-error -- a route key is not a cloud project id (D1, D4b).
+    const misuse = async (): Promise<unknown> => requestRefRemoval(copy.routeKey, line);
+    expect(misuse).toBeTypeOf('function');
   });
 
   it('should take only a conflict line, never a version tag (F2, rule 14)', () => {

@@ -21,9 +21,8 @@ import {
 } from '#components/publish/project-share-panel.js';
 import { ProjectShareServicesProvider } from '#components/publish/project-share-services.js';
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
-import { generateProjectId } from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 
 const portableProviderPublish = vi.hoisted(() => vi.fn());
@@ -893,31 +892,27 @@ describe('ProjectSharePanel', () => {
 
   /* Route-key cloud identity S4: a working copy's cloud link is read under its project, never its route key. */
   it("reads a working copy's cloud link under its cloud project, and nothing before that is known", async () => {
-    const copy = mintWorkingCopyFixture();
-    try {
-      cloudProjectHarness.id = undefined;
-      const view = renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(globalThis.fetch).not.toHaveBeenCalled();
-      view.unmount();
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
+    cloudProjectHarness.id = undefined;
+    const view = renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    view.unmount();
 
-      cloudProjectHarness.id = copy.projectId;
-      renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
+    cloudProjectHarness.id = copy.projectId;
+    renderPanel(<ProjectSharePanel projectId={copy.routeKey} projectName='Demo' entryPath='main.ts' />);
 
-      await screen.findByRole('region', { name: 'Link' });
-      expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share`, {
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-      const urls = vi
-        .mocked(globalThis.fetch)
-        .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
-      expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
-    } finally {
-      copy.forget();
-    }
+    await screen.findByRole('region', { name: 'Link' });
+    expect(globalThis.fetch).toHaveBeenCalledWith(`https://api.example/v1/projects/${copy.projectId}/share`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    const urls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
+    expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
   });
 
   it('offers Publish and copy link for a project with no link, private by default and with nothing to name', async () => {
@@ -1094,7 +1089,7 @@ describe('ProjectSharePanel', () => {
 
   /* Route-key cloud identity S5: a working copy's link invitees are kept under its cloud project. */
   it("invites and removes people on the project's link, under a working copy's cloud project", async () => {
-    const copy = mintWorkingCopyFixture();
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
     cloudProjectHarness.id = copy.projectId;
     const reloadedEnvelope = { ...publishedEnvelope, share: { ...sharedLink, access: { grants: [] } } };
     vi.mocked(globalThis.fetch)
@@ -1140,7 +1135,6 @@ describe('ProjectSharePanel', () => {
       .mocked(globalThis.fetch)
       .mock.calls.map(([url]) => (typeof url === 'string' || url instanceof URL ? url.toString() : url.url));
     expect(urls.some((url) => url.includes(copy.routeKey))).toBe(false);
-    copy.forget();
   });
 
   it('says the project changed since the version the link shows and publishes the changes to the same link', async () => {

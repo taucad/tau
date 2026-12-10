@@ -4,9 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { projectIdSchema } from '@taucad/project-core/project-id';
+import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { publishCloudProjectPreview, usePublishCloudProjectPreview } from '#hooks/use-publish-cloud-project-preview.js';
 
 // This test exercises the producer boundary: the app's session user, thumbnail and API base arrive as inputs.
@@ -213,7 +212,7 @@ describe('saved catalog preview producer', () => {
 
   it("should save a working copy's preview under its cloud project, and send nothing before that is known", async () => {
     // Route-key cloud identity S7: the open copy's route key named the preview, and the API answered 404.
-    const copy = mintWorkingCopyFixture();
+    const copy = { routeKey: generateWorkingCopyId(), projectId: generateProjectId() };
     const unresolved: { projectId: ProjectId | undefined } = { projectId: undefined };
     vi.stubGlobal(
       'createImageBitmap',
@@ -266,7 +265,6 @@ describe('saved catalog preview producer', () => {
     expect(url).not.toContain(copy.routeKey);
     unmount();
     client.clear();
-    copy.forget();
   });
 
   it('should release the bitmap and refuse oversized derivatives without uploading', async () => {

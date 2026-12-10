@@ -64,6 +64,9 @@ const dynamic = (
     },
   }) as unknown as Part;
 
+const partsOf = (groups: readonly ActivityGroup[]): Part[] =>
+  groups.flatMap((group) => (group.kind === 'singleton' ? [group.part] : [...group.parts]));
+
 describe('assistant message activity', () => {
   it('skips empty text and reasoning but retains meaningful chronology', () => {
     const parts = [text(''), reasoning('  '), reasoning('Plan'), stepStart(), text('Answer')];
@@ -558,10 +561,151 @@ describe('assistant message activity', () => {
     expect(groupAssistantParts([tool('tool-read_file'), session(markdown), tool('tool-shell')])).toHaveLength(3);
   });
 
-  it('keeps export artifacts standalone while ordinary edits stay in the activity stack', () => {
-    const groups = groupAssistantParts([tool('tool-edit_file'), tool('tool-export_model'), tool('tool-read_file')]);
+  it('classifies an export as work in the export family, native or through Tau MCP', () => {
+    const exports = [
+      tool('tool-export_model'),
+      dynamic({ nativeName: 'export_model' }),
+      dynamic({ nativeName: 'export_geometry' }),
+    ];
 
-    expect(groups.map((group) => group.category)).toEqual(['research', 'write', 'research']);
+    expect(exports.map((part) => classifyActivityPart(part))).toEqual(['research', 'research', 'research']);
+    expect(exports.map((part) => activityFamily(part))).toEqual(['export', 'export', 'export']);
+  });
+
+  it('stands a hand-over on its own, native or through Tau MCP, without promoting a foreign lookalike', () => {
+    const handOvers = [tool('tool-send_files'), dynamic({ nativeName: 'send_files' })];
+
+    expect(handOvers.map((part) => classifyActivityPart(part))).toEqual(['write', 'write']);
+    expect(handOvers.map((part) => activityFamily(part))).toEqual(['other', 'other']);
+    expect(classifyActivityPart(dynamic({ toolName: 'send_files', kind: 'other' }))).toBe('research');
+  });
+
+  it.each([
+    ['active', 'Exporting models'],
+    ['approval', 'Model exports awaiting approval'],
+    ['completed', 'Exported models'],
+  ])('names the export family %s', (state, label) => {
+    const partState = { active: 'input-available', approval: 'approval-requested', completed: 'output-available' }[
+      state
+    ]!;
+    expect(describeActivity([tool('tool-export_model', partState)])).toBe(label);
+    expect(describeActivity([tool('tool-read_file'), dynamic({ nativeName: 'export_model', state: partState })])).toBe(
+      `Read files, ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+    );
+  });
+
+  describe('an export folds wherever it stands (file delivery blueprint R5)', () => {
+    const exportPart = (state: string, file: { name: string; mimeType: string }): Part =>
+      ({
+        type: 'tool-export_model',
+        toolCallId: `export-${state}-${file.name}`,
+        state,
+        input: { targetFile: 'models/bracket.ts', to: file.name.slice(file.name.lastIndexOf('.') + 1) },
+        ...(state === 'output-available'
+          ? {
+              output: {
+                to: 'stl',
+                exportId: 'stl',
+                files: [{ ...file, artifactPath: `.tau/artifacts/${file.name}`, byteLength: 4 }],
+              },
+            }
+          : state === 'output-error'
+            ? { errorText: 'No kernel.' }
+            : {}),
+      }) as unknown as Part;
+    const handOver = tool('tool-send_files');
+    const binary = { name: 'bracket.stl', mimeType: 'model/stl' };
+    const textFile = { name: 'netlist.txt', mimeType: 'text/plain' };
+    const cases = ['input-streaming', 'input-available', 'output-available', 'output-error'].flatMap((state) =>
+      [binary, textFile].flatMap((file) =>
+        [false, true].map((handedOver) => ({ state, file: file.name, handedOver, exported: exportPart(state, file) })),
+      ),
+    );
+
+    it.each(cases)('$state, $file, handed over: $handedOver', ({ handedOver, exported }) => {
+      const parts = [text('Exporting.'), tool('tool-read_file'), exported, ...(handedOver ? [handOver] : [])];
+
+      for (const messageParts of [parts, [...parts, text('Here it is.')]]) {
+        const groups = groupAssistantParts(messageParts);
+        const exportGroup = groups.find((group) => group.kind === 'aggregated' && group.parts.includes(exported));
+
+        expect(exportGroup).toMatchObject({ kind: 'aggregated', category: 'research', families: ['read', 'export'] });
+        expect(groups.filter((group) => group.kind === 'singleton').map((group) => group.part)).toEqual(
+          messageParts.filter((part) => part.type === 'text' || part === handOver),
+        );
+      }
+    });
+
+    it('keeps a settled turn’s export in its narrative and its hand-over in the answer', () => {
+      const exported = exportPart('output-available', binary);
+      const parts = [text('Exporting.'), exported, handOver];
+      const split = splitWorkingNarrative(groupAssistantParts(parts));
+
+      expect(split?.summary).toBe('Exported models');
+      expect(partsOf(split!.narrative)).toEqual([parts[0], exported]);
+      expect(partsOf(split!.answer)).toEqual([handOver]);
+      expect(split?.kept).toEqual([]);
+    });
+
+    it('draws an export that is a turn’s only step as a group of one row', () => {
+      const exported = exportPart('output-available', binary);
+      const groups = groupAssistantParts([exported]);
+
+      expect(groups).toEqual([
+        expect.objectContaining({
+          kind: 'aggregated',
+          category: 'research',
+          parts: [exported],
+          summary: 'Exported models',
+          families: ['export'],
+        }),
+      ]);
+    });
+
+    it('does not move a row when the export settles', () => {
+      const live = exportPart('input-available', binary);
+      const settled = exportPart('output-available', binary);
+      const shape = (parts: readonly Part[]): string[] =>
+        groupAssistantParts(parts).map(
+          (group) =>
+            `${group.kind}:${group.kind === 'aggregated' ? group.partIndices.join(',') : String(group.partIndex)}`,
+        );
+
+      expect(shape([tool('tool-read_file'), settled, text('Done.')])).toEqual(
+        shape([tool('tool-read_file'), live, text('Done.')]),
+      );
+    });
+
+    it('renders a transcript recorded before the hand-over existed by the same rules (R17)', () => {
+      /* As stored before `send_files`: an export with its full output and no render, then the answer. */
+      const recorded = {
+        type: 'tool-export_model',
+        toolCallId: 'call_export_bracket',
+        state: 'output-available',
+        input: { targetFile: 'models/bracket.ts', to: 'stl' },
+        output: {
+          to: 'stl',
+          exportId: 'stl',
+          files: [
+            {
+              name: 'bracket.stl',
+              artifactPath: '.tau/artifacts/call_export_bracket/bracket.stl',
+              mimeType: 'model/stl',
+              byteLength: 2048,
+            },
+          ],
+          validation: { watertight: true },
+          warnings: [],
+        },
+      } as unknown as Part;
+      const parts = [stepStart(), recorded, text('The bracket is exported as STL.')];
+      const split = splitWorkingNarrative(groupAssistantParts(parts));
+
+      expect(classifyActivityPart(recorded)).toBe(classifyActivityPart(exportPart('output-available', binary)));
+      expect(split?.summary).toBe('Exported models');
+      expect(partsOf(split!.narrative)).toEqual([recorded]);
+      expect(partsOf(split!.answer)).toEqual([parts[2]]);
+    });
   });
 
   it('keeps direct and qualified MCP arrangements standalone without promoting a foreign lookalike', () => {
@@ -713,9 +857,6 @@ describe('failedOutcomeOf: a step counts as failed exactly when its row draws th
 });
 
 describe('a finished turn split at its last tool call', () => {
-  const partsOf = (groups: readonly ActivityGroup[]): Part[] =>
-    groups.flatMap((group) => (group.kind === 'singleton' ? [group.part] : [...group.parts]));
-
   it('folds commentary and activity before the last tool call, and keeps the answer after it', () => {
     const parts = [
       text('Reading first.'),
@@ -733,13 +874,13 @@ describe('a finished turn split at its last tool call', () => {
     expect(partsOf(split!.answer)).toEqual(parts.slice(4));
   });
 
-  it('keeps a deliverable, a decision and an attachment in view, in their order, below the fold', () => {
-    const exported = tool('tool-export_model');
+  it('keeps a hand-over, a decision and an attachment in view, in their order, below the fold', () => {
+    const handOver = tool('tool-send_files');
     const question = tool('tool-ask_questions');
     const file: Part = { type: 'file', mediaType: 'image/png', url: 'blob:x' };
     const parts = [
       text('Exporting.'),
-      exported,
+      handOver,
       tool('tool-read_file'),
       question,
       file,
@@ -748,7 +889,7 @@ describe('a finished turn split at its last tool call', () => {
     ];
     const split = splitWorkingNarrative(groupAssistantParts(parts));
 
-    expect(partsOf(split!.kept)).toEqual([exported, question, file]);
+    expect(partsOf(split!.kept)).toEqual([handOver, question, file]);
     expect(partsOf(split!.narrative)).toEqual([parts[0], parts[2], parts[5]]);
   });
 

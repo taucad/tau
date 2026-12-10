@@ -26,6 +26,7 @@ import {
   createViewerToolOverflow,
   SectionViewControl,
   useViewerToolOverflowRows,
+  ViewerToolButton,
   ViewerToolSlot,
 } from '#cad/section-view-control.jsx';
 import type { ViewerToolOverflow } from '#cad/section-view-control.jsx';
@@ -549,14 +550,23 @@ const desktopBarInset = 8;
  * fewer, in priority order, each time it runs past the frame, so a narrow pane (a tablet's, or a desktop's beside a
  * lane) moves its last tools into the ⋯ menu instead of running the bar past its edge. A tool comes back once the room
  * beside the bar holds another tool and its gap.
- * @param barRef - The bar whose width, and whose controls line, are measured against its viewer frame.
+ * @param refs - The elements measured.
+ * @param refs.barRef - The bar whose width, and whose controls line, are measured against its viewer frame.
+ * @param refs.overflowTrigger - The overflow's trailing control: ⋯, or the one tool it holds, drawn in its place.
  * @param isEnabled - Whether to fit the line (a bar in the desktop layout).
  * @param total - The tools the line can hold.
  * @returns The number of tools in the line.
  */
 function useFittedLineToolCount(
-  // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
-  barRef: React.RefObject<HTMLElement | null>,
+  {
+    barRef,
+    overflowTrigger,
+  }: Readonly<{
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    barRef: React.RefObject<HTMLElement | null>;
+    // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- required by React
+    overflowTrigger: React.RefObject<HTMLElement | null>;
+  }>,
   isEnabled: boolean,
   total: number,
 ): number {
@@ -594,8 +604,9 @@ function useFittedLineToolCount(
     }
     const gap = line ? Number.parseFloat(getComputedStyle(line).columnGap) || 0 : 0;
     const tool = bar.querySelector<HTMLElement>('[data-slot=viewer-controls-line] button')?.offsetWidth ?? 28;
-    // The last tool to come back takes the place of More tools and its hairline, so their room counts as free.
-    const more = count === total - 1 ? line?.querySelector<HTMLElement>('[aria-label="More tools"]') : undefined;
+    /* The last tool to come back takes the place of the overflow's trailing control (More tools, or the one tool it
+     * holds, drawn in its place) and its hairline, so their room counts as free. */
+    const more = count === total - 1 ? (overflowTrigger.current ?? undefined) : undefined;
     const moreHairline = more?.previousElementSibling;
     const freed = more
       ? more.offsetWidth + gap + (moreHairline instanceof HTMLElement ? moreHairline.offsetWidth + gap : 0)
@@ -627,12 +638,31 @@ function useFittedLineToolCount(
 
 /**
  * The trailing ⋯ "More tools" capsule: a drawer (phone) or popover (wider), whose checks trail as a drawer's do, listing the tools the line could not hold, filled while one of
- * them is active.
+ * them is active. A menu of one is no menu: when the line could not hold just one tool, that tool's own button (its
+ * glyph, its name as accessible name and tooltip, its state) takes the place of ⋯, so ⋯ only ever opens two or more.
  */
 function MoreToolsControl({ overflow }: { readonly overflow: ViewerToolOverflow }): React.JSX.Element | undefined {
   const rows = useViewerToolOverflowRows(overflow);
-  if (rows.length === 0) {
+  const [first] = rows;
+  if (first === undefined) {
     return undefined;
+  }
+  if (rows.length === 1) {
+    const { tool, row } = first;
+    return (
+      <ViewerToolButton
+        ref={overflow.anchorRef}
+        tool={tool}
+        name={row.name}
+        icon={row.icon}
+        tooltip={row.tooltip}
+        shortcut={row.shortcut}
+        isActive={row.isActive}
+        isDisabled={row.isDisabled}
+        isBusy={row.isBusy}
+        onSelect={row.onSelect}
+      />
+    );
   }
   const isActive = rows.some(({ row }) => row.isActive === true);
   return (
@@ -753,7 +783,11 @@ function ViewerControlsBody({
   // Viewer settings never leaves a desktop line, so only the tools that can leave it are counted there.
   const prioritized = phoneToolPriority.filter((slot) => present[slot] && (isMobile || slot !== 'settings'));
   // The desktop line keeps as many tools as its viewer frame's width allows, in the same priority order.
-  const fittedCount = useFittedLineToolCount(barRef, !isMobile, prioritized.length);
+  const fittedCount = useFittedLineToolCount(
+    { barRef, overflowTrigger: overflow.anchorRef },
+    !isMobile,
+    prioritized.length,
+  );
   const inLine = new Set(prioritized.slice(0, isMobile ? phoneLineToolCount(frameWidth) : fittedCount));
   const hasDesktopOverflow = !isMobile && fittedCount < prioritized.length;
   const slotProps = (

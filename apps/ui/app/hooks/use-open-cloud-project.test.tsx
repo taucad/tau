@@ -176,7 +176,7 @@ describe('useOpenCloudProject', () => {
     fetchMock.mockImplementation(async () =>
       Response.json([
         { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta' },
-        { id: 'partial-project', name: 'Partial' },
+        { id: 'proj_partialproject0000000', name: 'Partial' },
         shared,
       ]),
     );
@@ -687,7 +687,11 @@ describe('useOpenCloudProject', () => {
   });
 
   it('should create the project under the remote’s id from the shared stub and connect after navigation', async () => {
-    const entry: CloudProject = { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' };
+    const entry: CloudProject = {
+      id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+      name: 'Bracket Beta',
+      role: 'owner',
+    };
     const { result } = renderOpen();
 
     await act(async () => result.current.open(entry));
@@ -703,7 +707,11 @@ describe('useOpenCloudProject', () => {
   });
 
   it('should start the open ahead of the route, the project asserted active after its stub (STO-25 SP6)', async () => {
-    const entry: CloudProject = { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' };
+    const entry: CloudProject = {
+      id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+      name: 'Bracket Beta',
+      role: 'owner',
+    };
     const { result } = renderOpen();
 
     await act(async () => result.current.open(entry));
@@ -722,7 +730,11 @@ describe('useOpenCloudProject', () => {
     mockOpenAhead.mockImplementationOnce(() => {
       throw new Error('composition not ready');
     });
-    const entry: CloudProject = { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' };
+    const entry: CloudProject = {
+      id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+      name: 'Bracket Beta',
+      role: 'owner',
+    };
     const { result } = renderOpen();
 
     await act(async () => result.current.open(entry));
@@ -744,7 +756,11 @@ describe('useOpenCloudProject', () => {
   });
 
   it('keeps a journaled partial stub pending on its minted key after creation fails', async () => {
-    const entry: CloudProject = { id: 'partial-project', name: 'Partial', role: 'owner' };
+    const entry: CloudProject = {
+      id: projectIdSchema.parse('proj_partialproject0000000'),
+      name: 'Partial',
+      role: 'owner',
+    };
     mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
       journalCreate(options);
       throw new Error('quota');
@@ -760,7 +776,11 @@ describe('useOpenCloudProject', () => {
   });
 
   it('leaves no intent behind a create that failed before it was journaled', async () => {
-    const entry: CloudProject = { id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' };
+    const entry: CloudProject = {
+      id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+      name: 'Bracket Beta',
+      role: 'owner',
+    };
     mockCreateProject.mockRejectedValue(new Error('quota'));
     const { result } = renderOpen();
     await act(async () => {
@@ -895,7 +915,13 @@ describe('useOpenCloudProject', () => {
 
 describe('cloudProjectStub', () => {
   it('should carry the remote’s id and name, no chat and no files', () => {
-    expect(cloudProjectStub({ id: 'proj_bbbbbbbbbbbbbbbbbbbbb', name: 'Bracket Beta', role: 'owner' })).toEqual({
+    expect(
+      cloudProjectStub({
+        id: projectIdSchema.parse('proj_bbbbbbbbbbbbbbbbbbbbb'),
+        name: 'Bracket Beta',
+        role: 'owner',
+      }),
+    ).toEqual({
       id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
       cloudIntent: 'open',
       chat: false,

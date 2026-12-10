@@ -153,39 +153,34 @@ const phoneWidths = [
 
 /**
  * The phone line at each frame width (WP8), beside the show and hide toggle: a phone has no Measure, so every tool from
- * 375 px, four below with Capture as the trailing More tools drawer's row. The route has no Comment tool here, so five
- * tools take part.
+ * 375 px, four below with Capture, the one tool that left the line, drawn in the trailing place of More tools (a menu
+ * of one is no menu). The route has no Comment tool here, so five tools take part.
  */
 const phoneLines = [
   {
     width: 414,
     height: 896,
     sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
-    overflow: [],
   },
   {
     width: 390,
     height: 844,
     sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
-    overflow: [],
   },
   {
     width: 375,
     height: 812,
     sections: [['Section view'], ['Fit view', 'View in your space'], ['Capture view to chat'], ['Viewer settings']],
-    overflow: [],
   },
   {
     width: 360,
     height: 800,
-    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['Capture view to chat']],
   },
   {
     width: 320,
     height: 640,
-    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['More tools']],
-    overflow: ['Capture view to chat'],
+    sections: [['Section view'], ['Fit view', 'View in your space'], ['Viewer settings'], ['Capture view to chat']],
   },
 ] as const;
 
@@ -195,8 +190,8 @@ const reachInline = (button: HTMLElement): number =>
 
 describe('Viewer controls on phones in Chromium', () => {
   it.each(phoneLines)(
-    'opens one line of 36px toolbar tools beside its toggle at $width px, the rest in More tools',
-    async ({ width, height, sections: expected, overflow }) => {
+    'opens one line of 36px toolbar tools beside its toggle at $width px, with no More tools of one',
+    async ({ width, height, sections: expected }) => {
       await page.viewport(width, height);
       renderStage({ height: 360, mobileAction: <ArControl onActivate={() => undefined} /> });
       await openBar();
@@ -230,16 +225,6 @@ describe('Viewer controls on phones in Chromium', () => {
           expect(box(next).left - box(button).right).toBeGreaterThanOrEqual(8 - 0.5);
         }
       }
-
-      // Every tool not in the line is a row of the More tools drawer.
-      if (overflow.length > 0) {
-        await userEvent.click(screen.getByRole('button', { name: 'More tools' }));
-        const drawer = await screen.findByRole('dialog', { name: 'More tools' });
-        const rows = within(drawer.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-items]')!)
-          .getAllByRole('button')
-          .map((row) => row.textContent);
-        expect(rows).toEqual(overflow);
-      }
     },
   );
 
@@ -266,8 +251,11 @@ describe('Viewer controls on phones in Chromium', () => {
     renderStage({ height: 360, mobileAction: <ArButton artifact={undefined} /> });
     await openBar();
 
-    // Four tools keep the line at 320px; Capture is the More tools drawer's only row, and AR draws nothing.
-    await expect.poll(() => controlNames()).toEqual(['Section view', 'Fit view', 'Viewer settings', 'More tools']);
+    // Four tools keep the line at 320px; Capture, the only tool left out, takes the place of More tools, and AR draws
+    // nothing.
+    await expect
+      .poll(() => controlNames())
+      .toEqual(['Section view', 'Fit view', 'Viewer settings', 'Capture view to chat']);
     expectDocked();
   });
 

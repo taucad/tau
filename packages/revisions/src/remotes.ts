@@ -14,6 +14,9 @@
  * kind's UI; the data model already holds it.
  */
 
+import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { isIncompleteRepositoryRefusal, isStorageRefusal, refusalCodeLineDetail } from '#refusal-markers.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Remote, RemoteKind, RevisionPortErrorCode } from '#revision-port.js';
@@ -43,27 +46,23 @@ export const remoteKindOf = (name: string): RemoteKind => (name === tauRemoteNam
  * Where one project's Tau Cloud repository is.
  *
  * The smart-HTTP root the Tau API serves (`/v1/git/<projectId>.git`), so the
- * same URL is what a stock `git clone` is given.
+ * same URL is what a stock `git clone` is given. Built by
+ * `@taucad/project-core/cloud-path`, so it names a cloud project and never a working copy's route key.
  *
  * @param apiBaseUrl - Origin the Tau API is reachable at, with or without a trailing slash.
- * @param projectId - Identifies the project whose repository this is: word characters and `-` only.
+ * @param projectId - The cloud project whose repository this is.
  * @returns The smart-HTTP URL a client clones and pushes.
- * @throws RevisionPortError `INVALID_TRANSPORT` for an id that could leave the `/v1/git/` path (`../x`).
  * @public
  *
  * @example <caption>Where Tau Cloud keeps one project</caption>
  * ```typescript
  * import { tauRemoteUrl } from '@taucad/revisions';
  *
- * tauRemoteUrl('https://api.tau.new/', 'p1'); // 'https://api.tau.new/v1/git/p1.git'
+ * tauRemoteUrl('https://api.tau.new/', projectId); // 'https://api.tau.new/v1/git/proj_….git'
  * ```
  */
-export const tauRemoteUrl = (apiBaseUrl: string, projectId: string): string => {
-  if (!/^[\w-]+$/u.test(projectId)) {
-    throw new RevisionPortError('INVALID_TRANSPORT', `"${projectId}" is not a Tau project id.`);
-  }
-  return `${apiBaseUrl.replace(/\/+$/u, '')}/v1/git/${projectId}.git`;
-};
+export const tauRemoteUrl = (apiBaseUrl: string, projectId: ProjectId): string =>
+  cloudGitRemoteUrl(apiBaseUrl, projectId);
 
 /**
  * Where the hosted catalogue of a Tau repository is (charter D8).
@@ -81,15 +80,15 @@ export const tauRemoteUrl = (apiBaseUrl: string, projectId: string): string => {
  * ```typescript
  * import { tauCatalogueUrl } from '@taucad/revisions';
  *
- * tauCatalogueUrl('https://api.tau.new', 'https://api.tau.new/v1/git/p1.git');
- * // 'https://api.tau.new/v1/projects/p1/git/catalogue'
+ * tauCatalogueUrl('https://api.tau.new', 'https://api.tau.new/v1/git/proj_V1StGXR8Z5jdHi6BmyT2k.git');
+ * // 'https://api.tau.new/v1/projects/proj_V1StGXR8Z5jdHi6BmyT2k/git/catalogue'
  * ```
  */
 export const tauCatalogueUrl = (apiBaseUrl: string | undefined, remoteUrl: string): string | undefined => {
   const projectId = tauRemoteProjectId(apiBaseUrl, remoteUrl);
   return apiBaseUrl === undefined || projectId === undefined
     ? undefined
-    : `${apiBaseUrl.replace(/\/+$/u, '')}/v1/projects/${projectId}/git/catalogue`;
+    : cloudProjectUrl(apiBaseUrl, projectId, 'git', 'catalogue');
 };
 
 /**
@@ -99,24 +98,26 @@ export const tauCatalogueUrl = (apiBaseUrl: string | undefined, remoteUrl: strin
  *
  * @param apiBaseUrl - Origin the Tau API is reachable at, or `undefined` before the page has said.
  * @param remoteUrl - A remote's URL.
- * @returns The project id, or `undefined` for any other URL.
+ * @returns The project id, or `undefined` for any other URL, or for a segment that is not a project id.
  * @public
  *
  * @example <caption>The project a clone's remote names</caption>
  * ```typescript
  * import { tauRemoteProjectId } from '@taucad/revisions';
  *
- * tauRemoteProjectId('https://api.tau.new', 'https://api.tau.new/v1/git/p1.git'); // 'p1'
+ * tauRemoteProjectId('https://api.tau.new', 'https://api.tau.new/v1/git/proj_V1StGXR8Z5jdHi6BmyT2k.git');
+ * // 'proj_V1StGXR8Z5jdHi6BmyT2k'
  * ```
  */
-export const tauRemoteProjectId = (apiBaseUrl: string | undefined, remoteUrl: string): string | undefined => {
+export const tauRemoteProjectId = (apiBaseUrl: string | undefined, remoteUrl: string): ProjectId | undefined => {
   if (apiBaseUrl === undefined || !isTauApiUrl(apiBaseUrl, remoteUrl)) {
     return undefined;
   }
-  const projectId = /\/v1\/git\/([\w-]+)\.git\/?$/u.exec(remoteUrl)?.[1];
-  return projectId === undefined || remoteUrl.replace(/\/+$/u, '') !== tauRemoteUrl(apiBaseUrl, projectId)
-    ? undefined
-    : projectId;
+  /* The URL is read from git's config: its segment becomes a project id only by the project id's own schema. */
+  const parsed = projectIdSchema.safeParse(/\/v1\/git\/([\w-]+)\.git\/?$/u.exec(remoteUrl)?.[1]);
+  return parsed.success && remoteUrl.replace(/\/+$/u, '') === cloudGitRemoteUrl(apiBaseUrl, parsed.data)
+    ? parsed.data
+    : undefined;
 };
 
 /**
@@ -270,6 +271,7 @@ export const isTauApiUrl = (apiBaseUrl: string, url: string): boolean => {
  * ```
  */
 export const gitProxyUrl = (apiBaseUrl: string, url: string): string =>
+  // oxlint-disable-next-line tau-lint/cloud-url-via-builder -- the git proxy's fixed route names no project, so no project id can reach it.
   `${apiBaseUrl.replace(/\/+$/u, '')}/v1/git/proxy?url=${encodeURIComponent(url)}`;
 
 /**
@@ -947,19 +949,16 @@ export const publishOverHttp = async (
 export const registerProjectOverHttp = async (
   apiBaseUrl: string,
   auth: TauCloudAuth,
-  project: Readonly<{ id: string; name: string | undefined; origin?: 'github' }>,
+  project: Readonly<{ id: ProjectId; name: string | undefined; origin?: 'github' }>,
 ): Promise<void> => {
-  const response = await globalThis.fetch(
-    `${apiBaseUrl.replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(project.id)}`,
-    {
-      method: 'PUT',
-      ...tauCloudRequestInit(auth),
-      body: JSON.stringify({
-        ...(project.name === undefined ? {} : { name: project.name }),
-        ...(project.origin === undefined ? {} : { origin: project.origin }),
-      }),
-    },
-  );
+  const response = await globalThis.fetch(cloudProjectUrl(apiBaseUrl, project.id), {
+    method: 'PUT',
+    ...tauCloudRequestInit(auth),
+    body: JSON.stringify({
+      ...(project.name === undefined ? {} : { name: project.name }),
+      ...(project.origin === undefined ? {} : { origin: project.origin }),
+    }),
+  });
   if (!response.ok) {
     const answered = await answeredCode(response);
     throw new Error(registerProjectFailureMessage(response.status, answered.code, answered.message));
@@ -984,12 +983,9 @@ export const registerProjectOverHttp = async (
 export const readRemoteStorageOverHttp = async (
   apiBaseUrl: string,
   auth: TauCloudAuth,
-  projectId: string,
+  projectId: ProjectId,
 ): Promise<RemoteStorage | undefined> => {
-  const response = await globalThis.fetch(
-    `${apiBaseUrl.replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(projectId)}/usage`,
-    tauCloudRequestInit(auth),
-  );
+  const response = await globalThis.fetch(cloudProjectUrl(apiBaseUrl, projectId, 'usage'), tauCloudRequestInit(auth));
   if (!response.ok) {
     return undefined;
   }

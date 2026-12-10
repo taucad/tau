@@ -36,6 +36,8 @@ import { Label } from '@taucad/ui/components/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@taucad/ui/components/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { CopyButton } from '@taucad/ui/components/copy-button';
+import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { ENV } from '#environment.config.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { shareOrigin } from '#lib/share-origin.js';
@@ -98,12 +100,15 @@ const inviteFailureMessage = (status: number, code: string | undefined, email: s
   return `Couldn’t invite ${email}. Try again.`;
 };
 
-const collaboratorsEndpoint = (projectId: string): string =>
-  `${ENV.TAU_API_URL.replace(/\/$/u, '')}/v1/projects/${encodeURIComponent(projectId)}/collaborators`;
+const collaboratorsEndpoint = (projectId: ProjectId): string =>
+  cloudProjectUrl(ENV.TAU_API_URL, projectId, 'collaborators');
 
-const collaboratorsKey = (projectId: string): readonly string[] => ['project-collaborators', projectId];
+const collaboratorsKey = (projectId: ProjectId | undefined): readonly unknown[] => [
+  'project-collaborators',
+  projectId ?? null,
+];
 
-const listCollaborators = async (projectId: string): Promise<readonly CollaboratorEntry[]> => {
+const listCollaborators = async (projectId: ProjectId): Promise<readonly CollaboratorEntry[]> => {
   const response = await fetch(collaboratorsEndpoint(projectId), {
     credentials: 'include',
     headers: { Accept: 'application/json' },
@@ -124,15 +129,20 @@ const listCollaborators = async (projectId: string): Promise<readonly Collaborat
  * line (C4). The owner's listing alone, so it is read only where the owner
  * sees it; anyone else has no count, and the line says nothing.
  *
- * @param projectId - The Tau Cloud project, when there is one.
+ * @param projectId - The Tau Cloud project, when it is known: never a working copy's route key. Unknown, nothing is read.
  * @param isEnabled - Whether this viewer may read the listing.
  * @returns The number of people invited or accepted, or `undefined` while unknown.
  */
-export const useSharedCount = (projectId: string | undefined, isEnabled: boolean): number | undefined => {
+export const useSharedCount = (projectId: ProjectId | undefined, isEnabled: boolean): number | undefined => {
   const { data } = useQuery({
-    queryKey: collaboratorsKey(projectId ?? ''),
+    queryKey: collaboratorsKey(projectId),
     enabled: isEnabled && projectId !== undefined,
-    queryFn: async () => listCollaborators(projectId ?? ''),
+    queryFn: async () => {
+      if (projectId === undefined) {
+        throw new Error('No cloud project to read collaborators of.');
+      }
+      return listCollaborators(projectId);
+    },
   });
   return data?.filter((person) => person.status !== 'revoked').length;
 };
@@ -146,8 +156,13 @@ const expiryCopy = (isoDate: string): string | undefined => {
 };
 
 export type RevisionCollaboratorsProps = {
-  /** The Tau Cloud project being shared; its id is its repository path there. */
-  readonly projectId: string;
+  /** The Tau Cloud project being shared; its id is its repository path there. Never a working copy's route key. */
+  readonly projectId: ProjectId;
+};
+
+export type ProjectPeopleWithAccessProps = {
+  /** The Tau Cloud project the open copy holds (`useProject().cloudProjectId`), or `undefined` while it is not known. */
+  readonly cloudProjectId: ProjectId | undefined;
 };
 
 /**
@@ -648,14 +663,21 @@ function IssuedInviteLink({
  * GitHub-backed project has an owner but no cloud project to invite anybody
  * to, and a project with no backup has neither.
  *
- * @param props - The project being shared.
- * @returns The section, or nothing for anyone who cannot invite.
+ * @param props - The cloud project being shared, once it is known.
+ * @returns The section, or nothing for anyone who cannot invite, or while the cloud project is not known.
  */
-export function ProjectPeopleWithAccess({ projectId }: RevisionCollaboratorsProps): React.JSX.Element | undefined {
+export function ProjectPeopleWithAccess({
+  cloudProjectId,
+}: ProjectPeopleWithAccessProps): React.JSX.Element | undefined {
   const status = useRevisionStatus();
   const role = useProjectRole();
-  if (role !== 'owner' || status?.remote.kind !== 'tau' || status.remote.phase !== 'connected') {
+  if (
+    cloudProjectId === undefined ||
+    role !== 'owner' ||
+    status?.remote.kind !== 'tau' ||
+    status.remote.phase !== 'connected'
+  ) {
     return undefined;
   }
-  return <RevisionCollaborators projectId={projectId} />;
+  return <RevisionCollaborators projectId={cloudProjectId} />;
 }

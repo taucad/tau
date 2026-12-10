@@ -127,7 +127,14 @@ import { actorFor, hostRevisionActor, revisionUserActorSchema } from '#revision-
 import { gateRevisionEngine, observeRevisionEngineFailures } from '#revision-engine-failures.js';
 import type { RevisionEngineFailure } from '#revision-engine-failures.js';
 import type { HostRevisionActorResolver } from '#revision-actor.js';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+
+/*
+ * The project's id as the identity record names it, read as the cloud project it addresses (route-key cloud identity
+ * D11): Tau Cloud's builders take a parsed `ProjectId`, so an id that is not one fails here rather than in a request.
+ */
+const cloudProjectOf = (projectId: string): ProjectId => projectIdSchema.parse(projectId);
 
 /**
  * How this host reads and writes `.tau/parameters/**` for the per-key merge (D12).
@@ -830,7 +837,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
      */
     completeChanges: options.watchWorkspace !== false,
     parameters: parameterCodec,
-    ...(apiBaseUrl === undefined ? {} : { remoteUrl: (id: string) => tauRemoteUrl(apiBaseUrl, id) }),
+    ...(apiBaseUrl === undefined ? {} : { remoteUrl: (id: string) => tauRemoteUrl(apiBaseUrl, cloudProjectOf(id)) }),
     ...(cloudApiBaseUrl === undefined || options.tauCredential === undefined
       ? {}
       : {
@@ -859,7 +866,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
               : readRemoteStorageOverHttp(
                   cloudApiBaseUrl,
                   { kind: 'bearer', authorization: credential.authorization },
-                  projectId,
+                  cloudProjectOf(projectId),
                 );
           },
           registerRemoteProject: async (id: string) => {
@@ -872,7 +879,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
               cloudApiBaseUrl,
               { kind: 'bearer', authorization: credential.authorization },
               {
-                id,
+                id: cloudProjectOf(id),
                 name: readManifestField(options.workspaceRoot, 'name'),
                 ...registrationOrigin(await port.listRemotes()),
               },
@@ -2372,7 +2379,8 @@ export const openProjectRevisions = async (
   }
   const { apiBaseUrl, apiToken } = options;
   const remoteUrl =
-    options.remoteUrl ?? (apiBaseUrl === undefined ? undefined : (id: string) => tauRemoteUrl(apiBaseUrl, id));
+    options.remoteUrl ??
+    (apiBaseUrl === undefined ? undefined : (id: string) => tauRemoteUrl(apiBaseUrl, cloudProjectOf(id)));
   const publishPublication =
     options.publishPublication ??
     (apiBaseUrl === undefined || apiToken === undefined
@@ -2389,7 +2397,7 @@ export const openProjectRevisions = async (
             apiBaseUrl,
             { kind: 'bearer', authorization: `Bearer ${apiToken}` },
             {
-              id,
+              id: cloudProjectOf(id),
               name: readManifestField(options.workspaceRoot, 'name'),
               ...registrationOrigin(await port.listRemotes()),
             },

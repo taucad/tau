@@ -779,7 +779,7 @@
         "cwd": "{workspaceRoot}/apps/ui-e2e",
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
-          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts src/chat-isolated-workspace.spec.ts src/chat-questions.spec.ts src/chat-todo-list.spec.ts",
+          "vitest run --config vitest.config.ts --project chromium src/browser-agent-host.spec.ts src/chat-isolated-workspace.spec.ts src/chat-questions.spec.ts src/chat-todo-list.spec.ts src/chat-file-delivery.spec.ts",
           "vitest run --config vitest.config.ts --project firefox src/browser-agent-host.spec.ts src/chat-isolated-workspace.spec.ts",
           "vitest run --config vitest.config.ts --project webkit-smoke src/browser-agent-host.spec.ts src/chat-isolated-workspace.spec.ts"
         ],
@@ -797,14 +797,14 @@
     "test:e2e:browser-host-chat": {
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. chat-isolated-workspace, red on 11-25 (#2283, #2969), has its own row, test:e2e:browser-host-isolated-workspace. browser-agent-host, 9.7 to 14 min alone, runs as three rows split by its top-level describe blocks, test:e2e:browser-agent-host-1 to -3 (re-admitted after #2890 and #2297).",
+        "description": "The passing files of test:e2e:browser-host as their own row (CI decomposition DC-27): chat-questions and chat-todo-list, which passed on every e2e-nightly from 11-22 to 11-25 (five runs) in at most 1.0 and 0.6 min. They run as test:e2e:browser-host runs them (its env fixture with TAU_E2E_HOST_TIER, ui:build first, the chromium instance, the only one that target gives them), and test:e2e:browser-host still runs every file. chat-isolated-workspace, red on 11-25 (#2283, #2969), has its own row, test:e2e:browser-host-isolated-workspace. browser-agent-host, 9.7 to 14 min alone, runs as three rows split by its top-level describe blocks, test:e2e:browser-agent-host-1 to -3 (re-admitted after #2890 and #2297). chat-file-delivery (chat file delivery blueprint WP5) joined after chat-todo-list, on the same scripted gateway.",
         "browsers": ["chromium"]
       },
       "options": {
         "cwd": "{workspaceRoot}/apps/ui-e2e",
         "commands": [
           "pnpm --dir ../.. exec nx run ui:build",
-          "vitest run --config vitest.config.ts --project chromium src/chat-questions.spec.ts src/chat-todo-list.spec.ts"
+          "vitest run --config vitest.config.ts --project chromium src/chat-questions.spec.ts src/chat-todo-list.spec.ts src/chat-file-delivery.spec.ts"
         ],
         "parallel": false,
         "env": {

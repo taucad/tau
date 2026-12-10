@@ -409,6 +409,11 @@ export class MetricsService {
     unit: TauMetrics.agentTokens.unit,
   });
 
+  public readonly agentUndeliveredExports = this.clientMeter.createCounter(TauMetrics.agentUndeliveredExports.name, {
+    description: TauMetrics.agentUndeliveredExports.description,
+    unit: TauMetrics.agentUndeliveredExports.unit,
+  });
+
   public readonly agentErrors = this.clientMeter.createCounter(TauMetrics.agentErrors.name, {
     description: TauMetrics.agentErrors.description,
     unit: TauMetrics.agentErrors.unit,

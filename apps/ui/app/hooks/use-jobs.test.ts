@@ -1,5 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import {
   fetchDurableJobPage,
   fetchJobArtifact,
@@ -10,11 +13,19 @@ import {
 import { createJobProjection } from '@taucad/ui-core/lib/jobs-projection';
 import type { DurableJobRead, JobArtifact, JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
 
-const mocks = vi.hoisted(() => ({ projectId: 'project-1' }));
+const project1 = projectIdSchema.parse('proj_JobsOneJobsOneJobsOn0');
+const project2 = projectIdSchema.parse('proj_JobsTwoJobsTwoJobsTw0');
+/* The open copy's route key and the cloud project it holds. */
+const mocks = vi.hoisted((): { routeKey: string; cloudProjectId: ProjectId | undefined } => ({
+  routeKey: 'route-key',
+  cloudProjectId: undefined,
+}));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- ENV/TAU_API_URL mirror environment.config's exported contract.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.example' } }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ projectId: mocks.projectId }) }));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ projectId: mocks.routeKey, cloudProjectId: mocks.cloudProjectId }),
+}));
 
 const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
@@ -71,6 +82,7 @@ const terminalPage = (): DurableJobRead => ({
 
 describe('jobs HTTP transport', () => {
   it('should restart project polling when the project changes', async () => {
+    mocks.cloudProjectId = project1;
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]));
     const mounted = renderHook(() => useJobs());
     try {
@@ -78,7 +90,7 @@ describe('jobs HTTP transport', () => {
         expect(fetcher).toHaveBeenCalledTimes(1);
       });
 
-      mocks.projectId = 'project-2';
+      mocks.cloudProjectId = project2;
       mounted.rerender();
 
       await waitFor(() => {
@@ -90,11 +102,41 @@ describe('jobs HTTP transport', () => {
             'projectId',
           ),
         ),
-      ).toEqual(['project-1', 'project-2']);
+      ).toEqual([project1, project2]);
     } finally {
       mounted.unmount();
       fetcher.mockRestore();
-      mocks.projectId = 'project-1';
+      mocks.cloudProjectId = undefined;
+    }
+  });
+
+  /* Route-key cloud identity: the open copy's route key named the jobs listing, which no cloud project matches. */
+  it("should poll a working copy's jobs by its cloud project, and nothing before that is known", async () => {
+    const copy = mintWorkingCopyFixture();
+    mocks.routeKey = copy.routeKey;
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]));
+    const mounted = renderHook(() => useJobs());
+    try {
+      await waitFor(() => {
+        expect(mounted.result.current.isLoading).toBe(false);
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+
+      mocks.cloudProjectId = copy.projectId;
+      mounted.rerender();
+      await waitFor(() => {
+        expect(fetcher).toHaveBeenCalledOnce();
+      });
+      const [request] = fetcher.mock.calls[0] ?? [];
+      const url = typeof request === 'string' || request instanceof URL ? request.toString() : request?.url;
+      expect(url).toContain(`projectId=${copy.projectId}`);
+      expect(url).not.toContain(copy.routeKey);
+    } finally {
+      mounted.unmount();
+      fetcher.mockRestore();
+      mocks.routeKey = 'route-key';
+      mocks.cloudProjectId = undefined;
+      copy.forget();
     }
   });
 

@@ -12,7 +12,7 @@
  * rows are that host difference.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -23,6 +23,10 @@ import {
   RevisionCollaborators,
 } from '#routes/w.$workspace.$project/revision-collaborators.js';
 import type { ProjectAccessRole } from '#hooks/use-cloud-projects.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+
+const collaboratorProject = projectIdSchema.parse('proj_CollabCollabCollab100');
 
 type Viewer = { role: ProjectAccessRole | undefined; remote: Pick<RemoteFacet, 'kind' | 'phase'> };
 
@@ -69,7 +73,7 @@ const answer = (
   return fetchMock;
 };
 
-const renderPanel = (element: React.JSX.Element = <RevisionCollaborators projectId='proj_1' />): void => {
+const renderPanel = (element: React.JSX.Element = <RevisionCollaborators projectId={collaboratorProject} />): void => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <TooltipProvider>{element}</TooltipProvider>
@@ -199,7 +203,7 @@ describe('RevisionCollaborators', () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:4000/v1/projects/proj_1/collaborators/teammate%40example.test',
+        `http://localhost:4000/v1/projects/${collaboratorProject}/collaborators/teammate%40example.test`,
         expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ role: 'read' }) }),
       );
     });
@@ -256,7 +260,7 @@ describe('RevisionCollaborators', () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:4000/v1/projects/proj_1/collaborators/teammate%40example.test',
+        `http://localhost:4000/v1/projects/${collaboratorProject}/collaborators/teammate%40example.test`,
         expect.objectContaining({ method: 'DELETE' }),
       );
     });
@@ -343,7 +347,7 @@ describe('RevisionCollaborators', () => {
 
     expect(await screen.findByRole('textbox', { name: 'Invite link for teammate@example.test' })).toBeDefined();
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:4000/v1/projects/proj_1/collaborators',
+      `http://localhost:4000/v1/projects/${collaboratorProject}/collaborators`,
       expect.objectContaining({ method: 'POST' }),
     );
   });
@@ -372,7 +376,7 @@ describe('RevisionCollaborators', () => {
 describe('ProjectPeopleWithAccess', () => {
   it('lists people and invites in Share for the owner of a Tau Cloud project', async () => {
     answer([teammate]);
-    renderPanel(<ProjectPeopleWithAccess projectId='proj_1' />);
+    renderPanel(<ProjectPeopleWithAccess cloudProjectId={collaboratorProject} />);
 
     const section = screen.getByRole('region', { name: 'Collaborators' });
     expect(section.querySelector('[data-slot=share-people]')).not.toBeNull();
@@ -392,6 +396,25 @@ describe('ProjectPeopleWithAccess', () => {
     expect(screen.getByRole('list', { name: 'Collaborators' })).toHaveTextContent('teammate@example.test');
   });
 
+  /* Route-key cloud identity S3: the open copy's route key named the listing, and the API answered 404. */
+  it('lists a working copy’s people by the cloud project it holds, and nothing before that is known', async () => {
+    const copy = mintWorkingCopyFixture();
+    const fetchMock = answer([teammate]);
+    renderPanel(<ProjectPeopleWithAccess cloudProjectId={undefined} />);
+    expect(screen.queryByRole('region', { name: 'Collaborators' })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    cleanup();
+
+    renderPanel(<ProjectPeopleWithAccess cloudProjectId={copy.projectId} />);
+    expect(await screen.findByText('teammate@example.test')).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://localhost:4000/v1/projects/${copy.projectId}/collaborators`,
+      expect.anything(),
+    );
+    expect(fetchMock.mock.calls.every(([url]) => !String(url).includes(copy.routeKey))).toBe(true);
+    copy.forget();
+  });
+
   /* N4: every route behind it needs `owner` and a Tau Cloud project. */
   it.each([
     { name: 'a write collaborator', role: 'write', kind: 'tau', phase: 'connected' },
@@ -403,7 +426,7 @@ describe('ProjectPeopleWithAccess', () => {
     const fetchMock = answer([teammate]);
     viewer.role = role;
     viewer.remote = { kind, phase };
-    renderPanel(<ProjectPeopleWithAccess projectId='proj_1' />);
+    renderPanel(<ProjectPeopleWithAccess cloudProjectId={collaboratorProject} />);
 
     expect(screen.queryByRole('region', { name: 'Collaborators' })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();

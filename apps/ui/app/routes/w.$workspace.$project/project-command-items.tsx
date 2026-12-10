@@ -103,7 +103,7 @@ function ProjectCommandPaletteItemsReady({ paletteId }: { readonly paletteId: st
     revisionStatus.sync.hasAppliedRemote === true &&
     (projectRole === 'owner' || projectRole === 'write');
   const publishCapture = usePublishCloudProjectPreview({
-    projectId,
+    routeKey: projectId,
     captureEnabled: canPublishCapture,
     backfill: false,
     enabled: canPublishCapture && revisionStatus.sync.state === 'backedUp',

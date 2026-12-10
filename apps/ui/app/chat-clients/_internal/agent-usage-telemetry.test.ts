@@ -216,6 +216,88 @@ describe('trackAgentTurn', () => {
     expect(listeners.size).toBe(0);
   });
 
+  describe('undelivered exports', () => {
+    const stlExport = (callId: string) =>
+      tauToolRows(callId, 'export_model', {
+        input: { targetFile: 'main.scad', to: 'stl' },
+        output: {
+          to: 'stl',
+          exportId: 'stl',
+          files: [
+            { name: 'main.stl', mimeType: 'model/stl', artifactPath: '.tau/artifacts/x/main.stl', byteLength: 9 },
+          ],
+        },
+      });
+    const jsonExport = (callId: string) =>
+      tauToolRows(callId, 'export_model', {
+        input: { targetFile: 'main.ts', to: 'netlist' },
+        output: {
+          to: 'netlist',
+          exportId: 'netlist',
+          files: [{ name: 'main.json', mimeType: 'application/json', artifactPath: '.tau/artifacts/x/main.json' }],
+        },
+      });
+    const handOver = (callId: string) =>
+      tauToolRows(callId, 'send_files', {
+        input: { caption: 'The part as STL', files: [{ path: '.tau/artifacts/x/main.stl' }] },
+        output: { files: [{ path: '.tau/artifacts/x/main.stl', name: 'main.stl', mimeType: 'model/stl' }] },
+      });
+    const settle = (
+      runId: string,
+      rows: ReadonlyArray<Record<string, unknown>>,
+      options?: Parameters<typeof harness>[1],
+    ) => {
+      /* Usage-metrics consent unless the case says otherwise: the flag rides on it. */
+      const { publish, report } = harness(runId, options ?? { usageMetrics: { kernelId: 'openscad' } });
+      publish([lifecycleRow(0, 'admitted', runId), lifecycleRow(0, 'running', runId)], 1200);
+      publish([...rows, lifecycleRow(0, 'completed', runId)], 2000);
+      return (report.mock.calls[0]![0] as Extract<ClientMetricEntry, { name: 'agent.turn' }>).detail;
+    };
+
+    it('should flag a turn that settles with a binary export and no hand-over', () => {
+      expect(settle('run_undelivered', stlExport('x1'))).toMatchObject({ undeliveredExport: true });
+    });
+
+    it('should carry the flag only with usage-metrics consent, as tool_calls carries Tau’s tool names', () => {
+      const unconsented = settle('run_unconsented', stlExport('x1'), {});
+
+      expect(unconsented).not.toHaveProperty('undeliveredExport');
+      expect(unconsented.toolCalls).toEqual([{ kind: 'execute', status: 'completed', count: 1 }]);
+      expect(settle('run_consented', stlExport('x1')).toolCalls).toEqual([
+        { kind: 'execute', tool: 'export_model', status: 'completed', count: 1 },
+      ]);
+    });
+
+    it('should not flag a turn that hands its export over', () => {
+      expect(settle('run_delivered', [...stlExport('x1'), ...handOver('s1')])).not.toHaveProperty('undeliveredExport');
+    });
+
+    it('should not flag a turn whose only export the person can read inline', () => {
+      expect(settle('run_json', jsonExport('x1'))).not.toHaveProperty('undeliveredExport');
+    });
+
+    it('should flag a turn whose hand-over failed', () => {
+      const failed = handOver('s1').map((row, index) =>
+        index === 1
+          ? logRow(0, {
+              type: 'message.appended',
+              message: {
+                id: 's1-out',
+                role: 'tool-output',
+                toolCallId: 's1',
+                toolName: 'send_files',
+                content: { errorCode: 'FILE_NOT_FOUND', message: 'No such file' },
+                isError: true,
+              },
+            })
+          : row,
+      );
+      expect(settle('run_failed_handover', [...stlExport('x1'), ...failed])).toMatchObject({
+        undeliveredExport: true,
+      });
+    });
+  });
+
   it('tells onSettled the chat’s turns and whether the turn evaluated, after reporting it', () => {
     const order: string[] = [];
     const onSettled = vi.fn(() => order.push('settled'));

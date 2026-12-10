@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import {
   assertCloudProjectActive,
+  CloudProjectUnresolvedError,
   cloudProjectsQueryKeyFor,
   fetchCloudProjects,
   useCloudProjects,
@@ -15,6 +16,12 @@ import { canOpenCloudProject, getCloudDeletionState, tauCloudIntent } from '#lib
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+
+const oldProject = projectIdSchema.parse('proj_old000000000000000000');
+const malformedProject = projectIdSchema.parse('proj_malformed000000000000');
+const otherProject = projectIdSchema.parse('proj_otherproject000000000');
+const otherOnlyProject = projectIdSchema.parse('proj_otheronly000000000000');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -24,7 +31,7 @@ vi.mock('#cloud/commercial-features.js', () => ({
 }));
 
 const project: CloudProject = {
-  id: 'legacy-project',
+  id: projectIdSchema.parse('proj_LegacyProjectKept0001'),
   name: 'Kept bracket',
   role: 'owner',
   canDeleteCloud: true,
@@ -82,11 +89,15 @@ afterEach(() => {
 describe('cloud project deletion', () => {
   it('should fail closed for absent or non-boolean capability despite the owner display fallback', async () => {
     fetchMock.mockResolvedValue(
-      Response.json([{ id: 'old', name: 'Old' }, { id: 'malformed', name: 'Malformed', canDeleteCloud: 'true' }, null]),
+      Response.json([
+        { id: oldProject, name: 'Old' },
+        { id: malformedProject, name: 'Malformed', canDeleteCloud: 'true' },
+        null,
+      ]),
     );
     expect(await fetchCloudProjects()).toEqual([
-      { id: 'old', name: 'Old', role: 'owner', canDeleteCloud: false, cloudState: 'active' },
-      { id: 'malformed', name: 'Malformed', role: 'owner', canDeleteCloud: false, cloudState: 'active' },
+      { id: oldProject, name: 'Old', role: 'owner', canDeleteCloud: false, cloudState: 'active' },
+      { id: malformedProject, name: 'Malformed', role: 'owner', canDeleteCloud: false, cloudState: 'active' },
     ]);
     const { wrapper } = createWrapper();
     const { result } = renderHook(useDeleteCloudProject, { wrapper });
@@ -135,7 +146,7 @@ describe('cloud project deletion', () => {
     const otherCopy = 'wc_otherproject000000000';
     tauCloudIntent.set(project.id, 'open');
     tauCloudIntent.set(copy, 'default', project.id);
-    tauCloudIntent.set(otherCopy, 'default', 'other-project');
+    tauCloudIntent.set(otherCopy, 'default', otherProject);
     serverState = 'deleted';
     fetchMock.mockImplementation(async () => Response.json({ projectId: project.id, state: 'deleted' }));
     const { wrapper } = createWrapper();
@@ -206,6 +217,27 @@ describe('cloud project deletion', () => {
     await expect(assertCloudProjectActive(mintedKey)).resolves.toBeUndefined();
   });
 
+  /* Route-key cloud identity S11: a minted key whose row is not read yet named itself, which no listing or receipt holds. */
+  it('should ask again, never refuse, while a working copy names no project yet', async () => {
+    const copy = mintWorkingCopyFixture({ remember: false });
+    fetchMock.mockResolvedValue(Response.json([{ ...project, id: copy.projectId }]));
+
+    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toBeInstanceOf(CloudProjectUnresolvedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("should fence a working copy by its cloud project's deletion receipt, never by its route key", async () => {
+    const copy = mintWorkingCopyFixture();
+    localStorage.setItem(
+      'tau:cloud-project-deletions:owner',
+      JSON.stringify([{ id: copy.projectId, name: 'Kept bracket', state: 'deleting' }]),
+    );
+
+    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toThrow('being deleted');
+    expect(canOpenCloudProject(copy.routeKey)).toBe(false);
+    copy.forget();
+  });
+
   it('should discard stale active listings after authoritative deletion', async () => {
     const { wrapper, client } = createWrapper();
     const view = renderHook(useDeleteCloudProject, { wrapper });
@@ -223,7 +255,7 @@ describe('cloud project deletion', () => {
 
   it('should invalidate only the initiating account and keep its receipt out of another account', async () => {
     const { wrapper, client } = createWrapper();
-    client.setQueryData(cloudProjectsQueryKeyFor('other'), [{ id: 'other-project', name: 'Other', role: 'owner' }]);
+    client.setQueryData(cloudProjectsQueryKeyFor('other'), [{ id: otherProject, name: 'Other', role: 'owner' }]);
     const invalidation = vi.spyOn(client, 'invalidateQueries');
     const view = renderHook(useDeleteCloudProject, { wrapper });
     await act(async () => {
@@ -235,7 +267,7 @@ describe('cloud project deletion', () => {
     });
     expect(getCloudDeletionState(project.id)).toBeUndefined();
     expect(client.getQueryData(cloudProjectsQueryKeyFor('other'))).toEqual([
-      { id: 'other-project', name: 'Other', role: 'owner' },
+      { id: otherProject, name: 'Other', role: 'owner' },
     ]);
   });
 
@@ -342,8 +374,12 @@ describe('cloud project deletion', () => {
     expect(getCloudDeletionState(project.id)).toBeUndefined();
     expect(localStorage.getItem('tau:cloud-project-deletions:owner')).toBeNull();
     expect(localStorage.getItem('tau:cloud-project-deletions:other')).toBeNull();
-    fetchMock.mockImplementation(async () => Response.json([{ id: 'other-only', name: 'Other only', role: 'owner' }]));
-    expect(await fetchCloudProjects()).toEqual([expect.objectContaining({ id: 'other-only', cloudState: 'active' })]);
+    fetchMock.mockImplementation(async () =>
+      Response.json([{ id: otherOnlyProject, name: 'Other only', role: 'owner' }]),
+    );
+    expect(await fetchCloudProjects()).toEqual([
+      expect.objectContaining({ id: otherOnlyProject, cloudState: 'active' }),
+    ]);
   });
 
   it('should stop an old account listing when the account changes during status recovery', async () => {

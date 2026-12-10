@@ -28,7 +28,7 @@ import {
 } from '@taucad/agent-tools/runtime';
 import { catalogKernelOfRuntimeKernel } from '@taucad/types/constants';
 import { kernelPackageFiles } from '#utils/kernel-package-files.js';
-import type { RuntimeAgentClient } from '@taucad/agent-tools/runtime';
+import type { RuntimeAgentClient, RuntimeAgentImageJob } from '@taucad/agent-tools/runtime';
 import { createRuntimeClient } from '@taucad/runtime/client';
 import type { AnyRuntimeDefinition } from '@taucad/runtime/worker';
 import { createParameterSetActor } from '@taucad/parameters/set-machine';
@@ -70,7 +70,8 @@ import {
 import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js';
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
-import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
@@ -678,6 +679,26 @@ const createRuntimeFsLike = (proxy: RuntimeFsSource): FsLike => {
   };
 };
 
+type GlbWebpExportOptions = Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'];
+
+/**
+ * An agent image job's options with plain-array cameras, as the image service takes them. Each camera keeps its own
+ * projection, so an isometric angle in a batch renders in perspective exactly as the single-view path does.
+ *
+ * @param exportOptions - A capture's or a card picture's options.
+ * @returns The same options with fresh camera vectors.
+ * @internal
+ */
+export const materializeImageOptions = (
+  exportOptions: Extract<RuntimeAgentImageJob, { sourceFormat: 'glb' }>['exportOptions'],
+): GlbWebpExportOptions =>
+  exportOptions.mode === 'single'
+    ? { ...exportOptions, camera: materializeCaptureCamera(exportOptions.camera) }
+    : {
+        ...exportOptions,
+        views: exportOptions.views.map((view) => ({ ...view, camera: materializeCaptureCamera(view.camera) })),
+      };
+
 const createRuntimeRpcClients = (options: {
   readonly runtimeClient: RuntimeAgentClient;
   readonly imageService: HeadlessImageService;
@@ -689,32 +710,15 @@ const createRuntimeRpcClients = (options: {
       if (job.sourceFormat === 'svg') {
         return options.imageService.export(job);
       }
-      if (job.exportOptions.mode === 'single') {
-        const { camera } = job.exportOptions;
-        const exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'] = {
-          ...job.exportOptions,
-          mode: 'single',
-          camera: materializeCaptureCamera(camera),
-        };
-        return options.imageService.export({ ...job, exportOptions });
-      }
-      const exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'] = {
-        ...job.exportOptions,
-        mode: 'batch',
-        views: job.exportOptions.views.map((view) => ({
-          id: view.id,
-          label: view.label,
-          camera: {
-            framing: 'bounds',
-            direction: [view.camera.direction[0], view.camera.direction[1], view.camera.direction[2]],
-            up: [view.camera.up[0], view.camera.up[1], view.camera.up[2]],
-            margin: view.camera.margin,
-            projection: { kind: 'orthographic' },
-          },
-        })),
-      };
-      return options.imageService.export({ ...job, exportOptions });
+      /* A capture, and a delivery card's picture, go to the image service as an explicit capture: queued, cached and failed alike. */
+      return options.imageService.export({
+        ...job,
+        kind: 'capture',
+        exportOptions: materializeImageOptions(job.exportOptions),
+      });
     },
+    /* The image worker starts with the export or send_files call, not inside its render budget. */
+    warmImageRuntime: true,
     mapRuntimeError: (error) => toRpcError(error),
   });
 };
@@ -827,6 +831,19 @@ export const hostBuildOf = (release: string | undefined): string | undefined => 
   const label = release ?? readBuildRelease();
   return label === unknownBuildRelease ? undefined : label;
 };
+
+/**
+ * The project this worker's gateway receipts and print requests name: the open copy's project, which the project
+ * storage carries beside the route's key (W7), never the route's key itself (route-key cloud identity S8). A working
+ * copy's route key (`wc_…`) is a device-local key that `GET /v1/projects` never lists and no `tau.json` holds.
+ *
+ * @param provide - The project storage the page provided.
+ * @returns The project id, or `undefined` when the storage names none: receipts then name no project, and no print
+ *   context is passed, so nothing guesses one.
+ */
+export const agentProjectOf = (
+  provide: Readonly<{ projectStorage: Readonly<{ projectId: string }> }>,
+): ProjectId | undefined => projectIdSchema.safeParse(provide.projectStorage.projectId).data;
 
 /**
  * The host labels every gateway call from this worker carries (LW17): the browser host, and the same build its evidence
@@ -1017,6 +1034,7 @@ const composeProjectHost = async (
     parameterActorFor,
   });
   const webResearch = createGatewayWebResearchClient({ baseUrl: provide.gatewayBaseUrl });
+  const agentProject = agentProjectOf(provide);
   /* The registry over one filesystem: the project's own, or an attempt's checkout its placement granted (W8 G09). */
   const toolRegistryOver = (
     provider: FileSystemProvider & Pick<ComposedView, 'pendingPaths'>,
@@ -1060,17 +1078,21 @@ const composeProjectHost = async (
       parameters,
       ...(residentRuntime === undefined ? {} : { machines: residentRuntime.machines }),
       machineSettings: preferences,
-      print: {
-        /* The established project ID every print request from this project's agent names (blueprint D5). An attempt reads
-         * its artifact from the checkout its placement granted. */
-        projectId: provide.authority.projectId,
-        readArtifact: async ({ path, signal }) => {
-          signal.throwIfAborted();
-          const bytes = await record.readFile(assertRootedPath(path));
-          signal.throwIfAborted();
-          return bytes;
-        },
-      },
+      /* The established project ID every print request from this project's agent names (blueprint D5): the `tau.json`
+       * id, never the route's key. An attempt reads its artifact from the checkout its placement granted. */
+      ...(agentProject === undefined
+        ? {}
+        : {
+            print: {
+              projectId: agentProject,
+              readArtifact: async ({ path, signal }: Readonly<{ path: string; signal: AbortSignal }>) => {
+                signal.throwIfAborted();
+                const bytes = await record.readFile(assertRootedPath(path));
+                signal.throwIfAborted();
+                return bytes;
+              },
+            },
+          }),
       revisions,
       /* The registry lists `test_model` whatever the chat's testing switch says. The declared tool list is part of
        * the cached prefix, so the switch masks the call (the admission's tool choice) and never the listing.
@@ -1152,7 +1174,7 @@ const composeProjectHost = async (
   const gatewayOptions = {
     baseUrl: provide.gatewayBaseUrl,
     /* The project every receipt from this worker attributes to: the id `GET /v1/projects` lists. */
-    projectId: provide.authority.projectId,
+    projectId: agentProject,
     model: provide.model,
     /* A prompt or tool text change under another release is a `definitions` prefix break, not a mode change. */
     release: hostBuildOf(provide.release),

@@ -13,10 +13,14 @@ import {
   captureFilesToDataUrls,
   materializeCaptureCamera,
 } from '@taucad/agent-tools/capture';
+import type { ScreenshotAngle } from '@taucad/chat/schemas/tools/screenshot';
 import { HeadlessImageService } from '#services/headless-image.service.js';
 import type { HeadlessImageJob } from '#services/headless-image.service.js';
 
 type GlbWebpOptions = Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'];
+/** The agent recipe's inputs this probe varies: `screenshot`'s angles and the square size. */
+type ProbeRecipe = { readonly angles: readonly ScreenshotAngle[]; readonly size: number };
+
 type BatchGlbView = NonNullable<Extract<GlbWebpOptions, { mode: 'batch' }>['views']>[number];
 const copyVector = (vector: readonly [number, number, number]): [number, number, number] => [
   vector[0],
@@ -25,7 +29,7 @@ const copyVector = (vector: readonly [number, number, number]): [number, number,
 ];
 
 /** Materialize the shared immutable recipe as the runtime image job's mutable tuple input. */
-const captureOptions = (recipe: { readonly mode: 'single' | 'multi_angle'; readonly size: number }): GlbWebpOptions => {
+const captureOptions = (recipe: ProbeRecipe): GlbWebpOptions => {
   const options = buildCaptureExportOptions(recipe);
   return options.mode === 'batch'
     ? {
@@ -38,7 +42,7 @@ const captureOptions = (recipe: { readonly mode: 'single' | 'multi_angle'; reado
               direction: copyVector(view.camera.direction),
               up: copyVector(view.camera.up),
               margin: view.camera.margin,
-              projection: { kind: 'orthographic' },
+              projection: { ...view.camera.projection },
             },
           }),
         ),
@@ -56,16 +60,16 @@ export type HeadlessCaptureProbeOutcome =
 /** One capture through the real service, reported as data rather than thrown. */
 export const runHeadlessCaptureProbe = async (
   content: Uint8Array<ArrayBuffer>,
-  requested?: { readonly mode: 'single' | 'multi_angle'; readonly size: number },
+  requested?: ProbeRecipe,
 ): Promise<HeadlessCaptureProbeOutcome> => {
   // 256 is the smallest the annotated recipe accepts; the `screenshot` tool
   // itself uses 1600, which the multi-angle leg drives for real.
-  const recipe = requested ?? ({ mode: 'single', size: 256 } as const);
+  const recipe = requested ?? ({ angles: ['isometric'], size: 256 } as const);
   const service = new HeadlessImageService();
   try {
     const files = await service.export({
       kind: 'capture',
-      identity: `headless-capture-probe:${recipe.mode}:${String(recipe.size)}`,
+      identity: `headless-capture-probe:${recipe.angles.join(',')}:${String(recipe.size)}`,
       sourceFormat: 'glb',
       sourcePath: 'main.scad',
       geometryHash: 'probe',
@@ -97,7 +101,7 @@ export const runEncodeProbe = (bytes: Uint8Array<ArrayBuffer>): HeadlessCaptureP
 
 type ProbeRequest = {
   readonly mode?: 'capture' | 'encode';
-  readonly recipe?: { readonly mode: 'single' | 'multi_angle'; readonly size: number };
+  readonly recipe?: ProbeRecipe;
   readonly content: Uint8Array<ArrayBuffer>;
 };
 

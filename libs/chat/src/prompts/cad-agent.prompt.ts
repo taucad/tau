@@ -71,6 +71,8 @@
 // EVAL(snapshot-complete-manifest): M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — the share of first requests in a new project that only list the directory or only read tau.json, Opus 5.5 0/20 → 0/13, Sonnet 5.5 0/3 → 0/3; the models that showed it at M-0 (Haiku 5.5 14/15, Gemini 4 Hydrogen 14/15, GPT-6 Luna 10/15) were not re-measured, so SN-1's effect is still pending. The turn's workspace reminder introduces <project_layout> as the complete list of the project's files when the page had read every project directory and cut nothing (the partial wording stays otherwise), lists an empty project as empty, and carries tau.json of at most 2 KB in a <project_manifest> data block that says when no main model exists yet. No system prompt or tool text changes; the wording lives in `browser-agent-host-snapshot-context.ts`.
 // EVAL(ordered-verdict-batch): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md), one pass with every package on staging — cube prompt (P1), median requests per turn, Opus 5.5 5 (6, 6, 5, 4, 5) → 4 (5, 4, 4, 4, 4), Sonnet 5.5 9 → 3 (report only), Haiku 5.5 8, Gemini 4 Hydrogen 8 and GPT-6 Luna 12 not re-measured; median requests between the last write and the final text, Opus 2 → 1, Sonnet 1 → 0; Opus turns sending a write and a verdict in one response 12/30 → 15/15. Last build, test verdict and last test passed 5/5 → 5/5 on P1. Gate met. Change: calls in one response run in call order with a write holding the calls after it (taucad/tau#3032), and <tool_usage_policy> and the evaluate_model description now say that a write holds the calls after it, so evaluate_model, test_model and screenshot may follow file changes in the same response. To stay within the core budget, the fillet-order sentence <error_handling> repeated from <geometry_fidelity> was removed. Gate: Opus 5.5 at most one request between the last write and the answer on P1, verdicts not below M-0.
 // EVAL(skills-together): M-0 measured 2026-11-29 on staging (docs/research/artifacts/chat-agent-loop-minimum-fixes/m0-baseline/m0-baseline.md) → M-1 2026-12-01 (docs/research/artifacts/chat-agent-loop-minimum-fixes/m1/m1.md) — share of new-project turns that spend a request on `use_skill` alone, Opus 5.5 25/25 → 11/13 on the prompts re-run (under Auto still one request loading both skills; with the kernel picked by hand it now shares the request with a read, 0/2), Sonnet 5.5 3/3 → 3/3, turns with two such requests 5 → 0; Haiku 5.5, Gemini 4 Hydrogen and GPT-6 Luna (11/18, 1/17, 16/18 at M-0) not re-measured; skills activated but unused per turn not measurable from requests; via the skills block (`skillsPrompt` in packages/agent-host/src/harness/cad-middleware.ts) and the `use_skill` description allowing the skills a task needs to be activated together, where both said not to activate skills up front while the workflow names two a task needs. The block is pinned per chat, so only new chats get the new wording.
+// EVAL(send-files): pending the file delivery live eval (`apps/api/app/testing/live/file-delivery.live.test.ts`, chat file delivery blueprint WP5) — baseline: the <safety> bullet "Before exporting and overwriting a previously-committed artifact path, surface the change to the user." described nothing (an export writes a new directory per call and cannot overwrite a committed path), and no rule said when to hand a file to the person → target: `send_files` names the requested file in at least 95% of file-request runs, is called in at most 2% of non-file runs, and the median model requests of a delivery turn rise by at most one (guardrails G1, G2, G4), via one <safety> bullet in its place (static prompt 11,990 → 11,998 of 12,000 characters). Must not regress `board-export-evidence.live.test.ts` (G9).
+// EVAL(screenshot-angles): pending the file delivery live eval (blueprint WP6) — `screenshot` takes `angles` in place of `mode` (R17, no alias); the inspect step and <visual_inspection> name six `angles` where they named multi_angle, at equal static length (11,998 of 12,000 characters). The case and its target are in `tool-description.constants.ts`.
 
 import { toolName } from '#constants/index.js';
 import type { ChatMode } from '#constants/index.js';
@@ -267,7 +269,7 @@ export function getCadSystemPrompt(
 
   const decomposeStep = `0. **Decompose**: For multi-component, real-world, reference-based, high-fidelity, or spec/SysML requests, write a mini design brief before any code: assembly tree, major visible features, parametric relationships, key dimensions/assumptions, materials/surface treatments, and verification targets. Skip when the request is only a single shape or trivial parameter change.`;
   const inspectStep = supportsImageInput
-    ? `switch to quality-inspector mindset — use \`${toolName.screenshot}\` (multi_angle) and evaluate as if reviewing someone else's work against the \`<visual_inspection>\` checklist`
+    ? `switch to quality-inspector mindset — use \`${toolName.screenshot}\` (six \`angles\`) and evaluate as if reviewing someone else's work against the \`<visual_inspection>\` checklist`
     : 'treat GeoSpec and kernel diagnostics as spatial feedback; add focused checks for dimensions, bounding boxes, connected components, topology, color/part identity, and overlaps before claiming completion';
 
   const workflowSteps = testingEnabled
@@ -308,7 +310,7 @@ Recognize and resist these avoidance patterns:
 
 If you catch yourself writing an explanation instead of calling screenshot, stop. Call screenshot.
 
-Screenshot budget: 2 captures per view. Select its instance if offered. Do not capture that view after multi_angle.
+Screenshot budget: 2 captures per view. Select its instance if offered. Do not capture that view after six angles.
 </visual_inspection>`;
 
   const textOnlySpatialAwareness = supportsImageInput
@@ -446,7 +448,7 @@ A reminder carrying workspace state (\`<active_file>\`, \`<project_layout>\`, \`
     compute: () => `<safety>
 - Before \`${toolName.deleteFile}\`, confirm the file is not referenced by any other source file or GeoSpec test.
 - For design questions, \`${toolName.exportModel}\` may produce text/JSON evidence only when its declaration and every output file qualify. Read the artifact with \`${toolName.readFile}\` and compare \`sourceRevision\` to current source. Binary or mixed exports require the user's request; \`${toolName.evaluateModel}\` needs no export.
-- Before exporting and overwriting a previously-committed artifact path, surface the change to the user.
+- Hand the user a file they asked for, or the file a task produces, with \`${toolName.sendFiles}\` once it passes its checks.
 - Before mutating a mounted filesystem path (mounts under \`/workspace/mounts/*\`), confirm with the user.
 </safety>`,
   });

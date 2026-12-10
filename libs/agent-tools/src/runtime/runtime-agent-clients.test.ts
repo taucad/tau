@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CheckedFileWriteResult } from '@taucad/types';
 
 import { createRuntimeAgentClients, createRuntimeParameterAgentClient } from '#runtime/runtime-agent-clients.js';
+import { buildImageWarmup } from '#runtime/card-look.js';
 import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/runtime-agent-clients.js';
 import { glbChunks } from '#runtime/glb-chunks.js';
 import { planetaryGlb } from '#runtime/planetary-glb.fixture.js';
@@ -174,7 +175,10 @@ const clientsFor = (
     exportImage: exporter,
     mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
   });
-  return { ...clients, ...fixture, exporter };
+  /* A 3D capture sends two jobs, the capture and its card pictures; these are the captures, in order. */
+  const captureJobs = () => exporter.mock.calls.map(([job]) => job).filter((job) => job.kind === 'capture');
+  const cardJobs = () => exporter.mock.calls.map(([job]) => job).filter((job) => job.kind === 'card');
+  return { ...clients, ...fixture, exporter, captureJobs, cardJobs };
 };
 
 describe('createRuntimeAgentClients', () => {
@@ -200,7 +204,9 @@ describe('createRuntimeAgentClients', () => {
       errorCode: 'AUTHENTICATION_ERROR',
       message: 'Authentication timeout',
     });
-    await expect(clients.images.captureImages({ targetFile: 'main.kcl', mode: 'single' })).resolves.toMatchObject({
+    await expect(
+      clients.images.captureImages({ targetFile: 'main.kcl', angles: ['isometric'] }),
+    ).resolves.toMatchObject({
       success: false,
       errorCode: 'AUTHENTICATION_ERROR',
       message: 'Authentication timeout',
@@ -406,7 +412,7 @@ describe('createRuntimeAgentClients', () => {
 
     await clients.kernelClient.evaluateModel({ targetFile: 'main.ts' });
     await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single' });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'] });
 
     expect(fixture.open).toHaveBeenCalledTimes(3);
     for (const [input] of fixture.open.mock.calls) {
@@ -438,8 +444,8 @@ describe('createRuntimeAgentClients', () => {
       }),
     });
     const clients = clientsFor(fixture);
-    const blocked = clients.images.captureImages({ targetFile: 'a.ts', mode: 'single' });
-    const sibling = clients.images.captureImages({ targetFile: 'b.ts', mode: 'single' });
+    const blocked = clients.images.captureImages({ targetFile: 'a.ts', angles: ['isometric'] });
+    const sibling = clients.images.captureImages({ targetFile: 'b.ts', angles: ['isometric'] });
     await entered.promise;
     const [mesh, drawing] = await Promise.all([
       clients.graphics.exportModel({ targetFile: 'mesh.ts', to: 'stl' }),
@@ -451,7 +457,7 @@ describe('createRuntimeAgentClients', () => {
     release.resolve();
     await expect(blocked).resolves.toMatchObject({ success: true, images: [{ view: 'model', angle: 'isometric' }] });
     expect(order).toEqual(['a.ts', 'b.ts']);
-    expect(clients.exporter.mock.calls.map(([job]) => job.sourcePath)).toEqual(['b.ts', 'a.ts']);
+    expect(clients.captureJobs().map((job) => job.sourcePath)).toEqual(['b.ts', 'a.ts']);
     for (const document of fixture.documents) {
       expect(document.close).toHaveBeenCalledOnce();
     }
@@ -470,7 +476,7 @@ describe('createRuntimeAgentClients', () => {
     });
     const clients = clientsFor(fixture);
     const pending = clients.images.captureImages(
-      { targetFile: 'cancel.ts', mode: 'single' },
+      { targetFile: 'cancel.ts', angles: ['isometric'] },
       { signal: controller.signal },
     );
     await entered.promise;
@@ -500,7 +506,7 @@ describe('createRuntimeAgentClients', () => {
     });
     const clients = clientsFor(fixture, exporter);
     await expect(
-      clients.images.captureImages({ targetFile: 'drawing.ts', mode: 'single', view: 'drawing' }),
+      clients.images.captureImages({ targetFile: 'drawing.ts', angles: ['isometric'], view: 'drawing' }),
     ).resolves.toMatchObject({
       success: true,
       images: [{ view: 'drawing' }],
@@ -510,12 +516,16 @@ describe('createRuntimeAgentClients', () => {
       exportOptions: { axes: false, scaleBar: true, lengthSymbol: 'cm' },
     });
     await expect(
-      clients.images.captureImages({ targetFile: 'drawing.ts', mode: 'multi_angle', view: 'drawing' }),
+      clients.images.captureImages({
+        targetFile: 'drawing.ts',
+        angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+        view: 'drawing',
+      }),
     ).resolves.toEqual({
       success: true,
       images: [{ view: 'drawing', dataUrl: 'data:image/png;base64,AQ==' }],
       message:
-        'View drawing is a 2D drawing with one canonical view, so multi_angle returned one image; its six camera angles apply to 3D views only.',
+        'View drawing is a 2D drawing with one canonical view, so angles returned one image; camera angles apply to 3D views only.',
     });
     expect(clients.exporter).toHaveBeenCalledTimes(2);
     const unitless = clientsFor(
@@ -526,11 +536,16 @@ describe('createRuntimeAgentClients', () => {
       }),
       exporter,
     );
-    await expect(unitless.images.captureImages({ targetFile: 'drawing.ts', mode: 'multi_angle' })).resolves.toEqual({
+    await expect(
+      unitless.images.captureImages({
+        targetFile: 'drawing.ts',
+        angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+      }),
+    ).resolves.toEqual({
       success: true,
       images: [{ view: 'drawing', dataUrl: 'data:image/png;base64,AQ==' }],
       message:
-        'View drawing is a 2D drawing with one canonical view, so multi_angle returned one image; its six camera angles apply to 3D views only.',
+        'View drawing is a 2D drawing with one canonical view, so angles returned one image; camera angles apply to 3D views only.',
     });
     expect(unitless.exporter.mock.calls[2]?.[0]).toMatchObject({
       exportOptions: { axes: false, scaleBar: false },
@@ -545,7 +560,9 @@ describe('createRuntimeAgentClients', () => {
     ] as const) {
       const clients = clientsFor(runtimeFixture({ render: (_path, view) => rendering(artifact, view) }));
       // oxlint-disable-next-line eslint/no-await-in-loop -- each artifact has an isolated document and exporter.
-      await expect(clients.images.captureImages({ targetFile: 'bad.ts', mode: 'single' })).resolves.toMatchObject({
+      await expect(
+        clients.images.captureImages({ targetFile: 'bad.ts', angles: ['isometric'] }),
+      ).resolves.toMatchObject({
         success: false,
       });
       expect(clients.exporter).not.toHaveBeenCalled();
@@ -561,7 +578,10 @@ describe('createRuntimeAgentClients', () => {
     const clients = clientsFor(fixture, async () =>
       names.map((name) => ({ name: `render-${name}.webp`, mimeType: 'image/webp', bytes: Uint8Array.of(1) })),
     );
-    const result = await clients.images.captureImages({ targetFile: 'mesh.ts', mode: 'multi_angle' });
+    const result = await clients.images.captureImages({
+      targetFile: 'mesh.ts',
+      angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+    });
     expect(clients.exporter.mock.calls[0]?.[0]).toMatchObject({
       content: bytes,
       sourceFormat: 'glb',
@@ -580,7 +600,10 @@ describe('createRuntimeAgentClients', () => {
     ]) {
       const invalid = clientsFor(fixture, async () => files);
       // oxlint-disable-next-line eslint/no-await-in-loop -- each table row verifies a distinct invalid batch.
-      const outcome = await invalid.images.captureImages({ targetFile: 'mesh.ts', mode: 'multi_angle' });
+      const outcome = await invalid.images.captureImages({
+        targetFile: 'mesh.ts',
+        angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+      });
       expect(outcome.success).toBe(false);
       if (!outcome.success) {
         expect(outcome.message).toContain('Image capture expected');
@@ -611,7 +634,7 @@ describe('createRuntimeAgentClients', () => {
         }),
       );
       // oxlint-disable-next-line eslint/no-await-in-loop -- each malformed GLB has an isolated document.
-      const outcome = await invalid.images.captureImages({ targetFile: 'mesh.ts', mode: 'single' });
+      const outcome = await invalid.images.captureImages({ targetFile: 'mesh.ts', angles: ['isometric'] });
       expect(outcome.success).toBe(false);
       if (!outcome.success) {
         expect(outcome.message).toContain(expectedMessage);
@@ -629,7 +652,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
 
     await clients.kernelClient.evaluateModel({ targetFile: 'main.ts', parameters });
     await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl', parameters });
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', parameters });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'], parameters });
     await clients.kernelClient.evaluateModel({ targetFile: 'main.ts', parameters: {} });
 
     const inputs = fixture.open.mock.calls.map(([input]) => input);
@@ -642,16 +665,20 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
     const fixture = runtimeFixture();
     const clients = clientsFor(fixture);
 
-    const plain = await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single' });
+    const plain = await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'] });
     const cut = await clients.images.captureImages({
       targetFile: 'main.ts',
-      mode: 'single',
+      angles: ['isometric'],
       section: { plane: 'xy', offset: 0.006 },
     });
 
     expect(plain).not.toHaveProperty('message');
     expect(cut).toMatchObject({ success: true, message: 'Section xy: kept z ≤ 0.006 m; the cut face is capped.' });
-    const [plainJob, cutJob] = clients.exporter.mock.calls.map(([job]) => job);
+    const [plainJob, cutJob] = clients.captureJobs();
+    /* The card picture shows the same cut as the capture. */
+    expect(clients.cardJobs()[1]?.exportOptions).toMatchObject({
+      sections: { planes: [{ point: [0, 0, 0.006], normal: [0, 0, -1] }] },
+    });
     expect(plainJob?.exportOptions).not.toHaveProperty('sections');
     expect(cutJob?.exportOptions).toMatchObject({
       sections: { planes: [{ point: [0, 0, 0.006], normal: [0, 0, -1] }] },
@@ -667,7 +694,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
 
     const result = await clients.images.captureImages({
       targetFile: 'main.ts',
-      mode: 'single',
+      angles: ['isometric'],
       section: { plane: 'xy', offset: 0.006 },
     });
 
@@ -683,15 +710,15 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
     });
     const clients = clientsFor(fixture);
 
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single' });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'] });
     const posed = await clients.images.captureImages({
       targetFile: 'main.ts',
-      mode: 'single',
+      angles: ['isometric'],
       pose: { animation: { id: 'four-sun-turns', time: 2 } },
     });
 
     expect(posed).toMatchObject({ success: true, message: 'Posed: sun 360, carrier 90.' });
-    const [plainJob, poseJob] = clients.exporter.mock.calls.map(([job]) => job);
+    const [plainJob, poseJob] = clients.captureJobs();
     expect(poseJob?.identity).not.toBe(plainJob?.identity);
     expect(poseJob?.sourceFormat === 'glb' ? poseJob.geometryHash : undefined).not.toBe(
       plainJob?.sourceFormat === 'glb' ? plainJob.geometryHash : undefined,
@@ -721,8 +748,8 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
       section: { active: true, cuts: [{ kind: 'plane', plane: 'xz', offset: 0.006, isFlipped: false }] },
     };
 
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single' });
-    const result = await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', workbenchView });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'] });
+    const result = await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'], workbenchView });
 
     expect(result).toMatchObject({
       success: true,
@@ -730,7 +757,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
       message:
         'Workbench view front-cut: front preset, orthographic. Section: kept y ≤ 0.006 m; the cut faces are capped. The grid, pinned measurements and components hidden in the viewer are not drawn.',
     });
-    const [plainJob, viewJob] = clients.exporter.mock.calls.map(([job]) => job);
+    const [plainJob, viewJob] = clients.captureJobs();
     expect(viewJob?.identity).not.toBe(plainJob?.identity);
     expect(viewJob?.exportOptions).toMatchObject({
       axes: false,
@@ -745,7 +772,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
     await expect(
       clients.images.captureImages({
         targetFile: 'main.ts',
-        mode: 'single',
+        angles: ['isometric'],
         workbenchView: {
           id: 'wedge',
           camera: { kind: 'preset', preset: 'isometric' },
@@ -775,7 +802,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
     await expect(
       clients.images.captureImages({
         targetFile: 'main.ts',
-        mode: 'single',
+        angles: ['isometric'],
         pose: { animation: { id: 'spin', time: 0 } },
       }),
     ).resolves.toEqual({
@@ -797,7 +824,7 @@ describe('createRuntimeAgentClients per-call parameters and sections', () => {
     await expect(
       clients.images.captureImages({
         targetFile: 'drawing.ts',
-        mode: 'single',
+        angles: ['isometric'],
         section: { plane: 'xz', offset: 0 },
       }),
     ).resolves.toEqual({
@@ -868,7 +895,11 @@ describe('createRuntimeAgentClients default view options', () => {
       clients.kernelClient.evaluateModel({ targetFile: 'main.ts', options: { tessellation: 'coarse' } }),
     ).resolves.toEqual(refusal);
     await expect(
-      clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', options: { tessellation: 'coarse' } }),
+      clients.images.captureImages({
+        targetFile: 'main.ts',
+        angles: ['isometric'],
+        options: { tessellation: 'coarse' },
+      }),
     ).resolves.toEqual(refusal);
     expect(clients.exporter).not.toHaveBeenCalled();
     for (const document of fixture.documents) {
@@ -895,13 +926,13 @@ describe('createRuntimeAgentClients default view options', () => {
     const fixture = runtimeFixture();
     const clients = clientsFor(fixture);
 
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', includeEdges: true });
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', includeEdges: false });
-    await clients.images.captureImages({ targetFile: 'main.ts', mode: 'single' });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'], includeEdges: true });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'], includeEdges: false });
+    await clients.images.captureImages({ targetFile: 'main.ts', angles: ['isometric'] });
 
     expect(fixture.viewRequests.map(({ request }) => request)).toEqual([{ content: { includeEdges: true } }, {}, {}]);
     // A false request also tells the image renderer to leave lines out; omission keeps its default.
-    expect(clients.exporter.mock.calls.map(([job]) => 'lines' in job.exportOptions)).toEqual([false, true, false]);
+    expect(clients.captureJobs().map((job) => 'lines' in job.exportOptions)).toEqual([false, true, false]);
   });
 
   it('refuses edge lines a view cannot carry with VALIDATION_ERROR', async () => {
@@ -919,7 +950,12 @@ describe('createRuntimeAgentClients default view options', () => {
     );
 
     await expect(
-      clients.images.captureImages({ targetFile: 'main.ts', mode: 'single', view: 'drawing', includeEdges: true }),
+      clients.images.captureImages({
+        targetFile: 'main.ts',
+        angles: ['isometric'],
+        view: 'drawing',
+        includeEdges: true,
+      }),
     ).resolves.toEqual({ success: false, errorCode: 'VALIDATION_ERROR', message });
     expect(clients.exporter).not.toHaveBeenCalled();
   });
@@ -1448,5 +1484,287 @@ describe('createRuntimeParameterAgentClient', () => {
     expect(Object.keys(result.current).sort()).toEqual(['entry', 'identity']);
     expect(result.current.identity).toEqual({ manifestRevision: current.manifest.revision });
     actor.stop();
+  });
+});
+
+describe('createRuntimeAgentClients model render', () => {
+  const kernel = (id: string, extensions: readonly string[]): RuntimeCapabilities['registrations'][number] =>
+    // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- only the kind and extensions are read.
+    ({ kind: 'kernel', id, extensions }) as unknown as RuntimeCapabilities['registrations'][number];
+  const modelCapabilities: RuntimeCapabilities = {
+    transport: {
+      descriptor: {
+        id: 'in-process',
+        wire: 'in-process',
+        memory: { geometryDelivery: 'copy', abortSignal: 'wire-notify' },
+        fileSystem: 'inline',
+      },
+    },
+    registrations: [kernel('replicad', ['ts']), kernel('assimp', ['stl', '3mf']), kernel('opencascade', ['step'])],
+    renderCapabilities: {},
+    routes: [],
+  };
+  const webp: ExportFile = { name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(7, 7) };
+
+  /** The fixture, opening an inline source as its one file so the exported-file path can be followed. */
+  const renderFixture = (options: RuntimeFixtureOptions = {}) => {
+    const fixture = runtimeFixture({ capabilities: modelCapabilities, ...options });
+    const inline: Array<Readonly<Record<string, string | Uint8Array<ArrayBuffer>>>> = [];
+    const { open } = fixture.runtime;
+    fixture.runtime.open = vi.fn<RuntimeAgentClient['open']>((input) => {
+      if ('files' in input.source && input.source.files !== undefined) {
+        inline.push(input.source.files);
+        return open({ ...input, source: { path: Object.keys(input.source.files)[0]! } });
+      }
+      return open(input);
+    });
+    return { fixture, inline };
+  };
+
+  it('should start the image runtime with one warm-up render as an export starts, before the export settles', async () => {
+    let finishExport: (() => void) | undefined;
+    const { fixture } = renderFixture({
+      export: async () => {
+        await new Promise<void>((resolve) => {
+          finishExport = resolve;
+        });
+        return defaultExport;
+      },
+    });
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async () => [webp]);
+    const clients = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      warmImageRuntime: true,
+    });
+
+    const exported = clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+    /* A second call while the first warm-up is under way sends none of its own. */
+    clients.graphics.warmModelRender?.();
+    await vi.waitFor(() => {
+      expect(finishExport).toBeDefined();
+    });
+    expect(exporter).toHaveBeenCalledOnce();
+    const warmup = buildImageWarmup();
+    expect(exporter.mock.calls[0]![0]).toMatchObject({
+      kind: 'card',
+      sourceFormat: 'glb',
+      content: warmup.content,
+      exportOptions: warmup.exportOptions,
+    });
+    finishExport!();
+
+    await expect(exported).resolves.toMatchObject({ success: true, renderOutcome: 'made' });
+    expect(exporter).toHaveBeenCalledTimes(2);
+  });
+
+  it('should ignore a warm-up that fails, and warm nothing unless the host asks', async () => {
+    const { fixture } = renderFixture();
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async (job) => {
+      if (job.sourcePath === 'image-warmup.glb') {
+        throw new Error('adapter unavailable');
+      }
+      return [webp];
+    });
+    const warmed = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      warmImageRuntime: true,
+    });
+    await expect(warmed.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' })).resolves.toMatchObject({
+      success: true,
+      renderOutcome: 'made',
+    });
+
+    const cold = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+    });
+    expect(cold.graphics.warmModelRender).toBeUndefined();
+    exporter.mockClear();
+    await cold.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+    expect(exporter.mock.calls.map(([job]) => job.sourcePath)).toEqual(['main.ts']);
+  });
+
+  it('should render the display GLB with edges in the card look after an export of the default view', async () => {
+    const { fixture } = renderFixture();
+    const recordRenderOutcome = vi.fn();
+    const exporter = vi.fn<RuntimeAgentImageExporter>(async () => [webp]);
+    const clients = createRuntimeAgentClients({
+      runtime: fixture.runtime,
+      exportImage: exporter,
+      mapRuntimeError: (error) => ({ success: false, errorCode: 'UNKNOWN', message: String(error) }),
+      recordRenderOutcome,
+    });
+
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({ success: true, render: webp, renderOutcome: 'made' });
+    /* One document: the export's own, closed once after the render. */
+    expect(fixture.documents).toHaveLength(1);
+    expect(fixture.documents[0]!.close).toHaveBeenCalledOnce();
+    expect(fixture.viewRequests).toEqual([
+      { path: 'main.ts', id: undefined, request: { content: { includeEdges: true } } },
+    ]);
+    expect(exporter).toHaveBeenCalledOnce();
+    const [job] = exporter.mock.calls[0]!;
+    expect(job).toMatchObject({
+      kind: 'card',
+      sourceFormat: 'glb',
+      format: 'webp',
+      sourcePath: 'main.ts',
+      geometryHash: 'render-1',
+      exportOptions: {
+        mode: 'single',
+        width: 192,
+        height: 144,
+        axes: false,
+        scaleBar: false,
+        quality: 0.85,
+        camera: { framing: 'bounds' },
+      },
+    });
+    expect(job.exportOptions).not.toHaveProperty('background');
+    expect((job.exportOptions as { lineWidth: number }).lineWidth).toBeGreaterThanOrEqual(1);
+    expect(job.signal).toBeInstanceOf(AbortSignal);
+    expect(clients.graphics.recordRenderOutcome).toBe(recordRenderOutcome);
+  });
+
+  it('should render the exported file itself for a declared export or export options', async () => {
+    const step: ExportFile = { name: 'main.step', mimeType: 'model/step', bytes: Uint8Array.of(1, 2, 3) };
+    const { fixture, inline } = renderFixture({
+      evaluate: () => ({
+        ...evaluation(),
+        exports: [{ id: 'flat', title: 'Flat pattern', mimeType: 'model/step', extension: 'step' }],
+      }),
+      export: () => ({ ...defaultExport, exportId: 'flat', files: [step] }),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+
+    await expect(clients.graphics.exportModel({ targetFile: 'main.ts', to: 'flat' })).resolves.toMatchObject({
+      success: true,
+      render: webp,
+      renderOutcome: 'made',
+    });
+    await expect(
+      clients.graphics.exportModel({ targetFile: 'main.ts', to: 'step', options: { tolerance: 0.1 } }),
+    ).resolves.toMatchObject({ success: true, renderOutcome: 'made' });
+
+    expect(inline).toEqual([{ 'main.step': step.bytes }, { 'main.step': step.bytes }]);
+    expect(fixture.viewRequests.map(({ path }) => path)).toEqual(['main.step', 'main.step']);
+    for (const document of fixture.documents) {
+      expect(document.close).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('should fall back to the exported file when the default view is not a 3D model', async () => {
+    const { fixture, inline } = renderFixture({
+      render: (path) =>
+        path === 'main.ts'
+          ? rendering({ mimeType: 'image/svg+xml', content: '<svg/>' })
+          : rendering({ mimeType: 'model/gltf-binary', content: glb() }),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+
+    await expect(clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' })).resolves.toMatchObject({
+      render: webp,
+      renderOutcome: 'made',
+    });
+    expect(inline).toEqual([{ 'model.stl': Uint8Array.of(1) }]);
+  });
+
+  it('should skip a file no kernel opens and gate an exported file past its size', async () => {
+    const { fixture } = renderFixture({
+      export: (_path, to) =>
+        to === 'csv'
+          ? { ...defaultExport, files: [{ name: 'bom.csv', mimeType: 'text/csv', bytes: Uint8Array.of(1) }] }
+          : {
+              ...defaultExport,
+              files: [{ name: 'main.step', mimeType: 'model/step', bytes: new Uint8Array(1024 * 1024 + 1) }],
+            },
+    });
+    const clients = clientsFor(fixture);
+
+    const csv = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'csv' });
+    const step = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'step', options: { a: 1 } });
+
+    expect(csv).toMatchObject({ success: true, renderOutcome: 'skipped' });
+    expect(csv).not.toHaveProperty('render');
+    expect(step).toMatchObject({ success: true, renderOutcome: 'too-large' });
+    expect(clients.exporter).not.toHaveBeenCalled();
+  });
+
+  it("should keep the export and record the renderer's code when the render fails", async () => {
+    const clients = clientsFor(renderFixture().fixture, async () => {
+      throw Object.assign(new Error('No adapter'), { code: 'adapter-unavailable' });
+    });
+
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({
+      success: true,
+      files: [{ name: 'model.stl' }],
+      renderOutcome: 'adapter-unavailable',
+    });
+    expect(result).not.toHaveProperty('render');
+  });
+
+  it('should return the export without a render once the render budget is spent', { timeout: 10_000 }, async () => {
+    const clients = clientsFor(
+      renderFixture().fixture,
+      async (job) =>
+        new Promise((_resolve, reject) => {
+          job.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+    );
+
+    const started = performance.now();
+    const result = await clients.graphics.exportModel({ targetFile: 'main.ts', to: 'stl' });
+
+    expect(result).toMatchObject({ success: true, renderOutcome: 'timeout' });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(1900);
+  });
+
+  it('should render a project model file through its import kernel, and never throw', async () => {
+    const { fixture } = renderFixture({
+      render: (path) =>
+        path === 'broken.step'
+          ? { success: false, requestId: 'r', evaluationId: 'e', transient: false, issues: [] }
+          : rendering({ mimeType: 'model/gltf-binary', content: glb() }, undefined, `hash:${path}`),
+    });
+    const clients = clientsFor(fixture, async () => [webp]);
+    const { signal } = new AbortController();
+
+    await expect(clients.graphics.renderModelFile!({ path: 'cad/plate.step' }, signal)).resolves.toEqual({
+      render: webp,
+      outcome: 'made',
+    });
+    expect(fixture.open).toHaveBeenCalledWith(
+      expect.objectContaining({ source: { path: 'cad/plate.step' }, watch: false }),
+    );
+    expect(clients.exporter.mock.calls[0]![0]).toMatchObject({ kind: 'card', geometryHash: 'hash:cad/plate.step' });
+    await expect(clients.graphics.renderModelFile!({ path: 'broken.step' }, signal)).resolves.toEqual({
+      outcome: 'parse',
+    });
+    await expect(clients.graphics.renderModelFile!({ path: 'notes.pdf' }, signal)).resolves.toEqual({
+      outcome: 'skipped',
+    });
+    await expect(clients.graphics.renderModelFile!({ path: '../outside.step' }, signal)).resolves.toEqual({
+      outcome: 'skipped',
+    });
+    fixture.runtime.open = vi.fn(() => {
+      throw new Error('import failed');
+    });
+    await expect(clients.graphics.renderModelFile!({ path: 'cad/plate.step' }, signal)).resolves.toEqual({
+      outcome: 'parse',
+    });
+    for (const document of fixture.documents) {
+      expect(document.close).toHaveBeenCalledOnce();
+    }
   });
 });

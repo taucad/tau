@@ -34,6 +34,7 @@ import type {
   StartReading,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { entryTitleOf } from '#lib/revision-entry-title.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
 
@@ -194,9 +195,11 @@ export type HeldRevision = Readonly<{ revisionId: string; parents: readonly stri
  */
 export type RevisionPushRecords = Readonly<{
   /** Remember rows the page has read, so their entries can be joined to a push. Idempotent. */
-  holdRevisionGraph: (projectId: string, rows: readonly HeldRevision[]) => void;
-  /** Read the records that follow the ones held, at one of the page's refresh points. */
-  refreshPushRecords: (input: Readonly<{ projectId: string; accountId: string; token: string | undefined }>) => void;
+  holdRevisionGraph: (routeKey: string, rows: readonly HeldRevision[]) => void;
+  /** Read the records that follow the ones held, at one of the page's refresh points; the read names the cloud project. */
+  refreshPushRecords: (
+    input: Readonly<{ routeKey: string; cloudProjectId: ProjectId; accountId: string; token: string | undefined }>,
+  ) => void;
 }>;
 
 /**
@@ -222,8 +225,10 @@ export type RevisionSettlementStore = Readonly<{
  * @public
  */
 export type RevisionHistoryServices = Readonly<{
-  /** The open project's id. */
+  /** The open project's route key, which keys every store here. */
   useProjectId: () => string;
+  /** The Tau Cloud project the open copy holds, or `undefined` while it is not known: nothing is read from the cloud. */
+  useCloudProjectId: () => ProjectId | undefined;
   /** This project's revision client, or `undefined` before the worker is connected. */
   useRevisionClient: () => RevisionClient | undefined;
   /** The current project's revision projection, or `undefined` before its root has answered. */
@@ -476,16 +481,22 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    * @param input - The project, the signed-in account and the status that names the refresh points.
    */
   const usePushRecordRefresh = (
-    input: Readonly<{ projectId: string; accountId: string | undefined; status: RevisionStatusProjection | undefined }>,
+    input: Readonly<{
+      projectId: string;
+      cloudProjectId: ProjectId | undefined;
+      accountId: string | undefined;
+      status: RevisionStatusProjection | undefined;
+    }>,
   ): void => {
-    const { projectId, accountId, status } = input;
+    const { projectId, cloudProjectId, accountId, status } = input;
     const isTauCloud = status?.remote.kind === 'tau' && status.remote.phase === 'connected';
     const backedUpAt = status?.sync.state === 'backedUp' ? `backedUp:${status.headRevisionId ?? ''}` : undefined;
     useEffect(() => {
-      if (isTauCloud && accountId !== undefined) {
-        services.pushRecords.refreshPushRecords({ projectId, accountId, token: backedUpAt });
+      /* A copy whose cloud project is not known yet reads nothing; it reads once the project resolves (D3). */
+      if (isTauCloud && accountId !== undefined && cloudProjectId !== undefined) {
+        services.pushRecords.refreshPushRecords({ routeKey: projectId, cloudProjectId, accountId, token: backedUpAt });
       }
-    }, [accountId, backedUpAt, isTauCloud, projectId]);
+    }, [accountId, backedUpAt, cloudProjectId, isTauCloud, projectId]);
   };
 
   const useHostFinalizedTurns = (projectId: string): readonly FinalizedRevision[] => {
@@ -586,6 +597,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    */
   function useRevisions(): RevisionsView {
     const projectId = services.useProjectId();
+    const cloudProjectId = services.useCloudProjectId();
     const client = services.useRevisionClient();
     const status = services.useRevisionStatus();
     const line = status?.line ?? unknownLine;
@@ -594,7 +606,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
     const headRevisionId = status?.headRevisionId;
     /* Subscribed, not read once: a sign-in mid-session relabels every card. */
     const who = services.useRevisionAuthorship(projectId);
-    usePushRecordRefresh({ projectId, accountId: who.accountId, status });
+    usePushRecordRefresh({ projectId, cloudProjectId, accountId: who.accountId, status });
     const finalized = useHostFinalizedTurns(projectId);
     const queryClient = useQueryClient();
     const logKey = useMemo(() => ['revision-log', projectId, branch ?? ''] as const, [branch, projectId]);

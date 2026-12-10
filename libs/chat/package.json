@@ -96,6 +96,11 @@
       "import": "./src/schemas/tools/export-model.tool.schema.ts",
       "default": "./src/schemas/tools/export-model.tool.schema.ts"
     },
+    "./schemas/tools/send-files": {
+      "types": "./src/schemas/tools/send-files.tool.schema.ts",
+      "import": "./src/schemas/tools/send-files.tool.schema.ts",
+      "default": "./src/schemas/tools/send-files.tool.schema.ts"
+    },
     "./schemas/tools/shell": {
       "types": "./src/schemas/tools/shell.tool.schema.ts",
       "import": "./src/schemas/tools/shell.tool.schema.ts",

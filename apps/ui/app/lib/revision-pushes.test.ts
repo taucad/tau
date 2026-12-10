@@ -2,6 +2,7 @@
  * W9 R5: safe mode makes no Tau Cloud read, the History pane's push records included (`GET .../git/pushes`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -18,7 +19,12 @@ describe('refreshPushRecords in safe mode (W9 R5)', () => {
     vi.stubGlobal('fetch', fetchSpy);
     const { refreshPushRecords } = await import('#lib/revision-pushes.js');
 
-    refreshPushRecords({ projectId: 'proj_1', accountId: 'user_1', token: undefined });
+    refreshPushRecords({
+      routeKey: 'proj_1',
+      cloudProjectId: generateProjectId(),
+      accountId: 'user_1',
+      token: undefined,
+    });
     await new Promise((resolve) => {
       setTimeout(resolve, 20);
     });

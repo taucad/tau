@@ -15,6 +15,7 @@
     ".": "./src/types/index.ts",
     "./constants": "./src/constants/index.ts",
     "./constants/id": "./src/constants/id.constants.ts",
+    "./constants/mime-types": "./src/constants/mime-types.constants.ts",
     "./constants/viewer-render-profile": "./src/constants/viewer-render-profile.constants.ts",
     "./browser": "./src/browser.ts",
     "./desktop": "./src/desktop.ts",

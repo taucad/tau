@@ -24,7 +24,8 @@
  */
 import type { ProjectRootDiscoveryStatus } from '@taucad/filesystem';
 import { remoteUrlsOf } from '@taucad/filesystem/git-config-remotes';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
 
@@ -358,7 +359,7 @@ const recordDeviceIds = (value: unknown): string[] =>
  */
 export const readCopyEvidence = async (
   read: (path: string) => Promise<string | undefined>,
-  projectId: string,
+  projectId: ProjectId,
 ): Promise<CopyEvidence | undefined> => {
   let texts: Array<string | undefined>;
   try {
@@ -386,12 +387,6 @@ export const readCopyEvidence = async (
     const retired = recordDeviceIds(Reflect.get(stored, 'retired'));
     devices = current.length + retired.length === 0 ? undefined : { current, retired };
   }
-  const cloudPath = `/v1/git/${encodeURIComponent(projectId)}`;
-  const cloudRepository = remoteUrlsOf(configText ?? '').some((url) =>
-    url
-      .replace(/\/+$/u, '')
-      .replace(/\.git$/u, '')
-      .endsWith(cloudPath),
-  );
+  const cloudRepository = remoteUrlsOf(configText ?? '').some((url) => isCloudGitRemoteOf(url, projectId));
   return { ...(devices === undefined ? {} : { devices }), cloudRepository, held: holdText !== undefined };
 };

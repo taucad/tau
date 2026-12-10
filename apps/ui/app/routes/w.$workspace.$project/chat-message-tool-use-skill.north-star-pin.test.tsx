@@ -147,6 +147,7 @@ const composedRow = (path: string, type: 'dir' | 'file'): [string, FileEntry] =>
 /** The shared project context the skill's file links read, rather than `useProject`. */
 const project: ProjectContextValue = {
   projectId: 'project-1',
+  cloudProjectId: undefined,
   projectRef: { send: vi.fn() },
   editorRef: { send: editorSend },
   modelInteractionRef: mock<ProjectContextValue['modelInteractionRef']>(),

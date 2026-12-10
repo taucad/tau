@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { GithubRepositoryWriteSettings } from '#components/github/github-repository-write-settings.js';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -152,6 +153,11 @@ export type RevisionSyncRegionProps = {
    * moved GitHub repository, whose binding it keys (D11).
    */
   readonly projectId?: string;
+  /**
+   * The Tau Cloud project the open copy holds, when it is known: the owner's collaborator count is read by it, never by
+   * the route key in `projectId` (route-key cloud identity S2). Unknown, no count is read.
+   */
+  readonly cloudProjectId?: ProjectId;
   /**
    * The projection has named the line (HQ7). Until it has, Change backup and
    * Disconnect wait: a verb offered over a checkout nobody has located yet could
@@ -560,6 +566,7 @@ export function RevisionSyncRegion({
   role,
   isSignedOut,
   projectId,
+  cloudProjectId,
   isLineKnown = true,
   branch,
   className,
@@ -879,7 +886,7 @@ export function RevisionSyncRegion({
   const isConnected = remote.phase === 'connected';
   const showsAccess = readOnly && role !== 'revoked' && remote.kind !== 'none';
   /* Q5: the owner's listing, read where the owner sees it; the pane keeps one line about it. */
-  const sharedCount = useSharedCount(projectId, role === 'owner' && remote.kind === 'tau' && isConnected);
+  const sharedCount = useSharedCount(cloudProjectId, role === 'owner' && remote.kind === 'tau' && isConnected);
   const sharedLine =
     sharedCount === undefined || sharedCount === 0
       ? undefined

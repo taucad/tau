@@ -4483,6 +4483,9 @@ importers:
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../../packages/filesystem
+      '@taucad/project-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/project
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions

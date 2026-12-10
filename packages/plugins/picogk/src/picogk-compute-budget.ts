@@ -47,6 +47,11 @@ export type ComputeMemoryBudget = {
   readonly observe: (observation: ComputeMemoryObservation) => void;
   /** The latest sizing, its inputs and the native bytes carried. */
   readonly state: () => ComputeMemoryState;
+  /**
+   * The worker process was replaced. The working set it last reported belonged to the old process, whose memory is
+   * returned, so the next build's limits do not answer it: the limit holds until the new worker reports its own.
+   */
+  readonly recycled: () => void;
 };
 
 /**
@@ -244,7 +249,7 @@ const workerTarget = (total: number, available: number, workingSetBytes: number)
   );
 
 /**
- * Whether a worker's working set, reported after a delivered build, calls for recycling the worker while it is idle.
+ * Whether a worker's working set, reported after a delivered build, calls for recycling the worker before its next build.
  *
  * The threshold is the compute budget's own target, read again from the host's memory: a worker over it holds more than
  * the budget allows, and shrinking the limit does not return what the worker already holds to the operating system. A
@@ -343,5 +348,8 @@ export const createComputeMemoryBudget = (memory: HostMemory = hostMemory): Comp
       }
     },
     state: () => ({ limitBytes: current, nativeBytes: carried, ...sized }),
+    recycled: () => {
+      pending = false;
+    },
   };
 };

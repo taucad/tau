@@ -171,7 +171,9 @@ describe('the durable tool-call vocabulary', () => {
     expect(tauToolKinds.get('list_machines')).toBe('read');
     expect(tauToolKinds.get('install_packages')).toBe('edit');
     expect(tauToolKinds.get('shell')).toBe('execute');
-    expect(tauToolKinds.size).toBe(29);
+    /* Not `read`: an external summary would word a hand-over as a file read. */
+    expect(tauToolKinds.get('send_files')).toBe('other');
+    expect(tauToolKinds.size).toBe(30);
   });
 
   it('preserves an ACP fact this vocabulary has no event for without acting on it', async () => {

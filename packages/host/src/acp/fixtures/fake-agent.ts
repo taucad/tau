@@ -926,7 +926,13 @@ const runPrompt = async (sessionId: string, blocks: readonly unknown[]): Promise
   if (text.includes('mcp-screenshot')) {
     /* A new project's `main.scad` is empty, and an empty model has nothing to frame. */
     await request('fs/write_text_file', { sessionId, path: 'main.scad', content: 'cube(10);\n' });
-    await callTauMcp(sessionId, session.mcpServers, 'screenshot', { targetFile: 'main.scad', mode: 'single' }, 'mcp-2');
+    await callTauMcp(
+      sessionId,
+      session.mcpServers,
+      'screenshot',
+      { targetFile: 'main.scad', angles: ['isometric'] },
+      'mcp-2',
+    );
   }
   if (text.includes('mcp-arrange-conflict') || text.includes('mcp-arrange-workbench')) {
     await request('fs/write_text_file', { sessionId, path: 'main.scad', content: 'cube(10);\n' });

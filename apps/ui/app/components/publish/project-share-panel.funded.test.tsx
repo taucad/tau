@@ -4,6 +4,7 @@
  * `unavailable` at the ask deadline; the person's choice is sent either way and the API decides. A plan refusal
  * offers Publish as public.
  */
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -55,12 +56,15 @@ vi.mock('#hooks/use-revision-status.js', () => ({
 }));
 // eslint-disable-next-line @typescript-eslint/naming-convention -- the module's own export and variable names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ cloudProjectId: projectIdSchema.parse('proj_FundedFundedFunded100') }),
+}));
 
 const element = (): React.JSX.Element => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter>
       <TooltipProvider>
-        <ProjectSharePanel projectId='proj_ui' projectName='Demo' entryPath='main.ts' />
+        <ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />
       </TooltipProvider>
     </MemoryRouter>
   </QueryClientProvider>

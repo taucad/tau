@@ -383,7 +383,7 @@ export const createSessionRevisionsAheadPorts = (
     canOpen: canOpenCloudProject,
     continueOpen: async ({ projectId, account, client, asserted, signal }) => {
       await continueCloudOpen({
-        projectId,
+        routeKey: projectId,
         account,
         asserted,
         signal,

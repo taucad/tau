@@ -3,6 +3,9 @@ import { renderHook, act } from '@testing-library/react';
 import { chatTurnRequestSchema } from '@taucad/chat/schemas';
 import { useProjectNameClient } from '#chat-clients/use-project-name-client.js';
 import { useCommitNameClient } from '#chat-clients/use-commit-name-client.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const testProject = projectIdSchema.parse('proj_test00000000000000000');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- ENV/TAU_API_URL mirror the SCREAMING_SNAKE_CASE keys exported by the real environment.config module
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test.local' } }));
@@ -55,7 +58,7 @@ describe('name clients wire integration', () => {
     const { result } = renderHook(() => useProjectNameClient());
 
     await act(async () => {
-      await result.current.generate({ projectId: 'proj_test', text: 'Design a coat rack' });
+      await result.current.generate({ projectId: testProject, text: 'Design a coat rack' });
     });
 
     const wireBody = captureWireBody();
@@ -67,7 +70,7 @@ describe('name clients wire integration', () => {
     const { result } = renderHook(() => useCommitNameClient());
 
     await act(async () => {
-      await result.current.generate('Summarise this diff', 'proj_test');
+      await result.current.generate('Summarise this diff', testProject);
     });
 
     const wireBody = captureWireBody();
@@ -87,7 +90,7 @@ describe('name clients wire integration', () => {
     const { result } = renderHook(() => useProjectNameClient());
 
     await act(async () => {
-      await result.current.generate({ projectId: 'proj_test', text: 'Design a coat rack' });
+      await result.current.generate({ projectId: testProject, text: 'Design a coat rack' });
     });
 
     const wireBody = captureWireBody() as { trigger?: unknown; agent?: unknown };

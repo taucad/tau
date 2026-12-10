@@ -18,6 +18,7 @@ export default defineConfig({
     include: ['app/components/icons/svg-sprite.browser.test.tsx'],
     fileParallelism: false,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       screenshotDirectory: fileURLToPath(new URL('../../../../../out/test-results/svg-sprite', import.meta.url)),

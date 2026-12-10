@@ -7,8 +7,9 @@
  * `FoldDurable`), the host's tail (`live-tail.ts`, W2: what a subscriber is sent first, and when a block leaves it) and
  * the relaying worker's tail sync (`live-relay.ts`, its binding in `browser/leadership.ts` and the holder's `liveTail`
  * answer, W3: what a subscriber of a worker that does not hold the writer is sent, and when). Each is a reviewed
- * source: a change to one adds a file under `LiveResume/reviews/`. W4 added the page's filter (`live-anchor.ts`) and the
- * durable view it reads (`isDurableView` in `chat-projection.logic.ts`).
+ * source: a change to one adds a file under `LiveResume/reviews/`. W4 added the page's filter (`live-anchor.ts`), the
+ * durable view it reads (`isDurableView`), the replacement, the anchoring and the catch-up keep in
+ * `chat-projection.logic.ts`, and the resubscription in `host-attachment.ts`.
  *
  * The committed traces are the covering suites of two labelled graph exports, each with every rule on and the
  * checkpoint fold under programme control's ruling: `LiveResume` (`LiveResume.export.cfg`: one block of two units on
@@ -88,6 +89,7 @@ const sliceHash = (file: string, start: string, end: string): string => {
 const fanOut = 'packages/agent-host/src/launchers/agent-launcher.ts';
 const projection = 'apps/libs/chat-ui/src/services/agent-host-event-projection.ts';
 const logic = 'apps/ui/app/machines/chat-projection.logic.ts';
+const attachment = 'apps/ui/app/chat-clients/_internal/host-attachment.ts';
 
 describe('LiveResume.tla implementation correspondence', () => {
   it('should require review of the model when the live fan-out, the conflater or the live projection changes', () => {
@@ -125,6 +127,18 @@ describe('LiveResume.tla implementation correspondence', () => {
           // (`DurableView`): a checkpointed block no delta of the current subscription anchored.
           ...hashFiles(workspace, ['apps/ui/app/chat-clients/_internal/live-anchor.ts']),
           [`${logic}#isDurableView`]: sliceHash(logic, 'const isDurableView = (', ';\n'),
+          // The durable view's replacement (`Apply`'s `shown' = e.len`) and the anchoring a start or an offset-0 delta
+          // sets; the set emptied before every subscription (`DoSubscribe`); a catch-up keeping an anchored block.
+          [`${logic}#projectAnchored`]: sliceHash(logic, 'const projectAnchored = (', '\n};\n'),
+          [`${logic}#unanchor-live`]: sliceHash(logic, "  if (event.type === 'unanchor-live') {", '\n  }\n'),
+          [`${logic}#reconcileCapturedLive.kept`]: sliceHash(
+            logic,
+            '    if (\n      current.anchored === true &&',
+            '\n      continue;\n    }',
+          ),
+          // `Resubscribe` on the client the attachment holds, under a new token, and `DoSubscribe`.
+          [`${attachment}#subscribeLiveOn`]: sliceHash(attachment, '  const subscribeLiveOn = (', '\n  };\n'),
+          [`${attachment}#resubscribeLive`]: sliceHash(attachment, '  resubscribeLive = (): void => {', '\n  };\n'),
         },
         specs: hashFiles(specs, ['LiveResume.tla', 'LiveResumeRelayGraph.tla']),
       }),

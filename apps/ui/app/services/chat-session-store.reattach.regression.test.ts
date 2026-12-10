@@ -1032,6 +1032,11 @@ describe('remote read loop (HA3)', () => {
 // ===========================================================================
 
 describe('host command answers per working copy (project identity W5, audit row 22)', () => {
+  /* The store loads the own source lazily; a cold import resolves in real time, past this row's fake steps. */
+  beforeAll(async () => {
+    await import('#services/chat-own-segment-source.js');
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });

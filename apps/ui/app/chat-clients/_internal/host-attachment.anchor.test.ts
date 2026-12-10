@@ -32,10 +32,15 @@ const start = (kind: Kind = 'text', runId?: string, generation?: string): Source
 });
 const delta = (
   text: string,
-  { offset, kind = 'text', runId }: Readonly<{ offset?: number; kind?: Kind; runId?: string }> = {},
+  {
+    offset,
+    kind = 'text',
+    runId,
+    generation,
+  }: Readonly<{ offset?: number; kind?: Kind; runId?: string; generation?: string }> = {},
 ): SourceLiveEvent => ({
   type: kind === 'text' ? 'text-delta' : 'thinking-delta',
-  ...block(kind, runId),
+  ...block(kind, runId, generation),
   delta: text,
   ...(offset === undefined ? {} : { offset }),
 });
@@ -176,6 +181,20 @@ describe('hostAttachment anchored presentation (D6)', () => {
     expect(chat.shown()).toBe('held ');
     chat.emit(end('held and the rest'));
     expect(chat.shown()).toBe('held and the rest');
+    chat.stop();
+  });
+
+  it('should take one resubscription for a block whose writer changes mid-block against a host with no tail', async () => {
+    const chat = attach({ read: [admitted, running] });
+    await chat.ready();
+    chat.emit(delta('a'));
+    expect(chat.subscriptions).toHaveLength(2);
+    /* A writer or holder change: the same block's offset-less deltas now carry a new generation. */
+    for (let index = 0; index < 5; index += 1) {
+      chat.emit(delta(`b${index}`, { generation: 'host-b' }));
+    }
+    expect(chat.subscriptions).toHaveLength(2);
+    expect(chat.shown()).toBe('');
     chat.stop();
   });
 

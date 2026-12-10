@@ -326,12 +326,17 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       return;
     }
     if (overflowed.has(event.runId)) {
+      anchor.owe(event);
       return;
     }
     const bytes = byteLength(event);
     if (heldBytes + bytes > heldLiveBytes) {
       /* Past the bound the run's hold is discarded whole; the durable rows still carry the run. */
-      heldBytes -= held.get(event.runId)?.bytes ?? 0;
+      const discarded = held.get(event.runId);
+      for (const dropped of [...(discarded?.events ?? []), event]) {
+        anchor.owe(dropped);
+      }
+      heldBytes -= discarded?.bytes ?? 0;
       held.delete(event.runId);
       overflowed.set(event.runId, ledger.currentRunId);
       return;
@@ -390,6 +395,9 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       (pending.sourceGeneration !== event.sourceGeneration || pending.runId !== event.runId)
     ) {
       /* Another run or generation replaces the staged one: what was staged goes, and the newer one is staged. */
+      for (const dropped of pending.events) {
+        anchor.owe(dropped);
+      }
       pending = {
         sourceGeneration: event.sourceGeneration,
         runId: event.runId,
@@ -400,11 +408,15 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       };
     }
     if (pending?.full === true) {
+      anchor.owe(event);
       return;
     }
     const bytes = byteLength(event);
     if ((pending?.bytes ?? 0) + bytes > stagedLiveBytes) {
       /* Past the bound the staged events are discarded; the run is read again on one resubscription. */
+      for (const dropped of [...(pending?.events ?? []), event]) {
+        anchor.owe(dropped);
+      }
       pending = {
         sourceGeneration: event.sourceGeneration,
         runId: event.runId,
@@ -499,6 +511,8 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
     heldBytes = 0;
     overflowed.clear();
     pending = undefined;
+    /* Spent before the call: a tail sent in its step meets the blocks it is for as already resubscribed. */
+    anchor.resubscribed();
     try {
       subscribeLiveOn(current, connections);
     } catch (error) {
@@ -523,19 +537,46 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
       }
       /* Held as the client while the placement is decided, so a stop or a redial meanwhile closes it. */
       client = connected;
-      if (placement !== undefined) {
-        local = await placement;
-        if (isClosed() || connection !== connections) {
-          return;
-        }
-      }
-      offClose = client.onClose?.((info) => {
+      /*
+       * Close handling is registered before the placement is awaited: the store decides it over disk checks, the host
+       * settings and a first pass, and a close in that wait is kept until the placement says whose it is.
+       */
+      let deciding = placement !== undefined;
+      let closedWhileDeciding: RemoteCloseInfo | undefined;
+      const onConnectionClose = (info: RemoteCloseInfo): void => {
         const refusal = remoteCloseRefusal(info);
         if (refusal !== undefined && !local && connection === connections) {
           report({ type: 'attachment.lost', reason: refusal, residual: 'R6' });
         }
+      };
+      offClose = connected.onClose?.((info) => {
+        if (deciding) {
+          closedWhileDeciding ??= info;
+          return;
+        }
+        onConnectionClose(info);
       });
-      subscribeLiveOn(client, connection);
+      if (placement !== undefined) {
+        local = await placement;
+        deciding = false;
+        if (isClosed() || connection !== connections) {
+          return;
+        }
+      }
+      if (closedWhileDeciding !== undefined) {
+        /* The connection is gone: nothing is subscribed on it, and a remote read dials again (`begin`). */
+        offClose?.();
+        offClose = undefined;
+        client = undefined;
+        void closeQuietly(connected);
+        if (remoteCloseRefusal(closedWhileDeciding) === undefined) {
+          report({ type: 'attachment.lost', reason: 'connection closed' });
+        } else {
+          onConnectionClose(closedWhileDeciding);
+        }
+        return;
+      }
+      subscribeLiveOn(connected, connection);
       liveConnected = true;
     } catch (error) {
       if (connection === connections) {

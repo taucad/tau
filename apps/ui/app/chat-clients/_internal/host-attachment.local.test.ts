@@ -215,7 +215,7 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.attachment.stop();
   });
 
-  it('should keep the shown text a prefix of the stream when a step larger than the local hold meets a host with no tail (I5)', async () => {
+  it('should keep the shown text a prefix of the stream when a step larger than the local hold meets a host with no tail, with one resubscription (I5)', async () => {
     const chat = attach();
     await chat.ready();
     const stream = ['a'.repeat(64_000), 'b'.repeat(2000), 'c'];
@@ -232,7 +232,8 @@ describe('hostAttachment on a local placement (HA1)', () => {
     chat.emit(delta('d', 'host-a'));
     chat.emit(delta('e', 'host-a'));
     expect(chat.text()).toBe('');
-    expect(chat.subscriptions()).toBe(3);
+    /* The fold's resubscription was the block's one: its offset-less deltas wait for its end and ask for none. */
+    expect(chat.subscriptions()).toBe(2);
 
     /* The block's end carries its whole content: the page shows it, the discarded beginning included. */
     chat.emit({ ...openBlock, type: 'text-end', content: `${stream.join('')}de` });

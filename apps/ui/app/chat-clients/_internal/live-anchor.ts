@@ -21,6 +21,8 @@ const blockOf = (event: SourceLiveEvent): LiveBlock | undefined =>
 /** The live filter of one attachment ({@link createLiveAnchor}). @public */
 export type LiveAnchor = Readonly<{
   verdict: (event: SourceLiveEvent, view: LiveAnchorView | undefined) => LiveVerdict;
+  owe: (event: SourceLiveEvent) => void;
+  resubscribed: () => void;
   prune: (ended: (runId: SourceLiveEvent['runId']) => boolean) => void;
   clear: () => void;
   readonly size: number;
@@ -30,8 +32,7 @@ export type LiveAnchor = Readonly<{
  * The live filter of one attachment (D6). A block is anchored by its start or by a delta stating offset 0; which blocks
  * are is held on the projection's blocks (`selectLiveAnchor`), so the checkpoint fold reads it on every path, and the
  * attachment empties it on each new subscription (`unanchor-live`). This holds the rest: the verdict for each event and
- * the blocks that took their one resubscription, keyed by run, message, content index and generation (seen here
- * before the attachment strips the generation). A key goes at its block's live end, and with its run when an own read
+ * the blocks that took their one resubscription, keyed by run, message and content index. A key goes at its block's live end, and with its run when an own read
  * shows the run ended.
  *
  * @returns The filter.
@@ -40,8 +41,13 @@ export type LiveAnchor = Readonly<{
 export const createLiveAnchor = (): LiveAnchor => {
   /** Resubscription keys, each with its run. */
   const spent = new Map<string, LiveBlock['runId']>();
-  const keyOf = (event: SourceLiveEvent, block: LiveBlock): string =>
-    JSON.stringify([block.runId, block.messageId, block.contentIndex, event.sourceGeneration]);
+  /** Blocks whose events the attachment discarded and owes a resubscription; they spend it when it is made. */
+  const owed = new Map<string, LiveBlock['runId']>();
+  /*
+   * A block's key leaves its generation out: D6 bounds the resubscriptions per block and attachment, and `LiveResume`'s
+   * `resubs` resets only on `Lost`, so a writer or holder change mid-block takes none of its own.
+   */
+  const keyOf = (block: LiveBlock): string => JSON.stringify([block.runId, block.messageId, block.contentIndex]);
   return {
     /**
      * Decide one event. Every event that is not a text or reasoning delta passes, except the live start of a block in
@@ -59,7 +65,8 @@ export const createLiveAnchor = (): LiveAnchor => {
         return 'pass';
       }
       if (event.type === 'text-end' || event.type === 'thinking-end') {
-        spent.delete(keyOf(event, block));
+        spent.delete(keyOf(block));
+        owed.delete(keyOf(block));
         return 'pass';
       }
       if (event.type === 'text-start' || event.type === 'thinking-start') {
@@ -71,7 +78,7 @@ export const createLiveAnchor = (): LiveAnchor => {
       if (event.offset !== undefined || view?.anchored === true) {
         return 'pass';
       }
-      const key = keyOf(event, block);
+      const key = keyOf(block);
       if (spent.has(key)) {
         return 'withhold';
       }
@@ -79,20 +86,42 @@ export const createLiveAnchor = (): LiveAnchor => {
       return 'resubscribe';
     },
     /**
+     * Note a text or reasoning block whose events a bounded hold or staging discarded: the resubscription that discard
+     * owes is the block's one.
+     *
+     * @param event - A discarded live event.
+     */
+    owe: (event: SourceLiveEvent): void => {
+      const block = blockOf(event);
+      if (block !== undefined && event.type !== 'text-end' && event.type !== 'thinking-end') {
+        owed.set(keyOf(block), block.runId);
+      }
+    },
+    /** The attachment subscribed once more: every block it owed has taken its resubscription. */
+    resubscribed: (): void => {
+      for (const [key, runId] of owed) {
+        spent.set(key, runId);
+      }
+      owed.clear();
+    },
+    /**
      * Drop the keys of runs an own read shows ended: a block whose live end never came (its writer closed) keeps none.
      *
      * @param ended - Whether the ledger shows the run ended.
      */
     prune: (ended: (runId: SourceLiveEvent['runId']) => boolean): void => {
-      for (const [key, runId] of spent) {
-        if (ended(runId)) {
-          spent.delete(key);
+      for (const keys of [spent, owed]) {
+        for (const [key, runId] of keys) {
+          if (ended(runId)) {
+            keys.delete(key);
+          }
         }
       }
     },
     /** Forget every key: a loss replaces the attachment, whose counts start again. */
     clear: (): void => {
       spent.clear();
+      owed.clear();
     },
     /** How many blocks hold a resubscription key. */
     get size(): number {

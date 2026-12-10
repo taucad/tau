@@ -43,13 +43,25 @@ describe('createLiveAnchor (D6)', () => {
     expect(anchor.size).toBe(0);
   });
 
-  it('should ask for one resubscription per block and generation, then withhold until the end', () => {
+  it('should ask for one resubscription per block, across a writer or holder change, then withhold until the end', () => {
     const anchor = createLiveAnchor();
     expect(anchor.verdict(orphan(), unanchored)).toBe('resubscribe');
     expect(anchor.verdict(orphan(), unanchored)).toBe('withhold');
     expect(anchor.verdict(orphan(), undefined)).toBe('withhold');
-    expect(anchor.verdict(orphan(undefined, 'host-b'), unanchored)).toBe('resubscribe');
+    expect(anchor.verdict(orphan(undefined, 'host-b'), unanchored)).toBe('withhold');
+    expect(anchor.verdict(orphan('run_2'), unanchored)).toBe('resubscribe');
     expect(anchor.size).toBe(2);
+  });
+
+  it("should count a discarded block's resubscription once the attachment makes it, and not before", () => {
+    const anchor = createLiveAnchor();
+    anchor.owe(orphan());
+    expect(anchor.verdict(orphan(), unanchored)).toBe('resubscribe');
+    const other = createLiveAnchor();
+    other.owe(orphan());
+    other.resubscribed();
+    expect(other.verdict(orphan(undefined, 'host-b'), unanchored)).toBe('withhold');
+    expect(other.size).toBe(1);
   });
 
   it("should drop a block's key at its live end", () => {

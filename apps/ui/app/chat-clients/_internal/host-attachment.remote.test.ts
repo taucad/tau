@@ -333,6 +333,57 @@ describe('hostAttachment remote read loop', () => {
 });
 
 describe('hostAttachment remote live before the placement is known', () => {
+  it('should report a revocation that closes the connection while the placement is decided, and subscribe nothing on it', async () => {
+    let closeHandler: ((info: RemoteCloseInfo) => void) | undefined;
+    /* The first connection's own calls; a retry dials a new one. */
+    const subscribeLive = vi.fn(() => vi.fn());
+    const subscribe = vi.fn(() => vi.fn());
+    const connect = vi.fn(async () => {
+      const first = connect.mock.calls.length === 1;
+      return {
+        read: vi.fn(async () => emptyBatch),
+        catchUp: writerOwnedCatchUp,
+        subscribe: first ? subscribe : vi.fn(() => vi.fn()),
+        subscribeLive: first ? subscribeLive : vi.fn(() => vi.fn()),
+        onClose: (handler: (info: RemoteCloseInfo) => void) => {
+          closeHandler ??= handler;
+          return () => undefined;
+        },
+        close: async () => undefined,
+      };
+    });
+    const projection = createActor(chatProjectionLogic).start();
+    const statuses: HostAttachmentStatus[] = [];
+    /* The store's placement waits on disk checks, the host settings and a first pass: many turns, not a microtask. */
+    const placement = Promise.withResolvers<boolean>();
+    const actor = createActor(hostAttachment, {
+      input: {
+        chatId,
+        connect,
+        projection,
+        local: async () => placement.promise,
+        onStatus: (event) => statuses.push(event),
+      },
+    }).start();
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledOnce();
+      });
+      await connect.mock.results[0]!.value;
+      await Promise.resolve();
+      closeHandler?.({ code: 4003, reason: 'device revoked' });
+      placement.resolve(false);
+      await vi.waitFor(() => {
+        expect(statuses).toContainEqual({ type: 'attachment.lost', reason: 'revoked', residual: 'R6' });
+      });
+      expect(subscribeLive).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      actor.stop();
+      projection.stop();
+    }
+  });
+
   it('should show a tail delta larger than the local hold when the projection already holds its run (D5)', async () => {
     const block = 'x'.repeat(70_000);
     const live = { chatId, runId: 'run_1', messageId: 'assistant_1', contentIndex: 0, sourceGeneration: 'host-a' };

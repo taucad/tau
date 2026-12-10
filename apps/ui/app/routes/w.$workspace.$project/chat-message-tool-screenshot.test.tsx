@@ -116,21 +116,27 @@ type ScreenshotInvocation = ToolInvocation<typeof toolName.screenshot>;
 type ScreenshotOutputAvailable = Extract<ScreenshotInvocation, { state: 'output-available' }>;
 type ScreenshotInputAvailable = Extract<ScreenshotInvocation, { state: 'input-available' }>;
 
+type Angles = ScreenshotInputAvailable['input']['angles'];
+
+/** The isometric default, and the six orthographic angles that replaced `multi_angle`. */
+const isometric: Angles = ['isometric'];
+const sixAngles: Angles = ['front', 'back', 'right', 'left', 'top', 'bottom'];
+
 const buildOutputPart = (
   targetFile: string,
-  mode: 'single' | 'multi_angle',
+  angles: Angles,
   output: ScreenshotOutputAvailable['output'],
 ): ScreenshotOutputAvailable => ({
   toolCallId: 'tc_1',
   state: 'output-available',
-  input: { mode, targetFile },
+  input: { angles, targetFile },
   output,
 });
 
-const buildInputPart = (targetFile: string, mode: 'single' | 'multi_angle'): ScreenshotInputAvailable => ({
+const buildInputPart = (targetFile: string, angles: Angles): ScreenshotInputAvailable => ({
   toolCallId: 'tc_1',
   state: 'input-available',
-  input: { mode, targetFile },
+  input: { angles, targetFile },
 });
 
 afterEach(() => {
@@ -144,7 +150,7 @@ const bodyImages = (): HTMLElement[] =>
 
 describe('ChatMessageToolScreenshot — file-aware titles', () => {
   it('should name the angle it captured of a file, with a muted icon and a half-width image', () => {
-    const part = buildOutputPart('lib/skids.ts', 'single', {
+    const part = buildOutputPart('lib/skids.ts', isometric, {
       images: [{ view: 'model', angle: 'isometric', dataUrl: 'data:image/png;base64,abc' }],
     });
 
@@ -160,7 +166,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   });
 
   it('should hide the header thumbnails once the card is open', () => {
-    const part = buildOutputPart('main.ts', 'single', {
+    const part = buildOutputPart('main.ts', isometric, {
       images: [{ view: 'model', angle: 'front', dataUrl: 'data:image/png;base64,abc' }],
     });
 
@@ -172,7 +178,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
 
   it('should render all six canonical views in order with responsive containment', () => {
     const views = ['front', 'back', 'right', 'left', 'top', 'bottom'] as const;
-    const part = buildOutputPart('main.ts', 'multi_angle', {
+    const part = buildOutputPart('main.ts', sixAngles, {
       images: views.map((angle) => ({ view: 'model', angle, dataUrl: `data:image/png;base64,${angle}` })),
     });
 
@@ -191,7 +197,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   });
 
   it('should caption a drawing by its sheet', () => {
-    const part = buildOutputPart('drawing.ts', 'single', {
+    const part = buildOutputPart('drawing.ts', isometric, {
       images: [{ view: 'drawing', instance: 'A1', dataUrl: 'data:image/png;base64,abc' }],
     });
 
@@ -206,7 +212,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
     const part: ScreenshotOutputAvailable = {
       toolCallId: 'tc_1',
       state: 'output-available',
-      input: { mode: 'single', workbenchView: 'front-cut' },
+      input: { angles: ['isometric'], workbenchView: 'front-cut' },
       output: {
         images: [{ view: 'model', angle: 'top', dataUrl: 'data:image/png;base64,abc' }],
         message: 'The image leaves out the `section` cut.',
@@ -229,7 +235,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   });
 
   it('should name a stored capture by what it shows when its bytes are not here', () => {
-    const part = buildOutputPart('main.ts', 'single', {
+    const part = buildOutputPart('main.ts', isometric, {
       images: [
         {
           view: 'model',
@@ -258,13 +264,13 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
     try {
       const { rerender } = render(
         <ChatMessageToolScreenshot
-          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', 'multi_angle', { images })))}
+          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', sixAngles, { images })))}
         />,
       );
       const reordered = images.toReversed();
       rerender(
         <ChatMessageToolScreenshot
-          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', 'multi_angle', { images: reordered })))}
+          part={admittedForTest(admittedForTest(buildOutputPart('main.ts', sixAngles, { images: reordered })))}
         />,
       );
 
@@ -278,14 +284,14 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
   });
 
   it('should say it is capturing views of a file without promising how many, with one ellipsis', () => {
-    render(<ChatMessageToolScreenshot part={admittedForTest(buildInputPart('lib/skids.ts', 'multi_angle'))} />);
+    render(<ChatMessageToolScreenshot part={admittedForTest(buildInputPart('lib/skids.ts', sixAngles))} />);
 
     expect(screen.getByTestId('chat-tool-card-title').textContent).toBe('Capturing views of lib/skids.ts…');
     expect(screen.getByTestId('viewer-link').dataset['path']).toBe('lib/skids.ts');
   });
 
-  it('should say it is capturing a file in single mode', () => {
-    render(<ChatMessageToolScreenshot part={admittedForTest(buildInputPart('main.ts', 'single'))} />);
+  it('should say it is capturing a file at the isometric default', () => {
+    render(<ChatMessageToolScreenshot part={admittedForTest(buildInputPart('main.ts', isometric))} />);
 
     expect(screen.getByTestId('chat-tool-card-title').textContent).toBe('Capturing main.ts…');
   });
@@ -296,7 +302,7 @@ describe('ChatMessageToolScreenshot — file-aware titles', () => {
         part={admittedForTest({
           toolCallId: 'tc_1',
           state: 'output-error',
-          input: { mode: 'single', targetFile: 'main.ts' },
+          input: { angles: ['isometric'], targetFile: 'main.ts' },
           errorText: 'No viewer.',
         })}
       />,

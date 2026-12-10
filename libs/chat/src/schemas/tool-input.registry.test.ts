@@ -104,14 +104,15 @@ describe('toolInputSchemas registry', () => {
     expect(result.success).toBe(false);
   });
 
-  it('should expose only mode and targetFile for screenshot input', () => {
+  it('should expose only angles and targetFile for screenshot input', () => {
     const schema = requireSchema(`tool-${toolName.screenshot}`);
 
-    expect(schema.safeParse({ mode: 'single', targetFile: 'main.ts' }).success).toBe(true);
+    expect(schema.safeParse({ angles: ['isometric'], targetFile: 'main.ts' }).success).toBe(true);
+    expect(schema.safeParse({ mode: 'single', targetFile: 'main.ts' }).success).toBe(false);
 
     for (const field of ['target', 'camera', 'display']) {
       const result = schema.safeParse({
-        mode: 'single',
+        angles: ['isometric'],
         targetFile: 'main.ts',
         [field]: {},
       });
@@ -122,7 +123,7 @@ describe('toolInputSchemas registry', () => {
 
   it('should reject stale tau-cad scheme payloads in screenshot input', () => {
     const result = requireSchema(`tool-${toolName.screenshot}`).safeParse({
-      mode: 'single',
+      angles: ['isometric'],
       targetFile: 'main.ts',
       target: {
         component: {

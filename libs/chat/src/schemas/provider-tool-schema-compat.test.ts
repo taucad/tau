@@ -407,11 +407,19 @@ describe('provider-facing tool schema compatibility', () => {
     );
   });
 
+  it('keeps the screenshot description no longer than before angles replaced mode, and silent on the card look', () => {
+    const text = toolDescriptions[toolName.screenshot];
+    /* 412 words with `mode`; the angle list is a paired cut (chat file delivery blueprint, WP6). */
+    expect(text.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(409);
+    expect(text).toContain("Angles (`angles`, 3D views only, default `['isometric']`)");
+    expect(text).not.toMatch(/multi_angle|`mode`|single-mode|card/u);
+  });
+
   it('should keep screenshot and use_skill provider inputs pruned to implemented fields', () => {
     expect(Object.keys(providerSchemaFor(toolName.screenshot).properties ?? {}).sort()).toEqual([
+      'angles',
       'includeEdges',
       'instance',
-      'mode',
       'options',
       'parameters',
       'pose',

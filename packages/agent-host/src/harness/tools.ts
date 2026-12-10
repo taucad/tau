@@ -14,6 +14,7 @@ import type {
   ToolRegistry,
 } from '#waist/ports.js';
 import type { JsonValue } from '#log/event-types.js';
+import { captureReferencePattern, nameScreenshotImages } from '#harness/screenshot-attachments.js';
 
 const bracketArrayAlias = /^(files|include|exclude)\[(0|[1-9][0-9]*)\]$/u;
 const pathFields = new Map<string, string>([
@@ -188,6 +189,10 @@ const dataUrl = /^data:([^;,]+);base64,(.+)$/u;
  * cost ~27 500 tokens per 1600² view: six of them were ~165 000 against a
  * 200 000-token window, and compaction measured that and failed the run.
  *
+ * Each capture the host named or stored adds one line naming its reference, the
+ * `path` `send_files` takes to hand it over (chat file delivery blueprint, WP6).
+ * A card picture is never named: it is the card's, not the model's.
+ *
  * @param value - A durable tool result.
  * @returns Image blocks, or `undefined` when the result carries no capture.
  */
@@ -196,12 +201,20 @@ const screenshotContent = (value: JsonValue): Array<TextContent | ImageContent> 
     return undefined;
   }
   const candidates: unknown[] = value['images'];
+  const references: string[] = [];
   const images = candidates.flatMap((image): Array<TextContent | ImageContent> => {
     if (!zodUtility.isObject(image) || typeof image['dataUrl'] !== 'string') {
       return [];
     }
     const match = dataUrl.exec(image['dataUrl']);
-    return match ? [{ type: 'image', mimeType: match[1]!, data: match[2]! }] : [];
+    if (!match) {
+      return [];
+    }
+    const name = typeof image['angle'] === 'string' ? image['angle'] : image['view'];
+    if (typeof image['path'] === 'string' && captureReferencePattern.test(image['path']) && typeof name === 'string') {
+      references.push(`\n${name}: ${image['path']}`);
+    }
+    return [{ type: 'image', mimeType: match[1]!, data: match[2]! }];
   });
   if (images.length === 0) {
     return undefined;
@@ -211,7 +224,7 @@ const screenshotContent = (value: JsonValue): Array<TextContent | ImageContent> 
   return [
     {
       type: 'text',
-      text: `Captured ${images.length} screenshot(s).${message} You are now a quality inspector, not the designer. Examine every surface for defects, discontinuities, artifacts, or geometry that does not match design intent.`,
+      text: `Captured ${images.length} screenshot(s).${message} You are now a quality inspector, not the designer. Examine every surface for defects, discontinuities, artifacts, or geometry that does not match design intent.${references.join('')}`,
     },
     ...images,
   ];
@@ -304,9 +317,11 @@ export const createAgentTools = (options: CreateAgentToolsOptions): HostAgentToo
         }
         result = { content: { errorCode: 'USER_INTERRUPTED', message: 'Interrupted by user.' }, isError: true };
       }
+      /* A capture is named by its reference before the model reads it, as the stored row will name it. */
+      const named = { ...result, content: await nameScreenshotImages(result.content) };
       return {
-        content: toPiToolContent(result.content),
-        details: { ...result, substituted: substituted !== undefined },
+        content: toPiToolContent(named.content),
+        details: { ...named, substituted: substituted !== undefined },
       };
     },
   }));

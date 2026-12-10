@@ -357,6 +357,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'apps/ui/app/components/panes/pane-resize.vitest.browser.config.ts',
         'apps/ui/app/components/printer/printer.vitest.browser.config.ts',
         'apps/ui/app/components/project-library/project-cloud-delete.vitest.browser.config.ts',
+        'apps/ui/app/components/subject-has.vitest.browser.config.ts',
         'apps/ui/app/components/terminal/terminal-renderer.vitest.browser.config.ts',
         'apps/ui/app/hooks/attachment-image.vitest.browser.config.ts',
         'apps/ui/app/machines/project-open.vitest.browser.config.ts',

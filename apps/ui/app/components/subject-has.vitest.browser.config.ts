@@ -1,14 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import type { CDPSession, Page } from 'playwright';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
+import type { CDPSession } from '@vitest/browser-playwright';
 import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
+import type { BrowserCommandContext } from 'vitest/node';
 import { tauRuntime } from '@taucad/runtime/vite';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Browser acceptance shares the application's native-module aliases.
 import { uiResolveAlias } from '../../vite.config.js';
 
-const emulationSessions = new WeakMap<Page, CDPSession>();
+const emulationSessions = new WeakMap<BrowserCommandContext['page'], CDPSession>();
 /** The suites that call `subjectHasCoarsePointer`. */
 const coarsePointerSuites = ['app/components/nav/sidebar-row.browser.test.tsx'];
 

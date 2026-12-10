@@ -542,6 +542,14 @@ patchedDependencies:
   # packages/ui/src/components/overlay-root.browser.test.tsx and apps/ui-e2e/src/overlay-document-writes.spec.ts.
   react-remove-scroll-bar@2.3.8: tools/pnpm/patches/react-remove-scroll-bar@2.3.8.patch
   '@radix-ui/react-focus-guards@1.2.0': tools/pnpm/patches/@radix-ui__react-focus-guards@1.2.0.patch
+  # App styling performance S3 (invariant I10), performance only, same scope as the two above. react-remove-scroll's
+  # lock adds its non-passive wheel, touchmove and touchstart listeners to the overlay root instead of `document` when
+  # the lock's element is inside that root; in WebKit a non-passive wheel or touchmove listener on `document` restyles
+  # the whole document on every modal open and close. Every lock holder there has a full-viewport backdrop in the root
+  # (dialog overlay, Select's OverlayBackdrop), so a wheel or touch behind the overlay still reaches the handler. A lock
+  # outside the root, or a document without one, keeps `document`. On a bump, re-diff the patch and re-run
+  # apps/ui/app/components/ui/overlay-scroll-lock.test.tsx.
+  react-remove-scroll@2.7.2: tools/pnpm/patches/react-remove-scroll@2.7.2.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

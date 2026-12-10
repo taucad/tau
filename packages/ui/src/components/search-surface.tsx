@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useVisualViewportVariables } from '#hooks/use-visual-viewport.js';
+import { installVisualViewportVariables } from '#hooks/use-visual-viewport.js';
 
 /**
  * Where a full-screen search surface starts: at the visible top (`none`), or below the top safe area (`safe-area`),
@@ -25,8 +25,8 @@ const searchSurfaceFrameClasses: Record<SearchSurfaceInset, string> = {
 /**
  * The geometry of a fixed, full-screen surface whose search field sits at its top (the phone search sheet, the phone
  * Settings page): it fills the visual viewport, not the layout viewport, so iOS Safari's keyboard pan never carries
- * the field off screen. Reads `--visual-viewport-top` and `--visual-viewport-height`, which
- * {@link useSearchFieldAutoFocus} and the app root keep current.
+ * the field off screen. Reads `--visual-viewport-top` and `--visual-viewport-height` from the surface itself: put
+ * {@link useSearchSurface}'s ref on the same element.
  *
  * @param inset - Whether the surface starts below the top safe area.
  * @returns The surface's position and size classes.
@@ -41,6 +41,36 @@ const searchSurfaceFrameClasses: Record<SearchSurfaceInset, string> = {
  */
 export function searchSurfaceFrame(inset: SearchSurfaceInset = 'none'): string {
   return searchSurfaceFrameClasses[inset];
+}
+
+/**
+ * The ref for the element that carries {@link searchSurfaceFrame}: while that element is mounted it publishes the
+ * visual viewport on it as `--visual-viewport-top` and `--visual-viewport-height`, and removes them when it unmounts.
+ * The variables exist before the surface's first paint and only while it is open, and a keyboard or resize event
+ * restyles the surface element alone, never the document.
+ *
+ * It releases on React's `null` call, so it also works where a component forwards it from a ref callback of its own.
+ *
+ * @returns The ref to put on the surface element.
+ *
+ * @public
+ * @example <caption>Size a full-screen search sheet to the visible screen.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { searchSurfaceFrame, useSearchSurface } from '@taucad/ui/components/search-surface';
+ *
+ * export function Sheet(): React.JSX.Element {
+ *   const surfaceReference = useSearchSurface<HTMLDivElement>();
+ *   return createElement('div', { ref: surfaceReference, className: searchSurfaceFrame('safe-area') });
+ * }
+ * ```
+ */
+export function useSearchSurface<Element extends HTMLElement>(): React.RefCallback<Element> {
+  const release = React.useRef<(() => void) | undefined>(undefined);
+  return React.useCallback<React.RefCallback<Element>>((node) => {
+    release.current?.();
+    release.current = node ? installVisualViewportVariables(node) : undefined;
+  }, []);
 }
 
 /**
@@ -62,10 +92,10 @@ export function focusSearchField(element: HTMLElement | undefined): void {
 }
 
 /**
- * The shared behaviour of every search field: it publishes the visual viewport as CSS variables while mounted (see
- * {@link searchSurfaceFrame}), and, when `isAutoFocus`, it focuses the field once as it mounts, in the same commit
- * (so inside the opening tap's user gesture, which iOS needs to raise the keyboard), with `preventScroll`. React's own
- * `autoFocus` calls `focus()` without options, and the reveal scroll that follows is what moves the field off screen.
+ * The shared behaviour of every search field: when `isAutoFocus`, it focuses the field once as it mounts, in the same
+ * commit (so inside the opening tap's user gesture, which iOS needs to raise the keyboard), with `preventScroll`. React's
+ * own `autoFocus` calls `focus()` without options, and the reveal scroll that follows is what moves the field off
+ * screen. A field publishes nothing: the surface around it does (see {@link useSearchSurface}).
  *
  * @param isAutoFocus - Whether the field takes focus when it mounts.
  * @param forwardedReference - The caller's ref to the field, if any.
@@ -87,7 +117,6 @@ export function useSearchFieldAutoFocus<Element extends HTMLElement>(
   isAutoFocus: boolean | undefined,
   forwardedReference?: React.Ref<Element>,
 ): React.RefCallback<Element> {
-  useVisualViewportVariables();
   const focused = React.useRef<Element | undefined>(undefined);
   return React.useCallback<React.RefCallback<Element>>(
     (node) => {

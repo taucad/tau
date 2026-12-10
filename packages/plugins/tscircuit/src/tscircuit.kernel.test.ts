@@ -642,6 +642,28 @@ describe('TscircuitKernel', () => {
       /* oxlint-enable @typescript-eslint/no-unsafe-assignment */
     });
 
+    it('accepts a prop the schema renames, as <cadmodel model> becomes modelUrl, and still warns for an unknown one', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm">
+              <chip name="U1" footprint="soic8" cadModel={<cadmodel model="https://modelcdn.tscircuit.com/synthetic/u1.glb" futureProp="a" />} />
+            </board>
+          );
+        `,
+      });
+
+      const result = await render(client, 'main.tsx');
+      const ignored = result.success
+        ? result.issues.filter((issue) => isRecordObject(issue.details) && issue.details['kind'] === 'ignored-prop')
+        : [];
+      expect(
+        ignored.map((issue) =>
+          isRecordObject(issue.details) ? [issue.details['element'], issue.details['prop']] : [],
+        ),
+      ).toEqual([['cadmodel', 'futureProp']]);
+    });
+
     it('reports no ignored prop for the fixture board', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
       const result = await render(client, 'main.tsx');
@@ -1129,6 +1151,66 @@ describe('TscircuitKernel', () => {
       expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(0.5, 2);
       expectInside(bodyOf('M_MISSING'), 1, 'M_MISSING');
       expectInside(bodyOf('M_DOWN'), 2, 'M_DOWN');
+    }, 30_000);
+
+    it('should replace only the model that fails to parse, keeping a good one beside it', async () => {
+      const client = createClient({
+        'main.tsx': boardOf([
+          { part: 'M_GOOD', cadModel: `{ objUrl: 'data:model/obj,${encodeURIComponent(triangleObject)}' }` },
+          // Fetches as local bytes, then fails JSON parsing inside the converter.
+          { part: 'M_BAD', cadModel: `{ gltfUrl: 'data:model/gltf+json,%7B' }` },
+        ]),
+      });
+
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      const issues = result.success ? result.issues : [];
+      expect(partIssues(issues, 'M_GOOD')).toEqual([]);
+      expect(partIssues(issues, 'M_BAD')).toEqual([expectPlaceholderWarning('M_BAD', 'data:', 'load-failed')]);
+      const bodyOf = await bodiesOf(glb);
+      // The authored triangle, half a millimetre across, not a 3.5 mm placeholder.
+      expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(0.5, 2);
+      expectInside(bodyOf('M_BAD'), 1, 'M_BAD');
+    }, 30_000);
+
+    it('should fit a placeholder to its footprint on the bottom layer and under a 45 degree model turn', async () => {
+      const chip = (name: string, attributes: string, cadModel: string) => `
+        <chip name="${name}" ${attributes} cadModel={${cadModel}}
+          footprint={
+            <footprint>
+              <smtpad portHints={['pin1']} shape="rect" width="0.8mm" height="1.2mm" pcbX={-1} pcbY={0} />
+              <smtpad portHints={['pin2']} shape="rect" width="0.8mm" height="1.2mm" pcbX={1} pcbY={0} />
+              <courtyardrect width="4mm" height="3mm" />
+            </footprint>
+          }
+        />`;
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="34mm" height="20mm">
+              ${chip('M_BOTTOM', 'layer="bottom" pcbX={5} pcbY={2}', `{ objUrl: '${cdn}/b.obj', positionOffset: { x: 1, y: 0, z: 0 } }`)}
+              ${chip('M_TURNED', 'pcbX={-8} pcbY={-4}', `{ objUrl: '${cdn}/t.obj', rotationOffset: 45 }`)}
+            </board>
+          );
+        `,
+      });
+
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      const bodyOf = await bodiesOf(glb);
+      const centre = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+      const span = (values: number[]) => Math.max(...values) - Math.min(...values);
+      // The model sits 1 mm right of the part; the bottom flip must not mirror the body to x = 7.
+      const bottom = bodyOf('M_BOTTOM')!;
+      expect(centre(bottom.x)).toBeCloseTo(5, 2);
+      expect(Math.abs(centre(bottom.y))).toBeCloseTo(2, 2);
+      expect(span(bottom.x)).toBeCloseTo(3.5, 2);
+      expect(span(bottom.y)).toBeCloseTo(2.5, 2);
+      // The courtyard less its excess, square to the footprint, not a 6.29 mm envelope of a turned box.
+      const turned = bodyOf('M_TURNED')!;
+      expect(centre(turned.x)).toBeCloseTo(-8, 2);
+      expect(span(turned.x)).toBeCloseTo(3.5, 2);
+      expect(span(turned.y)).toBeCloseTo(2.5, 2);
     }, 30_000);
 
     it('should keep the handle and circuit export free of the host origin, byte-equal with and without self.location', async () => {

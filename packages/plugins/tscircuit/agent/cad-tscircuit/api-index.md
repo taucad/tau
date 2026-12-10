@@ -512,74 +512,74 @@ Every symbol appears here exactly once. The heading above each block names the f
   <via>.connectsTo (property)
   <via>.netIsAssignable (property)
   <via>.tented (property)
-<smtpad> (interface) [lines 74-112] [18 members] [category: PCB, footprint and CAD primitives] — JSX element <smtpad> with SmtPadProps, required shape
+<smtpad> (interface) [lines 74-123] [18 members] [category: PCB, footprint and CAD primitives] — JSX element <smtpad> with SmtPadProps, required shape
   <smtpad>.name (property)
   <smtpad>.shape (property)
-  <smtpad>.width (property)
-  <smtpad>.height (property)
-  <smtpad>.rectBorderRadius (property)
-  <smtpad>.cornerRadius (property)
+  <smtpad>.width (property) — Only with shape "rect"|"rotated_rect"|"pill"|"rotated_pill"
+  <smtpad>.height (property) — Only with shape "rect"|"rotated_rect"|"pill"|"rotated_pill"
+  <smtpad>.rectBorderRadius (property) — Only with shape "rect"
+  <smtpad>.cornerRadius (property) — Only with shape "rect"|"rotated_rect"
   <smtpad>.portHints (property)
   <smtpad>.coveredWithSolderMask (property)
   <smtpad>.solderMaskMargin (property)
-  <smtpad>.solderMaskMarginLeft (property)
-  <smtpad>.solderMaskMarginRight (property)
-  <smtpad>.solderMaskMarginTop (property)
-  <smtpad>.solderMaskMarginBottom (property)
+  <smtpad>.solderMaskMarginLeft (property) — Only with shape "rect"|"rotated_rect"
+  <smtpad>.solderMaskMarginRight (property) — Only with shape "rect"|"rotated_rect"
+  <smtpad>.solderMaskMarginTop (property) — Only with shape "rect"|"rotated_rect"
+  <smtpad>.solderMaskMarginBottom (property) — Only with shape "rect"|"rotated_rect"
   <smtpad>.noSolderPaste (property)
   <smtpad>.solderPasteMargin (property)
-  <smtpad>.radius (property)
-  <smtpad>.ccwRotation (property)
-  <smtpad>.points (property)
-<solderpaste> (interface) [lines 114-126] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <solderpaste> with SolderPasteProps & Attributes, required shape
+  <smtpad>.radius (property) — Only with shape "circle"|"pill"|"rotated_pill"
+  <smtpad>.ccwRotation (property) — Only with shape "rotated_rect"|"rotated_pill"
+  <smtpad>.points (property) — Only with shape "polygon"
+<solderpaste> (interface) [lines 125-141] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <solderpaste> with SolderPasteProps & Attributes, required shape
   <solderpaste>.shape (property)
-  <solderpaste>.width (property)
-  <solderpaste>.height (property)
-  <solderpaste>.cornerRadius (property)
-  <solderpaste>.radius (property)
-<platedhole> (interface) [lines 128-174] [22 members] [category: PCB, footprint and CAD primitives] — JSX element <platedhole> with PlatedHoleProps, required shape
+  <solderpaste>.width (property) — Only with shape "rect"|"pill"
+  <solderpaste>.height (property) — Only with shape "rect"|"pill"
+  <solderpaste>.cornerRadius (property) — Only with shape "rect"
+  <solderpaste>.radius (property) — Only with shape "circle"|"pill"
+<platedhole> (interface) [lines 143-205] [22 members] [category: PCB, footprint and CAD primitives] — JSX element <platedhole> with PlatedHoleProps, required shape
   <platedhole>.name (property)
   <platedhole>.connectsTo (property)
   <platedhole>.shape (property)
-  <platedhole>.holeDiameter (property)
-  <platedhole>.outerDiameter (property)
-  <platedhole>.padDiameter (property)
+  <platedhole>.holeDiameter (property) — Only with shape "circle"|"circular_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "circle"|"circular_hole_with_rect_pad"
+  <platedhole>.outerDiameter (property) — Only with shape "circle"
+  <platedhole>.padDiameter (property) — Only with shape "circle"
   <platedhole>.portHints (property)
   <platedhole>.solderMaskMargin (property)
   <platedhole>.coveredWithSolderMask (property)
-  <platedhole>.outerWidth (property)
-  <platedhole>.outerHeight (property)
-  <platedhole>.holeWidth (property)
-  <platedhole>.holeHeight (property)
-  <platedhole>.rectPad (property)
-  <platedhole>.holeOffsetX (property)
-  <platedhole>.holeOffsetY (property)
-  <platedhole>.rectPadWidth (property)
-  <platedhole>.rectPadHeight (property)
-  <platedhole>.rectBorderRadius (property)
-  <platedhole>.holeShape (property)
-  <platedhole>.padShape (property)
-  <platedhole>.padOutline (property)
-<keepout> (interface) [lines 176-196] [9 members] [category: PCB, footprint and CAD primitives] — JSX element <keepout> with PcbKeepoutProps, required shape
+  <platedhole>.outerWidth (property) — Only with shape "oval"|"pill"
+  <platedhole>.outerHeight (property) — Only with shape "oval"|"pill"
+  <platedhole>.holeWidth (property) — Only with shape "oval"|"pill"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "oval"|"pill"|"pill_hole_with_rect_pad"
+  <platedhole>.holeHeight (property) — Only with shape "oval"|"pill"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "oval"|"pill"|"pill_hole_with_rect_pad"
+  <platedhole>.rectPad (property) — Only with shape "pill"
+  <platedhole>.holeOffsetX (property) — Only with shape "pill"|"circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
+  <platedhole>.holeOffsetY (property) — Only with shape "pill"|"circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
+  <platedhole>.rectPadWidth (property) — Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
+  <platedhole>.rectPadHeight (property) — Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
+  <platedhole>.rectBorderRadius (property) — Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
+  <platedhole>.holeShape (property) — Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"|"hole_with_polygon_pad", required with shape "hole_with_polygon_pad"
+  <platedhole>.padShape (property) — Only with shape "circular_hole_with_rect_pad"|"pill_hole_with_rect_pad"
+  <platedhole>.padOutline (property) — Only with shape "hole_with_polygon_pad"
+<keepout> (interface) [lines 207-230] [9 members] [category: PCB, footprint and CAD primitives] — JSX element <keepout> with PcbKeepoutProps, required shape
   <keepout>.shape (property)
-  <keepout>.radius (property)
+  <keepout>.radius (property) — Only with shape "circle"
   <keepout>.layers (property)
   <keepout>.warningOnly (property)
   <keepout>.allowTraces (property)
   <keepout>.allowPlacements (property)
   <keepout>.excludeRefs (property)
-  <keepout>.width (property)
-  <keepout>.height (property)
-<hole> (interface) [lines 198-216] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <hole> with HoleProps
+  <keepout>.width (property) — Only with shape "rect"
+  <keepout>.height (property) — Only with shape "rect"
+<hole> (interface) [lines 232-255] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <hole> with HoleProps
   <hole>.name (property)
-  <hole>.shape (property)
-  <hole>.diameter (property)
-  <hole>.radius (property)
+  <hole>.shape (property) — Required with shape "pill"|"oval"|"rect"
+  <hole>.diameter (property) — Only with shape "circle"
+  <hole>.radius (property) — Only with shape "circle"
   <hole>.solderMaskMargin (property)
   <hole>.coveredWithSolderMask (property)
-  <hole>.width (property)
-  <hole>.height (property)
-<cadmodel> (interface) [lines 218-264] [22 members] [category: PCB, footprint and CAD primitives] — JSX element <cadmodel> with Exclude<CadModelPropsInput, null | string>
+  <hole>.width (property) — Only with shape "pill"|"oval"|"rect"
+  <hole>.height (property) — Only with shape "pill"|"oval"|"rect"
+<cadmodel> (interface) [lines 257-305] [22 members] [category: PCB, footprint and CAD primitives] — JSX element <cadmodel> with Exclude<CadModelPropsInput, null | string>
   <cadmodel>.size (property)
   <cadmodel>.rotationOffset (property)
   <cadmodel>.positionOffset (property)
@@ -591,7 +591,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <cadmodel>.zOffsetFromSurface (property)
   <cadmodel>.showAsTranslucentModel (property)
   <cadmodel>.stepUrl (property)
-  <cadmodel>.model (property)
+  <cadmodel>.model (property) — Exactly one of model or modelUrl is required
   <cadmodel>.pcbX (property)
   <cadmodel>.pcbY (property)
   <cadmodel>.pcbLeftEdgeX (property)
@@ -600,12 +600,12 @@ Every symbol appears here exactly once. The heading above each block names the f
   <cadmodel>.pcbBottomEdgeY (property)
   <cadmodel>.pcbOffsetX (property)
   <cadmodel>.pcbOffsetY (property)
-  <cadmodel>.modelUrl (property)
+  <cadmodel>.modelUrl (property) — Exactly one of model or modelUrl is required
   <cadmodel>.pcbZ (property)
-<cadassembly> (interface) [lines 266-273] [2 members] [category: PCB, footprint and CAD primitives] — JSX element <cadassembly> with CadAssemblyProps
+<cadassembly> (interface) [lines 307-314] [2 members] [category: PCB, footprint and CAD primitives] — JSX element <cadassembly> with CadAssemblyProps
   <cadassembly>.originalLayer (property) — The layer that the CAD assembly is designed for
   <cadassembly>.children (property)
-<footprint> (interface) [lines 275-296] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <footprint> with FootprintProps & {name?
+<footprint> (interface) [lines 316-337] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <footprint> with FootprintProps & {name?
   <footprint>.children (property)
   <footprint>.name (property)
   <footprint>.originalLayer (property) — The layer that the footprint is designed for
@@ -613,7 +613,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <footprint>.src (property) — Can be a footprint or kicad string
   <footprint>.insertionDirection (property) — Direction a cable or mating part is attached from, in…
   <footprint>.cutoutApertureDirection (property) — Direction the part's enclosure opening faces, named the same way…
-<silkscreentext> (interface) [lines 298-322] [11 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreentext> with SilkscreenTextProps, required text
+<silkscreentext> (interface) [lines 339-363] [11 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreentext> with SilkscreenTextProps, required text
   <silkscreentext>.text (property)
   <silkscreentext>.fontSize (property)
   <silkscreentext>.anchorAlignment (property)
@@ -625,11 +625,11 @@ Every symbol appears here exactly once. The heading above each block names the f
   <silkscreentext>.knockoutPaddingRight (property)
   <silkscreentext>.knockoutPaddingTop (property)
   <silkscreentext>.knockoutPaddingBottom (property)
-<silkscreengraphic> (interface) [lines 324-335] [3 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreengraphic> with SilkscreenGraphicProps, required imageUrl, width, height
+<silkscreengraphic> (interface) [lines 365-376] [3 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreengraphic> with SilkscreenGraphicProps, required imageUrl, width, height
   <silkscreengraphic>.imageUrl (property) — URL or static-file import for the source image
   <silkscreengraphic>.width (property) — Width of the rendered silkscreen graphic on the PCB
   <silkscreengraphic>.height (property) — Height of the rendered silkscreen graphic on the PCB
-<coppertext> (interface) [lines 337-353] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <coppertext> with CopperTextProps, required text
+<coppertext> (interface) [lines 378-394] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <coppertext> with CopperTextProps, required text
   <coppertext>.text (property)
   <coppertext>.fontSize (property)
   <coppertext>.anchorAlignment (property)
@@ -637,14 +637,14 @@ Every symbol appears here exactly once. The heading above each block names the f
   <coppertext>.layers (property)
   <coppertext>.knockout (property)
   <coppertext>.mirrored (property)
-<cutout> (interface) [lines 355-369] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <cutout> with CutoutProps, required shape
+<cutout> (interface) [lines 396-414] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <cutout> with CutoutProps, required shape
   <cutout>.name (property)
   <cutout>.shape (property)
-  <cutout>.width (property)
-  <cutout>.height (property)
-  <cutout>.radius (property)
-  <cutout>.points (property)
-<silkscreenpath> (interface) [lines 371-405] [16 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenpath> with SilkscreenPathProps, required route
+  <cutout>.width (property) — Only with shape "rect"
+  <cutout>.height (property) — Only with shape "rect"
+  <cutout>.radius (property) — Only with shape "circle"
+  <cutout>.points (property) — Only with shape "polygon"
+<silkscreenpath> (interface) [lines 416-450] [16 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenpath> with SilkscreenPathProps, required route
   <silkscreenpath>.route (property)
   <silkscreenpath>.relative (property)
   <silkscreenpath>.layer (property)
@@ -661,7 +661,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <silkscreenpath>.pcbSx (property)
   <silkscreenpath>.pcbRelative (property)
   <silkscreenpath>.strokeWidth (property)
-<silkscreenline> (interface) [lines 407-455] [23 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenline> with SilkscreenLineProps, required strokeWidth, x1, y1, x2,…
+<silkscreenline> (interface) [lines 452-500] [23 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenline> with SilkscreenLineProps, required strokeWidth, x1, y1, x2,…
   <silkscreenline>.strokeWidth (property)
   <silkscreenline>.x1 (property)
   <silkscreenline>.y1 (property)
@@ -685,21 +685,21 @@ Every symbol appears here exactly once. The heading above each block names the f
   <silkscreenline>.pcbStyle (property)
   <silkscreenline>.pcbSx (property)
   <silkscreenline>.pcbRelative (property)
-<silkscreenrect> (interface) [lines 457-471] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenrect> with SilkscreenRectProps, required width, height
+<silkscreenrect> (interface) [lines 502-516] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreenrect> with SilkscreenRectProps, required width, height
   <silkscreenrect>.width (property)
   <silkscreenrect>.height (property)
   <silkscreenrect>.cornerRadius (property)
   <silkscreenrect>.filled (property)
   <silkscreenrect>.strokeWidth (property)
   <silkscreenrect>.stroke (property)
-<silkscreencircle> (interface) [lines 473-483] [4 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
+<silkscreencircle> (interface) [lines 518-528] [4 members] [category: PCB, footprint and CAD primitives] — JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
   <silkscreencircle>.radius (property)
   <silkscreencircle>.strokeWidth (property)
   <silkscreencircle>.isFilled (property)
   <silkscreencircle>.isOutline (property)
-<courtyardcircle> (interface) [lines 485-489] [1 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardcircle> with CourtyardCircleProps, required radius
+<courtyardcircle> (interface) [lines 530-534] [1 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardcircle> with CourtyardCircleProps, required radius
   <courtyardcircle>.radius (property)
-<courtyardoutline> (interface) [lines 491-531] [19 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardoutline> with CourtyardOutlineProps, required outline
+<courtyardoutline> (interface) [lines 536-576] [19 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardoutline> with CourtyardOutlineProps, required outline
   <courtyardoutline>.outline (property)
   <courtyardoutline>.relative (property)
   <courtyardoutline>.layer (property)
@@ -719,7 +719,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <courtyardoutline>.strokeWidth (property)
   <courtyardoutline>.isStrokeDashed (property)
   <courtyardoutline>.isClosed (property)
-<courtyardrect> (interface) [lines 533-549] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardrect> with CourtyardRectProps, required width, height
+<courtyardrect> (interface) [lines 578-594] [7 members] [category: PCB, footprint and CAD primitives] — JSX element <courtyardrect> with CourtyardRectProps, required width, height
   <courtyardrect>.width (property)
   <courtyardrect>.height (property)
   <courtyardrect>.color (property)
@@ -727,7 +727,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <courtyardrect>.isFilled (property)
   <courtyardrect>.hasStroke (property)
   <courtyardrect>.isStrokeDashed (property)
-<fabricationnoterect> (interface) [lines 551-569] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnoterect> with FabricationNoteRectProps, required width, height
+<fabricationnoterect> (interface) [lines 596-614] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnoterect> with FabricationNoteRectProps, required width, height
   <fabricationnoterect>.width (property)
   <fabricationnoterect>.height (property)
   <fabricationnoterect>.color (property)
@@ -736,7 +736,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <fabricationnoterect>.isFilled (property)
   <fabricationnoterect>.hasStroke (property)
   <fabricationnoterect>.isStrokeDashed (property)
-<pcbbend> (interface) [lines 571-596] [9 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbbend> with PcbBendProps & Attributes, required x1, y1,…
+<pcbbend> (interface) [lines 616-641] [9 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbbend> with PcbBendProps & Attributes, required x1, y1,…
   <pcbbend>.name (property)
   <pcbbend>.x1 (property) — Start/end of the bend-zone centerline in the parent PCB coordinate…
   <pcbbend>.y1 (property)
@@ -746,23 +746,23 @@ Every symbol appears here exactly once. The heading above each block names the f
   <pcbbend>.bendRadius (property) — Positive neutral-surface radius, in mm or a distance string
   <pcbbend>.tearReliefRadius (property) — Radius of circular tear-relief cutouts centered at both bend endpoints…
   <pcbbend>.bendSide (property) — Moving side, looking from (x1, y1) toward (x2, y2) in…
-<pcbstiffener> (interface) [lines 598-616] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbstiffener> with PcbStiffenerProps & Attributes, required shape, thickness,…
+<pcbstiffener> (interface) [lines 643-664] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbstiffener> with PcbStiffenerProps & Attributes, required shape, thickness,…
   <pcbstiffener>.shape (property)
-  <pcbstiffener>.width (property)
-  <pcbstiffener>.height (property)
+  <pcbstiffener>.width (property) — Required with shape "rect"
+  <pcbstiffener>.height (property) — Required with shape "rect"
   <pcbstiffener>.thickness (property)
   <pcbstiffener>.material (property)
   <pcbstiffener>.name (property)
-  <pcbstiffener>.outline (property)
+  <pcbstiffener>.outline (property) — Required with shape "polygon"
   <pcbstiffener>.adhesiveThickness (property)
-<pcbsoldermaskopening> (interface) [lines 618-632] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbsoldermaskopening> with PcbSoldermaskOpeningProps & Attributes, required shape, layer
+<pcbsoldermaskopening> (interface) [lines 666-684] [6 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbsoldermaskopening> with PcbSoldermaskOpeningProps & Attributes, required shape, layer
   <pcbsoldermaskopening>.shape (property)
-  <pcbsoldermaskopening>.width (property)
-  <pcbsoldermaskopening>.height (property)
-  <pcbsoldermaskopening>.radius (property)
+  <pcbsoldermaskopening>.width (property) — Required with shape "rect"
+  <pcbsoldermaskopening>.height (property) — Required with shape "rect"
+  <pcbsoldermaskopening>.radius (property) — Required with shape "circle"
   <pcbsoldermaskopening>.name (property)
-  <pcbsoldermaskopening>.points (property)
-<pcbnoteline> (interface) [lines 634-680] [21 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnoteline> with PcbNoteLineProps, required x1, y1, x2, y2
+  <pcbsoldermaskopening>.points (property) — Required with shape "polygon"
+<pcbnoteline> (interface) [lines 686-732] [21 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnoteline> with PcbNoteLineProps, required x1, y1, x2, y2
   <pcbnoteline>.x1 (property)
   <pcbnoteline>.y1 (property)
   <pcbnoteline>.x2 (property)
@@ -784,7 +784,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <pcbnoteline>.layer (property)
   <pcbnoteline>.relative (property) — If true, both pcb and schematic coordinates will be interpreted…
   <pcbnoteline>.pcbRelative (property) — If true, pcbX/pcbY will be interpreted relative to the parent…
-<pcbnoterect> (interface) [lines 682-700] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnoterect> with PcbNoteRectProps, required width, height
+<pcbnoterect> (interface) [lines 734-752] [8 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnoterect> with PcbNoteRectProps, required width, height
   <pcbnoterect>.width (property)
   <pcbnoterect>.height (property)
   <pcbnoterect>.strokeWidth (property)
@@ -793,13 +793,13 @@ Every symbol appears here exactly once. The heading above each block names the f
   <pcbnoterect>.isStrokeDashed (property)
   <pcbnoterect>.color (property)
   <pcbnoterect>.cornerRadius (property)
-<pcbnotetext> (interface) [lines 702-714] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotetext> with PcbNoteTextProps, required text
+<pcbnotetext> (interface) [lines 754-766] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotetext> with PcbNoteTextProps, required text
   <pcbnotetext>.text (property)
   <pcbnotetext>.anchorAlignment (property)
   <pcbnotetext>.font (property)
   <pcbnotetext>.fontSize (property)
   <pcbnotetext>.color (property)
-<pcbnotepath> (interface) [lines 716-754] [17 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotepath> with PcbNotePathProps, required route
+<pcbnotepath> (interface) [lines 768-806] [17 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotepath> with PcbNotePathProps, required route
   <pcbnotepath>.route (property)
   <pcbnotepath>.strokeWidth (property)
   <pcbnotepath>.color (property)
@@ -817,7 +817,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <pcbnotepath>.layer (property)
   <pcbnotepath>.relative (property) — If true, both pcb and schematic coordinates will be interpreted…
   <pcbnotepath>.pcbRelative (property) — If true, pcbX/pcbY will be interpreted relative to the parent…
-<pcbnotedimension> (interface) [lines 756-816] [27 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotedimension> with PcbNoteDimensionProps, required from, to
+<pcbnotedimension> (interface) [lines 808-868] [27 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbnotedimension> with PcbNoteDimensionProps, required from, to
   <pcbnotedimension>.from (property)
   <pcbnotedimension>.to (property)
   <pcbnotedimension>.text (property)
@@ -845,13 +845,13 @@ Every symbol appears here exactly once. The heading above each block names the f
   <pcbnotedimension>.layer (property)
   <pcbnotedimension>.relative (property) — If true, both pcb and schematic coordinates will be interpreted…
   <pcbnotedimension>.pcbRelative (property) — If true, pcbX/pcbY will be interpreted relative to the parent…
-<fabricationnotetext> (interface) [lines 818-830] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotetext> with FabricationNoteTextProps, required text
+<fabricationnotetext> (interface) [lines 870-882] [5 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotetext> with FabricationNoteTextProps, required text
   <fabricationnotetext>.text (property)
   <fabricationnotetext>.anchorAlignment (property)
   <fabricationnotetext>.font (property)
   <fabricationnotetext>.fontSize (property)
   <fabricationnotetext>.color (property)
-<fabricationnotepath> (interface) [lines 832-872] [19 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotepath> with FabricationNotePathProps, required route
+<fabricationnotepath> (interface) [lines 884-924] [19 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotepath> with FabricationNotePathProps, required route
   <fabricationnotepath>.route (property)
   <fabricationnotepath>.relative (property)
   <fabricationnotepath>.layer (property)
@@ -871,7 +871,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <fabricationnotepath>.strokeWidth (property)
   <fabricationnotepath>.isFilled (property)
   <fabricationnotepath>.hasStroke (property)
-<fabricationnotedimension> (interface) [lines 874-934] [27 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotedimension> with FabricationNoteDimensionProps, required from, to
+<fabricationnotedimension> (interface) [lines 926-986] [27 members] [category: PCB, footprint and CAD primitives] — JSX element <fabricationnotedimension> with FabricationNoteDimensionProps, required from, to
   <fabricationnotedimension>.from (property)
   <fabricationnotedimension>.to (property)
   <fabricationnotedimension>.text (property)
@@ -899,7 +899,7 @@ Every symbol appears here exactly once. The heading above each block names the f
   <fabricationnotedimension>.layer (property)
   <fabricationnotedimension>.relative (property) — If true, both pcb and schematic coordinates will be interpreted…
   <fabricationnotedimension>.pcbRelative (property) — If true, pcbX/pcbY will be interpreted relative to the parent…
-<copperpour> (interface) [lines 936-972] [15 members] [category: PCB, footprint and CAD primitives] — JSX element <copperpour> with CopperPourProps, required layer, connectsTo
+<copperpour> (interface) [lines 988-1024] [15 members] [category: PCB, footprint and CAD primitives] — JSX element <copperpour> with CopperPourProps, required layer, connectsTo
   <copperpour>.name (property)
   <copperpour>.layer (property)
   <copperpour>.connectsTo (property)
@@ -915,10 +915,10 @@ Every symbol appears here exactly once. The heading above each block names the f
   <copperpour>.useThermalReliefs (property)
   <copperpour>.outline (property)
   <copperpour>.coveredWithSolderMask (property)
-<pcbreturncurrentsimulation> (interface) [lines 974-982] [2 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbreturncurrentsimulation> with PcbReturnCurrentSimulationProps
+<pcbreturncurrentsimulation> (interface) [lines 1026-1034] [2 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbreturncurrentsimulation> with PcbReturnCurrentSimulationProps
   <pcbreturncurrentsimulation>.name (property) — Stable identity and readable name for the experiment
   <pcbreturncurrentsimulation>.children (property) — One or more nested simulation.pcbreturncurrentexcitation elements
-<pcbreturncurrentexcitation> (interface) [lines 984-1022] [12 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbreturncurrentexcitation> with PcbReturnCurrentExcitationProps, required source, load, ground, current,…
+<pcbreturncurrentexcitation> (interface) [lines 1036-1074] [12 members] [category: PCB, footprint and CAD primitives] — JSX element <pcbreturncurrentexcitation> with PcbReturnCurrentExcitationProps, required source, load, ground, current,…
   <pcbreturncurrentexcitation>.name (property) — Readable excitation name for diagnostics
   <pcbreturncurrentexcitation>.source (property) — Signal driver port selector, e.g
   <pcbreturncurrentexcitation>.load (property) — Signal receiving port selector, e.g
@@ -1121,11 +1121,11 @@ Every symbol appears here exactly once. The heading above each block names the f
   <trace>.end (property)
 <bus> (interface) [lines 124-177] [18 members] [category: Connectivity] — JSX element <bus> with BusProps, required connections
   <bus>.name (property)
-  <bus>.lengthMatchTo (property) — Match these trace/port/bus/pair selectors as well as this element's members
+  <bus>.lengthMatchTo (property) — Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as…
   <bus>.minLength (property) — Minimum/maximum pad-to-pad planar length for each member
   <bus>.maxLength (property)
-  <bus>.targetLength (property) — Nominal member length, absolute or relative to selected endpoints
-  <bus>.lengthTolerance (property) — Allowed deviation above/below targetLength, in mm
+  <bus>.targetLength (property) — Requires lengthTolerance — Nominal member length, absolute or relative to…
+  <bus>.lengthTolerance (property) — Requires targetLength — Allowed deviation above/below targetLength, in mm
   <bus>.pcbTraceSpacing (property) — Minimum centreline spacing between bus members, excluding declared pair partners
   <bus>.pcbSpacingToOtherSignals (property) — Minimum centreline spacing to traces outside this bus/pair (mm or…
   <bus>.connections (property) — One or more trace names or port selectors for the…
@@ -1140,11 +1140,11 @@ Every symbol appears here exactly once. The heading above each block names the f
   <bus>.preferredLayers (property) — Preferred PCB layers for routing the bus, in priority order
 <differentialpair> (interface) [lines 179-223] [15 members] [category: Connectivity] — JSX element <differentialpair> with DifferentialPairProps, required positiveConnection, negativeConnection
   <differentialpair>.name (property)
-  <differentialpair>.lengthMatchTo (property) — Match these trace/port/bus/pair selectors as well as this element's members
+  <differentialpair>.lengthMatchTo (property) — Requires maxLengthSkew — Match these trace/port/bus/pair selectors as well as…
   <differentialpair>.minLength (property) — Minimum/maximum pad-to-pad planar length for each member
   <differentialpair>.maxLength (property)
-  <differentialpair>.targetLength (property) — Nominal member length, absolute or relative to selected endpoints
-  <differentialpair>.lengthTolerance (property) — Allowed deviation above/below targetLength, in mm
+  <differentialpair>.targetLength (property) — Requires lengthTolerance — Nominal member length, absolute or relative to…
+  <differentialpair>.lengthTolerance (property) — Requires targetLength — Allowed deviation above/below targetLength, in mm
   <differentialpair>.pcbSpacingToOtherSignals (property) — Minimum centreline spacing to traces outside this bus/pair (mm or…
   <differentialpair>.positiveConnection (property) — Trace name, pin selector, or net (e.g
   <differentialpair>.negativeConnection (property) — Trace name, pin selector, or net (e.g
@@ -1214,16 +1214,16 @@ Every symbol appears here exactly once. The heading above each block names the f
   <analogacsweepsimulation>.children (property) — Optional nested sweep parameter for repeated analysis runs
 <analogsweepparameter> (interface) [lines 137-171] [11 members] [category: Simulation] — JSX element <analogsweepparameter> with AnalogSweepParameterProps, required parameterType
   <analogsweepparameter>.parameterType (property)
-  <analogsweepparameter>.resistorRef (property) — Selector for the resistor whose simulation-only resistance is swept
+  <analogsweepparameter>.resistorRef (property) — Only with parameterType "resistance" — Selector for the resistor whose…
   <analogsweepparameter>.name (property) — Stable identity for this sweep parameter
   <analogsweepparameter>.values (property) — Explicit parameter coordinates
   <analogsweepparameter>.start (property) — First generated parameter coordinate
   <analogsweepparameter>.stop (property) — Last generated parameter coordinate
   <analogsweepparameter>.step (property) — Nonzero parameter increment directed from start toward stop
-  <analogsweepparameter>.capacitorRef (property) — Selector for the capacitor whose simulation-only capacitance is swept
-  <analogsweepparameter>.inductorRef (property) — Selector for the inductor whose simulation-only inductance is swept
-  <analogsweepparameter>.net (property) — Net whose simulation-only voltage is swept
-  <analogsweepparameter>.currentSourceRef (property) — Selector for the current source whose simulation-only current is swept
+  <analogsweepparameter>.capacitorRef (property) — Only with parameterType "capacitance" — Selector for the capacitor whose…
+  <analogsweepparameter>.inductorRef (property) — Only with parameterType "inductance" — Selector for the inductor whose…
+  <analogsweepparameter>.net (property) — Only with parameterType "voltage" — Net whose simulation-only voltage is…
+  <analogsweepparameter>.currentSourceRef (property) — Only with parameterType "current" — Selector for the current source…
 <spicemodel> (interface) [lines 173-179] [2 members] [category: Simulation] — JSX element <spicemodel> with SpiceModelProps, required source
   <spicemodel>.source (property)
   <spicemodel>.spicePinMapping (property)

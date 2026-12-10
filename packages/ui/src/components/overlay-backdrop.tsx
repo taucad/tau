@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { useHasHydrated } from '#hooks/responsive-surface.js';
 
 /**
  * Cancels a press or context menu on the backdrop, which only closes the surface above it.
@@ -20,11 +21,11 @@ const preventDefault = (event: React.SyntheticEvent): void => {
  * @internal
  * @param props - The backdrop's properties.
  * @param props.container - Where the surface above it mounts.
- * @returns The portalled backdrop.
+ * @returns The portalled backdrop, or nothing on the server and until hydration has finished.
  */
 function OverlayBackdrop({ container }: { readonly container: Element | undefined }): React.ReactNode {
-  const target = container ?? (typeof document === 'undefined' ? undefined : document.body);
-  if (target === undefined) {
+  const hasHydrated = useHasHydrated();
+  if (!hasHydrated) {
     return undefined;
   }
   return createPortal(
@@ -35,7 +36,7 @@ function OverlayBackdrop({ container }: { readonly container: Element | undefine
       onPointerDown={preventDefault}
       onContextMenu={preventDefault}
     />,
-    target,
+    container ?? document.body,
   );
 }
 

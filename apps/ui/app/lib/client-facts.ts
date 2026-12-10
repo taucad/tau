@@ -73,8 +73,28 @@ export const readClientFacts = (): ClientFacts => {
 };
 
 /**
+ * Set or clear one attribute only when it differs: any write to `<html>`, even of the value it already holds,
+ * restyles the whole document in Chromium.
+ *
+ * @param root - The document element.
+ * @param name - The attribute.
+ * @param value - Its value, or `undefined` to clear it.
+ */
+const writeRootAttribute = (root: HTMLElement, name: string, value: string | undefined): void => {
+  if (root.getAttribute(name) === (value ?? null)) {
+    return;
+  }
+  if (value === undefined) {
+    root.removeAttribute(name);
+  } else {
+    root.setAttribute(name, value);
+  }
+};
+
+/**
  * Apply the facts to `<html>`, as the head script does before first paint. Keep the two in step: the parity test runs
- * both over the facts matrix.
+ * both over the facts matrix. Only a class or attribute whose value differs is written, so a write that changes
+ * nothing, such as another tab's, records no mutation and costs no document-wide restyle.
  *
  * @param facts - The facts to apply.
  * @param root - The document element.
@@ -82,17 +102,17 @@ export const readClientFacts = (): ClientFacts => {
  */
 export const applyClientFacts = (facts: ClientFacts, root: HTMLElement, prefersLight: boolean): void => {
   const theme = facts.theme === undefined || facts.theme === 'system' ? (prefersLight ? 'light' : 'dark') : facts.theme;
-  root.classList.remove(...themeNames);
+  const wanted = new Set<string>([theme]);
   if (theme === 'black' || theme === 'high-contrast') {
-    root.classList.add('dark');
+    wanted.add('dark');
   }
-  root.classList.add(theme);
-  root.toggleAttribute('data-sidebar-closed', facts.sidebarOpen === false);
-  if (facts.pointerCursors === true) {
-    root.dataset['pointerCursors'] = 'true';
-  } else {
-    delete root.dataset['pointerCursors'];
+  for (const name of themeNames) {
+    if (root.classList.contains(name) !== wanted.has(name)) {
+      root.classList.toggle(name, wanted.has(name));
+    }
   }
+  writeRootAttribute(root, 'data-sidebar-closed', facts.sidebarOpen === false ? '' : undefined);
+  writeRootAttribute(root, 'data-pointer-cursors', facts.pointerCursors === true ? 'true' : undefined);
 };
 
 const prefersLightMediaQuery = '(prefers-color-scheme: light)';

@@ -4,8 +4,12 @@ import {
   chatComposerContextClassName,
   chatComposerBarLeftClassName,
   chatComposerBarRightClassName,
-  chatComposerCollapseTransitionClassName,
   chatComposerCollapsibleControlsClassName,
+  chatComposerCollapsedBoxClassName,
+  chatComposerCollapsedEditorAreaClassName,
+  chatComposerCollapsedEditorEndClassName,
+  chatComposerCollapsedEditorEndWithDictationClassName,
+  chatComposerCollapsedEditorTextClassName,
   chatComposerEditorAreaClassName,
   chatComposerFrameClassName,
   chatComposerMainEditorAreaClassName,
@@ -1161,29 +1165,16 @@ const collapsibleClassNames = (
 } =>
   isCollapsible === true
     ? {
-        composer: cn(
-          chatComposerCollapseTransitionClassName,
-          // Half the Send diameter + its inset + the border. A finite radius interpolates without pill clamping.
-          '[corner-shape:superellipse(1.5)] composer-compact:data-[collapsed]:rounded-[calc(var(--spacing)*5.5+1px)] composer-compact:data-[collapsed]:[corner-shape:round] composer-compact:data-[collapsed]:pt-2.5',
-          // Touch: 36px controls with 8px around them, so the row is a 52px pill.
-          'pointer-coarse:composer-compact:data-[collapsed]:rounded-[calc(var(--spacing)*6.5+1px)] pointer-coarse:composer-compact:data-[collapsed]:pt-3.5',
-        ),
+        composer: chatComposerCollapsedBoxClassName,
         editor: cn(
-          chatComposerCollapseTransitionClassName,
-          // Under a coarse pointer the row clears the 36px controls and the gap after them, so a tap at the
-          // editor's edge reaches the editor, not + or dictation (see `chatComposerBarClassName`).
-          'composer-compact:group-data-[collapsed]/chat-textarea:pl-7 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pl-11',
-          'composer-compact:group-data-[collapsed]/chat-textarea:max-h-6 composer-compact:group-data-[collapsed]/chat-textarea:overflow-hidden',
+          chatComposerCollapsedEditorAreaClassName,
           hasDictation === true
-            ? // Touch: two 36px controls 8px apart.
-              'composer-compact:group-data-[collapsed]/chat-textarea:pr-15 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pr-22'
-            : 'composer-compact:group-data-[collapsed]/chat-textarea:pr-7 pointer-coarse:composer-compact:group-data-[collapsed]/chat-textarea:pr-11',
+            ? chatComposerCollapsedEditorEndWithDictationClassName
+            : chatComposerCollapsedEditorEndClassName,
         ),
         editorContent: cn(
-          chatComposerCollapseTransitionClassName,
-          'composer-compact:group-data-[collapsed]/chat-textarea:[&_.tiptap]:overflow-hidden',
-          // Match the collapsed editor's 24px box on fine pointers as well as touch devices.
-          'composer-compact:group-data-[collapsed]/chat-textarea:pb-0 composer-compact:group-data-[collapsed]/chat-textarea:leading-6',
+          chatComposerCollapsedEditorTextClassName,
+          'in-composer-collapsed:[&_.tiptap]:overflow-hidden',
         ),
       }
     : {};

@@ -332,6 +332,63 @@ describe('WaitIndicator', () => {
   });
 });
 
+describe('WaitIndicator hold end', () => {
+  /** Ends `animationName` on `element`. The test DOM has no AnimationEvent; React reads the name from the native event. */
+  function endAnimation(element: Element, animationName: string): void {
+    act(() => {
+      element.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName }));
+    });
+  }
+
+  /** A wait that settles at 1,100 ms, so its indicator holds to 1,500 ms. */
+  function renderHolding() {
+    const clock = createTestClock(0);
+    const view = renderWithClock(clock, { active: true, label: 'Loading chat' });
+    clock.set(1100);
+    view.rerenderWith({ active: false });
+    expect(slot().dataset['state']).toBe('holding');
+    return { clock, view };
+  }
+
+  it('should unmount the body and go idle once the hold conceals it', () => {
+    renderHolding();
+
+    endAnimation(body()!, 'wait-conceal');
+
+    expect(body()).toBeUndefined();
+    expect(slot().dataset['state']).toBe('idle');
+    expect(slot()).toBeEmptyDOMElement();
+  });
+
+  it('should keep the hold when a conceal ends on an element inside the body', () => {
+    renderHolding();
+    const spinner = body()!.firstElementChild!;
+
+    endAnimation(spinner, 'wait-conceal');
+
+    expect(body()).toBeDefined();
+    expect(slot().dataset['state']).toBe('holding');
+  });
+
+  it('should keep the hold when another animation ends on the body', () => {
+    renderHolding();
+
+    endAnimation(body()!, 'wait-held');
+
+    expect(slot().dataset['state']).toBe('holding');
+  });
+
+  it('should start the next wait hidden for its full delay after a hold has ended', () => {
+    const { clock, view } = renderHolding();
+    endAnimation(body()!, 'wait-conceal');
+    clock.set(2000);
+    view.rerenderWith({ active: true, startedAt: 2000 });
+
+    expect(slot().dataset['state']).toBe('waiting');
+    expect(body()!.style.getPropertyValue('--wait-reveal-delay')).toBe('1000ms');
+  });
+});
+
 describe('useWaitClockSource', () => {
   it('reads the provided clock, and the performance timeline without one', () => {
     const clock = createTestClock(4200);

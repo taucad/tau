@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@taucad/ui/components/drawer';
 import {
   PaneHeaderFill,
   PaneHeaderSlot,
@@ -128,5 +129,34 @@ describe('PaneHeaderSlots', () => {
 
     expect(screen.getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'bracket.ts' })).not.toBeInTheDocument();
+  });
+
+  it('should start the drawer’s drag from an action handed to a drawer header, as from the header’s own controls', () => {
+    // Vaul captures the pointer on what a press that may drag the drawer started on; jsdom has no pointer capture.
+    const setPointerCapture = vi.fn<(pointerId: number) => void>();
+    Object.defineProperty(Element.prototype, 'setPointerCapture', { configurable: true, value: setPointerCapture });
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
+    });
+    render(
+      <Drawer open handleOnly modal={false} snapPoints={[0.5, 1]}>
+        <DrawerContent>
+          <DrawerTitle>Parameters</DrawerTitle>
+          <DrawerDescription>Review parameters</DrawerDescription>
+          <PaneHeaderSlots>
+            <header data-testid='host-header'>
+              <PaneHeaderSlot name='end' />
+            </header>
+            <Pane />
+          </PaneHeaderSlots>
+        </DrawerContent>
+      </Drawer>,
+    );
+
+    // The action is portaled, so its press reaches the drag only through the grab strip the fill wraps it in.
+    const reset = within(screen.getByTestId('host-header')).getByRole('button', { name: 'Reset' });
+    expect(reset.closest('[data-drawer-grab-strip]')).not.toBeNull();
+    fireEvent.pointerDown(reset, { pointerId: 1 });
+    expect(setPointerCapture.mock.contexts).toEqual([reset]);
   });
 });

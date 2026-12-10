@@ -183,8 +183,8 @@ describe('committed tscircuit corpus', () => {
   });
 
   it('should note the props @tscircuit/props only checks at runtime and the variants that take each prop', () => {
-    const summary = (tag: string, prop: string): string | undefined =>
-      entry(tag)?.members?.find((member) => member.name === prop)?.docs?.summary;
+    const summary = (tag: string, memberName: string): string | undefined =>
+      entry(tag)?.members?.find((member) => member.name === memberName)?.docs?.summary;
     for (const tag of ['<bus>', '<differentialpair>']) {
       expect(summary(tag, 'targetLength')).toMatch(/^Requires lengthTolerance/u);
       expect(summary(tag, 'lengthTolerance')).toMatch(/^Requires targetLength/u);

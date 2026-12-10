@@ -179,6 +179,16 @@ export type ServicesBroker = {
   post(message: unknown): void;
   /** Send one request frame to the utility, forking it if needed; never replayed onto a later fork (W9). */
   send(message: Readonly<Record<string, unknown> & { type: string }>): void;
+  /**
+   * Relay one rating to the utility's open project host and answer with that host's answer (chat reconnect D11):
+   * `held` once its feedback reporter settled it, else `pending`. No utility, a quiescing broker and a utility that
+   * exits first answer `pending`; it never forks one, since a fresh utility has no open host. Unbounded here: the page
+   * bounds its own wait, and the host's answer is bounded by its reporter's.
+   *
+   * @param rating - The rating, as main checked it.
+   * @returns The host's answer.
+   */
+  rateRun(rating: Readonly<Record<string, unknown>>): Promise<'held' | 'pending'>;
   /** Whether a directory contains a retained, running or closing project host. */
   hasActiveDirectory(directory: string): boolean;
   /** Original project identity retained for an admitted execution root. */
@@ -242,6 +252,23 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
   let streamingRequest = 0;
   const terminalWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<number>>>();
   let terminalRequest = 0;
+  /* Each rating is keyed to the utility it was posted to: only that utility answers it, and its exit or teardown
+   * answers it `pending` whether or not it is still current. */
+  const ratingWaiters = new Map<
+    string,
+    Readonly<{ owner: UtilityProcess; answer: ReturnType<typeof Promise.withResolvers<'held' | 'pending'>> }>
+  >();
+  let ratingRequest = 0;
+  /** Answer `pending` every rating waiting on `owner`, or every rating without one: its utility is gone, so the page
+   * delivers it again. */
+  const answerRatingsPending = (owner?: UtilityProcess): void => {
+    for (const [requestId, waiter] of ratingWaiters) {
+      if (owner === undefined || waiter.owner === owner) {
+        ratingWaiters.delete(requestId);
+        waiter.answer.resolve('pending');
+      }
+    }
+  };
   /* Roots with a release in flight, by how many. `releaseAgentHost` awaits the
    * utility, and a window that remounts inside that wait re-adopts the project
    * under the attachment id that is releasing. */
@@ -451,6 +478,15 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       } else {
         waiter?.reject(new Error('The machine host returned an invalid streaming assessment.'));
       }
+      return;
+    }
+    if (type === 'agent-host-rating-answered' && typeof requestId === 'string') {
+      const waiter = ratingWaiters.get(requestId);
+      if (waiter?.owner !== spawned) {
+        return;
+      }
+      ratingWaiters.delete(requestId);
+      waiter.answer.resolve((frame as Record<string, unknown>)['answer'] === 'held' ? 'held' : 'pending');
       return;
     }
     if (type === 'terminal-sessions-answered' && typeof requestId === 'string') {
@@ -668,6 +704,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
     /* No restart policy by ruling: a dead utility is simply forgotten, and the
      * next `connect()` forks a fresh one. Nothing here retries on its own. */
     spawned.on('exit', () => {
+      answerRatingsPending(spawned);
       if (utility === spawned) {
         utility = undefined;
         settleQuiescence?.({ status: 'host-exited' });
@@ -921,6 +958,9 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           clearTimeout(timer);
         }
         if (utilityTeardown) {
+          if (utility !== undefined) {
+            answerRatingsPending(utility);
+          }
           utility?.kill();
           utility = undefined;
           releaseRuntimeLeases();
@@ -943,6 +983,22 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
         throw new Error('The services broker is quiescing and sends no requests.');
       }
       ensure().postMessage(message);
+    },
+    async rateRun(rating) {
+      const spawned = utility;
+      if (!acceptingConnections || spawned === undefined) {
+        return 'pending';
+      }
+      ratingRequest += 1;
+      const requestId = `agent-host-rating-${String(ratingRequest)}`;
+      const pending = Promise.withResolvers<'held' | 'pending'>();
+      ratingWaiters.set(requestId, { owner: spawned, answer: pending });
+      try {
+        spawned.postMessage({ ...rating, type: 'agent-host-rated', requestId });
+        return await pending.promise;
+      } finally {
+        ratingWaiters.delete(requestId);
+      }
     },
     post(message) {
       const { type } = message as { type?: unknown };
@@ -1031,6 +1087,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
           pending.reject(new Error('The desktop services broker was disposed.'));
         }
         bindingWaiters.clear();
+        answerRatingsPending();
         settleQuiescence?.({ status: 'host-exited' });
         utility?.kill();
         utility = undefined;

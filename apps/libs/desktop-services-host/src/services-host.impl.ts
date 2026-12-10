@@ -373,6 +373,12 @@ export type ServicesHostOptions = {
   }>;
   /** Reply to main once one project launcher has fully stopped. */
   readonly agentHostReleased?: (requestId: string, error?: string) => void;
+  /**
+   * Reply to main with the open host's answer to one rating it relayed (chat reconnect D11): `held` once that host's
+   * feedback reporter settled it, else `pending`. `request` is the broker's correlation token for that one question: a
+   * counter main mints and forgets once answered, naming no entity.
+   */
+  readonly agentHostRatingAnswered?: (request: string, answer: 'held' | 'pending') => void;
   /** Reply to main with one binding ceremony's outcome, or why it failed. */
   readonly machineBindingCompleted?: (
     requestId: string,
@@ -529,6 +535,7 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
     log(`git-${event.type}`, event);
   });
   const {
+    agentHostRatingAnswered,
     agentHostReleased,
     authorityDirectory,
     gitExecutable,
@@ -1948,9 +1955,15 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
       }
       case 'agent-host-rated': {
         /* The account rated a run in the desktop app (LW8). Only the open host of that project holds the run's rows; it
-         * reports the rating at once under the feedback grant (D11). Main relays no answer yet, so the page's entry
-         * stays undelivered and is delivered again; the reporter counts it once. */
-        const { projectId: ratedProject, routeKey: ratedCopy, chatId, runId, value, at } = frame;
+         * reports the rating at once under the feedback grant and answers once its reporter settled it (D11). Main asks
+         * with a request id and hands the answer to the page; no open host, or a rating that fails, is `pending`, so
+         * the page delivers it again and the reporter counts it once. */
+        const { projectId: ratedProject, routeKey: ratedCopy, chatId, runId, value, at, requestId } = frame;
+        const answer = (rated: 'held' | 'pending'): void => {
+          if (typeof requestId === 'string') {
+            agentHostRatingAnswered?.(requestId, rated);
+          }
+        };
         if (
           typeof ratedProject !== 'string' ||
           (ratedCopy !== undefined && typeof ratedCopy !== 'string') ||
@@ -1959,10 +1972,26 @@ export const createServicesHost = (options: ServicesHostOptions = {}): ServicesH
           (value !== 'positive' && value !== 'negative') ||
           typeof at !== 'number'
         ) {
+          answer('pending');
           return;
         }
         /* By the copy's route key; a renderer that predates W8 names the copy by the one id it sends. */
-        void chatEvidence.get(ratedCopy ?? ratedProject)?.rate({ chatId, runId, value, at });
+        const evidence = chatEvidence.get(ratedCopy ?? ratedProject);
+        if (evidence === undefined) {
+          answer('pending');
+          return;
+        }
+        const rateAndAnswer = async (): Promise<void> => {
+          let rated: 'held' | 'pending' = 'pending';
+          try {
+            rated = (await evidence.rate({ chatId, runId, value, at })) === 'held' ? 'held' : 'pending';
+          } catch {
+            /* Unsettled: the page delivers it again. */
+          }
+          answer(rated);
+        };
+        /* Answered on its own: the frame handler is synchronous, and main waits on the request's answer. */
+        void rateAndAnswer();
         return;
       }
       case 'agent-host-release': {

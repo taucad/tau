@@ -1737,6 +1737,44 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
     expect(observer!.rate).toHaveBeenCalledExactlyOnceWith(rating);
   });
 
+  /* W8b: main asks with a request id and is answered with the host's answer (chat reconnect D11). No open host of the
+   * copy, and a host whose rating fails, answer `pending`, so the page delivers the rating again. */
+  it('should answer main’s rating request with the open host’s answer, and pending when none is open or it fails', async () => {
+    const evidenceDirectory = await mkdtemp(join(tmpdir(), 'tau-desktop-evidence-'));
+    workspaces.push(evidenceDirectory);
+    const answered = vi.fn();
+    const { host, workspaceRoot } = await configuredHost({}, { evidenceDirectory, agentHostRatingAnswered: answered });
+    const client = connect(host, workspaceRoot, 'proj_rated0000000000000000');
+    await attachUnwritten(client, 'chat-1');
+    const observer = chatObservers.findLast(({ projectId }) => projectId === 'proj_rated0000000000000000');
+    const rating = { chatId: 'chat-1', runId: 'run-1', value: 'positive', at: 1_700_000_000_000 } as const;
+
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-1', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-2', projectId: 'proj_other0000000000000000', ...rating }),
+    );
+    observer!.rate.mockRejectedValueOnce(new Error('unread rows'));
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-3', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+    observer!.rate.mockResolvedValueOnce('pending');
+    host.handleMessage(
+      frame({ type: 'agent-host-rated', requestId: 'r-4', projectId: 'proj_rated0000000000000000', ...rating }),
+    );
+
+    await vi.waitFor(() => {
+      expect(answered).toHaveBeenCalledTimes(4);
+    });
+    expect(Object.fromEntries(answered.mock.calls)).toEqual({
+      'r-1': 'held',
+      'r-2': 'pending',
+      'r-3': 'pending',
+      'r-4': 'pending',
+    });
+  });
+
   /* Project identity W8: a minted copy of a project, as the renderer's frame names it, and a second copy beside it. */
   const copiedProject = 'proj_copied000000000000000';
   const mintedCopy = 'wc_copy00000000000000000';

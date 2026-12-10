@@ -18,7 +18,12 @@ import {
   tapDestination,
   themeNames,
 } from '#support/phone-shell.js';
-import { openViewerTools, viewerControls, waitForModelReady as modelReady } from '#support/viewer-stage.js';
+import {
+  openViewerTools,
+  startViewerTool,
+  viewerControls,
+  waitForModelReady as modelReady,
+} from '#support/viewer-stage.js';
 import { readWorkbenchTree, writeWorkbenchFile } from '#support/workbench-files.js';
 import { projectPhoneFloors } from '#support/mobile-surfaces/project.js';
 
@@ -181,6 +186,14 @@ const auditLayer = async (): Promise<LayerAudit> =>
           if (reachableTop > reachableBottom + 0.5 && clip.vertical === undefined) {
             clip.vertical = `${describe(element)} is cut off vertically by ${describe(parent)} without scroll recovery`;
           }
+        }
+        /* A drawer resting at 50% whose grabber says Expand (Rule 5, WCAG 2.5.7) is the full screen moved down: its
+         * lower half is reached by expanding it, which lifts everything in it to the drawer's top snap. */
+        const expand = parent.matches('[data-vaul-drawer]')
+          ? parent.querySelector<HTMLElement>('[data-slot="drawer-expand"][aria-label="Expand"]')
+          : null;
+        if (expand?.closest('[data-vaul-drawer]') === parent) {
+          reachableTop -= Math.max(0, parentBox.top - (Number.parseFloat(style.top) || 0));
         }
         const cutSideways = box.left < parentBox.left - 0.5 || box.right > parentBox.right + 0.5;
         /* A sideways scroller lets a person scroll the rest in, as a vertical one does, so long as the action fits it
@@ -774,7 +787,10 @@ test('keeps both ends of the All focus loop visible at 320px', async () => {
       () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? undefined,
     );
   await target.focus(last);
-  // The loop runs from the last surface through the sheet's header Close to its first surface.
+  /* The loop runs from the last surface through the sheet's grabber (Expand, WCAG 2.5.7) and its header's Close, at the
+   * start (Rule 6a), to its first surface. */
+  await target.keyboardPress('Tab');
+  await expect.poll(focusedName).toBe('Expand');
   await target.keyboardPress('Tab');
   await expect.poll(focusedName).toBe('Close');
   await target.keyboardPress('Tab');
@@ -787,8 +803,11 @@ test('keeps both ends of the All focus loop visible at 320px', async () => {
   await target.keyboardPress('Shift+Tab');
   await expect.poll(focusedName).toBe('Close');
   await target.keyboardPress('Shift+Tab');
+  await expect.poll(focusedName).toBe('Expand');
+  await target.keyboardPress('Shift+Tab');
   await expect.poll(focusedName).toBe('Console');
   expect(await reachable(last)).toBe(true);
+  await target.keyboardPress('Tab');
   await target.keyboardPress('Tab');
   await target.keyboardPress('Tab');
   expect(await reachable(first)).toBe(true);
@@ -807,6 +826,10 @@ test('reveals the exact nested viewer file when Files has never mounted', async 
       .first(),
     { touch: true },
   );
+  /* The view's menu is a page pushed in the All sheet, which rests at 50%; its lower rows are reached by expanding the
+   * sheet, as a person drags it up (Rule 5). */
+  await target.click(selectors.getByRole('button', { name: 'Expand', exact: true }), { touch: true });
+  await motionSettled();
   await target.click(selectors.getByRole('menuitem', { name: 'Reveal in File Tree', exact: true }), { touch: true });
   await motionSettled();
   const files = selectors.getByRole('region', { name: 'Files', exact: true });
@@ -1214,12 +1237,11 @@ describe('the desktop composition under a coarse pointer', () => {
       await target.press(sidebarTrigger, 'ArrowRight');
     }
     await motionSettled();
-    const sectionToggle = viewerControls().getByRole('button', { name: 'Section view', exact: true });
-    await expect
-      .poll(async () => target.getAttribute(sectionToggle, 'aria-disabled'), { timeout: 60_000 })
-      .not.toBe('true');
-    await target.click(sectionToggle, { touch: true });
-    await target.click(viewerControls().getByRole('button', { name: 'Measure', exact: true }), { touch: true });
+    /* The narrow frame keeps the tools it can hold in the line and lists the rest under More tools (⋯); a tool is
+     * started from wherever it is. */
+    await waitForModelReady();
+    await startViewerTool('Section view', { touch: true });
+    await startViewerTool('Measure', { touch: true });
     await target.expectVisible(selectors.getByRole('group', { name: 'Measuring options' }));
     await target.expectVisible(selectors.getByRole('group', { name: 'Section view options' }));
     await motionSettled();

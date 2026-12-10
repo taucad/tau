@@ -163,7 +163,12 @@ export const tapDestination = async (name: 'Chat' | 'Parameters' | 'Model'): Pro
   if (name !== 'Model' || (await target.getAttribute(navButton(name), 'aria-current')) !== 'page') {
     await target.click(navButton(name), { touch: true });
   }
-  await expect.poll(async () => target.getAttribute(navButton(name), 'aria-current'), { timeout: 30_000 }).toBe('page');
+  /* Chat and Parameters open a drawer that hides the nav (OP50), so the current destination is read from the hidden
+   * nav: a role query skips hidden elements unless it is told to include them. */
+  const current = selectors
+    .getByRole('navigation', { name: 'Workbench', includeHidden: true })
+    .getByRole('button', { name, exact: true, includeHidden: true });
+  await expect.poll(async () => target.getAttribute(current, 'aria-current'), { timeout: 30_000 }).toBe('page');
 };
 
 /**
@@ -341,7 +346,8 @@ export const chooseTheme = async (theme: ThemeName): Promise<void> => {
   );
   const settings = selectors.getByRole('dialog', { name: /^settings$/iu });
   await target.expectVisible(settings, 60_000);
-  const themeButton = selectors.getByRole('button', { name: /^(?:light|dark|black|high contrast|system)$/iu });
+  /* A phone's Theme row is a push trigger named for the row (OP93); its page lists the themes as options. */
+  const themeButton = selectors.getByRole('button', { name: 'Theme', exact: true });
   if (!(await target.isVisible(themeButton))) {
     await target.click(settings.getByRole('button', { name: /^General/u }).first(), { touch: true });
   }

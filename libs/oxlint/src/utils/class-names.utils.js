@@ -1,5 +1,5 @@
 /**
- * Helpers for rules that read Tailwind classes from JSX `className` values.
+ * Helpers for rules that read Tailwind classes: from JSX `className` values, or from every string in a module.
  */
 
 /**
@@ -114,4 +114,49 @@ export const splitVariants = (token) => {
   }
   const utility = token.slice(start).replaceAll(/^!|!$/gu, '');
   return { variants: parts, utility };
+};
+
+/**
+ * A visitor that hands every static string in a module to `check`: string literals wherever they sit (a JSX attribute,
+ * `cn(…)`, `cva(…)`'s base and variants, a constant, a test fixture) and template quasis. Tailwind's scanner reads every
+ * string in a source file as a candidate class, so a rule about the CSS Tailwind emits reads them all, not only
+ * `className` values.
+ *
+ * @param {(node: any, text: string) => void} check - Called with each `Literal` or `TemplateElement` and its text.
+ * @returns {Record<string, (node: any) => void>} The visitor.
+ */
+export const everyClassString = (check) => ({
+  Literal(node) {
+    if (typeof node.value === 'string') {
+      check(node, node.value);
+    }
+  },
+  TemplateElement(node) {
+    check(node, node.value.raw);
+  },
+});
+
+/**
+ * Each class in a string node with its source range, for a report at the class rather than the whole string. A class
+ * written with an escape sequence is not found in the source and takes its node's range.
+ *
+ * @param {any} sourceCode - The rule context's `sourceCode`.
+ * @param {any} node - A `Literal` or `TemplateElement`.
+ * @param {string} text - The node's text.
+ * @returns {Array<{ value: string, range: [number, number] }>} The classes.
+ */
+export const sourceClassTokens = (sourceCode, node, text) => {
+  const source = String(sourceCode.getText(node));
+  /** @type {[number, number]} */
+  const nodeRange = [Number(node.range[0]), Number(node.range[1])];
+  const [base] = nodeRange;
+  let cursor = 0;
+  return classTokens(text).map(({ value }) => {
+    const at = source.indexOf(value, cursor);
+    if (at === -1) {
+      return { value, range: nodeRange };
+    }
+    cursor = at + value.length;
+    return { value, range: [base + at, base + at + value.length] };
+  });
 };

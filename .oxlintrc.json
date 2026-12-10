@@ -123,6 +123,9 @@
     "tau-lint/no-raw-set-from-camera": "error",
     // Editor layout performance R3/I2: no inherited custom property written through style.setProperty outside the allowlist.
     "tau-lint/no-style-custom-property-write": "error",
+    // App styling performance I7/S1: a Tailwind class's `:has()` is in the last compound of its selector. Read from
+    // every string in a module, as Tailwind's scanner reads them; the production build guard checks the emitted sheet.
+    "tau-lint/no-non-subject-has": "error",
     // Adaptive app deployment mode I8: a Cloud import() only through the one loader; no lazy() of Cloud code.
     "tau-lint/no-cloud-import-outside-loader": "error",
     // PL7 staging defects FP9: every import() and React lazy() in the web app's browser code goes through the one
@@ -2896,6 +2899,12 @@
         "packages/workbench-panes/src/shell/viewer-status.tsx"
       ],
       "rules": { "tau-lint/no-adhoc-chip": "off" }
+    },
+    {
+      // The rule's own RuleTester cases are its rejected classes. Tailwind does not scan `libs/oxlint`, so they never
+      // reach a sheet (app styling performance I7).
+      "files": ["libs/oxlint/src/rules/no-non-subject-has.test.js"],
+      "rules": { "tau-lint/no-non-subject-has": "off" }
     },
     {
       // Static `new URL(literal, import.meta.url)` invariant for the runtime.

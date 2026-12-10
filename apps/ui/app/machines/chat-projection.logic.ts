@@ -1124,9 +1124,15 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
       durable.content.startsWith(current.content)
     ) {
       const id = `${messageId}:${current.type}:${contentIndex}`;
-      kept.push(...liveBlockChunks(current, id, current.content));
+      /* The captured checkpoint's rest fact holds for the text kept: the host stopped writing there (R1). */
+      const record = {
+        ...current,
+        checkpointed: true,
+        ...(durable.type === 'text' ? { resting: durable.resting } : {}),
+      };
+      kept.push(...liveBlockChunks(record, id, current.content));
       keptIds.add(id);
-      blocks.set(key, { ...current, checkpointed: true });
+      blocks.set(key, record);
       continue;
     }
     if (durable === undefined) {
@@ -1179,7 +1185,7 @@ const reconcileCapturedLive = (previous: ChatProjection, captured: ChatProjectio
     /* The replay rebuilt the block's text; its anchoring and checkpoint mark are the live block's (D6). */
     const replayed = blocks.get(key);
     if (replayed !== undefined && replayed.type !== 'tool') {
-      anchoredOpen ||= current.anchored === true && !current.closed && !replayed.closed;
+      anchoredOpen ||= current.anchored === true && !current.closed;
       blocks.set(key, {
         ...replayed,
         ...(current.anchored === true ? { anchored: true } : {}),

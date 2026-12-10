@@ -2487,6 +2487,10 @@ describe('anchored presentation keeps what a block presents (D6)', () => {
       const captured = project([...running, checkpoint(kind, 'abcd')], 1);
       const next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
       expect(part(next, kind)).toMatchObject({ text: 'ab', providerMetadata: { common: presentation(kind) } });
+      if (kind === 'text') {
+        /* The captured checkpoint says the host stopped writing; the kept block keeps saying so (chat activity R1). */
+        expect(part(next, kind)).toMatchObject({ providerMetadata: { common: { streamState: 'checkpoint' } } });
+      }
     },
   );
 
@@ -2534,7 +2538,8 @@ describe('anchored presentation keeps what a block presents (D6)', () => {
         1,
       );
       const next = reduceChatProjection(shown, { type: 'catch-up', base, projection: captured }).state;
-      expect(selectLiveAnchor(next, identity)?.durableView ?? false).toBe(false);
+      /* The captured row closed the block: no overlay is kept for its anchor, and the durable view shows it. */
+      expect(next.live).toBeUndefined();
       expect(part(next, kind)).toMatchObject({ text: 'ab' });
     },
   );

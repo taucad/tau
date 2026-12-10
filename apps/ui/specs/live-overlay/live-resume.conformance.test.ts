@@ -131,11 +131,10 @@ describe('LiveResume.tla implementation correspondence', () => {
           // sets; the set emptied before every subscription (`DoSubscribe`); a catch-up keeping an anchored block.
           [`${logic}#projectAnchored`]: sliceHash(logic, 'const projectAnchored = (', '\n};\n'),
           [`${logic}#unanchor-live`]: sliceHash(logic, "  if (event.type === 'unanchor-live') {", '\n  }\n'),
-          [`${logic}#reconcileCapturedLive.kept`]: sliceHash(
-            logic,
-            '    if (\n      current.anchored === true &&',
-            '\n      continue;\n    }',
-          ),
+          // The whole catch-up rebase: the keep, the replay's anchoring and mark, and the overlay kept for an anchor.
+          [`${logic}#reconcileCapturedLive`]: sliceHash(logic, 'const reconcileCapturedLive = (', '\n};\n'),
+          // What a kept or replaced block presents: its text, phase and rest, or its title and start time.
+          [`${projection}#liveBlockChunks`]: sliceHash(projection, 'export const liveBlockChunks = (', '\n};\n'),
           // `Resubscribe` on the client the attachment holds, under a new token, and `DoSubscribe`.
           [`${attachment}#subscribeLiveOn`]: sliceHash(attachment, '  const subscribeLiveOn = (', '\n  };\n'),
           [`${attachment}#resubscribeLive`]: sliceHash(attachment, '  resubscribeLive = (): void => {', '\n  };\n'),

@@ -245,7 +245,7 @@ describe('ImageCarouselDialog', () => {
     expect(screen.getByText('2 / 5')).toBeInTheDocument();
   });
 
-  it('should annotate a stored attachment from its object URL, and offer no download', async () => {
+  it('should annotate a stored attachment from its object URL', async () => {
     const onMarkUp = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:stored-image', revokeObjectURL: vi.fn() }));
     try {
@@ -268,7 +268,6 @@ describe('ImageCarouselDialog', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Annotate image' }));
       expect(onMarkUp).toHaveBeenCalledWith({ src: 'blob:stored-image', mediaType: 'image/png' }, 0);
-      expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
       expect(readFile).toHaveBeenCalledWith(`${attachmentDirectory}/${attachmentHash}.png`);
     } finally {
       vi.unstubAllGlobals();
@@ -317,7 +316,7 @@ describe('ImageCarouselDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('should stack Close above Annotate, with no download', async () => {
+  it('should stack Close, then Download, then Annotate', async () => {
     render(
       <ImageCarouselDialog
         directory={attachmentDirectory}
@@ -330,11 +329,85 @@ describe('ImageCarouselDialog', () => {
     );
     const annotate = await screen.findByRole('button', { name: 'Annotate image' });
     const close = screen.getByRole('button', { name: 'Close image preview' });
+    const download = screen.getByRole('button', { name: 'Download image.svg' });
     const column = close.parentElement;
     expect(column).toContainElement(annotate);
     expect(column?.className).toContain('flex-col');
-    expect(close.nextElementSibling).toBe(annotate);
-    expect(screen.queryByRole('link', { name: /^Download/u })).not.toBeInTheDocument();
+    expect(close.nextElementSibling).toBe(download);
+    expect(download.nextElementSibling).toBe(annotate);
+  });
+
+  // ── Download ──────────────────────────────────────────────────────────────
+
+  it('should save the shown slide under its name and tell the caller, by keyboard', async () => {
+    const user = userEvent.setup();
+    const saved: Array<{ href: string; download: string }> = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ href: this.href, download: this.download });
+    });
+    const onDownload = vi.fn();
+    try {
+      render(
+        <ImageCarouselDialog
+          directory={attachmentDirectory}
+          initialIndex={1}
+          isOpen
+          items={items.map((item, index) => (index === 1 ? { ...item, downloadName: 'cable-notch.webp' } : item))}
+          onOpenChange={vi.fn()}
+          onDownload={onDownload}
+        />,
+      );
+      const download = await screen.findByRole('button', { name: 'Download cable-notch.webp' });
+      expect(download.tagName).toBe('BUTTON');
+      download.focus();
+      await user.keyboard('{Enter}');
+
+      expect(saved).toEqual([{ href: 'data:image/svg+xml,item-2', download: 'cable-notch.webp' }]);
+      expect(onDownload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'item-2' }), 1);
+    } finally {
+      click.mockRestore();
+    }
+  });
+
+  it('should offer Download for a single image, named by its type when it has no name of its own', async () => {
+    render(
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={[{ id: 'one', src: 'data:image/jpeg;base64,AA==', mediaType: 'image/jpeg', alt: 'One' }]}
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Download image.jpg' })).toBeEnabled();
+  });
+
+  it('should keep Download disabled while the bytes are not on this device', async () => {
+    readFile.mockRejectedValueOnce(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+    render(
+      <ImageCarouselDialog
+        directory={attachmentDirectory}
+        initialIndex={0}
+        isOpen
+        items={[
+          {
+            id: 'gone',
+            src: `attachments/${'d'.repeat(64)}.png`,
+            mediaType: 'image/png',
+            alt: 'Gone',
+            downloadName: 'isometric.png',
+          },
+        ]}
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    const download = await screen.findByRole('button', { name: 'Download isometric.png' });
+    await waitFor(() => {
+      expect(screen.getByText('Not available on this device yet')).toBeInTheDocument();
+    });
+    expect(download).toBeDisabled();
   });
 
   it('should return from mark up to the slide that was marked up', async () => {

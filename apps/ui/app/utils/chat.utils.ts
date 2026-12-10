@@ -368,10 +368,22 @@ const toolSerializers: { [Name in keyof MyTools]: ToolSerializer<Name> } = {
     input: (input) =>
       joinLines(
         `caption: ${input.caption ?? ''}`,
-        ...(input.files ?? []).map((file) => `file: ${file?.path ?? ''}`),
-        ...(input.views ?? []).map((view) => `view: ${view?.path ?? ''} (${view?.label ?? ''})`),
+        ...(input.files ?? []).map(
+          (file) => `file: ${file?.path ?? ''}${file?.source === undefined ? '' : ` (source: ${file.source})`}`,
+        ),
+        ...(input.views ?? []).map(
+          (view) =>
+            `view: ${view?.path ?? ''} "${view?.label ?? ''}"${view?.source === undefined ? '' : ` (source: ${view.source})`}`,
+        ),
       ),
-    output: (output) => output.files.map((file) => `${file.name}: ${file.path} (${file.mimeType})`).join('\n'),
+    output: (output) =>
+      output.files
+        .map((file) =>
+          'byteLength' in file
+            ? `${file.name}: ${file.path} (${file.mimeType}, ${file.byteLength} bytes)${file.render === undefined ? '' : `, render ${file.render.path}`}`
+            : `${file.name}: ${file.path} (${file.mimeType})`,
+        )
+        .join('\n'),
   },
   [toolName.updateTodos]: {
     input: (input) => (input.items ?? []).map((item) => `- [${item?.status ?? '?'}] ${item?.title ?? ''}`).join('\n'),

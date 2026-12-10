@@ -1,13 +1,4 @@
-import { Paperclip } from 'lucide-react';
 import type { UIMessagePart } from 'ai';
-import {
-  ChatToolCard,
-  ChatToolCardHeader,
-  ChatToolCardIcon,
-  ChatToolCardTitle,
-} from '@taucad/chat-ui/components/chat-tool-card';
-import { ChatToolLabel } from '@taucad/chat-ui/components/chat-tool-label';
-import { ChatToolDescription } from '@taucad/chat-ui/components/chat-tool-text';
 import type { ToolName } from '@taucad/chat';
 import { toolName } from '@taucad/chat/constants';
 import type { AdmittedDynamicToolPart, AdmittedToolPart } from '@taucad/chat/schemas/tool-part-admission';
@@ -27,6 +18,7 @@ import { ChatMessageToolGetKernelResult } from '#routes/w.$workspace.$project/ch
 import { ChatMessageToolScreenshot } from '#routes/w.$workspace.$project/chat-message-tool-screenshot.js';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { ChatMessageToolExportGeometry } from '#routes/w.$workspace.$project/chat-message-tool-export-geometry.js';
+import { ChatMessageToolSendFiles } from '#routes/w.$workspace.$project/chat-message-tool-send-files.js';
 import { ChatMessageToolInstallPackages } from '#routes/w.$workspace.$project/chat-message-tool-install-packages.js';
 import { ChatMessageToolShell } from '#routes/w.$workspace.$project/chat-message-tool-shell.js';
 import { ChatMessageToolArrangeWorkbench } from '#routes/w.$workspace.$project/chat-message-tool-arrange-workbench.js';
@@ -79,36 +71,6 @@ function TaskListUpdateRenderer({
   ) : undefined;
 }
 
-/**
- * A hand-over of files, until its delivery card lands (chat file delivery blueprint, WP3): one quiet row with the
- * caption the person reads, or the failed step.
- *
- * @param props - The admitted `send_files` part.
- * @returns The row.
- */
-function SendFilesRenderer({
-  part,
-}: {
-  readonly part: AdmittedToolPart<typeof toolName.sendFiles>;
-}): React.JSX.Element {
-  if (part.state === 'output-error') {
-    return <ChatToolError errorText={part.errorText} action='send the files' />;
-  }
-  const sent = part.state === 'output-available';
-  return (
-    <ChatToolCard variant='minimal' status={sent ? 'ready' : 'loading'}>
-      <ChatToolCardHeader>
-        <ChatToolCardIcon icon={Paperclip} />
-        <ChatToolCardTitle>
-          <ChatToolLabel verb={sent ? 'Sent' : 'Sending'}>
-            <ChatToolDescription>{part.input?.caption ?? 'files'}</ChatToolDescription>
-          </ChatToolLabel>
-        </ChatToolCardTitle>
-      </ChatToolCardHeader>
-    </ChatToolCard>
-  );
-}
-
 /** Every registered tool's card, by name. */
 export const toolPartRenderers = {
   [toolName.webSearch]: ChatMessageToolWebSearch,
@@ -126,7 +88,7 @@ export const toolPartRenderers = {
   [toolName.evaluateModel]: ChatMessageToolGetKernelResult,
   [toolName.exportModel]: ChatMessageToolExportGeometry,
   [toolName.screenshot]: ChatMessageToolScreenshot,
-  [toolName.sendFiles]: SendFilesRenderer,
+  [toolName.sendFiles]: ChatMessageToolSendFiles,
   [toolName.history]: ChatMessageToolRevisions,
   [toolName.updateTodos]: TaskListUpdateRenderer,
   [toolName.askQuestions]: ChatMessageToolAskQuestions,

@@ -20,14 +20,22 @@ import {
 import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { useProject } from '#hooks/use-project.js';
-import { useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source';
+import { isProjectPathUrl, useAttachmentSource } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { attachmentUrlPrefix, isAttachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 
-/** One piece of media: an `attachments/…` reference or a `data:` URL, and what its bytes are. */
+/**
+ * One piece of media: an `attachments/…` reference, a project path or a `data:` URL, and what its bytes are.
+ *
+ * `url` is what is shown. `id` is what the media is, when that differs: a presented capture shows its card picture but
+ * is still that capture, so the chat's carousel holds the two as one slide. `downloadName` is the name the carousel's
+ * Download saves it under.
+ */
 export type ChatMedia = {
   readonly url: string;
   readonly mediaType: string;
   readonly filename?: string;
+  readonly id?: string;
+  readonly downloadName?: string;
 };
 
 /**
@@ -51,6 +59,25 @@ export const chatAttachmentProjectPath = (directory: string | undefined, url: st
     'path'
   ];
   return root === undefined || !isAttachmentUrl(url) ? undefined : `${root}/${url.slice(attachmentUrlPrefix.length)}`;
+};
+
+/**
+ * The address a delivered project path is shown by: a file in this chat's own attachment directory is its
+ * `attachments/…` reference, so a capture and its hand-over are one picture; any other path stays a project path.
+ *
+ * @param directory - The chat's transcript attachment directory.
+ * @param path - A delivered file's project-relative path.
+ * @returns The address.
+ */
+export const deliveredMediaUrl = (directory: string | undefined, path: string): string => {
+  const root = /^\/projects\/[^/]+\/(?<path>\.tau\/chats\/[^/]+\/attachments)$/u.exec(directory ?? '')?.groups?.[
+    'path'
+  ];
+  if (root === undefined || !path.startsWith(`${root}/`)) {
+    return path;
+  }
+  const reference = `${attachmentUrlPrefix}${path.slice(root.length + 1)}`;
+  return isAttachmentUrl(reference) ? reference : path;
 };
 
 function ChatMediaAudio({ media, directory }: { readonly media: ChatMedia; readonly directory: string | undefined }) {
@@ -105,7 +132,7 @@ function ChatMediaImage({
     [endMarkUp],
   );
   const [isUnavailable, setUnavailable] = useState(false);
-  const path = chatAttachmentProjectPath(directory, media.url);
+  const path = isProjectPathUrl(media.url) ? media.url : chatAttachmentProjectPath(directory, media.url);
   const markUnavailable = useCallback(() => {
     setUnavailable(true);
   }, []);
@@ -162,6 +189,7 @@ function ChatMediaImage({
               mediaType: media.mediaType,
               alt,
               label: media.filename,
+              ...(media.downloadName === undefined ? {} : { downloadName: media.downloadName }),
             },
           ]}
           onOpenChange={changePreviewOpen}

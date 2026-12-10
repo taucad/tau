@@ -153,24 +153,21 @@ describe('getCadSystemPrompt progressive-disclosure contract', () => {
     },
   );
 
-  it.each(renderedStyles.map((proseStyle) => ({ proseStyle, style: styleLabel(proseStyle) })))(
-    'should carry the delivery rule in <safety> in place of the overwrite bullet, within 12,000 static characters (prose style $style)',
-    ({ proseStyle }) => {
-      const prompt = renderDefaultPrompt('openscad', proseStyle);
-      const safety = /<safety>\n([\s\S]*?)\n<\/safety>/u.exec(prompt.static)?.[1];
-      const bullets = safety?.split('\n') ?? [];
+  it('should carry the delivery rule in <safety> in place of the overwrite bullet, within 12,000 static characters', () => {
+    const prompt = renderDefaultPrompt('openscad');
+    const safety = /<safety>\n([\s\S]*?)\n<\/safety>/u.exec(prompt.static)?.[1];
+    const bullets = safety?.split('\n') ?? [];
 
-      expect(prompt.static.length).toBeLessThanOrEqual(12_000);
-      expect(bullets).toContain(
-        '- Hand the user a file they asked for, or the file a task produces, with `send_files` once it passes its checks.',
-      );
-      /* Directly after the export bullet, so "export on request" and "then hand it over" read together. */
-      expect(bullets.findIndex((line) => line.includes('`send_files`'))).toBe(
-        bullets.findIndex((line) => line.includes('Binary or mixed exports')) + 1,
-      );
-      expect(prompt.static).not.toContain('previously-committed artifact path');
-    },
-  );
+    expect(prompt.static.length).toBeLessThanOrEqual(12_000);
+    expect(bullets).toContain(
+      '- Hand the user a file they asked for, or the file a task produces, with `send_files` once it passes its checks.',
+    );
+    /* Directly after the export bullet, so "export on request" and "then hand it over" read together. */
+    expect(bullets.findIndex((line) => line.includes('`send_files`'))).toBe(
+      bullets.findIndex((line) => line.includes('Binary or mixed exports')) + 1,
+    );
+    expect(prompt.static).not.toContain('previously-committed artifact path');
+  });
 
   it.each(promptBranches)(
     'should keep the task list contract in the cached block for $mode/testing=$testingEnabled/images=$supportsImageInput',

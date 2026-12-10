@@ -1,6 +1,53 @@
 # @tscircuit/core — PCB, footprint and CAD primitives
 
-29 top-level symbols. Signatures are verbatim typescript.
+38 top-level symbols. Signatures are verbatim typescript.
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <paneltab> with PanelTabProps, required boardEdge
+<paneltab>: PanelTabProps
+
+  // Stable board name
+  boardName?: string
+
+  // Board edge the tab bridges to the panel
+  boardEdge: PanelTabEdge
+
+  // Left or right edge tab
+  centerOffsetFromBoardTopEdge?: Distance
+
+  // Left or right edge tab
+  centerOffsetFromBoardBottomEdge?: Distance
+
+  // Top or bottom edge tab
+  centerOffsetFromBoardLeftEdge?: Distance
+
+  // Top or bottom edge tab
+  centerOffsetFromBoardRightEdge?: Distance
+
+  // Width of this tab along the board edge
+  tabWidth?: Distance
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <paneltabkeepout> with PanelTabKeepoutProps, required boardEdge, from, to
+<paneltabkeepout>: PanelTabKeepoutProps
+
+  // Stable board name
+  boardName?: string
+
+  boardEdge: PanelTabEdge
+
+  // Inclusive start in edge-local mm
+  from: Distance
+
+  // Inclusive end in the same edge coordinates
+  to: Distance
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <toolingrail> with ToolingrailProps, required panelSide, width
+<toolingrail>: ToolingrailProps extends Omit<BaseGroupProps, "height">
+
+  // Panel edge carrying the rail
+  panelSide: "top" | "right" | "bottom" | "left"
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <via> with ViaProps
@@ -21,6 +68,8 @@
   connectsTo?: string | string[]
 
   netIsAssignable?: boolean
+
+  tented?: boolean | "both_sides" | "top_and_bottom_tented" | "top_tented" | "bottom_tented" | "exposed"
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <smtpad> with SmtPadProps, required shape
@@ -52,6 +101,8 @@
 
   solderMaskMarginBottom?: Distance
 
+  noSolderPaste?: boolean
+
   solderPasteMargin?: Distance
 
   radius: Distance
@@ -59,6 +110,20 @@
   ccwRotation: number
 
   points: Point[]
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <solderpaste> with SolderPasteProps & Attributes, required shape
+<solderpaste>: SolderPasteProps & Attributes extends PcbLayoutProps
+
+  shape: "rect"
+
+  width: Distance
+
+  height: Distance
+
+  cornerRadius?: Distance
+
+  radius: Distance
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <platedhole> with PlatedHoleProps, required shape
@@ -118,6 +183,12 @@
 
   layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
 
+  warningOnly?: boolean
+
+  allowTraces?: boolean
+
+  allowPlacements?: boolean
+
   excludeRefs?: string[]
 
   width: string | number
@@ -145,51 +216,52 @@
   height: Distance
 
 // Category: PCB, footprint and CAD primitives
-// JSX element <cadmodel> with CadModelProps, required modelUrl
-<cadmodel>: CadModelProps
+// JSX element <cadmodel> with Exclude<CadModelPropsInput, null | string>
+<cadmodel>: Exclude<CadModelPropsInput, null | string>
 
-  modelUrl: string
+  size?: {x: string | number; y: string | number; z: string | number; }
 
-  stepUrl?: string
+  rotationOffset?: number | {x: string | number; y: string | number; z: string | number; }
 
-  pcbX?: Distance
+  positionOffset?: {x: string | number; y: string | number; z: string | number; }
 
-  pcbY?: Distance
+  modelOriginPosition?: {x: string | number; y: string | number; z: string | number; }
 
-  pcbLeftEdgeX?: Distance
+  modelBounds?: {min: {x: string | number; y: string | number; z: string | number; }; max: {x: string | number; y: string | number; z: string | number; }; }
 
-  pcbRightEdgeX?: Distance
+  modelUnitToMmScale?: string | number
 
-  pcbTopEdgeY?: Distance
-
-  pcbBottomEdgeY?: Distance
-
-  pcbOffsetX?: Distance
-
-  pcbOffsetY?: Distance
-
-  pcbZ?: Distance
-
-  rotationOffset?: number | {x: number | string; y: number | string; z: number | string; }
-
-  positionOffset?: {x: number | string; y: number | string; z: number | string; }
-
-  modelOriginPosition?: {x: number | string; y: number | string; z: number | string; }
-
-  // Axis-aligned extent of the model measured in its own coordinate frame, the same frame as `modelOriginPosition`
-  modelBounds?: {min: {x: number | string; y: number | string; z: number | string; }; max: {x: number | string; y: number | string; z: number | string; }; }
-
-  size?: {x: number | string; y: number | string; z: number | string; }
-
-  modelUnitToMmScale?: Distance
-
-  modelBoardNormalDirection?: CadModelAxisDirection
+  modelBoardNormalDirection?: "x+" | "x-" | "y+" | "y-" | "z+" | "z-"
 
   pcbRotationOffset?: number
 
-  zOffsetFromSurface?: Distance
+  zOffsetFromSurface?: string | number
 
   showAsTranslucentModel?: boolean
+
+  stepUrl?: string
+
+  model?: string
+
+  pcbX?: string | number
+
+  pcbY?: string | number
+
+  pcbLeftEdgeX?: string | number
+
+  pcbRightEdgeX?: string | number
+
+  pcbTopEdgeY?: string | number
+
+  pcbBottomEdgeY?: string | number
+
+  pcbOffsetX?: string | number
+
+  pcbOffsetY?: string | number
+
+  modelUrl?: string
+
+  pcbZ?: string | number
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <cadassembly> with CadAssemblyProps
@@ -229,13 +301,13 @@
 
   text: string
 
+  fontSize?: string | number
+
+  anchorAlignment?: "center" | "top_left" | "top_center" | "top_right" | "center_left" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
+
   font?: "tscircuit2024"
 
   layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
-
-  fontSize?: string | number
-
-  anchorAlignment?: "top_left" | "top_center" | "top_right" | "center_left" | "center" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
 
   isKnockout?: boolean
 
@@ -268,13 +340,13 @@
 
   text: string
 
+  fontSize?: string | number
+
+  anchorAlignment?: "center" | "top_left" | "top_center" | "top_right" | "center_left" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
+
   font?: "tscircuit2024"
 
   layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
-
-  fontSize?: string | number
-
-  anchorAlignment?: "top_left" | "top_center" | "top_right" | "center_left" | "center" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
 
   knockout?: boolean
 
@@ -302,6 +374,8 @@
 
   route: {x: string | number; y: string | number; via?: boolean | undefined; to_layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; trace_width?: string | number | undefined; }[]
 
+  relative?: boolean
+
   layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }
 
   pcbPositionAnchor?: string
@@ -328,8 +402,6 @@
 
   pcbRelative?: boolean
 
-  relative?: boolean
-
   strokeWidth?: string | number
 
 // Category: PCB, footprint and CAD primitives
@@ -345,6 +417,8 @@
   x2: string | number
 
   y2: string | number
+
+  relative?: boolean
 
   layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }
 
@@ -380,8 +454,6 @@
 
   pcbRelative?: boolean
 
-  relative?: boolean
-
 // Category: PCB, footprint and CAD primitives
 // JSX element <silkscreenrect> with SilkscreenRectProps, required width, height
 <silkscreenrect>: SilkscreenRectProps extends Omit<PcbLayoutProps, "pcbRotation">
@@ -390,13 +462,13 @@
 
   height: string | number
 
-  strokeWidth?: string | number
-
   cornerRadius?: string | number
 
   filled?: boolean
 
-  stroke?: "none" | "dashed" | "solid"
+  strokeWidth?: string | number
+
+  stroke?: "none" | "solid" | "dashed"
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
@@ -421,6 +493,8 @@
 <courtyardoutline>: CourtyardOutlineProps
 
   outline: {x: string | number; y: string | number; }[]
+
+  relative?: boolean
 
   layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }
 
@@ -448,11 +522,9 @@
 
   pcbRelative?: boolean
 
-  relative?: boolean
+  color?: string
 
   strokeWidth?: string | number
-
-  color?: string
 
   isStrokeDashed?: boolean
 
@@ -466,9 +538,9 @@
 
   height: string | number
 
-  strokeWidth?: string | number
-
   color?: string
+
+  strokeWidth?: string | number
 
   isFilled?: boolean
 
@@ -484,17 +556,80 @@
 
   height: string | number
 
-  strokeWidth?: string | number
+  color?: string
 
   cornerRadius?: string | number
 
-  color?: string
+  strokeWidth?: string | number
 
   isFilled?: boolean
 
   hasStroke?: boolean
 
   isStrokeDashed?: boolean
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <pcbbend> with PcbBendProps & Attributes, required x1, y1, x2, y2, bendAngle, bendRadius, bendSide
+<pcbbend>: PcbBendProps & Attributes
+
+  name?: string
+
+  // Start/end of the bend-zone centerline in the parent PCB coordinate system
+  x1: Distance
+
+  y1: Distance
+
+  x2: Distance
+
+  y2: Distance
+
+  // Signed degrees (or an angle string)
+  bendAngle: number | string
+
+  // Positive neutral-surface radius, in mm or a distance string
+  bendRadius: Distance
+
+  // Radius of circular tear-relief cutouts centered at both bend endpoints in the flat PCB
+  tearReliefRadius?: Distance
+
+  // Moving side, looking from (x1, y1) toward (x2, y2) in the flat layout
+  bendSide: "left" | "right"
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <pcbstiffener> with PcbStiffenerProps & Attributes, required shape, thickness, layer, material
+<pcbstiffener>: PcbStiffenerProps & Attributes extends PcbLayoutProps
+
+  shape: "rect"
+
+  width: string | number
+
+  height: string | number
+
+  thickness: string | number
+
+  material: "fr4" | "polyimide" | "stainless_steel" | "aluminum"
+
+  name?: string
+
+  outline?: undefined
+
+  adhesiveThickness?: string | number
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <pcbsoldermaskopening> with PcbSoldermaskOpeningProps & Attributes, required shape, layer
+<pcbsoldermaskopening>: PcbSoldermaskOpeningProps & Attributes extends PcbLayoutProps
+
+  shape: "rect"
+
+  width: string | number
+
+  height: string | number
+
+  radius?: undefined
+
+  name?: string
+
+  points?: undefined
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <pcbnoteline> with PcbNoteLineProps, required x1, y1, x2, y2
@@ -628,7 +763,11 @@
 
   text?: string
 
+  // Offset distance in mm, or a unit-bearing string
   offset?: string | number
+
+  // Unitless direction in footprint-local coordinates (+X right, +Y up)
+  offsetDirection?: {x: number; y: number; }
 
   font?: "tscircuit2024"
 
@@ -696,6 +835,8 @@
 
   route: {x: string | number; y: string | number; via?: boolean | undefined; to_layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; } | undefined; trace_width?: string | number | undefined; }[]
 
+  relative?: boolean
+
   layer?: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; }
 
   pcbPositionAnchor?: string
@@ -722,11 +863,13 @@
 
   pcbRelative?: boolean
 
-  relative?: boolean
+  color?: string
 
   strokeWidth?: string | number
 
-  color?: string
+  isFilled?: boolean
+
+  hasStroke?: boolean
 
 // Category: PCB, footprint and CAD primitives
 // JSX element <fabricationnotedimension> with FabricationNoteDimensionProps, required from, to
@@ -738,7 +881,11 @@
 
   text?: string
 
+  // Offset distance in mm, or a unit-bearing string
   offset?: string | number
+
+  // Unitless direction in footprint-local coordinates (+X right, +Y up)
+  offsetDirection?: {x: number; y: number; }
 
   font?: "tscircuit2024"
 
@@ -796,6 +943,15 @@
 
   connectsTo: string
 
+  // Fill with a 45-degree crosshatch (defaults
+  crosshatch?: boolean
+
+  // Repeat spacing perpendicular to the hatch strips
+  crosshatchPitch?: Distance
+
+  // Copper strip width, also used for the solid rim
+  crosshatchWidth?: Distance
+
   // Reserves the pour region during autorouting so unrelated traces do not split it
   unbroken?: boolean
 
@@ -814,3 +970,53 @@
   outline?: Point[]
 
   coveredWithSolderMask?: boolean
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <pcbreturncurrentsimulation> with PcbReturnCurrentSimulationProps
+<pcbreturncurrentsimulation>: PcbReturnCurrentSimulationProps
+
+  // Stable identity and readable name for the experiment
+  name?: string
+
+  // One or more nested simulation.pcbreturncurrentexcitation elements
+  children?: ReactNode
+
+// Category: PCB, footprint and CAD primitives
+// JSX element <pcbreturncurrentexcitation> with PcbReturnCurrentExcitationProps, required source, load, ground, current, returnSource, returnSink, sourceImpedance, loadImpedance
+<pcbreturncurrentexcitation>: PcbReturnCurrentExcitationProps
+
+  // Readable excitation name for diagnostics
+  name?: string
+
+  // Signal driver port selector, e.g
+  source: string
+
+  // Signal receiving port selector, e.g
+  load: string
+
+  // Ground net selector, e.g
+  ground: string
+
+  // Positive in-phase peak signal current
+  current: number | string
+
+  // Load-side GND port where positive return current enters the return conductor
+  returnSource: string
+
+  // Driver-side GND port where positive return current leaves the return conductor
+  returnSink: string
+
+  // Positive real source-port resistance
+  sourceImpedance: number | string
+
+  // Positive real load-port resistance
+  loadImpedance: number | string
+
+  // Optional trace selector to disambiguate multiple routes between the signal ports
+  trace?: string
+
+  // Contact layer for a load-side PCB port spanning multiple copper layers
+  returnSourceLayer?: LayerRefInput
+
+  // Contact layer for a driver-side PCB port spanning multiple copper layers
+  returnSinkLayer?: LayerRefInput

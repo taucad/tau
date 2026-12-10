@@ -1,12 +1,12 @@
 [
   {
-    "name": "Tau toolkit (ESM JS) — measured 14.02 kB brotli on 2026-11-07, with the KiCad pack catalogue loading lazily from the engine; part finishes, resistor colour bands and smooth-seam welding (lazy, 3D export only) add about 6 kB, measured 20.08 kB brotli in CI on 2026-12-09 (limit raised from 15 kB to 21 kB with the owner's approval)",
+    "name": "Tau toolkit (ESM JS) — measured 14.02 kB brotli on 2026-11-07, with the KiCad pack catalogue loading lazily from the engine; part finishes, resistor colour bands and smooth-seam welding (lazy, 3D export only) add about 6 kB, measured 20.08 kB brotli in CI on 2026-12-09 (limit raised from 15 kB to 21 kB with the owner's approval); placeholder bodies for unloadable models (22.56 kB on the branch base) and the ignored-prop report with the engine bump's builtin package list (+0.31 kB) measured 22.87 kB on 2026-12-09 (limit raised from 21 kB to 23 kB)",
     "path": ["dist/**/*.mjs", "!dist/engine/**"],
-    "limit": "21 kB"
+    "limit": "23 kB"
   },
   {
-    "name": "Offline circuit engine (ESM JS) — measured 1.16 MB brotli on 2026-11-05, with no texture rasterizer",
+    "name": "Offline circuit engine (ESM JS) — measured 1.16 MB brotli on 2026-11-05, with no texture rasterizer; @tscircuit/core 0.0.2509 (its dist grows from 12 MB to 20 MB, now bundling its schematic trace, fanout and collision solvers, jscad and poppygl) with circuit-json-to-gltf 0.0.169 measured 2.02 MB on 2026-12-09 (limit raised from 1.3 MB to 2.25 MB under blueprint R4; the operator accepted the raise on 2026-12-09)",
     "path": "dist/engine/**/*.mjs",
-    "limit": "1.3 MB"
+    "limit": "2.25 MB"
   }
 ]

@@ -1,6 +1,6 @@
 # @tscircuit/core — Prop types
 
-137 top-level symbols. Signatures are verbatim typescript.
+146 top-level symbols. Signatures are verbatim typescript.
 
 // Category: Prop types
 AmmeterPinLabels: "pin1" | "pin2" | "pos" | "neg"
@@ -27,8 +27,6 @@ AutorouterConfig: interface AutorouterConfig
 
   cache?: PcbRouteCache
 
-  traceClearance?: Distance
-
   availableJumperTypes?: Array<"1206x4" | "0603">
 
   allowViaInPad?: boolean
@@ -42,10 +40,11 @@ AutorouterConfig: interface AutorouterConfig
   // Override the solver used to place implicit breakout points
   implicitBreakoutPointSolverFn?: ImplicitBreakoutPointSolverFn
 
-  preset?: "sequential_trace" | "subcircuit" | "default" | "auto" | "auto_local" | "auto_cloud" | "auto_jumper" | "tscircuit_beta" | "krt" | "freerouting" | "simplify" | "laser_prefab" | "single_layer_fanout" | "fanout" | "auto-jumper" | "sequential-trace" | "auto-local" | "auto-cloud"
+  // single_layer_routing is an alias that parses as bus_lanes
+  preset?: "sequential_trace" | "subcircuit" | "default" | "auto" | "auto_local" | "auto_cloud" | "auto_jumper" | "tscircuit" | "tscircuit_beta" | "krt" | "freerouting" | "simplify" | "laser_prefab" | "single_layer_fanout" | "fanout" | "dogbone" | "bus_lanes" | "single_layer_routing" | "auto-jumper" | "sequential-trace" | "auto-local" | "auto-cloud"
 
 // Category: Prop types
-AutorouterPreset: "sequential_trace" | "subcircuit" | "default" | "auto" | "auto_local" | "auto_cloud" | "auto_jumper" | "tscircuit_beta" | "krt" | "freerouting" | "simplify" | "laser_prefab" | "single_layer_fanout" | "fanout" | "auto-jumper" | "sequential-trace" | "auto-local" | "auto-cloud"
+AutorouterPreset: "sequential_trace" | "subcircuit" | "default" | "auto" | "auto_local" | "auto_cloud" | "auto_jumper" | "tscircuit" | "tscircuit_beta" | "krt" | "freerouting" | "simplify" | "laser_prefab" | "single_layer_fanout" | "fanout" | "dogbone" | "bus_lanes" | "single_layer_routing" | "auto-jumper" | "sequential-trace" | "auto-local" | "auto-cloud"
 
 // Category: Prop types
 AutorouterProp: AutorouterConfig | AutocompleteString<AutorouterPreset>
@@ -61,6 +60,12 @@ BoardColor: AutocompleteString<BoardColorPreset>
 
 // Category: Prop types
 BoardColorPreset: "not_specified" | "green" | "red" | "blue" | "purple" | "black" | "white" | "yellow"
+
+// Category: Prop types
+BoardMountOrientation: "top_layer_toward_mount_face" | "bottom_layer_toward_mount_face"
+
+// Category: Prop types
+BoardMountRotationAnchor: AutocompleteString<"topedge" | "bottomedge" | "leftedge" | "rightedge">
 
 // Category: Prop types
 Border: interface Border
@@ -81,7 +86,7 @@ BusFanoutDirectionLiteral: NinePointAnchor | CanonicalBusFanoutDirection
 BusName: string
 
 // Category: Prop types
-CadModelAxisDirection: "x+" | "x-" | "y+" | "y-" | "z+" | "z-"
+CadModelAxisDirection: "x-" | "x+" | "y+" | "y-" | "z+" | "z-"
 
 // Category: Prop types
 CadModelBase: interface CadModelBase
@@ -261,6 +266,10 @@ FootprintProp: AutocompleteString<FootprinterStringAutocomplete> | KicadAutocomp
 FootprintSoupElements: {type: "pcb_smtpad" | "pcb_plated_hole"; x: string | number; y: string | number; layer?: LayerRef; holeDiameter?: string | number; outerDiameter?: string | number; shape?: "circle" | "rect"; width?: string | number; height?: string | number; portHints?: string[]; }
 
 // Category: Prop types
+// Scalar ohm target or a tolerance string, e.g
+ImpedanceTarget: number | string
+
+// Category: Prop types
 // Required minX, maxX, minY, maxY
 ImplicitBreakoutBounds: interface ImplicitBreakoutBounds
 
@@ -377,6 +386,9 @@ InternalCircuitProps: interface InternalCircuitProps
 
   children?: ReactNode
 
+  // When the chip shows this circuit, draw a package box or just its pins
+  schPackageOutlineStyle?: "box" | "pins_only"
+
 // Category: Prop types
 JlcpcbAutocompleteStringPath: AutocompleteString<`jlcpcb:${JlcpcbKnownPartNumber}`>
 
@@ -474,6 +486,7 @@ KicadFootprintPad: interface KicadFootprintPad
   uuid?: string
 
 // Category: Prop types
+// Built-in and custom property names share the same validated property shape
 KicadFootprintProperties: interface KicadFootprintProperties
 
   Reference?: KicadProperty
@@ -543,6 +556,7 @@ KicadSymbolPinNumbers: interface KicadSymbolPinNumbers
   hide?: boolean
 
 // Category: Prop types
+// Built-in and custom property names share the same validated property shape
 KicadSymbolProperties: interface KicadSymbolProperties
 
   Reference?: KicadSymbolProperty
@@ -655,6 +669,9 @@ NinePointAnchor: "top_left" | "top_center" | "top_right" | "center_left" | "cent
 OpAmpPinLabels: "inverting_input" | "non_inverting_input" | "output" | "positive_supply" | "negative_supply"
 
 // Category: Prop types
+PanelTabEdge: "left" | "right" | "top" | "bottom"
+
+// Category: Prop types
 PcbOrientation: "vertical" | "horizontal"
 
 // Category: Prop types
@@ -716,6 +733,36 @@ PcbSxValue: interface PcbSxValue
 // Category: Prop types
 PinAttributeMap: interface PinAttributeMap
 
+  // Whether the pin accepts a signal
+  isInput?: boolean
+
+  // Whether the pin drives a signal
+  isOutput?: boolean
+
+  // Whether the pin can both accept and drive signals
+  isBidirectional?: boolean
+
+  // Whether the pin is a passive component terminal
+  isPassive?: boolean
+
+  // Whether the pin supports a high-impedance output state
+  canUseTriState?: boolean
+
+  // Whether the pin is configured for tri-state operation, not its instantaneous impedance
+  isUsingTriState?: boolean
+
+  // Whether the pin supports an open-collector output
+  canUseOpenCollector?: boolean
+
+  // Whether the pin is configured as an open-collector output
+  isUsingOpenCollector?: boolean
+
+  // Whether the pin supports an open-emitter output
+  canUseOpenEmitter?: boolean
+
+  // Whether the pin is configured as an open-emitter output
+  isUsingOpenEmitter?: boolean
+
   capabilities?: Array<PinCapability>
 
   activeCapabilities?: Array<PinCapability>
@@ -733,6 +780,9 @@ PinAttributeMap: interface PinAttributeMap
   providesVoltage?: string | number
 
   requiresVoltage?: string | number
+
+  // Allowed relative deviation from requiresVoltage, e.g
+  requiredVoltageTolerance?: number | string
 
   doNotConnect?: boolean
 
@@ -808,10 +858,30 @@ PotentiometerPinLabels: "pin1" | "pin2" | "pin3"
 PotentiometerPinVariant: "two_pin" | "three_pin"
 
 // Category: Prop types
+PreflightRoutingCheckPolicy: "none" | "basic" | "conservative"
+
+// Category: Prop types
+// Required reference — A length measured from the selected signals' pad endpoints, in board-world XY mm (+X right, +Y up)
+RelativeRouteLength: interface RelativeRouteLength
+
+  reference: "longest_manhattan"
+
+  of?: string[]
+
+  // Offset added to the reference distance
+  offset?: number | string
+
+// Category: Prop types
 ResistorPinLabels: "pin1" | "pin2" | "pos" | "neg"
 
 // Category: Prop types
 ResonatorPinVariant: "no_ground" | "ground_pin" | "two_ground_pins"
+
+// Category: Prop types
+RouteLength: number | string | RelativeRouteLength
+
+// Category: Prop types
+SchematicLengthUnit: "mm" | "in" | "9.236363636363636mm"
 
 // Category: Prop types
 SchematicOrientation: "vertical" | "horizontal" | "pos_top" | "pos_bottom" | "pos_left" | "pos_right" | "neg_top" | "neg_bottom" | "neg_left" | "neg_right"
@@ -937,6 +1007,10 @@ SymbolProp: string | ReactElement | AnyCircuitElement[]
 
 // Category: Prop types
 TestpointConnections: { pin1: string | readonly string[] | string[]; }
+
+// Category: Prop types
+// Centreline distance in mm, or a multiple of the larger local trace width written as e.g
+TraceSpacing: number | string
 
 // Category: Prop types
 VoltageSourcePinLabels: "pin1" | "pin2" | "pos" | "neg"

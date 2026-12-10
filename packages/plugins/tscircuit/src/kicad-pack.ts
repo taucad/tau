@@ -16,7 +16,7 @@ import type { KicadColorName, LensAppearance, MaterialOverride } from '#presenta
  * Bump when entries, tessellation or how their materials present change: it is part of the kernel's cache
  * identity. @public
  */
-export const kicadPackVersion = '2026.12.3';
+export const kicadPackVersion = '2026.12.4';
 
 /** The mirror the pack is built from, and where the online parts mode fetches KiCad footprints. @public */
 export const kicadFootprintCacheUrl = 'https://kicad-mod-cache.tscircuit.com';
@@ -80,9 +80,10 @@ const footprinterKey = (value: string, ftype?: string): string => (ftype === und
 
 /*
  * Footprinter parameters that never move a pad centre or change the body: colours, pin labels, hole and ring
- * diameters, and a pin row's default 2.54 mm pitch. Anything else (pitch, rows, `female`, `smd`) changes the part.
+ * diameters, a pin row's default 2.54 mm pitch, and a diode's default polarity (anode pin 1, cathode pin 2), which
+ * core appends to a polarised part's footprint. Anything else (pitch, rows, `female`, `smd`) changes the part.
  */
-const cosmeticToken = /^(?:color\(.*\)|nopinlabels|pinlabel.*|id[\d.]+(?:mm)?|od[\d.]+(?:mm)?)$/u;
+const cosmeticToken = /^(?:color\(.*\)|nopinlabels|pinlabel.*|id[\d.]+(?:mm)?|od[\d.]+(?:mm)?|anodepin1|cathodepin2)$/u;
 const defaultPinrowPitch = /^p2\.54(?:mm)?$/u;
 
 /**

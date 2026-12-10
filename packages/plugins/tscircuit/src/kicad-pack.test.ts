@@ -126,6 +126,12 @@ describe('KiCad pack', () => {
     // Bare sizes are shared by LEDs and inductors, so they resolve only with the source ftype.
     expect(pack.forFootprinter('0603')).toBeUndefined();
     expect(pack.forFootprinter('0603', 'simple_led')?.name).toBe('LED_SMD/LED_0603_1608Metric');
+    // Core names an LED's bare size by its diode family and appends its default polarity.
+    expect(pack.forFootprinter('diode0603', 'simple_led')?.name).toBe('LED_SMD/LED_0603_1608Metric');
+    expect(pack.forFootprinter('diode0603_anodepin1_cathodepin2', 'simple_led')?.name).toBe(
+      'LED_SMD/LED_0603_1608Metric',
+    );
+    expect(pack.forFootprinter('diode0603_anodepin2_cathodepin1', 'simple_led')).toBeUndefined();
     expect(pack.forFootprinter('0603', 'simple_inductor')?.name).toBe('Inductor_SMD/L_0603_1608Metric');
     expect(pack.forFootprinter('res0603', 'simple_resistor')?.name).toBe('Resistor_SMD/R_0603_1608Metric');
     expect(pack.ofModelUrl(packModelUrl(entry!))).toBe(entry);
@@ -141,6 +147,7 @@ describe('KiCad pack', () => {
     // Parameters that change the part stay: a female or SMD row is not a vertical pin header.
     ['pinrow4_female_nopinlabels', ['pinrow4_female_nopinlabels', 'pinrow4_female']],
     ['soic8_p1.27mm', ['soic8_p1.27mm']],
+    ['diode0603_anodepin1_cathodepin2', ['diode0603_anodepin1_cathodepin2', 'diode0603']],
   ])('matches %s by what it means', (value, candidates) => {
     expect(footprinterCandidates(value)).toEqual(candidates);
   });

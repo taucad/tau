@@ -27,7 +27,7 @@ A `kicad:` footprint's pads keep their KiCad pad names. Numbered pads (`1`, `2`,
 ## Layout and looks
 
 - Set `solderMaskColor` (`green`, `blue`, `red`, `black`, `white`, `purple`, `yellow` or a CSS colour) and optionally `silkscreenColor` on `<board>`; the 3D board and the `pcb` view's fabrication palette both use them.
-- Size the board for the parts' courtyards. Overlapping courtyards fail placement DRC, which skips autorouting and leaves every trace open. Keep `placementDrcChecksDisabled` for intended same-net pad overlaps, such as a USB-C receptacle's stacked VBUS and GND pads, and say why in a comment.
+- Size the board for the parts' courtyards. Tau routes whatever placement checks find and does not report placement findings (overlapping courtyards, parts off the board edge), so check placement in the PCB view yourself. Routing findings, such as a via too close to a pad, are reported as errors.
 - Place decoupling capacitors beside their supply pins and use named nets. Dense boards autoroute slowly: a 60-net RP2040 board takes about four minutes. If the default router fails on a dense board (`SameNetViaMergerSolver could not find route transition`), set `autorouterVersion='beta_pipeline4'` on `<board>`. Route power with a `<net>` `nominalTraceWidth`, and pour ground with `<copperpour layer='bottom' connectsTo='net.GND' />`.
 - Use `<schematicsheet>` only for designs split across sheets; a single sheet frames and shrinks the drawing.
 

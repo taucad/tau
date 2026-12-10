@@ -34,7 +34,7 @@ A `kicad:` footprint's pads keep their KiCad pad names. Numbered pads (`1`, `2`,
 ## Layout and looks
 
 - Set `solderMaskColor` (`green`, `blue`, `red`, `black`, `white`, `purple`, `yellow` or a CSS colour) and optionally `silkscreenColor` on `<board>`; the 3D board and the `pcb` view's fabrication palette both use them.
-- Size the board for the parts' courtyards. Overlapping courtyards fail placement DRC, which skips autorouting and leaves every trace open. Keep `placementDrcChecksDisabled` for intended same-net pad overlaps, such as a USB-C receptacle's stacked VBUS and GND pads, and say why in a comment.
+- Size the board for the parts' courtyards. Tau routes whatever placement checks find and does not report placement findings (overlapping courtyards, parts off the board edge), so check placement in the PCB view yourself. Routing findings, such as a via too close to a pad, are reported as errors.
 - Place decoupling capacitors beside their supply pins and use named nets. Dense boards autoroute slowly: a 60-net RP2040 board takes about four minutes. If the default router fails on a dense board (`SameNetViaMergerSolver could not find route transition`), set `autorouterVersion='beta_pipeline4'` on `<board>`. Route power with a `<net>` `nominalTraceWidth`, and pour ground with `<copperpour layer='bottom' connectsTo='net.GND' />`.
 - Use `<schematicsheet>` only for designs split across sheets; a single sheet frames and shrinks the drawing.
 
@@ -104,7 +104,7 @@ The symbols real Tau models use most, as verbatim declarations. Anything not sho
   // Number of layers for the PCB
   layers?: 1 | 2 | 4 | 6 | 8 | 10
   thickness?: Distance
-  // … 16 more members in the API reference: material, allowBlindAndBuriedVias, borderRadius, boardAnchorPosition, anchorAlignment, boardAnchorAlignment, solderMaskColor, topSolderMaskColor, bottomSolderMaskColor, silkscreenColor, topSilkscreenColor, bottomSilkscreenColor, doubleSidedAssembly, isViaInPadAllowed, automaticPoursEnabled, schematicDisabled
+  // … 27 more members in the API reference: mountedTo, mountGap, mountRotationAnchor, mountRotation, mountOrientation, fabricatorPreset, material, allowBlindAndBuriedVias, routeRemaining, defaultViaTenting, borderRadius, boardAnchorPosition, anchorAlignment, boardAnchorAlignment, solderMaskColor, topSolderMaskColor, bottomSolderMaskColor, silkscreenColor, topSilkscreenColor, bottomSilkscreenColor, and 7 more
 
 Distance: number | string
 ```
@@ -150,166 +150,10 @@ interface SchStyle
 // Props every element extending CommonComponentProps accepts
 interface CommonComponentProps extends CommonLayoutProps
   name: string
-  displayName?: string
-  datasheetUrl?: string
   pinAttributes?: Record<PinLabel, PinAttributeMap>
-  supplierPartNumbers?: SupplierPartNumbers
-  cadModel?: CadModelProp
-  kicadFootprintMetadata?: KicadFootprintMetadata
-  kicadSymbolMetadata?: KicadSymbolMetadata
-  children?: any
-  symbolName?: string
-  doNotPlace?: boolean
-  // Allows the PCB component to hang off the board (e.g
-  allowOffBoard?: boolean
-  // Does this component take up all the space within its bounds on a layer
-  obstructsWithinBounds?: boolean
-  // Whether to show this component's CAD model as translucent in the 3D viewer
-  showAsTranslucentModel?: boolean
-  mfn?: string
+  // Manufacturer's part number
   manufacturerPartNumber?: string
-  // This component will be drawn as part of this section e.g
-  schSectionName?: string
-  // This component will be drawn as part of this sheet e.g
-  schSheetName?: string
-
-interface PinAttributeMap
-  capabilities?: Array<PinCapability>
-  activeCapabilities?: Array<PinCapability>
-  activeCapability?: PinCapability
-  providesPower?: boolean
-  requiresPower?: boolean
-  providesGround?: boolean
-  requiresGround?: boolean
-  providesVoltage?: string | number
-  requiresVoltage?: string | number
-  doNotConnect?: boolean
-  includeInBoardPinout?: boolean
-  highlightColor?: string
-  mustBeConnected?: boolean
-  canUseInternalPullup?: boolean
-  isUsingInternalPullup?: boolean
-  needsExternalPullup?: boolean
-  canUseInternalPulldown?: boolean
-  isUsingInternalPulldown?: boolean
-  needsExternalPulldown?: boolean
-  canUseOpenDrain?: boolean
-  isUsingOpenDrain?: boolean
-  canUsePushPull?: boolean
-  isUsingPushPull?: boolean
-  shouldHaveDecouplingCapacitor?: boolean
-  recommendedDecouplingCapacitorCapacitance?: string | number
-  isGpio?: boolean
-
-SupplierPartNumbers: {[k in SupplierName]?: string[]; }
-
-CadModelProp: null | ReactElement | CadModelFootprinterString | CadModelStl | CadModelObj | CadModelGltf | CadModelGlb | CadModelStep | CadModelWrl | CadModelJscad
-
-interface KicadFootprintMetadata
-  footprintName?: string
-  version?: number | string
-  generator?: string
-  generatorVersion?: number | string
-  layer?: string
-  properties?: KicadFootprintProperties
-  attributes?: KicadFootprintAttributes
-  pads?: KicadFootprintPad[]
-  embeddedFonts?: boolean
-  model?: KicadFootprintModel
-
-interface KicadSymbolMetadata
-  symbolName?: string
-  extends?: string
-  pinNumbers?: KicadSymbolPinNumbers
-  pinNames?: KicadSymbolPinNames
-  excludeFromSim?: boolean
-  inBom?: boolean
-  onBoard?: boolean
-  properties?: KicadSymbolProperties
-  embeddedFonts?: boolean
-
-PinCapability: "i2c_sda" | "i2c_scl" | "spi_cs" | "spi_sck" | "spi_mosi" | "spi_miso" | "uart_tx" | "uart_rx"
-
-SupplierName: "jlcpcb" | "macrofab" | "pcbway" | "digikey" | "mouser" | "lcsc"
-
-// A Footprinter string used to procedurally generate the component's CAD model, independently of the…
-CadModelFootprinterString: string
-
-// Required stlUrl
-interface CadModelStl extends CadModelBase
-  stlUrl: string
-
-// Required objUrl
-interface CadModelObj extends CadModelBase
-  objUrl: string
-  mtlUrl?: string
-
-// Required gltfUrl
-interface CadModelGltf extends CadModelBase
-  gltfUrl: string
-
-// Required glbUrl
-interface CadModelGlb extends CadModelBase
-  glbUrl: string
-
-// Required stepUrl
-interface CadModelStep extends CadModelBase
-  stepUrl: string
-
-// Required wrlUrl
-interface CadModelWrl extends CadModelBase
-  wrlUrl: string
-
-// Required jscad
-interface CadModelJscad extends CadModelBase
-  jscad: Record<string, any>
-
-interface KicadFootprintProperties
-  Reference?: KicadProperty
-  Value?: KicadProperty
-  Datasheet?: KicadProperty
-  Description?: KicadProperty
-
-interface KicadFootprintAttributes
-  through_hole?: boolean
-  smd?: boolean
-  exclude_from_pos_files?: boolean
-  exclude_from_bom?: boolean
-
-// Required name, type
-interface KicadFootprintPad
-  name: string
-  type: string
-  shape?: string
-  at?: KicadAt
-  size?: {x: number | string; y: number | string; }
-  drill?: number | string
-  layers?: string[]
-  removeUnusedLayers?: boolean
-  uuid?: string
-
-// Required path
-interface KicadFootprintModel
-  path: string
-  offset?: {x: number | string; y: number | string; z: number | string; }
-  scale?: {x: number | string; y: number | string; z: number | string; }
-  rotate?: {x: number | string; y: number | string; z: number | string; }
-
-interface KicadSymbolPinNumbers
-  hide?: boolean
-
-interface KicadSymbolPinNames
-  offset?: number | string
-  hide?: boolean
-
-interface KicadSymbolProperties
-  Reference?: KicadSymbolProperty
-  Value?: KicadSymbolProperty
-  Footprint?: KicadSymbolProperty
-  Datasheet?: KicadSymbolProperty
-  Description?: KicadSymbolProperty
-  ki_keywords?: KicadSymbolProperty
-  ki_fp_filters?: KicadSymbolProperty
+  // … 17 more members in the API reference: displayName, datasheetUrl, supplierPartNumbers, cadModel, kicadFootprintMetadata, kicadSymbolMetadata, children, symbolName, doNotPlace, isSmt, allowOffBoard, obstructsWithinBounds, showAsTranslucentModel, mpn, mfn, schSectionName, schSheetName
 
 // Props every element extending PcbLayoutProps accepts
 interface PcbLayoutProps
@@ -368,68 +212,10 @@ interface PcbSxValue
 // JSX element <chip> with ChipProps, required name
 <chip>: ChipProps extends CommonComponentProps
   pinLabels?: PinLabelsProp<SchematicPinLabel, PinLabel>
-  // Whether to show pin aliases in the schematic
-  showPinAliases?: boolean
-  // Labels for PCB pins
-  pcbPinLabels?: Record<string, string>
-  schPinArrangement?: SchematicPortArrangement
-  pinCompatibleVariants?: PinCompatibleVariant[]
-  schPinStyle?: SchematicPinStyle
-  schWidth?: Distance
-  schHeight?: Distance
-  noSchematicRepresentation?: boolean
-  // Whether to show the components from `internalCircuit` in the schematic
-  schShowInternalCircuit?: boolean
-  internallyConnectedPins?: (string | number)[][]
-  externallyConnectedPins?: string[][]
-  // Pins intentionally left unconnected
-  noConnect?: readonly PinLabel[] | PinLabel[]
   connections?: Connections<PinLabel>
-  spiceModel?: SpiceModelElement
-  // Functional components contained inside this physical chip package, wrapped in an `<internalcircuit />` element
-  internalCircuit?: InternalCircuitElement
+  // … 15 more members in the API reference: showPinAliases, pcbPinLabels, schPinArrangement, pinCompatibleVariants, schPinStyle, schWidth, schHeight, noSchematicRepresentation, schShowInternalCircuit, schCombineSameNamedPins, internallyConnectedPins, externallyConnectedPins, noConnect, spiceModel, internalCircuit
 
 SchematicPinLabel: string
-
-interface SchematicPortArrangement extends SchematicPortArrangementWithSizes, SchematicPortArrangementWithSides, SchematicPortArrangementWithPinCounts
-
-interface PinCompatibleVariant
-  manufacturerPartNumber?: string
-  supplierPartNumber?: SupplierPartNumbers
-
-SchematicPinStyle: Record<string, {marginTop?: number | string; marginRight?: number | string; marginBottom?: number | string; marginLeft?: number | string; leftMargin?: number | string; rightMargin?: number | string; topMargin?: number | string; bottomMargin?: number | string; }>
-
-SpiceModelElement: ReactElement<SpiceModelProps>
-
-InternalCircuitElement: ReactElement<InternalCircuitProps, "internalcircuit">
-
-interface SchematicPortArrangementWithSizes
-  leftSize?: number
-  topSize?: number
-  rightSize?: number
-  bottomSize?: number
-
-interface SchematicPortArrangementWithSides
-  leftSide?: PinSideDefinitionInput
-  topSide?: PinSideDefinitionInput
-  rightSide?: PinSideDefinitionInput
-  bottomSide?: PinSideDefinitionInput
-
-// Specifies the number of pins on each side of the schematic box component
-interface SchematicPortArrangementWithPinCounts
-  leftPinCount?: number
-  topPinCount?: number
-  rightPinCount?: number
-  bottomPinCount?: number
-
-// Required source
-interface SpiceModelProps
-  source: string
-  spicePinMapping?: Record<string, string>
-
-// Props for a semantic container that groups the functional components inside a physical chip…
-interface InternalCircuitProps
-  children?: ReactNode
 
 // JSX element <resistor> with ResistorProps, required resistance, name
 <resistor>: ResistorProps extends CommonComponentProps
@@ -448,6 +234,62 @@ SchematicOrientation: "vertical" | "horizontal" | "pos_top" | "pos_bottom" | "po
 SchematicSymbolSize: string | number
 
 ResistorPinLabels: "pin1" | "pin2" | "pos" | "neg"
+
+// JSX element <capacitor> with CapacitorProps, required capacitance, name
+<capacitor>: CapacitorProps extends CommonComponentProps
+  capacitance: number | string
+  maxVoltageRating?: number | string
+  schShowRatings?: boolean
+  polarized?: boolean
+  decouplingFor?: string
+  decouplingTo?: string
+  bypassFor?: string
+  bypassTo?: string
+  // Maximum allowed PCB trace length between this capacitor and the component it decouples
+  maxDecouplingTraceLength?: number | string
+  schOrientation?: SchematicOrientation
+  schSize?: SchematicSymbolSize
+  connections?: Connections<CapacitorPinLabels>
+
+CapacitorPinLabels: "pin1" | "pin2" | "pos" | "neg" | "anode" | "cathode"
+
+// JSX element <led> with LedProps, required name
+<led>: LedProps extends CommonComponentProps
+  color?: string
+  connections?: Partial<Record<"left" | "right" | "pin1" | "pin2" | "anode" | "pos" | "cathode" | "neg", string | readonly string[] | string[]>>
+  pinLabels?: Partial<Record<"left" | "right" | "pin1" | "pin2" | "anode" | "pos" | "cathode" | "neg", string | readonly string[] | string[]>> | Partial<Record<"1" | "2", string | readonly string[] | string[]>>
+  schOrientation?: "vertical" | "horizontal" | "pos_top" | "pos_bottom" | "pos_left" | "pos_right" | "neg_top" | "neg_bottom" | "neg_left" | "neg_right"
+  schSize?: string | number
+  wavelength?: string
+  schDisplayValue?: string
+  laser?: boolean
+
+// JSX element <pinheader> with PinHeaderProps, required pinCount, name
+<pinheader>: PinHeaderProps extends CommonComponentProps
+  // Number of pins in the header
+  pinCount: number
+  // Diameter of the through-hole for each pin
+  holeDiameter?: number | string
+  // Labels for each pin
+  pinLabels?: Record<string, SchematicPinLabel> | SchematicPinLabel[]
+  // Connections to other components
+  connections?: Connections<string>
+  // … 16 more members in the API reference: pitch, schFacingDirection, gender, connectsFromAbove, connectsFromBelow, showSilkscreenPinLabels, pcbPinLabels, doubleRow, rightAngle, pcbOrientation, platedDiameter, facingDirection, schPinArrangement, schPinStyle, schWidth, schHeight
+
+// JSX element <diode> with DiodeProps, required name
+<diode>: DiodeProps extends CommonComponentProps
+  pinLabels?: DiodePinLabelsProp<PinLabel>
+  connections?: {anode?: string | string[] | readonly string[]; cathode?: string | string[] | readonly string[]; pin1?: string | string[] | readonly string[]; pin2?: string | string[] | readonly string[]; pos?: string | string[] | readonly string[]; neg?: string | string[] | readonly string[]; }
+  variant?: "standard" | "schottky" | "zener" | "avalanche" | "photo" | "tvs"
+  standard?: boolean
+  schottky?: boolean
+  zener?: boolean
+  avalanche?: boolean
+  photo?: boolean
+  tvs?: boolean
+  schOrientation?: SchematicOrientation
+  // Select a compact schematic symbol
+  schSize?: SchematicSymbolSize
 ```
 
 ### Connectivity
@@ -462,16 +304,110 @@ ResistorPinLabels: "pin1" | "pin2" | "pos" | "neg"
   isPowerNet?: boolean
   isGroundNet?: boolean
   nominalTraceWidth?: Distance
+  minTraceClearance?: Distance
+
+// JSX element <trace> with TraceProps
+<trace>: TraceProps
+  width?: string | number
+  name?: string
+  thickness?: string | number
+  from: string | {getPortSelector: () => string; }
+  to: string | {getPortSelector: () => string; }
+  // … 20 more members in the API reference: path, displayName, highlightColor, connectsTo, maxLength, routingPhaseIndex, pcbPath, schematicRouteHints, pcbRouteHints, pcbTeardrops, pcbTeardropStart, pcbTeardropEnd, pcbPathRelativeTo, pcbPaths, pcbStraightLine, schDisplayLabel, schStroke, maxViaCount, start, end
+```
+
+### PCB, footprint and CAD primitives
+
+```ts
+// JSX element <hole> with HoleProps
+<hole>: HoleProps extends PcbLayoutProps
+  name?: string
+  shape?: "circle"
+  diameter?: Distance
+  radius?: Distance
+  solderMaskMargin?: Distance
+  coveredWithSolderMask?: boolean
+  width: Distance
+  height: Distance
+
+// JSX element <platedhole> with PlatedHoleProps, required shape
+<platedhole>: PlatedHoleProps extends Omit<PcbLayoutProps, "layer">
+  name?: string
+  connectsTo?: string | string[]
+  shape: "circle"
+  holeDiameter: number | string
+  outerDiameter: number | string
+  padDiameter?: number | string
+  portHints?: PortHints
+  solderMaskMargin?: Distance
+  coveredWithSolderMask?: boolean
+  outerWidth: number | string
+  outerHeight: number | string
+  holeWidth: number | string
+  holeHeight: number | string
+  rectPad?: boolean
+  holeOffsetX?: number | string
+  holeOffsetY?: number | string
+  rectPadWidth: number | string
+  rectPadHeight: number | string
+  rectBorderRadius?: number | string
+  holeShape?: "circle"
+  padShape?: "rect"
+  padOutline: Point[]
+
+PortHints: (string | number)[]
+
+Point: {x: number | string; y: number | string; }
+
+// JSX element <courtyardrect> with CourtyardRectProps, required width, height
+<courtyardrect>: CourtyardRectProps extends PcbLayoutProps
+  width: string | number
+  height: string | number
+  color?: string
+  strokeWidth?: string | number
+  isFilled?: boolean
+  hasStroke?: boolean
+  isStrokeDashed?: boolean
+
+// JSX element <silkscreenrect> with SilkscreenRectProps, required width, height
+<silkscreenrect>: SilkscreenRectProps extends Omit<PcbLayoutProps, "pcbRotation">
+  width: string | number
+  height: string | number
+  cornerRadius?: string | number
+  filled?: boolean
+  strokeWidth?: string | number
+  stroke?: "none" | "solid" | "dashed"
+
+// JSX element <silkscreentext> with SilkscreenTextProps, required text
+<silkscreentext>: SilkscreenTextProps extends PcbLayoutProps
+  text: string
+  fontSize?: string | number
+  anchorAlignment?: "center" | "top_left" | "top_center" | "top_right" | "center_left" | "center_right" | "bottom_left" | "bottom_center" | "bottom_right"
+  font?: "tscircuit2024"
+  layers?: ("top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8" | {name: "top" | "bottom" | "inner1" | "inner2" | "inner3" | "inner4" | "inner5" | "inner6" | "inner7" | "inner8"; })[]
+  isKnockout?: boolean
+  knockoutPadding?: string | number
+  knockoutPaddingLeft?: string | number
+  knockoutPaddingRight?: string | number
+  knockoutPaddingTop?: string | number
+  knockoutPaddingBottom?: string | number
+
+// JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
+<silkscreencircle>: SilkscreenCircleProps extends Omit<PcbLayoutProps, "pcbRotation">
+  radius: string | number
+  strokeWidth?: string | number
+  isFilled?: boolean
+  isOutline?: boolean
 ```
 
 ## API reference
 
-To read any other signature, find its name in `api-index.md`, which lists all 1741 symbols by file with the lines that hold each, and read that range of the named file.
+To read any other signature, find its name in `api-index.md`, which lists all 1917 symbols by file with the lines that hold each, and read that range of the named file.
 
 - `api-components.md` — Components
 - `api-boards-groups-and-layout.md` — Boards, groups and layout
-- `api-schematic-drawing.md` — Schematic drawing
 - `api-pcb-footprint-and-cad-primitives.md` — PCB, footprint and CAD primitives
+- `api-schematic-drawing.md` — Schematic drawing
 - `api-connectivity.md` — Connectivity
 - `api-simulation.md` — Simulation
 - `api-shared-props.md` — Shared props

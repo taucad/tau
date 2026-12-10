@@ -8,6 +8,7 @@ import { middleware } from '@taucad/middleware';
 import { asKnownArtifact, defineRuntime } from '@taucad/runtime';
 import { createRuntimeClient } from '@taucad/runtime/client';
 import type { Rendering } from '@taucad/runtime/client';
+import type { KernelIssue } from '@taucad/runtime/types';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { isRecordObject } from '@taucad/runtime/kernel';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
@@ -140,6 +141,31 @@ const expectNetworkWarning = (url: string) =>
     severity: 'warning',
     message: expect.stringContaining(url),
     details: expect.objectContaining({ producer: 'tscircuit', url }),
+  });
+/** Issue copy a user can act on: never the fetch trap's internal error, never an option the product does not offer. */
+const expectUserFacingCopy = (issues: readonly KernelIssue[]) => {
+  for (const issue of issues) {
+    expect(issue.message).not.toContain('TypeError');
+    expect(issue.message).not.toContain('network access to');
+    expect(issue.message).not.toMatch(/parts option/i);
+  }
+};
+
+/** The one warning the model resolver reports for a part whose 3D model shows as a placeholder body. */
+const expectPlaceholderWarning = (part: string, host: string, reason: string) =>
+  expect.objectContaining({
+    code: 'RUNTIME',
+    severity: 'warning',
+    message: expect.stringMatching(
+      new RegExp(`^${part} shows a placeholder body: .*${host.replaceAll('.', String.raw`\.`)}`),
+    ),
+    details: expect.objectContaining({
+      producer: 'tscircuit',
+      kind: 'model-placeholder',
+      components: [part],
+      host,
+      reason,
+    }),
   });
 /* oxlint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return */
 
@@ -416,8 +442,9 @@ describe('TscircuitKernel', () => {
             runtime,
             context,
           );
-          expect(result.content).toContain(name === 'Power' ? 'R1' : 'LED1');
-          expect(result.content).not.toContain(name === 'Power' ? 'LED1' : 'R1');
+          // Text content only: the SVG also embeds a base64 font, whose characters can spell a designator.
+          expect(result.content).toContain(name === 'Power' ? '>R1<' : '>LED1<');
+          expect(result.content).not.toContain(name === 'Power' ? '>LED1<' : '>R1<');
         }),
       );
       await expect(
@@ -535,6 +562,93 @@ describe('TscircuitKernel', () => {
       );
       /* oxlint-enable @typescript-eslint/no-unsafe-assignment */
       expect(result.success && result.issues.some((issue) => issue.severity === 'error')).toBe(false);
+      expectUserFacingCopy(result.success ? result.issues : []);
+    });
+
+    it('routes a board whose part overhangs the edge: placement checks never gate routing', async () => {
+      // J1 sits half off the board edge, as an edge connector does; core's pre-route placement check flags it.
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm">
+              <pinheader name="J1" pinCount={2} footprint="pinrow2" pcbX={10} pcbY={0} pcbRotation={90} />
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} pcbY={2} />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={-5} pcbY={-2} />
+              <trace from=".J1 > .pin1" to=".R1 > .pin1" />
+              <trace from=".J1 > .pin2" to=".R2 > .pin1" />
+            </board>
+          );
+        `,
+      });
+
+      const circuitJson = await readSettledCircuitJson(client);
+      const counts = countElementTypes(circuitJson);
+      expect(counts['pcb_trace'] ?? 0).toBeGreaterThan(0);
+      expect(counts['pcb_autorouting_error']).toBeUndefined();
+      expect(counts['pcb_port_not_connected_error']).toBeUndefined();
+    });
+
+    it('respects an author who turns every design-rule check off', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm" drcChecksDisabled>
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={5} />
+              <trace from=".R1 > .pin2" to=".R2 > .pin1" />
+            </board>
+          );
+        `,
+      });
+
+      const circuitJson = await readSettledCircuitJson(client);
+      expect(circuitJson.some((element) => element.type.endsWith('_error'))).toBe(false);
+      expect(countElementTypes(circuitJson)['pcb_trace'] ?? 0).toBeGreaterThan(0);
+    });
+
+    it('warns once per element type and prop that this engine ignores, with the count', async () => {
+      const client = createClient({
+        'main.tsx': `
+          export default () => (
+            <board width="20mm" height="12mm">
+              <resistor name="R1" resistance="1k" footprint="0402" pcbX={-5} futureProp="a" />
+              <resistor name="R2" resistance="1k" footprint="0402" pcbX={5} futureProp="b" />
+              <capacitor name="C1" capacitance="1uF" footprint="0402" pcbY={4} />
+            </board>
+          );
+        `,
+      });
+
+      const result = await render(client, 'main.tsx');
+      const ignored = result.success
+        ? result.issues.filter((issue) => isRecordObject(issue.details) && issue.details['kind'] === 'ignored-prop')
+        : [];
+      /* oxlint-disable @typescript-eslint/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any in structured assertions. */
+      expect(ignored).toEqual([
+        expect.objectContaining({
+          code: 'RUNTIME',
+          severity: 'warning',
+          message: expect.stringMatching(
+            /^<resistor> futureProp is not supported by this tscircuit engine .* 2 components\.$/u,
+          ),
+          details: expect.objectContaining({
+            producer: 'tscircuit',
+            element: 'resistor',
+            prop: 'futureProp',
+            count: 2,
+          }),
+        }),
+      ]);
+      /* oxlint-enable @typescript-eslint/no-unsafe-assignment */
+    });
+
+    it('reports no ignored prop for the fixture board', async () => {
+      const client = createClient({ 'main.tsx': fixtureBoard });
+      const result = await render(client, 'main.tsx');
+      expect(
+        result.success &&
+          result.issues.filter((issue) => isRecordObject(issue.details) && issue.details['kind'] === 'ignored-prop'),
+      ).toEqual([]);
     });
 
     it('resolves a kicad: footprint and its real 3D model from the local pack without the network', async () => {
@@ -631,7 +745,7 @@ describe('TscircuitKernel', () => {
       const cad = circuitJson.filter((element) => element.type === 'cad_component');
       expect(cad.map((element): unknown => Reflect.get(element, 'footprinter_string'))).toEqual([
         undefined,
-        '0603',
+        'diode0603',
         'pinrow2_p5.08mm_id1.3mm_od2.4mm',
       ]);
       const io = await createNodeIo();
@@ -722,7 +836,10 @@ describe('TscircuitKernel', () => {
         'https://kicad-mod-cache.tscircuit.com/Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm.circuit.json',
         undefined,
       );
-      expect(result?.success && result.issues).toContainEqual(expectNetworkWarning(blocked));
+      // A host outside tscircuit's part hosts is never requested, online or not.
+      expect(result?.success && result.issues).toContainEqual(
+        expectPlaceholderWarning('U2', 'example.invalid', 'host-not-allowed'),
+      );
       // The footprint the online resolver fetched placed its pads.
       expect(result?.success && result.issues.some((issue) => issue.message.includes('SOIC-20W'))).toBe(false);
     });
@@ -745,13 +862,12 @@ describe('TscircuitKernel', () => {
       const pcb = await renderSvgView(client, 'pcb');
       expect(pcb.startsWith('<svg')).toBe(true);
       expect(result.success && result.issues).toContainEqual(expectNetworkWarning(url));
+      expectUserFacingCopy(result.success ? result.issues : []);
       // The kernel's trap intercepted the request in place of the module-level guard and handed it back.
       expect(globalThis.fetch).toBe(fetchGuard);
     });
 
-    it('should not fetch a cadModel URL: the 3d output is a valid GLB with a warning naming the URL', async () => {
-      // `circuit-json-to-gltf` logs the rejected model download on console.error.
-      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    it('should not fetch a cadModel URL: the 3d output is a valid GLB with a warning naming the part', async () => {
       const url = 'https://example.invalid/part.glb';
       const client = createClient({
         'main.tsx': `
@@ -765,7 +881,9 @@ describe('TscircuitKernel', () => {
 
       const result = await render(client, 'main.tsx');
       validateGlbData(expectGlb(result));
-      expect(result.success && result.issues).toContainEqual(expectNetworkWarning(url));
+      expect(result.success && result.issues).toContainEqual(
+        expectPlaceholderWarning('U1', 'example.invalid', 'host-not-allowed'),
+      );
       expect(globalThis.fetch).toBe(fetchGuard);
     });
 
@@ -809,6 +927,263 @@ describe('TscircuitKernel', () => {
       }
       expect(result.issues[0]?.message).toContain('must export a board component');
     });
+  });
+
+  describe('model forms', () => {
+    // Synthetic parts only: a 4 x 3 mm courtyard around two pads, and model URLs that name no real asset.
+    const cdn = 'https://modelcdn.tscircuit.com/synthetic';
+    const triangleObject = 'v 0 0 0\nv 0.5 0 0\nv 0 0.5 0.5\nf 1 2 3\n';
+    const forms: ReadonlyArray<{ part: string; cadModel: string; host: string; reason: string }> = [
+      {
+        part: 'M_OBJ',
+        cadModel: `{ objUrl: '${cdn}/part.obj?uuid=0', stepUrl: '${cdn}/part.step' }`,
+        host: 'modelcdn.tscircuit.com',
+        reason: 'offline',
+      },
+      { part: 'M_STL', cadModel: `{ stlUrl: '${cdn}/part.stl' }`, host: 'modelcdn.tscircuit.com', reason: 'offline' },
+      {
+        part: 'M_GLTF',
+        cadModel: `{ gltfUrl: '${cdn}/part.gltf' }`,
+        host: 'modelcdn.tscircuit.com',
+        reason: 'offline',
+      },
+      { part: 'M_GLB', cadModel: `{ glbUrl: '${cdn}/part.glb' }`, host: 'modelcdn.tscircuit.com', reason: 'offline' },
+      {
+        part: 'M_STEP',
+        cadModel: `{ stepUrl: '${cdn}/part.step' }`,
+        host: 'modelcdn.tscircuit.com',
+        reason: 'offline',
+      },
+      {
+        part: 'M_WRL',
+        cadModel: `{ wrlUrl: '${cdn}/part.wrl' }`,
+        host: 'modelcdn.tscircuit.com',
+        reason: 'unsupported-format',
+      },
+      {
+        part: 'M_DATA',
+        cadModel: `{ objUrl: 'data:model/obj;base64,@@not-base64@@' }`,
+        host: 'data:',
+        reason: 'load-failed',
+      },
+      {
+        part: 'M_HOST',
+        cadModel: `{ objUrl: 'https://parts.example.com/part.obj' }`,
+        host: 'parts.example.com',
+        reason: 'host-not-allowed',
+      },
+      { part: 'M_PATH', cadModel: `{ objUrl: './part.obj' }`, host: './part.obj', reason: 'unsupported-reference' },
+    ];
+    const courtyard = { width: 4, height: 3 };
+    /** The issues about a part that are not core's own circuit diagnostics (which name parts too). */
+    const partIssues = (issues: readonly KernelIssue[], name: string) =>
+      issues.filter(
+        (issue) => issue.message.includes(name) && !(isRecordObject(issue.details) && 'elementType' in issue.details),
+      );
+    const placed = (index: number) => ({ x: -12 + (index % 5) * 6, y: index < 5 ? 5 : -5 });
+    const part = (name: string, cadModel: string, index: number) => `
+      <chip
+        name="${name}"
+        pcbX={${placed(index).x}}
+        pcbY={${placed(index).y}}
+        cadModel={${cadModel}}
+        footprint={
+          <footprint>
+            <smtpad portHints={['pin1']} shape="rect" width="0.8mm" height="1.2mm" pcbX={-1} pcbY={0} />
+            <smtpad portHints={['pin2']} shape="rect" width="0.8mm" height="1.2mm" pcbX={1} pcbY={0} />
+            <courtyardrect width="${courtyard.width}mm" height="${courtyard.height}mm" />
+          </footprint>
+        }
+      />`;
+    const boardOf = (parts: ReadonlyArray<{ part: string; cadModel: string }>) => `
+      export default () => (
+        <board width="34mm" height="20mm">
+          ${parts.map(({ part: name, cadModel }, index) => part(name, cadModel, index)).join('\n')}
+        </board>
+      );
+    `;
+
+    /** Each named part's body bounds in board millimetres (pcb X and Y, and its height above the board). */
+    const bodiesOf = async (glb: Uint8Array<ArrayBuffer>) => {
+      const io = await createNodeIo();
+      const document = await io.readBinary(glb);
+      const nodes = new Map(
+        document
+          .getRoot()
+          .listNodes()
+          .map((node) => [node.getName(), node]),
+      );
+      return (name: string) => {
+        const node = nodes.get(name);
+        if (!node?.getMesh()) {
+          return undefined;
+        }
+        // Y-up metres: X runs opposite to pcb X, Z along pcb Y.
+        const { min, max } = getBounds(node);
+        const mm = (value: number) => value * 1000;
+        return { x: [-mm(max[0]), -mm(min[0])], y: [mm(min[2]), mm(max[2])], height: mm(max[1]) - mm(min[1]) };
+      };
+    };
+
+    const expectInside = (body: { x: number[]; y: number[] } | undefined, index: number, name: string) => {
+      expect(body, `${name} has a body`).toBeDefined();
+      const { x, y } = placed(index);
+      const tolerance = 0.01;
+      // The courtyard's pcb Y may map to either sign of the GLB's Z: the body must sit inside one of them.
+      const insideY = (sign: number) =>
+        Math.min(...body!.y.map((value) => sign * value)) >= y - courtyard.height / 2 - tolerance &&
+        Math.max(...body!.y.map((value) => sign * value)) <= y + courtyard.height / 2 + tolerance;
+      expect(Math.min(...body!.x), name).toBeGreaterThanOrEqual(x - courtyard.width / 2 - tolerance);
+      expect(Math.max(...body!.x), name).toBeLessThanOrEqual(x + courtyard.width / 2 + tolerance);
+      expect(insideY(1) || insideY(-1), `${name} lies inside its courtyard`).toBe(true);
+    };
+
+    it('should render every remote, inline and unknown-host model form offline as placeholder bodies with one warning each', async () => {
+      const client = createClient({ 'main.tsx': boardOf(forms) });
+
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      validateGlbData(glb);
+      const issues = result.success ? result.issues : [];
+      expect(issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+      expectUserFacingCopy(issues);
+      const bodyOf = await bodiesOf(glb);
+      for (const [index, { part: name, host, reason }] of forms.entries()) {
+        expect(partIssues(issues, name), name).toEqual([expectPlaceholderWarning(name, host, reason)]);
+        const body = bodyOf(name);
+        expectInside(body, index, name);
+        expect(body!.height, name).toBeGreaterThan(0.3);
+      }
+    }, 30_000);
+
+    it('should load a data: URL model from its own bytes without the network', async () => {
+      const client = createClient({
+        'main.tsx': boardOf([
+          { part: 'M_INLINE', cadModel: `{ objUrl: 'data:model/obj,${encodeURIComponent(triangleObject)}' }` },
+        ]),
+      });
+
+      const result = await render(client, 'main.tsx');
+      const glb = expectGlb(result);
+      expect(partIssues(result.success ? result.issues : [], 'M_INLINE')).toEqual([]);
+      // The authored triangle, not a placeholder box: half a millimetre across.
+      const body = (await bodiesOf(glb))('M_INLINE');
+      expectInside(body, 0, 'M_INLINE');
+      expect(body!.x[1]! - body!.x[0]!).toBeCloseTo(0.5, 2);
+    });
+
+    it('should pass part-host models to the converter when online and replace one that fails to load', async () => {
+      const urlOf = (input: string | URL | Request) =>
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const online = vi.fn(async (input: string | URL | Request) => {
+        const url = urlOf(input);
+        if (url === `${cdn}/good.obj`) {
+          return new Response(triangleObject);
+        }
+        if (url === `${cdn}/missing.obj`) {
+          return new Response('not found', { status: 404 });
+        }
+        throw new TypeError(`fetch failed: ${url}`);
+      });
+      vi.stubGlobal('fetch', online);
+      const runtime = defineRuntime({
+        plugins: [middleware()],
+        kernels: [tscircuitKernel({ parts: 'online' })],
+        bundlers: [esbuildBundler()],
+      });
+      const client = createTestRuntimeClient({
+        runtime,
+        files: {
+          'main.tsx': boardOf([
+            { part: 'M_GOOD', cadModel: `{ objUrl: '${cdn}/good.obj' }` },
+            { part: 'M_MISSING', cadModel: `{ objUrl: '${cdn}/missing.obj' }` },
+            { part: 'M_DOWN', cadModel: `{ stlUrl: '${cdn}/down.stl' }` },
+          ]),
+        },
+      });
+      clients.add(client);
+      const document = client.open({ source: { path: 'main.tsx' }, watch: false });
+      documents.add(document);
+      const view = document.view('board');
+      const outcome = await view.rendering();
+      view.close();
+      vi.stubGlobal('fetch', fetchGuard);
+
+      if (outcome.superseded) {
+        throw new Error('Test render was superseded');
+      }
+      const glb = expectGlb(outcome.rendering);
+      const issues = outcome.rendering.success ? outcome.rendering.issues : [];
+      expect(issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+      // Fetched once each, without core's cachebust_origin.
+      expect(online.mock.calls.map(([input]) => urlOf(input)).sort()).toEqual(
+        [`${cdn}/down.stl`, `${cdn}/good.obj`, `${cdn}/missing.obj`].sort(),
+      );
+      expect(partIssues(issues, 'M_GOOD')).toEqual([]);
+      for (const name of ['M_MISSING', 'M_DOWN']) {
+        expect(partIssues(issues, name)).toEqual([
+          expectPlaceholderWarning(name, 'modelcdn.tscircuit.com', 'load-failed'),
+        ]);
+      }
+      const bodyOf = await bodiesOf(glb);
+      expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(0.5, 2);
+      expectInside(bodyOf('M_MISSING'), 1, 'M_MISSING');
+      expectInside(bodyOf('M_DOWN'), 2, 'M_DOWN');
+    }, 30_000);
+
+    it('should keep the handle and circuit export free of the host origin, byte-equal with and without self.location', async () => {
+      const { React: react } = await import('#engine/react.js');
+      const runtime = createMockKernelRuntime();
+      vi.spyOn(runtime.bundler, 'bundle').mockResolvedValue({
+        code: '',
+        issues: [],
+        success: true,
+        dependencies: [],
+        unresolvedPaths: [],
+      });
+      const board = () =>
+        react.createElement(
+          'board',
+          { width: '10mm', height: '10mm' },
+          react.createElement('chip', {
+            name: 'U1',
+            footprint: 'soic8',
+            cadModel: { objUrl: `${cdn}/part.obj?uuid=0`, stepUrl: `${cdn}/part.step` },
+          }),
+        );
+      vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: board } });
+      const context = await definition.initialize({}, runtime);
+      const build = async () => {
+        const evaluated = await definition.evaluate(
+          { entryPath: 'main.tsx', parameters: {}, options: {} },
+          runtime,
+          context,
+        );
+        const handle = new TextDecoder().decode(
+          definition.serializeHandle!({ handle: evaluated.handle }, runtime, context),
+        );
+        const exported = await definition.export!(
+          { exportId: 'circuit', handle: evaluated.handle, options: {} },
+          runtime,
+          context,
+        );
+        return { handle, circuit: new TextDecoder().decode(exported.files[0].bytes) };
+      };
+
+      vi.stubGlobal('self', undefined);
+      const withoutOrigin = await build();
+      vi.stubGlobal('self', { location: { origin: 'https://tau.example' } });
+      const withOrigin = await build();
+      vi.stubGlobal('self', undefined);
+
+      // Core numbers every component it creates in the process (`<chip#69 …>` in diagnostic messages), so a second
+      // evaluation in the same worker differs there and nowhere else.
+      const withoutRenderIds = (text: string) => text.replaceAll(/#\d+(?=[ (])/gu, '#');
+      expect(withoutRenderIds(withOrigin.handle)).toBe(withoutRenderIds(withoutOrigin.handle));
+      expect(withoutRenderIds(withOrigin.circuit)).toBe(withoutRenderIds(withoutOrigin.circuit));
+      expect(withOrigin.handle).not.toContain('cachebust_origin');
+      expect(withOrigin.circuit).toContain(`${cdn}/part.obj?uuid=0"`);
+    }, 20_000);
   });
 
   describe('meshGeometry', () => {
@@ -1063,7 +1438,7 @@ describe('TscircuitKernel', () => {
       const cells = rows;
       expect(cells.map((row) => row[0])).toEqual(['R1', 'R2', 'LED1', 'U1']);
       expect(cells.map((row) => row[2])).toEqual(['1k', '10k', '', '']);
-      expect(cells.map((row) => row[3])).toEqual(['res0402', 'res0402', '0603', 'soic8']);
+      expect(cells.map((row) => row[3])).toEqual(['res0402', 'res0402', 'diode0603', 'soic8']);
     });
 
     it('should export a readable netlist naming each net and component', async () => {

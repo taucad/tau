@@ -28,16 +28,17 @@ const readInstalled = async (
     peerDependencies?: Record<string, string>;
   };
 
+/** Runtime imports of the engine's dist that its manifests do not declare. */
 const additionalRuntimePackages = [
   '@tscircuit/soup-util',
-  'connectivity-map',
   '@tscircuit/copper-pour-solver',
   '@tscircuit/image-utils',
   '@tscircuit/infer-cable-insertion-point',
   '@tscircuit/miniflex',
-  '@tscircuit/schematic-trace-solver',
   '@tscircuit/solver-utils',
   'calculate-elbow',
+  'circuit-json-to-gltf',
+  'earcut',
   'graphics-debug',
   'minicssgrid',
   'spicey',
@@ -83,7 +84,6 @@ describe('tscircuit package identity', () => {
       '@tscircuit/props': props!.version,
       react: react!.version,
       'react-dom': react!.version,
-      '@biomejs/biome': '2.5.15',
       debug: '4.4.3',
       flatbush: '4.6.2',
     });

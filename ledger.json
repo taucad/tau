@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-10T22:43:55.663Z",
+  "updatedAt": "2026-12-10T22:46:18.376Z",
   "ingested": [
-    {
-      "run": 45904963626,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2912",
-      "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-      "at": "2026-11-26T22:44:41Z",
-      "conclusion": "success",
-      "artifacts": 49,
-      "counted": 3760,
-      "replayed": 24510,
-      "rejected": 0
-    },
     {
       "run": 45906315906,
       "attempt": 1,
@@ -24250,6 +24237,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48664810007,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "aa4d0ff9fb44185c91d5454815a2e81167ded3db",
+      "at": "2026-12-10T22:46:10Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24596,14 +24596,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 537,
-      "tests": 537,
+      "executions": 538,
+      "tests": 538,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-10T22:43:42Z",
+      "lastSeen": "2026-12-10T22:46:10Z",
       "targets": {
-        "vitest linux-x64 project=suites": 504
+        "vitest linux-x64 project=suites": 505
       }
     },
     "archive-core:test": {
@@ -41955,20 +41955,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "10815691851938178966",
-          "variant": "linux-x64",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 7,
-          "variantExecution": 7,
-          "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 45908778679,
           "attempt": 1,
@@ -74653,20 +74639,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "2294399868965739850",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 21,
-          "variantExecution": 21,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 45906320080,
           "attempt": 1,
           "at": "2026-11-26T22:56:07Z",
@@ -81842,20 +81814,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "1716298694532479336",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 18,
-          "variantExecution": 18,
-          "error": "AssertionError: expected +0 to be 1 // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 45906320080,
           "attempt": 1,
@@ -90154,20 +90112,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "9141976573337211349",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 21,
-          "variantExecution": 21,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 45906320080,
           "attempt": 1,
@@ -190941,20 +190885,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "2503088299116923054",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 45906320080,
           "attempt": 1,
           "at": "2026-11-26T22:56:07Z",
@@ -194237,20 +194167,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "2503088299116923054",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "AssertionError: expected 'No saved usage for this viewRetry' to be 'Sign in to see your Tau usage.' // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 45906320080,
           "attempt": 1,
           "at": "2026-11-26T22:56:07Z",
@@ -196562,20 +196478,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45904963626,
-          "attempt": 1,
-          "at": "2026-11-26T22:44:41Z",
-          "hash": "2503088299116923054",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "4593df4d2b2aa9387d962099b73585398ea2f996",
-          "lineage": "pr-2912",
-          "base": "1877b8bf929add91b0af0c664164d46962b1f175",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "AssertionError: expected 'Showing saved usage; unable to refres…' to be 'Offline — saved usage for usage-e2e-o…' // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 45906320080,
           "attempt": 1,

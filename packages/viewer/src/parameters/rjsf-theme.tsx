@@ -18,6 +18,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useSt
 import type { ReactElement } from 'react';
 import { projectParameterField } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Input } from '@taucad/ui/components/input';
@@ -111,7 +112,7 @@ function useParameterDisclosure(formContext: RJSFContext, id: string) {
 
 /** A discriminated union's body: the discriminator's name and select on the first row, the branch's fields under it. */
 const compositeBodyClassName =
-  'grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center [&>.panel]:contents [&>.panel>.field-group]:col-span-2 [&>.panel>.form-group]:col-start-2 [&>.panel>.form-group]:row-start-1 [&>.panel>.form-group]:flex [&>.panel>.form-group]:justify-end [&>.panel>.form-group]:py-1.5 [&>.panel>.form-group]:pr-2.5 max-md:[&>.panel>.form-group]:pr-4';
+  'grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center [&>.panel]:contents [&>.panel>.field-group]:col-span-2 [&>.panel>[data-slot=parameter-field]]:col-span-2 [&>.panel>.form-group]:col-start-2 [&>.panel>.form-group]:row-start-1 [&>.panel>.form-group]:flex [&>.panel>.form-group]:justify-end [&>.panel>.form-group]:py-1.5 [&>.panel>.form-group]:pr-2.5 max-md:[&>.panel>.form-group]:pr-4';
 
 function CompositeFieldTemplate({
   children,
@@ -162,7 +163,12 @@ function CompositeFieldTemplate({
   const prettyTitle = formatFieldLabel(label, schema.title);
   const discriminatorLabel = formatDisplayLabel(union.discriminator);
   const discriminatorName = (
-    <span className='col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground max-md:px-4'>
+    <span
+      className={cn(
+        'col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground max-md:px-4',
+        isPushNesting && 'text-foreground',
+      )}
+    >
       {discriminatorLabel}
     </span>
   );
@@ -206,6 +212,12 @@ function CompositeFieldTemplate({
  */
 const phoneFieldRowClassName =
   "max-md:relative max-md:my-0 max-md:min-h-touch-row max-md:justify-center max-md:px-4 max-md:py-1 max-md:[[data-slot=parameter-field]+&]:before:pointer-events-none max-md:[[data-slot=parameter-field]+&]:before:absolute max-md:[[data-slot=parameter-field]+&]:before:inset-x-4 max-md:[[data-slot=parameter-field]+&]:before:top-0 max-md:[[data-slot=parameter-field]+&]:before:border-t max-md:[[data-slot=parameter-field]+&]:before:border-border max-md:[[data-slot=parameter-field]+&]:before:content-['']";
+
+/** The name of a pushed choice's own select (its `Type`), which sits in no field row. */
+const choiceLabelContext = createContext<string | undefined>(undefined);
+
+/** The layout a pushed choice gives its chosen schema: its object's fields join the choice's card. */
+const choiceBranchLayout: RjsfLayoutContextValue = { isChoiceBranch: true };
 
 /** A group's row in its level's card when groups push pages: a field row, with the row as its trigger's target. */
 const pushGroupRowClassName = cn('flex flex-col', phoneFieldRowClassName);
@@ -277,6 +289,15 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       return null;
     }
 
+    /* A pushed choice's chosen object spans the choice's grid; its fields are the card's rows. */
+    if (isPushNesting && !isRoot && layoutContext.isChoiceBranch === true) {
+      return (
+        <div data-slot='field-group' className='field-group'>
+          {children}
+        </div>
+      );
+    }
+
     /* Pushed, a nested group is one row of its level's card (the root stays the card's rows). */
     if (isPushNesting && !isRoot) {
       return (
@@ -308,6 +329,24 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     if (!shouldShow) {
       return null;
     }
+  }
+
+  /* Pushed, a choice between schemas (`oneOf`, `anyOf`) is a group: its row pushes a page with the choice and the
+   * chosen schema's fields as rows, in the union's grid. */
+  if (isPushNesting && (Array.isArray(schema.oneOf) || Array.isArray(schema.anyOf))) {
+    const choiceName = `${prettyLabel} type`;
+    return (
+      <div data-slot='parameter-field' className={pushGroupRowClassName}>
+        <ParameterPushGroup title={prettyLabel} description={descriptionText || undefined}>
+          <div className={compositeBodyClassName}>
+            <span className='col-start-1 row-start-1 truncate px-4 text-sm text-foreground'>Type</span>
+            <choiceLabelContext.Provider value={choiceName}>
+              <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
+            </choiceLabelContext.Provider>
+          </div>
+        </ParameterPushGroup>
+      </div>
+    );
   }
 
   // Get the appropriate default value (handles array items specially)
@@ -357,6 +396,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
         /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
         'max-md:font-normal',
+        /* A pushed form's rows read as drawer rows: every name in the foreground, as its group rows' are. */
+        isPushNesting && 'text-foreground',
       )}
       role='group'
       aria-label={`Parameter: ${prettyLabel}`}
@@ -534,6 +575,20 @@ function ObjectFieldTemplate(
           title={prettyTitle}
         />
       </>
+    );
+  }
+
+  if (isPushNesting && layoutContext.isChoiceBranch === true) {
+    return (
+      <rjsfLayoutContext.Provider value={descendantLayout}>
+        {optionalDataControl}
+        <ParameterPropertyList
+          properties={properties}
+          schema={schema}
+          searchTerm={formContext.searchTerm}
+          title={prettyTitle}
+        />
+      </rjsfLayoutContext.Provider>
     );
   }
 
@@ -792,6 +847,9 @@ function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJ
     props;
   const layoutContext = useRjsfLayoutContext();
   const isPushNesting = useIsPushNesting(registry.formContext);
+  /* A select in a field's row makes that row its target; one a template draws on its own (a union's choice) does not. */
+  const isInFieldRow = useContext(FieldLabelContext) !== undefined;
+  const choiceLabel = useContext(choiceLabelContext);
   const fieldLabel = useFieldLabel(name);
   // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- RJSF leaves widget values untyped.
   const { value } = props;
@@ -819,7 +877,9 @@ function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJ
 
   const prettyLabel = layoutContext.embeddedDiscriminator
     ? formatDisplayLabel(layoutContext.embeddedDiscriminator)
-    : fieldLabel;
+    : isPushNesting && !isInFieldRow && choiceLabel !== undefined
+      ? choiceLabel
+      : fieldLabel;
 
   if (isPushNesting) {
     const selected = enumOptions.find((option) => String(option.value) === selectedValue);
@@ -843,22 +903,19 @@ function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJ
       >
         {/* The row's value and a chevron, as a Settings choice row: the whole row pushes the options page, except a
             union's discriminator, which shares its row with the union's grid. */}
-        <Button
+        <ButtonBase
           id={id}
-          type='button'
-          variant='ghost'
           disabled={isDisabled}
           autoFocus={autofocus}
           aria-label={prettyLabel ? `Select for ${prettyLabel}` : 'Select option'}
           className={cn(
-            'max-w-full justify-end gap-1 font-normal text-muted-foreground hover:bg-transparent',
-            layoutContext.embeddedDiscriminator === undefined &&
-              "touch-target-none after:absolute after:inset-0 after:content-['']",
+            'flex min-h-9 max-w-full min-w-0 cursor-action items-center justify-end gap-1 text-sm text-muted-foreground',
+            isInFieldRow && "after:absolute after:inset-0 after:content-['']",
           )}
         >
           <span className='min-w-0 truncate'>{selected ? String(selected.label) : (placeholder ?? 'Choose')}</span>
-          <ChevronRight aria-hidden='true' className='shrink-0' />
-        </Button>
+          <ChevronRight aria-hidden='true' className='size-4 shrink-0' />
+        </ButtonBase>
       </ComboBoxResponsive>
     );
   }

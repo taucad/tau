@@ -3,7 +3,9 @@ import { createActor, createMachine } from 'xstate';
 import type { ParameterSetActor } from '@taucad/parameters/set-machine';
 import { Topic } from '@taucad/events';
 import { createDeploymentModeResolver } from '@taucad/utils/deployment-mode';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import {
+  agentProjectOf,
   browserHostLabels,
   closeParameterActors,
   hostBuildOf,
@@ -65,6 +67,19 @@ describe('ratingAnswerWithoutEvidence', () => {
 
   it('leaves a rating pending when the page could not read the session', () => {
     expect(ratingAnswerWithoutEvidence({ sessionUnread: true })).toBe('pending');
+  });
+});
+
+/* Route-key cloud identity S8: receipts and print requests named the open copy's route key, which no listing holds. */
+describe('agentProjectOf', () => {
+  it('should name the project a working copy holds, never its route key', () => {
+    const copy = mintWorkingCopyFixture({ remember: false });
+    expect(agentProjectOf({ projectStorage: { projectId: copy.projectId } })).toBe(copy.projectId);
+    expect(agentProjectOf({ projectStorage: { projectId: copy.routeKey } })).toBeUndefined();
+  });
+
+  it('should name no project for storage that names none', () => {
+    expect(agentProjectOf({ projectStorage: { projectId: 'local-only' } })).toBeUndefined();
   });
 });
 

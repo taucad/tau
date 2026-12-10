@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import {
   assertCloudProjectActive,
+  CloudProjectUnresolvedError,
   cloudProjectsQueryKeyFor,
   fetchCloudProjects,
   useCloudProjects,
@@ -15,6 +16,7 @@ import { canOpenCloudProject, getCloudDeletionState, tauCloudIntent } from '#lib
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -24,7 +26,7 @@ vi.mock('#cloud/commercial-features.js', () => ({
 }));
 
 const project: CloudProject = {
-  id: 'legacy-project',
+  id: 'proj_LegacyProjectKept0001',
   name: 'Kept bracket',
   role: 'owner',
   canDeleteCloud: true,
@@ -204,6 +206,27 @@ describe('cloud project deletion', () => {
     fetchMock.mockResolvedValue(Response.json([{ ...project, id: 'proj_activecheckproject000' }]));
 
     await expect(assertCloudProjectActive(mintedKey)).resolves.toBeUndefined();
+  });
+
+  /* Route-key cloud identity S11: a minted key whose row is not read yet named itself, which no listing or receipt holds. */
+  it('should ask again, never refuse, while a working copy names no project yet', async () => {
+    const copy = mintWorkingCopyFixture({ remember: false });
+    fetchMock.mockResolvedValue(Response.json([{ ...project, id: copy.projectId }]));
+
+    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toBeInstanceOf(CloudProjectUnresolvedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("should fence a working copy by its cloud project's deletion receipt, never by its route key", async () => {
+    const copy = mintWorkingCopyFixture();
+    localStorage.setItem(
+      'tau:cloud-project-deletions:owner',
+      JSON.stringify([{ id: copy.projectId, name: 'Kept bracket', state: 'deleting' }]),
+    );
+
+    await expect(assertCloudProjectActive(copy.routeKey)).rejects.toThrow('being deleted');
+    expect(canOpenCloudProject(copy.routeKey)).toBe(false);
+    copy.forget();
   });
 
   it('should discard stale active listings after authoritative deletion', async () => {

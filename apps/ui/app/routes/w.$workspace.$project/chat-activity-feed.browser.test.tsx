@@ -350,6 +350,7 @@ const projectFiles: FileManagerContextValue = {
 };
 const projectContext: ProjectContextValue = {
   projectId: 'project-feed',
+  cloudProjectId: undefined,
   projectRef: {
     send(event) {
       opened.push(event.entryPath);

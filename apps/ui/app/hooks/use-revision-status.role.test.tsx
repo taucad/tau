@@ -24,7 +24,7 @@ vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test
 const { cloudProjectsQueryKeyFor, isSyncReadOnly, useProjectAccessRole } = await import('#hooks/use-cloud-projects.js');
 const { rememberWorkingCopies } = await import('@taucad/files-ui/filesystem/working-copy-row');
 
-const openProjectId = 'proj_open0000000000000';
+const openProjectId = 'proj_open00000000000000000';
 
 const wrapper = ({ children }: { readonly children: React.ReactNode }): React.JSX.Element => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -46,7 +46,7 @@ describe('useProjectAccessRole', () => {
 
   it('answers the role the listing carries for this project', async () => {
     answerProjects([
-      { id: 'proj_other000000000000', name: 'Other', role: 'owner' },
+      { id: 'proj_other0000000000000000', name: 'Other', role: 'owner' },
       { id: openProjectId, name: 'Open', role: 'read' },
     ]);
     const { result } = renderHook(() => useProjectAccessRole(openProjectId, true), { wrapper });
@@ -79,7 +79,7 @@ describe('useProjectAccessRole', () => {
   /* N1: a settled listing that does not name the project is the owner's revoke
      arriving at a tab that is still open — not "nothing known". */
   it('answers revoked when a listing that answered does not name the project', async () => {
-    answerProjects([{ id: 'proj_other000000000000', name: 'Other', role: 'owner' }]);
+    answerProjects([{ id: 'proj_other0000000000000000', name: 'Other', role: 'owner' }]);
     const { result } = renderHook(() => useProjectAccessRole(openProjectId, true), { wrapper });
 
     await waitFor(() => {

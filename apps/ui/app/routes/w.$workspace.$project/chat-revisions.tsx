@@ -1600,7 +1600,7 @@ function RevisionAlerts(): React.JSX.Element | undefined {
  * @returns The pane body.
  */
 export function RevisionsPanelBody(): React.JSX.Element {
-  const { projectId, projectRef } = useProject();
+  const { projectId, cloudProjectId, projectRef } = useProject();
   const project = useSelector(projectRef, (snapshot) => snapshot.context.project);
   const { updateProject } = useProjectManager();
   const { revisions, line, isLoading } = useRevisions();
@@ -1705,6 +1705,7 @@ export function RevisionsPanelBody(): React.JSX.Element {
             role={projectRole}
             isSignedOut={isSignedOut}
             projectId={projectId}
+            cloudProjectId={cloudProjectId}
             isLineKnown={line.kind !== 'unknown'}
             /* Sync pushes every branch; an unborn one is not on GitHub yet (D92). */
             branch={line.kind === 'branch' ? line.name : undefined}

@@ -91,6 +91,7 @@ const fileManager: FileManagerContextValue = {
 
 const projectContext: ProjectContextValue = {
   projectId: 'p1',
+  cloudProjectId: undefined,
   projectRef: {
     send(event) {
       mocks.send(event);

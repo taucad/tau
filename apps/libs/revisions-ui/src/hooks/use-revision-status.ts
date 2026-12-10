@@ -45,6 +45,7 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
@@ -366,6 +367,12 @@ export type RevisionCommands = Readonly<{
  *
  * @public
  */
+/* A key no copy names is a migrated copy's own project id, or names none: never sent to the cloud as one (D2). */
+const migratedProjectOf = (key: string): ProjectId | undefined => {
+  const keys = workingCopyKeysSchema.safeParse({ workingCopyId: key, projectId: key });
+  return keys.success ? keys.data.projectId : undefined;
+};
+
 /** The working copy a revision client opens its root for (project identity W4). @public */
 export type RevisionClientCopy = Readonly<{
   /** The device's key for the directory: the worker's route, locks and marks. */
@@ -1841,9 +1848,11 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
        * whatever W7 mounts — sends the same URL, because none of them has to
        * know it. */
       const apiBaseUrl = services.apiBaseUrl();
-      /* The cloud repository is the project's, never the copy's key (audit row 26, I5). */
-      const cloudProjectId = services.copyOf?.(projectId)?.projectId ?? projectId;
-      const resolved = url ?? (kind === 'tau' ? tauRemoteUrl(apiBaseUrl, cloudProjectId) : undefined);
+      /* The cloud repository is the project's, never the copy's key (audit row 26, I5): a copy the page has not read
+       * names no repository here, and the root connects to its own project's (route-key cloud identity D2). */
+      const cloudProjectId = services.copyOf?.(projectId)?.projectId ?? migratedProjectOf(projectId);
+      const resolved =
+        url ?? (kind === 'tau' && cloudProjectId !== undefined ? tauRemoteUrl(apiBaseUrl, cloudProjectId) : undefined);
       /* A GitHub remote is reached with the GitHub sign-in on this session
        * (S34). The token is minted here, where `authClient` lives, and handed
        * to the worker for the requests it makes; a session that can no longer

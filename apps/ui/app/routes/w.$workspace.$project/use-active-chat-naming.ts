@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MyUIMessage } from '@taucad/chat';
 import type { ChatRecord } from '@taucad/chat/schemas';
-import { projectIdSchema } from '@taucad/project-core/project-id';
 import { useProjectNameClient } from '#chat-clients/use-project-name-client.js';
 import { useProject } from '#hooks/use-project.js';
 
@@ -32,12 +31,10 @@ export function useActiveChatNaming({
   const client = useProjectNameClient();
   /*
    * The cloud is told the project the route's copy holds (I12), so the name's spend lands where the chat's runs bill,
-   * whatever project its record names. The route's key is that project id's migrated key until W5 keys routes by
-   * working copy; a route that names no project asks no name.
+   * whatever project its record names; never the route's working-copy key (route-key cloud identity S9). While that
+   * project is not known, no name is asked.
    */
-  const { projectId: route } = useProject();
-  const parsedProject = projectIdSchema.safeParse(route);
-  const projectId = parsedProject.success ? parsedProject.data : undefined;
+  const { cloudProjectId: projectId } = useProject();
   const attemptedChatId = useRef<string | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
 

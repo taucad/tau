@@ -135,7 +135,7 @@ export const PreviewMobile = memo(function (): React.JSX.Element {
       </Drawer>
 
       {/* Navigation tabs */}
-      <div className={cn('pointer-events-auto fixed right-0 bottom-0 left-0 z-50')}>
+      <div className={cn('pointer-events-none fixed right-0 bottom-0 left-0 z-50')}>
         <PreviewNav />
       </div>
     </Tabs>

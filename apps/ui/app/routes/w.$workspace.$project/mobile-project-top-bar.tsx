@@ -478,6 +478,13 @@ function ProjectSheet({
  * @returns The bar and the project sheet its title opens.
  * @public
  */
+/**
+ * The tab bar's floating surface (`floatingChromeClass`) on each of the bar's controls: the sidebar circle, the title
+ * capsule and Share. Literal for Tailwind.
+ */
+const floatingControlsClass =
+  '[&_[data-slot=header-bar]_button]:border [&_[data-slot=header-bar]_button]:bg-background [&_[data-slot=header-bar]_button]:shadow-[0_6px_20px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.04)]';
+
 export function MobileProjectTopBar(): React.JSX.Element {
   const { projectRef, editorRef } = useProject();
   const { openPanel, registerRecordRecoveryFocus } = useProjectWorkspace();
@@ -567,7 +574,17 @@ export function MobileProjectTopBar(): React.JSX.Element {
     );
   }
   return (
-    <header data-slot='mobile-project-top-bar' className='shrink-0 border-b bg-background md:hidden'>
+    <header
+      data-slot='mobile-project-top-bar'
+      className={cn(
+        /* The controls float over the viewer, which runs under them to the top inset, in the tab bar's surface. */
+        'pointer-events-none absolute inset-x-0 top-0 z-30 md:hidden',
+        '[&_[data-slot=header-bar]>*]:pointer-events-auto',
+        /* The capsule truncates its own title, so its slot need not clip: clipping would cut the floating shadow square. */
+        '[&_[data-slot=header-bar-title]>span]:overflow-visible',
+        floatingControlsClass,
+      )}
+    >
       {issuesAnnouncement}
       {/* OP27: a 52px band, the 44px circles and capsule flush at its top and 8px below them. */}
       <HeaderBar

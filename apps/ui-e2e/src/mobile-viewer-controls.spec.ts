@@ -126,14 +126,13 @@ test.each([
   expect(names).not.toContain('Measure');
   expect(tools.indexOf('Section view')).toBeLessThan(tools.indexOf('Fit view'));
   expect(tools.indexOf('Fit view')).toBeLessThan(tools.indexOf('Viewer settings'));
-  // A frame narrower than 375px lists Capture view to chat, when the chat offers it, in the trailing More tools drawer
-  // (WP8, with the toggle beside the line); from 375px every tool keeps its place in the line.
-  expect(tools.at(-1)).toBe(names.includes('More tools') ? 'More tools' : 'Viewer settings');
-  if (viewport.width >= 375) {
-    expect(names).not.toContain('More tools');
-  } else {
-    expect(names).not.toContain('Capture view to chat');
-  }
+  // A frame narrower than 375px leaves Capture view to chat, when the chat offers it, out of its place in the line
+  // (WP8, with the toggle beside the line); as the one tool left out, it is drawn at the line's end in place of More
+  // tools, since a menu of one is no menu. From 375px every tool keeps its place in the line.
+  expect(names).not.toContain('More tools');
+  expect(tools.at(-1)).toBe(
+    viewport.width < 375 && names.includes('Capture view to chat') ? 'Capture view to chat' : 'Viewer settings',
+  );
   expect(names).not.toContain('Enter fullscreen');
   expect(names).not.toContain('View in your space');
 
@@ -292,15 +291,16 @@ test.each([
   await expectBounded('Half again');
 });
 
-test('lists Capture view to chat in the More tools drawer at 320px and runs it from there', async () => {
+test('draws Capture view to chat in place of More tools at 320px, where it is the one tool left out', async () => {
   await openStage({ width: 320, height: 640 });
-  await target.expectCount(controls().getByRole('button', { name: 'Capture view to chat' }), 0);
-  await target.click(controls().getByRole('button', { name: 'More tools' }), { touch: true });
-  const drawer = selectors.getByRole('dialog', { name: 'More tools' });
-  await target.expectVisible(drawer);
-  await target.expectVisible(drawer.getByRole('button', { name: 'Capture view to chat' }));
-  await target.click(drawer.getByRole('button', { name: 'Close' }), { touch: true });
-  await target.expectCount(drawer, 0);
+  // A menu of one is no menu: the line's end holds Capture's own 36px button, not a ⋯ that opens a drawer of one row.
+  await target.expectCount(controls().getByRole('button', { name: 'More tools' }), 0);
+  const capture = controls().getByRole('button', { name: 'Capture view to chat', exact: true });
+  await target.expectVisible(capture);
+  const layout = await readLayout();
+  expect(layout.buttons.at(-1)?.name).toBe('Capture view to chat');
+  expect([layout.buttons.at(-1)?.box.width, layout.buttons.at(-1)?.box.height]).toEqual([36, 36]);
+  expect(await target.getAttribute(capture, 'aria-haspopup')).toBeNull();
 });
 
 test('keeps the real fullscreen and no AR on desktop', async () => {

@@ -5,7 +5,7 @@ import type { IntendedDesktopChange, MobileSurface, SurfaceState, SurfaceStep } 
 /*
  * WP8's viewer toolbar on a seeded project: the seven tools on the `toolbar` surface (36 px at phone width with a 44 px
  * hit area from the line's 8 px gap, the active tool filled), the trailing More tools capsule a narrow phone frame
- * adds, and Viewer settings with its one reset. Desktop draws the tools as before (28 px); its intended changes are
+ * adds (or, when it leaves out one tool only, that tool's own button in its place), and Viewer settings with its one reset. Desktop draws the tools as before (28 px); its intended changes are
  * D1 (the open Viewer settings trigger) and D12 (the one "Reset viewer settings" row at the end of the popover, which
  * grows to hold it, and the per-setting reset dots gone).
  */

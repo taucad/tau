@@ -3,6 +3,7 @@ import {
   computeBudgetConstants,
   createComputeMemoryBudget,
   createHostMemory,
+  createWorkerRecyclePolicy,
   hostMemory,
   linuxCgroupAvailable,
 } from '#picogk-compute-budget.js';
@@ -142,6 +143,38 @@ describe('PicoGK compute budget gated on the worker working set', () => {
     state.available = Number.NaN;
     expect(limit(budget)).toBe(256 * mebibyte);
     expect(budget.state().availableBytes).toBe(0);
+  });
+});
+
+describe('PicoGK desktop worker recycled at the budget target (D14)', () => {
+  it('should recycle a worker over half of what it could reach, or over half of total memory', () => {
+    const { state, memory } = host(4 * gibibyte, 16 * gibibyte);
+    const recycle = createWorkerRecyclePolicy(memory);
+    // Target ½ × (4 + 3) = 3.5 GiB: a 3 GiB worker stays.
+    expect(recycle(3 * gibibyte)).toBe(false);
+    // ½ × (4 + 4) = 4 GiB: equal to the target stays, one byte over it is recycled.
+    expect(recycle(4 * gibibyte)).toBe(false);
+    expect(recycle(4 * gibibyte + 1)).toBe(true);
+    // Plenty available, but half of total binds: 8 GiB of 16 GiB.
+    state.available = 12 * gibibyte;
+    expect(recycle(8 * gibibyte)).toBe(false);
+    expect(recycle(8 * gibibyte + 1)).toBe(true);
+    // Rover-wheel on the cloud host (P6): 7.2 GiB against a 13.35 GiB limit with 4.5 GiB still available.
+    state.total = 13.35 * gibibyte;
+    state.available = 4.5 * gibibyte;
+    expect(recycle(7.2 * gibibyte)).toBe(true);
+    // The same host with compute off: 2.8 GiB.
+    state.available = 9 * gibibyte;
+    expect(recycle(2.8 * gibibyte)).toBe(false);
+  });
+
+  it('should never recycle on memory it cannot read, and read this host by default', () => {
+    expect(createWorkerRecyclePolicy(host(Number.NaN, 16 * gibibyte).memory)(2 ** 50)).toBe(false);
+    expect(createWorkerRecyclePolicy(host(gibibyte, Number.POSITIVE_INFINITY).memory)(2 ** 50)).toBe(false);
+    expect(createWorkerRecyclePolicy(host(gibibyte, 0).memory)(2 ** 50)).toBe(false);
+    const recycle = createWorkerRecyclePolicy();
+    expect(recycle(0)).toBe(false);
+    expect(recycle(hostMemory.total() + 1)).toBe(true);
   });
 });
 

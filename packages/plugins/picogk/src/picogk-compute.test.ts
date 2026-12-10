@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
+import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CacheRequiredError,
@@ -20,6 +23,10 @@ import type {
 import { decodeStoredEnvelope, encodeStoredEnvelope } from '#compute-stored-envelope.js';
 import { createComputeWorkerTransport } from '#compute-worker-transport.js';
 import { createPicogkComputeReuse } from '#picogk-compute-reuse.js';
+import { createPicogkKernelDefinition } from '#picogk-kernel-definition.js';
+import type { PicogkKernelContext } from '#picogk-kernel-definition.js';
+import { picogkRenderSchema } from '#picogk-render.schemas.js';
+import { picogkOptionsSchema } from '#picogk.schemas.js';
 import {
   checkComputeRecord,
   computeNamespace,
@@ -1158,5 +1165,167 @@ describe('PicoGK compute limits sized from host memory', () => {
     // A build without a result measures nothing.
     expect(memory.observe).toHaveBeenCalledTimes(4);
     transport.dispose();
+  });
+});
+
+describe('PicoGK resident records across a desktop worker recycle (D14)', () => {
+  // One triangle: 9 positions, 9 normals and 3 indices.
+  const triangle = (() => {
+    const bytes = new Uint8Array(84);
+    const view = new DataView(bytes.buffer);
+    for (const [index, value] of [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1].entries()) {
+      view.setFloat32(index * 4, value, true);
+    }
+    for (const [index, value] of [0, 1, 2].entries()) {
+      view.setUint32(72 + index * 4, value, true);
+    }
+    return bytes;
+  })();
+  const sessions = ['0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e', '1a2b3c4d-5e6f-4a0b-9c1d-2e3f4a5b6c7d'];
+  const gibibyte = 2 ** 30;
+
+  it('should send every resident record to the recycled worker as a file, so its first build hits them', async () => {
+    const root = await temporary(),
+      record = await makeVoxelRecord({ tag: 61, allowance: 900, nativeBytes: 100, computeDuration: 5 });
+    // The C# worker at the process boundary: it resolves a preload record it still holds by session, or from its file.
+    const worker = { generation: 0, holds: new Set<string>(), hits: [] as number[], unresolved: [] as string[][] };
+    const request = vi.fn(
+      async ({ params }: { readonly params: { readonly computeReuse?: { preloadManifest: string } } }) => {
+        const preloadPath = params.computeReuse?.preloadManifest;
+        if (preloadPath === undefined) {
+          throw new Error('Expected a compute request.');
+        }
+        const directory = dirname(preloadPath);
+        const preload = JSON.parse(await readFile(preloadPath, 'utf8')) as {
+          session?: string;
+          records: Array<{ actionDigest: string; filename: string }>;
+        };
+        const present = new Set(await readdir(directory));
+        const session = sessions[worker.generation]!;
+        let hits = 0;
+        const unresolved: string[] = [];
+        for (const { actionDigest, filename } of preload.records) {
+          if ((preload.session === session && worker.holds.has(actionDigest)) || present.has(filename)) {
+            hits += 1;
+            worker.holds.add(actionDigest);
+          } else {
+            unresolved.push(actionDigest);
+          }
+        }
+        worker.hits.push(hits);
+        worker.unresolved.push(unresolved);
+        // The first build computes the record and writes it; later builds hit it and write nothing.
+        const written = worker.hits.length === 1 ? [record] : [];
+        const { path } = await writeManifest(directory, written);
+        const manifest = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+        await writeFile(path, JSON.stringify({ ...manifest, session, unresolved }));
+        for (const { actionDigest } of written) {
+          worker.holds.add(actionDigest);
+        }
+        return {
+          artifactPath: '/private/model.tau-mesh',
+          byteLength: triangle.byteLength,
+          sha256: createHash('sha256').update(triangle).digest('hex'),
+          prototypes: [
+            {
+              id: 'prototype:1',
+              kind: 'triangles',
+              positionOffset: 0,
+              positionCount: 9,
+              normalOffset: 36,
+              normalCount: 9,
+              indexOffset: 72,
+              indexCount: 3,
+              indexComponentType: 5125,
+            },
+          ],
+          occurrences: [
+            {
+              id: 'component:picogk-1',
+              prototypeId: 'prototype:1',
+              name: 'Part',
+              color: [1, 1, 1, 1],
+              metallic: 0,
+              roughness: 1,
+              matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            },
+          ],
+          recycleAfterResponse: false,
+          timings: {
+            compileCacheHit: true,
+            sourceRead: 0,
+            parse: 0,
+            analyze: 0,
+            emit: 0,
+            libraryInitialize: 0,
+            entryPointInvoke: 0,
+            meshConstruction: 0,
+            meshExtraction: 0,
+            normalGeneration: 0,
+            artifactWrite: 0,
+            unload: 0,
+          },
+          // The first build leaves the worker over the threshold; the restarted one stays under it.
+          metrics: {
+            managedHeapBytes: 0,
+            picoGkNativeBytes: 0,
+            processWorkingSetBytes: worker.generation === 0 ? 7 * gibibyte : gibibyte,
+          },
+          voxelSize: 0.5,
+          computeReuseManifest: path,
+        };
+      },
+    );
+    const recycle = vi.fn(async () => {
+      worker.generation += 1;
+      worker.holds.clear();
+    });
+    const context: PicogkKernelContext = {
+      mirror: { sync: vi.fn(async () => ['main.cs']), cleanup: vi.fn(async () => undefined) },
+      session: {
+        request: request as unknown as PicogkKernelContext['session']['request'],
+        readArtifact: vi.fn(async () => new Uint8Array(triangle)),
+        recycle,
+        sampleResident: vi.fn(async () => undefined),
+        cleanup: vi.fn(async () => undefined),
+      },
+      computeTransport: createComputeWorkerTransport(options),
+      recycleWorkingSet: (workingSetBytes) => workingSetBytes > 4 * gibibyte,
+      artifactPath: root,
+    };
+    const factory = createPicogkKernelDefinition({
+      optionsSchema: picogkOptionsSchema,
+      version: 'test-recycle',
+      initialize: async () => context,
+    });
+    const definition = await resolveRuntimePluginDefinition(
+      'kernel',
+      factory({ closure: { workerExecutable: '/worker', workerSha256: 'a'.repeat(64), resourceFiles: [] } }),
+    );
+    const fixture = capabilityFixture();
+    fixture.settle();
+    const services = { ...createMockKernelRuntime(), compute: fixture.compute };
+    const uniform = picogkRenderSchema.parse({ meshAdaptivity: 0 });
+    const glbs = [];
+    for (let build = 0; build < 3; build++) {
+      // oxlint-disable-next-line no-await-in-loop -- The worker serves one build at a time.
+      const result = await definition.evaluate(
+        { entryPath: 'main.cs', parameters: {}, options: uniform },
+        services,
+        context,
+      );
+      expect(result.issues).toEqual([]);
+      glbs.push(result.handle.glb);
+    }
+    // The first build was over the threshold and recycled the worker after it was delivered; the later ones were not.
+    expect(recycle).toHaveBeenCalledOnce();
+    // The restarted worker named no session and read the record from its file: a hit. Then it held it by session.
+    expect(worker.hits).toEqual([0, 1, 1]);
+    expect(worker.unresolved).toEqual([[], [], []]);
+    expect(context.computeTransport?.resident.contains({ digest: record.actionDigest })).toBe(true);
+    // The delivered geometry is the same before and after the recycle.
+    expect(glbs[1]).toEqual(glbs[0]);
+    expect(glbs[2]).toEqual(glbs[0]);
+    context.computeTransport?.dispose();
   });
 });

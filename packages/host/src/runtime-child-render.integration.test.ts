@@ -397,7 +397,7 @@ describe('daemon runtime child per agent root (from source)', () => {
         const outcome = await registry.invoke({
           toolCallId: 'daemon-screenshot',
           toolName: 'screenshot',
-          input: { targetFile: 'main.ts', mode: 'single' },
+          input: { targetFile: 'main.ts', angles: ['isometric'] },
           signal: new AbortController().signal,
         });
 

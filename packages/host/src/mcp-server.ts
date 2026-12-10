@@ -306,7 +306,8 @@ const present = async (
       const capture = screenshotOutputSchema.parse(payload);
       const images = await Promise.all(
         capture.images.map(async (image) => {
-          const { dataUrl, ...echo } = screenshotImageSchema.parse(image);
+          /* The card picture is for the person's delivery card in Tau's chat; an MCP client never receives it. */
+          const { dataUrl, cardPicture: _cardPicture, ...echo } = screenshotImageSchema.parse(image);
           const match = /^data:(image\/(?:png|webp));base64,([A-Za-z0-9+/]+=*)$/u.exec(dataUrl);
           if (!match?.[1] || !match[2]) {
             throw new Error('Tau screenshot returned an invalid image data URL.');

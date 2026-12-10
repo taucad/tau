@@ -14,7 +14,11 @@ import type { ScreenshotAngle, ScreenshotSection } from '@taucad/chat/schemas/to
 import { cameraPresetOrientations } from '@taucad/workbench';
 import type { cameraPresets } from '@taucad/workbench';
 
-import type { WorkbenchCaptureCamera, WorkbenchCapturePlane } from '#capture/capture-workbench-view.js';
+import type {
+  MaterializedCaptureCamera,
+  WorkbenchCaptureCamera,
+  WorkbenchCapturePlane,
+} from '#capture/capture-workbench-view.js';
 import { buildViewerCaptureImageOptions, createIsometricCaptureCamera } from '#capture/viewer-capture-options.js';
 import { buildCardLookOptions } from '#runtime/card-look.js';
 
@@ -271,7 +275,7 @@ export const cardPictureBudget = 2000;
 export type CardPictureExportOptionsInput = Omit<CaptureExportOptionsInput, 'size'>;
 
 /** A camera with fresh vectors, as a raster export takes it. */
-const freshCamera = (camera: WorkbenchCaptureCamera | CaptureAngleCamera) => {
+const freshCamera = (camera: WorkbenchCaptureCamera | CaptureAngleCamera): MaterializedCaptureCamera => {
   const vector = (value: readonly [number, number, number]): [number, number, number] => [value[0], value[1], value[2]];
   return camera.framing === 'fixed'
     ? {

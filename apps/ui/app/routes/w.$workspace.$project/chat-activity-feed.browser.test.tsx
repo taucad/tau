@@ -192,13 +192,13 @@ const capture = (id: string, images: readonly string[], isRunning = false): MyMe
         type: 'tool-screenshot',
         toolCallId: id,
         state: 'input-available',
-        input: { mode: 'multi_angle', targetFile: 'main.scad' },
+        input: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.scad' },
       }
     : {
         type: 'tool-screenshot',
         toolCallId: id,
         state: 'output-available',
-        input: { mode: 'multi_angle', targetFile: 'main.scad' },
+        input: { angles: ['front', 'back', 'right', 'left', 'top', 'bottom'], targetFile: 'main.scad' },
         output: { images: images.map((dataUrl, index) => ({ view: '3d', angle: angles[index % 7], dataUrl })) },
       };
 const angles = ['isometric', 'front', 'top', 'right', 'left', 'back', 'bottom'] as const;

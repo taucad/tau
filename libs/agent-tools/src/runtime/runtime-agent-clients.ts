@@ -12,6 +12,7 @@ import type {
 } from '@taucad/chat/rpc';
 import { modelRenderBudget, modelRenderSizeGate } from '@taucad/chat/rpc';
 import type { GetParametersOutput } from '@taucad/chat/schemas/tools/parameter';
+import { isDefaultCaptureAngles } from '@taucad/chat/schemas/tools/screenshot';
 import { evaluateModelStatus } from '@taucad/chat/schemas/tools/evaluate-model';
 import type { ModelMechanism, ModelSummary } from '@taucad/chat/schemas/tools/evaluate-model';
 import {
@@ -40,13 +41,14 @@ import type { CardLookOptions } from '#runtime/card-look.js';
 
 import {
   buildCaptureExportOptions,
-  canonicalCaptureViews,
+  buildCardPictureExportOptions,
+  cardPictureBudget,
   describeCaptureSection,
   planarMultiAngleNotice,
   resolveCaptureSectionKeep,
 } from '#capture/capture-views.js';
 import { workbenchViewCamera, workbenchViewSections } from '#capture/capture-workbench-view.js';
-import type { CaptureExportOptionsInput } from '#capture/capture-views.js';
+import type { CaptureExportOptionsInput, CardPictureExportOptions } from '#capture/capture-views.js';
 import { captureFilesToDataUrls } from '#capture/capture-data-urls.js';
 
 const captureSize = 1600;
@@ -198,7 +200,8 @@ export type RuntimeAgentImageJob = (
       geometryHash: string;
       content: Uint8Array<ArrayBuffer>;
       format: 'webp';
-      exportOptions: CardLookOptions;
+      /** A model render, or a capture's card pictures: one per angle, a batch for several. */
+      exportOptions: CardLookOptions | CardPictureExportOptions;
     }>
 ) & { readonly signal?: AbortSignal };
 
@@ -1081,7 +1084,7 @@ export const createRuntimeAgentClients = (
             context?.signal?.throwIfAborted();
             /* A 2D drawing has one canonical view, so each note tells the agent why the 3D-only parts of its request did not apply. */
             const notes = [
-              ...(captureInput.mode === 'multi_angle' ? [planarMultiAngleNotice(rendering.view)] : []),
+              ...(isDefaultCaptureAngles(captureInput.angles) ? [] : [planarMultiAngleNotice(rendering.view)]),
               ...(captureInput.workbenchView === undefined
                 ? []
                 : [
@@ -1104,13 +1107,13 @@ export const createRuntimeAgentClients = (
           if (saved?.status === 'refused') {
             return { success: false, errorCode: rpcClientErrorCode.validationError, message: saved.message };
           }
-          const exportOptions = buildCaptureExportOptions({
-            mode: captureInput.mode,
-            size: captureSize,
+          const recipe = {
+            angles: captureInput.angles,
             ...(captureInput.includeEdges === undefined ? {} : { includeEdges: captureInput.includeEdges }),
             ...(captureInput.section === undefined ? {} : { section: captureInput.section }),
             ...(saved === undefined ? {} : { workbench: saved.workbench }),
-          });
+          };
+          const exportOptions = buildCaptureExportOptions({ ...recipe, size: captureSize });
           // The image service keys captures by identity, so a cut is part of it.
           const sectionIdentity =
             captureInput.section === undefined
@@ -1120,16 +1123,15 @@ export const createRuntimeAgentClients = (
           const poseKey = captureInput.pose === undefined ? '' : `:pose:${JSON.stringify(captureInput.pose)}`;
           /* A single capture names its canonical angle: the isometric default, or the preset a saved view frames. */
           const singleAngle: ScreenshotAngle | undefined = saved === undefined ? 'isometric' : saved.angle;
-          const count = captureInput.mode === 'multi_angle' ? canonicalCaptureViews.length : 1;
-          const names =
-            captureInput.mode === 'multi_angle'
-              ? canonicalCaptureViews.map(({ id }) => `render-${id}.webp`)
-              : ['render.webp'];
+          /* Any angle list but the isometric default is one batch, in the order asked; a saved view is one image. */
+          const batch = exportOptions.mode === 'batch' ? captureInput.angles : undefined;
+          const count = batch?.length ?? 1;
+          const names = batch === undefined ? ['render.webp'] : batch.map((id) => `render-${id}.webp`);
           const files = requireImageFiles(
             await withSectionGuidance(captureInput.section, async () =>
               input.exportImage({
                 kind: 'capture',
-                identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.mode}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+                identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
                 sourceFormat: 'glb',
                 sourcePath: targetFile,
                 geometryHash: `${rendering.hash}${poseKey}`,
@@ -1143,18 +1145,41 @@ export const createRuntimeAgentClients = (
           );
           context?.signal?.throwIfAborted();
           const dataUrls = captureFilesToDataUrls(files);
+          /* WP6: the same views in the card look, a second job on the same GLB; best effort under its budget. */
+          const cardBudget = AbortSignal.any([
+            ...(context?.signal === undefined ? [] : [context.signal]),
+            AbortSignal.timeout(cardPictureBudget),
+          ]);
+          const cardFiles = await input
+            .exportImage({
+              kind: 'card',
+              identity: `agent-host:card:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+              sourceFormat: 'glb',
+              sourcePath: targetFile,
+              geometryHash: `${rendering.hash}${poseKey}`,
+              content: posed?.content ?? artifact.content,
+              format: 'webp',
+              signal: cardBudget,
+              exportOptions: buildCardPictureExportOptions(recipe),
+            })
+            .then((made) => (made?.length === count && !cardBudget.aborted ? captureFilesToDataUrls(made) : undefined))
+            .catch(() => undefined);
+          context?.signal?.throwIfAborted();
+          const card = (index: number) =>
+            cardFiles?.[index] === undefined ? {} : { cardPicture: { dataUrl: cardFiles[index] } };
           return {
             success: true,
             images:
-              captureInput.mode === 'multi_angle'
-                ? canonicalCaptureViews.map(({ id }, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]! }))
-                : [
+              batch === undefined
+                ? [
                     {
                       ...echo,
                       ...(singleAngle === undefined ? {} : { angle: singleAngle }),
                       dataUrl: dataUrls[0]!,
+                      ...card(0),
                     },
-                  ],
+                  ]
+                : batch.map((id, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]!, ...card(index) })),
             ...provenance,
             ...captureMessage(captureInput.section, posed, saved?.sentences),
           };

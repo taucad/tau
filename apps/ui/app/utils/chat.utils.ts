@@ -361,7 +361,7 @@ const toolSerializers: { [Name in keyof MyTools]: ToolSerializer<Name> } = {
       ),
   },
   [toolName.screenshot]: {
-    input: (input) => `mode: ${input.mode}`,
+    input: (input) => `angles: ${(input.angles ?? []).join(', ')}`,
     output: (output) => `Captured ${output.images.length} image(s)`,
   },
   [toolName.sendFiles]: {

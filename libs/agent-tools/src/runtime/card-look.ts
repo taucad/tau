@@ -44,7 +44,8 @@ const cardLook = (input: CardLookInput) => {
       direction: [camera.direction[0], camera.direction[1], camera.direction[2]] as [number, number, number],
       up: [camera.up[0], camera.up[1], camera.up[2]] as [number, number, number],
       margin: camera.margin,
-      projection: camera.projection.kind === 'orthographic' ? { kind: 'orthographic' } : { ...camera.projection },
+      projection:
+        camera.projection.kind === 'orthographic' ? ({ kind: 'orthographic' } as const) : { ...camera.projection },
     },
     quality: 0.85,
   } as const;

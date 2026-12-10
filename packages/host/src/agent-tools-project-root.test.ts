@@ -68,7 +68,7 @@ describe('createHostToolRegistry project root', () => {
 
     for (const [toolName, input] of [
       ['evaluate_model', { targetFile: 'main.ts' }],
-      ['screenshot', { targetFile: 'main.ts', mode: 'single' }],
+      ['screenshot', { targetFile: 'main.ts', angles: ['isometric'] }],
       ['export_model', { targetFile: 'main.ts', to: 'glb' }],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- one root after the other, as an agent calls them.

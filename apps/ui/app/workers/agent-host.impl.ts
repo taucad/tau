@@ -28,7 +28,7 @@ import {
 } from '@taucad/agent-tools/runtime';
 import { catalogKernelOfRuntimeKernel } from '@taucad/types/constants';
 import { kernelPackageFiles } from '#utils/kernel-package-files.js';
-import type { RuntimeAgentClient } from '@taucad/agent-tools/runtime';
+import type { RuntimeAgentClient, RuntimeAgentImageJob } from '@taucad/agent-tools/runtime';
 import { createRuntimeClient } from '@taucad/runtime/client';
 import type { AnyRuntimeDefinition } from '@taucad/runtime/worker';
 import { createParameterSetActor } from '@taucad/parameters/set-machine';
@@ -678,6 +678,26 @@ const createRuntimeFsLike = (proxy: RuntimeFsSource): FsLike => {
   };
 };
 
+type GlbWebpExportOptions = Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'];
+
+/**
+ * An agent image job's options with plain-array cameras, as the image service takes them. Each camera keeps its own
+ * projection, so an isometric angle in a batch renders in perspective exactly as the single-view path does.
+ *
+ * @param exportOptions - A capture's or a card picture's options.
+ * @returns The same options with fresh camera vectors.
+ * @internal
+ */
+export const materializeImageOptions = (
+  exportOptions: Extract<RuntimeAgentImageJob, { sourceFormat: 'glb' }>['exportOptions'],
+): GlbWebpExportOptions =>
+  exportOptions.mode === 'single'
+    ? { ...exportOptions, camera: materializeCaptureCamera(exportOptions.camera) }
+    : {
+        ...exportOptions,
+        views: exportOptions.views.map((view) => ({ ...view, camera: materializeCaptureCamera(view.camera) })),
+      };
+
 const createRuntimeRpcClients = (options: {
   readonly runtimeClient: RuntimeAgentClient;
   readonly imageService: HeadlessImageService;
@@ -689,35 +709,12 @@ const createRuntimeRpcClients = (options: {
       if (job.sourceFormat === 'svg') {
         return options.imageService.export(job);
       }
-      /* A delivery card's model render is an explicit capture to the image service: queued, cached and failed alike. */
-      if (job.kind === 'card') {
-        return options.imageService.export({ ...job, kind: 'capture' });
-      }
-      if (job.exportOptions.mode === 'single') {
-        const { camera } = job.exportOptions;
-        const exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'] = {
-          ...job.exportOptions,
-          mode: 'single',
-          camera: materializeCaptureCamera(camera),
-        };
-        return options.imageService.export({ ...job, exportOptions });
-      }
-      const exportOptions: Extract<HeadlessImageJob, { sourceFormat: 'glb'; format: 'webp' }>['exportOptions'] = {
-        ...job.exportOptions,
-        mode: 'batch',
-        views: job.exportOptions.views.map((view) => ({
-          id: view.id,
-          label: view.label,
-          camera: {
-            framing: 'bounds',
-            direction: [view.camera.direction[0], view.camera.direction[1], view.camera.direction[2]],
-            up: [view.camera.up[0], view.camera.up[1], view.camera.up[2]],
-            margin: view.camera.margin,
-            projection: { kind: 'orthographic' },
-          },
-        })),
-      };
-      return options.imageService.export({ ...job, exportOptions });
+      /* A capture, and a delivery card's picture, go to the image service as an explicit capture: queued, cached and failed alike. */
+      return options.imageService.export({
+        ...job,
+        kind: 'capture',
+        exportOptions: materializeImageOptions(job.exportOptions),
+      });
     },
     mapRuntimeError: (error) => toRpcError(error),
   });

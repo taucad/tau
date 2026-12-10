@@ -185,7 +185,7 @@ describe('createHostMcpEndpoint capability', () => {
   it.each([
     { name: 'evaluate_model', input: { targetFile: 'main.scad' } },
     { name: 'test_model', input: {} },
-    { name: 'screenshot', input: { targetFile: 'main.scad', mode: 'single' } },
+    { name: 'screenshot', input: { targetFile: 'main.scad', angles: ['isometric'] } },
     { name: 'export_model', input: { targetFile: 'main.scad', to: 'glb' } },
   ])('does not release admitted $name work until it settles', async ({ name, input }) => {
     const entered = Promise.withResolvers<void>();
@@ -597,7 +597,11 @@ describe('the mounted /mcp route', () => {
                 isError: false,
                 content: {
                   success: true,
-                  images: views.map((view) => ({ view, dataUrl: 'data:image/webp;base64,QUJD' })),
+                  images: views.map((view) => ({
+                    view,
+                    dataUrl: 'data:image/webp;base64,QUJD',
+                    cardPicture: { dataUrl: 'data:image/webp;base64,WFla' },
+                  })),
                   sourceRevision: { entry: 'main.cs', files: { 'main.cs': `sha256:${'a'.repeat(64)}` } },
                   message: 'Section cutaways narrower than 180° are not shown in captures.',
                 },
@@ -653,13 +657,19 @@ describe('the mounted /mcp route', () => {
         headers: { authorization: `Bearer ${capability.token}` },
       });
       try {
-        const capture = await client.callTool('screenshot', { targetFile: 'main.cs', mode: 'multi_angle' });
+        const capture = await client.callTool('screenshot', {
+          targetFile: 'main.cs',
+          angles: ['front', 'back', 'right', 'left', 'top', 'bottom'],
+        });
         const manifest = screenshotMcpOutputSchema.parse(capture.structuredContent);
         const { images } = manifest;
         expect(images.map((image) => image.view)).toEqual(views);
         expect(manifest.sourceRevision?.entry).toBe('main.cs');
         expect(manifest.message).toBe('Section cutaways narrower than 180° are not shown in captures.');
         expect(JSON.stringify(capture)).not.toContain('QUJD');
+        // The card picture is for Tau's delivery card: never filed for, or returned to, an MCP client.
+        expect(JSON.stringify(capture)).not.toContain('WFla');
+        expect(JSON.stringify(capture)).not.toContain('cardPicture');
         expect(Buffer.byteLength(JSON.stringify(capture), 'utf8')).toBeLessThan(128 * 1024);
         for (const image of images) {
           // oxlint-disable-next-line no-await-in-loop -- each named view must remain retrievable.
@@ -792,7 +802,7 @@ describe('the mounted /mcp route', () => {
       headers: { authorization: `Bearer ${capability.token}` },
     });
     try {
-      const capture = await client.callTool('screenshot', { targetFile: 'main.cs', mode: 'single' });
+      const capture = await client.callTool('screenshot', { targetFile: 'main.cs', angles: ['isometric'] });
       expect(capture.isError).toBe(true);
       expect(capture.structuredContent).toBeUndefined();
       expect(capture.content?.[0]?.text).toMatch(/^MCP_HOST_FAULT: .*retrying will not help\.$/u);

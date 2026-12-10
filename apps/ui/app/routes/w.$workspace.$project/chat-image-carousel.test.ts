@@ -6,7 +6,7 @@ const capture = (id: string, urls: readonly string[]) => ({
   type: 'tool-screenshot',
   toolCallId: id,
   state: 'output-available',
-  input: { targetFile: 'main.scad' },
+  input: { targetFile: 'main.scad', angles: ['isometric'] },
   output: { images: urls.map((dataUrl) => ({ view: '3d', angle: 'isometric', dataUrl })) },
 });
 const message = (role: 'user' | 'assistant', parts: readonly unknown[]): MyUIMessage =>
@@ -53,7 +53,7 @@ const storedCapture = (id: string, path: string, cardPicture?: string) => ({
   type: 'tool-screenshot',
   toolCallId: id,
   state: 'output-available',
-  input: { targetFile: 'main.scad' },
+  input: { targetFile: 'main.scad', angles: ['isometric'] },
   output: {
     images: [
       {

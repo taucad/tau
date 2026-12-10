@@ -188,6 +188,7 @@ export default defineConfig({
     alphabet: 'src/engine/alphabet.ts',
     'kicad-catalog': 'src/engine/kicad-catalog.ts',
     'generic-body': 'src/engine/generic-body.ts',
+    'kicad-footprint': 'src/engine/kicad-footprint.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

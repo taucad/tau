@@ -9,6 +9,7 @@ related:
   - docs/research/scalable-language-contribution-fs-architecture.md
   - docs/policy/filesystem-policy.md
   - docs/policy/library-api-policy.md
+  - docs/policy/progressive-loading-policy.md
 ---
 
 # Language Contribution Policy

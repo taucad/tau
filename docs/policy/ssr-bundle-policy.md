@@ -7,6 +7,7 @@ updated: '2026-12-11'
 related:
   - docs/research/ssr-bundle-audit.md
   - docs/research/netlify-production-performance-audit.md
+  - docs/policy/progressive-loading-policy.md
 ---
 
 # SSR bundle policy (`apps/ui`)

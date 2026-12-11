@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -17,6 +17,8 @@ type GraphicsState = {
     readonly enableGrid: boolean;
     readonly enableAxes: boolean;
     readonly enableShadows: boolean;
+    readonly isLightsOn: boolean;
+    readonly hasLightSources: boolean;
     readonly enableMatcap: boolean;
     readonly graphicsBackendPreference: 'webgl' | 'webgpu';
     readonly webGpuAvailable: boolean;
@@ -48,6 +50,7 @@ const mocks = vi.hoisted(() => ({
   fieldOfView: 42,
   smallSize: 0.001,
   isGridSizeLocked: false,
+  hasLightSources: false,
   operationTimeout: 60_000,
 }));
 
@@ -62,6 +65,8 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         enableGrid: false,
         enableAxes: false,
         enableShadows: true,
+        isLightsOn: false,
+        hasLightSources: mocks.hasLightSources,
         enableMatcap: false,
         graphicsBackendPreference: 'webgpu',
         webGpuAvailable: true,
@@ -187,6 +192,23 @@ describe('ViewerSettings', () => {
     await user.click(shadows);
 
     expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setShadowsVisibility', payload: false });
+  });
+
+  it('should offer the lights-on presentation only for a model with a light source', async () => {
+    const user = userEvent.setup();
+    mocks.hasLightSources = false;
+    await openViewerSettings(user);
+    expect(screen.queryByRole('switch', { name: /Lights on/u })).not.toBeInTheDocument();
+    cleanup();
+
+    mocks.hasLightSources = true;
+    try {
+      await openViewerSettings(user);
+      await user.click(screen.getByRole('switch', { name: /Lights on/u }));
+      expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setLightsOn', payload: true });
+    } finally {
+      mocks.hasLightSources = false;
+    }
   });
 
   describe('with the host view commands (T3.5)', () => {

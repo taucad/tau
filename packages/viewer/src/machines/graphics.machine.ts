@@ -283,7 +283,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
- *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
+ *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
  *   `hoveredMeasurementId`, `measureSnapDistance`, every
@@ -330,6 +330,8 @@ export interface GraphicsContext {
   isGridSizeLocked: boolean;
   /** The "lights on" presentation: the studio dims so the model's own light sources read as light. */
   isLightsOn: boolean;
+  /** Whether the presented model has a light source, so the viewer offers the "lights on" presentation. */
+  hasLightSources: boolean;
 
   /** Projection-neutral visible vertical span supplied by the active renderer. */
   cameraVisibleSpan: number;
@@ -721,6 +723,8 @@ export type GraphicsEvent =
       key: string;
       unitId: string;
       manifest: GeometryComponentManifest;
+      /** Whether the committed scene draws a light source; absent counts as none. */
+      hasLightSources?: boolean;
     }
   | { type: 'gltfPresentationFailed'; revision: number; key: string }
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
@@ -1649,6 +1653,7 @@ const graphicsMachineDefinition = setup({
       gridSizesComputed: { smallSize: 0.001, largeSize: 0.01 },
       isGridSizeLocked: false,
       isLightsOn: false,
+      hasLightSources: false,
       displayUnits: {
         length: {
           symbol: 'mm',
@@ -2417,6 +2422,7 @@ const graphicsMachineDefinition = setup({
               pickableMeshesVersion: context.pickableMeshesVersion + 1,
               presentedManifest: event.manifest,
               framedFocusComponentId,
+              hasLightSources: event.hasLightSources ?? false,
             },
           };
         },

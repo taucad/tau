@@ -68,12 +68,14 @@ const renderAndWrite = async (
   ao: boolean,
 ): Promise<void> => {
   const reference = JSON.parse(
-    await commands.readFile(`${config.viewerDirectory}/${fixture.name}/${viewerParityReferenceName(ao)}`),
+    await commands.readFile(
+      `${config.viewerDirectory}/${fixture.name}/${viewerParityReferenceName(ao ? 'ao-on' : 'ao-off')}`,
+    ),
   ) as { camera: ViewerParityCameraState };
   const png = await renderViewerParityImage(
     renderer,
     glb,
-    buildViewerParityImageOptions({ camera: reference.camera, ao }),
+    buildViewerParityImageOptions({ camera: reference.camera, frame: ao ? 'ao-on' : 'ao-off' }),
   );
   await commands.writeFile(
     `${config.outDirectory}/${fixture.name}/${viewerParityRenderName('wasm', ao)}`,

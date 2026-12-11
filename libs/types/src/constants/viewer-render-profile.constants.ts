@@ -79,6 +79,14 @@ export type ViewerStudioEnvironment = Readonly<{
 }>;
 
 /**
+ * A reflection environment the viewer can take by default, and every capture reproduces: Three.js's neutral
+ * `RoomEnvironment`, or the profile's analytic {@link ViewerStudioEnvironment} (`lighting.softbox`).
+ *
+ * @public
+ */
+export type ViewerDefaultEnvironment = 'room' | 'softbox';
+
+/**
  * The most cards an analytic environment may hold.
  *
  * @public
@@ -182,8 +190,8 @@ export const viewerRenderProfile = {
   /** Linear exposure applied before tone mapping. */
   exposure: 1,
   lighting: {
-    /** Reflection environment: Three.js's neutral `RoomEnvironment`. */
-    environment: 'room',
+    /** Reflection environment: Three.js's neutral `RoomEnvironment`. Captures follow it, so a change flips both. */
+    environment: 'room' as ViewerDefaultEnvironment,
     /** Scene environment intensity. */
     environmentIntensity: 1,
     /** Flat ambient light intensity (Three.js units). */
@@ -353,19 +361,31 @@ export const viewerRenderProfile = {
 } as const;
 
 /**
+ * The viewer's render profile as a type, for code that reads a profile it is given rather than the module's.
+ *
+ * @public
+ */
+export type ViewerRenderProfile = typeof viewerRenderProfile;
+
+/**
  * Resolve the viewer's AO sampling radius in CSS pixels: a fixed radius, or for `'viewport'` the configured fraction
  * of the viewport diagonal with a minimum of a few device pixels.
  *
  * @param radius - A CSS-pixel radius or `'viewport'`.
  * @param viewport - The viewport size in CSS pixels and its device pixel ratio.
+ * @param ambientOcclusion - The profile's AO section; the viewer's by default.
  * @returns The radius in CSS pixels.
  * @public
  */
 export const resolveViewerAoRadiusCssPixels = (
   radius: number | 'viewport',
   viewport: { readonly width: number; readonly height: number; readonly dpr: number },
+  ambientOcclusion: Pick<
+    ViewerRenderProfile['ambientOcclusion'],
+    'radiusViewportFraction' | 'radiusMinimumDevicePixels'
+  > = viewerRenderProfile.ambientOcclusion,
 ): number => {
-  const { radiusViewportFraction, radiusMinimumDevicePixels } = viewerRenderProfile.ambientOcclusion;
+  const { radiusViewportFraction, radiusMinimumDevicePixels } = ambientOcclusion;
   // Onshape's half-size AO target uses max(1% of its diagonal, 2 texels).
   // Converting back to full-resolution CSS pixels gives this four-device-pixel floor.
   return radius === 'viewport'

@@ -298,29 +298,61 @@ describe('imageEdgeSchemas', () => {
         headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2 },
         lights: [],
         ambient: 0.036,
-        environment: { intensity: 1 },
+        environment: { preset: 'room', intensity: 1 },
         space: 'view',
         exposure: 1,
       } as const;
       expect(imageEdgeSchemas.png.parse({ lighting }).lighting).toStrictEqual(lighting);
-      const cards = {
-        intensity: 0.5,
+      const studio = {
+        surround: { zenith: 1.2, horizon: 0.45, nadir: 0.15 },
         cards: [
-          { position: [1, 1, 1], size: [1.2, 1.2], intensity: 64 },
-          { position: [-3, 1, 0.5], size: [4, 4], intensity: 1.2, rotation: [Math.PI / 8, Math.PI / 3, 0] },
+          {
+            direction: [0.47, 0.574, 0.671],
+            size: [20, 24],
+            radiance: 30,
+            roundness: 0.2,
+            featherDegrees: 1.5,
+            rollDegrees: 0,
+          },
+          {
+            direction: [-0.824, 0.309, 0.476],
+            size: [4, 40],
+            radiance: 24,
+            roundness: 1,
+            featherDegrees: 1,
+            rollDegrees: 15,
+          },
         ],
+        intensity: 0.5,
+        space: 'view',
       } as const;
-      expect(imageEdgeSchemas.webp.parse({ lighting: { lights: [], environment: cards } }).lighting).toStrictEqual({
+      expect(imageEdgeSchemas.webp.parse({ lighting: { lights: [], environment: studio } }).lighting).toStrictEqual({
         lights: [],
-        environment: cards,
+        environment: studio,
       });
-      expect(
-        imageEdgeSchemas.png.parse({ lighting: { lights: [], environment: { intensity: 0, cards: [] } } }).lighting,
-      ).toStrictEqual({ lights: [], environment: { intensity: 0, cards: [] } });
+      for (const environment of ['room', 'studio', 'none', { preset: 'studio', intensity: 0 }] as const) {
+        expect(imageEdgeSchemas.png.parse({ lighting: { lights: [], environment } }).lighting).toStrictEqual({
+          lights: [],
+          environment,
+        });
+      }
     });
 
     it('should reject a headlamp or environment that leaves a value to nanoraster or exceeds its bounds', () => {
-      const card = { position: [0, 0, 2], size: [1, 1], intensity: 1 } as const;
+      const card = {
+        direction: [0, 0, 1],
+        size: [10, 10],
+        radiance: 1,
+        roundness: 0,
+        featherDegrees: 0,
+        rollDegrees: 0,
+      };
+      const studio = (cards: readonly unknown[]) => ({
+        surround: { zenith: 1, horizon: 1, nadir: 1 },
+        cards,
+        intensity: 1,
+        space: 'view',
+      });
       for (const invalid of [
         { lights: [], headlamp: {} },
         { lights: [], headlamp: { intensity: 1.5, rightOffset: 2 } },
@@ -328,18 +360,123 @@ describe('imageEdgeSchemas', () => {
         { lights: [], headlamp: { intensity: 1.5, rightOffset: 65, upOffset: 2 } },
         { lights: [], headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2, color: [1, 1, 1] } },
         { lights: [], environment: {} },
+        { lights: [], environment: { intensity: 1 } },
+        { lights: [], environment: { preset: 'room' } },
+        { lights: [], environment: { preset: 'room', intensity: 17 } },
+        { lights: [], environment: { preset: 'softbox', intensity: 1 } },
         { lights: [], environment: { cards: [card] } },
-        { lights: [], environment: { intensity: 17 } },
-        { lights: [], environment: { intensity: 1, cards: Array.from({ length: 17 }, () => card) } },
-        { lights: [], environment: { intensity: 1, cards: [{ ...card, position: [0, 0, 0] }] } },
-        { lights: [], environment: { intensity: 1, cards: [{ ...card, position: [0, 0, 65] }] } },
-        { lights: [], environment: { intensity: 1, cards: [{ ...card, size: [0, 1] }] } },
-        { lights: [], environment: { intensity: 1, cards: [{ ...card, intensity: 4097 }] } },
-        { lights: [], environment: { intensity: 1, cards: [{ ...card, form: 'circle' }] } },
-        { lights: [], environment: 'room' },
+        { lights: [], environment: studio(Array.from({ length: 17 }, () => card)) },
+        { lights: [], environment: studio([{ ...card, direction: [0, 0, 0] }]) },
+        { lights: [], environment: studio([{ ...card, size: [0, 10] }]) },
+        { lights: [], environment: studio([{ ...card, size: [10, 171] }]) },
+        { lights: [], environment: studio([{ ...card, radiance: 4097 }]) },
+        { lights: [], environment: studio([{ ...card, roundness: 2 }]) },
+        { lights: [], environment: studio([{ ...card, featherDegrees: 46 }]) },
+        { lights: [], environment: studio([{ ...card, rollDegrees: undefined }]) },
+        { lights: [], environment: studio([{ ...card, position: [0, 0, 2] }]) },
+        { lights: [], environment: { ...studio([card]), surround: { zenith: 1, horizon: 1 } } },
+        { lights: [], environment: { ...studio([card]), space: 'world' } },
       ]) {
         expect(imageEdgeSchemas.png.safeParse({ lighting: invalid }).success, JSON.stringify(invalid)).toBe(false);
       }
+    });
+
+    it("should accept nanoraster's emitters, bloom, ground and gradient background with every value stated", () => {
+      const scene = {
+        emitters: { threshold: 0.6, lights: { gain: 30, maxLights: 4, patchDirectionality: 0.35 } },
+        bloom: { strength: 0.8, radius: 0.4 },
+        ground: {
+          color: '#1b2230',
+          shadow: { opacity: 0.5, gamma: 1 },
+          contact: { opacity: 0.55 },
+          light: false,
+          occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+          pool: { exposure: 0.25, strength: 0.12, extent: 1.2 },
+          grounded: 0.002,
+          floating: 0.5,
+          horizonFade: 4,
+        },
+        background: {
+          kind: 'linear',
+          angle: 180,
+          stops: [
+            { offset: 0, color: '#fcfcfd' },
+            { offset: 1, color: '#eef0f2' },
+          ],
+        },
+      } as const;
+      const parsed = imageEdgeSchemas.png.parse(scene);
+      expect({
+        emitters: parsed.emitters,
+        bloom: parsed.bloom,
+        ground: parsed.ground,
+        background: parsed.background,
+      }).toStrictEqual(scene);
+      expect(imageEdgeSchemas.jpeg.parse({ background: scene.background }).background).toStrictEqual(scene.background);
+      for (const off of [
+        { emitters: { threshold: 0.6, lights: false } },
+        { bloom: false },
+        { ground: false },
+        { ground: { ...scene.ground, shadow: false, contact: false, occlusion: false, pool: false } },
+      ]) {
+        expect(imageEdgeSchemas.png.safeParse(off).success, JSON.stringify(off)).toBe(true);
+      }
+    });
+
+    it('should reject emitters, bloom, ground or a gradient that leave a value to nanoraster or exceed its bounds', () => {
+      const ground = {
+        color: '#000000',
+        shadow: { opacity: 0.9, gamma: 0.75 },
+        contact: { opacity: 0.95 },
+        light: { color: '#e6eaf5', opacity: 0.12, falloff: 1.8, minFalloff: 0.3, extent: 3.3 },
+        occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+        pool: false,
+        grounded: 0.002,
+        floating: 0.5,
+        horizonFade: 4,
+      };
+      const gradient = (stops: readonly unknown[]) => ({ kind: 'linear', angle: 180, stops });
+      for (const invalid of [
+        { emitters: { threshold: 0.6 } },
+        { emitters: { threshold: 65_505, lights: false } },
+        { emitters: { threshold: 0.6, lights: true } },
+        { emitters: { threshold: 0.6, lights: { gain: 30, maxLights: 5, patchDirectionality: 0.35 } } },
+        { bloom: true },
+        { bloom: { strength: 0.8 } },
+        { bloom: { strength: 4, radius: 0.4 } },
+        { ground: true },
+        { ground: { ...ground, shadow: true } },
+        { ground: { ...ground, pool: { exposure: 0.25, strength: 0.35 } } },
+        { ground: { ...ground, horizonFade: 0 } },
+        { ground: { ...ground, color: 'black' } },
+        { background: gradient([{ offset: 0, color: '#000000' }]) },
+        {
+          background: gradient([
+            { offset: 0.5, color: '#000000' },
+            { offset: 0.2, color: '#ffffff' },
+          ]),
+        },
+        { background: gradient(Array.from({ length: 9 }, (_, index) => ({ offset: index / 8, color: '#000000' }))) },
+        {
+          background: {
+            ...gradient([
+              { offset: 0, color: '#000000' },
+              { offset: 1, color: '#ffffff' },
+            ]),
+            kind: 'radial',
+          },
+        },
+      ]) {
+        expect(imageEdgeSchemas.png.safeParse(invalid).success, JSON.stringify(invalid)).toBe(false);
+      }
+      expect(
+        imageEdgeSchemas.jpeg.safeParse({
+          background: gradient([
+            { offset: 0, color: '#00000080' },
+            { offset: 1, color: '#ffffff' },
+          ]),
+        }).success,
+      ).toBe(false);
     });
 
     it('should count a lit headlamp against the light limit as nanoraster does', () => {

@@ -1,5 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import type { ViewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 import {
   buildViewerCaptureImageOptions,
@@ -29,11 +31,115 @@ describe('buildViewerCaptureImageOptions', () => {
         lights: [],
         // Three.js ambient 0.1 with the dark boost 1.15, over π for nanoraster's direct diffuse multiplier.
         ambient: (0.1 * 1 * 1.15) / Math.PI,
-        // The viewer's `RoomEnvironment` at intensity 1: nanoraster's card-less environment.
-        environment: { intensity: 1 },
+        // The viewer's `RoomEnvironment` at intensity 1, named: nanoraster's `'studio'` follows its own default.
+        environment: { preset: 'room', intensity: 1 },
         space: 'view',
         exposure: 1,
       },
+      emitters: { threshold: 0.6, lights: { gain: 30, maxLights: 4, patchDirectionality: 0.35 } },
+      bloom: { strength: 0.8, radius: 0.4 },
+      // The Shadows setting is on by default: the dark scheme's ground, without the "lights on" pool.
+      ground: {
+        color: '#000000',
+        shadow: { opacity: 0.9, gamma: 0.75 },
+        contact: { opacity: 0.95 },
+        light: { color: '#e6eaf5', opacity: 0.12, falloff: 1.8, minFalloff: 0.3, extent: 3.3 },
+        occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+        pool: false,
+        grounded: 0.002,
+        floating: 0.5,
+        horizonFade: 4,
+      },
+      background: {
+        kind: 'linear',
+        angle: 180,
+        stops: [
+          { offset: 0, color: '#19191c' },
+          { offset: 0.3, color: '#1d1e21' },
+          { offset: 0.78, color: '#2b2c31' },
+          { offset: 1, color: '#2f3035' },
+        ],
+      },
+    });
+  });
+
+  it("should draw the light scheme's tinted shadow and pale backdrop without a floor light", () => {
+    const light = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'light' });
+    expect(light.ground).toStrictEqual({
+      color: '#1b2230',
+      shadow: { opacity: 0.5, gamma: 1 },
+      contact: { opacity: 0.55 },
+      light: false,
+      occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+      pool: false,
+      grounded: 0.002,
+      floating: 0.5,
+      horizonFade: 4,
+    });
+    expect(light.background).toStrictEqual({
+      kind: 'linear',
+      angle: 180,
+      stops: [
+        { offset: 0, color: '#fcfcfd' },
+        { offset: 1, color: '#eef0f2' },
+      ],
+    });
+  });
+
+  it('should draw no ground with the Shadows setting off and no background for a transparent card', () => {
+    const plain = buildViewerCaptureImageOptions({
+      width: 768,
+      height: 576,
+      colorScheme: 'dark',
+      shadows: false,
+      backdrop: false,
+    });
+    expect(plain.ground).toBe(false);
+    expect(plain).not.toHaveProperty('background');
+  });
+
+  it('should dim the studio and pool the derived lights on the floor under "lights on"', () => {
+    const { lightsOn } = viewerRenderProfile.presentations;
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const scheme = viewerRenderProfile.colorSchemes[colorScheme];
+      const lit = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme, lightsOn: true });
+      expect(lit.lighting.headlamp.intensity).toBe(lightsOn.headlampIntensity * scheme.lightIntensityScale);
+      expect(lit.lighting.environment).toStrictEqual({
+        preset: 'room',
+        intensity: lightsOn.environmentIntensity * scheme.lightIntensityScale,
+      });
+      expect(lit.lighting.ambient).toBe(
+        (lightsOn.ambientIntensity * scheme.lightIntensityScale * scheme.ambientBoost) / Math.PI,
+      );
+      expect(lit.ground && lit.ground.pool).toStrictEqual({
+        exposure: 0.25,
+        strength: colorScheme === 'light' ? 0.12 : 0.35,
+        extent: 1.2,
+      });
+      // The viewer derives lights from light sources in every presentation, so captures always send them.
+      expect(lit.emitters).toStrictEqual(
+        buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme }).emitters,
+      );
+      // The pool belongs to the ground: no Shadows, no pool.
+      expect(
+        buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme, lightsOn: true, shadows: false }).ground,
+      ).toBe(false);
+    }
+  });
+
+  it('should send the softbox studio card for card when it is the viewer environment', () => {
+    const profile = structuredClone(viewerRenderProfile);
+    (profile.lighting as { environment: string }).environment = 'softbox';
+    const { environment } = buildViewerCaptureImageOptions(
+      { width: 768, height: 576, colorScheme: 'dark' },
+      profile,
+    ).lighting;
+    const { softbox } = viewerRenderProfile.lighting;
+    expect(environment).toStrictEqual({
+      surround: softbox.surround,
+      cards: softbox.cards.map((card) => ({ rollDegrees: 0, ...card })),
+      intensity: viewerRenderProfile.lighting.environmentIntensity,
+      space: 'view',
     });
   });
 
@@ -73,6 +179,7 @@ describe('buildViewerCaptureImageOptions', () => {
       const { lighting } = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme });
       const scale = viewerRenderProfile.colorSchemes[colorScheme].lightIntensityScale;
       expect(lighting.environment).toStrictEqual({
+        preset: 'room',
         intensity: viewerRenderProfile.lighting.environmentIntensity * scale,
       });
       expect(lighting.headlamp.intensity).toBe(viewerRenderProfile.lighting.headlamp.intensity * scale);
@@ -98,6 +205,148 @@ describe('buildViewerCaptureImageOptions', () => {
     expect(first.lighting.lights).not.toBe(second.lighting.lights);
     expect(first.lighting.headlamp).not.toBe(second.lighting.headlamp);
     expect(first.lighting.environment).not.toBe(second.lighting.environment);
+  });
+});
+
+/** A profile value the capture does not read, why, and the value nanoraster fixes in its place when it fixes one. */
+type ViewerOnlyLeaf = Readonly<{ reason: string; nanoraster?: unknown }>;
+
+const coarseTier = 'the viewer’s coarse render tier; nanoraster renders the full tier';
+const groundPort =
+  'a ground algorithm constant nanoraster’s port fixes (ground.rs, ground_bake.rs, scene_output.wgsl, golden fixture)';
+
+/**
+ * Every profile value no capture reads. A value nanoraster fixes rather than takes as an option names that value, and
+ * the test holds the two equal, so a profile change that nanoraster would not follow fails here.
+ */
+const viewerOnlyLeaves: Readonly<Record<string, ViewerOnlyLeaf>> = {
+  'lighting.environmentResolution.default': {
+    reason: 'the viewer’s cubemap size per device class; nanoraster prefilters its environment at a fixed size',
+  },
+  'lighting.environmentResolution.coarsePointer': { reason: 'the viewer’s cubemap size on a coarse-pointer device' },
+  'lighting.environmentResolution.softwareRasterizer': { reason: 'the viewer’s cubemap size on a software GPU' },
+  'backdrop.ditherAmplitude': {
+    reason: 'nanoraster dithers every gradient by one fixed 8-bit step, (noise − ½) / 255',
+    nanoraster: 1,
+  },
+  'ground.cone.footprintFactor': { reason: groundPort, nanoraster: 0.9 },
+  'ground.cone.minDegrees': { reason: groundPort, nanoraster: 12 },
+  'ground.cone.maxDegrees': { reason: groundPort, nanoraster: 32 },
+  'ground.samples.full': { reason: groundPort, nanoraster: 64 },
+  'ground.samples.coarse': { reason: coarseTier },
+  'ground.samples.phase': { reason: groundPort, nanoraster: 0.37 },
+  'ground.samples.goldenAngle': { reason: groundPort, nanoraster: 2.39996 },
+  'ground.cutBelowFloor': { reason: groundPort, nanoraster: 1e-4 },
+  'ground.area.resolution': { reason: groundPort, nanoraster: 512 },
+  'ground.area.margin': { reason: groundPort, nanoraster: 0.3 },
+  'ground.area.maxHalf': { reason: groundPort, nanoraster: 6 },
+  'ground.area.blurFactor': { reason: groundPort, nanoraster: 0.6 },
+  'ground.area.blurMin': { reason: groundPort, nanoraster: 0.003 },
+  'ground.area.blurMax': { reason: groundPort, nanoraster: 0.012 },
+  'ground.area.liftFactor': { reason: groundPort, nanoraster: 1.5 },
+  'ground.area.liftFloor': { reason: groundPort, nanoraster: 0.25 },
+  'ground.contact.resolution.full': { reason: groundPort, nanoraster: 512 },
+  'ground.contact.resolution.coarse': { reason: coarseTier },
+  'ground.contact.side': { reason: groundPort, nanoraster: 3.6 },
+  'ground.contact.nearOffset': { reason: groundPort, nanoraster: 0.004 },
+  'ground.contact.range': { reason: groundPort, nanoraster: 0.064 },
+  'ground.contact.blur.full': { reason: groundPort, nanoraster: 0.012 },
+  'ground.contact.blur.coarse': { reason: coarseTier },
+  'ground.contact.fadeLift': { reason: groundPort, nanoraster: 0.06 },
+  'ground.kernel.0': { reason: groundPort, nanoraster: 0.051 },
+  'ground.kernel.1': { reason: groundPort, nanoraster: 0.0918 },
+  'ground.kernel.2': { reason: groundPort, nanoraster: 0.12245 },
+  'ground.kernel.3': { reason: groundPort, nanoraster: 0.1531 },
+  'ground.kernel.4': { reason: groundPort, nanoraster: 0.1633 },
+  'ground.edgeFade': { reason: groundPort, nanoraster: 0.85 },
+  'ground.grazingFade.shadow.0': { reason: groundPort, nanoraster: 0.03 },
+  'ground.grazingFade.shadow.1': { reason: groundPort, nanoraster: 0.2 },
+  'ground.grazingFade.light.0': { reason: groundPort, nanoraster: 0.08 },
+  'ground.grazingFade.light.1': { reason: groundPort, nanoraster: 0.5 },
+};
+
+type Leaf = Readonly<{ path: string; value: unknown }>;
+
+/** Every leaf of a profile: each primitive or `undefined`, by its dotted path (array indices included). */
+const profileLeaves = (value: unknown, path = ''): Leaf[] =>
+  value !== null && typeof value === 'object'
+    ? Object.entries(value).flatMap(([key, child]) => profileLeaves(child, path === '' ? key : `${path}.${key}`))
+    : [{ path, value }];
+
+const setLeaf = (root: unknown, path: string, value: unknown): void => {
+  const keys = path.split('.');
+  let parent = root as Record<string, unknown>;
+  for (const key of keys.slice(0, -1)) {
+    parent = parent[key] as Record<string, unknown>;
+  }
+  parent[keys.at(-1)!] = value;
+};
+
+/** A different value of the same leaf: a scaled number, an unknown name, an object where nothing was. */
+const perturb = (value: unknown): unknown =>
+  typeof value === 'number' ? (value === 0 ? 0.5 : value * 1.25) : typeof value === 'string' ? `${value}?` : {};
+
+/** Every presentation a capture can ask for, under both environments the viewer can take by default. */
+const captureInputs = ['light', 'dark'].flatMap((colorScheme) =>
+  [true, false].flatMap((shadows) =>
+    [true, false].flatMap((lightsOn) =>
+      [undefined, 512].flatMap((displayWidth) =>
+        [
+          [768, 576],
+          [192, 144],
+        ].map(([width, height]) => ({
+          width: width!,
+          height: height!,
+          colorScheme: colorScheme as 'light' | 'dark',
+          shadows,
+          lightsOn,
+          ...(displayWidth === undefined ? {} : { displayWidth }),
+        })),
+      ),
+    ),
+  ),
+);
+const baseProfiles = ['room', 'softbox'].map((environment) => {
+  const profile = structuredClone(viewerRenderProfile);
+  setLeaf(profile, 'lighting.environment', environment);
+  return profile;
+});
+
+const build = (input: (typeof captureInputs)[number], profile: ViewerRenderProfile): unknown => {
+  try {
+    return buildViewerCaptureImageOptions(input, profile);
+  } catch (error) {
+    return { threw: String(error) };
+  }
+};
+
+/** Whether some capture changes when the leaf changes: the builder reads it. */
+const isRead = (path: string, value: unknown): boolean =>
+  baseProfiles.some((base) => {
+    const changed = structuredClone(base);
+    setLeaf(changed, path, perturb(value));
+    return captureInputs.some((input) => !isDeepStrictEqual(build(input, base), build(input, changed)));
+  });
+
+describe('viewer render profile coverage', () => {
+  const leaves = profileLeaves(viewerRenderProfile);
+
+  it.each(leaves)('should map $path into captures or list it as viewer-only with a reason', ({ path, value }) => {
+    const viewerOnly = viewerOnlyLeaves[path];
+    if (viewerOnly === undefined) {
+      expect(isRead(path, value), `${path} is neither mapped nor listed as viewer-only`).toBe(true);
+      return;
+    }
+    expect(viewerOnly.reason.length).toBeGreaterThan(0);
+    expect(isRead(path, value), `${path} is listed as viewer-only but captures read it`).toBe(false);
+    if ('nanoraster' in viewerOnly) {
+      expect(value, `${path} differs from the value nanoraster fixes`).toBe(viewerOnly.nanoraster);
+    }
+  });
+
+  it('should list only profile values as viewer-only', () => {
+    const paths = new Set(leaves.map(({ path }) => path));
+    expect(Object.keys(viewerOnlyLeaves).filter((path) => !paths.has(path))).toStrictEqual([]);
   });
 });
 

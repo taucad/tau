@@ -1,9 +1,13 @@
 import '#test/browser.css';
 /*
  * Viewer parity capture (charter `nanoraster-viewer-parity-charter`, W6, metric D2): mounts the production CadViewer
- * (dark scheme, grid, axes and gizmo off, 768x576) for each parity fixture, settles it, and writes its frame (PNG, the
- * canvas's own alpha), the frame as the page composites it on `#242424`, camera, adapter and backend. `libs/tau-examples` renders nanoraster at the same camera and
- * compares (`pnpm nx run tau-examples:test:viewer-parity`). Configured by viewer-parity-capture.vitest.browser.config.ts.
+ * (dark scheme, grid, axes and gizmo off, 768x576) for each parity fixture, settles it, and writes three frames, each as
+ * a PNG with the canvas's own alpha, as the page composites it on `#242424`, and with its camera, adapter and backend:
+ * the scene with ambient occlusion on and off (the page backdrop and the ground shadow drawn, as the viewer shows them
+ * by default, so the canvas is opaque), and the coverage frame (no page backdrop and no ground, so the canvas's alpha is
+ * the model's coverage). `libs/tau-examples` renders nanoraster at the same camera and compares the scene over the
+ * pixels either renderer covers (`pnpm nx run tau-examples:test:viewer-parity`). Configured by
+ * viewer-parity-capture.vitest.browser.config.ts.
  */
 import { cleanup, render } from '@testing-library/react';
 import { useFrame } from '@react-three/fiber';
@@ -27,6 +31,7 @@ import { graphicsMachine } from '#machines/graphics.machine.js';
 import type * as threeContextModule from '#graphics/three/three-context.jsx';
 import type { ThreeProvider } from '#graphics/three/three-context.jsx';
 import type * as rendererModule from '#graphics/three/renderer.js';
+import type * as pageBackgroundModule from '#graphics/three/react/page-background.jsx';
 import { rendererUsesSoftwareRasterizer } from '#graphics/three/utils/software-rasterizer.js';
 import { getGraphicsCameraState } from '#graphics/graphics-camera.js';
 import { defaultPostProcessingSettings } from '#graphics/three/post-processing-settings.js';
@@ -99,12 +104,21 @@ vi.mock('#graphics/three/three-context.jsx', async (importOriginal) => {
   };
 });
 
-// The parity gate takes model coverage from the canvas's own alpha and composites the page itself, so the capture keeps
-// the canvas transparent. The opaque page background is pixel-tested in page-background.browser.test.ts.
-vi.mock('#graphics/three/react/page-background.jsx', () => ({
-  PageBackgroundProvider: ({ children }: { readonly children: ReactNode }): ReactNode => children,
-  usePageBackground: () => undefined,
-}));
+/** Whether the mounted viewer draws its page backdrop: the scene frames do; the coverage frame keeps it transparent. */
+let drawsPage = true;
+
+// Capture plumbing: the coverage frame takes the model's coverage from the canvas's own alpha, so it leaves the page
+// out and the canvas transparent; the scene frames draw the production page backdrop. Set once per mount.
+vi.mock('#graphics/three/react/page-background.jsx', async (importOriginal) => {
+  const actual = await importOriginal<typeof pageBackgroundModule>();
+  return {
+    ...actual,
+    PageBackgroundProvider: ({ children }: { readonly children: ReactNode }): ReactNode =>
+      drawsPage ? <actual.PageBackgroundProvider>{children}</actual.PageBackgroundProvider> : children,
+    // oxlint-disable-next-line react-hooks/rules-of-hooks -- `drawsPage` is fixed for the life of a mount.
+    usePageBackground: () => (drawsPage ? actual.usePageBackground() : undefined),
+  };
+});
 
 afterEach(async () => {
   if (state) {
@@ -201,25 +215,29 @@ const captureNextFrame = async (renderer: RootState['gl']): Promise<Uint8Clamped
   return done.promise;
 };
 
+/** A reference frame: the scene with AO on or off, or the coverage frame. */
+type ParityFrame = 'ao-on' | 'ao-off' | 'coverage';
+const parityFrames: readonly ParityFrame[] = ['ao-on', 'ao-off', 'coverage'];
+
 const cases = config.fixtures.flatMap((fixture) =>
-  config.backends.flatMap((backend) => [
-    [fixture.name, backend, true] as const,
-    [fixture.name, backend, false] as const,
-  ]),
+  config.backends.flatMap((backend) => parityFrames.map((frame) => [fixture.name, backend, frame] as const)),
 );
 
-it.each(cases)('should capture the viewer frame of %s on %s with ao=%s', async (name, backend, ao) => {
+it.each(cases)('should capture the viewer frame of %s on %s: %s', async (name, backend, frame) => {
   const fixture = config.fixtures.find((candidate) => candidate.name === name);
   if (!fixture) {
     throw new Error(`Unknown parity fixture ${name}`);
   }
+  const isCoverage = frame === 'coverage';
+  const ao = frame !== 'ao-off';
   // The AO-off reference: the production settings object with AO disabled, as the viewer's settings toggle does.
   (defaultPostProcessingSettings as { aoEnabled: boolean }).aoEnabled = ao;
+  drawsPage = !isCoverage;
   document.documentElement.classList.add('dark');
   const actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => backend === 'webgpu' }) } }),
-    // The ground shadow is off until nanoraster renders the profile's `ground` section; the gate then turns it on.
-    { input: { enableShadows: false } },
+    // The scene frames keep the production Shadows default (on); the coverage frame draws the model alone.
+    { input: { enableShadows: !isCoverage } },
   ).start();
   if (backend === 'webgpu') {
     await vi.waitFor(() => {
@@ -301,8 +319,14 @@ it.each(cases)('should capture the viewer frame of %s on %s with ao=%s', async (
   if (!premultiplied) {
     throw new Error('The renderer capture kept no premultiplied bytes');
   }
-  const stem = `${config.outDir}/${name}/viewer.${backend}.${ao ? 'ao-on' : 'ao-off'}`;
-  // The straight-alpha frame keeps the canvas's coverage; the composite is what the page shows on `#242424`.
+  if (!isCoverage) {
+    // A scene frame is drawn over the page backdrop; a transparent pixel means the backdrop never drew.
+    const transparent = pixels.findIndex((value, index) => index % 4 === 3 && value !== 255);
+    expect(transparent, 'the scene frame left a pixel without the page backdrop').toBe(-1);
+  }
+  const stem = `${config.outDir}/${name}/viewer.${backend}.${frame}`;
+  // The straight-alpha frame keeps the canvas's coverage; the composite is what the page shows on `#242424` (a scene
+  // frame, already opaque, is unchanged by it).
   await commands.writeFile(`${stem}.png`, await blobToBase64(await encodePng(pixels, size)), 'base64');
   await commands.writeFile(
     `${stem}.composited.png`,
@@ -324,9 +348,11 @@ it.each(cases)('should capture the viewer frame of %s on %s with ao=%s', async (
         glb: fixture.glb,
         backend,
         ao,
+        frame,
+        shadows: !isCoverage,
         camera,
         size: [size.x, size.y],
-        composited: `viewer.${backend}.${ao ? 'ao-on' : 'ao-off'}.composited.png`,
+        composited: `viewer.${backend}.${frame}.composited.png`,
         devicePixelRatio: globalThis.devicePixelRatio,
         coarsePointer: globalThis.matchMedia('(pointer: coarse)').matches,
         settings: defaultPostProcessingSettings,

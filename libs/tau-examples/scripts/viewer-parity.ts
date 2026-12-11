@@ -1,7 +1,10 @@
 /**
  * Viewer parity gate helpers (Tau Brain `research/nanoraster-viewer-parity-charter.md`, W6, metric D2): the fixture
- * manifest, the viewer references, the nanoraster builds under test, and the mean absolute RGB difference over model
- * pixels. Node only; the options and render call both builds share are in `viewer-parity-render.ts`.
+ * manifest, the viewer references, the nanoraster builds under test, the model coverage mask and the mean absolute RGB
+ * difference over model pixels. Model pixels come from geometry coverage alone, never from distance to a background
+ * colour: the backdrop gradient, the ground and a light source's glow all differ from any one colour without being
+ * model (Tau Brain `research/nanoraster-scene-presentation-parity-blueprint.md`, Finding 10). Node only; the options
+ * and render call both builds share are in `viewer-parity-render.ts`.
  */
 
 import { createHash } from 'node:crypto';
@@ -11,22 +14,19 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { viewerParityReferenceName } from '#scripts/viewer-parity-files.js';
-import type { ViewerParityBackend } from '#scripts/viewer-parity-files.js';
+import type { ViewerParityBackend, ViewerParityFrame } from '#scripts/viewer-parity-files.js';
 import type { ViewerParityCameraState, ViewerParityNanorasterModule } from '#scripts/viewer-parity-render.js';
 
 /** D2: every fixture under this mean absolute RGB difference, percent of full scale. */
 export const viewerParityThresholdPercent = 1;
 /** Native and WASM D2 further apart than this, in percentage points, is reported as a backend difference. */
 export const viewerParityBackendTolerancePoints = 0.05;
-/** The dark-scheme capture background, `#242424`, one channel. */
+/** The page behind the viewer canvas, `#242424`, one channel: what a coverage frame is flattened on. */
 const backgroundChannel = 0x24;
-/** Viewer coverage above this alpha is a model pixel. */
+/** Coverage above this alpha, in either renderer's coverage frame, is a model pixel. */
 const coverageAlpha = 8;
-/** Rendered pixels further than this (sum of channel distances) from the background are model pixels. */
-const renderedCoverageDistance = 9;
-/** AO correlation counts only fully covered viewer pixels and nanoraster pixels visibly off the background. */
+/** AO correlation counts only pixels both renderers cover fully. */
 const aoCoverageAlpha = 250;
-const aoRenderedLuminanceDistance = 3;
 
 /** One parity fixture. @public */
 export type ViewerParityFixture = Readonly<{
@@ -52,8 +52,9 @@ export type ViewerParityReference = Readonly<{
   /** The captured frame, a PNG with the canvas's own alpha: the viewer's coverage. */
   png: string;
   /**
-   * The frame as the page shows it, an opaque PNG: the canvas's premultiplied bytes composited on `#242424`. The gate
-   * compares against this, not the straight-alpha frame flattened, whose antialiased silhouettes clamp dark.
+   * The frame as the page shows it, an opaque PNG: the canvas's premultiplied bytes composited on `#242424`, which a
+   * scene frame (opaque, over its backdrop) leaves unchanged. The gate compares against this, not the straight-alpha
+   * frame flattened, whose antialiased silhouettes clamp dark.
    */
   composited: string;
   camera: ViewerParityCameraState;
@@ -94,15 +95,15 @@ export const sha256 = (bytes: Uint8Array<ArrayBuffer>): string => createHash('sh
  *
  * @param viewerDirectory - The capture output directory.
  * @param name - The fixture name.
- * @param ao - Whether the viewer ran its ambient occlusion.
+ * @param frame - The reference frame.
  * @returns The reference, or undefined when it was not captured.
  */
 export const readViewerParityReference = (
   viewerDirectory: string,
   name: string,
-  ao: boolean,
+  frame: ViewerParityFrame,
 ): ViewerParityReference | undefined => {
-  const json = join(viewerDirectory, name, viewerParityReferenceName(ao));
+  const json = join(viewerDirectory, name, viewerParityReferenceName(frame));
   const png = json.replace(/\.json$/u, '.png');
   if (!existsSync(png) || !existsSync(json)) {
     return undefined;
@@ -131,8 +132,11 @@ export type ViewerParityNanorasterEntry = Readonly<{
   source: string;
 }>;
 
-/** The first nanoraster release that declares every viewer-parity option (charter D10). */
-const parityReleaseMajorMinor = [0, 9] as const;
+/**
+ * The first nanoraster release that declares every viewer-parity option (charter D10): 0.11, which draws the viewer's
+ * environment, light sources, ground and backdrop.
+ */
+const parityReleaseMajorMinor = [0, 11] as const;
 
 const declaresParityOptions = (version: string): boolean => {
   const [major = 0, minor = 0] = version.split('.').map(Number);
@@ -143,7 +147,7 @@ const declaresParityOptions = (version: string): boolean => {
 
 /**
  * Locate the nanoraster under test for one build: the package `@taucad/image` installs, which must be the parity
- * release (0.9.0) or later; an older one cannot accept the viewer-parity options.
+ * release (0.11.0) or later; an older one cannot accept the viewer-parity options.
  *
  * The native build is the Node entry (`index.node`), which installs the addon. The WASM build is the universal entry
  * (`index`), the one a browser bundle such as the web app's image worker resolves: it has no addon and renders through
@@ -167,7 +171,7 @@ export const resolveViewerParityNanorasterEntry = ({
   const { version } = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { version: string };
   if (!declaresParityOptions(version)) {
     throw new Error(
-      `The installed nanoraster ${version} predates the viewer-parity options (0.9.0); install the catalog's nanoraster with \`pnpm install\``,
+      `The installed nanoraster ${version} predates the viewer-parity options (0.11.0); install the catalog's nanoraster with \`pnpm install\``,
     );
   }
   return {
@@ -188,7 +192,7 @@ export const loadViewerParityRenderer = async (workspaceRoot: string): Promise<V
   return { module, source };
 };
 
-/** Raw RGB of an image flattened on the capture background; an opaque image (a page composite) passes unchanged. */
+/** Raw RGB flattened on the page colour; an opaque image (a scene frame, a page composite) is unchanged. */
 export const flattenedRgb = async (image: string | Uint8Array<ArrayBuffer>): Promise<ArrayLike<number>> =>
   sharp(image)
     .flatten({ background: { r: backgroundChannel, g: backgroundChannel, b: backgroundChannel } })
@@ -196,44 +200,59 @@ export const flattenedRgb = async (image: string | Uint8Array<ArrayBuffer>): Pro
     .raw()
     .toBuffer();
 
-/** The alpha channel of the viewer's frame: its coverage. */
-export const coverage = async (png: string): Promise<ArrayLike<number>> =>
-  sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer();
+/** The alpha channel of a coverage frame (the viewer's canvas or nanoraster's transparent render). */
+export const coverage = async (image: string | Uint8Array<ArrayBuffer>): Promise<ArrayLike<number>> =>
+  sharp(image).ensureAlpha().extractChannel(3).raw().toBuffer();
+
+/** Both renderers' coverage of one frame: each one's coverage-frame alpha. @public */
+export type ViewerParityCoverage = Readonly<{ viewer: ArrayLike<number>; rendered: ArrayLike<number> }>;
+
+/**
+ * The model mask: a pixel either renderer covers (alpha above 8 in its coverage frame). The union keeps a pixel one
+ * renderer drew and the other missed, so a missing or misplaced part counts against parity.
+ *
+ * @param alpha - Both renderers' coverage.
+ * @returns 1 for a model pixel, 0 elsewhere.
+ */
+export const modelMask = (alpha: ViewerParityCoverage): Uint8Array<ArrayBuffer> => {
+  const mask = new Uint8Array(alpha.viewer.length);
+  for (let index = 0; index < mask.length; index++) {
+    mask[index] = alpha.viewer[index]! > coverageAlpha || alpha.rendered[index]! > coverageAlpha ? 1 : 0;
+  }
+  return mask;
+};
 
 /** One D2 measurement. @public */
 export type ViewerParityDifference = Readonly<{
-  /** Mean absolute RGB difference over model pixels, percent of full scale. */
+  /** Mean absolute RGB difference over the measured pixels, percent of full scale. */
   percent: number;
-  /** Model pixels: viewer coverage or nanoraster pixels off the background. */
+  /** Measured pixels. */
   pixels: number;
 }>;
 
 /**
- * D2 (coordinator run, metric of record): the mean absolute RGB difference over model pixels, in percent of full
- * scale. Model pixels are those the viewer covers (alpha above 8) or nanoraster draws off the background.
+ * D2 (coordinator run, metric of record): the mean absolute RGB difference over the masked pixels, in percent of full
+ * scale. With the model mask these are the model pixels; with no mask, every pixel of the frame (the scene metric:
+ * backdrop, ground and glow as well as the model).
  *
  * @param rendered - nanoraster RGB.
- * @param viewer - Viewer RGB flattened on the background.
- * @param alpha - Viewer coverage.
+ * @param viewer - Viewer RGB as the page shows it.
+ * @param mask - 1 for a measured pixel; every pixel when omitted.
  * @returns The difference.
  */
 export const meanAbsoluteRgbDifference = (
   rendered: ArrayLike<number>,
   viewer: ArrayLike<number>,
-  alpha: ArrayLike<number>,
+  mask?: ArrayLike<number>,
 ): ViewerParityDifference => {
   let sum = 0;
   let pixels = 0;
-  const pixelCount = alpha.length;
+  const pixelCount = viewer.length / 3;
   for (let index = 0; index < pixelCount; index++) {
-    const offset = index * 3;
-    const offBackground =
-      Math.abs(rendered[offset]! - backgroundChannel) +
-      Math.abs(rendered[offset + 1]! - backgroundChannel) +
-      Math.abs(rendered[offset + 2]! - backgroundChannel);
-    if (alpha[index]! <= coverageAlpha && offBackground <= renderedCoverageDistance) {
+    if (mask?.[index] === 0) {
       continue;
     }
+    const offset = index * 3;
     pixels++;
     sum +=
       Math.abs(rendered[offset]! - viewer[offset]!) +
@@ -248,9 +267,9 @@ const luminance = (rgb: ArrayLike<number>, index: number): number =>
 
 /**
  * Agreement of the two renderers' ambient occlusion alone: the Pearson correlation of each one's AO-off minus AO-on
- * luminance over pixels both cover. NaN when neither darkens anything (no AO to compare).
+ * luminance over pixels both cover fully. NaN when neither darkens anything (no AO to compare).
  *
- * @param frames - Viewer and nanoraster RGB with AO on and off, and the viewer's coverage.
+ * @param frames - Viewer and nanoraster RGB with AO on and off, and both renderers' coverage.
  * @returns The correlation.
  */
 export const ambientOcclusionCorrelation = (
@@ -259,7 +278,7 @@ export const ambientOcclusionCorrelation = (
     viewerOff: ArrayLike<number>;
     renderedOn: ArrayLike<number>;
     renderedOff: ArrayLike<number>;
-    alpha: ArrayLike<number>;
+    alpha: ViewerParityCoverage;
   }>,
 ): number => {
   let sumX = 0;
@@ -268,12 +287,9 @@ export const ambientOcclusionCorrelation = (
   let sumYy = 0;
   let sumXy = 0;
   let count = 0;
-  const pixelCount = frames.alpha.length;
+  const pixelCount = frames.alpha.viewer.length;
   for (let index = 0; index < pixelCount; index++) {
-    if (
-      frames.alpha[index]! <= aoCoverageAlpha ||
-      Math.abs(luminance(frames.renderedOff, index) - backgroundChannel) <= aoRenderedLuminanceDistance
-    ) {
+    if (frames.alpha.viewer[index]! <= aoCoverageAlpha || frames.alpha.rendered[index]! <= aoCoverageAlpha) {
       continue;
     }
     const viewerAo = luminance(frames.viewerOff, index) - luminance(frames.viewerOn, index);

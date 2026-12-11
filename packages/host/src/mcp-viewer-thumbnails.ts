@@ -101,7 +101,13 @@ export const createMcpViewerPartThumbnails =
     }
     const size = request.size ?? partThumbnailSizeLimit;
     // Captures use the light scheme's look, chosen by the operator on 2026-11-05 for black edges.
-    const look = buildViewerCaptureImageOptions({ width: size, height: size, colorScheme: 'light', displayWidth: 512 });
+    const look = buildViewerCaptureImageOptions({
+      width: size,
+      height: size,
+      colorScheme: 'light',
+      displayWidth: 512,
+      backdrop: false,
+    });
     const runtime = await runtimeFor(root);
     const result = await runtime.transcode({
       from: 'glb',

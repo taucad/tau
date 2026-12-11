@@ -28,7 +28,7 @@ export type CardLookInput = Readonly<{
 
 const cardLook = (input: CardLookInput) => {
   const { camera, width, height, displayWidth } = input;
-  const look = buildViewerCaptureImageOptions({ width, height, colorScheme: 'light', displayWidth });
+  const look = buildViewerCaptureImageOptions({ width, height, colorScheme: 'light', displayWidth, backdrop: false });
   return {
     width,
     height,

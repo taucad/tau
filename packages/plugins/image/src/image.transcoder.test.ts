@@ -96,7 +96,7 @@ describe('image transcoder', () => {
 
   describe('initialize', () => {
     it('should version renderer output for export cache invalidation', () => {
-      expect(imageDefinition.version).toBe('17.0.0');
+      expect(imageDefinition.version).toBe('18.0.0');
     });
 
     it('should load the renderer and describe its adapter once during initialize', () => {
@@ -530,9 +530,32 @@ describe('image transcoder', () => {
         lights: [],
         headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2 },
         ambient: 0.0366,
-        environment: { intensity: 1 },
+        environment: { preset: 'room', intensity: 1 },
         space: 'view',
         exposure: 1,
+      } as const;
+      const scene = {
+        emitters: { threshold: 0.6, lights: { gain: 30, maxLights: 4, patchDirectionality: 0.35 } },
+        bloom: { strength: 0.8, radius: 0.4 },
+        ground: {
+          color: '#000000',
+          shadow: { opacity: 0.9, gamma: 0.75 },
+          contact: { opacity: 0.95 },
+          light: { color: '#e6eaf5', opacity: 0.12, falloff: 1.8, minFalloff: 0.3, extent: 3.3 },
+          occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+          pool: false,
+          grounded: 0.002,
+          floating: 0.5,
+          horizonFade: 4,
+        },
+        background: {
+          kind: 'linear',
+          angle: 180,
+          stops: [
+            { offset: 0, color: '#19191c' },
+            { offset: 1, color: '#2f3035' },
+          ],
+        },
       } as const;
 
       const result = await imageDefinition.transcode(
@@ -540,7 +563,7 @@ describe('image transcoder', () => {
           from: 'glb',
           to: 'png',
           files: [glbFile()],
-          options: imageEdgeSchemas.png.parse({ lineColor: '#868686', toneMapping: 'neutral', ao, lighting }),
+          options: imageEdgeSchemas.png.parse({ lineColor: '#868686', toneMapping: 'neutral', ao, lighting, ...scene }),
         },
         runtime,
         context,
@@ -549,7 +572,7 @@ describe('image transcoder', () => {
       expect(result.success).toBe(true);
       expect(renderImages).toHaveBeenCalledWith(
         expect.any(Uint8Array),
-        expect.objectContaining({ lineColor: '#868686', toneMapping: 'neutral', ao, lighting }),
+        expect.objectContaining({ lineColor: '#868686', toneMapping: 'neutral', ao, lighting, ...scene }),
       );
       expect(runtime.logger.warn).not.toHaveBeenCalled();
     });

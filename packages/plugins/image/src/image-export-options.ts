@@ -12,14 +12,23 @@ import {
   renderImageExposureRange,
   renderImageLabelMaxLength,
   renderImageLabelPattern,
-  renderImageLightCardIntensityRange,
+  renderImageBloomRadiusRange,
+  renderImageBloomStrengthRange,
+  renderImageEmitterLightGainRange,
+  renderImageEmitterThresholdRange,
+  renderImageEnvironmentCardFeatherRange,
+  renderImageEnvironmentCardRoundnessRange,
+  renderImageEnvironmentCardSizeRange,
   renderImageLightColorRange,
   renderImageLineWidthRange,
   renderImageMarginRange,
-  renderImageMaxLightCards,
+  renderImageMaxEnvironmentCards,
+  renderImageMaxGradientStops,
   renderImageMaxLights,
+  renderImageMaxPositionalLights,
   renderImageMaxSections,
   renderImageQualityRange,
+  renderImageRadianceRange,
   renderImageRigExtentRange,
   renderImageVerticalFieldOfViewRange,
   renderImageViewIdPattern,
@@ -78,10 +87,9 @@ const lightColorSchema = z.tuple([
   finiteNumber.min(renderImageLightColorRange[0]).max(renderImageLightColorRange[1]),
   finiteNumber.min(renderImageLightColorRange[0]).max(renderImageLightColorRange[1]),
 ]);
-// The viewer-parity rig of nanoraster (Tau charter W1): a camera-relative headlamp and an environment with an intensity and
-// optional light cards, bounded as nanoraster bounds them. Each field is required: a caller states every value rather
-// than inheriting nanoraster's default (charter D4).
-const rigExtentSchema = finiteNumber.min(renderImageRigExtentRange[0]).max(renderImageRigExtentRange[1]);
+// The viewer-parity rig of nanoraster (Tau charter W1): a camera-relative headlamp and an environment, bounded as
+// nanoraster bounds them. Each field is required: a caller states every value rather than inheriting nanoraster's
+// default (charter D4).
 const headlampSchema = z
   .object({
     intensity: ratio()
@@ -99,37 +107,52 @@ const headlampSchema = z
   })
   .strict()
   .describe('Camera-relative key light aimed two scene radii ahead of the camera: view direction [right, up, 2]');
-const lightCardSchema = z
+const radianceSchema = ratio().min(renderImageRadianceRange[0]).max(renderImageRadianceRange[1]);
+const cardSizeSchema = quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' })
+  .min(renderImageEnvironmentCardSizeRange[0])
+  .max(renderImageEnvironmentCardSizeRange[1]);
+const environmentCardSchema = z
   .object({
-    position: z
-      .tuple([rigExtentSchema, rigExtentSchema, rigExtentSchema])
-      .refine((value) => Math.hypot(...value) >= minimumVectorLength, 'Light card must not sit at the scene center')
-      .describe('View-space card center in scene radii'),
-    size: z
-      .tuple([positiveNumber.max(renderImageRigExtentRange[1]), positiveNumber.max(renderImageRigExtentRange[1])])
-      .describe('Card width and height in scene radii'),
-    intensity: ratio()
-      .min(renderImageLightCardIntensityRange[0])
-      .max(renderImageLightCardIntensityRange[1])
-      .describe("Linear radiance of the card's white face"),
-    rotation: cameraVectorSchema
-      .optional()
-      .describe('Euler XYZ rotation in radians; omitted faces the card toward the scene center'),
+    direction: nonZeroCameraVectorSchema.describe("View-space direction of the card's centre"),
+    size: z.tuple([cardSizeSchema, cardSizeSchema]).describe('Angular width and height on the tangent plane'),
+    radiance: radianceSchema.describe('Linear radiance the card adds over the surround and other cards'),
+    roundness: ratio()
+      .min(renderImageEnvironmentCardRoundnessRange[0])
+      .max(renderImageEnvironmentCardRoundnessRange[1])
+      .describe('Corner radius as a fraction of the smaller half extent: 0 sharp, 1 a stadium'),
+    featherDegrees: quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' })
+      .min(renderImageEnvironmentCardFeatherRange[0])
+      .max(renderImageEnvironmentCardFeatherRange[1])
+      .describe('Width of the soft edge inside the outline; 0 is a hard edge'),
+    rollDegrees: quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' }).describe(
+      'Turn about the direction, counter-clockwise as seen from the subject',
+    ),
   })
   .strict();
+const environmentIntensitySchema = ratio()
+  .min(renderImageEnvironmentIntensityRange[0])
+  .max(renderImageEnvironmentIntensityRange[1])
+  .describe('Multiplier on environment radiance');
 const environmentSchema = z.union([
-  z.enum(['studio', 'none']),
+  z.enum(['studio', 'room', 'none']),
   z
     .object({
-      intensity: ratio()
-        .min(renderImageEnvironmentIntensityRange[0])
-        .max(renderImageEnvironmentIntensityRange[1])
-        .describe('Multiplier on environment radiance'),
+      preset: z.enum(['studio', 'room']).describe("'room' is the neutral room; 'studio' the Tau viewer's default"),
+      intensity: environmentIntensitySchema,
+    })
+    .strict(),
+  z
+    .object({
+      surround: z
+        .object({ zenith: radianceSchema, horizon: radianceSchema, nadir: radianceSchema })
+        .strict()
+        .describe('Radiance away from the cards, graded by elevation'),
       cards: z
-        .array(lightCardSchema)
-        .max(renderImageMaxLightCards)
-        .optional()
-        .describe('Rectangular emitters to prefilter the environment from, over black; omitted keeps the neutral room'),
+        .array(environmentCardSchema)
+        .max(renderImageMaxEnvironmentCards)
+        .describe('Rounded, feathered cards added over the surround'),
+      intensity: environmentIntensitySchema,
+      space: z.literal('view').describe('The environment turns with the camera'),
     })
     .strict(),
 ]);
@@ -201,6 +224,110 @@ const aoSchema = z
   })
   .strict();
 const toneMappingSchema = z.enum(['neutral', 'aces', 'linear', 'none']);
+// Light sources, their glow and the lights derived from them, the Tau viewer's emitter rules (nanoraster 0.11).
+const emittersSchema = z
+  .object({
+    threshold: ratio()
+      .min(renderImageEmitterThresholdRange[0])
+      .max(renderImageEmitterThresholdRange[1])
+      .describe('A material is a light source when its peak emissive channel times strength reaches this'),
+    lights: z
+      .union([
+        z.literal(false),
+        z
+          .object({
+            gain: ratio()
+              .min(renderImageEmitterLightGainRange[0])
+              .max(renderImageEmitterLightGainRange[1])
+              .describe('Multiplier on derived light intensity'),
+            maxLights: z
+              .number()
+              .int()
+              .min(0)
+              .max(renderImageMaxPositionalLights)
+              .describe('Most derived lights, strongest first'),
+            patchDirectionality: ratio()
+              .min(0)
+              .max(1)
+              .describe('Mean-normal fraction from which a source is a patch (spot) rather than a body (point)'),
+          })
+          .strict(),
+      ])
+      .describe('Point and spot lights derived from light sources; false derives none'),
+  })
+  .strict();
+const bloomSchema = z.union([
+  z.literal(false),
+  z
+    .object({
+      strength: ratio().min(renderImageBloomStrengthRange[0]).max(renderImageBloomStrengthRange[1]),
+      radius: ratio().min(renderImageBloomRadiusRange[0]).max(renderImageBloomRadiusRange[1]),
+    })
+    .strict(),
+]);
+const unitIntervalSchema = ratio().min(0).max(1);
+// The Tau viewer's ground (nanoraster 0.11 `ground`), bounded as nanoraster validates it. Each part is `false` or every
+// value stated.
+const groundPartSchema = <const Shape extends z.ZodRawShape>(shape: Shape) =>
+  z.union([z.literal(false), z.object(shape).strict()]);
+const groundSchema = z.union([
+  z.literal(false),
+  z
+    .object({
+      color: hexColor.describe('Shadow and contact seam colour; its alpha scales both'),
+      shadow: groundPartSchema({ opacity: unitIntervalSchema, gamma: ratio().min(0.1).max(10) }).describe(
+        'The soft shadow of an overhead area light',
+      ),
+      contact: groundPartSchema({ opacity: unitIntervalSchema }).describe('The seam where the part meets the floor'),
+      light: groundPartSchema({
+        color: hexColor,
+        opacity: unitIntervalSchema,
+        falloff: ratio().min(0.01).max(100),
+        minFalloff: ratio().min(0).max(10),
+        extent: ratio().min(0).max(10),
+      }).describe('A glow on the floor around the footprint'),
+      occlusion: groundPartSchema({
+        strength: unitIntervalSchema,
+        falloff: ratio().min(0.001).max(10),
+        upward: unitIntervalSchema,
+      }).describe("Darkening of the model's surfaces near the floor"),
+      pool: groundPartSchema({
+        exposure: ratio().min(0).max(100),
+        strength: ratio().min(0).max(4),
+        extent: ratio().min(0.01).max(10),
+      }).describe('Light from point and spot lights pooled on the floor'),
+      grounded: ratio().min(0).max(1).describe("Diagonals from the origin's level within which a part stands on it"),
+      floating: ratio().min(0).max(10).describe("Diagonals above the origin's level up to which it stays the floor"),
+      horizonFade: quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' })
+        .min(0.1)
+        .max(90)
+        .describe('Camera elevation either side of the floor over which it fades'),
+    })
+    .strict(),
+]);
+const gradientSchema = (color: z.ZodType<string>) =>
+  z
+    .object({
+      kind: z.literal('linear'),
+      angle: quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' }).describe(
+        'Direction of the gradient line as CSS measures it: 180 runs top to bottom',
+      ),
+      stops: z
+        .tuple(
+          [
+            z.object({ offset: unitIntervalSchema, color }).strict(),
+            z.object({ offset: unitIntervalSchema, color }).strict(),
+          ],
+          z.object({ offset: unitIntervalSchema, color }).strict(),
+        )
+        .refine((stops) => stops.length <= renderImageMaxGradientStops, `At most ${renderImageMaxGradientStops} stops`)
+        .refine(
+          (stops) => stops.every((stop, index) => index === 0 || stop.offset >= stops[index - 1]!.offset),
+          'Gradient stop offsets must not decrease',
+        ),
+    })
+    .strict()
+    .meta({ title: 'Linear gradient' });
 const defaultImageLighting = {
   lights: [
     { direction: [1, 1, 1], color: [2.5, 2.5, 2.5] },
@@ -384,6 +511,9 @@ const baseImageShape = {
   toneMapping: toneMappingSchema
     .optional()
     .describe('Display transform after exposure: Khronos PBR Neutral, ACES Filmic, linear or none'),
+  emitters: emittersSchema.optional().describe('What counts as a light source, and the lights derived from them'),
+  bloom: bloomSchema.optional().describe('Glow of light sources; false or omitted draws none'),
+  ground: groundSchema.optional().describe("The Tau viewer's ground under the part; false or omitted draws none"),
 } as const;
 
 const validateAnnotatedDimensions = (
@@ -526,8 +656,15 @@ const createImageSchema = <const SharedShape extends z.ZodRawShape, const ViewSh
 };
 
 const transparentBackgroundShape = {
-  background: hexColor.optional().describe('sRGB #RRGGBB or #RRGGBBAA clear color; omit for transparent'),
+  background: z
+    .union([hexColor, gradientSchema(hexColor)])
+    .optional()
+    .describe('sRGB #RRGGBB or #RRGGBBAA clear color or a linear gradient; omit for transparent'),
 } as const;
+const opaqueHexColor = hexColor.refine(
+  (background) => background.length === 7,
+  'JPEG background must be opaque #RRGGBB',
+);
 
 const pngImageSchema = createImageSchema({ sharedShape: transparentBackgroundShape, viewShape: {} });
 const webpImageSchema = createImageSchema({
@@ -540,10 +677,10 @@ const webpImageSchema = createImageSchema({
 const jpegImageSchema = createImageSchema({
   sharedShape: {
     quality: imageQualitySchema.default(0.92).describe('JPEG encoder quality 0–1'),
-    background: hexColor
-      .refine((background) => background.length === 7, 'JPEG background must be opaque #RRGGBB')
+    background: z
+      .union([opaqueHexColor, gradientSchema(opaqueHexColor)])
       .default('#FFFFFF')
-      .describe('sRGB #RRGGBB background (JPEG is always opaque)'),
+      .describe('sRGB #RRGGBB background or an opaque linear gradient (JPEG is always opaque)'),
   },
   viewShape: { quality: imageQualitySchema.optional().describe('JPEG quality override for this view') },
 });

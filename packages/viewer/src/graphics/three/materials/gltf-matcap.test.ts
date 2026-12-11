@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  Color,
   BufferAttribute,
   BufferGeometry,
   Mesh,
@@ -175,5 +176,23 @@ describe('applyMatcap', () => {
     await applyMatcap({ scene }, 1, 'webgpu');
 
     expect((mesh.material as { maskNode?: unknown }).maskNode).toBe(clip.mask);
+  });
+
+  it('should keep a light source lit in the WebGPU matcap, and only a light source', async () => {
+    vi.spyOn(TextureLoader.prototype, 'load').mockReturnValue(new Texture());
+    const lamp = new Mesh(
+      createTriangleGeometry(),
+      new MeshStandardMaterial({ emissive: new Color(1, 0.2, 0), emissiveIntensity: 3 }),
+    );
+    const tinted = new Mesh(createTriangleGeometry(), new MeshStandardMaterial({ emissive: new Color(0.2, 0.2, 0.2) }));
+    const scene = new Scene();
+    scene.add(lamp, tinted);
+
+    await applyMatcap({ scene }, 1, 'webgpu');
+
+    const lit = lamp.material as unknown as { emissive?: Color; emissiveIntensity?: number };
+    expect(lit.emissive?.toArray()).toEqual([1, 0.2, 0]);
+    expect(lit.emissiveIntensity).toBe(3);
+    expect((tinted.material as unknown as { emissive?: Color }).emissive).toBeUndefined();
   });
 });

@@ -10,6 +10,7 @@ import {
   getOrCaptureModelMaterialAppearance,
 } from '#graphics/three/materials/model-component-appearance.js';
 import { transferSectionClip } from '#graphics/three/materials/section-clip.js';
+import { isEmissiveSource } from '#graphics/three/emissive-sources.js';
 
 /**
  * Dispose a material or array of materials, releasing GPU resources.
@@ -89,6 +90,24 @@ function applySourceMaterialRenderStateToMatcap(
   }
 }
 
+/**
+ * A lit lamp stays lit in matcap view. Node materials add a Color `emissive` (times `emissiveIntensity`) to their
+ * output, so the node matcap takes the first light source's emission and with it the glow. The classic WebGL matcap has
+ * no emissive input.
+ */
+function keepSourceEmission(matcap: MeshMatcapMaterial | MeshMatcapNodeMaterial, sources: readonly Material[]): void {
+  const source = sources.find((material) => isEmissiveSource(material)) as
+    | (Material & { emissive: Color; emissiveIntensity?: number })
+    | undefined;
+  if (!source || !(matcap instanceof MeshMatcapNodeMaterial)) {
+    return;
+  }
+  Object.assign(matcap, {
+    emissive: source.emissive.clone(),
+    emissiveIntensity: typeof source.emissiveIntensity === 'number' ? source.emissiveIntensity : 1,
+  });
+}
+
 function applyMatcapMaterialToMesh({
   mesh,
   matcapTexture,
@@ -133,6 +152,7 @@ function applyMatcapMaterialToMesh({
   }
 
   applySourceMaterialRenderStateToMatcap(meshMatcap, sourceRenderState);
+  keepSourceEmission(meshMatcap, getSourceMaterials(mesh.material));
 
   matcapBaseColors.set(meshMatcap, meshMatcap.color.clone());
   if (tint !== 1) {

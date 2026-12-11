@@ -344,7 +344,7 @@ INCORRECT:
 - [ ] No heavy module on a class's static graph (lint and `critical-graph.node.test.ts` green)
 - [ ] `ui:check-critical-budget` green; any raise names its reason
 - [ ] Replaced native surfaces pass `describeHandOffContract`
-- [ ] No kernel, wasm or worker preload; no pack in the precache
+- [ ] No kernel, wasm or worker preload; no pack in the precache; no heavy family, wasm, worker or runtime asset in the boot tier beyond the declared boot workers
 - [ ] The worker's install writes no HTTP cache entry (`only-if-cached`, then `no-store`)
 - [ ] Delivery changes update the cloud handbook and go-live checklist
 - [ ] A waiting region keeps its frame; known shapes draw `Skeleton` bars, shapeless work draws `WaitIndicator`

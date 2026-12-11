@@ -34,6 +34,7 @@ export default defineConfig({
       'app/components/nav/sidebar-row.browser.test.tsx',
       'app/components/settings/model-settings.browser.test.tsx',
       'app/components/settings/settings-header.browser.test.tsx',
+      'app/components/ui/floating-panel.browser.test.tsx',
       'app/components/cookie-consent-banner.browser.test.tsx',
       'app/routes/w.$workspace.$project/viewer-wait-status.browser.test.tsx',
     ],

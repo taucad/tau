@@ -44,9 +44,11 @@ const emptyManifest = {
 function PhoneDrawer({
   schema,
   defaults = {},
+  manifest = emptyManifest,
 }: {
   readonly schema: RJSFSchema;
   readonly defaults?: Record<string, unknown>;
+  readonly manifest?: ParameterManifest;
 }): React.JSX.Element {
   const pages = usePushPageHostState();
   return (
@@ -59,7 +61,7 @@ function PhoneDrawer({
               defaultParameters={defaults}
               jsonSchema={schema}
               units={{ length: { displaySymbol: 'mm' } }}
-              parameterManifest={emptyManifest}
+              parameterManifest={manifest}
               parameterEdit={{ kind: 'transient' }}
               enableSearch={false}
               onParametersChange={vi.fn()}
@@ -512,5 +514,95 @@ describe('Parameters on a phone: drawer pages for every schema shape', () => {
     expect(note).toHaveAttribute('data-slot', 'parameter-note');
     expect(note.previousElementSibling).toHaveAttribute('data-slot', 'parameter-section-card');
     expect(note).toHaveClass('mt-2', 'px-4', 'text-xs', 'text-muted-foreground');
+  });
+});
+
+/** A manifest whose `width` unit Tau inferred from its name, as a model that declares no unit gets. */
+const inferredWidthManifest = {
+  bindings: {
+    '/width': {
+      parameter: { value: 'width', stability: 'stable' },
+      schema: { resource: 'urn:taucad:test:parameters', pointer: '/properties/width' },
+      representation: 'binary64',
+      optional: false,
+      nullable: false,
+      unit: 'mm',
+      sourceUnitCapability: 'change-source-unit:preserve-size:v1',
+      quantityKind: 'http://qudt.org/vocab/quantitykind/Length',
+      space: 'linear',
+      constraints: {},
+    },
+  },
+  bindingDeclarations: {
+    '/width': {
+      unit: 'mm',
+      provenance: {
+        unit: {
+          origin: 'inferred',
+          producer: 'test',
+          sourceRevision: 'source',
+          profile: 'tau-educated-defaults-v1',
+          rule: 'name-token-length-v1',
+          evidence: 'width',
+        },
+      },
+    },
+  },
+  provenance: {},
+  source: { id: 'replicad', version: 'test', revision: 'source', capability: 'json-structure' },
+} as unknown as ParameterManifest;
+
+describe('Parameters on a phone: info glyphs and page keys', () => {
+  it('should push a page holding the explanation when an info glyph is tapped, and return on Back', () => {
+    render(
+      <PhoneDrawer
+        schema={{ type: 'object', properties: { width: { type: 'number', default: 100 } } }}
+        defaults={{ width: 100 }}
+        manifest={inferredWidthManifest}
+      />,
+    );
+    const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+    expect(glyph).toHaveAttribute('data-slot', 'parameter-info');
+    expect(glyph).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(glyph).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(glyph);
+
+    const page = pushedPage('Inferred unit');
+    expect(page).toHaveTextContent('Tau guessed the unit of Width because the model does not declare one.');
+    expect(glyph).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+
+    expect(screen.queryByRole('region', { name: 'Inferred unit' })).toBeNull();
+    expect(glyph).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('should render a page of plain fields and groups without a missing-key warning', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      render(
+        <PhoneDrawer
+          schema={{
+            type: 'object',
+            properties: {
+              scale: { type: 'number', default: 1 },
+              rounded: { type: 'boolean', default: true },
+              body: { type: 'object', title: 'Body', properties: { width: { type: 'number', default: 40 } } },
+              label: { type: 'string', default: 'Tau' },
+            },
+          }}
+          defaults={{ scale: 1, rounded: true, body: { width: 40 }, label: 'Tau' }}
+        />,
+      );
+      expect(document.querySelectorAll('[data-slot=parameter-page-card]')).toHaveLength(2);
+      const keyWarnings = consoleError.mock.calls.filter((call) =>
+        call.some((part) => /unique "key"/u.test(String(part))),
+      );
+      expect(keyWarnings).toEqual([]);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

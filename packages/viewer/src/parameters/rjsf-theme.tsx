@@ -13,7 +13,7 @@ import type {
   RJSFSchema,
 } from '@rjsf/utils';
 import { getSchemaType } from '@rjsf/utils';
-import { ChevronDown, ChevronRight, Info, SearchX, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, SearchX, Trash2 } from 'lucide-react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { projectParameterField } from '@taucad/parameters';
@@ -36,6 +36,7 @@ import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
 import { paneFieldGroupSpacingClassName } from '@taucad/ui/components/pane-spacing.variants';
 import {
   ParameterGroupCard,
+  ParameterInfo,
   ParameterPageSections,
   ParameterPushGroup,
   ParameterSection,
@@ -300,6 +301,21 @@ const phoneRowPadding = {
   described: { row: 'max-md:py-2.5', switchReach: 'max-md:-my-2.5 max-md:py-2.5' },
 } as const;
 
+/** What an info glyph beside a field's name says Tau guessed about it. */
+type InferredHint = 'Inferred unit' | 'Inferred semantics';
+
+/**
+ * The explanation a phone's info page gives for a guessed field.
+ *
+ * @param hint - What Tau guessed.
+ * @param name - The field's name.
+ * @returns The page's text.
+ */
+const inferredHintText = (hint: InferredHint, name: string): string =>
+  hint === 'Inferred unit'
+    ? `Tau guessed the unit of ${name} because the model does not declare one. Declare it in the model to make it exact.`
+    : `Tau guessed what ${name} measures because the model does not declare it. Declare it in the model to make it exact.`;
+
 /** The name of a pushed choice's own select (its `Type`), which sits in no field row. */
 const choiceLabelContext = createContext<string | undefined>(undefined);
 
@@ -487,7 +503,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     fieldPath !== undefined &&
     (Object.is(formData, null) ? !Object.is(defaultValue, null) : hasCustomValue(formData, defaultValue, fieldPath));
   const canReset = !(renderedField?.isArrayItem && defaultValue === undefined);
-  const inferredHint =
+  const inferredHint: InferredHint | undefined =
     fieldProjection?.guessed === true
       ? fieldProjection.inferredFields?.includes('unit') === true
         ? 'Inferred unit'
@@ -547,22 +563,9 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
           fieldName
         )}
         {inferredHint ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type='button'
-                variant='ghost'
-                size='icon-xs'
-                /* Stands alone beside the name: 4 px of free room on each side gives the 36 px phone circle its
-                 * 44 px target (Rule 1); a fine pointer keeps the drawn shape. */
-                className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
-                aria-label={`${inferredHint} for ${prettyLabel}`}
-              >
-                <Info aria-hidden='true' />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{inferredHint}</TooltipContent>
-          </Tooltip>
+          <ParameterInfo label={`${inferredHint} for ${prettyLabel}`} title={inferredHint}>
+            {inferredHintText(inferredHint, prettyLabel)}
+          </ParameterInfo>
         ) : null}
       </span>
       {fieldHasValue && canReset ? (

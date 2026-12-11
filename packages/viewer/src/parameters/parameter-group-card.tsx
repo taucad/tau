@@ -1,7 +1,9 @@
 import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { DrawerPushPage, drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { usePushPageHost } from '@taucad/ui/components/view-stack';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -321,31 +323,145 @@ export function ParameterPageSections({
   readonly items: ReadonlyArray<Readonly<{ key: string; isGroup: boolean; content: ReactNode }>>;
   readonly className?: string;
 }): React.JSX.Element {
-  const runs: Array<{ key: string; isGroup: boolean; contents: ReactNode[] }> = [];
+  /* A run's items keep their own keys, so React tells a card's rows apart as a filter adds and removes them. */
+  const runs: Array<{ key: string; isGroup: boolean; contents: Array<{ key: string; content: ReactNode }> }> = [];
   for (const item of items) {
     const last = runs.at(-1);
     if (!item.isGroup && last !== undefined && !last.isGroup) {
-      last.contents.push(item.content);
+      last.contents.push(item);
     } else {
       runs.push({
         key: item.key,
         isGroup: item.isGroup,
-        contents: [item.content],
+        contents: [item],
       });
     }
   }
   return (
     <div data-slot='parameter-page' className={cn('flex flex-col gap-4', className)}>
-      {runs.map((run) =>
-        run.isGroup ? (
-          <Fragment key={run.key}>{run.contents}</Fragment>
+      {runs.map((run) => {
+        const contents = run.contents.map((item) => <Fragment key={item.key}>{item.content}</Fragment>);
+        return run.isGroup ? (
+          <Fragment key={run.key}>{contents}</Fragment>
         ) : (
           /* A run whose fields a filter hides leaves no empty card. */
           <div key={run.key} data-slot='parameter-page-card' className={cn(drawerGroupCardClass, 'empty:hidden')}>
-            {run.contents}
+            {contents}
           </div>
-        ),
-      )}
+        );
+      })}
     </div>
+  );
+}
+
+/**
+ * An info glyph beside a field's name that explains it, such as an inferred unit.
+ *
+ * On desktop it is a ghost icon button with a tooltip. On a phone it is drawn inside the 20px text line of its row, a
+ * 14px glyph in a 16px circle, so a described row keeps its height; its tap target grows invisibly to 32px (Mobile UI
+ * Policy, Rule 1) and, apart from the row's other controls, meets WCAG 2.5.8 by spacing. Inside a push host a tap pushes
+ * a page holding the explanation, as an About line does (OP78), never a popover; Back returns focus to the glyph.
+ *
+ * @param props - The glyph's accessible name, the page's title and the explanation.
+ * @returns The glyph and, while open on a phone, its page.
+ * @public
+ */
+export function ParameterInfo({
+  label,
+  title,
+  children,
+}: {
+  /** The glyph's accessible name, naming what it explains: `Inferred unit for Width`. */
+  readonly label: string;
+  /** The tooltip's text, and the title of the page a phone pushes. */
+  readonly title: string;
+  /** The explanation a phone's page holds under its title. */
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const isMobile = useIsMobile();
+  const canPush = useCanPushParameterPages();
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerReference = useRef<HTMLButtonElement>(null);
+
+  if (!isMobile) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon-xs'
+            /* Stands alone beside the name: 4 px of free room on each side gives a touch tablet's circle its target
+             * (Rule 1); a fine pointer keeps the drawn shape. */
+            className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
+            aria-label={label}
+          >
+            <Info aria-hidden='true' />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  /* A glyph in a text line: a 16px circle (24px under a coarse pointer, WCAG 2.5.8's drawn minimum) whose negative block
+   * margin keeps the name line at 20px, so a row with one is no taller; its tap target reaches 32px (`touch-target`). */
+  const glyph = (
+    <Button
+      ref={triggerReference}
+      type='button'
+      variant='ghost'
+      size='icon-2xs'
+      glyph='sm'
+      surface='none'
+      shape='round'
+      data-slot='parameter-info'
+      aria-label={label}
+      aria-haspopup={canPush ? 'dialog' : undefined}
+      aria-expanded={canPush ? isOpen : undefined}
+      className='relative z-10 -my-0.5 text-muted-foreground touch-reach-1 hover:bg-transparent hover:text-foreground'
+      onClick={
+        canPush
+          ? () => {
+              setIsOpen(true);
+            }
+          : undefined
+      }
+    >
+      <Info aria-hidden='true' />
+    </Button>
+  );
+
+  if (!canPush) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{glyph}</TooltipTrigger>
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <>
+      {glyph}
+      {isOpen ? (
+        <DrawerPushPage
+          data-slot='parameter-info-page'
+          title={title}
+          returnFocus={() => triggerReference.current ?? undefined}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div className={parameterPushPageBodyClass}>
+            <div data-slot='parameter-info-card' className={drawerGroupCardClass}>
+              <p className='px-4 py-3 text-(length:--text-row) leading-(--text-row--line-height) text-pretty text-foreground'>
+                {children}
+              </p>
+            </div>
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </>
   );
 }

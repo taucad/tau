@@ -20,7 +20,6 @@ import {
   DrawerGroup,
   DrawerGroupLabel,
   DrawerPushPage,
-  drawerGroupCardClass,
   drawerRowAttributes,
   drawerRowClass,
 } from '@taucad/ui/components/drawer';
@@ -130,11 +129,6 @@ export type ExportSchemaFormProps = Readonly<{
   onChange: (value: Record<string, unknown>) => void;
   /** Report a failure to prepare or save; without it the form shows the failure in place. */
   onError?: ((message: string) => void) | undefined;
-  /**
-   * How nested groups and choices open (`RJSFContext['groupNesting']`). With `push` the form is one card of drawer rows
-   * under its label, and on a phone inside a push host every group and choice pushes a page.
-   */
-  groupNesting?: RJSFContext['groupNesting'];
 }>;
 
 /**
@@ -157,7 +151,6 @@ export function ExportSchemaForm({
   value,
   onChange,
   onError,
-  groupNesting = 'disclosure',
 }: ExportSchemaFormProps): ReactElement {
   'use no memo';
 
@@ -308,7 +301,8 @@ export function ExportSchemaForm({
     [activeResolved.defaults, persistValues],
   );
 
-  const isCard = groupNesting === 'push';
+  /* On a phone inside a push host the form lays itself out as the page's cards and labelled sections. */
+  const isCard = useCanPushParameterPages();
   const heading = shouldShowLabel ? <FormHeading isCard={isCard} label={label} /> : null;
 
   if (!isReady) {
@@ -330,7 +324,6 @@ export function ExportSchemaForm({
     units: { length: { displaySymbol: lengthDisplaySymbol } },
     idPrefix,
     rootPresentation: 'embedded',
-    groupNesting,
     defaultParameters: activeResolved.defaults,
     resetSingleParameter,
     ...sessionContext(session, parameterEntry),
@@ -344,7 +337,7 @@ export function ExportSchemaForm({
           {failure}
         </p>
       ) : null}
-      <FormCard isCard={isCard}>
+      <FormFrame isCard={isCard}>
         <Form
           schema={activeResolved.schema}
           formData={activeFormData}
@@ -360,7 +353,7 @@ export function ExportSchemaForm({
           liveValidate='onChange'
           noHtml5Validate
         />
-      </FormCard>
+      </FormFrame>
     </section>
   );
 }
@@ -382,19 +375,14 @@ function FormHeading({ isCard, label }: { readonly isCard: boolean; readonly lab
 }
 
 /**
- * A pushed form's card: the drawer group card its rows sit in.
+ * A pushed form's frame: the form draws its own cards (a card for its plain options, a labelled section per group), so
+ * the frame only spaces them under the form's label.
  *
- * @param props - Whether to draw the card, and the form.
- * @returns The form, in its card when pushed.
+ * @param props - Whether the form is pushed, and the form.
+ * @returns The form, framed when pushed.
  */
-function FormCard({ isCard, children }: { readonly isCard: boolean; readonly children: ReactElement }): ReactElement {
-  return isCard ? (
-    <div data-slot='export-options-card' className={drawerGroupCardClass}>
-      {children}
-    </div>
-  ) : (
-    children
-  );
+function FormFrame({ isCard, children }: { readonly isCard: boolean; readonly children: ReactElement }): ReactElement {
+  return isCard ? <div data-slot='export-options-form'>{children}</div> : children;
 }
 
 /** What an {@link ExportDrawerRow} takes: a button's properties with its name and value. */
@@ -759,7 +747,6 @@ function ExportFormatSettings({
   const isModified = Object.keys(formatContent).length > 0 || Object.keys(formatOptions).length > 0;
   const [isPageOpen, setIsPageOpen] = useState(false);
   const rowReference = useRef<HTMLButtonElement>(null);
-  const groupNesting = isPushed ? 'push' : 'disclosure';
 
   const forms = (
     <>
@@ -774,7 +761,6 @@ function ExportFormatSettings({
           resolved={content}
           lengthDisplaySymbol={lengthDisplaySymbol}
           value={{ ...formatContent }}
-          groupNesting={groupNesting}
           onError={onError}
           onChange={(next) => {
             onContentChange(format, runtimeContentFromRecord(next));
@@ -793,7 +779,6 @@ function ExportFormatSettings({
           resolved={exportOptions}
           lengthDisplaySymbol={lengthDisplaySymbol}
           value={formatOptions}
-          groupNesting={groupNesting}
           onError={onError}
           onChange={(next) => {
             onOptionsChange(format, next);
@@ -1013,7 +998,10 @@ function DestinationSection({
 function FormatsNotice({
   entryPath,
   unavailable,
-}: Readonly<{ entryPath: string; unavailable: ExportUnavailable | undefined }>): ReactElement {
+}: Readonly<{
+  entryPath: string;
+  unavailable: ExportUnavailable | undefined;
+}>): ReactElement {
   if (unavailable === undefined) {
     return (
       <PanelEmptyState

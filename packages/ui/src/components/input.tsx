@@ -4,6 +4,23 @@ import type { VariantProps } from 'class-variance-authority';
 import { cn } from '#utils/cn.js';
 
 /**
+ * A single-line field's outline at phone width (Mobile UI Policy, Rule 3): a 1px edge in the field's border colour and
+ * the capsule's fully round ends. The one owner of that look: the text input's default variant and `SliderInput` (a
+ * number field's slider) both draw it, so a slider row and a text row in one card share an edge and a shape. From
+ * `md` up it draws nothing, and each field keeps its own corner and edge.
+ *
+ * @public
+ *
+ * @example <caption>Give a custom field the phone outline</caption>
+ * ```typescript
+ * import { phoneFieldOutlineClass } from '@taucad/ui/components/input';
+ *
+ * export const className = `bg-muted ${phoneFieldOutlineClass}`;
+ * ```
+ */
+const phoneFieldOutlineClass = 'max-md:border max-md:shape-round';
+
+/**
  * Build class names for Tau input variants. `default` is the bordered field, a capsule below `md`; `inline` is an edit-in-place field with
  * no border, background, shadow, radius or padding that takes its row's height, for a rename inside a tree row or a
  * comment row. Both keep the 16 px text size under a coarse pointer and the shared focus outline; a row that draws
@@ -26,8 +43,10 @@ const inputVariants = cva(
       variant: {
         /* Rule 3: below `md` a single-line field is the capsule (`shape-round`), whatever its height; from `md` up it
            keeps the ladder's corner. A multi-line `Textarea` keeps its corner at every width. */
-        default:
-          'h-8 rounded-md border border-input bg-background px-3 py-1 shadow-xs dark:bg-input/30 aria-invalid:border-feature max-md:shape-round',
+        default: cn(
+          'h-8 rounded-md border border-input bg-background px-3 py-1 shadow-xs dark:bg-input/30 aria-invalid:border-feature',
+          phoneFieldOutlineClass,
+        ),
         inline: 'h-full rounded-none border-0 bg-transparent p-0 shadow-none',
       },
     },
@@ -163,4 +182,4 @@ function InputHost({ className, onClick, ...properties }: React.ComponentProps<'
   );
 }
 
-export { Input, InputHost, inputVariants, fieldHostAttributes, fieldHostClass, focusHostField };
+export { Input, InputHost, inputVariants, fieldHostAttributes, fieldHostClass, focusHostField, phoneFieldOutlineClass };

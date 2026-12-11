@@ -207,7 +207,9 @@ describe('phone grouped pane body (OP15, OP16, OP59)', () => {
     const rows = document.querySelectorAll('[data-slot=parameter-field]');
     expect(rows).toHaveLength(2);
     for (const row of rows) {
-      expect(row).toHaveClass('max-md:min-h-touch-row', 'max-md:[[data-slot=parameter-field]+&]:before:inset-x-4');
+      /* Every row draws the hairline on the pixel above it, whatever precedes it; its card clips the first row's. */
+      expect(row).toHaveClass('max-md:min-h-touch-row', 'max-md:before:inset-x-4', 'max-md:before:-top-px');
+      expect(row.className).not.toContain('+&]:before');
     }
     /* A changed field's name is medium on desktop and regular at phone width (OP16, OP42). */
     const name = document.querySelector('[aria-label="Parameter: Width"]');

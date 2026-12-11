@@ -10,6 +10,8 @@ import type { DegreeOfFreedom, Mechanism } from '@taucad/kinematics';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Slider } from '@taucad/ui/components/slider';
+import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
+import { cn } from '@taucad/ui/utils/cn';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import {
   getKinematicsAnimation,
@@ -63,7 +65,8 @@ const renderSpeedItem = (item: PickerItem): React.JSX.Element => (
  * The player pinned at the top of the file panel, above the list that scrolls under it: a round outlined Play whose
  * border carries the clip's progress, the clip and speed pickers, the time and the loop glyph, then a scrub strip.
  * Dragging the strip seeks and pauses there, so a clip can be inspected without playing it first.
- * @param props - The unit's actor and id, its mechanism and degrees of freedom.
+ * On a phone page (`isCard`) it is a card on the drawer's darker ground, as the joints' cards under it are.
+ * @param props - The unit's actor and id, its mechanism and degrees of freedom, and whether it is a phone card.
  * @returns The player.
  */
 export function KinematicsPlayer({
@@ -72,12 +75,15 @@ export function KinematicsPlayer({
   mechanism,
   dofs,
   isShown = true,
+  isCard = false,
 }: {
   readonly kinematicsRef: KinematicsRef;
   readonly unitId: string;
   readonly mechanism: Mechanism;
   readonly dofs: readonly DegreeOfFreedom[];
   readonly isShown?: boolean;
+  /** Whether the player is a phone page's card (Mobile UI Policy, Rule 5) rather than the panel's pinned strip. */
+  readonly isCard?: boolean;
 }): React.JSX.Element {
   const status = useSelector(
     kinematicsRef,
@@ -119,7 +125,13 @@ export function KinematicsPlayer({
   const playLabel = isPlaying ? 'Pause' : 'Play';
 
   return (
-    <div data-slot='kinematics-player' className='shrink-0 border-b border-border bg-card px-2.5 pt-2 pb-1.5'>
+    <div
+      data-slot='kinematics-player'
+      className={cn(
+        'shrink-0 px-2.5 pt-2 pb-1.5',
+        isCard ? cn(drawerGroupCardClass, 'mt-2') : 'border-b border-border bg-card',
+      )}
+    >
       <div role='group' aria-label='Playback' className='flex min-w-0 flex-wrap items-center gap-1'>
         <ProgressRing phase={clipTime / duration} isVisible={status !== 'stopped'}>
           <Tooltip>

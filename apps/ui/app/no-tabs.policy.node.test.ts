@@ -159,7 +159,13 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ],
   [
     'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
-    { reason: 'pending-pr3a', why: 'Kinematics stacks one section per model', evidence: stacksSectionsOnPhone },
+    {
+      reason: 'pending-pr3a',
+      /* Under a hosted header it already shows one unit (`units.length > 0 && isHosted`), a guard the hosted-guard
+       * check does not read; pr3a moves the entry with the Model tree's. */
+      why: 'Kinematics stacks one section per model off a hosted header',
+      evidence: stacksSectionsOnPhone,
+    },
   ],
   [
     `${projectRoute}/chat-console.tsx`,

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { clamp } from '#utils/number.js';
 import { capturePointer, releasePointer } from '#utils/pointer-capture.js';
 import { cn } from '#utils/cn.js';
+import { phoneFieldOutlineClass } from '#components/input.js';
 
 const dragThresholdPx = 3;
 
@@ -389,6 +390,8 @@ export const SliderInput = ({
         /* A sideways drag scrubs the value, so the browser takes only vertical pans from it: a page or sheet still
            scrolls under a vertical swipe, and a sideways drag never starts a pan that cancels the scrub. */
         'group/slider-input relative flex touch-pan-y items-center overflow-hidden',
+        /* At phone width the field draws the text field's outline: its edge and capsule ends (Rule 3). */
+        phoneFieldOutlineClass,
         className,
         /* A clean, crisp edge: the field's own fill and its value's fill, with no ring or rim around them. Keyboard
            focus still draws the focus outline. */
@@ -405,7 +408,8 @@ export const SliderInput = ({
       <div
         data-slot='slider-input-fill'
         className={cn(
-          'pointer-events-none absolute inset-y-0 left-0 bg-primary transition-opacity',
+          /* At phone width the filled range is a darker neutral, never the accent: the value, not a selection. */
+          'pointer-events-none absolute inset-y-0 left-0 bg-primary transition-opacity max-md:bg-foreground',
           isEditing ? 'opacity-0' : isScrubbing ? 'opacity-60' : 'opacity-15 group-hover/slider-input:opacity-40',
         )}
         style={{ width: `${fillPercent}%` }}

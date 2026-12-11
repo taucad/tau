@@ -54,7 +54,11 @@ type NumberField = Readonly<{
   shown: number;
 }>;
 
-type BooleanField = Readonly<{ kind: 'boolean'; path: readonly string[]; label: string }>;
+type BooleanField = Readonly<{
+  kind: 'boolean';
+  path: readonly string[];
+  label: string;
+}>;
 
 /** The value an unset enum row offers when the schema declares no default: the kernel decides, so the row says so. */
 const kernelDefaultValue = '';
@@ -91,13 +95,26 @@ type ChoiceField = Readonly<{
 const customChoiceValue = 'custom values';
 
 /**
- * A run of settings under an optional heading: the schema's top-level leaves, or one object's leaves.
+ * An object inside a group: a row that opens its own sub-view, whose settings lay out as groups again (its leaves, then
+ * each of its objects under its title), to any depth.
+ */
+type ObjectField = Readonly<{
+  kind: 'object';
+  path: readonly string[];
+  label: string;
+  // oxlint-disable-next-line typescript/no-use-before-define -- the group and the object field are mutually recursive.
+  groups: readonly KernelSettingsGroup[];
+}>;
+
+/**
+ * A run of settings under an optional heading: a level's leaves, or one object's leaves and the rows of the objects
+ * inside it.
  *
  * @public
  */
 export type KernelSettingsGroup = Readonly<{
   label: string | undefined;
-  fields: ReadonlyArray<NumberField | BooleanField | EnumField | ChoiceField>;
+  fields: ReadonlyArray<NumberField | BooleanField | EnumField | ChoiceField | ObjectField>;
 }>;
 
 const asNumber = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
@@ -190,11 +207,12 @@ const toField = (
 /**
  * Read a `oneOf` of exactly one string enum and one object with properties as a preset-or-explicit choice.
  *
- * @param key - The setting's property name.
+ * @param path - The setting's path.
  * @param node - The setting's schema.
  * @returns The choice field, or `undefined` when the schema is not that union.
  */
-const toChoiceField = (key: string, node: SchemaNode): ChoiceField | undefined => {
+const toChoiceField = (path: readonly string[], node: SchemaNode): ChoiceField | undefined => {
+  const key = path.at(-1) ?? '';
   if (!Array.isArray(node.oneOf) || node.oneOf.length !== 2) {
     return undefined;
   }
@@ -210,7 +228,7 @@ const toChoiceField = (key: string, node: SchemaNode): ChoiceField | undefined =
   const explicitFields: NumberField[] = [];
   const explicitSeed: Record<string, number> = {};
   for (const [leaf, child] of Object.entries(explicitBranch.properties)) {
-    const field = toField([key, leaf], child, undefined);
+    const field = toField([...path, leaf], child, undefined);
     if (field?.kind === 'number') {
       explicitFields.push(field);
       explicitSeed[leaf] = firstExample(child) ?? field.min;
@@ -221,7 +239,7 @@ const toChoiceField = (key: string, node: SchemaNode): ChoiceField | undefined =
   }
   return {
     kind: 'choice',
-    path: [key],
+    path,
     label: typeof node.title === 'string' ? node.title : humanize(key),
     presets,
     explicitFields,
@@ -229,40 +247,76 @@ const toChoiceField = (key: string, node: SchemaNode): ChoiceField | undefined =
   };
 };
 
+const titleOf = (key: string, node: SchemaNode): string =>
+  typeof node.title === 'string' ? node.title : humanize(key);
+
 /**
- * The settings a view's option schema offers: its top-level leaves, then each object's leaves under its title, and
- * each preset-or-explicit choice under its own title.
- *
- * @public
+ * One level's settings: its leaves first, then each object under its title, and each preset-or-explicit choice under its
+ * own title. Inside an object, an object is a row that opens its own sub-view of groups, to any depth, so no setting a
+ * kernel declares is dropped for sitting deep.
  */
-export const kernelSettingsGroups = (schema: unknown, defaults: Record<string, unknown>): KernelSettingsGroup[] => {
-  const properties = (schema as SchemaNode | undefined)?.properties ?? {};
+const groupsAt = (
+  properties: Readonly<Record<string, SchemaNode>>,
+  prefix: readonly string[],
+  defaults: Record<string, unknown>,
+): KernelSettingsGroup[] => {
   const loose: Array<NumberField | BooleanField | EnumField> = [];
   const groups: KernelSettingsGroup[] = [];
   for (const [key, node] of Object.entries(properties)) {
-    const choice = toChoiceField(key, node);
+    const path = [...prefix, key];
+    const choice = toChoiceField(path, node);
     if (choice) {
       groups.push({ label: choice.label, fields: [choice] });
       continue;
     }
     if (node.type === 'object' && node.properties) {
-      const nested = (defaults[key] ?? node.default ?? {}) as Record<string, unknown>;
-      const fields = Object.entries(node.properties).flatMap(([leaf, child]) => {
-        const field = toField([key, leaf], child, nested[leaf]);
-        return field ? [field] : [];
-      });
+      const nested = asRecord(defaults[key] ?? node.default) ?? {};
+      const fields = Object.entries(node.properties).flatMap(
+        ([leaf, child]): Array<KernelSettingsGroup['fields'][number]> => {
+          const leafPath = [...path, leaf];
+          const leafChoice = toChoiceField(leafPath, child);
+          if (leafChoice) {
+            return [leafChoice];
+          }
+          if (child.type === 'object' && child.properties) {
+            const inner = groupsAt(child.properties, leafPath, asRecord(nested[leaf] ?? child.default) ?? {});
+            return inner.length > 0
+              ? [
+                  {
+                    kind: 'object',
+                    path: leafPath,
+                    label: titleOf(leaf, child),
+                    groups: inner,
+                  },
+                ]
+              : [];
+          }
+          const field = toField(leafPath, child, nested[leaf]);
+          return field ? [field] : [];
+        },
+      );
       if (fields.length > 0) {
-        groups.push({ label: typeof node.title === 'string' ? node.title : humanize(key), fields });
+        groups.push({ label: titleOf(key, node), fields });
       }
       continue;
     }
-    const field = toField([key], node, defaults[key]);
+    const field = toField(path, node, defaults[key]);
     if (field) {
       loose.push(field);
     }
   }
   return loose.length > 0 ? [{ label: undefined, fields: loose }, ...groups] : groups;
 };
+
+/**
+ * The settings a view's option schema offers: its top-level leaves, then each object's leaves under its title (an
+ * object inside one is a row that opens its own sub-view, recursively), and each preset-or-explicit choice under its
+ * own title.
+ *
+ * @public
+ */
+export const kernelSettingsGroups = (schema: unknown, defaults: Record<string, unknown>): KernelSettingsGroup[] =>
+  groupsAt((schema as SchemaNode | undefined)?.properties ?? {}, [], defaults);
 
 const readPath = (source: Record<string, unknown>, path: readonly string[]): unknown => {
   let value: unknown = source;
@@ -280,24 +334,35 @@ const readPath = (source: Record<string, unknown>, path: readonly string[]): unk
  * @public
  */
 export const withSetting = (
-  current: Readonly<{ values: Record<string, unknown>; defaults: Record<string, unknown> }>,
+  current: Readonly<{
+    values: Record<string, unknown>;
+    defaults: Record<string, unknown>;
+  }>,
   path: readonly string[],
   value: unknown,
 ): Record<string, unknown> => {
   const { values, defaults } = current;
-  const [key, leaf] = path;
+  const [key, ...rest] = path;
   if (key === undefined) {
     return values;
   }
   const merged = { ...defaults, ...values };
-  if (leaf === undefined) {
+  if (rest.length === 0) {
     if (value === undefined) {
       // An unset value is absent, so the kernel resolves it; a present `undefined` would not survive the record.
       return Object.fromEntries(Object.entries(merged).filter(([name]) => name !== key));
     }
     return { ...merged, [key]: value };
   }
-  const nested = { ...asRecord(defaults[key]), ...asRecord(values[key]), [leaf]: value };
+  // Each level merges only into an object: a preset string in the way is replaced, never merged.
+  const nested = withSetting(
+    {
+      values: asRecord(values[key]) ?? {},
+      defaults: asRecord(defaults[key]) ?? {},
+    },
+    rest,
+    value,
+  );
   return { ...merged, [key]: nested };
 };
 
@@ -312,7 +377,11 @@ export const countChangedSettings = (
   defaults: Record<string, unknown>,
 ): number =>
   groups
-    .flatMap((group) => group.fields)
+    .flatMap(function leaves(
+      group: KernelSettingsGroup,
+    ): Array<Exclude<KernelSettingsGroup['fields'][number], ObjectField>> {
+      return group.fields.flatMap((field) => (field.kind === 'object' ? field.groups.flatMap(leaves) : [field]));
+    })
     .filter((field) => {
       const value = readPath(values, field.path);
       return value !== undefined && !Object.is(value, readPath(defaults, field.path));
@@ -348,7 +417,11 @@ export function KernelSettings({
   const hasMenuReset = useViewerSettingsResetPart(changedCount > 0, onReset);
   const renderNumber = (
     field: NumberField,
-    row: Readonly<{ value: unknown; onValue: (next: number) => void; isInset?: boolean }>,
+    row: Readonly<{
+      value: unknown;
+      onValue: (next: number) => void;
+      isInset?: boolean;
+    }>,
   ): React.JSX.Element => {
     const onValueChange = (next: number): void => {
       // A typed value outside an exclusive bound is not a setting the kernel accepts.
@@ -477,46 +550,64 @@ export function KernelSettings({
       </Fragment>
     );
   };
+  const renderGroups = (levelGroups: readonly KernelSettingsGroup[]): React.JSX.Element[] =>
+    levelGroups.map((group) => (
+      /* The menu's own group: in a drawer its label sits over its cards, as every section's does. */
+      <DropdownMenuGroup key={group.label ?? ''} aria-label={group.label}>
+        {/* The group is named for assistive technology; its heading is for the eye. */}
+        {group.label ? <DropdownMenuLabel aria-hidden='true'>{group.label}</DropdownMenuLabel> : undefined}
+        {group.fields.map((field) => {
+          if (field.kind === 'boolean') {
+            return (
+              <DropdownMenuSwitchItem
+                key={field.path.join('.')}
+                isChecked={valueAt(field.path) === true}
+                onIsCheckedChange={(isChecked) => {
+                  onChange(withSetting({ values, defaults }, field.path, isChecked));
+                }}
+              >
+                {field.label}
+              </DropdownMenuSwitchItem>
+            );
+          }
+          if (field.kind === 'number') {
+            return renderNumber(field, {
+              value: valueAt(field.path),
+              onValue: (next) => {
+                onChange(withSetting({ values, defaults }, field.path, next));
+              },
+            });
+          }
+          if (field.kind === 'enum') {
+            return renderEnum(field);
+          }
+          if (field.kind === 'object') {
+            return renderObject(field);
+          }
+          return renderChoice(field);
+        })}
+      </DropdownMenuGroup>
+    ));
+  /* An object inside a group opens its own sub-view: pushed as a page in a sheet, a submenu on desktop. */
+  const renderObject = (field: ObjectField): React.JSX.Element => {
+    const changed = countChangedSettings(field.groups, values, defaults);
+    return (
+      <SettingsSubViewRow
+        key={field.path.join('.')}
+        label={field.label}
+        value={changed === 0 ? 'Defaults' : `${changed} changed`}
+      >
+        {renderGroups(field.groups)}
+      </SettingsSubViewRow>
+    );
+  };
   return (
     <SettingsSubViewRow
       icon={<Cpu />}
       label='Kernel settings'
       value={changedCount === 0 ? 'Defaults' : `${changedCount} changed`}
     >
-      {groups.map((group) => (
-        /* The menu's own group: in a drawer its label sits over its cards, as every section's does. */
-        <DropdownMenuGroup key={group.label ?? ''} aria-label={group.label}>
-          {/* The group is named for assistive technology; its heading is for the eye. */}
-          {group.label ? <DropdownMenuLabel aria-hidden='true'>{group.label}</DropdownMenuLabel> : undefined}
-          {group.fields.map((field) => {
-            if (field.kind === 'boolean') {
-              return (
-                <DropdownMenuSwitchItem
-                  key={field.path.join('.')}
-                  isChecked={valueAt(field.path) === true}
-                  onIsCheckedChange={(isChecked) => {
-                    onChange(withSetting({ values, defaults }, field.path, isChecked));
-                  }}
-                >
-                  {field.label}
-                </DropdownMenuSwitchItem>
-              );
-            }
-            if (field.kind === 'number') {
-              return renderNumber(field, {
-                value: valueAt(field.path),
-                onValue: (next) => {
-                  onChange(withSetting({ values, defaults }, field.path, next));
-                },
-              });
-            }
-            if (field.kind === 'enum') {
-              return renderEnum(field);
-            }
-            return renderChoice(field);
-          })}
-        </DropdownMenuGroup>
-      ))}
+      {renderGroups(groups)}
       {hasMenuReset ? undefined : (
         <>
           <DropdownMenuSeparator />

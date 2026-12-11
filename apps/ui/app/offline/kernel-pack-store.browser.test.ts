@@ -131,7 +131,7 @@ const bound = (value: unknown, target: unknown): unknown =>
 /** The page's Cache Storage, with some members of the named caches replaced; everything else is the page's own. */
 const proxiedCaches = (
   names: readonly string[],
-  members: (inner: Cache) => Partial<Pick<Cache, 'match' | 'put'>>,
+  members: (inner: Cache) => Partial<Pick<Cache, 'match' | 'put' | 'delete'>>,
 ): CacheStorage =>
   new Proxy(caches, {
     get(target, property) {
@@ -977,6 +977,26 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     expect(await update).toBeUndefined();
     expect(await updating.status('replicad')).toMatchObject({ pinned: false });
     expect(await updating.pinnedKernels()).toEqual([]);
+  });
+
+  it('should settle a prepare with its outcome when clearing a declined question fails', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const declined = new URL('/__tau/kernel-packs/declined/replicad', location.origin).href;
+    const store = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelStateCacheName], (inner) => ({
+        delete: async (request, options) => {
+          if (urlOf(request) === declined) {
+            throw new DOMException('The delete failed.', 'UnknownError');
+          }
+          return inner.delete(request, options);
+        },
+      })),
+    });
+
+    expect(await store.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
   });
 
   it('should restore a sealed pack in an older tab when the pointer’s index has no such kernel', async () => {

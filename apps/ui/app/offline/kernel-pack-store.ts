@@ -1266,8 +1266,13 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     prepareOptions?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<PrepareOutcome> => {
     // The person pinned, retried or chose "Download all": a data-saver question declined for this pin may ask again.
-    const state = await storage.open(kernelStateCacheName);
-    await state.delete(stateKey('declined', kernel));
+    // Best effort, so a prepare always settles with an outcome: a record left in place only keeps the question unasked.
+    try {
+      const state = await storage.open(kernelStateCacheName);
+      await state.delete(stateKey('declined', kernel));
+    } catch {
+      // Kept: the next prepare clears it.
+    }
     const outcome = await prepareWith(kernel, {
       ...(prepareOptions?.signal === undefined ? {} : { signal: prepareOptions.signal }),
       purpose: 'prepare',

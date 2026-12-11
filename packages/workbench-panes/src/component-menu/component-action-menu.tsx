@@ -1,6 +1,7 @@
-import { AtSign, Eye, EyeOff, FileBox, Focus, Maximize2, Rotate3d, RotateCcw, Target } from 'lucide-react';
+import { AtSign, Eye, EyeOff, FileBox, Focus, Info, Maximize2, Rotate3d, RotateCcw, Target } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
-import type { ComponentType } from 'react';
+import { createContext, useContext } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { GeometryComponentAppearance, GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
@@ -9,6 +10,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import {
@@ -132,6 +136,22 @@ type ViewerModelComponentActionItemProperties = {
 };
 
 /**
+ * The body of a part's Properties page, for a pane that shows a part's properties as a page of its ⋯ menu (the Model
+ * tree in a phone drawer, which has no Properties section). Without it the menu has no Properties row.
+ *
+ * @public
+ * @example <caption>Give the part menus below a Properties page.</caption>
+ * ```tsx
+ * <ModelComponentPropertiesPageContext value={(node) => <PartPropertiesPanel node={node} />}>
+ *   {tree}
+ * </ModelComponentPropertiesPageContext>
+ * ```
+ */
+export const ModelComponentPropertiesPageContext = createContext<
+  ((node: GeometryComponentNode) => ReactNode) | undefined
+>(undefined);
+
+/**
  * A part's menu behind its "Actions for <name>" button: a row's ellipsis, or whatever `children` the host draws.
  *
  * @param props - The part, its unit's state, the host verbs, the trigger button's class and its content.
@@ -143,6 +163,7 @@ export function ModelComponentActionDropdown({
   children,
   ...data
 }: ModelComponentActionDropdownProperties): React.JSX.Element {
+  const renderPropertiesPage = useContext(ModelComponentPropertiesPageContext);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -160,7 +181,7 @@ export function ModelComponentActionDropdown({
         className='min-w-56'
         onEscapeKeyDown={preventMenuSliderEscapeDismissal}
       >
-        {modelComponentDropdownItems(data)}
+        {modelComponentDropdownItems(data, renderPropertiesPage?.(data.node))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -189,14 +210,25 @@ export function ModelComponentActionContextContent({
  * separator and parts its cards there, where a component's would sit inside one card.
  *
  * @param data - The part, its unit's state and the host verbs.
+ * @param propertiesPage - The part's Properties page body, if the pane gives its menus one.
  * @returns The menu's parts.
  */
-function modelComponentDropdownItems(data: ModelComponentActionMenuData): React.JSX.Element {
+function modelComponentDropdownItems(data: ModelComponentActionMenuData, propertiesPage: ReactNode): React.JSX.Element {
   const descriptors = buildModelComponentActionDescriptors(data);
 
   return (
     <>
       <ModelComponentMenuHeader node={data.node} quantity={data.quantity} Row={DropdownMenuDisclosureItem} />
+      {propertiesPage === undefined ? null : (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Info className='size-3.5' />
+            Properties
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent title='Properties'>{propertiesPage}</DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+      {propertiesPage === undefined ? null : <DropdownMenuSeparator />}
       {descriptors.map((descriptor) => renderDropdownActionDescriptor(descriptor))}
     </>
   );

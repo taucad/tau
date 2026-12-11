@@ -67,12 +67,6 @@ type Entry = Readonly<{
 
 const projectRoute = 'apps/ui/app/routes/w.$workspace.$project';
 
-/** No hosted guard: the pane renders its `Paneview` (one section per model) in a phone drawer too. */
-const stacksSectionsOnPhone: Evidence = {
-  pattern: /<Paneview\b/u,
-  says: 'renders a Paneview and is not hosted-guarded',
-};
-
 /**
  * Every importer of an arrangement module, repo-relative, with its reviewed reason. Test files are not scanned.
  */
@@ -142,7 +136,26 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   // Hosted-guarded panes.
   [
     'packages/workbench-panes/src/parameters/parameters-pane.tsx',
-    { reason: 'hosted-guarded', why: 'Parameters: one model with a title pill under a hosted header' },
+    { reason: 'hosted-guarded', why: 'Parameters: the shared hosted-unit pane under a hosted header' },
+  ],
+  [
+    'packages/workbench-panes/src/model/model-pane.tsx',
+    {
+      reason: 'hosted-guarded',
+      why: 'Model tree: the shared hosted-unit pane under a hosted header; Properties is a page of the part ⋯ menu',
+    },
+  ],
+  [
+    'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
+    { reason: 'hosted-guarded', why: 'Kinematics: the shared hosted-unit pane under a hosted header' },
+  ],
+  [
+    `${projectRoute}/chat-console.tsx`,
+    { reason: 'hosted-guarded', why: 'Console: the shared hosted-unit pane under a hosted header' },
+  ],
+  [
+    `${projectRoute}/chat-kernel.tsx`,
+    { reason: 'hosted-guarded', why: 'Telemetry: the shared hosted-unit pane under a hosted header' },
   ],
   // Phone-projected docks.
   [
@@ -152,33 +165,6 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
       why: 'the viewer: the shared Dockview wrapper shows one group under md, the active view’s or the last one’s',
       evidence: { pattern: /isShownOnPhones=\{isViewPanel\}/u, says: 'tells the wrapper which panels are views' },
     },
-  ],
-  // Pending: each change named here removes its entry.
-  [
-    'packages/workbench-panes/src/model/model-pane.tsx',
-    {
-      reason: 'pending-pr3a',
-      why: 'Model tree stacks one section per model plus Properties',
-      evidence: stacksSectionsOnPhone,
-    },
-  ],
-  [
-    'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
-    {
-      reason: 'pending-pr3a',
-      /* Under a hosted header it already shows one unit (`units.length > 0 && isHosted`), a guard the hosted-guard
-       * check does not read; pr3a moves the entry with the Model tree's. */
-      why: 'Kinematics stacks one section per model off a hosted header',
-      evidence: stacksSectionsOnPhone,
-    },
-  ],
-  [
-    `${projectRoute}/chat-console.tsx`,
-    { reason: 'pending-pr3b', why: 'Console stacks one section per model', evidence: stacksSectionsOnPhone },
-  ],
-  [
-    `${projectRoute}/chat-kernel.tsx`,
-    { reason: 'pending-pr3b', why: 'Telemetry stacks one section per model', evidence: stacksSectionsOnPhone },
   ],
 ]);
 
@@ -192,13 +178,12 @@ const reviewedStripClassFiles: ReadonlyMap<string, Reason> = new Map<string, Rea
 ]);
 
 /**
- * Every file that renders a `ToggleGroup`: `value` where it sets one value and fits its row, or pending where it swaps
- * the view under it or scrolls sideways on a phone.
+ * Every file that renders a `ToggleGroup`: `value` where it sets one value and fits its row, `hosted-guarded` where it
+ * swaps the view under it only off a hosted header (under one the choice is a page of the header's ⋯), or pending
+ * where it swaps the view under it or scrolls sideways on a phone.
  */
-const reviewedToggleGroups: ReadonlyMap<string, 'value' | `pending-${string}`> = new Map<
-  string,
-  'value' | `pending-${string}`
->([
+type ToggleGroupReason = 'value' | 'hosted-guarded' | `pending-${string}`;
+const reviewedToggleGroups: ReadonlyMap<string, ToggleGroupReason> = new Map<string, ToggleGroupReason>([
   ['packages/ui/src/components/dropdown-menu.tsx', 'value'],
   ['packages/viewer/src/cad/section-tool-row.tsx', 'value'],
   ['apps/ui/app/components/machines/machine-controls.tsx', 'value'],
@@ -212,8 +197,8 @@ const reviewedToggleGroups: ReadonlyMap<string, 'value' | `pending-${string}`> =
   [`${projectRoute}/chat-revisions.tsx`, 'value'],
   /* The model picker's settings: one value per row. */
   ['apps/ui/app/components/chat/chat-agent-sheet.tsx', 'value'],
-  /* Trace or Timeline swaps the view under it; it moves behind ⋯ with the hosted-unit pane. */
-  [`${projectRoute}/chat-kernel-traces.tsx`, 'pending-pr3b'],
+  /* Trace or Timeline swaps the view under it; under a hosted header it is the View page of the ⋯ menu. */
+  [`${projectRoute}/chat-kernel-traces.tsx`, 'hosted-guarded'],
 ]);
 
 const isSourceFile = (name: string): boolean =>
@@ -277,10 +262,10 @@ const importers: ReadonlyMap<string, readonly string[]> = new Map(
     .filter(([, modules]) => modules.length > 0),
 );
 
-/** The local components whose body renders `<Paneview`: the name of the last declaration above each use. */
-function paneviewRenderers(source: string): string[] {
+/** The local components whose body renders `<tag`: the name of the last declaration above each use. */
+function renderersOf(source: string, tag: string): string[] {
   const names = new Set<string>();
-  for (const use of source.matchAll(/<Paneview\b/gu)) {
+  for (const use of source.matchAll(new RegExp(String.raw`<${tag}\b`, 'gu'))) {
     const before = source.slice(0, use.index);
     const declarations = [...before.matchAll(/(?:function\s+(\w+)\s*\(|const\s+(\w+)\s*=\s*(?:memo\()?\()/gu)];
     const last = declarations.at(-1);
@@ -293,10 +278,10 @@ function paneviewRenderers(source: string): string[] {
 }
 
 /**
- * Whether a pane returns early under a hosted header before it renders its `Paneview`: `const hosted =
- * useIsPaneHeaderHosted()`, then `if (hosted) { return … }` that renders no `Paneview`, then the `Paneview` renderer.
+ * Whether a pane returns early under a hosted header before it renders its `Paneview` (or another `tag`): `const hosted
+ * = useIsPaneHeaderHosted()`, then `if (hosted) { return … }` that renders no `tag`, then the `tag` renderer.
  */
-function isHostedGuarded(source: string): boolean {
+function isHostedGuarded(source: string, tag = 'Paneview'): boolean {
   const hook = /const (\w+) = useIsPaneHeaderHosted\(\);/u.exec(source);
   if (hook === null) {
     return false;
@@ -306,9 +291,9 @@ function isHostedGuarded(source: string): boolean {
   if (guard === null) {
     return false;
   }
-  const renderers = paneviewRenderers(source);
+  const renderers = renderersOf(source, tag);
   const hostedBranch = guard[1]!;
-  if (hostedBranch.includes('<Paneview') || renderers.some((name) => hostedBranch.includes(`<${name}`))) {
+  if (hostedBranch.includes(`<${tag}`) || renderers.some((name) => hostedBranch.includes(`<${name}`))) {
     return false;
   }
   const unhostedStart = guard.index + guard[0].length;
@@ -398,6 +383,15 @@ describe('one thing at a time (Mobile UI Policy, Rule 14)', () => {
       .toSorted();
     expect(rendering).toEqual([...reviewedToggleGroups.keys()].toSorted());
   });
+
+  it.each([...reviewedToggleGroups].filter(([, reason]) => reason === 'hosted-guarded'))(
+    'should render the %s ToggleGroup only off a hosted header',
+    (path) => {
+      expect(isHostedGuarded(sourceOf(path), 'ToggleGroup'), `${path} returns its ⋯ items under a hosted header`).toBe(
+        true,
+      );
+    },
+  );
 
   it('should name a change for every pending entry', () => {
     const reasons = [...reviewed.values(), ...[...reviewedToggleGroups.values()].map((reason) => ({ reason }))].map(

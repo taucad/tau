@@ -39,7 +39,7 @@ import { PaneButton } from '#components/pane-button.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 import { Paneview } from '#paneview/paneview.jsx';
 import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
-import { HostedUnitPicker } from '#paneview/hosted-unit-picker.jsx';
+import { HostedUnitPane } from '#paneview/hosted-unit.jsx';
 import {
   PaneviewHeader,
   PaneviewHeaderAction,
@@ -708,53 +708,48 @@ function HostedEntryActions({
 }
 
 /**
- * The pane under a hosted header: one entry's parameters, with its actions in the header's end slot and, when the pane
- * has several units, a unit picker as the header's title. No paneview header of its own.
+ * The pane under a hosted header: the shared hosted-unit pane with one entry's parameters, its actions in the header's
+ * end slot and, with several models, the model pill as the header's title. No paneview header of its own.
  *
- * @param props - The units, the main entry and the filter.
+ * @param props - The units and the filter.
  * @returns The hosted pane body.
  */
 function HostedParameters({
   units,
-  mainEntryPath,
   filterTerm,
 }: {
   readonly units: readonly WorkbenchUnit[];
-  readonly mainEntryPath: string | undefined;
   readonly filterTerm: string;
 }): React.JSX.Element {
-  const [chosenEntryPath, setChosenEntryPath] = useState(mainEntryPath);
   const [isAllExpanded, setIsAllExpanded] = useState(true);
-  const entryPath = units.find((unit) => unit.entryPath === chosenEntryPath)?.entryPath ?? units[0]!.entryPath;
   return (
-    <>
-      {units.length > 1 ? (
-        <PaneHeaderFill name='title'>
-          <HostedUnitPicker
-            units={units}
-            entryPath={entryPath}
-            description='Choose the unit whose parameters to show.'
-            onSelect={setChosenEntryPath}
-          />
-        </PaneHeaderFill>
-      ) : null}
-      <PaneHeaderFill name='end'>
-        <HostedEntryActions
-          entryPath={entryPath}
-          isAllExpanded={isAllExpanded}
-          onToggleAllExpanded={() => {
-            setIsAllExpanded((current) => !current);
-          }}
-        />
-      </PaneHeaderFill>
-      {/* A phone page's cards keep their own 16 px from the drawer's sides. */}
-      <div
-        data-slot='parameters-hosted-entry'
-        className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2 max-md:px-0 max-md:pt-2'
-      >
-        <EntryParameters key={entryPath} entryPath={entryPath} filterTerm={filterTerm} isAllExpanded={isAllExpanded} />
-      </div>
-    </>
+    <HostedUnitPane units={units} description='Choose the model whose parameters to show.'>
+      {({ entryPath }) => (
+        <>
+          <PaneHeaderFill name='end'>
+            <HostedEntryActions
+              entryPath={entryPath}
+              isAllExpanded={isAllExpanded}
+              onToggleAllExpanded={() => {
+                setIsAllExpanded((current) => !current);
+              }}
+            />
+          </PaneHeaderFill>
+          {/* A phone page's cards keep their own 16 px from the drawer's sides. */}
+          <div
+            data-slot='parameters-hosted-entry'
+            className='flex size-full min-h-0 flex-col overflow-y-auto px-2 pb-2 max-md:px-0 max-md:pt-2'
+          >
+            <EntryParameters
+              key={entryPath}
+              entryPath={entryPath}
+              filterTerm={filterTerm}
+              isAllExpanded={isAllExpanded}
+            />
+          </div>
+        </>
+      )}
+    </HostedUnitPane>
   );
 }
 
@@ -844,7 +839,7 @@ function ParametersContent({ filterTerm }: { readonly filterTerm: string }): Rea
   }
 
   if (isHosted) {
-    return <HostedParameters units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;
+    return <HostedParameters units={units} filterTerm={filterTerm} />;
   }
 
   return <ParametersPaneview units={units} mainEntryPath={mainEntryPath} filterTerm={filterTerm} />;

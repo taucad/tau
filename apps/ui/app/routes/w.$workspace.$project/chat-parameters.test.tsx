@@ -608,7 +608,7 @@ describe('ChatParameters', () => {
 
     const header = screen.getByTestId('panel-header');
     expect(within(header).queryByText('Parameters')).not.toBeInTheDocument();
-    const capsule = within(header).getByRole('button', { name: 'Compilation unit: main.ts' });
+    const capsule = within(header).getByRole('button', { name: 'Model: main.ts' });
     expect(capsule).toHaveAttribute('data-title-capsule');
   });
 

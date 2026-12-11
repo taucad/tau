@@ -28,6 +28,9 @@ import {
   getInitialPanelOptions,
 } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
 import { PaneSurface } from '@taucad/workbench-panes/components/pane-surface';
+import { HostedUnitPane } from '@taucad/workbench-panes/paneview/hosted-unit';
+import { useIsPaneHeaderHosted } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 
 // ---------------------------------------------------------------------------
 // Paneview panel body: timing for a single geometry unit
@@ -37,11 +40,13 @@ type KernelPanelParams = {
   entryPath: string;
   cadRef: ActorRefFrom<typeof cadMachine>;
   query: string;
+  /** Under a hosted header the unit fills the drawer, with no section card. */
+  isHosted?: boolean;
 };
 
 function KernelPanelBody({ params }: { readonly params: KernelPanelParams }): React.JSX.Element {
   return (
-    <div data-slot='telemetry-unit-surface' className={cn('h-full', paneviewAttachedBodyClassName)}>
+    <div data-slot='telemetry-unit-surface' className={cn('h-full', !params.isHosted && paneviewAttachedBodyClassName)}>
       <GeometryUnitTiming key={actorSessionIdOf(params.cadRef)} cadRef={params.cadRef} query={params.query} />
     </div>
   );
@@ -145,12 +150,53 @@ function KernelPaneview({
 // Kernel content
 // ---------------------------------------------------------------------------
 
+/** No pane source: the telemetry only needs the host's models, the model on screen and their icons. */
+const noPaneSources = {};
+
+/**
+ * One model's telemetry under a hosted header (a phone drawer): the shared hosted-unit pane, the model pill as the
+ * title when there are several (Mobile UI Policy, Rule 14).
+ *
+ * @param props - The models' geometry units, the main entry and the filter.
+ * @returns The hosted telemetry.
+ */
+function HostedKernel({
+  entries,
+  mainEntryPath,
+  query,
+}: {
+  readonly entries: Array<[string, ActorRefFrom<typeof cadMachine>]>;
+  readonly mainEntryPath: string;
+  readonly query: string;
+}): React.JSX.Element {
+  const sortedEntries = useMemo(() => sortGeometryUnitEntries(entries, mainEntryPath), [entries, mainEntryPath]);
+  const units = useMemo(
+    () => sortedEntries.map(([entryPath]) => ({ entryPath, graphicsRef: undefined })),
+    [sortedEntries],
+  );
+  const cadReferences = useMemo(() => new Map(sortedEntries), [sortedEntries]);
+  return (
+    <ProjectWorkbenchPanesHost sources={noPaneSources}>
+      <HostedUnitPane units={units} description='Choose the model whose telemetry to show.'>
+        {({ entryPath }) => {
+          const cadRef = cadReferences.get(entryPath)!;
+          return <KernelPanelBody key={entryPath} params={{ entryPath, cadRef, query, isHosted: true }} />;
+        }}
+      </HostedUnitPane>
+    </ProjectWorkbenchPanesHost>
+  );
+}
+
 function TelemetryPaneviewContent({ query }: { readonly query: string }): React.JSX.Element {
   const { geometryUnits, mainEntryPath } = useProject();
+  const isHosted = useIsPaneHeaderHosted();
   const entries = useMemo(() => [...geometryUnits.entries()], [geometryUnits]);
 
   if (entries.length === 0) {
     return <p className='p-4 text-center text-xs text-muted-foreground'>No geometry units.</p>;
+  }
+  if (isHosted) {
+    return <HostedKernel entries={entries} mainEntryPath={mainEntryPath} query={query} />;
   }
 
   return <KernelPaneview entries={entries} mainEntryPath={mainEntryPath} query={query} />;

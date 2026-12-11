@@ -4,6 +4,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Download,
+  Eye,
   ListFilter,
   Settings2,
 } from 'lucide-react';
@@ -24,9 +25,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
+import { useIsPaneHeaderHosted } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { PaneHeaderMenuFill } from '#components/ui/floating-panel.js';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
@@ -633,17 +640,7 @@ export function TimelineView({
   );
 }
 
-export function TraceToolbar({
-  viewMode,
-  displaySettings,
-  filters,
-  isAllCollapsed,
-  onViewModeChange,
-  onDisplaySettingsChange,
-  onFiltersChange,
-  onToggleCollapseAll,
-  onExport,
-}: {
+type TraceToolbarProperties = {
   readonly viewMode: ViewMode;
   readonly displaySettings: DisplaySettings;
   readonly filters: FilterCondition[];
@@ -653,7 +650,19 @@ export function TraceToolbar({
   readonly onFiltersChange: (filters: FilterCondition[]) => void;
   readonly onToggleCollapseAll: () => void;
   readonly onExport: () => void;
-}): React.JSX.Element {
+};
+
+function TraceToolbarRow({
+  viewMode,
+  displaySettings,
+  filters,
+  isAllCollapsed,
+  onViewModeChange,
+  onDisplaySettingsChange,
+  onFiltersChange,
+  onToggleCollapseAll,
+  onExport,
+}: TraceToolbarProperties): React.JSX.Element {
   const activeFilterCount = filters.filter(({ value }) => value !== '').length;
 
   return (
@@ -704,39 +713,7 @@ export function TraceToolbar({
             </PaneButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='min-w-44'>
-            <DropdownMenuCheckboxItem
-              checked={displaySettings.showLatency}
-              onSelect={(event) => {
-                event.preventDefault();
-              }}
-              onCheckedChange={(checked) => {
-                onDisplaySettingsChange({ ...displaySettings, showLatency: Boolean(checked) });
-              }}
-            >
-              Show Total
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={displaySettings.showSelfTime}
-              onSelect={(event) => {
-                event.preventDefault();
-              }}
-              onCheckedChange={(checked) => {
-                onDisplaySettingsChange({ ...displaySettings, showSelfTime: Boolean(checked) });
-              }}
-            >
-              Show Own Time
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Visibility</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={displaySettings.visibility}
-              onValueChange={(value) => {
-                onDisplaySettingsChange({ ...displaySettings, visibility: value as 'all' | 'relevant' });
-              }}
-            >
-              <DropdownMenuRadioItem value='all'>All spans</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value='relevant'>Most relevant</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
+            <DisplaySettingsItems displaySettings={displaySettings} onDisplaySettingsChange={onDisplaySettingsChange} />
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -753,5 +730,138 @@ export function TraceToolbar({
         </PaneButton>
       </div>
     </div>
+  );
+}
+
+/**
+ * The trace's display settings as menu rows: the column switches and the span visibility, each with its check.
+ *
+ * @param props - The settings and how to change them.
+ * @returns The rows.
+ */
+function DisplaySettingsItems({
+  displaySettings,
+  onDisplaySettingsChange,
+}: Pick<TraceToolbarProperties, 'displaySettings' | 'onDisplaySettingsChange'>): React.JSX.Element {
+  return (
+    <>
+      <DropdownMenuCheckboxItem
+        checked={displaySettings.showLatency}
+        onSelect={(event) => {
+          event.preventDefault();
+        }}
+        onCheckedChange={(checked) => {
+          onDisplaySettingsChange({ ...displaySettings, showLatency: Boolean(checked) });
+        }}
+      >
+        Show Total
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuCheckboxItem
+        checked={displaySettings.showSelfTime}
+        onSelect={(event) => {
+          event.preventDefault();
+        }}
+        onCheckedChange={(checked) => {
+          onDisplaySettingsChange({ ...displaySettings, showSelfTime: Boolean(checked) });
+        }}
+      >
+        Show Own Time
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Visibility</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={displaySettings.visibility}
+        onValueChange={(value) => {
+          onDisplaySettingsChange({ ...displaySettings, visibility: value as 'all' | 'relevant' });
+        }}
+      >
+        <DropdownMenuRadioItem value='all'>All spans</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value='relevant'>Most relevant</DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
+
+/**
+ * The trace's controls. Under a hosted header (a phone drawer) they fold behind the header's ⋯ (Mobile UI Policy,
+ * Rules 6a and 14): View (Trace or Timeline, as check rows), Filter spans, Display, Export and Collapse all; no
+ * toolbar or view switch sits under the header. Elsewhere they are the toolbar row.
+ *
+ * @param properties - The view, settings and filters, and how to change them.
+ * @returns The ⋯ items in the host's header, or the toolbar row.
+ */
+export function TraceToolbar(properties: TraceToolbarProperties): React.JSX.Element {
+  const isHosted = useIsPaneHeaderHosted();
+  if (isHosted) {
+    return <HostedTraceMenu {...properties} />;
+  }
+  return <TraceToolbarRow {...properties} />;
+}
+
+function HostedTraceMenu({
+  viewMode,
+  displaySettings,
+  filters,
+  isAllCollapsed,
+  onViewModeChange,
+  onDisplaySettingsChange,
+  onFiltersChange,
+  onToggleCollapseAll,
+  onExport,
+}: TraceToolbarProperties): React.JSX.Element {
+  const activeFilterCount = filters.filter(({ value }) => value !== '').length;
+  return (
+    <PaneHeaderMenuFill title='Telemetry'>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger textValue='View'>
+          <Eye />
+          <span>View</span>
+          <span className='ml-auto text-muted-foreground'>{viewMode === 'trace' ? 'Trace' : 'Timeline'}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuRadioGroup
+            value={viewMode}
+            onValueChange={(value) => {
+              onViewModeChange(value as ViewMode);
+            }}
+          >
+            <DropdownMenuRadioItem value='trace'>Trace</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value='timeline'>Timeline</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger textValue='Filter spans'>
+          <ListFilter />
+          <span>Filter spans</span>
+          {activeFilterCount > 0 ? (
+            <span className='ml-auto text-muted-foreground tabular-nums'>{activeFilterCount}</span>
+          ) : null}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <div className='p-3'>
+            <TraceConditionPicker conditions={filters} onChange={onFiltersChange} />
+          </div>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger textValue='Display'>
+          <Settings2 />
+          <span>Display</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DisplaySettingsItems displaySettings={displaySettings} onDisplaySettingsChange={onDisplaySettingsChange} />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={onExport}>
+        <Download />
+        <span>Export trace</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onToggleCollapseAll}>
+        {isAllCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+        <span>{isAllCollapsed ? 'Expand all spans' : 'Collapse all spans'}</span>
+      </DropdownMenuItem>
+    </PaneHeaderMenuFill>
   );
 }

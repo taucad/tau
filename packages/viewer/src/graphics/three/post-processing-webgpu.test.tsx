@@ -355,6 +355,7 @@ const mocks = vi.hoisted(() => {
 // parity captures and page-background.browser.test.ts.
 vi.mock('#graphics/three/page-background-output.js', () => ({
   createPageBackground: () => (_uv: unknown, toneMapped: unknown) => toneMapped,
+  createSceneBackgroundNode: () => undefined,
 }));
 
 vi.mock('@react-three/fiber', () => ({

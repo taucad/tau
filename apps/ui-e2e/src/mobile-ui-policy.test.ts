@@ -154,22 +154,12 @@ const probeOneThing = (): Array<{ kind: OneThingViolation; what: string }> => {
   return found;
 };
 
-/** The changes that remove today's offenders (Rule 14's **Not yet conforming**; the PR plan of the no-tabs design). */
-const hostedUnitPane = 'pending-pr3a: Model tree and Kinematics show one model behind the title pill';
-
 /**
  * Surfaces that still draw what Rule 14 forbids, by `<surface id>/<state>`: each kind with the change that removes it.
  * At 390×844 a surface's violation kinds equal its entry's exactly, so the change that fixes one fails here until it
  * deletes its kind; at the other phone widths they stay within it.
  */
-const pendingOneThing: Readonly<Record<string, Readonly<Partial<Record<OneThingViolation, string>>>>> = {
-  /* The seeded desktop arrangement: the viewer shows one group and a phone writes no layout (#3628); Kinematics still
-   * stacks one section per model. */
-  'desktop-arrangement/model-tree': { 'pane-header': hostedUnitPane },
-  'desktop-arrangement/kinematics': { sash: hostedUnitPane, 'pane-header': hostedUnitPane },
-  /* One model still draws its section header and a Properties section. */
-  'panes-model/model': { 'pane-header': hostedUnitPane },
-};
+const pendingOneThing: Readonly<Record<string, Readonly<Partial<Record<OneThingViolation, string>>>>> = {};
 
 /** The violation kinds a probe found, sorted and unique. */
 const kindsOf = (found: ReadonlyArray<{ kind: OneThingViolation }>): OneThingViolation[] =>

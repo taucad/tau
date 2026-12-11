@@ -271,6 +271,35 @@ describe('ChatConsole', () => {
     expect(screen.getByText('No logs yet.')).toBeInTheDocument();
   });
 
+  it('fills a hosting drawer with one model’s logs and puts the model pill in its title (Rule 14)', async () => {
+    geometryUnits = new Map([
+      ['helper.ts', cadRef],
+      ['main.ts', cadRef],
+    ]);
+    logRef.send({ type: 'addLog', message: 'main output', options: { level: 'info', origin: { file: 'main.ts' } } });
+    logRef.send({
+      type: 'addLog',
+      message: 'helper output',
+      options: { level: 'info', origin: { file: 'helper.ts' } },
+    });
+    const { ChatConsole } = await import('./chat-console.js');
+    render(
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='title' />
+        </header>
+        <ChatConsole />
+      </PaneHeaderSlots>,
+    );
+
+    expect(await screen.findByRole('log', { name: 'Console logs for main.ts' })).toHaveTextContent('main output');
+    expect(screen.queryAllByTestId(/^console-pane-/u)).toEqual([]);
+    expect(screen.queryByRole('log', { name: 'Console logs for helper.ts' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('host-header')).toContainElement(
+      await screen.findByRole('button', { name: 'Model: main.ts' }),
+    );
+  });
+
   it('follows new output only at the bottom and offers recovery after scrolling away', async () => {
     geometryUnits = new Map([['main.ts', cadRef]]);
     logRef.send({ type: 'addLog', message: 'rendered', options: { level: 'info', origin: { file: 'main.ts' } } });

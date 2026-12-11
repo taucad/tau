@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Box, Eye } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom } from 'xstate';
 import type { PaneviewPanelApi } from 'dockview-react';
 import type { GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
 import { Button } from '@taucad/ui/components/button';
+import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
+import type { ComboBoxGroup } from '@taucad/ui/components/combobox-responsive';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { PaneVirtualList } from '@taucad/ui/components/pane-virtual-list';
@@ -21,7 +24,8 @@ import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { ModelComponentTarget, ModelThumbnailRequest, ModelThumbnails } from '#model/model-source.js';
 import { ComponentRow } from '#model/component-row.jsx';
-import { getVisibleModelComponents } from '#model/visible-components.js';
+import { ModelComponentPropertiesPageContext } from '#component-menu/component-action-menu.jsx';
+import { getVisibleModelComponents, isPreviewablePart } from '#model/visible-components.js';
 import {
   PaneviewHeader,
   PaneviewHeaderAction,
@@ -30,6 +34,8 @@ import {
 } from '#paneview/paneview-header.jsx';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 import { PaneSurface } from '#components/pane-surface.jsx';
+import { PaneButton } from '#components/pane-button.jsx';
+import { ControlSurface } from '@taucad/ui/components/control-surface';
 
 /* Rows this far beyond either edge of the pane mount and request their previews, so a row is usually ready
    before it scrolls into view: about six 80 px rows. */
@@ -55,6 +61,11 @@ export type ModelPaneviewPanelParams = {
   query: string;
   revealTarget?: ModelComponentRevealTarget;
   onReveal?: (target: ModelComponentTarget) => void;
+  /**
+   * Under a hosted header (a phone drawer): the unit fills the drawer, with no section card, its parts' properties are a
+   * page of each part's ⋯ menu, and its Missing parts a pushed list of rows.
+   */
+  isHosted?: boolean;
   onSelectionChange?: (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => void;
   onPreviewChange?: (change: {
     readonly unitId: string;
@@ -118,7 +129,7 @@ function useModelUnitId(entryPath: string, graphicsRef: GraphicsRef): string {
  */
 export function ModelPaneviewPanel({ params }: { readonly params: ModelPaneviewPanelParams }): React.JSX.Element {
   if (!params.graphicsRef) {
-    return <ModelPaneviewPanelSurface entryPath={params.entryPath} />;
+    return <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} />;
   }
 
   return <LiveModelPaneviewPanel params={params} graphicsRef={params.graphicsRef} />;
@@ -137,7 +148,7 @@ function LiveModelPaneviewPanel({
   );
 
   if (!modelRef) {
-    return <ModelPaneviewPanelSurface entryPath={params.entryPath} />;
+    return <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} />;
   }
 
   return <LiveComponentTree params={params} graphicsRef={graphicsRef} modelRef={modelRef} />;
@@ -334,46 +345,98 @@ function LiveComponentTree({
     }
   }, [currentSelection, failDecode, markDecoded, params.onPreviewChange, retryPreview, selectedPreview, unitId]);
 
+  const openPartGallery = source?.openPartGallery;
+  const renderPropertiesPage = useCallback(
+    (node: GeometryComponentNode): ReactNode => {
+      const preview = previews.get(node.id);
+      const bytes = preview?.bytes;
+      return (
+        <PartPropertiesPanel
+          node={node}
+          entryPath={params.entryPath}
+          preview={preview}
+          onOpenPreview={
+            openPartGallery && isPreviewablePart(node)
+              ? (origin) => {
+                  openPartGallery({ graphicsRef, unitId, componentId: node.id, source: 'explorer', origin });
+                }
+              : undefined
+          }
+          onRetryPreview={() => {
+            retryPreview(node.id);
+          }}
+          onPreviewDecodeError={
+            bytes
+              ? () => {
+                  failDecode(node.id, bytes);
+                }
+              : undefined
+          }
+          onPreviewDecoded={
+            bytes
+              ? () => {
+                  markDecoded(node.id, bytes);
+                }
+              : undefined
+          }
+        />
+      );
+    },
+    [failDecode, graphicsRef, markDecoded, openPartGallery, params.entryPath, previews, retryPreview, unitId],
+  );
+
   if (!manifest || !root || childCount === 0) {
-    return <ModelPaneviewPanelSurface entryPath={params.entryPath} />;
+    return <ModelPaneviewPanelSurface entryPath={params.entryPath} isHosted={params.isHosted} />;
   }
 
-  return (
+  const missingParts = params.isHosted ? (
+    <HostedMissingParts
+      manifest={manifest}
+      ids={leafPartIds}
+      graphicsRef={graphicsRef}
+      unitId={unitId}
+      entryPath={params.entryPath}
+      onReveal={params.onReveal}
+    />
+  ) : (
+    <Collapsible>
+      {/* Under a coarse pointer the footer pads Missing by 10 px above and below, so its 44 px target fits inside
+              the footer, under its 1 px rule (Rule 1). */}
+      <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:py-2.5'>
+        <span className='truncate'>Weight · 0 of {leafPartIds.length} parts known</span>
+        <span className='shrink-0 font-mono'>Unknown</span>
+        {leafPartIds.length > 0 ? (
+          <CollapsibleTrigger
+            className={cn(
+              /* A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row:
+                     under a coarse pointer it is at least 44 px wide, so its target needs no reach along the row. */
+              'touch-target shrink-0 rounded-sm touch-reach-y-2.5 focus-visible:focus-outline pointer-coarse:min-h-6 pointer-coarse:min-w-11 max-md:shape-round',
+              textLinkVariants(),
+            )}
+          >
+            Missing
+          </CollapsibleTrigger>
+        ) : undefined}
+      </div>
+      <CollapsibleContent className='border-t p-1'>
+        <MissingPartList
+          manifest={manifest}
+          ids={leafPartIds}
+          graphicsRef={graphicsRef}
+          unitId={unitId}
+          entryPath={params.entryPath}
+          onReveal={params.onReveal}
+        />
+      </CollapsibleContent>
+    </Collapsible>
+  );
+
+  const tree = (
     <ModelPaneviewPanelSurface
       entryPath={params.entryPath}
+      isHosted={params.isHosted}
       contentRef={attachScroller}
-      footer={
-        <Collapsible>
-          {/* Under a coarse pointer the footer pads Missing by 10 px above and below, so its 44 px target fits inside
-              the footer, under its 1 px rule (Rule 1). */}
-          <div className='flex min-w-0 items-center justify-between gap-2 border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:py-2.5'>
-            <span className='truncate'>Weight · 0 of {leafPartIds.length} parts known</span>
-            <span className='shrink-0 font-mono'>Unknown</span>
-            {leafPartIds.length > 0 ? (
-              <CollapsibleTrigger
-                className={cn(
-                  /* A 24 px chip at phone width, round (Rule 3), with a 44 px target inside the footer's touch row:
-                     under a coarse pointer it is at least 44 px wide, so its target needs no reach along the row. */
-                  'touch-target shrink-0 rounded-sm touch-reach-y-2.5 focus-visible:focus-outline pointer-coarse:min-h-6 pointer-coarse:min-w-11 max-md:shape-round',
-                  textLinkVariants(),
-                )}
-              >
-                Missing
-              </CollapsibleTrigger>
-            ) : undefined}
-          </div>
-          <CollapsibleContent className='border-t p-1'>
-            <MissingPartList
-              manifest={manifest}
-              ids={leafPartIds}
-              graphicsRef={graphicsRef}
-              unitId={unitId}
-              entryPath={params.entryPath}
-              onReveal={params.onReveal}
-            />
-          </CollapsibleContent>
-        </Collapsible>
-      }
+      footer={missingParts}
     >
       {normalizedQuery && visibleNodes.length === 0 ? (
         <ExplorerNoMatchesState />
@@ -401,14 +464,21 @@ function LiveComponentTree({
       )}
     </ModelPaneviewPanelSurface>
   );
+  return params.isHosted ? (
+    <ModelComponentPropertiesPageContext value={renderPropertiesPage}>{tree}</ModelComponentPropertiesPageContext>
+  ) : (
+    tree
+  );
 }
 
 function ModelPaneviewPanelSurface({
   entryPath,
+  isHosted = false,
   children,
   footer,
   contentRef,
 }: {
+  readonly isHosted?: boolean;
   /** The unit's entry, which names its region as its header names the unit. */
   readonly entryPath: string;
   readonly children?: React.ReactNode;
@@ -419,9 +489,13 @@ function ModelPaneviewPanelSurface({
     <section
       aria-label={`Model unit ${entryPath}`}
       data-slot='model-unit-surface'
-      className={cn('flex h-full flex-col', paneviewAttachedBodyClassName)}
+      className={cn('flex h-full flex-col', !isHosted && paneviewAttachedBodyClassName)}
     >
-      <div ref={contentRef} data-slot='model-unit-scroller' className='min-h-0 flex-1 overflow-hidden p-2'>
+      <div
+        ref={contentRef}
+        data-slot='model-unit-scroller'
+        className={cn('min-h-0 flex-1 overflow-hidden p-2', isHosted && 'max-md:px-4')}
+      >
         {children ?? <ExplorerUnavailableState />}
       </div>
       {footer}
@@ -532,6 +606,59 @@ function ModelPaneviewHeaderSurface({
 }
 
 /**
+ * A hosted unit's header action: Show hidden components, while any is hidden, as the desktop section header's eye.
+ *
+ * @internal
+ * @returns The action, or nothing.
+ */
+export function HostedModelUnitActions({
+  entryPath,
+  graphicsRef,
+}: {
+  readonly entryPath: string;
+  readonly graphicsRef: GraphicsRef;
+}): React.JSX.Element | undefined {
+  const modelRef = useSelector(
+    graphicsRef,
+    (state) => state.context.modelInteractionRef as ModelInteractionRef | undefined,
+  );
+  return modelRef ? (
+    <HostedShowHidden entryPath={entryPath} graphicsRef={graphicsRef} modelRef={modelRef} />
+  ) : undefined;
+}
+
+function HostedShowHidden({
+  entryPath,
+  graphicsRef,
+  modelRef,
+}: {
+  readonly entryPath: string;
+  readonly graphicsRef: GraphicsRef;
+  readonly modelRef: ModelInteractionRef;
+}): React.JSX.Element | undefined {
+  const unitId = useModelUnitId(entryPath, graphicsRef);
+  const hiddenCount = useSelector(
+    modelRef,
+    (state) => getModelInteractionUnitState(state.context, unitId).hiddenComponentIds.length,
+  );
+  if (hiddenCount === 0) {
+    return undefined;
+  }
+  return (
+    <ControlSurface surface='chrome' controlSize='chrome'>
+      <PaneButton
+        aria-label={`Show hidden components in ${entryPath}`}
+        onClick={() => {
+          graphicsRef.send({ type: 'showHiddenModelComponents', unitId, source: 'explorer' });
+        }}
+      >
+        <Eye aria-hidden />
+      </PaneButton>
+    </ControlSurface>
+  );
+}
+
+/**
  * The Properties section body: the selected part's facts and preview.
  *
  * @internal
@@ -619,6 +746,75 @@ function MissingPartList({
       ariaLabel='Parts with unknown weight'
       className='h-32'
     />
+  );
+}
+
+/**
+ * A hosted unit's weight footer: how many parts' weights are known, and the Missing list of the rest.
+ *
+ * @param props - The unit's manifest, its leaf parts and what a chosen part selects and reveals.
+ * @returns The footer.
+ */
+function HostedMissingParts(props: MissingPartProperties): React.JSX.Element {
+  return (
+    <div className='flex min-w-0 items-center justify-between gap-2 border-t px-4 py-1 text-sm text-muted-foreground pointer-coarse:py-2.5'>
+      <span className='truncate'>Weight · 0 of {props.ids.length} parts known</span>
+      {props.ids.length > 0 ? <MissingPartPicker {...props} /> : null}
+    </div>
+  );
+}
+
+type MissingPartProperties = {
+  readonly manifest: GeometryComponentManifest;
+  readonly ids: readonly string[];
+  readonly graphicsRef: GraphicsRef;
+  readonly unitId: string;
+  readonly entryPath: string;
+  readonly onReveal: ((target: ModelComponentTarget) => void) | undefined;
+};
+
+/**
+ * A hosted unit's parts with unknown weight: a Missing button that pushes a page of part rows (the shared rich rows);
+ * choosing one selects and reveals the part.
+ */
+function MissingPartPicker({
+  manifest,
+  ids,
+  graphicsRef,
+  unitId,
+  entryPath,
+  onReveal,
+}: MissingPartProperties): React.JSX.Element {
+  const groups = useMemo(
+    (): ComboBoxGroup[] => [
+      {
+        key: 'missing',
+        rows: ids.map((id) => ({
+          value: id,
+          title: manifest.nodesById[id]?.name ?? id,
+          leading: { icon: <Box aria-hidden /> },
+        })),
+      },
+    ],
+    [ids, manifest],
+  );
+  return (
+    <ComboBoxResponsive
+      groups={groups}
+      title='Parts with unknown weight'
+      description='Choose a part to select it on the model.'
+      searchPlaceHolder='Search parts…'
+      emptyListMessage='No parts found.'
+      onSelect={(id) => {
+        graphicsRef.send({ type: 'selectModelComponent', unitId, componentId: id, source: 'explorer' });
+        onReveal?.({ entryPath, unitId, componentId: id });
+      }}
+    >
+      {/* An inline link in the footer's touch row, its 44 px target reaching above and below it (Rule 1). */}
+      <Button type='button' variant='link' size='inline' className='touch-target shrink-0 touch-reach-y-2.5'>
+        Missing
+      </Button>
+    </ComboBoxResponsive>
   );
 }
 

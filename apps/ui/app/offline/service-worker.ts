@@ -634,6 +634,7 @@ const keepKernelOnFirstUse = (event: FetchEventLike, route: KernelRoute): void =
       await caching.write(async () => {
         const stored = await keepKernelBlobOnFirstUse({
           caches: scope.caches,
+          locks: scope.navigator.locks,
           url,
           route,
           origin: scope.location.origin,

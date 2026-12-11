@@ -12,7 +12,8 @@
  *   own request goes on, as with no worker.
  * - **First use.** After the page's own request for such a URL, its bytes are copied from the HTTP cache
  *   (`only-if-cached`, so no request of the worker's reaches the network), checked against the listed digest and
- *   length, stored by digest and recorded as a first-use entry, which collection keeps within its budget.
+ *   length, stored by digest and recorded as a first-use entry, which collection keeps within its budget. Both writes
+ *   hold the store lock shared, so a collection never deletes the blob before the entry that keeps it is written.
  * - **Routes.** The worker decides synchronously in its `fetch` listener, so it keeps a map of every listed URL and the
  *   set of stored blob keys ({@link loadKernelRoutes}), loaded with its other indexes and again after an install
  *   settles or a first use stores a file.
@@ -24,6 +25,7 @@ import {
   blobKey,
   kernelBlobCacheName,
   kernelPackStateKey,
+  kernelPackStoreLockName,
   kernelStateCacheName,
   openKernelPackStore,
 } from '#offline/kernel-pack-store.js';
@@ -220,14 +222,17 @@ export const touchFirstUse = async (
 /**
  * Copy a listed file the page loaded from the HTTP cache into the pack store, for offline use: no download, since
  * `only-if-cached` never reaches the network. Waits for the page's own request first, trying again at each of
- * {@link fillDelays}. Bytes that do not match the listed length and digest are never stored (F2).
+ * {@link fillDelays}. Bytes that do not match the listed length and digest are never stored (F2). The blob and its entry
+ * are written under the store lock held shared, as an install's are.
  *
- * @param input - Cache Storage, the URL and its route, the network (`fetch`), a timer, the app origin and the clock.
+ * @param input - Cache Storage, Web Locks, the URL and its route, the network (`fetch`), a timer, the app origin and the
+ *   clock.
  * @returns Whether the file was stored. Never rejects.
  */
 export const keepKernelBlobOnFirstUse = async (
   input: Readonly<{
     caches: CacheStorage;
+    locks: Pick<LockManager, 'request'>;
     url: string;
     route: KernelRoute;
     origin: string;
@@ -269,8 +274,6 @@ export const keepKernelBlobOnFirstUse = async (
           input.caches.open(kernelStateCacheName),
         ]);
         const headers = { 'content-type': route.contentType, 'content-length': String(route.byteLength) };
-        // oxlint-disable-next-line no-await-in-loop -- As above.
-        await blobs.put(route.key, new Response(bytes, { headers }));
         const entry: FirstUseEntry = {
           url: input.url,
           integrity: route.integrity,
@@ -279,7 +282,10 @@ export const keepKernelBlobOnFirstUse = async (
           usedAt: (input.now ?? (() => new Date()))().toISOString(),
         };
         // oxlint-disable-next-line no-await-in-loop -- As above.
-        await state.put(kernelPackStateKey('first-use', input.url, input.origin), Response.json(entry));
+        await input.locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
+          await blobs.put(route.key, new Response(bytes, { headers }));
+          await state.put(kernelPackStateKey('first-use', input.url, input.origin), Response.json(entry));
+        });
         return true;
       }
     } catch {

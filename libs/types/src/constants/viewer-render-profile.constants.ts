@@ -140,6 +140,30 @@ export const viewerRenderProfile = {
     sourceThreshold: 0.6,
     /** Selective bloom of light sources only, added after the page background so the halo reaches over the page. */
     bloom: { strength: 0.8, radius: 0.4 },
+    /**
+     * Lights derived from light sources, so a lit lamp lights the rest of the model. One light per source material:
+     * a point light of intensity `L·A/4` for a closed body, a hemispherical spot of `L·A` for a flat patch, where `L` is
+     * the peak emissive radiance and `A` the world-space area. Neither casts shadows.
+     */
+    lights: {
+      /** Presentation gain on `L·A`: the physical value is too faint to read beside the studio. */
+      gain: 30,
+      /** Most derived lights in a scene; the strongest are kept. */
+      maxLights: 4,
+      /**
+       * Below this ratio of area-weighted normal length to area, a source is a closed body (point light); at or above
+       * it, a flat patch (spot light facing its mean normal).
+       */
+      patchDirectionality: 0.35,
+    },
+  },
+  /** Named presentations that override the studio for a purpose. */
+  presentations: {
+    /**
+     * "Lights on": the studio dims so light from the model's own sources reads as real light. Absolute intensities
+     * replacing `lighting.headlamp.intensity`, `lighting.environmentIntensity` and `lighting.ambientIntensity`.
+     */
+    lightsOn: { headlampIntensity: 0.35, environmentIntensity: 0.3, ambientIntensity: 0.03 },
   },
   /** Final display transform. */
   toneMapping: 'neutral',

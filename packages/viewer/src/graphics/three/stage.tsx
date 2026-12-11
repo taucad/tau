@@ -100,6 +100,7 @@ export function Stage({
 
   const enableMatcap = useGraphicsSelector((state) => state.context.enableMatcap);
   const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
+  const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
 
   // Gate the e2e test bridge behind the debug flag so it is never mounted or
@@ -134,6 +135,7 @@ export function Stage({
       <Lights
         settings={stageOptions.lighting}
         enableMatcap={enableMatcap}
+        isLightsOn={isLightsOn}
         sceneRadius={geometryRadius > 0 ? geometryRadius / renderFrame.metersPerRenderUnit : 0}
         upDirection={upDirection}
       />

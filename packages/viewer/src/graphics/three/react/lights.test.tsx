@@ -162,6 +162,16 @@ describe('Lights', () => {
     });
   });
 
+  it('should dim the studio to the lights-on presentation, over any stage override', () => {
+    render(<Lights isLightsOn settings={{ headlampIntensity: 2 }} />);
+    vi.mocked(useFrame).mock.calls.at(-1)?.[0](mock<RootState>(), 0);
+    expect(vi.mocked(applyLightingForCamera).mock.calls.at(-1)?.[0].config).toMatchObject({
+      ambientIntensity: 0.03,
+      headlampIntensity: 0.35,
+      environmentIntensity: 0.3,
+    });
+  });
+
   it('should reuse one lighting configuration across frames while its inputs are unchanged', () => {
     render(<Lights sceneRadius={3} />);
     const frame = vi.mocked(useFrame).mock.calls.at(-1)?.[0];

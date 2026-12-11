@@ -108,6 +108,40 @@ describe('the restore callback’s bounds (KA5, Install step 4)', () => {
     expect(ask).toHaveBeenCalledOnce();
   });
 
+  it('should ask once when two section reads of a pack decide at the same time', async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    const first = gate.restore('replicad', section);
+    const second = gate.restore('replicad', section);
+    answer.resolve(true);
+
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it('should start nothing on a yes given as the page went offline, and start on the next online read', async () => {
+    let online = true;
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ onLine: () => online, saveData: () => true, ask });
+
+    const asking = gate.restore('replicad', section);
+    await vi.waitFor(() => {
+      expect(gate.cause('replicad')).toBe('waiting-for-answer');
+    });
+    online = false;
+    answer.resolve(true);
+
+    expect(await asking).toBe(false);
+    expect(gate.cause('replicad')).toBe('offline');
+    online = true;
+    expect(await gate.restore('replicad', section)).toBe(true);
+    expect(gate.cause('replicad')).toBe('starting');
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
   it('should start nothing from the section under Save-Data when no question can be shown', async () => {
     const gate = gateWith({ saveData: () => true });
 

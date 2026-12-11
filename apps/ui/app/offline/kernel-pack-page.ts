@@ -9,9 +9,11 @@
  * `restore` before it starts the installer: at most once per pack per page load, only while `navigator.onLine`, and
  * only when no tab holds or waits for the pack's lock (`tau-kernel-pack:<id>`). Under `Save-Data` only a read from the
  * Kernels section may start it, after the data-saver question; any other read starts nothing and does not use up the
- * page load's one start, which only a started installer or an asked question uses. A declined question is recorded
- * beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or chooses
- * "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined, offline).
+ * page load's one start, which only a started installer or an asked question uses. A read made while another read of
+ * the pack is deciding starts and asks nothing. A yes given as the page went offline starts nothing then: it is kept,
+ * and the next online read starts without asking again. A declined question is recorded beside the pin
+ * (`declineRestore`), so no read in any tab asks again until the person pins, retries or chooses "Download all". The
+ * gate records the cause the section shows (starting, waiting for your answer, declined, offline).
  *
  * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
  * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn; until
@@ -125,6 +127,10 @@ export const createRestoreGate = (
 }> => {
   /** The packs this page load started a restore for or asked about. */
   const used = new Set<string>();
+  /** The packs a read is deciding for now, so two reads at once never both ask or both start. */
+  const deciding = new Set<string>();
+  /** The packs the person said yes to as the page went offline: the next online read starts without asking again. */
+  const accepted = new Set<string>();
   const causes = new Map<string, RestoreCause>();
   const lockContended = async (kernel: string): Promise<boolean> => {
     const name = kernelPackLockName(kernel);
@@ -135,10 +141,7 @@ export const createRestoreGate = (
       return true;
     }
   };
-  const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
-    if (used.has(kernel)) {
-      return false;
-    }
+  const decide = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
     if (!deps.onLine()) {
       causes.set(kernel, 'offline');
       return false;
@@ -146,7 +149,7 @@ export const createRestoreGate = (
     if (await lockContended(kernel)) {
       return false;
     }
-    if (deps.saveData()) {
+    if (deps.saveData() && !accepted.has(kernel)) {
       const { ask } = deps;
       if (!read.interactive || ask === undefined) {
         return false;
@@ -162,10 +165,29 @@ export const createRestoreGate = (
         causes.set(kernel, 'declined');
         return false;
       }
+      if (!deps.onLine()) {
+        // Answered as the page went offline: kept, so the next online read starts without asking again.
+        accepted.add(kernel);
+        used.delete(kernel);
+        causes.set(kernel, 'offline');
+        return false;
+      }
     }
+    accepted.delete(kernel);
     used.add(kernel);
     causes.set(kernel, 'starting');
     return true;
+  };
+  const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
+    if (used.has(kernel) || deciding.has(kernel)) {
+      return false;
+    }
+    deciding.add(kernel);
+    try {
+      return await decide(kernel, read);
+    } finally {
+      deciding.delete(kernel);
+    }
   };
   return { restore, cause: (kernel) => causes.get(kernel) };
 };

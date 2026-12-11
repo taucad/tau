@@ -56,7 +56,8 @@
  *   a file a late record releases. When the record's own write is refused too, nothing is released: the attempt's pin
  *   keeps the files until the kernel's next install counts them or a remove collects them.
  * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
- *   index copy and the pointer under it shared (an offline open reads them under it); status reads take none.
+ *   index copy and the pointer under it shared (an offline open reads them under it), as the service worker writes a
+ *   first use's blob and entry (`kernel-pack-route.ts`); status reads take none.
  *   Collection and the release request it exclusively with `ifAvailable`, so neither ever queues behind a download (a
  *   queued exclusive request would hold every later shared one, an open's included, behind it): one that finds the
  *   lock taken is skipped and recorded in `tau-kernel-state-v1` (a release with its kernel and the files its attempt
@@ -796,8 +797,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   /**
    * Whether an install goes on, and why it downloads: a restore, the update of a pinned pack sealed for another build,
    * or neither. A restore whose pin or seal of this closure is gone, or an update whose pin is gone (removed while it
-   * waited for the lock), stops with no outcome. An install whose index is not the pointer's, over a pin or receipt of the pointer's build, stops
-   * `blocked` as `superseded`; only one whose index is the pointer's is an update.
+   * waited for the lock), stops with no outcome. An install whose index is not the pointer's, over a pin or receipt of
+   * the pointer's build, stops `blocked` as `superseded`; only one whose index is the pointer's is an update.
    */
   const decide = (
     purpose: Purpose,

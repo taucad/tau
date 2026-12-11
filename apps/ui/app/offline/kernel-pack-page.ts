@@ -10,16 +10,19 @@
  * only when no tab holds or waits for the pack's lock (`tau-kernel-pack:<id>`). Under `Save-Data` only a read from the
  * Kernels section may start it, after the data-saver question; any other read starts nothing and does not use up the
  * page load's one start, which only a started installer or an asked question uses. A read made while another read of
- * the pack is deciding starts and asks nothing. A yes given as the page went offline starts nothing then: it is kept,
- * and the next online read starts without asking again. A declined question is recorded beside the pin
- * (`declineRestore`), so no read in any tab asks again until the person pins, retries or chooses "Download all". The
- * gate records the cause the section shows (starting, waiting for your answer, declined, offline).
+ * the pack is deciding waits for it, then decides itself only if that one started nothing and asked nothing (so a
+ * Kernels section read is never lost behind another read under `Save-Data`). A yes given as the page went offline
+ * starts nothing then: it is kept, and the next online read starts without asking again. A declined question is
+ * recorded beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or
+ * chooses "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined,
+ * offline).
  *
  * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
- * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn (`update`, which never pins one removed meanwhile); until
- * a new pack seals the store reports it `on-device` with reason `other-build`, and `downloading` with reason `update`
- * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3). A worker that installs
- * while the rule runs runs it again once it ends, with the index fetched then.
+ * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn
+ * (`update`, which never pins one removed meanwhile); until a new pack seals the store reports it `on-device` with
+ * reason `other-build`, and `downloading` with reason `update` while it runs. Not offline, and not under `Save-Data`,
+ * where the Kernels section asks (KD3). A worker that installs while the rule runs runs it again once it ends, with
+ * the index fetched then.
  */
 import {
   kernelPackLockName,
@@ -127,8 +130,8 @@ export const createRestoreGate = (
 }> => {
   /** The packs this page load started a restore for or asked about. */
   const used = new Set<string>();
-  /** The packs a read is deciding for now, so two reads at once never both ask or both start. */
-  const deciding = new Set<string>();
+  /** The decision a read is making for each pack now, so two reads at once never both ask or both start. */
+  const deciding = new Map<string, Promise<boolean>>();
   /** The packs the person said yes to as the page went offline: the next online read starts without asking again. */
   const accepted = new Set<string>();
   const causes = new Map<string, RestoreCause>();
@@ -179,12 +182,18 @@ export const createRestoreGate = (
     return true;
   };
   const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
-    if (used.has(kernel) || deciding.has(kernel)) {
+    for (let current = deciding.get(kernel); current !== undefined; current = deciding.get(kernel)) {
+      // oxlint-disable-next-line no-await-in-loop -- Each read waits for the decision before it, one at a time.
+      await current.catch(() => false);
+    }
+    // A decision that started or asked has put the pack in `used`; one that did neither leaves this read to decide.
+    if (used.has(kernel)) {
       return false;
     }
-    deciding.add(kernel);
+    const decision = decide(kernel, read);
+    deciding.set(kernel, decision);
     try {
-      return await decide(kernel, read);
+      return await decision;
     } finally {
       deciding.delete(kernel);
     }

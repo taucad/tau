@@ -5,12 +5,22 @@
  * every request per file, and can corrupt, fail or hold one.
  */
 import { uint8ArrayToBase64 } from 'uint8array-extras';
-import { afterEach, describe, expect, it } from 'vitest';
-import { blobKey, kernelBlobCacheName, kernelStateCacheName, openKernelPackStore } from '#offline/kernel-pack-store.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  admissionMarginBytes,
+  blobKey,
+  kernelBlobCacheName,
+  kernelPackChannelName,
+  kernelPackLockName,
+  kernelPackStoreLockName,
+  kernelStateCacheName,
+  openKernelPackStore,
+} from '#offline/kernel-pack-store.js';
 import type {
   KernelPackEvent,
   KernelPackFile,
   KernelPackIndex,
+  KernelPackStatus,
   KernelPackStore,
   KernelPackStoreOptions,
 } from '#offline/kernel-pack-store.js';
@@ -53,7 +63,14 @@ const fixtureIndex = async (run: string): Promise<KernelPackIndex> => {
   return { schema: 'tau-kernel-assets-v1', build: `sha256-${run}`, sealed: false, packs: Object.fromEntries(entries) };
 };
 
+/** The runs a test set held requests for, released after it so a failed test leaves no install holding a lock. */
+const controlled = new Set<string>();
+
+/** What a test holds open (an estimate, a cache), let go after it for the same reason. */
+const unblock: Array<() => void> = [];
+
 const control = async (run: string, options: Partial<Record<'tamper' | 'fail' | 'hang', string[]>>): Promise<void> => {
+  controlled.add(run);
   const parameters = new URLSearchParams({ run });
   for (const [key, names] of Object.entries(options)) {
     parameters.set(key, names.join(','));
@@ -148,6 +165,51 @@ const stateOf = async (store: KernelPackStore, kernel: string): Promise<string> 
   return row.status.state;
 };
 
+/** The next deploy's index: the same files under a new build, with some packs changed or added. */
+const nextDeploy = (index: KernelPackIndex, packs: KernelPackIndex['packs']): KernelPackIndex => ({
+  ...index,
+  build: `${index.build}-next`,
+  packs: { ...index.packs, ...packs },
+});
+
+/** Whether a lock of this name is waited for, in this page or another. */
+const lockPending = async (name: string): Promise<boolean> => {
+  const snapshot = await navigator.locks.query();
+  return (snapshot.pending ?? []).some((lock) => lock.name === name);
+};
+
+/** Whether a lock of this name is held, in this page or another. */
+const lockHeld = async (name: string): Promise<boolean> => {
+  const snapshot = await navigator.locks.query();
+  return (snapshot.held ?? []).some((lock) => lock.name === name);
+};
+
+/**
+ * The page's Cache Storage, except that once `gate.armed` is set, opening the pack store's state cache waits for
+ * `gate.open`: a collection then holds the store lock exclusively and waits there.
+ */
+const gatedCaches = (gate: { armed: boolean; open: Promise<void> }): CacheStorage =>
+  new Proxy(caches, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property);
+      if (property !== 'open') {
+        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+      }
+      return async (name: string): Promise<Cache> => {
+        if (gate.armed && name === kernelStateCacheName) {
+          await gate.open;
+        }
+        return target.open(name);
+      };
+    },
+  });
+
+/** A kernel's status, read once. */
+const statusOf = async (store: KernelPackStore, kernel: string): Promise<KernelPackStatus> => {
+  const row = await store.status(kernel);
+  return row.status;
+};
+
 const stores: KernelPackStore[] = [];
 const open = (options: KernelPackStoreOptions): KernelPackStore => {
   const store = openKernelPackStore(options);
@@ -156,6 +218,17 @@ const open = (options: KernelPackStoreOptions): KernelPackStore => {
 };
 
 afterEach(async () => {
+  for (const resolve of unblock.splice(0)) {
+    resolve();
+  }
+  // Nothing is held any longer, and every request held so far is answered.
+  await Promise.all(
+    [...controlled].map(async (run) => {
+      await control(run, {});
+      await release(run);
+    }),
+  );
+  controlled.clear();
   for (const store of stores.splice(0)) {
     store.close();
   }
@@ -259,6 +332,64 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(row.pinned).toBe(false);
   });
 
+  it('should refuse a remainder that fits the free space only without the admission margin', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const remainder = size * 5;
+    const quota = 1024 * 1024 * 1024;
+    const withFree = (free: number): KernelPackStoreOptions['storage'] => ({
+      estimate: async () => ({ quota, usage: quota - free }),
+      persist: async () => true,
+    });
+
+    const short = open({ index, threads: false, storage: withFree(remainder + 1024 * 1024) });
+    expect(await short.prepare('replicad')).toMatchObject({ status: 'blocked', reason: 'insufficient-storage' });
+    expect(await counts(run)).toEqual({});
+
+    const enough = open({ index, threads: false, storage: withFree(remainder + admissionMarginBytes) });
+    expect(await enough.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+  });
+
+  it('should ask for persistent storage once, at the first pin', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(true);
+    try {
+      const store = open({ index, threads: false });
+      expect(await store.persistence()).toBeUndefined();
+
+      await store.prepare('replicad');
+      await store.prepare('openscad');
+      await open({ index, threads: false }).prepare('replicad');
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(await store.persistence()).toBe(true);
+    } finally {
+      persist.mockRestore();
+    }
+  });
+
+  it('should download a cold core pack once when two kernels install at the same time', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['esbuild'] });
+
+    const replicad = open({ index, threads: false }).prepare('replicad');
+    const openscad = open({ index, threads: false }).prepare('openscad');
+    // One install downloads the core pack; the other waits for that pack's lock, or downloads it too.
+    await expect
+      .poll(async () => (await lockPending(kernelPackLockName('core'))) || (await requestsOf(run, 'esbuild')) > 1)
+      .toBe(true);
+    await control(run, {});
+    await release(run);
+
+    expect(await Promise.all([replicad, openscad])).toEqual([
+      { status: 'ready', kernel: 'replicad' },
+      { status: 'ready', kernel: 'openscad' },
+    ]);
+    expect(await counts(run)).toMatchObject({ esbuild: 1, draco: 1 });
+  });
+
   it('should download a pack once when two tabs install it together, and broadcast the progress', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -322,6 +453,45 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(await stateOf(replicadStore, 'openscad')).toBe('available-offline');
   });
 
+  it('should release a quota failure’s files only after an install that counted them pins its pack', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const refuse = Promise.withResolvers<void>();
+    const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
+    const replicad = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) }).prepare('replicad');
+    await expect
+      .poll(async () => (await blobStored(index, 'core', 'esbuild')) && blobStored(index, 'core', 'draco'))
+      .toBe(true);
+    const admitting = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+    const openscad = open({
+      index,
+      threads: false,
+      storage: {
+        estimate: async () => {
+          admitting.resolve();
+          await admitted.promise;
+          return {};
+        },
+        persist: async () => true,
+      },
+    }).prepare('openscad');
+    unblock.push(admitted.resolve, refuse.resolve);
+    // The openscad install has counted the core pack present and is admitting the rest, before its pin.
+    await admitting.promise;
+
+    refuse.resolve();
+    expect(await replicad).toMatchObject({ status: 'failed', code: 'INSUFFICIENT_STORAGE' });
+    // A release beside this install would delete the core pack now.
+    await delay(300);
+    admitted.resolve();
+
+    expect(await openscad).toEqual({ status: 'ready', kernel: 'openscad' });
+    await expect.poll(async () => blobStored(index, 'replicad', 'replicad-js')).toBe(false);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await counts(run)).toMatchObject({ esbuild: 1, draco: 1 });
+  });
+
   it('should start no install from a status read of a pinned pack that never sealed', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -337,7 +507,7 @@ describe('the browser kernel pack installer (KA4)', () => {
     const other = open({ index, threads: false });
     const row = await other.status('replicad');
 
-    expect(row).toMatchObject({ pinned: true, status: { state: 'on-device' } });
+    expect(row).toMatchObject({ pinned: true, status: { state: 'on-device', reason: 'never-sealed' } });
     await delay(500);
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
@@ -390,6 +560,43 @@ describe('the browser kernel pack installer (KA4)', () => {
     });
     expect(await counts(run)).toEqual({});
     expect(await store.status('core')).toMatchObject({ pinned: false, status: { state: 'unsupported' } });
+  });
+
+  it('should report a blocked prepare as settled, like every other outcome', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+    const observer = open({ index, threads: false });
+    const seen: KernelPackEvent[] = [];
+    observer.subscribe((event) => seen.push(event));
+
+    const core = await store.prepare('core');
+    const absent = await store.prepare('absent');
+
+    expect(absent).toMatchObject({ status: 'blocked', kernel: 'absent', reason: 'unsupported-target' });
+    await expect
+      .poll(() => seen)
+      .toEqual([
+        { type: 'settled', kernel: 'core', outcome: core },
+        { type: 'settled', kernel: 'absent', outcome: absent },
+      ]);
+  });
+
+  it('should not report an install whose tab went away without settling as downloading', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+    const heard = Promise.withResolvers<void>();
+    store.subscribe(() => {
+      heard.resolve();
+    });
+    // The last progress of a tab that closed mid-install: its pack lock is gone and no settled event follows.
+    const departed = new BroadcastChannel(kernelPackChannelName);
+    departed.postMessage({ type: 'progress', kernel: 'replicad', done: 0, total: size * 5 } satisfies KernelPackEvent);
+    departed.close();
+    await heard.promise;
+
+    expect(await statusOf(store, 'replicad')).toEqual({ state: 'not-downloaded' });
   });
 
   it('should stop a listener when its subscription signal aborts', async () => {
@@ -459,13 +666,45 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     await store.prepare('replicad');
     expect(await stateOf(store, 'replicad')).toBe('available-offline');
 
+    const other = open({ index, threads: false, precache: async () => precache, restore: () => false });
+    await control(run, { hang: ['esbuild'] });
+
     // Safe mode's sweep, the kill switch or `retire` deletes the worker's caches and leaves the pack store.
     await precache.delete(new URL(fixtureUrl(run, 'esbuild', size), location.origin).href);
 
-    expect(await stateOf(store, 'replicad')).toBe('on-device');
+    expect(await statusOf(store, 'replicad')).toEqual({
+      state: 'on-device',
+      presentBytes: size * 3,
+      reason: 'missing-precache-file',
+    });
+    await expect
+      .poll(async () => statusOf(store, 'replicad'))
+      .toMatchObject({ state: 'downloading', reason: 'restore' });
+    await expect
+      .poll(async () => statusOf(other, 'replicad'))
+      .toMatchObject({ state: 'downloading', reason: 'restore' });
+    await release(run);
     await expect.poll(async () => stateOf(store, 'replicad')).toBe('available-offline');
     expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
     expect(await counts(run)).toHaveProperty('esbuild', 1);
+  });
+
+  it('should report a restore that fails as an error', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const precache = await precacheWith(run, index, ['esbuild', 'draco']);
+    const store = open({ index, threads: false, precache: async () => precache });
+    await store.prepare('replicad');
+    await control(run, { fail: ['esbuild'] });
+    await precache.delete(new URL(fixtureUrl(run, 'esbuild', size), location.origin).href);
+
+    expect(await statusOf(store, 'replicad')).toMatchObject({
+      state: 'on-device',
+      reason: 'missing-precache-file',
+    });
+    await expect
+      .poll(async () => statusOf(store, 'replicad'))
+      .toMatchObject({ state: 'error', code: 'DOWNLOAD_FAILED', retryable: true });
   });
 
   it('should not restore a pinned pack under Save-Data without the person’s answer', async () => {
@@ -537,18 +776,106 @@ describe('the kernel asset index the pack store keeps (KA4)', () => {
     });
   });
 
-  it('should drop a stored index no receipt or pin is of, and keep one that is', async () => {
-    const sealedRun = crypto.randomUUID();
-    const sealedIndex = await fixtureIndex(sealedRun);
+  it('should keep the copy current-index names and each one a receipt or pin is of, and drop the rest', async () => {
+    const sealedIndex = await fixtureIndex(crypto.randomUUID());
     await open({ index: sealedIndex, threads: false }).prepare('replicad');
     const unusedIndex = await fixtureIndex(crypto.randomUUID());
-    const store = open({ index: unusedIndex, threads: false });
-    await expect.poll(async () => storedIndexBuilds()).toEqual([sealedIndex.build, unusedIndex.build].toSorted());
+    await stateOf(open({ index: unusedIndex, threads: false }), 'replicad');
+    const currentIndex = await fixtureIndex(crypto.randomUUID());
+    const store = open({ index: currentIndex, threads: false });
+    await stateOf(store, 'replicad');
+    expect(await storedIndexBuilds()).toEqual([sealedIndex.build, unusedIndex.build, currentIndex.build].toSorted());
 
     await store.collectGarbage();
 
-    expect(await storedIndexBuilds()).toEqual([sealedIndex.build]);
+    expect(await storedIndexBuilds()).toEqual([sealedIndex.build, currentIndex.build].toSorted());
     expect(await blobStored(sealedIndex, 'replicad', 'replicad-wasm')).toBe(true);
+  });
+
+  it('should keep the newest deploy’s index through collection while every pin is of an older one', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    await open({ index: first, threads: false }).prepare('replicad');
+    const next = nextDeploy(first, {
+      openscad: { ...first.packs['openscad']!, packIntegrity: `sha256-openscad-next-${run}` },
+    });
+    const online = open({ index: next, threads: false });
+    expect(await stateOf(online, 'replicad')).toBe('available-offline');
+
+    await online.collectGarbage();
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false });
+    expect(await stateOf(offline, 'replicad')).toBe('available-offline');
+  });
+
+  it('should leave current-index on the newest deploy when a tab of an older one installs', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    await stateOf(oldTab, 'replicad');
+    const next = nextDeploy(first, {
+      manifold: {
+        packIntegrity: `sha256-manifold-${run}`,
+        requires: ['core'],
+        variants: [
+          { target: { runtime: 'browser' }, byteLength: size, files: [await fixtureFile(run, 'manifold-wasm')] },
+        ],
+      },
+    });
+    const newTab = open({ index: next, threads: false });
+    expect(await statusOf(newTab, 'manifold')).toEqual({ state: 'not-downloaded' });
+
+    expect(await oldTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false });
+    expect(await statusOf(offline, 'manifold')).toEqual({ state: 'not-downloaded' });
+    expect(await stateOf(offline, 'replicad')).toBe('available-offline');
+  });
+
+  it('should keep an install’s index copy when a collection ran between the open and the install', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    await stateOf(oldTab, 'replicad');
+    const next = await fixtureIndex(crypto.randomUUID());
+    const opened = Promise.withResolvers<void>();
+    unblock.push(opened.resolve);
+    const gate = { armed: false, open: opened.promise };
+    const collector = open({ index: next, threads: false, caches: gatedCaches(gate) });
+    await stateOf(collector, 'replicad');
+
+    // The collection holds the store lock and waits; the old tab's install queues behind it.
+    gate.armed = true;
+    const collecting = collector.collectGarbage();
+    await expect.poll(async () => lockHeld(kernelPackStoreLockName)).toBe(true);
+    const installing = oldTab.prepare('replicad');
+    await expect.poll(async () => lockPending(kernelPackStoreLockName)).toBe(true);
+    opened.resolve();
+    await collecting;
+
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+    expect(await storedIndexBuilds()).toEqual([first.build, next.build].toSorted());
+  });
+
+  it('should delete nothing in a collection that has no index', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await open({ index, threads: false }).prepare('replicad');
+    const state = await caches.open(kernelStateCacheName);
+    const indexes = new URL('/__tau/kernel-packs/', location.origin).href;
+    const requests = await state.keys();
+    await Promise.all(
+      requests
+        .filter((request) => request.url.startsWith(`${indexes}indexes/`) || request.url === `${indexes}current-index`)
+        .map(async (request) => state.delete(request)),
+    );
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false });
+
+    expect(await statusOf(offline, 'replicad')).toMatchObject({ state: 'error', code: 'OFFLINE' });
+    expect(await offline.collectGarbage()).toBe(0);
+    expect(await blobStored(index, 'replicad', 'replicad-wasm')).toBe(true);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
   });
 });
 

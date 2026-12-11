@@ -26,7 +26,7 @@
     },
     "test:e2e:queue": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e:project-quit"],
+      "dependsOn": ["test:e2e:onboarding", "test:e2e:project-quit"],
       "metadata": {
         "description": "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue when the desktop lane selects a project or the entry changes a file of this project, not whenever this project is affected (lane names that plan lane, as test:e2e:shadow's does; CI decomposition DC-27), and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all.",
         "lane": "desktop"
@@ -34,7 +34,7 @@
     },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e:onboarding"],
+      "dependsOn": [],
       "metadata": {
         "description": "The shadow rows of this project (CI decomposition DC-27, operator ruling Q1 option C): suites on probation for this project's test:e2e:queue, which the first promotion creates in the same lane. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove). lane names the plan lane that selects them: the rows run when a tag:ci:desktop project is affected (the desktop lane) or the entry changes a file of this project, not whenever this project is affected (it depends on ui-e2e, so a ui change alone would select them). A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own. two-client runs as three rows split by its top-level describe blocks (re-admitted after #2285; its \"a project on the browser client\" block after #3068 and #3072). desktop-adaptive-mode joins the onboarding row (re-admitted after #2891). After #2754, desktop-share-link-copy joins the project family, and the print dry run and sync-refusals run as rows of their own (test:e2e:print, test:e2e:sync-refusals). The project family runs as three rows split by spec family (test:e2e:project-recovery, test:e2e:project-quit and test:e2e:project-workbench), since test:e2e:project was held by ruling 4 at its bar; that name is retired. The host attachment rows 12 and 17 (desktop-chat-reattach) start on probation as a row of their own, test:e2e:reattach. Running this target runs them all.",
         "lane": "desktop"

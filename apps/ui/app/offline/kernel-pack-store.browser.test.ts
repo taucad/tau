@@ -1302,6 +1302,32 @@ describe('the pack store’s amendments for the web read path (KA5)', () => {
     await collecting;
   });
 
+  it('should collect after an install that settles while a skipped collection records itself', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['replicad-wasm'] });
+    const installing = open({ index, threads: false }).prepare('replicad');
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(1);
+    // A file no pin roots: the collection asked for now deletes it once it runs.
+    await storeBlob(index, 'openscad', 'openscad-js');
+    const opened = Promise.withResolvers<void>();
+    unblock.push(opened.resolve);
+    const gate = { armed: false, open: opened.promise };
+    const collector = open({ index, threads: false, caches: gatedCaches(gate) });
+    await statusOf(collector, 'openscad');
+
+    // Skipped beside the download; its record waits on the gate while the install settles and retries.
+    gate.armed = true;
+    const collecting = collector.collectGarbage();
+    await release(run);
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+    await delay(500);
+    opened.resolve();
+
+    await expect.poll(async () => blobStored(index, 'openscad', 'openscad-js'), { timeout: 3000 }).toBe(false);
+    await collecting;
+  });
+
   it('should keep an open older tab’s index copy and the files its packs name through a newer tab’s collection', async () => {
     const run = crypto.randomUUID();
     const first = await fixtureIndex(run);

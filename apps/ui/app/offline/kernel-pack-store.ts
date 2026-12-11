@@ -57,7 +57,8 @@
  *   every later shared one, an open's included, behind it): one that finds the lock taken is skipped and recorded in
  *   `tau-kernel-state-v1` (a release with its kernel and the files its attempt wrote), and runs again at the next
  *   activation, remove or settled install, the release still leaving that kernel's pin out, until it runs or the
- *   kernel's next install starts.
+ *   kernel's next install starts. A skipped collection tries once more after writing its record, so an install that
+ *   settled while it was written, and found no record, never leaves it waiting.
  * - **Open builds (KA5).** An open store holds `tau-kernel-build:<build>` shared until it closes, so collection keeps
  *   the index copy of every build a tab still runs and, for a build that is not the pointer's, the files its packs
  *   name, which that tab's read path still serves. A pin records its execution mode, so collection in a tab of the
@@ -1080,29 +1081,35 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   const collectGarbage = async (): Promise<number> => {
     const resolved = await context;
-    const outcome = await exclusively(async () => {
-      const opened = await openStateAndBlobs();
-      await runReleases(resolved?.index, opened);
-      await opened.state.delete(pendingCollectionKey);
-      await collectIndexes(opened.state);
-      if (resolved === undefined) {
-        // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
-        return 0;
-      }
-      const { dropped } = await firstUseEntries(opened.state);
-      await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
-      const live = await liveFiles(resolved.index, opened.state);
-      const requests = await opened.blobs.keys();
-      const dead = requests.filter((request) => !live.has(request.url));
-      await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
-      return dead.length;
-    });
-    if (!outcome.ran) {
-      const state = await storage.open(kernelStateCacheName);
-      await writeJson(state, pendingCollectionKey, { skippedAt: new Date().toISOString() });
-      return 0;
+    const attempt = async (): Promise<Readonly<{ ran: true; value: number }> | Readonly<{ ran: false }>> =>
+      exclusively(async () => {
+        const opened = await openStateAndBlobs();
+        await runReleases(resolved?.index, opened);
+        await opened.state.delete(pendingCollectionKey);
+        await collectIndexes(opened.state);
+        if (resolved === undefined) {
+          // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+          return 0;
+        }
+        const { dropped } = await firstUseEntries(opened.state);
+        await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
+        const live = await liveFiles(resolved.index, opened.state);
+        const requests = await opened.blobs.keys();
+        const dead = requests.filter((request) => !live.has(request.url));
+        await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
+        return dead.length;
+      });
+    const first = await attempt();
+    if (first.ran) {
+      return first.value;
     }
-    return outcome.value;
+    await writeJson(await storage.open(kernelStateCacheName), pendingCollectionKey, {
+      skippedAt: new Date().toISOString(),
+    });
+    // Once more now the record exists: an install that settled while it was written retried before it existed, and
+    // the record would otherwise wait for a later trigger. A run clears it.
+    const second = await attempt();
+    return second.ran ? second.value : 0;
   };
 
   /**

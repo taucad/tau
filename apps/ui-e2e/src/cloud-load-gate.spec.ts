@@ -396,13 +396,16 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
    * hidden, and the empty live regions are not one, and a revealed strip still counts. The row reads neither the panes
    * nor the viewer.
    *
-   * Turned green by the whole-catalogue precache (offline blueprint revision 6's first package, course review R1/R4,
-   * operator-adopted 2026-12-01; replaces WP2a): it holds the file service's workers, whose absence is the alert this row reads today.
+   * The whole-catalogue precache's first package (offline PWA blueprint revision 6, OW1) holds the file service's
+   * workers and the root's example command items, so the file service starts and the frame draws offline. The alert
+   * this row reads after OW1 is the project open's: "Couldn’t open this project. You’re offline." The kernel runtime's
+   * client chunk the open imports is outside the boot tier, and this tier's routing keeps the HTTP cache and the
+   * first-use cache empty, so only the fill of the rest of the catalogue (OW3) holds it. Renewed once against OW3.
    */
   cloudDefectRow(
     {
       api: test,
-      // Expected-failure: @rifont until 2026-12-30
+      // Expected-failure: @rifont until 2027-01-08
       expectedFailure: true,
       title:
         'F14: an offline reload of a project on this device renders the workspace frame and the workspace, the service worker installed',

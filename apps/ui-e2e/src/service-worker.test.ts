@@ -71,6 +71,8 @@ const kernelRequest = /^\/assets\/(?:runtime\.worker|replicad|esbuild)[\w.-]*\.(
 const kernelWasm = /^\/assets\/(?:replicad|esbuild)[\w.-]*\.wasm$/u;
 const replicadWasm = /^\/assets\/replicad[\w.-]*\.wasm$/u;
 const esbuildWasm = /^\/assets\/esbuild[\w.-]*\.wasm$/u;
+/** The file service's two worker bundles, which the install holds from OW1 (`route-classes.ts` `bootWorkers`). */
+const fileServiceWorker = /^\/assets\/(?:file-manager|object-store)\.worker-[\w-]+\.js$/u;
 
 /** A request the test server received: its path, and whether the browser sent it as a navigation preload request. */
 type ServerRequest = { readonly path: string; readonly navigationPreload: boolean };
@@ -380,6 +382,111 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await reopened.waitFor({ timeout: 60_000 });
       expect(await reopened.textContent()).toBe('Off');
       await page.close();
+    } finally {
+      await fresh.close();
+    }
+  }, 300_000);
+
+  /*
+   * B1 (offline PWA blueprint revision 6, OW1): the file service starts offline from the precache alone. The install's
+   * boot tier holds the file service's two workers (`route-classes.ts` `bootWorkers`), so with every other worker cache
+   * deleted and the HTTP cache cleared, an offline open of a local project and of Home gets both from the worker, and
+   * the file service does not fail to start. Before OW1 no class's closure held them (blueprint Finding 4): both
+   * requests failed and the project showed the file service's start failure. The project's own lazy code (the kernel
+   * runtime's client, the panes) is outside the boot tier until the fill (OW3), so the row reads the frame and the file
+   * service, not the workspace.
+   */
+  it('B1: should start the file service offline from the precache alone, the worker answering its two workers', async () => {
+    const fresh = await (browser ?? expect.fail('the browser did not start')).newContext();
+    try {
+      await fresh.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+      });
+      await fresh.addCookies([{ name: 'tau-entry', value: 'app', url: origin() }]);
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects/new`);
+      await waitForControllingWorker(online);
+      await online.locator('input#project-name').fill('Precached gearbox');
+      await online.getByRole('button', { name: /Create Project/u }).click();
+      await online.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 60_000 });
+      await online.locator(workspace).waitFor({ timeout: 60_000 });
+      const projectUrl = online.url();
+      const bootWorkerFiles = precache.map((entry) => entry.url).filter((url) => fileServiceWorker.test(url));
+
+      // Only the precache is left: every other worker cache and the browser's HTTP cache go.
+      await online.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (!name.startsWith('tau-precache-')) {
+            // oxlint-disable-next-line no-await-in-loop -- a handful of caches, deleted in turn.
+            await caches.delete(name);
+          }
+        }
+      });
+      const session = await fresh.newCDPSession(online);
+      await session.send('Network.clearBrowserCache');
+      await session.detach();
+      const unheld = await readUnheldFiles(online, bootWorkerFiles);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      /** Each file service worker request of the open under way: its answer, or `failed`. */
+      let answers: string[] = [];
+      page.on('response', (response) => {
+        const { pathname } = new URL(response.url());
+        if (fileServiceWorker.test(pathname)) {
+          answers.push(
+            `${pathname} ${String(response.status())}${response.fromServiceWorker() ? ' from the worker' : ''}`,
+          );
+        }
+      });
+      page.on('requestfailed', (request) => {
+        const { pathname } = new URL(request.url());
+        if (fileServiceWorker.test(pathname)) {
+          answers.push(`${pathname} failed`);
+        }
+      });
+      const fileServiceFailure = page.getByRole('alert').filter({ visible: true, hasText: /file service/u });
+      /** What an offline open shows once both workers were asked for, or after 60 s. */
+      const readFileService = async (): Promise<{ answers: string[]; alerts: string[]; error: number }> => {
+        await expect
+          .poll(() => new Set(answers.map((answer) => answer.split(' ')[0])).size, { timeout: 60_000 })
+          .toBe(2)
+          .catch(() => undefined);
+        // A start failure is shown once the file service gives up on its worker: give it the time to say so.
+        await expect
+          .poll(async () => fileServiceFailure.count(), { timeout: 5000 })
+          .toBeGreaterThan(0)
+          .catch(() => undefined);
+        const read = {
+          answers: [...new Set(answers)].toSorted(),
+          alerts: await fileServiceFailure.allTextContents(),
+          error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        };
+        answers = [];
+        return read;
+      };
+      const fromWorker = bootWorkerFiles.map((url) => `${url} 200 from the worker`).toSorted();
+
+      const project = await readOpen(page, await page.goto(projectUrl));
+      expect(project).toStrictEqual(isolatedFromCache);
+      const projectRead = await readFileService();
+      const frame = await page.locator('[data-slot="workspace-frame"]').count();
+      const home = await readOpen(page, await page.goto(`${origin()}/`));
+      expect(home).toStrictEqual(isolatedFromCache);
+      const homeRead = await readFileService();
+      await page.close();
+
+      expect(
+        { project: projectRead, frame, home: homeRead },
+        'the file service offline, from the precache alone',
+      ).toStrictEqual({
+        project: { answers: fromWorker, alerts: [], error: 0 },
+        frame: 1,
+        home: { answers: fromWorker, alerts: [], error: 0 },
+      });
+      expect(bootWorkerFiles, "the install list holds the file service's two workers").toHaveLength(2);
+      expect(unheld, 'the worker holds them with the first-use and HTTP caches gone').toStrictEqual([]);
     } finally {
       await fresh.close();
     }

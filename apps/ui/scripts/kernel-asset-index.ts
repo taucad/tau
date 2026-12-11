@@ -386,17 +386,18 @@ const demoteStaticImports = (hosts: readonly ModuleGraphDocument[], verdicts: Ve
  * their starters were classed: a carried bundle's chunks and the files its modules name take its starters' pack. A
  * starter is a classed file that carries the bundle's entry as an asset, or a classed chunk whose built text names one
  * of the bundle's chunks. Only the bundle's own chunks count: one whose name a host bundle's chunk shares (identical
- * output of two builds) starts nothing. Nested bundles resolve outer first, so this repeats until nothing more is
- * carried.
+ * output of two builds) starts nothing. A carried bundle's starters include the files other carried bundles class, so
+ * each pass classes every bundle from the previous pass's classes and the passes repeat until none changes: a bundle
+ * only moves from unclassed to a kernel to core, so this ends, and in the same place for any graph order.
  *
  * @returns The bundles no host carries: other surfaces, whose named files are core.
  */
 const classCarriedGraphs = (
   others: readonly ModuleGraphDocument[],
-  classed: Readonly<{ verdicts: Verdicts; chunks: Set<string> }>,
+  classed: Readonly<{ verdicts: Verdicts; chunks: ReadonlySet<string> }>,
   readText: KernelAssetIndexInput['readText'],
 ): ModuleGraphDocument[] => {
-  const { verdicts, chunks: classedChunks } = classed;
+  const { verdicts, chunks: hostChunks } = classed;
   const scriptNames = new Map<string, ReadonlySet<string>>();
   const namesIn = (path: string): ReadonlySet<string> => {
     let names = scriptNames.get(path);
@@ -407,43 +408,73 @@ const classCarriedGraphs = (
     }
     return names;
   };
-  const startersOf = (graph: ModuleGraphDocument): string[] => {
-    const own = graph.chunks.map(({ fileName }) => fileName).filter((fileName) => !classedChunks.has(fileName));
+  const filesOf = (graph: ModuleGraphDocument): string[] => [
+    ...graph.chunks.map(({ fileName }) => fileName),
+    ...(graph.modules ?? []).flatMap((module) => module.assets),
+  ];
+  /** The host verdicts plus every other carried bundle's class: what a bundle's starters are read from. */
+  const viewFor = (
+    graph: ModuleGraphDocument,
+    classes: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+  ): Verdicts => {
+    const view: Verdicts = new Map([...verdicts].map(([path, kernels]) => [path, [...kernels]]));
+    for (const [other, kernel] of classes) {
+      if (other !== graph) {
+        for (const path of filesOf(other)) {
+          record(view, path, kernel);
+        }
+      }
+    }
+    return view;
+  };
+  /** The bundle's pack (`kernel` is `undefined` for core) from its starters in the view; none when nothing starts it. */
+  const classOf = (graph: ModuleGraphDocument, view: Verdicts): { kernel: string | undefined } | undefined => {
+    const own = graph.chunks.map(({ fileName }) => fileName).filter((fileName) => !hostChunks.has(fileName));
     const names = own.map((fileName) => baseName(fileName));
-    const carried = own.filter((fileName) => verdicts.has(fileName));
-    const naming = [...verdicts.keys()].filter((path) => {
+    const carried = own.filter((fileName) => view.has(fileName));
+    const naming = [...view.keys()].filter((path) => {
       const named = namesIn(path);
       return !own.includes(path) && names.some((name) => named.has(name));
     });
-    return [...carried, ...naming];
-  };
-  let pending = [...others];
-  for (let changed = true; changed; ) {
-    changed = false;
-    const unresolved: ModuleGraphDocument[] = [];
-    for (const graph of pending) {
-      const starters = startersOf(graph);
-      if (starters.length === 0) {
-        unresolved.push(graph);
-        continue;
-      }
-      const packs = new Set(starters.map((path) => packOf(verdicts, new Set(), path)));
-      const [only] = packs;
-      const kernel = packs.size === 1 && only !== corePackId ? only : undefined;
-      for (const { fileName } of graph.chunks) {
-        record(verdicts, fileName, kernel);
-        classedChunks.add(fileName);
-      }
-      for (const module of graph.modules ?? []) {
-        for (const asset of module.assets) {
-          record(verdicts, asset, kernel);
-        }
-      }
-      changed = true;
+    const starters = [...carried, ...naming];
+    if (starters.length === 0) {
+      return undefined;
     }
-    pending = unresolved;
+    const packs = new Set(starters.map((path) => packOf(view, new Set(), path)));
+    const [only] = packs;
+    return { kernel: packs.size === 1 && only !== corePackId ? only : undefined };
+  };
+  /** One pass: every bundle classed from the previous pass's classes alone. */
+  const passFrom = (
+    classes: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+  ): Map<ModuleGraphDocument, string | undefined> => {
+    const next = new Map<ModuleGraphDocument, string | undefined>();
+    for (const graph of others) {
+      const found = classOf(graph, viewFor(graph, classes));
+      if (found !== undefined) {
+        next.set(graph, found.kernel);
+      }
+    }
+    return next;
+  };
+  const sameClasses = (
+    left: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+    right: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+  ): boolean =>
+    left.size === right.size && [...left].every(([graph, kernel]) => right.has(graph) && right.get(graph) === kernel);
+  let classes = new Map<ModuleGraphDocument, string | undefined>();
+  for (let next = passFrom(classes); !sameClasses(next, classes); next = passFrom(classes)) {
+    classes = next;
   }
-  return pending;
+  for (const graph of others) {
+    if (classes.has(graph)) {
+      const kernel = classes.get(graph);
+      for (const path of filesOf(graph)) {
+        record(verdicts, path, kernel);
+      }
+    }
+  }
+  return others.filter((graph) => !classes.has(graph));
 };
 
 /** The files of each pack, sorted by URL, from the classed files and the receipt. */

@@ -476,4 +476,61 @@ describe('nested workers', () => {
     const blind = buildKernelAssetIndex({ ...chained, readText: undefined });
     expect(urlsOf(blind.packs['smlib']?.variants[0]?.files ?? [])).toEqual(['/assets/smlib-MMMMMMMM.js']);
   });
+
+  /*
+   * Two carried bundles where one starts the other: the started bundle's verdict takes every starter, so it does not
+   * depend on which bundle the build lists first.
+   */
+  it('should class a carried bundle by all its starters, carried ones included, in any graph order', () => {
+    const host = graph(
+      [
+        { fileName: 'assets/runtime.worker-AAAAAAAA.js', moduleIds: ['apps/ui/app/workers/runtime.worker.ts'] },
+        { fileName: 'assets/smlib-MMMMMMMM.js', moduleIds: ['packages/plugins/smlib/src/smlib.kernel.ts'] },
+      ],
+      [
+        {
+          id: 'apps/ui/app/workers/runtime.worker.ts',
+          dynamicImports: ['packages/plugins/smlib/src/smlib.kernel.ts'],
+        },
+        { id: 'packages/plugins/smlib/src/smlib.kernel.ts' },
+      ],
+      [],
+    );
+    const g1 = graph(
+      [{ fileName: 'assets/w1-11111111.js', moduleIds: ['node_modules/w1.js'] }],
+      [{ id: 'node_modules/w1.js' }],
+      [],
+    );
+    const g2 = graph(
+      [{ fileName: 'assets/w2-22222222.js', moduleIds: ['node_modules/w2.js'] }],
+      [{ id: 'node_modules/w2.js' }],
+      [],
+    );
+    const texts: Readonly<Record<string, string>> = {
+      'assets/runtime.worker-AAAAAAAA.js': 'new Worker(new URL(`/assets/w1-11111111.js`, import.meta.url))',
+      'assets/smlib-MMMMMMMM.js': 'new Worker(new URL(`/assets/w2-22222222.js`, import.meta.url))',
+      'assets/w1-11111111.js': 'new Worker(new URL(`/assets/w2-22222222.js`, import.meta.url))',
+    };
+    const files = [
+      'assets/runtime.worker-AAAAAAAA.js',
+      'assets/smlib-MMMMMMMM.js',
+      'assets/w1-11111111.js',
+      'assets/w2-22222222.js',
+    ];
+    const carried = (graphs: KernelAssetIndexInput['graphs']): KernelAssetIndexInput => ({
+      graphs,
+      kernelPlugins: new Set(['smlib']),
+      receipt: new Map(files.map((path) => [path, { bytes: 1, integrity: `sha384-${path}` }])),
+      readText: (path) => texts[path],
+    });
+    const index = buildKernelAssetIndex(carried([host, g1, g2]));
+    expect(buildKernelAssetIndex(carried([host, g2, g1]))).toEqual(index);
+    // A core bundle (w1, started by the core runtime worker) and smlib both start w2: it is core.
+    expect(urlsOf(index.packs['smlib']?.variants[0]?.files ?? [])).toEqual(['/assets/smlib-MMMMMMMM.js']);
+    expect(urlsOf(index.packs['core']?.variants[0]?.files ?? [])).toEqual([
+      '/assets/runtime.worker-AAAAAAAA.js',
+      '/assets/w1-11111111.js',
+      '/assets/w2-22222222.js',
+    ]);
+  });
 });

@@ -674,6 +674,25 @@ describe('the browser kernel pack installer (KA4)', () => {
     await expect.poll(async () => stateOf(failing, 'replicad')).toBe('available-offline');
   });
 
+  it('should read a pack another install sealed unheard as available offline over this tab’s failure', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { fail: ['replicad-wasm'] });
+    const failing = open({ index, threads: false });
+    expect(await failing.prepare('replicad')).toMatchObject({ status: 'failed', code: 'DOWNLOAD_FAILED' });
+    await control(run, { hang: ['replicad-wasm'] });
+    const departing = open({ index, threads: false });
+    const installing = departing.prepare('replicad');
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(2);
+
+    // Its store closes before it settles, so no tab hears that it readied the pack.
+    departing.close();
+    await release(run);
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+
+    expect(await statusOf(failing, 'replicad')).toMatchObject({ state: 'available-offline' });
+  });
+
   it('should settle an install whose store was closed while it ran', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);

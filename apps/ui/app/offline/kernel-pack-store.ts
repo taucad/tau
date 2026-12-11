@@ -1309,6 +1309,36 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return closure === undefined ? { closure: own, superseded: false } : { closure, superseded: true };
   };
 
+  /**
+   * What a kernel's seal and this tab's last failure say before its stored bytes are counted: a status when they decide
+   * it, else whether this build's seal lost a file it counted from the precache (Install step 4) and whether the only
+   * seal is of another build (or execution mode), which the update rule's download replaces.
+   */
+  const judgeSeal = async (
+    stores: Stores & Readonly<{ state: Cache }>,
+    kernel: string,
+    closure: KernelPackClosure,
+  ): Promise<KernelPackStatus | Readonly<{ sealedMissingPrecache: boolean; sealedOtherBuild: boolean }>> => {
+    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    const rechecked = receipt?.identity === closure.identity ? await recheck(stores, receipt, closure) : undefined;
+    // A seal whose every file is present says more than this tab's remembered failure: an install it did not hear of
+    // (its tab closed before it settled) sealed it since.
+    if (receipt !== undefined && rechecked?.storeMissing === 0 && rechecked.precacheMissing === 0) {
+      return { state: 'available-offline', sealedAt: receipt.sealedAt };
+    }
+    const failure = failures.get(kernel);
+    if (failure !== undefined) {
+      return { state: 'error', code: failure.code, message: failure.message, retryable: true };
+    }
+    if (rechecked !== undefined && rechecked.storeMissing > 0) {
+      return { state: 'not-downloaded', reason: 'evicted' };
+    }
+    return {
+      sealedMissingPrecache: rechecked !== undefined,
+      sealedOtherBuild: receipt !== undefined && receipt.identity !== closure.identity,
+    };
+  };
+
   const status = async (
     kernel: string,
     statusOptions?: Readonly<{ interactive?: boolean }>,
@@ -1343,25 +1373,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         running.delete(kernel);
       }
     }
-    const failure = failures.get(kernel);
-    if (failure !== undefined) {
-      return row({ state: 'error', code: failure.code, message: failure.message, retryable: true });
+    const seal = await judgeSeal(stores, kernel, closure);
+    if ('state' in seal) {
+      return row(seal);
     }
-    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
-    // Whether this build's seal lost a file it counted from the precache (Install step 4).
-    let sealedMissingPrecache = false;
-    // Whether the only seal is of another build (or execution mode), which the update rule's download replaces.
-    const sealedOtherBuild = receipt !== undefined && receipt.identity !== closure.identity;
-    if (receipt?.identity === closure.identity) {
-      const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
-      if (storeMissing > 0) {
-        return row({ state: 'not-downloaded', reason: 'evicted' });
-      }
-      if (precacheMissing === 0) {
-        return row({ state: 'available-offline', sealedAt: receipt.sealedAt });
-      }
-      sealedMissingPrecache = true;
-    }
+    const { sealedMissingPrecache, sealedOtherBuild } = seal;
     // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
     const ownFiles = closure.files.filter((file) => file.pack === kernel);
     const stored = await Promise.all(ownFiles.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));

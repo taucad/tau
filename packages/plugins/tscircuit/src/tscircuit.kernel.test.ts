@@ -85,8 +85,14 @@ const fetchGuard = vi.fn((): never => {
   throw new Error('network access is not allowed during a tscircuit render');
 });
 
+// Tests run locked (charter D12): `parts: 'local'` reads the project's asset store but never downloads. Downloads are
+// tested against a stub fetch in `tscircuit.asset-store.test.ts`.
 const createRuntime = () =>
-  defineRuntime({ plugins: [middleware()], kernels: [tscircuitKernel()], bundlers: [esbuildBundler()] });
+  defineRuntime({
+    plugins: [middleware()],
+    kernels: [tscircuitKernel({ parts: 'local' })],
+    bundlers: [esbuildBundler()],
+  });
 
 type TestClient = ReturnType<typeof createTestRuntimeClient<ReturnType<typeof createRuntime>>>;
 const clients = new Set<TestClient>();
@@ -284,6 +290,7 @@ describe('TscircuitKernel', () => {
       });
       vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: () => undefined } });
       const context = {
+        acquire: false,
         renderCircuit: vi.fn(async () => ({
           circuitJson: [] as CircuitElementLike[],
           authoredSheets: new Map<string, string>(),
@@ -321,6 +328,7 @@ describe('TscircuitKernel', () => {
       });
       vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: () => undefined } });
       const context = {
+        acquire: false,
         renderCircuit: async () => ({
           circuitJson: [
             {
@@ -359,6 +367,7 @@ describe('TscircuitKernel', () => {
       });
       vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: () => undefined } });
       const context = {
+        acquire: false,
         renderCircuit: vi.fn(async () => ({
           circuitJson: [] as CircuitElementLike[],
           authoredSheets: new Map<string, string>(),
@@ -460,6 +469,7 @@ describe('TscircuitKernel', () => {
       });
       vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: () => undefined } });
       const orphanBuild = await definition.evaluate({ entryPath: 'main.tsx', parameters: {}, options: {} }, runtime, {
+        acquire: false,
         renderCircuit: async () => ({ circuitJson: [sheets[0]!, orphan], authoredSheets: new Map() }),
       });
       expect(orphanBuild.issues?.some((issue) => issue.message.includes('R7'))).toBe(true);
@@ -811,17 +821,10 @@ describe('TscircuitKernel', () => {
       expect((terminal.max[0]! + terminal.min[0]!) / 2).toBeCloseTo(10, 0);
     });
 
-    it('fetches only tscircuit part hosts when the parts option is online', async () => {
+    it('never fetches a kicad: footprint outside the pack or a model on another host, even when parts are online', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const pack = await readFile(
-        new URL('assets/kicad/Package_SO_SOIC-8_3.9x4.9mm_P1.27mm.circuit.json', import.meta.url),
-        'utf8',
-      );
       const online = vi.fn(async (input: string | URL | Request) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        if (url === 'https://kicad-mod-cache.tscircuit.com/Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm.circuit.json') {
-          return new Response(pack, { headers: { 'content-type': 'application/json' } });
-        }
         throw new Error(`unexpected request ${url}`);
       });
       vi.stubGlobal('fetch', online);
@@ -854,16 +857,15 @@ describe('TscircuitKernel', () => {
 
       expect(outcome.superseded).toBe(false);
       const result = outcome.superseded ? undefined : outcome.rendering;
-      expect(online).toHaveBeenCalledWith(
-        'https://kicad-mod-cache.tscircuit.com/Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm.circuit.json',
-        undefined,
-      );
-      // A host outside tscircuit's part hosts is never requested, online or not.
+      expect(online).not.toHaveBeenCalled();
+      // A host other than tscircuit's model CDN is never requested.
       expect(result?.success && result.issues).toContainEqual(
         expectPlaceholderWarning('U2', 'example.invalid', 'host-not-allowed'),
       );
-      // The footprint the online resolver fetched placed its pads.
-      expect(result?.success && result.issues.some((issue) => issue.message.includes('SOIC-20W'))).toBe(false);
+      // KiCad footprints outside the pack are not downloaded: the part reports it and stays unplaced.
+      expect(
+        result?.success && result.issues.some(({ message }) => message.includes("not in Tau's local KiCad pack")),
+      ).toBe(true);
     });
 
     it('should not fetch an http footprint: the render completes with a warning naming the URL', async () => {
@@ -1094,7 +1096,7 @@ describe('TscircuitKernel', () => {
       expect(body!.x[1]! - body!.x[0]!).toBeCloseTo(0.5, 2);
     });
 
-    it('should pass part-host models to the converter when online and replace one that fails to load', async () => {
+    it('should download models from the model CDN when online and replace one that fails to load', async () => {
       const urlOf = (input: string | URL | Request) =>
         typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const online = vi.fn(async (input: string | URL | Request) => {

@@ -521,13 +521,15 @@ const formatOption = (format: string): HTMLElement | undefined =>
   document.querySelector<HTMLElement>(`[cmdk-item][data-value="${format}"]`) ?? undefined;
 
 const optionValues = (): Array<string | undefined> =>
-  [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].map((option) => option.dataset['value']);
+  [...document.querySelectorAll<HTMLElement>('[cmdk-item]:not([data-combobox-part])')].map(
+    (option) => option.dataset['value'],
+  );
 
 /** Pick an export format, through "More formats" when it is not a common one. */
 const selectFormat = (format: string): void => {
   fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
   if (!formatOption(format)) {
-    fireEvent.click(screen.getByRole('button', { name: /^More formats/u }));
+    fireEvent.click(screen.getByRole('option', { name: /^More formats/u }));
   }
   const option = formatOption(format);
   if (!option) {
@@ -930,7 +932,7 @@ describe('ChatConverter', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     expect(optionValues()).toEqual(['step', 'glb']);
-    expect(screen.queryByRole('button', { name: /^More formats/u })).toBeNull();
+    expect(screen.queryByRole('option', { name: /^More formats/u })).toBeNull();
   });
 
   it('should list common formats by fidelity and the rest under More formats', () => {
@@ -939,7 +941,7 @@ describe('ChatConverter', () => {
     expect(screen.getAllByText(/^(BREP|Mesh)$/).map((heading) => heading.textContent)).toEqual(['BREP', 'Mesh']);
     expect(optionValues()).toEqual(['step', 'glb', 'obj', 'stl', 'usdz']);
 
-    fireEvent.click(screen.getByRole('button', { name: /^More formats/u }));
+    fireEvent.click(screen.getByRole('option', { name: /^More formats/u }));
     expect(formatOption('gltf')).toBeDefined();
   });
 

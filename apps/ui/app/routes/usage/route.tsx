@@ -326,7 +326,8 @@ function UsageContent(): React.JSX.Element {
 /**
  * `/usage`, guarded by the display mode (adaptive app deployment mode D8, BA19): the page while `funded`; the app's
  * not-found, inside the shell, when unfunded; while unknown, checking for at most the ask deadline, then a stated
- * "can't check" with Retry (I15). A pinned `cloud` build is always funded.
+ * "can't check" with Retry (I15). A pinned `cloud` build is always funded. Every state keeps the page's one `h1`
+ * (Page Composition Policy, Rule 1): an unknown mode titles the page and states why it cannot show usage yet.
  *
  * @returns The page or its stand-in.
  */
@@ -339,20 +340,31 @@ export default function UsagePage(): React.JSX.Element {
   if (mode.state === 'unfunded') {
     return <PageNotFound />;
   }
+  const failed = mode.problem !== 'pending' && mode.problem !== 'safe-mode';
   return (
-    <div role='status' className='flex flex-col items-start gap-2 p-6 text-sm text-muted-foreground'>
-      {mode.problem === 'pending' ? (
-        <span>Checking this server…</span>
-      ) : mode.problem === 'safe-mode' ? (
-        <span>Usage is off in safe mode. Restart normally to see it.</span>
-      ) : (
-        <>
-          <span>Can’t check this server’s billing right now.</span>
-          <Button variant='outline' size='xs' onClick={retry}>
-            Retry
-          </Button>
-        </>
-      )}
-    </div>
+    <ControlSurface surface='chrome'>
+      <PageContent className='space-y-6'>
+        <PageHeader title='Tau usage' />
+        {/* Waiting is a status; a failed check is an error with its Retry (Rule 11). */}
+        <div
+          role={failed ? 'alert' : 'status'}
+          className='flex flex-wrap items-center touch-gap-3 touch-gap-y-3 text-sm text-muted-foreground'
+        >
+          {mode.problem === 'pending' ? (
+            <span>Checking this server…</span>
+          ) : mode.problem === 'safe-mode' ? (
+            <span>Usage is off in safe mode. Restart normally to see it.</span>
+          ) : (
+            <>
+              <span>Can’t check this server’s billing right now.</span>
+              <Button variant='outline' size='sm' glyph='sm' className='gap-2' onClick={retry}>
+                <RefreshCw />
+                Retry
+              </Button>
+            </>
+          )}
+        </div>
+      </PageContent>
+    </ControlSurface>
   );
 }

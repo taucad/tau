@@ -410,6 +410,16 @@ const expectTopBar = async (viewport: Readonly<{ width: number }>): Promise<void
 const navGap = (inset: number): number => Math.max(inset - 14, 12);
 
 /**
+ * The resting phone composer's gap above the screen's bottom: `--nav-gap` in an installed app, and 1px in a browser tab,
+ * whose toolbar already stands below the page (`--composer-floor`, operator 2026-12-11).
+ *
+ * @param inset - The bottom safe-area inset.
+ * @returns The gap in CSS pixels.
+ */
+const composerGap = async (inset: number): Promise<number> =>
+  (await target.evaluate(() => globalThis.matchMedia('(display-mode: browser)').matches)) ? 1 : navGap(inset);
+
+/**
  * The nav: a 3rem capsule floating over the stage, 1.25rem in from each side (48px and 20px at the default text size,
  * growing with it) and `--nav-gap` above the screen's bottom (floating chrome, #3548), whose four destinations a tap
  * reaches.
@@ -574,7 +584,7 @@ const expectStage = async (viewport: Readonly<{ width: number }>, inset = 0): Pr
  * Chat at Half: the grabber row and the header's grab strip are one target of 40px or more, and the drawer covers the
  * nav, which hides (OP50). The chat fills the drawer, a full-height box moved down to the detent, and its composer is the
  * drawer's bottom-pinned slot (OP79, OP83): the chat starts on screen, and the resting composer and Send are whole and
- * reachable, the composer's bottom `--nav-gap` above the screen's bottom at most (floating chrome).
+ * reachable, the composer's bottom its rest gap (`composerGap`) above the screen's bottom at most (floating chrome).
  *
  * @param viewport - The phone's size.
  * @param inset - The bottom safe-area inset the drawer docks on.
@@ -586,7 +596,7 @@ const expectChatAtHalf = async (viewport: Readonly<{ width: number }>, inset = 0
   await sheetSettled();
   await expectTopBar(viewport);
   expect(await target.isVisible(navigation()), 'OP50: the nav hides under an open workbench drawer').toBe(false);
-  const floor = (await target.evaluate(() => window.innerHeight)) - navGap(inset);
+  const floor = (await target.evaluate(() => window.innerHeight)) - (await composerGap(inset));
   const handle = await boxOf(grabber(), 'The grabber');
   const header = await boxOf(
     selectors.getByRole('region', { name: 'Chat', exact: true }).getByCss('[data-slot=floating-panel-content-header]'),
@@ -603,7 +613,7 @@ const expectChatAtHalf = async (viewport: Readonly<{ width: number }>, inset = 0
   ] as const) {
     // oxlint-disable-next-line no-await-in-loop -- each in turn.
     const box = await boxOf(locator, what);
-    expect(box.bottom, `${what} should end --nav-gap above the bottom`).toBeLessThanOrEqual(floor + 0.5);
+    expect(box.bottom, `${what} should end its rest gap above the bottom`).toBeLessThanOrEqual(floor + 0.5);
     expect(box.top).toBeGreaterThanOrEqual(0);
     expect(box.left).toBeGreaterThanOrEqual(-0.5);
     expect(box.right).toBeLessThanOrEqual(viewport.width + 0.5);

@@ -81,6 +81,7 @@ describe('createUiRuntimeConfig', () => {
     expect(resolvedRuntime.bundlers.find(({ id }) => id === 'esbuild')).toMatchObject({
       options: { acquisition: 'locked' },
     });
+    expect(resolvedRuntime.kernels.find(({ id }) => id === 'tscircuit')).toMatchObject({ options: { parts: 'local' } });
   });
 
   it('should keep the open profile when the environment sets none', async () => {
@@ -91,6 +92,9 @@ describe('createUiRuntimeConfig', () => {
 
     expect(resolvedRuntime.bundlers.find(({ id }) => id === 'esbuild')).toMatchObject({
       options: { acquisition: 'open' },
+    });
+    expect(resolvedRuntime.kernels.find(({ id }) => id === 'tscircuit')).toMatchObject({
+      options: { parts: 'online' },
     });
   });
 

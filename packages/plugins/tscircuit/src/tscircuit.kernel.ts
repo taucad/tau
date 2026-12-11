@@ -5,14 +5,14 @@
  * `@tscircuit/core` to settled circuit JSON (the native handle), and meshes that
  * JSON by view: a GLB board, a schematic SVG or a
  * PCB SVG. Exports (`glb`, `csv` BOM, `txt` netlist, `json`) derive from the same
- * handle without re-evaluating (charter D8). Rendering is offline by default: no parts
+ * handle without re-evaluating (charter D8). Evaluation and conversion read only local inputs: no parts
  * engine, local autorouter, and `fetch` is trapped during evaluation and GLB
  * conversion so every URL becomes a warning issue instead of a request
- * (charter D3–D6, D10, I1). `kicad:` footprints and common footprinter strings
- * resolve from Tau's local KiCad pack; the opt-in `parts: 'online'` kernel option
- * also lets the trap pass requests to tscircuit's own part hosts. Before conversion the
- * model resolver (`model-resolver.ts`) makes every 3D model reference local, so a model
- * that cannot be loaded becomes a placeholder body and one warning, never a failed board.
+ * (charter D3–D6, D10, I1, as amended by the out-of-the-box blueprint's D2). `kicad:` footprints and common
+ * footprinter strings resolve from Tau's local KiCad pack. Before conversion the model resolver (`model-resolver.ts`)
+ * makes every 3D model reference local, so a model that cannot be loaded becomes a placeholder body and one warning,
+ * never a failed board. A model on tscircuit's model CDN comes from the project's asset store (`asset-store.ts`), which
+ * downloads it once when the `parts` option is `online` (the default): the one place the kernel reaches the network.
  * Models and `.kicad_mod` footprints in the project (`import url from './part.glb'`, `'./part.obj'`,
  * `'/models/part.step'`) are read from the runtime filesystem (`project-files.ts`) and are build dependencies.
  */
@@ -38,7 +38,6 @@ import {
   kicadPackVersion,
   loadKicadPack,
   loadPackFootprint,
-  packFootprintElements,
   loadPackModel,
   packModelScheme,
 } from '#kicad-pack.js';
@@ -46,14 +45,16 @@ import {
   canonicalModelReferences,
   decodeDataUrl,
   modelReferenceOf,
-  noStoredModels,
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
+import { assetRecordPathsIn, createAssetStore, isAdmittedModelUrl, modelHosts } from '#asset-store.js';
+import type { AssetStore } from '#asset-store.js';
 import type { ReadProjectFile } from '#project-files.js';
 
 import type { KernelIssue } from '@taucad/runtime/types';
+import type { KernelServices } from '@taucad/runtime/kernel';
 import { cadEdgeOverlayMaterialDefaults, createExportFile } from '@taucad/runtime/types';
 import {
   createFrameClassifier,
@@ -106,25 +107,18 @@ export const tscircuitDetectPattern =
   /import\s+.*from\s+["'](tscircuit|@tscircuit\/core)["']|require\s*\(\s*["'](tscircuit|@tscircuit\/core)["']\s*\)/;
 
 /**
- * Where parts come from. `local` (the default) never touches the network: footprinter strings,
- * inline footprints and Tau's KiCad pack. `online` also fetches `kicad:` footprints and cadModel
- * URLs from tscircuit's part hosts ({@link onlinePartHosts}); every other URL stays blocked.
+ * Where parts come from. `online` (the default) downloads each 3D model on tscircuit's model CDN
+ * (`modelHosts` in `asset-store.ts`) once into the project's asset store; `local` reads the store but never downloads,
+ * which hosts set for the `locked` acquisition profile. Either way every other URL stays blocked.
  * @public
  */
 export const tscircuitOptionsSchema = z.object({
   parts: z.enum(['local', 'online']).optional().meta({
     title: 'Parts',
-    description: "Local parts only, or also fetch KiCad footprints and 3D models from tscircuit's part hosts.",
+    description:
+      "Download 3D models from tscircuit's model CDN into the project (online, the default), or never (local).",
   }),
 });
-
-/** The hosts `parts: 'online'` may reach, over HTTPS only. @public */
-export const onlinePartHosts: readonly string[] = [
-  'kicad-mod-cache.tscircuit.com',
-  'modelcdn.tscircuit.com',
-  'registry-api.tscircuit.com',
-  'jlcsearch.tscircuit.com',
-];
 
 const pcbViewOptionsSchema = z.object({
   pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
@@ -185,8 +179,8 @@ type TscircuitNativeHandle = {
 };
 
 type TscircuitContext = {
-  /** Whether the fetch guard may pass requests to {@link onlinePartHosts}; off when absent. */
-  online?: boolean;
+  /** Whether a render downloads models missing from the project's asset store. */
+  acquire: boolean;
   /** Evaluate an entry module's board component to settled circuit JSON, reading project footprints through `readProjectFile`. */
   renderCircuit: (
     module: unknown,
@@ -488,9 +482,9 @@ const ignoredPropertyIssues = (ignoredProps: ReadonlyMap<string, number> | undef
 
 /**
  * The `withOfflineFetch` calls in flight; one shared trap serves them all. `urls` are the requests the trap
- * refused; `failures` the `data:` and part-host requests it served or passed on that did not load.
+ * refused; `failures` the `data:` requests it served that did not load.
  */
-type GuardCall = { urls: Set<string>; failures: Set<string>; online: boolean };
+type GuardCall = { urls: Set<string>; failures: Set<string> };
 const activeCalls = new Set<GuardCall>();
 let replacedFetch: typeof globalThis.fetch | undefined;
 
@@ -503,15 +497,6 @@ const hostFetch: typeof globalThis.fetch = async (input, init) => {
   return fetchImpl(input, init);
 };
 
-const isOnlinePartUrl = (url: string): boolean => {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' && onlinePartHosts.includes(parsed.hostname);
-  } catch {
-    return false;
-  }
-};
-
 const hostOfUrl = (url: string): string => {
   try {
     return new URL(url).hostname || url;
@@ -521,10 +506,7 @@ const hostOfUrl = (url: string): string => {
 };
 
 // Why the trap refused a request, in words a user reads.
-const blockedReason = (url: string, online: boolean): string =>
-  online && !isOnlinePartUrl(url)
-    ? `${hostOfUrl(url)} is not a tscircuit part host`
-    : 'Tau renders tscircuit boards offline';
+const blockedReason = 'Tau does not fetch URLs while it builds a tscircuit board';
 
 const recordFailure = (url: string): void => {
   for (const call of activeCalls) {
@@ -532,7 +514,7 @@ const recordFailure = (url: string): void => {
   }
 };
 
-const guardedFetch: typeof globalThis.fetch = async (input, init) => {
+const guardedFetch: typeof globalThis.fetch = async (input) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   // A `data:` URL is local bytes: decoded here, never handed to the host's fetch.
   if (url.startsWith('data:')) {
@@ -559,29 +541,15 @@ const guardedFetch: typeof globalThis.fetch = async (input, init) => {
       return new Response(glb, { headers: { 'content-type': 'model/gltf-binary' } });
     }
   }
-  // A request passes only when every call sharing the trap opted in.
-  if (replacedFetch && isOnlinePartUrl(url) && [...activeCalls].every((call) => call.online)) {
-    try {
-      const response = await replacedFetch(input, init);
-      if (!response.ok) {
-        recordFailure(url);
-      }
-      return response;
-    } catch (error) {
-      recordFailure(url);
-      throw error;
-    }
-  }
   for (const call of activeCalls) {
     call.urls.add(url);
   }
   // Core quotes this in its own footprint diagnostics, so it is user-facing copy.
-  const online = [...activeCalls].every((call) => call.online);
-  throw new TypeError(blockedReason(url, online));
+  throw new TypeError(blockedReason);
 };
 
-const networkIssue = (url: string, online: boolean): KernelIssue => ({
-  message: `${url} was not fetched: ${blockedReason(url, online)}.`,
+const networkIssue = (url: string): KernelIssue => ({
+  message: `${url} was not fetched: ${blockedReason}.`,
   code: 'RUNTIME',
   type: 'runtime',
   severity: 'warning',
@@ -590,14 +558,13 @@ const networkIssue = (url: string, online: boolean): KernelIssue => ({
 
 // Run `task` with `globalThis.fetch` replaced by a guard (charter I1): `@tscircuit/core` fetches
 // `http(s)` footprints and `circuit-json-to-gltf` fetches `cadModel` URLs through the global. The
-// guard serves `tau-models:` pack URLs, passes tscircuit part hosts when `online`, and records and
-// rejects everything else. Nested calls share the one installation; the value replaced by the
-// outermost call returns once every call has finished, and only if nothing else replaced it since.
+// guard serves `tau-models:` pack URLs and `data:` URLs, and records and rejects everything else; the asset store
+// downloads through the host's own `fetch` ({@link hostFetch}). Nested calls share the one installation; the value
+// replaced by the outermost call returns once every call has finished, and only if nothing else replaced it since.
 const withOfflineFetch = async <T>(
   task: () => Promise<T>,
-  { online = false }: { online?: boolean } = {},
 ): Promise<{ value: T; issues: KernelIssue[]; failures: ReadonlySet<string> }> => {
-  const call: GuardCall = { urls: new Set(), failures: new Set(), online };
+  const call: GuardCall = { urls: new Set(), failures: new Set() };
   if (activeCalls.size === 0) {
     replacedFetch = globalThis.fetch;
     globalThis.fetch = guardedFetch;
@@ -605,7 +572,7 @@ const withOfflineFetch = async <T>(
   activeCalls.add(call);
   try {
     const value = await task();
-    return { value, issues: [...call.urls].map((url) => networkIssue(url, online)), failures: call.failures };
+    return { value, issues: [...call.urls].map((url) => networkIssue(url)), failures: call.failures };
   } finally {
     activeCalls.delete(call);
     if (activeCalls.size === 0 && globalThis.fetch === guardedFetch) {
@@ -624,36 +591,22 @@ const withOfflineFetch = async <T>(
 
 type FootprintLibraryResult = { footprintCircuitJson: unknown[]; cadModel?: { stepUrl: string } };
 
-// `kicad:Library/Footprint` resolves from the local pack, else (online only) from kicad-mod-cache,
-// mirroring @tscircuit/eval's resolver. The cadModel stays the canonical STEP URL so circuit JSON
-// matches tscircuit's own; rendering swaps in the pack's GLB (see `resolveModels`).
-const resolveKicadFootprint = async (reference: string, online: boolean): Promise<FootprintLibraryResult> => {
+// `kicad:Library/Footprint` resolves from the local pack, as @tscircuit/eval's resolver does from kicad-mod-cache.
+// The cadModel stays the canonical STEP URL so circuit JSON matches tscircuit's own; rendering swaps in the pack's
+// GLB (see `resolveModels`). Footprints outside the pack are not downloaded yet.
+const resolveKicadFootprint = async (reference: string): Promise<FootprintLibraryResult> => {
   // KiCad writes `Library:Footprint`; kicad-mod-cache paths are `Library/Footprint`.
   const name = reference.replace(':', '/');
   const cadModel = { stepUrl: `${kicadFootprintCacheUrl}/${name}.step` };
   const pack = await loadKicadPack();
   const entry = pack.entry(name);
-  if (entry) {
-    const footprint = await loadPackFootprint(entry, hostFetch);
-    return { footprintCircuitJson: Array.isArray(footprint) ? footprint : [], cadModel };
-  }
-  if (!online) {
+  if (!entry) {
     throw new Error(
-      `KiCad footprint "${name}" is not in Tau's local KiCad pack and was not downloaded, because Tau renders tscircuit boards offline.`,
+      `KiCad footprint "${name}" is not in Tau's local KiCad pack, and Tau does not download KiCad footprints.`,
     );
   }
-  const url = `${kicadFootprintCacheUrl}/${name}.circuit.json`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to load KiCad footprint "${name}" from ${url} (HTTP ${response.status}).`);
-  }
-  const raw: unknown = await response.json();
-  const elements = Array.isArray(raw) ? raw : [raw];
-  return {
-    // The pack's own footprint filter, so online footprints insert like pack ones.
-    footprintCircuitJson: packFootprintElements(elements),
-    cadModel,
-  };
+  const footprint = await loadPackFootprint(entry, hostFetch);
+  return { footprintCircuitJson: Array.isArray(footprint) ? footprint : [], cadModel };
 };
 
 // `footprintFileParserMap.kicad_mod`: core hands a `.kicad_mod` footprint string here, a project reference as
@@ -960,16 +913,21 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
 
 // The converter's GLB per settled circuit and parts mode. It takes seconds on a dense board, while
 // the post-pass (presentation board, edges) is cheap, so a view change such as the edge toggle
-// reuses it. Keyed weakly by the handle's circuit JSON, so it lives as long as that evaluation.
+// reuses it. Keyed weakly by the handle's circuit JSON, so it lives as long as that evaluation. A conversion in which
+// a download failed is not kept, so the next render tries again (blueprint R17); a store miss is kept, because the
+// store records a bundle names are build dependencies, and a record arriving makes a new evaluation.
 const converterOutputs = new WeakMap<CircuitElement[], Map<boolean, Promise<ConverterOutput>>>();
 
 // The passed-on references whose model fails to convert on its own. A model can fetch and still not parse (a
 // malformed glTF), which rejects the whole board without the guard seeing a failure; converting each passed-on
 // model alone names the ones to replace, so the others keep their authored models.
-const failingModels = async (
-  { input, passThrough }: { readonly input: readonly CircuitElement[]; readonly passThrough: ReadonlySet<string> },
-  online: boolean,
-): Promise<string[]> => {
+const failingModels = async ({
+  input,
+  passThrough,
+}: {
+  readonly input: readonly CircuitElement[];
+  readonly passThrough: ReadonlySet<string>;
+}): Promise<string[]> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
   const probes = new Map<string, CircuitElement>();
   for (const element of input) {
@@ -981,25 +939,22 @@ const failingModels = async (
   }
   const failing = await Promise.all(
     [...probes].map(async ([url, element]) => {
-      const probe = await withOfflineFetch(
-        async () => {
-          try {
-            await convertCircuitJsonToGltf(asCircuitJson([element]), { format: 'glb', boardTextureResolution: 0 });
-            return true;
-          } catch {
-            return false;
-          }
-        },
-        { online },
-      );
+      const probe = await withOfflineFetch(async () => {
+        try {
+          await convertCircuitJsonToGltf(asCircuitJson([element]), { format: 'glb', boardTextureResolution: 0 });
+          return true;
+        } catch {
+          return false;
+        }
+      });
       return probe.value && !probe.failures.has(url) ? [] : [url];
     }),
   );
   return failing.flat();
 };
 
-// Convert with every model reference made local by the resolver. A reference the resolver passed on (a `data:`
-// URL, a part host when online) can still fail: the converter drops a failed GLB or STEP silently and rejects the
+// Convert with every model reference made local by the resolver. A reference the resolver passed on (the `data:` URL
+// of an authored, project or stored model) can still fail: the converter drops a failed GLB or STEP silently and rejects the
 // whole board on a failed OBJ, STL or glTF. So a conversion in which one failed runs again with the failed
 // references as placeholder bodies. When the converter rejected without the guard seeing a failure, each passed-on
 // model is converted alone to find the failing ones (all of them, if none fails alone); each retry has strictly
@@ -1007,44 +962,40 @@ const failingModels = async (
 const convert = async (
   circuitJson: CircuitElement[],
   {
-    online,
+    store,
     readProjectFile,
     failed = new Set(),
-  }: { online: boolean; readProjectFile: ReadProjectFile | undefined; failed?: ReadonlySet<string> },
+  }: { store: AssetStore; readProjectFile: ReadProjectFile | undefined; failed?: ReadonlySet<string> },
 ): Promise<ConverterOutput> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
-  const attempt = await withOfflineFetch(
-    async () => {
-      const resolved = await resolveModels(circuitJson, {
-        online,
-        isPartHostUrl: isOnlinePartUrl,
-        fetchAsset: hostFetch,
-        storedModel: noStoredModels,
-        ...(readProjectFile ? { readProjectFile } : {}),
-        failed,
+  const attempt = await withOfflineFetch(async () => {
+    const resolved = await resolveModels(circuitJson, {
+      isAdmittedUrl: isAdmittedModelUrl,
+      fetchAsset: hostFetch,
+      storedModel: async ({ url }) => store.lookup(url),
+      ...(readProjectFile ? { readProjectFile } : {}),
+      failed,
+    });
+    try {
+      // The converter never rasterizes a board texture: the presentation board is layer geometry.
+      const glb = await convertCircuitJsonToGltf(asCircuitJson(resolved.input), {
+        format: 'glb',
+        boardTextureResolution: 0,
       });
-      try {
-        // The converter never rasterizes a board texture: the presentation board is layer geometry.
-        const glb = await convertCircuitJsonToGltf(asCircuitJson(resolved.input), {
-          format: 'glb',
-          boardTextureResolution: 0,
-        });
-        return { resolved, glb, error: undefined };
-      } catch (error) {
-        return { resolved, glb: undefined, error };
-      }
-    },
-    { online },
-  );
+      return { resolved, glb, error: undefined };
+    } catch (error) {
+      return { resolved, glb: undefined, error };
+    }
+  });
   const { resolved, glb, error } = attempt.value;
   const failures = [...resolved.passThrough].filter((url) => attempt.failures.has(url));
   let retry = failures;
   if (failures.length === 0 && error !== undefined && resolved.passThrough.size > 0) {
-    const failing = await failingModels(resolved, online);
+    const failing = await failingModels(resolved);
     retry = failing.length > 0 ? failing : [...resolved.passThrough];
   }
   if (retry.length > 0) {
-    return convert(circuitJson, { online, readProjectFile, failed: new Set([...failed, ...retry]) });
+    return convert(circuitJson, { store, readProjectFile, failed: new Set([...failed, ...retry]) });
   }
   if (error !== undefined) {
     throw error instanceof Error ? error : new Error('circuit-json-to-gltf failed without an error object.');
@@ -1064,23 +1015,52 @@ const convert = async (
   };
 };
 
+/** Where a board conversion reads models from: the project, its asset store, and whether the store downloads. */
+type ModelSources = {
+  readonly acquire: boolean;
+  readonly runtime: Pick<KernelServices, 'filesystem' | 'signal' | 'tracer'>;
+};
+
+const hasDownloadFailure = ({ issues }: ConverterOutput): boolean =>
+  issues.some((issue) => isRecordObject(issue.details) && issue.details['cause'] !== undefined);
+
 // A project model's bytes are part of the evaluation's build key, so a changed model is a new handle: the outputs of
 // one circuit JSON never go stale.
 const convertedGlb = async (
   circuitJson: CircuitElement[],
-  online: boolean,
-  readProjectFile: ReadProjectFile | undefined,
+  { acquire, runtime }: ModelSources,
 ): Promise<ConverterOutput> => {
   const byMode = converterOutputs.get(circuitJson) ?? new Map<boolean, Promise<ConverterOutput>>();
   converterOutputs.set(circuitJson, byMode);
-  const output = byMode.get(online) ?? convert(circuitJson, { online, readProjectFile });
-  byMode.set(online, output);
+  let output = byMode.get(acquire);
+  if (!output) {
+    const store = createAssetStore({
+      filesystem: runtime.filesystem,
+      acquire,
+      fetch: hostFetch,
+      signal: runtime.signal,
+      tracer: runtime.tracer,
+    });
+    output = (async () => {
+      try {
+        return await convert(circuitJson, { store, readProjectFile: projectFileReader(runtime.filesystem) });
+      } finally {
+        store.report();
+      }
+    })();
+    byMode.set(acquire, output);
+  }
+  const kept = output;
   try {
-    return await output;
+    const converted = await kept;
+    if (hasDownloadFailure(converted) && byMode.get(acquire) === kept) {
+      byMode.delete(acquire);
+    }
+    return converted;
   } catch (error) {
     // A failed conversion is not kept, so the next request tries again.
-    if (byMode.get(online) === output) {
-      byMode.delete(online);
+    if (byMode.get(acquire) === kept) {
+      byMode.delete(acquire);
     }
     throw error;
   }
@@ -1091,27 +1071,20 @@ const circuitJsonToGlb = async (
   circuitJson: CircuitElement[],
   convention: GlbConvention,
   {
-    online = false,
     includeEdges = false,
-    readProjectFile,
+    sources,
     ...options
-  }: BoardViewOptions & {
-    online?: boolean | undefined;
-    includeEdges?: boolean | undefined;
-    readProjectFile?: ReadProjectFile | undefined;
-  } = {},
+  }: BoardViewOptions & { includeEdges?: boolean | undefined; sources: ModelSources },
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
-  const converted = await convertedGlb(circuitJson, online, readProjectFile);
+  const converted = await convertedGlb(circuitJson, sources);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
-  const { value: content, issues } = await withOfflineFetch(
-    async () =>
-      applyGlbConvention(new Uint8Array(converted.glb), convention, {
-        circuitJson,
-        options,
-        includeEdges,
-        appearances: converted.appearances,
-      }),
-    { online },
+  const { value: content, issues } = await withOfflineFetch(async () =>
+    applyGlbConvention(new Uint8Array(converted.glb), convention, {
+      circuitJson,
+      options,
+      includeEdges,
+      appearances: converted.appearances,
+    }),
   );
   return { content, issues: [...converted.issues, ...issues] };
 };
@@ -1173,9 +1146,11 @@ export const tscircuitKernel = defineKernel({
     debug: { name: 'debug', version: '4.4.3' },
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
+  // Models are downloaded from tscircuit's model CDN into the project's asset store (`asset-store.ts`).
+  permissions: { network: modelHosts.map((host) => `https://${host}`), filesystemWrite: true },
   name: 'TscircuitKernel',
-  // 1.6: CodeRabbit placeholder fixes (1.5.1) plus project-file models and `.kicad_mod` footprints (static asset imports evaluate to project references).
-  version: `1.6.0+kicad.${kicadPackVersion}`,
+  // 1.7: models on tscircuit's model CDN render from the project's asset store, downloaded once by default.
+  version: `1.7.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1221,7 +1196,6 @@ export const tscircuitKernel = defineKernel({
   },
 
   async initialize(options, runtime): Promise<TscircuitContext> {
-    const online = options.parts === 'online';
     const [reactModule, jsxRuntimeModule, core] = await Promise.all([
       import('#engine/react.js'),
       import('#engine/jsx-runtime.js'),
@@ -1240,7 +1214,7 @@ export const tscircuitKernel = defineKernel({
     registerKernelModule(runtime, { name: '@tscircuit/props', exports: {}, package: propsPackage });
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
     return {
-      online,
+      acquire: options.parts !== 'local',
       async renderCircuit(module, parameters, readProjectFile) {
         const component = resolveCircuitComponent(module);
         if (!component) {
@@ -1248,8 +1222,8 @@ export const tscircuitKernel = defineKernel({
             'tscircuit entry must export a board component: a default export or a named function export.',
           );
         }
-        // No `partsEngine` and the local autorouter keep the render offline (charter D4); `kicad:`
-        // footprints resolve from the local pack, and from kicad-mod-cache when online.
+        // No `partsEngine` and the local autorouter keep evaluation offline (charter D4); `kicad:` footprints resolve
+        // from the local pack.
         // Routing is never gated (blueprint R11, D7): core skips autorouting when its pre-route placement checks
         // find an error unless `placementDrcChecksDisabled` is set, and reads the platform's value before any
         // board's. An author's own `drcChecksDisabled` or `placementDrcChecksDisabled` still turns checks off.
@@ -1257,7 +1231,7 @@ export const tscircuitKernel = defineKernel({
           platform: {
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
-            footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name, online) },
+            footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name) },
             // Project `.kicad_mod` files and imports. Tau sets no `projectBaseUrl`, so references stay as authored.
             footprintFileParserMap: {
               // eslint-disable-next-line @typescript-eslint/naming-convention -- core keys parsers by file extension.
@@ -1289,11 +1263,17 @@ export const tscircuitKernel = defineKernel({
 
   // The bundle's sources, plus the project models and footprints its code names as string literals: the kernel reads
   // those itself, so they are keyed by content (an imported one is already a bundle dependency the code only names).
+  // Likewise the asset-store record of each model URL on tscircuit's model CDN the code names (R14): a placeholder
+  // render keys on the record's absence, so the record arriving renders the board again with the model.
   async resolve({ entryPath }, runtime) {
     const dependencies = await runtime.bundler.resolveDependencies(entryPath);
     const bundle = await runtime.bundler.bundle(entryPath);
     const known = new Set([...dependencies.resolved, ...dependencies.unresolved]);
-    const referenced = bundle.success ? projectReferencesIn(bundle.code).filter((path) => !known.has(path)) : [];
+    const referenced = bundle.success
+      ? [...projectReferencesIn(bundle.code), ...(await assetRecordPathsIn(bundle.code))].filter(
+          (path) => !known.has(path),
+        )
+      : [];
     if (referenced.length === 0) {
       return dependencies;
     }
@@ -1357,9 +1337,8 @@ export const tscircuitKernel = defineKernel({
       ({
         value: { circuitJson, authoredSheets, ignoredProps },
         issues: networkIssues,
-      } = await withOfflineFetch(
-        async () => context.renderCircuit(executeResult.value, parameters, projectFileReader(runtime.filesystem)),
-        { online: context.online },
+      } = await withOfflineFetch(async () =>
+        context.renderCircuit(executeResult.value, parameters, projectFileReader(runtime.filesystem)),
       ));
       runtime.signal.throwIfAborted();
     } catch (error) {
@@ -1442,8 +1421,7 @@ export const tscircuitKernel = defineKernel({
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {
           ...request.options,
           includeEdges: request.content?.includeEdges === true,
-          online: context.online,
-          readProjectFile: projectFileReader(runtime.filesystem),
+          sources: { acquire: context.acquire, runtime },
         });
         return { content, issues };
       }
@@ -1497,8 +1475,7 @@ export const tscircuitKernel = defineKernel({
           {
             finish,
             includeEdges: exportContent?.includeEdges === true,
-            online: context.online,
-            readProjectFile: projectFileReader(runtime.filesystem),
+            sources: { acquire: context.acquire, runtime },
           },
         );
         return { files: [createExportFile('glb', 'model.glb', content)], issues: [...issues, ...glbIssues] };

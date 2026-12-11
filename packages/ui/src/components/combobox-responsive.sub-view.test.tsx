@@ -189,3 +189,71 @@ describe.each([
     expect(onSelect).toHaveBeenCalledWith('OpenSCAD');
   });
 });
+
+describe('ComboBoxResponsive sub-view search setting', () => {
+  it('should give a sub-view its own search under a level that has none', async () => {
+    const user = userEvent.setup();
+    render(
+      <ResponsiveSurfaceProvider isMobile={false} container={undefined}>
+        <ComboBoxResponsive
+          title='Export format'
+          description='Choose the format to export.'
+          groupedItems={[{ name: '', items: ['STEP', 'STL'] }]}
+          subViews={[
+            {
+              id: 'more',
+              label: <span>More formats</span>,
+              title: 'More formats',
+              groupedItems: [{ name: '', items: ['PLY', 'OFF'] }],
+              isSearchEnabled: true,
+            },
+          ]}
+          getValue={(item) => item}
+          renderLabel={(item) => item}
+          searchPlaceHolder='Filter formats…'
+          isSearchEnabled={false}
+        >
+          <button type='button'>Format</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Format' }));
+    expect(screen.queryByPlaceholderText('Filter formats…')).toBeNull();
+
+    await user.click(screen.getByRole('option', { name: 'More formats' }));
+    await user.type(screen.getByPlaceholderText('Filter formats…'), 'ply');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['PLY']);
+  });
+});
+
+describe('ComboBoxResponsive sub-views under a finger', () => {
+  it('should light no row in the view it opens, nor on the step back', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string): MediaQueryList =>
+        ({
+          matches: query === '(pointer: coarse)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <KernelPicker onSelect={vi.fn()} />
+      </ResponsiveSurfaceProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Kernel' }));
+    await screen.findByRole('dialog');
+    const lit = (): HTMLElement[] =>
+      screen.queryAllByRole('option').filter((option) => option.getAttribute('aria-selected') === 'true');
+
+    fireEvent.click(screen.getByRole('option', { name: 'More kernels' }));
+    expect(await screen.findByRole('option', { name: 'Manifold' })).toBeDefined();
+    expect(lit()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Select kernel' }));
+    expect(await screen.findByRole('option', { name: 'Replicad' })).toBeDefined();
+    expect(lit()).toEqual([]);
+  });
+});

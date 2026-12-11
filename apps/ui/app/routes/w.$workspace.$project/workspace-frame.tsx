@@ -319,7 +319,7 @@ function WorkspaceFrameLanes({
         <div
           className={cn(
             '[display:var(--frame-chat-display,flex)] h-full w-(--frame-chat-width,320px) shrink-0 flex-col justify-end border-r border-transparent @max-[1120px]:[display:var(--frame-chat-compact-display,flex)]',
-            'max-md:fixed max-md:inset-x-0 max-md:bottom-(--nav-gap) max-md:h-auto max-md:w-auto max-md:border-r-0 max-md:[display:flex]!',
+            'max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--composer-floor,var(--nav-gap))] max-md:h-auto max-md:w-auto max-md:border-r-0 max-md:[display:flex]!',
           )}
         >
           {isChatServed && !isAdopted ? (

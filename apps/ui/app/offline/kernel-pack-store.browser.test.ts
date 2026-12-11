@@ -849,6 +849,23 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
+  it('should restore a sealed pack in an older tab when the pointer’s index has no such kernel', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const precache = await precacheWith(run, first, ['esbuild', 'draco']);
+    const oldTab = open({ index: first, threads: false, precache: async () => precache });
+    expect(await oldTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const { replicad: _dropped, ...packs } = first.packs;
+    const next: KernelPackIndex = { ...first, build: `${first.build}-next`, packs };
+    await stateOf(open({ index: next, threads: false, precache: async () => precache }), 'openscad');
+
+    await precache.delete(new URL(fixtureUrl(run, 'esbuild', size), location.origin).href);
+
+    expect(await statusOf(oldTab, 'replicad')).toMatchObject({ state: 'on-device', reason: 'missing-precache-file' });
+    await expect.poll(async () => stateOf(oldTab, 'replicad')).toBe('available-offline');
+    expect(await blobStored(first, 'core', 'esbuild')).toBe(true);
+  });
+
   it('should not restore a pinned pack under Save-Data without the person’s answer', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -1011,6 +1028,32 @@ describe('the kernel asset index the pack store keeps (KA4)', () => {
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
+  it('should report a superseded refusal only to the tab that was refused', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    await stateOf(oldTab, 'replicad');
+    const next = nextDeploy(first, {
+      replicad: { ...first.packs['replicad']!, packIntegrity: `sha256-replicad-next-${run}` },
+    });
+    const newTab = open({ index: next, threads: false });
+    expect(await newTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const heardOld: KernelPackEvent[] = [];
+    const heardNew: KernelPackEvent[] = [];
+    oldTab.subscribe((event) => heardOld.push(event));
+    newTab.subscribe((event) => heardNew.push(event));
+
+    const refused = await oldTab.prepare('replicad');
+    // Another blocked outcome, still broadcast: once the new tab hears it, it has heard all the old tab posted before.
+    const core = await oldTab.prepare('core');
+
+    expect(refused).toMatchObject({ status: 'blocked', reason: 'superseded' });
+    expect(heardOld).toContainEqual({ type: 'settled', kernel: 'replicad', outcome: refused });
+    await expect.poll(() => heardNew).toContainEqual({ type: 'settled', kernel: 'core', outcome: core });
+    expect(heardNew).not.toContainEqual({ type: 'settled', kernel: 'replicad', outcome: refused });
+    expect(await statusOf(newTab, 'replicad')).toMatchObject({ state: 'available-offline' });
+  });
+
   it('should let an older tab install when the newer deploy has no pin or seal of the kernel', async () => {
     const run = crypto.randomUUID();
     const first = await fixtureIndex(run);
@@ -1156,5 +1199,36 @@ describe('the pack store’s garbage collection (KA4)', () => {
     expect(await collecting).toBe(0);
     expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
     expect(await counts(run)).not.toHaveProperty('esbuild');
+  });
+  it('should keep an unsealed pin’s files of a newer deploy when a tab of an older one collects', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    await stateOf(oldTab, 'replicad');
+    const files = [await fixtureFile(run, 'replicad-next-js'), await fixtureFile(run, 'replicad-next-wasm')];
+    const next = nextDeploy(first, {
+      replicad: {
+        ...first.packs['replicad']!,
+        packIntegrity: `sha256-replicad-next-${run}`,
+        variants: [{ target: { runtime: 'browser' }, byteLength: size * files.length, files }],
+      },
+    });
+    await control(run, { hang: ['replicad-next-wasm'] });
+    const newTab = open({ index: next, threads: false });
+    const abort = new AbortController();
+    const interrupted = newTab.prepare('replicad', { signal: abort.signal });
+    await expect.poll(async () => blobStored(next, 'replicad', 'replicad-next-js')).toBe(true);
+    abort.abort();
+    expect(await interrupted).toMatchObject({ status: 'failed', code: 'CANCELLED' });
+    expect(await stateEntry('pins', 'replicad')).toMatchObject({ build: next.build });
+    expect(await stateEntry('receipts', 'replicad')).toBeUndefined();
+    await release(run);
+    await control(run, {});
+
+    await oldTab.collectGarbage();
+
+    expect(await blobStored(next, 'replicad', 'replicad-next-js')).toBe(true);
+    expect(await newTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    expect(await requestsOf(run, 'replicad-next-js')).toBe(1);
   });
 });

@@ -14,18 +14,23 @@
  *   from the copy `current-index` names; with no copy, a status read reports `OFFLINE` and a prepare fails with it. An
  *   install writes its own index's copy again under the store lock, never the pointer, and its pin names that build,
  *   so a tab of an older deploy installing never takes the pointer back. Collection keeps the copy the pointer names
- *   and every copy a pin's or receipt's build refers to, and drops the rest.
+ *   and every copy a pin's or receipt's build refers to, and drops the rest. It resolves each pin's closure in the
+ *   copy of the pin's build (its own index only when that copy is missing), so a tab of any deploy keeps the files of
+ *   a pack another build pinned and has not sealed.
  * - **Superseded.** A store keeps the index it opened with, but a seal is judged against the pointer's build. An
  *   install whose index is not the pointer's, over a pin or receipt of the pointer's build, is refused before it writes
  *   anything (`blocked`, reason `superseded`), so a tab of another deploy never rewrites the pin or overwrites the
- *   receipt its successor sealed; the caller reloads to the pointer's build. With neither of the pointer's build
- *   present, it installs as before. A status read in such a tab compares the receipt with the kernel's closure in the
- *   pointer's index copy, not its own: the pointer's seal reads as sealed there, and its own seal of another build
- *   reads `other-build`. This tab's precache is its own build's, so a file the pointer's seal counted from its precache
- *   may read missing here (`missing-precache-file`); such a tab starts no restore, which is the pointer's tab's to run.
+ *   receipt its successor sealed; the caller reloads to the pointer's build. Only the refused tab hears that outcome:
+ *   it says nothing of another tab's install, so it is not broadcast. With neither of the pointer's build present, it
+ *   installs as before. A status read in such a tab compares the receipt with the kernel's closure in the pointer's
+ *   index copy, not its own: the pointer's seal reads as sealed there, and its own seal of another build reads
+ *   `other-build`. Such a tab starts no restore, which is the pointer's tab's to run. When the pointer's copy has no
+ *   such kernel, the tab judges the seal against its own index, as a tab of the pointer's build does, and restores its
+ *   own seal. Every tab checks the same precache, whatever its build: the scope's one precache
+ *   (`precacheCacheName(scope)`), which the caller passes.
  * - **Admit.** A file of the closure (the kernel's pack for the host's execution mode, and the packs it requires) is
- *   present when the pack store holds its digest, or when a per-file `match` of its URL finds it in the precache of
- *   the worker for the index's build. Nothing else counts it present: a file the catalogue lists may not be stored.
+ *   present when the pack store holds its digest, or when a per-file `match` of its URL finds it in the scope's
+ *   precache. Nothing else counts it present: a file the catalogue lists may not be stored.
  *   Every other file is acquired into the pack store; the precache is never written. The remainder is refused before
  *   the first byte when it exceeds `quota - usage` less {@link admissionMarginBytes}.
  * - **Lock.** One installer per pack across tabs (`navigator.locks`, `tau-kernel-pack:<id>`), each install holding
@@ -46,7 +51,7 @@
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Report.** Monotonic byte progress and each outcome, a blocked one included, on a `BroadcastChannel`, so every tab
- *   sees every install. A tab reports `downloading` only while the pack's lock is held, so an install whose tab closed
+ *   sees every install; a `superseded` refusal only in the tab refused. A tab reports `downloading` only while the pack's lock is held, so an install whose tab closed
  *   before it settled stops reading as running.
  */
 import { Topic } from '@taucad/events';
@@ -127,7 +132,10 @@ export type PrepareOutcome =
   | Readonly<{
       status: 'blocked';
       kernel: string;
-      /** `superseded`: the kernel is pinned or sealed for the pointer's build, which is not this store's. */
+      /**
+       * `superseded`: the kernel is pinned or sealed for the pointer's build, which is not this store's; reported only
+       * to the tab refused.
+       */
       reason: 'insufficient-storage' | 'unsupported-target' | 'superseded';
       message: string;
     }>
@@ -187,7 +195,10 @@ export type KernelPackStoreOptions = Readonly<{
   index: KernelPackIndex | Promise<KernelPackIndex>;
   /** Whether the host runs threaded variants (`crossOriginIsolated`). */
   threads: boolean;
-  /** The precache of the worker for the index's build, or `undefined` when there is none. */
+  /**
+   * The scope's one precache (`precacheCacheName(scope)`), which every tab on the scope checks whatever its build, or
+   * `undefined` when there is none.
+   */
   precache?: () => Promise<PrecacheReader | undefined>;
   /**
    * Whether a status read may restore a pinned pack's missing files now; by default not under `Save-Data`, where the
@@ -680,7 +691,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const { kernel, build, pin, receipt } = found;
     const pointer = found.pointer ?? build;
     if (build !== pointer && (pin?.build === pointer || receipt?.build === pointer)) {
-      const message = `${kernel} is installed for build ${pointer}; reload to use it.`;
+      const message = `A newer build has pinned or installed ${kernel}; reload to use it.`;
       return { stop: true, outcome: { status: 'blocked', kernel, reason: 'superseded', message } };
     }
     if (restore) {
@@ -795,19 +806,37 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   /**
    * The files collection keeps: every file of each pinned kernel's closure, sealed or not, and every file a receipt
-   * names (a receipt of another build keeps its files until this build's seal replaces it).
+   * names (a receipt of another build keeps its files until this build's seal replaces it). A pin's closure resolves
+   * in the index copy of the pin's build, which collection keeps, so a tab of another deploy never deletes the files
+   * of a pack pinned but not yet sealed for the pointer's build; only when that copy is missing does it resolve in
+   * this store's own index.
    *
-   * @param index - The index the pins' closures resolve in.
-   * @param state - The pins and receipts.
+   * @param index - This store's own index, for a pin whose build has no copy.
+   * @param state - The pins, receipts and index copies.
    * @param except - A kernel whose pin does not count, for the attempt of its own that is being released.
    */
   const liveFiles = async (index: KernelPackIndex, state: Cache, except?: string): Promise<Set<string>> => {
-    const pinned = await pinnedKernels(state);
+    const kernels = await pinnedKernels(state);
+    const pinned = kernels.filter((kernel) => kernel !== except);
     const receipts = await readReceipts(state);
+    const copies = new Map<string, Promise<KernelPackIndex | undefined>>([[index.build, Promise.resolve(index)]]);
+    const indexOf = async (build: string): Promise<KernelPackIndex> => {
+      let copy = copies.get(build);
+      if (copy === undefined) {
+        copy = readJson<KernelPackIndex>(state, stateKey('indexes', build));
+        copies.set(build, copy);
+      }
+      return (await copy) ?? index;
+    };
+    const pinnedFiles = await Promise.all(
+      pinned.map(async (kernel) => {
+        const pin = await readJson<Pin>(state, stateKey('pins', kernel));
+        const pinIndex = pin === undefined ? index : await indexOf(pin.build);
+        return (resolveClosure(pinIndex, kernel, { threads, origin })?.files ?? []).map((file) => file.key);
+      }),
+    );
     return new Set([
-      ...pinned
-        .filter((kernel) => kernel !== except)
-        .flatMap((kernel) => (resolveClosure(index, kernel, { threads, origin })?.files ?? []).map((file) => file.key)),
+      ...pinnedFiles.flat(),
       ...receipts.flatMap((receipt) => receipt.files.map((file) => blobKey(file.integrity, origin))),
     ]);
   };
@@ -850,14 +879,24 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
   };
 
-  /** Report an outcome to every tab and remember a failure for status reads; returns it. */
+  /**
+   * Report an outcome to every tab, but a `superseded` refusal only to this one (it says nothing of another tab's
+   * install), and remember a failure for status reads; returns it.
+   */
   const settle = (outcome: PrepareOutcome): PrepareOutcome => {
     if (outcome.status === 'failed') {
       failures.set(outcome.kernel, outcome);
     } else {
       failures.delete(outcome.kernel);
     }
-    report({ type: 'settled', kernel: outcome.kernel, outcome });
+    const event: KernelPackEvent = { type: 'settled', kernel: outcome.kernel, outcome };
+    if (outcome.status === 'blocked' && outcome.reason === 'superseded') {
+      if (!closed) {
+        observe(event);
+      }
+    } else {
+      report(event);
+    }
     return outcome;
   };
 
@@ -955,7 +994,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   /**
    * The closure a status read judges a seal against: the kernel's in the pointer's index copy, when the pointer names
-   * another build than this store's (`superseded`) and that copy has it, else this store's own.
+   * another build than this store's and that copy has it (`superseded`), else this store's own, so a tab whose kernel
+   * the pointer's copy lacks still restores its own seal.
    */
   const sealClosure = async (
     state: Cache,
@@ -969,7 +1009,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
     const pointerIndex = await readJson<KernelPackIndex>(state, stateKey('indexes', pointer));
     const closure = pointerIndex === undefined ? undefined : resolveClosure(pointerIndex, kernel, { threads, origin });
-    return { closure: closure ?? own, superseded: true };
+    return closure === undefined ? { closure: own, superseded: false } : { closure, superseded: true };
   };
 
   const status = async (kernel: string): Promise<KernelPackState> => {
@@ -1024,8 +1064,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const stored = await Promise.all(ownFiles.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
     const presentBytes = sumBytes(ownFiles.filter((_, position) => stored[position] === true));
     if (pinned) {
-      // Only a sealed pack whose re-check failed is restored, and only in a tab of the pointer's build, whose precache
-      // the seal counted. One sealed only for another build waits for the update rule (KA5); one never sealed
+      // Only a sealed pack whose re-check failed is restored, and never in a tab the pointer's build superseded, whose
+      // restore would be refused. One sealed only for another build waits for the update rule (KA5); one never sealed
       // (cancelled, failed or interrupted) waits for the person's retry.
       if (sealedMissingPrecache && !superseded) {
         await startRestore(kernel);

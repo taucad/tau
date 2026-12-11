@@ -2,9 +2,11 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRe
 import {
   Anchor,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   CopyMinus,
   CopyPlus,
+  GitFork,
   ListTree,
   Lock,
   OctagonAlert,
@@ -28,12 +30,18 @@ import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { disclosureMotion } from '@taucad/ui/components/actions';
 import {
   ParameterGroupCard,
-  ParameterPageSections,
-  ParameterPushGroup,
-  ParameterSection,
+  parameterPushPageBodyClass,
   useCanPushParameterPages,
 } from '@taucad/viewer/parameters/parameter-group-card';
-import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
+import {
+  DrawerGroup,
+  DrawerGroupLabel,
+  DrawerPushPage,
+  drawerRowAttributes,
+  drawerRowClass,
+} from '@taucad/ui/components/drawer';
+import { ButtonBase } from '@taucad/ui/components/button-base';
+import { useDensity } from '@taucad/ui/components/density-context';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PaneButton } from '#components/pane-button.jsx';
 import { HostedUnitPicker } from '#paneview/hosted-unit-picker.jsx';
@@ -159,14 +167,16 @@ type UnitContextValue = Readonly<{
 const UnitContext = createContext<UnitContextValue | undefined>(undefined);
 
 /**
- * Whether the rows sit in a phone page's cards (Mobile UI Policy, Rule 5): a touch row, 16 px from the card's edge, with
- * a hairline from the row text above every row after the first, as a Parameters row in its card.
+ * Whether the rows sit in a phone page's cards (Mobile UI Policy, Rule 5): each row is a row of a `DrawerGroup` card,
+ * which draws the hairline between rows, from the row text to the card's trailing edge, as every drawer card does.
  */
 const CardRowContext = createContext(false);
 
-/** One row of a phone page's card: the touch row and its hairline. The card's rows are its direct children. */
-const cardRowClass =
-  "relative min-h-touch-row px-4 py-1 before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:border-t before:border-border before:content-[''] first:before:hidden";
+/** A Kinematics card: a `DrawerGroup` whose rows carry the drawer row's 16px icons, so a divider starts at their text. */
+const kinematicsCardClass = '[--drawer-group-icon:1rem]';
+
+/** A joint's row in a `DrawerGroup` card: the drawer row's 44px height and 16px inset; the card draws its hairline. */
+const cardRowClass = 'relative min-h-touch-row px-4 py-1';
 
 function useUnitContext(): UnitContextValue {
   const context = useContext(UnitContext);
@@ -282,6 +292,7 @@ const JointRow = memo(function JointRow({
 
   return (
     <div
+      {...(isCardRow ? drawerRowAttributes : {})}
       data-slot='kinematics-joint'
       data-driver-control
       className={cn(
@@ -292,12 +303,18 @@ const JointRow = memo(function JointRow({
       )}
       {...pointerHandlers}
     >
-      <div className='flex min-w-0 flex-col gap-1 @[240px]/parameter:flex-row @[240px]/parameter:items-start @[240px]/parameter:gap-2'>
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-1 @[240px]/parameter:flex-row @[240px]/parameter:gap-2',
+          /* A card row centres its name on the field beside it, as a Parameters row does. */
+          isCardRow ? '@[240px]/parameter:items-center' : '@[240px]/parameter:items-start',
+        )}
+      >
         <div className='flex min-h-6 min-w-0 shrink-0 items-center gap-1.5 @[240px]/parameter:w-[40%]'>
           <span className='flex w-6 shrink-0 justify-center'>
             <LiveGlyph dof={dof} value={value} />
           </span>
-          <span className='min-w-0 truncate text-sm font-medium text-foreground'>
+          <span className={cn('min-w-0 truncate text-sm text-foreground', isCardRow ? 'font-normal' : 'font-medium')}>
             <HighlightText text={label} searchTerm={term} />
           </span>
           {value !== 0 && !isPlaying ? (
@@ -382,6 +399,7 @@ const FollowerRow = memo(function FollowerRow({
   const isCardRow = useContext(CardRowContext);
   return (
     <div
+      {...(isCardRow ? drawerRowAttributes : {})}
       data-slot='kinematics-follower'
       data-testid={`kinematics-dof-${dof.id}`}
       className={cn(
@@ -895,10 +913,70 @@ function StructureDisclosure(): React.JSX.Element {
 }
 
 /**
- * The joints as a phone page (Mobile UI Policy, Rule 5; the drawer-page layout every schema form takes): drivers that
- * move nothing else are rows of one card; a driver that moves followers is a labelled section with its control open,
- * and its followers a row that pushes them as a page; the structure tree is a row that pushes its page. Nothing on the
- * page is a disclosure to open.
+ * A row of a phone Kinematics card that pushes a page (Mobile UI Policy, Rule 5): the shared drawer row, as a Settings or
+ * Export row is drawn, with its icon, its name, a trailing status and a chevron; it lights while pressed. Back steps out
+ * and focus returns to the row.
+ *
+ * @param props - The row's icon, title and status, and the page's content.
+ * @returns The row and, while open, its page.
+ */
+function KinematicsPushRow({
+  icon,
+  title,
+  trailing,
+  children,
+}: {
+  readonly icon: React.ReactNode;
+  readonly title: string;
+  readonly trailing: React.ReactNode;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerReference = useRef<HTMLButtonElement>(null);
+  /* A workbench pane sets the pane tier (Rule 13): the row keeps the drawer row's shape at the pane's text size. */
+  const isPane = useDensity() === 'pane';
+  return (
+    <>
+      <ButtonBase
+        ref={triggerReference}
+        {...drawerRowAttributes}
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        className={cn(
+          'relative flex cursor-action items-center',
+          drawerRowClass,
+          isPane && 'text-(length:--text-pane) leading-(--text-pane--line-height)',
+        )}
+        onClick={() => {
+          setIsOpen(true);
+        }}
+      >
+        {icon}
+        <span className='min-w-0 flex-1 truncate text-foreground'>{title}</span>
+        <span className='shrink-0 text-muted-foreground tabular-nums'>{trailing}</span>
+        <ChevronRight aria-hidden className='-mr-1 shrink-0 text-muted-foreground' />
+      </ButtonBase>
+      {isOpen ? (
+        <DrawerPushPage
+          data-slot='kinematics-push-page'
+          title={title}
+          returnFocus={() => triggerReference.current ?? undefined}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div className={parameterPushPageBodyClass}>{children}</div>
+        </DrawerPushPage>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The joints as a phone page (Mobile UI Policy, Rule 5; the drawer-page layout every schema form takes), built from the
+ * shared drawer cards and rows: drivers that move nothing else are rows of one card; a driver that moves followers is a
+ * labelled card with its control open and a Followers row that pushes them as a page; the structure tree is a row that
+ * pushes its page. Nothing on the page is a disclosure to open.
  */
 function KinematicsJointPage(): React.JSX.Element {
   const context = useUnitContext();
@@ -918,89 +996,99 @@ function KinematicsJointPage(): React.JSX.Element {
   if (matching.length === 0) {
     return <p className='px-8 py-2 text-sm text-muted-foreground'>No matching joints or parts</p>;
   }
-  const items = matching.map((driver) => {
+  /* Consecutive drivers without followers share one card; a driver with followers is a labelled card of its own. */
+  const runs: Array<{ key: string; drivers: DegreeOfFreedom[]; followers: readonly DegreeOfFreedom[] }> = [];
+  for (const driver of matching) {
     const followers = structure.followersByDriver.get(driver.id) ?? [];
-    const componentIds = structure.componentsByJoint.get(driver.jointId) ?? [];
-    if (followers.length === 0) {
-      return {
-        key: driver.id,
-        isGroup: false,
-        content: <JointRow dof={driver} label={dofLabel(driver, mechanism)} componentIds={componentIds} />,
-      };
+    const last = runs.at(-1);
+    if (followers.length === 0 && last !== undefined && last.followers.length === 0) {
+      last.drivers.push(driver);
+    } else {
+      runs.push({ key: driver.id, drivers: [driver], followers });
     }
-    const isDriverMatch = matchesTerm(term, searchTexts(driver, context));
-    const shown =
-      term === '' || isDriverMatch
-        ? followers
-        : followers.filter((dof) => matchesTerm(term, searchTexts(dof, context)));
-    return {
-      key: driver.id,
-      isGroup: true,
-      content: (
-        <ParameterSection title={dofLabel(driver, mechanism)} searchTerm={term}>
-          <JointRow
-            dof={driver}
-            label={quantityLabel(driver)}
-            componentIds={structure.componentsByDriver.get(driver.id) ?? componentIds}
-          />
-          <div className={cn(cardRowClass, 'flex flex-col justify-center')}>
-            <ParameterPushGroup
-              title='Followers'
-              trailing={
-                <span className='shrink-0 text-sm text-muted-foreground tabular-nums'>
-                  {shown.length === followers.length ? followers.length : `${shown.length} of ${followers.length}`}
-                </span>
-              }
-            >
-              {shown.map((dof) => (
-                <FollowerRow
-                  key={dof.id}
-                  dof={dof}
-                  groupDriverId={driver.id}
-                  componentIds={structure.componentsByJoint.get(dof.jointId) ?? []}
-                />
-              ))}
-            </ParameterPushGroup>
-          </div>
-        </ParameterSection>
-      ),
-    };
-  });
+  }
   const linkCount = Object.keys(mechanism.links).length;
   const jointCount = Object.keys(mechanism.joints).length;
   return (
     <CardRowContext value>
-      <ParameterPageSections
-        className='pt-2 pb-4'
-        items={[
-          ...items,
-          {
-            key: '\0structure',
-            isGroup: true,
-            content: (
-              /* Engineering detail, after the joints: one row that pushes the tree. */
-              <div className={drawerGroupCardClass}>
-                <div className={cn(cardRowClass, 'flex flex-col justify-center')}>
-                  <ParameterPushGroup
-                    title='Structure'
-                    trailing={
-                      <span className='shrink-0 text-sm text-muted-foreground tabular-nums'>
-                        {plural(linkCount, 'link')} · {plural(jointCount, 'joint')}
-                      </span>
-                    }
-                  >
-                    <CardRowContext value={false}>
-                      <div className='px-3 py-2'>
-                        <StructureNode link={mechanism.root} jointId={undefined} />
-                      </div>
-                    </CardRowContext>
-                  </ParameterPushGroup>
-                </div>
-              </div>
-            ),
-          },
-        ]}
-      />
+      <div data-slot='kinematics-page' className='flex flex-col gap-4 pt-2 pb-4'>
+        {runs.map(({ key, drivers, followers }) => {
+          if (followers.length === 0) {
+            return (
+              <DrawerGroup key={key}>
+                {drivers.map((driver) => (
+                  <JointRow
+                    key={driver.id}
+                    dof={driver}
+                    label={dofLabel(driver, mechanism)}
+                    componentIds={structure.componentsByJoint.get(driver.jointId) ?? []}
+                  />
+                ))}
+              </DrawerGroup>
+            );
+          }
+          const [driver] = drivers as [DegreeOfFreedom];
+          const title = dofLabel(driver, mechanism);
+          const isDriverMatch = matchesTerm(term, searchTexts(driver, context));
+          const shown =
+            term === '' || isDriverMatch
+              ? followers
+              : followers.filter((dof) => matchesTerm(term, searchTexts(dof, context)));
+          return (
+            <section
+              key={key}
+              data-slot='kinematics-driver-section'
+              aria-label={title}
+              className='flex min-w-0 flex-col'
+            >
+              <DrawerGroupLabel className='mt-0'>
+                <HighlightText text={title} searchTerm={term} />
+              </DrawerGroupLabel>
+              <DrawerGroup className={kinematicsCardClass}>
+                <JointRow
+                  dof={driver}
+                  label={quantityLabel(driver)}
+                  componentIds={
+                    structure.componentsByDriver.get(driver.id) ?? structure.componentsByJoint.get(driver.jointId) ?? []
+                  }
+                />
+                <KinematicsPushRow
+                  icon={<GitFork aria-hidden />}
+                  title='Followers'
+                  trailing={
+                    shown.length === followers.length ? followers.length : `${shown.length} of ${followers.length}`
+                  }
+                >
+                  <DrawerGroup>
+                    {shown.map((dof) => (
+                      <FollowerRow
+                        key={dof.id}
+                        dof={dof}
+                        groupDriverId={driver.id}
+                        componentIds={structure.componentsByJoint.get(dof.jointId) ?? []}
+                      />
+                    ))}
+                  </DrawerGroup>
+                </KinematicsPushRow>
+              </DrawerGroup>
+            </section>
+          );
+        })}
+        {/* Engineering detail, after the joints: one row that pushes the tree. */}
+        <DrawerGroup className={kinematicsCardClass}>
+          <KinematicsPushRow
+            icon={<ListTree aria-hidden />}
+            title='Structure'
+            trailing={`${plural(linkCount, 'link')} · ${plural(jointCount, 'joint')}`}
+          >
+            <CardRowContext value={false}>
+              <DrawerGroup className='px-3 py-2'>
+                <StructureNode link={mechanism.root} jointId={undefined} />
+              </DrawerGroup>
+            </CardRowContext>
+          </KinematicsPushRow>
+        </DrawerGroup>
+      </div>
     </CardRowContext>
   );
 }
@@ -1129,9 +1217,17 @@ function LiveKinematicsUnit({
   const isPhonePage = useCanPushParameterPages();
 
   return (
-    <div className={cn('flex h-full flex-col', paneviewAttachedBodyClassName)}>
+    <div
+      className={cn(
+        'flex h-full flex-col',
+        paneviewAttachedBodyClassName,
+        /* A phone page stands on the drawer's darker ground, its cards lighter on it, as every drawer page does. */
+        isPhonePage && 'rounded-none border-0 bg-transparent',
+      )}
+    >
       {mechanism === undefined ? null : (
         <KinematicsPlayer
+          isCard={isPhonePage}
           kinematicsRef={kinematicsRef}
           unitId={unitId}
           mechanism={mechanism}
@@ -1598,9 +1694,15 @@ export function KinematicsPane(): React.JSX.Element {
         data-slot='kinematics-panel-body'
         data-testid='kinematics-pane'
         /* Each joint's typed value takes the parameter field density, as a parameter does (PN-KIN-1, I3, Rule 10). */
-        className={cn('flex size-full min-h-0 flex-col overflow-hidden bg-sidebar', parameterFieldDensityClass)}
+        className={cn(
+          'flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-surface,var(--sidebar-background))',
+          parameterFieldDensityClass,
+        )}
       >
-        <PaneSearchRegion data-slot='kinematics-filter' className='shrink-0 bg-sidebar px-2 pt-2'>
+        <PaneSearchRegion
+          data-slot='kinematics-filter'
+          className='shrink-0 bg-sidebar px-2 pt-2 max-md:bg-transparent max-md:px-4'
+        >
           <SearchInput
             aria-label='Filter joints and parts'
             placeholder='Filter joints and parts…'

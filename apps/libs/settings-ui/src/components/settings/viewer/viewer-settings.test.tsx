@@ -119,7 +119,7 @@ describe('View defaults (V4)', () => {
 
   it('shows Tau’s values with no dot, and Reset all is disabled while nothing is set', () => {
     renderSection();
-    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).toBeChecked();
+    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).not.toBeChecked();
     expect(within(row('Matcap')).getByRole('switch', { name: 'Matcap' })).not.toBeChecked();
     expect(fieldOfView()).toHaveAttribute('aria-valuenow', '60');
     expect(within(row('Projection')).getByText('Field of view')).toBeInTheDocument();
@@ -131,11 +131,11 @@ describe('View defaults (V4)', () => {
   it('stores a set leaf whatever its value, shows the dot, and the dot removes the leaf', async () => {
     renderSection();
     await userEvent.click(within(row('Grid')).getByRole('switch', { name: 'Grid' }));
-    expect(viewDefaults()).toEqual({ 'display.grid': false });
+    expect(viewDefaults()).toEqual({ 'display.grid': true });
     expect(inputs(host.telemetry.viewerDefaultChanged)).toEqual([{ level: 'person', field: 'display.grid' }]);
     // Set at this level whatever the value: only Reset removes it.
     await userEvent.click(within(row('Grid')).getByRole('switch', { name: 'Grid' }));
-    expect(viewDefaults()).toEqual({ 'display.grid': true });
+    expect(viewDefaults()).toEqual({ 'display.grid': false });
     expect(screen.getByRole('button', { name: 'Reset all' })).toBeEnabled();
     await userEvent.click(within(row('Grid')).getByRole('button', { name: 'Reset to Tau default' }));
     expect(viewDefaults()).toEqual({});
@@ -147,7 +147,7 @@ describe('View defaults (V4)', () => {
     renderSection();
     await userEvent.click(within(row('Axes')).getByRole('switch', { name: 'Axes' }));
     await userEvent.click(within(row('Matcap')).getByRole('switch', { name: 'Matcap' }));
-    expect(viewDefaults()).toEqual({ 'display.axes': false, 'display.matcap': true });
+    expect(viewDefaults()).toEqual({ 'display.axes': true, 'display.matcap': true });
     await userEvent.click(screen.getByRole('button', { name: 'Reset all' }));
     expect(viewDefaults()).toEqual({});
     expect(inputs(host.telemetry.viewerOverrideReset)).toEqual([
@@ -194,7 +194,7 @@ describe('View defaults (V4)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Tau could not save this on this device. It applies until you close Tau',
     );
-    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).not.toBeChecked();
+    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).toBeChecked();
     record.result = 'saved';
     await userEvent.click(within(row('Axes')).getByRole('switch', { name: 'Axes' }));
     expect(screen.getByRole('status')).toBeEmptyDOMElement();

@@ -652,7 +652,8 @@ describe('view record session: inheritable leaves flow one way (onboarding WP3)'
       const harness = await mount(record);
       await harness.frame();
       const { context } = harness.graphics.getSnapshot();
-      expect(harness.display()).toEqual(Object.values(record.display));
+      // A grid or axes leaf at its format value inherits Tau's value, which is off; set in the view, it is off too.
+      expect(harness.display()).toEqual(Object.values({ ...record.display, grid: false, axes: false }));
       expect(context.displayUnits.length.symbol).toBe(record.grid.unit);
       expect(context.upDirection).toBe(record.upDirection);
       expect(fieldOfView(harness)).toBe(record.fieldOfView);

@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 import { flushSync } from '@react-three/fiber';
 import { createThreeRenderMatrix } from '@taucad/three/spatial';
 import { Lights } from '#graphics/three/react/lights.jsx';
+import { GroundShadow } from '#graphics/three/react/ground-shadow.jsx';
 import type { SectionCut } from '#graphics/section-cuts.js';
 import { SectionClippingGroup } from '#graphics/three/react/section-clipping-group.jsx';
 import { useLiveSectionCutSet, useSectionPieces, useSectionStripes } from '#graphics/three/use-section-view.js';
@@ -98,6 +99,7 @@ export function Stage({
   const sectionSnapshotRef = React.useRef(sectionSnapshot);
 
   const enableMatcap = useGraphicsSelector((state) => state.context.enableMatcap);
+  const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
 
   // Gate the e2e test bridge behind the debug flag so it is never mounted or
@@ -135,6 +137,8 @@ export function Stage({
         sceneRadius={geometryRadius > 0 ? geometryRadius / renderFrame.metersPerRenderUnit : 0}
         upDirection={upDirection}
       />
+      {/* After the lights, so the ground occlusion it adds runs after theirs. */}
+      <GroundShadow modelRef={innerRef} isEnabled={enableShadows} />
     </group>
   );
 }

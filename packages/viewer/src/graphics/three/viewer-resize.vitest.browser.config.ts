@@ -58,6 +58,7 @@ export default defineConfig({
       'src/graphics/three/ao-normal.browser.test.ts',
       'src/graphics/three/materials/infinite-grid-material.browser.test.ts',
       'src/graphics/three/fxaa.browser.test.ts',
+      'src/graphics/three/ground/ground-shadow-bake.browser.test.ts',
       'src/graphics/three/controls/viewport-gizmo-cube.browser.test.ts',
       'src/graphics/three/controls/camera-wheel-router.browser.test.ts',
       'src/graphics/three/controls/camera-input-router.browser.test.ts',

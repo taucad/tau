@@ -13,6 +13,7 @@ import {
   Settings,
   Spline,
   Sparkles,
+  SunDim,
   ArrowUp,
   RotateCcw,
   Timer,
@@ -516,13 +517,14 @@ function useResetViewerSettings(
     'grid.unit': useGraphicsSelector((state) => state.context.displayUnits.length.symbol),
   };
   const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
+  const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
   const changedLeaves = viewerViewFieldPaths.filter((leaf) =>
     viewFields?.sourceOf === undefined
       ? !Object.is(live[leaf], viewerViewFieldDefaults[leaf])
       : viewFields.sourceOf(leaf) === 'view',
   );
   const isTimeoutChanged = operationTimeout !== undefined && operationTimeout.value !== operationTimeout.defaultValue;
-  const isChanged = changedLeaves.length > 0 || isGridSizeLocked || isTimeoutChanged || isPartChanged;
+  const isChanged = changedLeaves.length > 0 || isGridSizeLocked || !enableShadows || isTimeoutChanged || isPartChanged;
   const reset = (): void => {
     for (const leaf of changedLeaves) {
       if (viewFields) {
@@ -552,6 +554,9 @@ function useResetViewerSettings(
     }
     if (isGridSizeLocked) {
       graphicsRef.send({ type: 'setGridSizeLocked', payload: false });
+    }
+    if (!enableShadows) {
+      graphicsRef.send({ type: 'setShadowsVisibility', payload: true });
     }
     if (isTimeoutChanged) {
       operationTimeout.onChange(operationTimeout.defaultValue);
@@ -664,6 +669,7 @@ export function ViewerSettings({
   const enableGrid = useGraphicsSelector((state) => state.context.enableGrid);
   const enableAxes = useGraphicsSelector((state) => state.context.enableAxes);
   const enableMatcap = useGraphicsSelector((state) => state.context.enableMatcap);
+  const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
 
@@ -703,6 +709,10 @@ export function ViewerSettings({
       grid: toggle('display.grid', 'setGridVisibility'),
       axes: toggle('display.axes', 'setAxesVisibility'),
       matcap: toggle('display.matcap', 'setMatcapVisibility'),
+      // The ground shadow is this view's own, not a view-record leaf: it changes the live owner only.
+      shadows: (checked: boolean): void => {
+        graphicsRef.send({ type: 'setShadowsVisibility', payload: checked });
+      },
       upDirection: (value: UpDirection): void => {
         if (viewFields) {
           void viewFields.set('upDirection', value);
@@ -813,6 +823,14 @@ export function ViewerSettings({
                 onIsCheckedChange={handlers.gizmo}
               >
                 Gizmo
+              </DropdownMenuSwitchItem>
+              <DropdownMenuSwitchItem
+                className={cn(is2dGeometry && 'hidden')}
+                icon={<SunDim />}
+                isChecked={enableShadows}
+                onIsCheckedChange={handlers.shadows}
+              >
+                Shadows
               </DropdownMenuSwitchItem>
               <DropdownMenuSwitchItem
                 icon={<Grid3X3 />}

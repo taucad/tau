@@ -729,6 +729,9 @@ catalogs:
     mermaid:
       specifier: ^11.17.2
       version: 11.17.2
+    meshoptimizer:
+      specifier: ^1.1.1
+      version: 1.1.1
     minicssgrid:
       specifier: 0.0.9
       version: 0.0.9
@@ -8525,6 +8528,9 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 0.552.0(react@19.3.1)
+      meshoptimizer:
+        specifier: 'catalog:'
+        version: 1.1.1
       n8ao:
         specifier: 'catalog:'
         version: 1.10.2(patch_hash=7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887)(postprocessing@6.39.1(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b)))(three@0.184.0(patch_hash=8e979a2090a06990f7e223aadb798525eaec73a039b0a2888391d076c748e14b))

@@ -54,6 +54,20 @@ export const shaderSites = [
     risks: ['camera', 'spatial-frame', 'derivatives', 'transparency', 'depth', 'lifecycle', 'hot-path'],
   },
   {
+    id: 'ground-shadow',
+    helpers: [
+      'packages/viewer/src/graphics/three/ground/backdrop.ts',
+      'packages/viewer/src/graphics/three/ground/ground-occlusion.ts',
+    ],
+    modules: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.ts',
+      'packages/viewer/src/graphics/three/ground/ground-shadow-composite.ts',
+    ],
+    authoring: ['tsl', 'render-pass'],
+    backends: ['webgl', 'webgpu'],
+    risks: ['custom-position', 'depth', 'transparency', 'lifecycle'],
+  },
+  {
     id: 'scene-overlay',
     modules: ['packages/viewer/src/graphics/three/scene-overlay.tsx'],
     authoring: ['render-pass'],
@@ -297,6 +311,29 @@ export const shaderEvidence = {
     'depth-clipping': [
       `${graphicsBackendEndToEnd}::framed GLTF keeps the complete radial grid fade for`,
       `${graphicsBackendEndToEnd}::keeps nearby rear GLTF edges occluded behind the front slab`,
+    ],
+  },
+  'ground-shadow': {
+    reference: [
+      'packages/viewer/src/graphics/three/ground/ground-frame.test.ts::should match the golden shears and layers',
+    ],
+    'generated-source': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'real-compile': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    pixels: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    'depth-clipping': [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+    ],
+    lifecycle: [
+      'packages/viewer/src/graphics/three/ground/ground-shadow-bake.test.ts::should release its area targets on dispose',
     ],
   },
   'scene-overlay': evidence(

@@ -380,8 +380,8 @@ describe('ChatViewerControls', () => {
       expect(phrases).toEqual([
         'Section on',
         'Measure on',
-        'Grid hidden',
         'Grid shown',
+        'Grid hidden',
         'Orthographic',
         'Perspective',
         'Fitted to view',

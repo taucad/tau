@@ -12,8 +12,9 @@ import type { ViewFieldPath, ViewFieldValues } from '#view-fields.js';
 /**
  * What Tau shows for a leaf when no level sets it: the top of the inheritance chain.
  *
- * It equals {@link viewRecordV1Defaults} at launch, so every existing view file renders as it did before inheritance.
- * Unlike the format values it may change later; changing it moves every view that inherits the leaf.
+ * It equalled {@link viewRecordV1Defaults} at launch, so every existing view file rendered as it did before inheritance.
+ * Unlike the format values it may change, and changing it moves every view that inherits the leaf: the grid and axes
+ * are off by default since the grounded scene (soft ground shadow) became Tau's default view.
  *
  * @public
  *
@@ -27,6 +28,8 @@ import type { ViewFieldPath, ViewFieldValues } from '#view-fields.js';
  */
 export const tauViewDefaults: Readonly<ViewFieldValues> = Object.freeze({
   ...viewRecordV1Defaults,
+  'display.grid': false,
+  'display.axes': false,
 });
 
 /**

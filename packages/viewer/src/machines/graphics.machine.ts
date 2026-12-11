@@ -280,7 +280,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed).
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
- *   `isGridSizeLocked`, `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
+ *   `isGridSizeLocked`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
@@ -345,6 +345,8 @@ export interface GraphicsContext {
   enableGrid: boolean;
   enableAxes: boolean;
   enableMatcap: boolean;
+  /** Whether the soft ground shadow (and the dark scheme's floor light and the part's ground occlusion) is drawn. */
+  enableShadows: boolean;
   upDirection: 'x' | 'y' | 'z';
   /** User preference (`auto` uses runtime GPU probe). */
   graphicsBackendPreference: GraphicsBackendPreference;
@@ -525,6 +527,7 @@ export type GraphicsEvent =
   | { type: 'setGridVisibility'; payload: boolean }
   | { type: 'setAxesVisibility'; payload: boolean }
   | { type: 'setMatcapVisibility'; payload: boolean }
+  | { type: 'setShadowsVisibility'; payload: boolean }
   | { type: 'setUpDirection'; payload: 'x' | 'y' | 'z' }
   /**
    * A view record's up direction (charter G6): graphics takes it, and the camera adopts it through
@@ -836,6 +839,7 @@ export const graphicsEventTypes = [
   'setGridVisibility',
   'setAxesVisibility',
   'setMatcapVisibility',
+  'setShadowsVisibility',
   'setUpDirection',
   'adoptUpDirection',
   'setGraphicsBackendPreference',
@@ -1043,6 +1047,8 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
   camera?: Partial<CameraOwnedSettings>;
   measureSnapDistance?: number; // Default 10px for a fine pointer
   modelInteractionRef?: ModelInteractionRef;
+  /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
+  enableShadows?: boolean;
 }
 
 type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
@@ -1660,9 +1666,10 @@ const graphicsMachineDefinition = setup({
       enableSurfaces: input.enableSurfaces ?? true,
       enableLines: input.enableLines ?? true,
       enableGizmo: input.enableGizmo ?? true,
-      enableGrid: input.enableGrid ?? true,
-      enableAxes: input.enableAxes ?? true,
+      enableGrid: input.enableGrid ?? false,
+      enableAxes: input.enableAxes ?? false,
       enableMatcap: input.enableMatcap ?? false,
+      enableShadows: input.enableShadows ?? true,
       upDirection: input.upDirection ?? 'z',
       graphicsBackendPreference: preference,
       webGpuAvailable: false,
@@ -1964,6 +1971,7 @@ const graphicsMachineDefinition = setup({
         },
         setAxesVisibility: { context: ({ event }) => ({ enableAxes: event.payload }) },
         setMatcapVisibility: { context: ({ event }) => ({ enableMatcap: event.payload }) },
+        setShadowsVisibility: { context: ({ event }) => ({ enableShadows: event.payload }) },
         setUpDirection: ({ context, event }, enq) => {
           if (event.payload === context.upDirection) {
             return {};

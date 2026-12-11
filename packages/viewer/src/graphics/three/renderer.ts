@@ -9,6 +9,7 @@ import { installWebGlClearState } from '#graphics/three/webgl-clear-state.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { WebGpuInitializationError } from '#graphics/three/webgpu-initialization-error.js';
 import { renderOnDemand } from '#graphics/three/render-on-demand.js';
+import { createTransmissionLayering, transmissionLayerings } from '#graphics/three/transmission-layering.js';
 import {
   GraphicsContextUnavailableError,
   reportWebGpuCanvasLoss,
@@ -455,14 +456,17 @@ async function createRendererOnce(
     }
 
     if (useCase === 'viewport') {
+      const layering = createTransmissionLayering(renderer);
+      transmissionLayerings.set(renderer, layering);
       // NodeRenderer does not invoke Material.onBeforeRender. Use its supported
-      // draw callback for renderer-dependent surface bias, without per-draw arrays.
+      // draw callback for renderer-dependent surface bias and transmission layering, without per-draw arrays.
       // oxlint-disable-next-line max-params -- Three draw callback signature; avoid a rest-array allocation per draw.
       renderer.setRenderObjectFunction((object, scene, camera, geometry, material, group, lights, clipping, passId) => {
         if (renderer.logarithmicDepthBuffer) {
           installLogarithmicGeometryDepth(material);
         }
         syncGltfSurfaceDepthBias.call(material, renderer);
+        layering.beforeDraw(object, scene, camera, material, passId === 'backSide');
         renderer.renderObject(object, scene, camera, geometry, material, group, lights, clipping, passId);
       });
 

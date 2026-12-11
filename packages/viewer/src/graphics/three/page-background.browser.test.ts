@@ -85,7 +85,6 @@ describe('page background', () => {
 
       expect(setPageBackground(scene, new Color(0xff_ff_ff))).toBe(true);
       const tinted = await draw();
-      console.log('TINT', backendName, JSON.stringify(tinted));
       // Opaque and red: the lens tints the white page as it tints an opaque board.
       expect(tinted.lens.alpha).toBeGreaterThanOrEqual(254);
       expect(tinted.lens.red).toBeGreaterThan(200);

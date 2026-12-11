@@ -1,0 +1,736 @@
+/**
+ * The browser kernel pack store and installer (kernel asset delivery blueprint KA4, Brain
+ * `research/kernel-asset-delivery-blueprint.md`, Stores, Install steps 1 to 5, garbage collection). Behind no caller
+ * yet: nothing in the app opens it, and no read path serves from it (KA5).
+ *
+ * - **Stores.** Verified files in Cache Storage `tau-kernel-blobs-v1`, keyed `/__tau/blobs/<algorithm>/<hex>` by their
+ *   digest; pins and receipts as small JSON entries in `tau-kernel-state-v1`. Neither is a worker cache
+ *   (`isWorkerCache`), so safe mode's sweep, the kill switch, `retire` and the boot watchdog leave both.
+ * - **Admit.** A file of the closure (the kernel's pack for the host's execution mode, and the packs it requires) is
+ *   present when the pack store holds its digest, or when a per-file `match` of its URL finds it in the precache of
+ *   the worker for the index's build. Nothing else counts it present: a file the catalogue lists may not be stored.
+ *   Every other file is acquired into the pack store; the precache is never written. The remainder is refused before
+ *   the first byte when it exceeds `quota - usage` less {@link admissionMarginBytes}.
+ * - **Lock.** One installer per pack across tabs (`navigator.locks`, `tau-kernel-pack:<id>`), each install holding
+ *   the store lock shared so garbage collection, which holds it exclusively, never deletes a file an install counts.
+ * - **Acquire.** At most {@link installConcurrency} files at once, each checked for length and digest before `put`:
+ *   a mismatch is `INTEGRITY_MISMATCH` and is never stored. Verified files stay, so a retry fetches only the rest.
+ * - **Seal.** The receipt is written last, only when every file of the closure is present, and lists the files it
+ *   counted from the precache. A status read re-checks every file with one `match`: a pinned pack with a precache file
+ *   missing reads `on-device` and starts the installer, which stores the file here and seals again; one with a pack
+ *   store file missing reads `not-downloaded` with reason `evicted`.
+ * - **Report.** Monotonic byte progress and each outcome on a `BroadcastChannel`, so every tab sees every install.
+ */
+import { Topic } from '@taucad/events';
+import { base64ToUint8Array, uint8ArrayToBase64, uint8ArrayToHex } from 'uint8array-extras';
+import { cachePrefix, precacheNamePart } from '#offline/pwa-messages.js';
+import { isQuotaError } from '#offline/service-worker-routing.js';
+
+/** The pack store's verified files, keyed by digest. */
+export const kernelBlobCacheName = 'tau-kernel-blobs-v1';
+
+/** The pack store's pins and receipts. */
+export const kernelStateCacheName = 'tau-kernel-state-v1';
+
+/** The channel installs report on, to every tab. */
+export const kernelPackChannelName = 'tau-kernel-packs';
+
+/** The lock every install holds shared and garbage collection holds exclusively. */
+export const kernelPackStoreLockName = 'tau-kernel-packs';
+
+/** Files fetched at once by one install (a starting point; not measured, blueprint M6). */
+export const installConcurrency = 4;
+
+/** Space left free beside an admitted install, so a pack never fills the origin's quota to the byte. */
+export const admissionMarginBytes = 64 * 1024 * 1024;
+
+/**
+ * The lock that makes one installer per pack.
+ *
+ * @param pack - The pack id.
+ * @returns The lock name.
+ */
+export const kernelPackLockName = (pack: string): string => `tau-kernel-pack:${pack}`;
+
+/** One file of a pack, as `tau-kernel-assets.json` lists it (`apps/ui/scripts/kernel-asset-index.ts`). */
+export type KernelPackFile = Readonly<{
+  url: string;
+  integrity: string;
+  byteLength: number;
+  contentType: string;
+  kind: 'module' | 'wasm' | 'worker' | 'data';
+}>;
+
+/** The kernel asset index, as far as the store reads it. */
+export type KernelPackIndex = Readonly<{
+  schema: 'tau-kernel-assets-v1';
+  build: string;
+  sealed: boolean;
+  packs: Readonly<
+    Record<
+      string,
+      Readonly<{
+        packIntegrity: string;
+        requires: readonly string[];
+        variants: ReadonlyArray<
+          Readonly<{
+            target: Readonly<{ runtime: 'browser'; threads?: boolean }>;
+            byteLength: number;
+            files: readonly KernelPackFile[];
+          }>
+        >;
+      }>
+    >
+  >;
+}>;
+
+/** Why an install failed. */
+export type KernelPackErrorCode =
+  | 'DOWNLOAD_FAILED'
+  | 'INTEGRITY_MISMATCH'
+  | 'INSUFFICIENT_STORAGE'
+  | 'STORAGE_EVICTED'
+  | 'OFFLINE'
+  | 'CANCELLED';
+
+/** How a prepare ended. */
+export type PrepareOutcome =
+  | Readonly<{ status: 'ready'; kernel: string }>
+  | Readonly<{
+      status: 'blocked';
+      kernel: string;
+      reason: 'insufficient-storage' | 'unsupported-target';
+      message: string;
+    }>
+  | Readonly<{ status: 'failed'; kernel: string; code: KernelPackErrorCode; message: string }>;
+
+/** What a status read finds, computed from the stores, never remembered. */
+export type KernelPackStatus =
+  | Readonly<{ state: 'not-downloaded'; reason?: 'evicted' }>
+  | Readonly<{ state: 'on-device'; presentBytes: number }>
+  | Readonly<{ state: 'downloading'; done: number; total: number }>
+  | Readonly<{ state: 'available-offline'; sealedAt: string }>
+  | Readonly<{ state: 'unsupported'; reason: 'unsupported-target' }>
+  | Readonly<{ state: 'error'; code: KernelPackErrorCode; message: string; retryable: boolean }>;
+
+/** A kernel's row. */
+export type KernelPackState = Readonly<{ kernel: string; pinned: boolean; status: KernelPackStatus }>;
+
+/** What an install reports, in this tab and every other. */
+export type KernelPackEvent =
+  | Readonly<{ type: 'progress'; kernel: string; done: number; total: number }>
+  | Readonly<{ type: 'settled'; kernel: string; outcome: PrepareOutcome }>;
+
+/** The precache as the store reads it: one `match` per file. */
+export type PrecacheReader = Pick<Cache, 'match'>;
+
+/** What the store runs on; every field but the index and the execution mode defaults to the page's own. */
+export type KernelPackStoreOptions = Readonly<{
+  index: KernelPackIndex;
+  /** Whether the host runs threaded variants (`crossOriginIsolated`). */
+  threads: boolean;
+  /** The precache of the worker for the index's build, or `undefined` when there is none. */
+  precache?: () => Promise<PrecacheReader | undefined>;
+  /**
+   * Whether a status read may restore a pinned pack's missing files now; by default not under `Save-Data`, where the
+   * Kernels section asks first.
+   */
+  restore?: (kernel: string) => boolean | Promise<boolean>;
+  storage?: Readonly<{
+    estimate: () => Promise<Readonly<{ quota?: number; usage?: number }>>;
+    persist: () => Promise<boolean>;
+  }>;
+  caches?: CacheStorage;
+  locks?: LockManager;
+  fetchFile?: typeof fetch;
+  origin?: string;
+}>;
+
+/** The browser kernel pack store. */
+export type KernelPackStore = Readonly<{
+  /** Pin and install; joins an install of the same pack running in this tab or another. */
+  prepare: (kernel: string, options?: Readonly<{ signal?: AbortSignal }>) => Promise<PrepareOutcome>;
+  /** The kernel's row, re-checked file by file; a pinned pack missing a precache file starts the installer. */
+  status: (kernel: string) => Promise<KernelPackState>;
+  /** Unpin, drop the receipt and collect. */
+  remove: (kernel: string) => Promise<void>;
+  /** Delete every stored file no pinned pack, or a pack it requires, names. */
+  collectGarbage: () => Promise<number>;
+  /** The answer to `persist()`, asked at the first pin and never awaited by an install; `undefined` before. */
+  persistence: () => Promise<boolean | undefined>;
+  subscribe: (listener: (event: KernelPackEvent) => void) => () => void;
+  close: () => void;
+}>;
+
+/** One file of a resolved closure. */
+type ClosureFile = KernelPackFile & Readonly<{ pack: string; key: string }>;
+
+/** The two places a file of a closure can be present. */
+type Stores = Readonly<{ blobs: Cache; precache: PrecacheReader | undefined }>;
+
+/** One install attempt: its cancel signal and the files it wrote, which a quota failure releases. */
+type Attempt = Readonly<{ signal: AbortSignal | undefined; written: string[] }>;
+
+/** A kernel's closure for one execution mode. */
+export type KernelPackClosure = Readonly<{
+  /** The packs and variants it holds, so a receipt of another build or mode never seals this one. */
+  identity: string;
+  /** Each pack id, the kernel's first. */
+  packs: readonly string[];
+  /** Each file once, by digest. */
+  files: readonly ClosureFile[];
+}>;
+
+/** The record that a closure is complete on this device. */
+type Receipt = Readonly<{
+  schema: 'tau-kernel-receipt-v1';
+  kernel: string;
+  build: string;
+  identity: string;
+  sealedAt: string;
+  files: ReadonlyArray<Readonly<{ url: string; integrity: string }>>;
+  /** The URLs counted from the precache; every other file is in the pack store. */
+  fromPrecache: readonly string[];
+}>;
+
+const subtleAlgorithms: Readonly<Record<string, string>> = { sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512' };
+
+const parseIntegrity = (integrity: string): Readonly<{ algorithm: string; base64: string }> => {
+  const [, algorithm, base64] = /^(sha256|sha384|sha512)-([\d+/A-Za-z]+={0,2})$/u.exec(integrity.trim()) ?? [];
+  if (algorithm === undefined || base64 === undefined) {
+    throw new Error(`Unsupported integrity value: ${integrity}`);
+  }
+  return { algorithm, base64 };
+};
+
+/**
+ * Where the pack store keeps a file: its digest's algorithm and hex under `/__tau/blobs/`.
+ *
+ * @param integrity - The file's Subresource Integrity value.
+ * @param origin - The app origin.
+ * @returns The absolute key.
+ */
+export const blobKey = (integrity: string, origin: string): string => {
+  const { algorithm, base64 } = parseIntegrity(integrity);
+  return new URL(`/__tau/blobs/${algorithm}/${uint8ArrayToHex(base64ToUint8Array(base64))}`, origin).href;
+};
+
+/**
+ * The precache Workbox keeps for a worker's scope (`setCacheNameDetails` in `service-worker.ts`).
+ *
+ * @param scope - The registration's scope.
+ * @returns The cache name.
+ */
+export const precacheCacheName = (scope: string): string => `${cachePrefix}-${precacheNamePart}-${scope}`;
+
+const selectVariant = (
+  variants: KernelPackIndex['packs'][string]['variants'],
+  threads: boolean,
+): KernelPackIndex['packs'][string]['variants'][number] | undefined =>
+  variants.find((variant) => variant.target.threads === threads) ??
+  variants.find((variant) => variant.target.threads === undefined);
+
+/**
+ * A kernel's closure: the variant of its pack for the host's execution mode and of every pack it requires.
+ *
+ * @param index - The kernel asset index.
+ * @param kernel - The kernel's pack id.
+ * @param host - Whether the host runs threaded variants, and its origin for the files' keys.
+ * @returns The closure, or `undefined` when the index has no pack or no variant for this host.
+ */
+export const resolveClosure = (
+  index: KernelPackIndex,
+  kernel: string,
+  host: Readonly<{ threads: boolean; origin: string }>,
+): KernelPackClosure | undefined => {
+  const { threads, origin } = host;
+  const packs: string[] = [];
+  const identity: string[] = [];
+  const files = new Map<string, ClosureFile>();
+  const visit = (id: string): boolean => {
+    if (packs.includes(id)) {
+      return true;
+    }
+    const entry = index.packs[id];
+    const variant = entry === undefined ? undefined : selectVariant(entry.variants, threads);
+    if (entry === undefined || variant === undefined) {
+      return false;
+    }
+    packs.push(id);
+    identity.push(`${id}\t${entry.packIntegrity}\t${String(variant.target.threads ?? '')}`);
+    for (const file of variant.files) {
+      const key = blobKey(file.integrity, origin);
+      if (!files.has(key)) {
+        files.set(key, { ...file, pack: id, key });
+      }
+    }
+    return entry.requires.every((required) => visit(required));
+  };
+  return visit(kernel) ? { identity: identity.join('\n'), packs, files: [...files.values()] } : undefined;
+};
+
+/** An install's failure, with its outcome code. */
+class KernelPackError extends Error {
+  public readonly code: KernelPackErrorCode;
+
+  public constructor(code: KernelPackErrorCode, message: string) {
+    super(message);
+    this.name = 'KernelPackError';
+    this.code = code;
+  }
+}
+
+const isAbort = (error: unknown): boolean =>
+  (typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined) === 'AbortError';
+
+const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown error';
+
+const defaultRestore = (): boolean =>
+  (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData !== true;
+
+/**
+ * Open the kernel pack store over the page's (or a worker's) Cache Storage, Web Locks and network.
+ *
+ * @param options - The index, the execution mode, and the I/O.
+ * @returns The store.
+ */
+export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPackStore => {
+  const { index, threads } = options;
+  const storage = options.caches ?? globalThis.caches;
+  const locks = options.locks ?? globalThis.navigator.locks;
+  const fetchFile = options.fetchFile ?? globalThis.fetch.bind(globalThis);
+  const origin = options.origin ?? globalThis.location.origin;
+  const storageManager = options.storage ?? globalThis.navigator.storage;
+  const restoreAllowed = options.restore ?? defaultRestore;
+  const readPrecache = options.precache ?? (async () => undefined);
+  const events = new Topic<KernelPackEvent>({ name: 'KernelPackStore.events' });
+  /** Installs running anywhere, as this tab last heard of them. */
+  const running = new Map<string, Readonly<{ done: number; total: number }>>();
+  /** The last failure of an install this tab ran, cleared by a success; a status read reports it. */
+  const failures = new Map<string, Extract<PrepareOutcome, { status: 'failed' }>>();
+  const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(kernelPackChannelName);
+
+  const observe = (event: KernelPackEvent): void => {
+    if (event.type === 'progress') {
+      running.set(event.kernel, { done: event.done, total: event.total });
+    } else {
+      running.delete(event.kernel);
+    }
+    events.emit(event);
+  };
+  const report = (event: KernelPackEvent): void => {
+    observe(event);
+    channel?.postMessage(event);
+  };
+  channel?.addEventListener('message', (message: MessageEvent<KernelPackEvent>) => {
+    observe(message.data);
+  });
+
+  const stateKey = (kind: 'pins' | 'receipts', kernel: string): string =>
+    new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(kernel)}`, origin).href;
+  const readJson = async <Value>(cache: Cache, key: string): Promise<Value | undefined> => {
+    const response = await cache.match(key);
+    return response === undefined ? undefined : ((await response.json()) as Value);
+  };
+  const writeJson = async (cache: Cache, key: string, value: unknown): Promise<void> => {
+    await cache.put(key, new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } }));
+  };
+  const pinnedKernels = async (state: Cache): Promise<string[]> => {
+    const prefix = stateKey('pins', '');
+    const requests = await state.keys();
+    return requests
+      .map((request) => request.url)
+      .filter((url) => url.startsWith(prefix))
+      .map((url) => decodeURIComponent(url.slice(prefix.length)));
+  };
+
+  /** Where a file is now: the pack store, the precache (by a per-file `match`), or nowhere. */
+  const locate = async (stores: Stores, file: ClosureFile): Promise<'store' | 'precache' | 'missing'> => {
+    if ((await stores.blobs.match(file.key)) !== undefined) {
+      return 'store';
+    }
+    const fromPrecache = await stores.precache?.match(new URL(file.url, origin).href);
+    return fromPrecache === undefined ? 'missing' : 'precache';
+  };
+
+  const openStores = async (): Promise<Stores & Readonly<{ state: Cache }>> => {
+    const [blobs, state, precache] = await Promise.all([
+      storage.open(kernelBlobCacheName),
+      storage.open(kernelStateCacheName),
+      readPrecache(),
+    ]);
+    return { blobs, state, precache };
+  };
+
+  const acquire = async (blobs: Cache, file: ClosureFile, signal: AbortSignal | undefined): Promise<void> => {
+    let response: Response;
+    try {
+      response = await fetchFile(new URL(file.url, origin).href, { credentials: 'same-origin', signal });
+    } catch (error) {
+      if (isAbort(error)) {
+        throw new KernelPackError('CANCELLED', 'The download was cancelled.');
+      }
+      throw new KernelPackError(
+        globalThis.navigator.onLine ? 'DOWNLOAD_FAILED' : 'OFFLINE',
+        `${file.url}: ${describeError(error)}`,
+      );
+    }
+    if (!response.ok) {
+      throw new KernelPackError('DOWNLOAD_FAILED', `${file.url}: HTTP ${String(response.status)}`);
+    }
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await response.arrayBuffer();
+    } catch (error) {
+      throw new KernelPackError(
+        isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED',
+        `${file.url}: ${describeError(error)}`,
+      );
+    }
+    const { algorithm, base64 } = parseIntegrity(file.integrity);
+    const digest = await crypto.subtle.digest(subtleAlgorithms[algorithm] ?? 'SHA-384', bytes);
+    if (bytes.byteLength !== file.byteLength || uint8ArrayToBase64(new Uint8Array(digest)) !== base64) {
+      throw new KernelPackError('INTEGRITY_MISMATCH', `${file.url} does not match its pinned digest.`);
+    }
+    try {
+      await blobs.put(
+        file.key,
+        new Response(bytes, {
+          headers: { 'content-type': file.contentType, 'content-length': String(file.byteLength) },
+        }),
+      );
+    } catch (error) {
+      // `Cache.put` is atomic: a refused write leaves no entry (blueprint M5).
+      throw new KernelPackError(isQuotaError(error) ? 'INSUFFICIENT_STORAGE' : 'DOWNLOAD_FAILED', describeError(error));
+    }
+  };
+
+  /** Fetch files a bounded number at once, stopping every lane at the first failure. */
+  const acquireAll = async (
+    attempt: Attempt & Readonly<{ blobs: Cache }>,
+    files: readonly ClosureFile[],
+    progress: (bytes: number) => void,
+  ): Promise<void> => {
+    const queue = [...files];
+    const failure = new AbortController();
+    const signal = attempt.signal === undefined ? failure.signal : AbortSignal.any([attempt.signal, failure.signal]);
+    let firstError: KernelPackError | undefined;
+    const lane = async (): Promise<void> => {
+      for (let file = queue.shift(); file !== undefined && !signal.aborted; file = queue.shift()) {
+        // One file at a time per lane. A file another install stored while this one waited is not fetched again.
+        // oxlint-disable-next-line no-await-in-loop -- A lane fetches its files in turn; lanes run in parallel.
+        const stored = await attempt.blobs.match(file.key);
+        if (stored === undefined) {
+          try {
+            // oxlint-disable-next-line no-await-in-loop -- As above.
+            await acquire(attempt.blobs, file, signal);
+          } catch (error) {
+            firstError ??=
+              error instanceof KernelPackError ? error : new KernelPackError('DOWNLOAD_FAILED', describeError(error));
+            failure.abort();
+            return;
+          }
+          attempt.written.push(file.key);
+        }
+        progress(file.byteLength);
+      }
+    };
+    await Promise.all(Array.from({ length: installConcurrency }, lane));
+    if (firstError !== undefined) {
+      throw firstError;
+    }
+    if (attempt.signal?.aborted === true) {
+      throw new KernelPackError('CANCELLED', 'The download was cancelled.');
+    }
+  };
+
+  /** How many files a receipt lists that are no longer where it counted them. */
+  const recheck = async (
+    stores: Stores,
+    receipt: Receipt,
+    closure: KernelPackClosure,
+  ): Promise<Readonly<{ storeMissing: number; precacheMissing: number }>> => {
+    const counted = new Set(receipt.fromPrecache);
+    const places = await Promise.all(closure.files.map(async (file) => locate(stores, file)));
+    let storeMissing = 0;
+    let precacheMissing = 0;
+    for (const [position, file] of closure.files.entries()) {
+      if (places[position] === 'missing') {
+        if (counted.has(file.url)) {
+          precacheMissing += 1;
+        } else {
+          storeMissing += 1;
+        }
+      }
+    }
+    return { storeMissing, precacheMissing };
+  };
+
+  const sumBytes = (files: readonly ClosureFile[]): number => {
+    let total = 0;
+    for (const file of files) {
+      total += file.byteLength;
+    }
+    return total;
+  };
+
+  /** Admission's refusal when the remainder does not fit `quota - usage` less the margin, else `undefined`. */
+  const admit = async (kernel: string, remainder: number): Promise<PrepareOutcome | undefined> => {
+    if (remainder === 0) {
+      return undefined;
+    }
+    let estimate: Readonly<{ quota?: number; usage?: number }>;
+    try {
+      estimate = await storageManager.estimate();
+    } catch {
+      return undefined;
+    }
+    if (estimate.quota === undefined) {
+      return undefined;
+    }
+    const available = estimate.quota - (estimate.usage ?? 0) - admissionMarginBytes;
+    return remainder > available
+      ? {
+          status: 'blocked',
+          kernel,
+          reason: 'insufficient-storage',
+          message: `${kernel} needs ${String(remainder)} bytes; ${String(Math.max(0, available))} bytes are available.`,
+        }
+      : undefined;
+  };
+
+  let persistence: Promise<boolean> | undefined;
+  const requestPersistence = async (): Promise<boolean> => {
+    try {
+      return await storageManager.persist();
+    } catch {
+      return false;
+    }
+  };
+
+  const install = async (kernel: string, closure: KernelPackClosure, attempt: Attempt): Promise<PrepareOutcome> => {
+    const stores = await openStores();
+    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    if (receipt?.identity === closure.identity) {
+      const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
+      if (storeMissing === 0 && precacheMissing === 0) {
+        return { status: 'ready', kernel };
+      }
+    }
+    // Admit: the remainder is every file neither store holds.
+    const places = await Promise.all(closure.files.map(async (file) => locate(stores, file)));
+    const missing = closure.files.filter((_, position) => places[position] === 'missing');
+    const remainder = sumBytes(missing);
+    const refusal = await admit(kernel, remainder);
+    if (refusal !== undefined) {
+      return refusal;
+    }
+    const pins = await pinnedKernels(stores.state);
+    if (!pins.includes(kernel)) {
+      await writeJson(stores.state, stateKey('pins', kernel), { kernel, pinnedAt: new Date().toISOString() });
+      // Asked at the first pin and never awaited: a browser may hold the answer on a prompt (Firefox does). The
+      // Kernels section shows it, since it cannot be assumed.
+      persistence ??= pins.length === 0 ? requestPersistence() : undefined;
+    }
+    let done = 0;
+    report({ type: 'progress', kernel, done, total: remainder });
+    const progress = (bytes: number): void => {
+      done += bytes;
+      report({ type: 'progress', kernel, done, total: remainder });
+    };
+    // Required packs first, each under its own lock, so two kernels never download the core pack twice.
+    for (const pack of closure.packs.toReversed()) {
+      const files = missing.filter((file) => file.pack === pack);
+      if (files.length > 0) {
+        const fetchPack = async (): Promise<void> => {
+          await acquireAll({ ...attempt, blobs: stores.blobs }, files, progress);
+        };
+        // oxlint-disable-next-line no-await-in-loop -- Packs install in turn, each under its own lock.
+        await (pack === kernel
+          ? fetchPack()
+          : locks.request(
+              kernelPackLockName(pack),
+              attempt.signal === undefined ? {} : { signal: attempt.signal },
+              fetchPack,
+            ));
+      }
+    }
+    // Seal: only when every file of the closure is present now.
+    const sealedPlaces = await Promise.all(closure.files.map(async (file) => locate(stores, file)));
+    if (sealedPlaces.includes('missing')) {
+      throw new KernelPackError('DOWNLOAD_FAILED', `${kernel} is missing files after its download.`);
+    }
+    const sealed: Receipt = {
+      schema: 'tau-kernel-receipt-v1',
+      kernel,
+      build: index.build,
+      identity: closure.identity,
+      sealedAt: new Date().toISOString(),
+      files: closure.files.map((file) => ({ url: file.url, integrity: file.integrity })),
+      fromPrecache: closure.files
+        .filter((_, position) => sealedPlaces[position] === 'precache')
+        .map((file) => file.url),
+    };
+    await writeJson(stores.state, stateKey('receipts', kernel), sealed);
+    return { status: 'ready', kernel };
+  };
+
+  /** Delete the files an attempt wrote that no receipt names, after a write hit the quota (F3). */
+  const releaseAttempt = async (written: readonly string[]): Promise<void> => {
+    const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
+    const requests = await state.keys();
+    const receipts = await Promise.all(requests.map(async (request) => readJson<Receipt>(state, request.url)));
+    const named = new Set(
+      receipts.flatMap((receipt) =>
+        receipt?.schema === 'tau-kernel-receipt-v1' ? receipt.files.map((file) => blobKey(file.integrity, origin)) : [],
+      ),
+    );
+    await Promise.all(written.filter((key) => !named.has(key)).map(async (key) => blobs.delete(key)));
+  };
+
+  const prepare = async (
+    kernel: string,
+    prepareOptions?: Readonly<{ signal?: AbortSignal }>,
+  ): Promise<PrepareOutcome> => {
+    const signal = prepareOptions?.signal;
+    const closure = resolveClosure(index, kernel, { threads, origin });
+    if (closure === undefined) {
+      return {
+        status: 'blocked',
+        kernel,
+        reason: 'unsupported-target',
+        message: `${kernel} has no pack for this host.`,
+      };
+    }
+    const lockOptions = signal === undefined ? {} : { signal };
+    const written: string[] = [];
+    let outcome: PrepareOutcome;
+    try {
+      outcome = await locks.request(kernelPackLockName(kernel), lockOptions, async () =>
+        locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () =>
+          install(kernel, closure, { signal, written }),
+        ),
+      );
+    } catch (error) {
+      const code: KernelPackErrorCode =
+        error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
+      if (code === 'INSUFFICIENT_STORAGE') {
+        await releaseAttempt(written);
+      }
+      outcome = { status: 'failed', kernel, code, message: describeError(error) };
+    }
+    if (outcome.status === 'failed') {
+      failures.set(kernel, outcome);
+    } else {
+      failures.delete(kernel);
+    }
+    report({ type: 'settled', kernel, outcome });
+    return outcome;
+  };
+
+  /** The restores a status read started, by kernel, until each settles. */
+  const restoring = new Map<string, Promise<void>>();
+  const runRestore = async (kernel: string): Promise<void> => {
+    try {
+      await prepare(kernel);
+    } finally {
+      restoring.delete(kernel);
+    }
+  };
+  const startRestore = async (kernel: string): Promise<void> => {
+    if (restoring.has(kernel) || !(await restoreAllowed(kernel)) || restoring.has(kernel)) {
+      return;
+    }
+    restoring.set(kernel, runRestore(kernel));
+  };
+
+  const status = async (kernel: string): Promise<KernelPackState> => {
+    const closure = resolveClosure(index, kernel, { threads, origin });
+    const stores = await openStores();
+    const pin = await stores.state.match(stateKey('pins', kernel));
+    const pinned = pin !== undefined;
+    if (closure === undefined) {
+      return { kernel, pinned, status: { state: 'unsupported', reason: 'unsupported-target' } };
+    }
+    const progress = running.get(kernel);
+    if (progress !== undefined) {
+      return { kernel, pinned, status: { state: 'downloading', ...progress } };
+    }
+    const failure = failures.get(kernel);
+    if (failure !== undefined) {
+      return {
+        kernel,
+        pinned,
+        status: { state: 'error', code: failure.code, message: failure.message, retryable: true },
+      };
+    }
+    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    if (receipt?.identity === closure.identity) {
+      const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
+      if (storeMissing > 0) {
+        return { kernel, pinned, status: { state: 'not-downloaded', reason: 'evicted' } };
+      }
+      if (precacheMissing === 0) {
+        return { kernel, pinned, status: { state: 'available-offline', sealedAt: receipt.sealedAt } };
+      }
+    }
+    // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
+    const own = closure.files.filter((file) => file.pack === kernel);
+    const stored = await Promise.all(own.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
+    const presentBytes = sumBytes(own.filter((_, position) => stored[position] === true));
+    if (pinned) {
+      // A pinned pack not whole here (interrupted, another build, or a precache file swept): restore it.
+      await startRestore(kernel);
+      return { kernel, pinned, status: { state: 'on-device', presentBytes } };
+    }
+    return {
+      kernel,
+      pinned,
+      status: presentBytes > 0 ? { state: 'on-device', presentBytes } : { state: 'not-downloaded' },
+    };
+  };
+
+  const collectGarbage = async (): Promise<number> =>
+    locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
+      const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
+      const pinned = await pinnedKernels(state);
+      const receipts = await Promise.all(
+        pinned.map(async (kernel) => readJson<Receipt>(state, stateKey('receipts', kernel))),
+      );
+      const live = new Set([
+        ...pinned.flatMap((kernel) =>
+          (resolveClosure(index, kernel, { threads, origin })?.files ?? []).map((file) => file.key),
+        ),
+        // A receipt of another build keeps its files until this build's seal replaces it.
+        ...receipts.flatMap((receipt) => (receipt?.files ?? []).map((file) => blobKey(file.integrity, origin))),
+      ]);
+      const requests = await blobs.keys();
+      const dead = requests.filter((request) => !live.has(request.url));
+      await Promise.all(dead.map(async (request) => blobs.delete(request)));
+      return dead.length;
+    });
+
+  const remove = async (kernel: string): Promise<void> => {
+    await locks.request(kernelPackLockName(kernel), async () => {
+      const state = await storage.open(kernelStateCacheName);
+      await state.delete(stateKey('pins', kernel));
+      await state.delete(stateKey('receipts', kernel));
+    });
+    failures.delete(kernel);
+    await collectGarbage();
+  };
+
+  return {
+    prepare,
+    status,
+    remove,
+    collectGarbage,
+    persistence: async () => persistence,
+    subscribe: (listener) => events.subscribe(listener),
+    close: () => {
+      events.dispose();
+      channel?.close();
+    },
+  };
+};

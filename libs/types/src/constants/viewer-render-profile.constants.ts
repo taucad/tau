@@ -128,6 +128,19 @@ export const viewerRenderProfile = {
     /** AO estimate and denoise resolution as a fraction of the drawing buffer. */
     resolutionScale: 0.5,
   },
+  /**
+   * Emissive light sources (Tau Brain `research/viewer-emissive-scene-lighting.md`, C2 to C4). Emission is a surface
+   * term in glTF, so a lit lamp only brightens its own faces; the viewer adds what a camera would see around it.
+   */
+  emission: {
+    /**
+     * A material is a light source when the peak channel of its emissive colour times its emissive strength reaches
+     * this. The peak channel, not luminance, so saturated red and blue lamps count; dimmer emissive tints do not glow.
+     */
+    sourceThreshold: 0.6,
+    /** Selective bloom of light sources only, added after the page background so the halo reaches over the page. */
+    bloom: { strength: 0.8, radius: 0.4 },
+  },
   /** Final display transform. */
   toneMapping: 'neutral',
   /** Linear exposure applied before tone mapping. */

@@ -1094,6 +1094,17 @@
   }
 }
 
+/* A list's actions (`ComboBoxAction`) in a phone drawer's `drawer-command-cards`: cards in the flow like its groups (a
+   sheet never pins their band, as a desktop popover does), the first 16px below the card before it. Its own utility, so
+   the cards' rules keep their place in the cascade beside `drawer-command-rows`. */
+@utility drawer-command-actions {
+  &
+    :is([data-slot='command-group'], [data-slot='combobox-group-footnote'], [data-virtuoso-scroller])
+    + [data-combobox-part='actions'] {
+    margin-top: 1rem;
+  }
+}
+
 /* Content shared with a desktop popover draws its section hairlines as full-width `border-t` and `border-b`. Inside a
    drawer, where a divider never spans the full width, this redraws each one inset 1rem from both edges, as
    `DrawerDivider` does, without moving the section's own content. */

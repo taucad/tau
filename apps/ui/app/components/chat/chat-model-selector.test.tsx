@@ -150,6 +150,7 @@ const capturedComboBox: {
   onSelect?: (id: string) => void;
   renderLabel?: (item: Model, selectedItem?: Model) => React.ReactNode;
   value?: unknown;
+  actions?: ReadonlyArray<{ id: string; actions: ReadonlyArray<{ label: string; onSelect: () => void }> }>;
 } = {};
 vi.mock('@taucad/ui/components/combobox-responsive', () => ({
   ComboBoxResponsive: (properties: {
@@ -157,8 +158,10 @@ vi.mock('@taucad/ui/components/combobox-responsive', () => ({
     readonly onSelect?: (id: string) => void;
     readonly renderLabel?: (item: Model, selectedItem?: Model) => React.ReactNode;
     readonly value?: unknown;
+    readonly actions?: ReadonlyArray<{ id: string; actions: ReadonlyArray<{ label: string; onSelect: () => void }> }>;
     readonly children?: React.ReactNode;
   }): React.JSX.Element => {
+    capturedComboBox.actions = properties.actions;
     capturedComboBox.groupedItems = properties.groupedItems;
     capturedComboBox.onSelect = properties.onSelect;
     capturedComboBox.renderLabel = properties.renderLabel;
@@ -316,5 +319,16 @@ describe('ChatModelSelector — groups', () => {
     renderLabelFor('openai-gpt-6.2-astra');
 
     expect(screen.queryByText(/credits/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatModelSelector — actions', () => {
+  it('offers Add models as the list’s own action, opening the models settings', () => {
+    renderSelector();
+
+    const actions = capturedComboBox.actions?.flatMap((group) => group.actions) ?? [];
+    expect(actions.map((action) => action.label)).toEqual(['Add models']);
+    actions[0]?.onSelect();
+    expect(openSettingsDialogMock).toHaveBeenCalledWith('models');
   });
 });

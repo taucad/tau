@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import type * as ReactRouter from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -252,7 +252,8 @@ describe('WorkspaceSelector', () => {
 
     expect(screen.queryByPlaceholderText('Search locations…')).not.toBeInTheDocument();
     expect(screen.getByText('Create in')).toBeVisible();
-    const options = screen.getAllByRole('option');
+    // The locations, apart from the actions after them in groups of their own.
+    const options = within(screen.getByRole('group', { name: 'Create in' })).getAllByRole('option');
     expect(options).toHaveLength(2);
     expect(options[0]).toHaveTextContent('Home');
     expect(options[0]).toHaveTextContent('in this browser');
@@ -266,8 +267,8 @@ describe('WorkspaceSelector', () => {
     expect(options[1]!.querySelector('[title]')).toBeNull();
     expect(options[0]!.querySelector('[aria-label="Selected location"]')).toBeInTheDocument();
     expect(options[1]!.querySelector('[aria-label="Selected location"]')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Connect a folder…' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Manage locations…' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Connect a folder…' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Manage locations…' })).toBeVisible();
   });
 
   /* OP91: the shared 'auto' threshold, search only above 8 searchable entries (it was its own `>= 5`). */
@@ -331,7 +332,7 @@ describe('WorkspaceSelector', () => {
     expect(screen.getByText('Create in')).toBeVisible();
   });
 
-  it('runs only the selected unavailable location recovery from the footer', async () => {
+  it('runs only the selected unavailable location recovery from its action', async () => {
     const user = userEvent.setup();
     const run = vi.fn(async () => undefined);
     const onSelectionComplete = vi.fn();
@@ -356,7 +357,7 @@ describe('WorkspaceSelector', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Create in Workshop' }));
-    await user.click(screen.getByRole('button', { name: 'Grant access' }));
+    await user.click(screen.getByRole('option', { name: 'Grant access' }));
 
     await waitFor(() => {
       expect(run).toHaveBeenCalledOnce();
@@ -374,14 +375,14 @@ describe('WorkspaceSelector', () => {
 
     const trigger = screen.getByRole('button', { name: 'Create in Home' });
     await user.click(trigger);
-    await user.click(screen.getByRole('button', { name: 'Connect a folder…' }));
+    await user.click(screen.getByRole('option', { name: 'Connect a folder…' }));
     await waitFor(() => {
       expect(state.connectWorkspace).toHaveBeenCalledOnce();
     });
     expect(onSelectionComplete).toHaveBeenCalledOnce();
 
     await user.click(trigger);
-    await user.click(screen.getByRole('button', { name: 'Manage locations…' }));
+    await user.click(screen.getByRole('option', { name: 'Manage locations…' }));
     expect(open).toHaveBeenCalledWith('/files', '_blank', 'noopener,noreferrer');
     expect(onSelectionComplete).toHaveBeenCalledTimes(2);
   });
@@ -406,7 +407,7 @@ it('opens Manage locations inside the desktop window', async () => {
   try {
     renderPicker(readyState());
     await user.click(screen.getByRole('button', { name: 'Create in Home' }));
-    await user.click(screen.getByRole('button', { name: 'Manage locations…' }));
+    await user.click(screen.getByRole('option', { name: 'Manage locations…' }));
     expect(nativeNavigation.navigate).toHaveBeenCalledWith('/files');
   } finally {
     vi.unstubAllEnvs();

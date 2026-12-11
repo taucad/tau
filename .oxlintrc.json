@@ -2872,12 +2872,11 @@
       // Drawers that keep their own snaps or height, each by a ruling, until its owner moves it onto the primitive's:
       // the phone workbench is the docked pane host on its site's [0.5, 1] snaps (OP50, WP7; `DrawerContent` closes it
       // by the owned rule, `isDockedHalfFull`); the command palette is the full-height search sheet (OP95, WP4); the
-      // preview route's sheet and the shared-project workbench sheet keep the snaps and height they shipped with (WP6,
-      // WP12c), carried to the final verification pass.
+      // shared-project workbench sheet keeps the snaps and height it shipped with (WP12c), carried to the final
+      // verification pass.
       "files": [
         "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
         "apps/ui/app/components/layout/command-palette.tsx",
-        "apps/ui/app/routes/w.$workspace.$project_.preview/preview-mobile.tsx",
         "apps/ui/app/components/share/preview-workbench-layout.tsx"
       ],
       "rules": {

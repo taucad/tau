@@ -1,6 +1,6 @@
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Outlet, RouterProvider, createMemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +84,31 @@ function renderCommunity(entry = '/community'): void {
   );
 }
 
+/** Opens the Filter control unless it is open, and returns its Kernel group. */
+const openKernelFilter = async (): Promise<HTMLElement> => {
+  const filter = screen.getByRole('button', { name: 'Filter' });
+  if (filter.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(filter);
+  }
+  const list = await screen.findByRole('listbox');
+  return within(list).getByRole('group', { name: 'Kernel' });
+};
+
+/** Picks a kernel from the Filter control by the start of its label. */
+const pickKernel = async (name: string): Promise<void> => {
+  const kernels = await openKernelFilter();
+  fireEvent.click(within(kernels).getByRole('option', { name: new RegExp(`^${name}`, 'u') }));
+};
+
+/** The kernel the Filter control checks. */
+const checkedKernel = async (): Promise<string | undefined> => {
+  const kernels = await openKernelFilter();
+  return within(kernels)
+    .getAllByRole('option')
+    .find((option) => within(option).queryByLabelText('Selected') !== null)
+    ?.textContent.trim();
+};
+
 const cardNames = (): string[] =>
   within(screen.getByRole('list'))
     .getAllByRole('heading', { level: 2 })
@@ -92,6 +117,7 @@ const cardNames = (): string[] =>
 describe('Community route', () => {
   beforeEach(() => {
     localStorage.clear();
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
   it('should keep a pre-hydration search and synchronize its URL filter', async () => {
@@ -136,7 +162,7 @@ describe('Community route', () => {
     expect(tags).toContainEqual(expect.objectContaining({ name: 'description' }));
   });
 
-  it('should lead the unfiltered first page with the featured card, a status and the kernel shelf', () => {
+  it('should lead the unfiltered first page with the featured card, a status and the kernel filter', async () => {
     renderCommunity();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Community' })).toBeInTheDocument();
@@ -145,21 +171,23 @@ describe('Community route', () => {
     expect(screen.getAllByRole('listitem')[0]).toHaveClass('col-span-2', 'lg:row-span-2');
     expect(screen.getByText('Featured')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Featured Quadcopter' })).toBeInTheDocument();
-
-    const shelf = screen.getByRole('radiogroup', { name: 'Kernel' });
-    const tiles = within(shelf).getAllByRole('radio');
-    expect(tiles.map((tile) => tile.textContent)).toEqual([
-      'All kernels 25 Every example',
-      'Replicad 21 TypeScript CAD for precise engineering',
-      'JSCAD 4 JavaScript CSG modelling',
-    ]);
-    expect(within(shelf).getByRole('radio', { name: /^All kernels/u })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveAttribute(
       'placeholder',
       'Search examples…',
     );
     expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+    /* No segmented row: the kernels are a list behind the Filter control beside search. */
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+
+    const kernels = await openKernelFilter();
+    expect(
+      within(kernels)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['All kernels25', 'Replicad21', 'JSCAD4']);
+    expect(await checkedKernel()).toBe('All kernels25');
   });
 
   it('should page 20 then the rest and drop the featured span after the first page', async () => {
@@ -176,7 +204,7 @@ describe('Community route', () => {
     renderCommunity();
     await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }));
 
-    await userEvent.click(screen.getByRole('radio', { name: /^Replicad/u }));
+    await pickKernel('Replicad');
 
     expect(screen.getByTestId('location')).toHaveTextContent('/community?kernel=replicad');
     expect(screen.getByRole('status')).toHaveTextContent('21 of 25 match');
@@ -196,18 +224,18 @@ describe('Community route', () => {
     expect(screen.getByRole('status')).toHaveTextContent('25 examples');
   });
 
-  it('should reproduce the view from a shared URL and ignore a kernel without examples', () => {
+  it('should reproduce the view from a shared URL and ignore a kernel without examples', async () => {
     renderCommunity('/community?kernel=jscad&q=example');
 
-    expect(screen.getByRole('radio', { name: /^JSCAD/u })).toHaveAttribute('aria-checked', 'true');
+    expect(await checkedKernel()).toMatch(/^JSCAD/u);
     expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveValue('example');
     expect(screen.getByRole('status')).toHaveTextContent('4 of 25 match');
   });
 
-  it('should read an unknown kernel as every kernel', () => {
+  it('should read an unknown kernel as every kernel', async () => {
     renderCommunity('/community?kernel=zoo');
 
-    expect(screen.getByRole('radio', { name: /^All kernels/u })).toHaveAttribute('aria-checked', 'true');
+    expect(await checkedKernel()).toMatch(/^All kernels/u);
     expect(screen.getByRole('status')).toHaveTextContent('25 examples');
   });
 

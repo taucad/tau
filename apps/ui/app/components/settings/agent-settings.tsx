@@ -136,8 +136,8 @@ export function AgentSettings(): React.JSX.Element {
         />
         <SwitchSetting
           settingId='open-tabs'
-          title='Open tabs'
-          description='Include every open editor tab'
+          title='Open files'
+          description='Include every file open in the editor'
           isChecked={includeOpenFiles}
           onIsCheckedChange={setIncludeOpenFiles}
         />

@@ -977,13 +977,35 @@ describe('ChatAgentSheet', () => {
     expect(screen.getByRole('button', { name: 'Back to settings' })).toMatchTextContent(/^Back$/u);
     /* Focus lands on the first control: the chosen Collaboration mode. */
     expect(
-      within(screen.getByRole('tablist', { name: 'Collaboration mode' })).getByRole('tab', { name: 'Plan' }),
+      within(screen.getByRole('radiogroup', { name: 'Collaboration mode' })).getByRole('radio', { name: 'Plan' }),
     ).toHaveFocus();
     expect(screen.getByRole('switch', { name: 'Fast mode' })).toBeChecked();
     expect(screen.getByText('Plan before making changes')).toBeInTheDocument();
 
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: /^Settings/u })).toHaveFocus();
+  });
+
+  it('should draw a value choice as a radio group, never as tabs, and write the pressed value', async () => {
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    const select = vi.fn();
+    renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
+    await openSheet();
+    await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+    const mode = screen.getByRole('radiogroup', { name: 'Collaboration mode' });
+    expect(within(mode).getByRole('radio', { name: 'Default' })).toBeChecked();
+    expect(within(mode).getByRole('radio', { name: 'Plan' })).not.toBeChecked();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+
+    await userEvent.click(within(mode).getByRole('radio', { name: 'Plan' }));
+    expect(select).toHaveBeenCalledWith('collaboration_mode', 'plan');
+    /* A press on the chosen value keeps it: a value control always holds one. */
+    select.mockClear();
+    await userEvent.click(within(mode).getByRole('radio', { name: 'Default' }));
+    expect(select).not.toHaveBeenCalledWith('collaboration_mode', '');
   });
 
   it('draws an Off/On choice as a switch row, writes the agent’s own values and marks the trigger', async () => {
@@ -998,7 +1020,7 @@ describe('ChatAgentSheet', () => {
     expect(fast).toHaveAccessibleDescription('1.5x speed, increased usage');
     await userEvent.click(screen.getByText('1.5x speed, increased usage'));
     expect(select).toHaveBeenCalledWith('fast-mode', 'on');
-    expect(screen.queryByRole('tab', { name: 'On' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'On' })).toBeNull();
   });
 
   it('names Codex Fast mode on the trigger when its Off/On choice is on', () => {
@@ -1026,9 +1048,9 @@ describe('ChatAgentSheet', () => {
     await openSheet();
 
     expect(screen.getByText('Workshop is offline')).toBeInTheDocument();
-    expect(screen.queryByRole('tablist', { name: 'Runs on' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Runs on' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
-    expect(screen.getByRole('tablist', { name: 'Runs on' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Runs on' })).toBeInTheDocument();
   });
 
   it('should list a daemon handed over by URL under Runs on, and place the chat on it (X54)', async () => {
@@ -1045,8 +1067,8 @@ describe('ChatAgentSheet', () => {
     await openSheet();
     await userEvent.click(screen.getByRole('button', { name: /^Settings/u }));
 
-    const runsOn = screen.getByRole('tablist', { name: 'Runs on' });
-    await userEvent.click(within(runsOn).getByRole('tab', { name: 'studio-mini' }));
+    const runsOn = screen.getByRole('radiogroup', { name: 'Runs on' });
+    await userEvent.click(within(runsOn).getByRole('radio', { name: 'studio-mini' }));
 
     expect(setActiveExecution).toHaveBeenCalledWith({
       kind: 'tau',

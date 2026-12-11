@@ -29,6 +29,7 @@ import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
 import { GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js';
 import { createGroundComposite } from '#graphics/three/ground/ground-shadow-composite.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
+import { collectPoolLights, createGroundLightPool } from '#graphics/three/ground/ground-light-pool.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 /** After the frame's bounds measurement (priority 0), before the post owner draws the scene (priority 1). */
@@ -82,6 +83,7 @@ export function GroundShadow({
   const tier = features.groundShadow;
   const { colorScheme } = useViewerEnvironment();
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
+  const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
   const geometryKey = useGraphicsSelector(selectPresentedGeometryKey);
   const presentedRevision = useGraphicsSelector((state) => state.context.gltfPresentation.presentedRevision);
   const settledPoseRevision = useKinematicsSelector(selectSettledPoseRevision);
@@ -93,6 +95,7 @@ export function GroundShadow({
   const baker = useMemo(() => (webGpu ? new GroundShadowBaker() : undefined), [webGpu]);
   const composite = useMemo(() => createGroundComposite(scene), [scene]);
   const occlusion = useMemo(() => new GroundOcclusionLight(), []);
+  const pool = useMemo(() => createGroundLightPool(), []);
   useLayoutEffect(
     () => () => {
       baker?.dispose();
@@ -104,6 +107,12 @@ export function GroundShadow({
       composite.dispose();
     },
     [composite],
+  );
+  useLayoutEffect(
+    () => () => {
+      pool.dispose();
+    },
+    [pool],
   );
 
   // The occlusion light joins the scene after the lights it dims, so its node runs after theirs.
@@ -120,8 +129,13 @@ export function GroundShadow({
 
   useLayoutEffect(() => {
     composite.setScheme(colorScheme);
+    pool.setScheme(colorScheme);
     invalidate();
-  }, [colorScheme, composite, invalidate]);
+  }, [colorScheme, composite, invalidate, pool]);
+
+  useEffect(() => {
+    invalidate();
+  }, [isLightsOn, invalidate]);
 
   const state = useRef({ dirty: true, pending: undefined as PendingBake | undefined, baked: false });
   const basis = groundBasis(upDirection);
@@ -159,6 +173,7 @@ export function GroundShadow({
     }
     const textures = baker.bake(gl, pending);
     composite.update(pending.frame, pending.basis, textures);
+    pool.update(pending.frame, pending.basis);
     occlusion.up_.value.set(...pending.basis.up);
     occlusion.floor.value = pending.frame.floor;
     occlusion.falloff.value = viewerRenderProfile.ground.occlusion.falloff * pending.frame.diagonal;
@@ -199,6 +214,10 @@ export function GroundShadow({
     const fade =
       isEnabled && current.baked ? groundElevationFade(cameraElevationSine(camera, basis, composite.center())) : 0;
     composite.setFade(fade);
+    // Under "lights on", the model's own sources light the floor; the lights move with the model's pose.
+    const model = modelRef.current;
+    pool.setLights(isLightsOn && fade > 0 && model ? collectPoolLights(model) : []);
+    pool.setFade(isLightsOn ? fade : 0);
   }, bakePriority);
 
   if (!webGpu) {
@@ -207,6 +226,7 @@ export function GroundShadow({
   return (
     <SceneOverlay overlayActive={isEnabled} renderPriority={compositePriority}>
       <primitive object={composite.mesh} />
+      <primitive object={pool.mesh} />
     </SceneOverlay>
   );
 }

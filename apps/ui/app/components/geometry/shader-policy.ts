@@ -62,6 +62,7 @@ export const shaderSites = [
     modules: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.ts',
       'packages/viewer/src/graphics/three/ground/ground-shadow-composite.ts',
+      'packages/viewer/src/graphics/three/ground/ground-light-pool.ts',
     ],
     authoring: ['tsl', 'render-pass'],
     backends: ['webgl', 'webgpu'],

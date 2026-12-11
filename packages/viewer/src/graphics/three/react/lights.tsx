@@ -35,6 +35,10 @@ import { isViewportWebGpu } from '#graphics/three/viewport-cad-renderer.js';
 import { useRenderTier } from '#graphics/three/use-render-tier.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
 
+/** The studio intensities the "lights on" presentation replaces; its floor pool belongs to the ground. */
+const { headlampIntensity, environmentIntensity, ambientIntensity } = viewerRenderProfile.presentations.lightsOn;
+const lightsOnIntensities = { headlampIntensity, environmentIntensity, ambientIntensity } as const;
+
 type UpDirection = 'x' | 'y' | 'z';
 
 type LightsProperties = {
@@ -58,7 +62,7 @@ export function Lights({
   const lighting = {
     ...defaultStudioLighting,
     ...settings,
-    ...(isLightsOn ? viewerRenderProfile.presentations.lightsOn : {}),
+    ...(isLightsOn ? lightsOnIntensities : {}),
   };
   const cameraLightReference = useRef<THREE.DirectionalLight>(null);
   const ambientReference = useRef<THREE.AmbientLight>(null);

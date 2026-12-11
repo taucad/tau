@@ -163,7 +163,19 @@ export const viewerRenderProfile = {
      * "Lights on": the studio dims so light from the model's own sources reads as real light. Absolute intensities
      * replacing `lighting.headlamp.intensity`, `lighting.environmentIntensity` and `lighting.ambientIntensity`.
      */
-    lightsOn: { headlampIntensity: 0.35, environmentIntensity: 0.3, ambientIntensity: 0.03 },
+    lightsOn: {
+      headlampIntensity: 0.35,
+      environmentIntensity: 0.3,
+      ambientIntensity: 0.03,
+      /**
+       * The light the derived emitter lights throw on the floor while ground shadows draw. Each light adds
+       * `intensity × cos / d²` (a patch light only within its hemisphere); the floor adds
+       * `strength × (1 − exp(−exposure × Σ))` (a weaker `strength` on the light scheme's pale floor, where a strong pool
+       * would wash out the shadow), fading out from `0.25 ×` to `extent ×` the model's
+       * diagonal from the footprint's centre, and as the view grazes the floor (`ground.grazingFade.light`).
+       */
+      floorPool: { exposure: 0.25, strength: { light: 0.12, dark: 0.35 }, extent: 1.2 },
+    },
   },
   /** Final display transform. */
   toneMapping: 'neutral',

@@ -33,7 +33,8 @@ vi.mock('@taucad/ui/components/combobox-responsive', async () => {
   };
 });
 
-const { DockviewTabOverflowPicker } = await import('#components/panes/dockview-tab-overflow-picker.js');
+const { DockviewOpenFilesComboBox, DockviewTabOverflowPicker } =
+  await import('#components/panes/dockview-tab-overflow-picker.js');
 
 type CapturedComboBoxProperties = {
   readonly groupedItems: Array<{ readonly name: string; readonly items: IDockviewPanel[] }>;
@@ -359,5 +360,68 @@ describe('DockviewTabOverflowPicker', () => {
     renderPicker(mobile.properties);
     flushMeasurement();
     expect(screen.getByTestId('drawer-root')).toHaveAttribute('data-is-nested', 'false');
+  });
+});
+
+type CapturedRowsProperties = {
+  readonly groups: ReadonlyArray<{
+    readonly key: string;
+    readonly rows: ReadonlyArray<{ readonly value: string; readonly title: string; readonly description?: string }>;
+  }>;
+  readonly value: string | undefined;
+  readonly title: string;
+  readonly onSelect: (value: string) => void;
+  readonly shouldCloseOnSelect: (value: string) => boolean;
+};
+
+describe('DockviewOpenFilesComboBox', () => {
+  const files = [
+    createPanel({ id: 'file-a', title: 'main.ts', params: { filePath: 'main.ts' } }),
+    createPanel({ id: 'file-b', title: 'gear.ts', params: { filePath: 'parts/gears/gear.ts' } }),
+  ];
+  const actions = [{ key: 'file-actions', rows: [{ value: 'action:open-file', title: 'Open file' }] }];
+  const renderOpenFiles = (onAction = vi.fn()) => {
+    render(
+      <DockviewOpenFilesComboBox
+        panels={files}
+        shownPanel={files[1]}
+        actions={actions}
+        isActionKeptOpen={(value) => value === 'action:open-file'}
+        onAction={onAction}
+      >
+        <button type='button'>gear.ts</button>
+      </DockviewOpenFilesComboBox>,
+    );
+    return comboBoxSpy.mock.lastCall?.[0] as CapturedRowsProperties;
+  };
+
+  it('lists the open files in one card, each with its folder, checks the shown one, then the action cards', () => {
+    const properties = renderOpenFiles();
+
+    expect(properties.title).toBe('Open files');
+    expect(properties.groups.map((group) => group.key)).toEqual(['open-files', 'file-actions']);
+    expect(properties.groups[0]?.rows.map(({ title, description }) => [title, description])).toEqual([
+      ['main.ts', 'Project root'],
+      ['gear.ts', 'parts/gears'],
+    ]);
+    expect(properties.value).toBe('panel:file-b');
+  });
+
+  it('activates a picked file and hands an action row to the caller', () => {
+    const onAction = vi.fn();
+    const properties = renderOpenFiles(onAction);
+
+    properties.onSelect('panel:file-a');
+    properties.onSelect('action:open-file');
+
+    expect(files[0]?.api.setActive).toHaveBeenCalledOnce();
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('action:open-file');
+  });
+
+  it('stays open for an action that pushes its own page, and closes on a file', () => {
+    const properties = renderOpenFiles();
+
+    expect(properties.shouldCloseOnSelect('action:open-file')).toBe(false);
+    expect(properties.shouldCloseOnSelect('panel:file-a')).toBe(true);
   });
 });

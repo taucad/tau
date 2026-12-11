@@ -14,12 +14,17 @@ function Composer({
   readonly isSurfaceClosing?: boolean;
 }): React.JSX.Element {
   const containerReference = useRef<HTMLDivElement>(null);
-  const { handleBlur } = useComposerExit({ containerReference, onExit });
+  const { handleBlur, handleRelease } = useComposerExit({ containerReference, onExit });
   return (
     <>
-      <div ref={containerReference} data-chat-composer='edit' onBlur={handleBlur}>
+      {/* The box takes focus from a locked editor, as the composer's does while a send is in flight. */}
+      <div ref={containerReference} data-chat-composer='edit' tabIndex={-1} onBlur={handleBlur}>
         <input aria-label='Edit your message' />
         <button type='button'>Select kernel</button>
+        {/* The send finishing, as the composer reports it. */}
+        <button type='button' onClick={handleRelease}>
+          Send
+        </button>
       </div>
       {isSurfaceOpen ? (
         <div {...{ [focusTrapAttribute]: '' }}>
@@ -170,5 +175,68 @@ describe('useComposerExit', () => {
     await nextFrame();
 
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report leaving when the keyboard dismisses an editor a press only moved the caret in', async () => {
+    const { onExit } = renderComposer();
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'Edit your message' }));
+    (document.activeElement as HTMLElement).blur();
+    await nextFrame();
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('should report leaving on a press outside that takes no focus while a control inside holds it', async () => {
+    const { onExit } = renderComposer();
+    screen.getByRole('button', { name: 'Select kernel' }).focus();
+    await nextFrame();
+    // WebKit moves no focus for a press on something that takes none: the control keeps it.
+    fireEvent.pointerDown(document.body);
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('should stay on a press outside that takes no focus while the editor holds it', async () => {
+    const { onExit } = renderComposer();
+    fireEvent.pointerDown(document.body);
+    await nextFrame();
+
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  describe('after a send', () => {
+    /* Phone QA 2026-12-10: Send took no focus, the editor blurred, and the composer stayed unfolded as if still in use. */
+    it('should report leaving when a pressed Send left focus nowhere', async () => {
+      const { onExit } = renderComposer();
+      pressAsWebKit(screen.getByRole('button', { name: 'Send' }));
+      await nextFrame();
+      await nextFrame();
+
+      expect(onExit).toHaveBeenCalledTimes(1);
+    });
+
+    it('should report leaving when the locked editor handed its focus to the box', async () => {
+      const { onExit } = renderComposer();
+      const box = screen
+        .getByRole('textbox', { name: 'Edit your message' })
+        .closest<HTMLElement>('[data-chat-composer]');
+      box?.focus();
+      await nextFrame();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await nextFrame();
+      await nextFrame();
+
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('should stay when the editor still holds focus after the send', async () => {
+      const { onExit } = renderComposer();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await nextFrame();
+      await nextFrame();
+
+      expect(onExit).not.toHaveBeenCalled();
+    });
   });
 });

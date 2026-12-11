@@ -328,6 +328,8 @@ export function useChatTextareaLogic({
   handleAddImage: (image: string, options?: ChatAttachmentAddOptions) => void;
   rejectUnsupportedImageInput: () => void;
   handleTextareaBlur: () => void;
+  /** A finished send: leaves the composer unless its editor still holds focus. */
+  handleTextareaRelease: () => void;
   handlePointerDown: (event: React.MouseEvent<HTMLDivElement>) => void;
   focusInput: () => void;
   removeAttachment: (index: number) => void;
@@ -940,7 +942,10 @@ export function useChatTextareaLogic({
     }
   }, []);
 
-  const { handleBlur: handleTextareaBlur } = useComposerExit({ containerReference, onExit: onBlur });
+  const { handleBlur: handleTextareaBlur, handleRelease: handleTextareaRelease } = useComposerExit({
+    containerReference,
+    onExit: onBlur,
+  });
 
   return {
     // State
@@ -990,6 +995,7 @@ export function useChatTextareaLogic({
     handleAddImage,
     rejectUnsupportedImageInput,
     handleTextareaBlur,
+    handleTextareaRelease,
     handlePointerDown,
     focusInput,
     removeAttachment,

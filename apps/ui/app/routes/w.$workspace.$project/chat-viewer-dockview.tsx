@@ -1292,10 +1292,8 @@ export const ViewerDockview = memo(function ({
         />
       ) : null}
       <div ref={dockRef} data-slot='viewer-dock' className='relative size-full'>
-        {/* D1: phones keep the mounted viewer and its file state without desktop tabs or split/close actions.
-          Dockview observes the hidden header's zero height and gives that space back to the canvas. */}
+        {/* D1: phones keep the mounted viewer and its file state; the shared wrapper hides the tab strip under `md`. */}
         <Dockview
-          className='max-md:[&_.dv-tabs-and-actions-container]:!hidden'
           components={components}
           noPanelsOverlay='emptyGroup'
           defaultTabComponent={ViewerDockviewTab}

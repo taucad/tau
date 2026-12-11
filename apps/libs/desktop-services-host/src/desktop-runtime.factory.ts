@@ -141,7 +141,10 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
               },
             },
           }),
-          tscircuit(),
+          /* The acquisition profile governs 3D models too: locked downloads none into the project's asset store. */
+          tscircuit(
+            desktopBundlerAcquisition() === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined,
+          ),
         ],
         kernels: [desktopOpenrscadKernel],
         middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],

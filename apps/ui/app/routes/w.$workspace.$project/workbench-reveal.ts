@@ -141,6 +141,68 @@ export function subscribeWorkbenchFileReveal(
   };
 }
 
+/** A request for the Files pane's naming field: a new file in `parentPath` (`''` for the project root). */
+export type WorkbenchNewFileRequest = Readonly<{ parentPath: string }>;
+
+type NewFileChannel = {
+  listener: ((request: WorkbenchNewFileRequest) => void) | undefined;
+  held: HeldReveal<WorkbenchNewFileRequest> | undefined;
+};
+
+const newFileChannels = new WeakMap<EditorStateMachineRef, NewFileChannel>();
+
+function newFileChannelOf(editorRef: EditorStateMachineRef): NewFileChannel {
+  let channel = newFileChannels.get(editorRef);
+  if (!channel) {
+    channel = { listener: undefined, held: undefined };
+    newFileChannels.set(editorRef, channel);
+  }
+  return channel;
+}
+
+/**
+ * Hands a new file over to the Files pane's own naming field, the one creation flow (the phone Editor's New file). A
+ * mounted Files pane opens its field at once; otherwise the request waits for the next Files pane to mount, as a held
+ * reveal does, and lapses with it. Files opens the file it creates.
+ *
+ * @param editorRef - The project's editor actor.
+ * @param request - The folder the new file goes in.
+ */
+export function requestWorkbenchNewFile(editorRef: EditorStateMachineRef, request: WorkbenchNewFileRequest): void {
+  const channel = newFileChannelOf(editorRef);
+  if (channel.listener) {
+    channel.held = undefined;
+    channel.listener(request);
+    return;
+  }
+  channel.held = { target: request, heldAt: performance.now() };
+}
+
+/**
+ * Subscribes a Files pane to new-file requests: a held one first, then each one made while it is mounted.
+ *
+ * @param editorRef - The project's editor actor.
+ * @param listener - Opens the pane's naming field in the request's folder.
+ * @returns The unsubscribe function.
+ */
+export function subscribeWorkbenchNewFile(
+  editorRef: EditorStateMachineRef,
+  listener: (request: WorkbenchNewFileRequest) => void,
+): () => void {
+  const channel = newFileChannelOf(editorRef);
+  channel.listener = listener;
+  const { held } = channel;
+  channel.held = undefined;
+  if (held && performance.now() - held.heldAt <= heldRevealLifetimeMilliseconds) {
+    listener(held.target);
+  }
+  return () => {
+    if (channel.listener === listener) {
+      channel.listener = undefined;
+    }
+  };
+}
+
 /**
  * Runs a reveal's last step once its target has rendered: each frame it asks `locate` for the step, and runs it the
  * first time there is one. A cold pane renders its row only after the pane and each parent's listing have loaded,

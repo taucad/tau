@@ -12,7 +12,7 @@ import { readPhoneFrameHint } from '#lib/frame-hint.js';
 const state = vi.hoisted(() => ({
   drawerOpen: false,
   activeTab: 'viewer' as string,
-  activeSnapPoint: 0.5 as number | string,
+  activeSnapPoint: 0.6 as number | string, // `mobileDrawerOpenSnapPoint`: a hoisted mock cannot read the import.
   listeners: new Set<() => void>(),
   flags: { machines: true, tauDebug: true },
   row: { attention: 0, conflicted: false, settings: 0, failed: 0 },
@@ -281,7 +281,7 @@ beforeEach(() => {
 afterEach(() => {
   state.drawerOpen = false;
   state.activeTab = 'viewer';
-  state.activeSnapPoint = 0.5;
+  state.activeSnapPoint = mobileDrawerOpenSnapPoint;
   state.flags = { machines: true, tauDebug: true };
   state.row = { attention: 0, conflicted: false, settings: 0, failed: 0 };
   state.isEditorReady = true;
@@ -409,13 +409,13 @@ describe('ChatInterfaceMobile', () => {
   });
 
   it.each([
-    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.5 },
-    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: mobileDrawerOpenSnapPoint },
+    { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: mobileDrawerOpenSnapPoint },
     { width: 390, viewportHeight: 844, safeAreaTop: 0, safeAreaBottom: 34, snapPoint: 1 },
     { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 0.25 },
     { width: 320, viewportHeight: 640, safeAreaTop: 0, safeAreaBottom: 0, snapPoint: 1 },
     // The installed iOS app: a 59px status bar above the viewport's top (G6).
-    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 0.5 },
+    { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: mobileDrawerOpenSnapPoint },
     { width: 390, viewportHeight: 844, safeAreaTop: 59, safeAreaBottom: 34, snapPoint: 1 },
     // A browser tab: the viewport is short of the screen by Safari's bars, and half is half the screen.
     // Safari's top band is the screen less the page and its 97px bottom bar: 47px here (`browserTopBand`).
@@ -424,7 +424,7 @@ describe('ChatInterfaceMobile', () => {
       viewportHeight: 700,
       safeAreaTop: 0,
       safeAreaBottom: 0,
-      snapPoint: 0.5,
+      snapPoint: mobileDrawerOpenSnapPoint,
       screenHeight: 844,
       topBand: 47,
     },
@@ -1247,19 +1247,19 @@ describe('ChatInterfaceMobile', () => {
   it('should leave the height alone when the pane title is tapped; only the grabber changes detent (T1)', async () => {
     state.drawerOpen = true;
     state.activeTab = 'agents';
-    state.activeSnapPoint = 0.5;
+    state.activeSnapPoint = mobileDrawerOpenSnapPoint;
     renderShell();
 
     const surface = await screen.findByRole('region', { name: 'Agents' });
     fireEvent.click(within(surface).getByRole('heading', { name: 'Agents' }));
     fireEvent.click(within(surface).getByRole('heading', { name: 'Agents' }));
-    expect(state.activeSnapPoint).toBe(0.5);
+    expect(state.activeSnapPoint).toBe(mobileDrawerOpenSnapPoint);
 
     const grabber = screen.getByRole('slider', { name: 'Drawer height' });
     fireEvent.keyDown(grabber, { key: 'End' });
     expect(state.activeSnapPoint).toBe(1);
     fireEvent.keyDown(grabber, { key: 'Home' });
-    expect(state.activeSnapPoint).toBe(0.5);
+    expect(state.activeSnapPoint).toBe(mobileDrawerOpenSnapPoint);
     expect(screen.getByRole('region', { name: 'Agents' })).toBeInTheDocument();
   });
 });
@@ -1363,7 +1363,7 @@ describe('ChatInterfaceMobile on load', () => {
 
       await screen.findByRole('textbox', { name: 'Message' });
       const resting = frames.restingFrame();
-      expect(resting).toMatch(/^\d+px$/u);
+      expect(resting).toMatch(/^\d+(?:\.\d+)?px$/u);
       expect(frames.firstFrame()).toBe(resting);
     },
   );
@@ -1386,7 +1386,7 @@ describe('ChatInterfaceMobile on load', () => {
     );
 
     await screen.findByRole('textbox', { name: 'Message' });
-    expect(frames.restingFrame()).toMatch(/^\d+px$/u);
+    expect(frames.restingFrame()).toMatch(/^\d+(?:\.\d+)?px$/u);
     expect(frames.firstFrame()).toBe('100%');
   });
 
@@ -1398,7 +1398,7 @@ describe('ChatInterfaceMobile on load', () => {
     );
 
     await screen.findByRole('textbox', { name: 'Message' });
-    expect(frames.restingFrame()).toMatch(/^\d+px$/u);
+    expect(frames.restingFrame()).toMatch(/^\d+(?:\.\d+)?px$/u);
     expect(frames.firstFrame()).toBe('100%');
   });
 
@@ -1430,7 +1430,7 @@ describe('ChatInterfaceMobile on load', () => {
       state.isEditorReady = true;
       notify();
     });
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'chat', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'chat', snap: mobileDrawerOpenSnapPoint });
     expect(workspace()).toHaveAttribute('data-mobile-workspace', 'ready');
     expect(workspace()).toHaveAttribute('data-mobile-tab', 'chat');
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('data-hand-off-revealed', 'true');
@@ -1439,7 +1439,7 @@ describe('ChatInterfaceMobile on load', () => {
     act(() => {
       selectSurface('editor');
     });
-    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: 0.5 });
+    expect(readPhoneFrameHint('home/one')).toEqual({ tab: 'editor', snap: mobileDrawerOpenSnapPoint });
     expect(workspace()).toHaveAttribute('data-mobile-tab', 'editor');
   });
 });

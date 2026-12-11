@@ -151,6 +151,14 @@ describe('createCliRuntime', () => {
     expect(locked.bundlers.find(({ id }) => id === 'esbuild')?.options).toMatchObject({ acquisition: 'locked' });
   });
 
+  it('downloads no tscircuit 3D model under the locked acquisition profile', async () => {
+    const open = await composeCli();
+    const locked = await composeCli({ acquisition: 'locked' });
+
+    expect(open.kernels.find(({ id }) => id === 'tscircuit')).not.toHaveProperty('options.parts');
+    expect(locked.kernels.find(({ id }) => id === 'tscircuit')?.options).toMatchObject({ parts: 'local' });
+  });
+
   it('registers the assimp import kernel through the pinned "all" preset', async () => {
     const runtime = await composeCli();
     const extensions = deriveImportExtensions(runtime);

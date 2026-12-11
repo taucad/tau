@@ -10,9 +10,12 @@
  * GitHub raw at the pinned commit as the fallback. Not part of any test run: it needs the network.
  *
  * Modes:
- *   (default)          Render through Tau's kernel in-process with the default (offline) options:
- *                      settle time, error counts by type, traces, vias, route hash, sheets and the
- *                      `board` view's bodies and issues.
+ *   (default)          Render through Tau's kernel in-process under the locked acquisition profile
+ *                      (`parts: 'local'`, an empty asset store): settle time, error counts by type, traces,
+ *                      vias, route hash, sheets and the `board` view's bodies and issues.
+ *   --acquisition open Render with the kernel's default `parts: 'online'` instead: 3D models on tscircuit's
+ *                      model CDN are downloaded into an in-memory asset store that ends with the run, so no
+ *                      vendor bytes are written. `models` reports the placeholder bodies left.
  *   --upstream <dir>   Settle the same project with the upstream tscircuit install in <dir> under
  *                      bun (scripts/acceptance-upstream.mts), placement gate off unless
  *                      --placement-gate, and compare with the pinned upstream measurement.
@@ -21,6 +24,7 @@
  *                      src/fixtures/corpus/baselines/core-<version>.json, provenance
  *                      `upstream-bun-probe`, unless a Tau-recorded baseline exists there.
  *   --out <file>       Also write the JSON result to <file>.
+ *   --acquisition <p>  `locked` (default) or `open`, as above; the pinned circuit expectation holds for both.
  *
  * Optional env vars:
  *   TAU_ACCEPTANCE_CACHE   Where fetched files are kept (default: <os tmpdir>/tau-tscircuit-acceptance)
@@ -206,11 +210,15 @@ const isElementArray = (value: unknown): value is CorpusElement[] =>
 const hasMesh = (node: GltfNode): boolean =>
   node.getMesh() !== null || node.listChildren().some((child) => hasMesh(child));
 
-const measureThroughKernel = async (directory: string, entry: string): Promise<Measurement> => {
+const measureThroughKernel = async (
+  directory: string,
+  entry: string,
+  acquisition: 'open' | 'locked',
+): Promise<Measurement> => {
   const files = await readProjectFiles(directory);
   const runtime = defineRuntime({
     plugins: [middleware()],
-    kernels: [tscircuitKernel()],
+    kernels: [tscircuitKernel({ parts: acquisition === 'open' ? 'online' : 'local' })],
     bundlers: [esbuildBundler()],
   });
   const client = createRuntimeClient({
@@ -269,6 +277,11 @@ const measureThroughKernel = async (directory: string, entry: string): Promise<M
     }
     document.close();
     const pcbMessages = new Set(pcb.rendering.issues.map((issue) => issue.message));
+    const placeholderReasons = board.rendering.issues.flatMap((issue) =>
+      isRecordObject(issue.details) && issue.details['kind'] === 'model-placeholder'
+        ? [String(issue.details['cause'] ?? issue.details['reason'])]
+        : [],
+    );
 
     return {
       engine: tscircuitKernel().builtinDependencies?.['@tscircuit/core'] ?? 'unknown',
@@ -287,6 +300,16 @@ const measureThroughKernel = async (directory: string, entry: string): Promise<M
         meshNodeNames,
         issueSeverities: board.rendering.issues.map((issue) => issue.severity),
       }),
+      models: {
+        acquisition,
+        placeholders: placeholderReasons.length,
+        placeholderReasons: Object.fromEntries(
+          [...new Set(placeholderReasons)].map((reason) => [
+            reason,
+            placeholderReasons.filter((entry) => entry === reason).length,
+          ]),
+        ),
+      },
       // The board view repeats the evaluation's issues; these are the ones only the 3D conversion adds.
       boardOnlyIssues: board.rendering.issues
         .filter((issue) => !pcbMessages.has(issue.message))
@@ -384,6 +407,7 @@ const main = async (): Promise<number> => {
   const { values } = parseArgs({
     options: {
       upstream: { type: 'string' },
+      acquisition: { type: 'string', default: 'locked' },
       board: { type: 'string' },
       out: { type: 'string' },
       'placement-gate': { type: 'boolean', default: false },
@@ -392,6 +416,10 @@ const main = async (): Promise<number> => {
   });
   if (values['record-pending'] && !(values.upstream && values.board && !values['placement-gate'])) {
     throw new ExitError('--record-pending needs --upstream and --board, without --placement-gate', 1);
+  }
+  const { acquisition } = values;
+  if (acquisition !== 'open' && acquisition !== 'locked') {
+    throw new ExitError('--acquisition is open or locked', 1);
   }
   const manifest = JSON.parse(await readFile(join(import.meta.dirname, 'acceptance-project.json'), 'utf8')) as Manifest;
 
@@ -409,7 +437,7 @@ const main = async (): Promise<number> => {
         installDirectory: resolve(values.upstream),
         placementGate: values['placement-gate'],
       })
-    : await measureThroughKernel(directory, entry);
+    : await measureThroughKernel(directory, entry, acquisition);
   // Pinned expectations describe the acceptance project with the placement gate off.
   const expected =
     values.board === undefined && !values['placement-gate'] ? manifest.expected[mode][measurement.engine] : undefined;

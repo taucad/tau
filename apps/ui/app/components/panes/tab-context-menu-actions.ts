@@ -1,4 +1,4 @@
-import type { DockviewPanelApi } from 'dockview-react';
+import type { DockviewApi, DockviewPanelApi } from 'dockview-react';
 import { toast } from '@taucad/ui/components/sonner';
 
 /**
@@ -77,5 +77,32 @@ export async function copyPathToClipboard(path: string): Promise<void> {
     toast.error('Failed to copy path', {
       description: error instanceof Error ? error.message : String(error),
     });
+  }
+}
+
+/** A Dockview panel's file path, when it shows a file. */
+export const panelFilePath = (panel: { readonly params?: Readonly<Record<string, unknown>> }): string | undefined => {
+  const filePath = panel.params?.['filePath'];
+  return typeof filePath === 'string' ? filePath : undefined;
+};
+
+/**
+ * Close every file panel of the dock but the given one, in every group. Panels that show no file (a utility pane, a
+ * launcher) stay: a phone lists files only, so its "Close other files" closes files only.
+ */
+export function closeOtherFilePanels(api: DockviewPanelApi, containerApi: Pick<DockviewApi, 'panels'>): void {
+  for (const panel of containerApi.panels.toReversed()) {
+    if (panel.id !== api.id && panelFilePath(panel) !== undefined) {
+      panel.api.close();
+    }
+  }
+}
+
+/** Close every file panel of the dock, in every group; panels that show no file stay. */
+export function closeAllFilePanels(containerApi: Pick<DockviewApi, 'panels'>): void {
+  for (const panel of containerApi.panels.toReversed()) {
+    if (panelFilePath(panel) !== undefined) {
+      panel.api.close();
+    }
   }
 }

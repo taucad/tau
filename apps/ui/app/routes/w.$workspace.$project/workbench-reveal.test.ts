@@ -5,6 +5,8 @@ import {
   holdUnheardFileReveal,
   holdUnheardReveal,
   subscribeWorkbenchFileReveal,
+  requestWorkbenchNewFile,
+  subscribeWorkbenchNewFile,
   runWhenRendered,
   subscribeWorkbenchReveal,
 } from '#routes/w.$workspace.$project/workbench-reveal.js';
@@ -247,5 +249,47 @@ describe('runWhenRendered', () => {
 
     expect(step).not.toHaveBeenCalled();
     expect(locate).toHaveBeenCalledTimes(asked);
+  });
+});
+
+describe('workbench new-file hand-over', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens the naming field of a mounted Files pane at once', () => {
+    const { editorRef } = createEditor();
+    const listener = vi.fn();
+    const unsubscribe = subscribeWorkbenchNewFile(editorRef, listener);
+
+    requestWorkbenchNewFile(editorRef, { parentPath: 'parts' });
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ parentPath: 'parts' });
+    unsubscribe();
+  });
+
+  it('holds a request for the Files pane it opens, once', () => {
+    const { editorRef } = createEditor();
+    requestWorkbenchNewFile(editorRef, { parentPath: '' });
+    const first = vi.fn();
+    const second = vi.fn();
+
+    subscribeWorkbenchNewFile(editorRef, first)();
+    subscribeWorkbenchNewFile(editorRef, second)();
+
+    expect(first).toHaveBeenCalledExactlyOnceWith({ parentPath: '' });
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('lets a held request lapse with a held reveal', () => {
+    vi.useFakeTimers();
+    const { editorRef } = createEditor();
+    requestWorkbenchNewFile(editorRef, { parentPath: 'parts' });
+    vi.advanceTimersByTime(heldRevealLifetimeMilliseconds + 1);
+    const listener = vi.fn();
+
+    subscribeWorkbenchNewFile(editorRef, listener)();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

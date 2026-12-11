@@ -4,7 +4,7 @@
 
 Look a control or repeated piece up here before building it. Use the shared component; if none fits, extend the shared library with a variant instead of styling a raw element ([UI Policy §5](../policy/ui-policy.md#one-component-per-repeated-piece)). The lint rule `tau-lint/no-raw-ui-element` links here; `tau-lint/no-raw-text-field` covers raw typed fields.
 
-This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 87 from `@taucad/ui` and 30 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
+This file is generated from the public `exports` of `packages/ui` and `apps/libs/ui-kit`: 87 from `@taucad/ui` and 29 from `@taucad/ui-kit` entry points. Each line gives the import path and the first sentence of the main export's doc comment, then its exports, types and `cva` variants. Run `pnpm nx run scripts:generate-ui-components` after changing an export or a doc comment; `scripts/src/generate-ui-components.test.ts` fails while this file is stale.
 
 ## Text fields and forms
 
@@ -40,7 +40,7 @@ This file is generated from the public `exports` of `packages/ui` and `apps/libs
   - No doc comment: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`
 - `@taucad/ui/components/combobox-responsive`: A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile, in either form.
   - Exports: `ComboBoxResponsive`, `ComboBoxRowContent`
-  - Types: `ComboBoxSubView`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
+  - Types: `ComboBoxSubView`, `ComboBoxAction`, `ComboBoxActionGroup`, `ComboBoxResponsiveProperties`, `ComboBoxBadge`, `ComboBoxRowLeading`, `ComboBoxRowTrailing`, `ComboBoxRow`, `ComboBoxGroup`, `ComboBoxView`, `ComboBoxResponsiveRowsProperties`
 - `@taucad/ui/components/combobox-search`: A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
   - Exports: `comboBoxSearchThreshold`, `countSearchableItems`, `resolveSearchEnabled`, `ComboBoxSearchHeader`, `ComboBoxBackAction`
   - Types: `ComboBoxSearchSetting`, `ComboBoxSearchLevel`, `ComboBoxSearchHeaderProperties`
@@ -202,10 +202,6 @@ A box a divider resizes is never a query container (`@container`, `container-typ
   - Types: `TabsProps`, `TabsListProps`, `TabsTriggerProps`, `TabsContentProps`, `TabsContentsProps`
 - `@taucad/ui/components/tab-bar.variants`: The floating chrome's surface, shared by the tab bar and the phone top bar's controls so both read as one layer over the viewer: a hairline edge, an opaque fill and a soft shadow.
   - Exports: `floatingChromeClass`, `tabBarClass`, `tabBarItemClass`, `tabBarHeight`, `tabBarHiddenHeight`
-- `@taucad/ui-kit/components/responsive-tabs`: Responsive tabs component that switches between:
-  - Exports: `ResponsiveTabs`
-  - Types: `ResponsiveTabItem`
-  - No doc comment: `ResponsiveTabItem`
 - `@taucad/ui/components/sidebar`: Renders a responsive desktop sidebar, or at phone width a fixed layer the page slides away from (a push-reveal).
   - Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`
   - Variants (`sidebarMenuButtonVariants`): variant `default`, `outline` (default `default`); size `default`, `sm`, `lg`, `disclosure` (default `default`)

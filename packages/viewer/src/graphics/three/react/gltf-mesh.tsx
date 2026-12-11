@@ -119,6 +119,7 @@ import type {
   GraphicsContext,
 } from '#machines/graphics.machine.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
+import { attachEmitterLights } from '#graphics/three/emitter-lights.js';
 
 // Module-scoped GLTFLoader instance. GLTFLoader is stateless and fully reusable,
 // so creating a fresh instance per parse wastes initialization overhead and GC pressure.
@@ -2228,6 +2229,20 @@ export function GltfMesh({
     measurementDemandRef.current = needsMeasurementFeatures;
   }, [needsMeasurementFeatures]);
   const materialSignaturesRef = useRef(new WeakMap<PreparedGltfPresentation, string>());
+
+  // Light sources light the rest of the model: derived per presented revision, under the parts that own them. Their
+  // intensity is in world units, so a render frame change (which rescales the stage) derives them again.
+  useLayoutEffect(() => {
+    if (!presentation) {
+      return;
+    }
+    const detach = attachEmitterLights(presentation.scene);
+    invalidate();
+    return () => {
+      detach();
+      invalidate();
+    };
+  }, [invalidate, presentation, renderFrame]);
 
   useEffect(() => {
     materialOptionsRef.current = { enableMatcap, matcapTint, enableLines };

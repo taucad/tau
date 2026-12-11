@@ -10,7 +10,10 @@ import {
   assetRecordPathsIn,
   assetStoreRoot,
   createAssetStore,
+  isAdmittedAssetUrl,
   isAdmittedModelUrl,
+  kicadFootprintUrls,
+  kicadFootprintsIn,
 } from '#asset-store.js';
 import type { AssetFileSystem } from '#asset-store.js';
 
@@ -75,9 +78,36 @@ describe('admitted hosts', () => {
     expect(isAdmittedModelUrl('http://modelcdn.tscircuit.com/part.obj')).toBe(false);
     expect(isAdmittedModelUrl('https://user:secret@modelcdn.tscircuit.com/part.obj')).toBe(false);
     expect(isAdmittedModelUrl('https://modelcdn.tscircuit.com:8443/part.obj')).toBe(false);
-    expect(isAdmittedModelUrl('https://kicad-mod-cache.tscircuit.com/Lib/Part.step')).toBe(false);
     expect(isAdmittedModelUrl('https://parts.example.com/part.obj')).toBe(false);
     expect(isAdmittedModelUrl('not a url')).toBe(false);
+  });
+
+  it("should admit on tscircuit's KiCad library cache only a footprint's .kicad_mod, and its STEP model", () => {
+    const kicad = 'https://kicad-mod-cache.tscircuit.com';
+    expect(isAdmittedAssetUrl(`${kicad}/Tau_Synthetic/TauTwoPad.kicad_mod`, 'kicad-footprint')).toBe(true);
+    expect(isAdmittedAssetUrl(`${kicad}/Tau_Synthetic/TauTwoPad.step`, 'model')).toBe(true);
+    expect(isAdmittedModelUrl(`${kicad}/Tau_Synthetic/Tau_1,5-2_P5.08mm.step`)).toBe(true);
+    // The other kind, another file, a query, a deeper or dot path, and the model CDN for a footprint.
+    expect(isAdmittedAssetUrl(`${kicad}/Tau_Synthetic/TauTwoPad.step`, 'kicad-footprint')).toBe(false);
+    expect(isAdmittedAssetUrl(`${kicad}/Tau_Synthetic/TauTwoPad.kicad_mod`, 'model')).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/Tau_Synthetic/TauTwoPad.wrl`)).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/Tau_Synthetic/TauTwoPad.step?v=1`)).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/Tau/Synthetic/TauTwoPad.step`)).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/Tau_Synthetic/.hidden.step`)).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/Tau_Synthetic/Tau%2FTwoPad.step`)).toBe(false);
+    expect(isAdmittedModelUrl(`${kicad}/`)).toBe(false);
+    expect(isAdmittedAssetUrl(`${cdn}/part.kicad_mod`, 'kicad-footprint')).toBe(false);
+  });
+
+  it('should name the download URLs of a kicad: footprint, and none for a name that is not one library and one footprint', () => {
+    expect(kicadFootprintUrls('Tau_Synthetic:TauTwoPad')).toEqual({
+      name: 'Tau_Synthetic/TauTwoPad',
+      footprint: 'https://kicad-mod-cache.tscircuit.com/Tau_Synthetic/TauTwoPad.kicad_mod',
+      model: 'https://kicad-mod-cache.tscircuit.com/Tau_Synthetic/TauTwoPad.step',
+    });
+    for (const name of ['TauTwoPad', '../x/y', 'Tau/../y', 'a/b/c', 'Tau/Two Pad', 'Tau/x?y', 'Tau/%2e%2e', '']) {
+      expect(kicadFootprintUrls(name), name).toBeUndefined();
+    }
   });
 
   it('should list the record of each admitted model URL a bundle names, canonical and once', async () => {
@@ -94,6 +124,18 @@ describe('admitted hosts', () => {
       [await assetRecordPath(`${cdn}/a.obj?uuid=1`), await assetRecordPath(`${cdn}/b.step`)].sort(),
     );
     expect(paths.every((path) => path.startsWith(`${assetStoreRoot}/requests/`) && path.endsWith('.json'))).toBe(true);
+  });
+
+  it('should list each kicad: footprint a bundle names once, and no name it would not download', () => {
+    const code = [
+      `const a = { footprint: "kicad:Tau_Synthetic/TauTwoPad" };`,
+      `const b = 'kicad:Tau_Synthetic:TauTwoPad';`,
+      `const c = \`kicad:Tau_Other/TauBox\`;`,
+      `const d = "kicad:../escape/x";`,
+      `const e = "kicad:" + name;`,
+    ].join('\n');
+
+    expect(kicadFootprintsIn(code).map(({ name }) => name)).toEqual(['Tau_Synthetic/TauTwoPad', 'Tau_Other/TauBox']);
   });
 });
 
@@ -145,6 +187,31 @@ describe('createAssetStore', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('should keep a KiCad footprint as its own kind and pin it: a changed upstream file is never requested again', async () => {
+    const footprintUrl = 'https://kicad-mod-cache.tscircuit.com/Tau_Synthetic/TauTwoPad.kicad_mod';
+    const first = new TextEncoder().encode('(footprint "TauTwoPad" (version 1))\n');
+    const filesystem = memoryFilesystem();
+    const { store, tracer } = storeOf(filesystem, answering(first, { headers: { 'content-type': 'text/plain' } }));
+
+    expect(await store.lookup(footprintUrl, 'kicad-footprint')).toMatchObject({ kind: 'stored', bytes: first });
+    // As a model the same URL is never requested.
+    expect(await store.lookup(footprintUrl)).toEqual({ kind: 'missing' });
+    expect(
+      JSON.parse(new TextDecoder().decode(filesystem.files.get(await assetRecordPath(footprintUrl)))),
+    ).toMatchObject({ kind: 'kicad-footprint', url: footprintUrl, mediaType: 'text/plain' });
+    expect(tracer.startSpan.mock.calls[0]).toEqual([
+      'tscircuit.asset.download',
+      { kind: 'kicad-footprint', host: 'kicad-mod-cache.tscircuit.com' },
+    ]);
+
+    const changed = answering(new TextEncoder().encode('(footprint "TauTwoPad" (version 2))\n'));
+    expect(await storeOf(filesystem, changed).store.lookup(footprintUrl, 'kicad-footprint')).toMatchObject({
+      kind: 'stored',
+      bytes: first,
+    });
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it('should answer a miss without a request when it may not download, and never request another host', async () => {
     const fetch = answering();
     const { store } = storeOf(memoryFilesystem(), fetch, { acquire: false });
@@ -153,6 +220,10 @@ describe('createAssetStore', () => {
     expect(await store.lookup(`${cdn}/part.obj`)).toEqual({ kind: 'missing' });
     expect(await open.lookup('https://parts.example.com/part.obj')).toEqual({ kind: 'missing' });
     expect(await open.lookup('http://modelcdn.tscircuit.com/part.obj')).toEqual({ kind: 'missing' });
+    expect(await open.lookup(`${cdn}/part.kicad_mod`, 'kicad-footprint')).toEqual({ kind: 'missing' });
+    expect(await open.lookup('https://kicad-mod-cache.tscircuit.com/Tau/x/y.kicad_mod', 'kicad-footprint')).toEqual({
+      kind: 'missing',
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
 

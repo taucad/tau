@@ -344,7 +344,8 @@ const reasonText = (reason: ModelPlaceholderReason, host: string, url: string): 
   }
 };
 
-const causeText = (cause: string): string =>
+/** Why a download failed, in words a user reads. */
+export const causeText = (cause: string): string =>
   cause === 'timeout'
     ? 'the host did not answer in time'
     : cause === 'too-large'

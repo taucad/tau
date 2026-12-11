@@ -655,10 +655,11 @@ const expectProjectSheetOpen = async (viewport: Readonly<{ width: number }>): Pr
 };
 
 /**
- * A view's actions in All: a responsive menu pushed as a page in the All sheet, whose rows are a group of buttons named
- * for the menu (the `menuitem` roles need a `menu` parent a drawer does not have).
+ * A view's actions in All: a responsive menu pushed as a page in the All sheet, titled with the view's file name, whose
+ * rows are a group of buttons named for the page (the `menuitem` roles need a `menu` parent a drawer does not have).
  */
-const viewActions = (): Locator => allSheet().getByRole('group', { name: 'Options', exact: true });
+const viewActions = (fileName = 'touch-parameters.js'): Locator =>
+  allSheet().getByRole('group', { name: fileName, exact: true });
 
 /** Close whatever sheet or dialog is open with Escape and wait for it to leave. */
 const dismiss = async (locator: Locator): Promise<void> => {
@@ -889,7 +890,7 @@ test('reveals the exact nested viewer file when Files has never mounted', async 
    * sheet, as a person drags it up (Rule 5). */
   await target.click(selectors.getByRole('button', { name: 'Expand', exact: true }), { touch: true });
   await motionSettled();
-  await target.click(viewActions().getByRole('button', { name: 'Reveal in File Tree', exact: true }), { touch: true });
+  await target.click(viewActions().getByRole('button', { name: 'Reveal in Files', exact: true }), { touch: true });
   await motionSettled();
   const files = selectors.getByRole('region', { name: 'Files', exact: true });
   await target.expectVisible(files);
@@ -996,7 +997,7 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
   );
   await target.expectCount(viewActions().getByRole('button', { name: 'Split Right' }), 0);
   await target.screenshot(undefined, 'mobile-matrix-view-menu-360.png');
-  await target.click(viewActions().getByRole('button', { name: 'Close', exact: true }), { touch: true });
+  await target.click(viewActions().getByRole('button', { name: 'Close view', exact: true }), { touch: true });
   await target.expectCount(selectors.getByCss('.dv-tab'), 1);
   await expect
     .poll(
@@ -1023,8 +1024,12 @@ test('opens a fresh same-file view and keeps view actions reachable after closin
       .getByRole('button', { name: /More actions/ }),
     { touch: true },
   );
-  await target.expectAttribute(viewActions().getByRole('button', { name: 'Close Others' }), 'aria-disabled', 'true');
-  await target.click(viewActions().getByRole('button', { name: 'Close All', exact: true }), { touch: true });
+  await target.expectAttribute(
+    viewActions().getByRole('button', { name: 'Close other views' }),
+    'aria-disabled',
+    'true',
+  );
+  await target.click(viewActions().getByRole('button', { name: 'Close view', exact: true }), { touch: true });
   await target.expectCount(selectors.getByCss('.dv-tab'), 0);
   await expect
     .poll(async () =>

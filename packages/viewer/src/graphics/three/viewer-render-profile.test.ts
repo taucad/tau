@@ -60,10 +60,6 @@ describe('viewer render profile adoption', () => {
       ambientIntensity: 0.1,
       headlampIntensity: 1.5,
       environmentIntensity: 1,
-      keyIntensity: 64,
-      keySize: 1.2,
-      fillIntensity: 1,
-      backgroundIntensity: 0,
       exposure: 1,
     });
   });

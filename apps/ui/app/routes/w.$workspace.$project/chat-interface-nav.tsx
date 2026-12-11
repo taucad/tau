@@ -23,7 +23,7 @@ import {
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { DockviewApi } from 'dockview-react';
+import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { useDockviewPanels } from '#components/panes/dockview-tab-overflow-picker.js';
 import {
   Drawer,
@@ -40,7 +40,7 @@ import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@taucad/ui/components/dropdown-menu';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
-import { ViewerTabContextMenu } from '#components/panes/viewer-tab-context-menu.js';
+import { isViewPanel, useViewerTabActions, viewerViewActionItems } from '#components/panes/viewer-tab-context-menu.js';
 import type { ViewerFileActions } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { MobileWorkbenchNavigation } from '#components/mobile-workbench-navigation.js';
 import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
@@ -129,6 +129,68 @@ const allPillClass =
   'border-transparent bg-(--drawer-card) shadow-none hover:bg-accent dark:bg-(--drawer-card) dark:hover:bg-accent edge-needed:border-(--control-edge)';
 const allPillVariant = (isCurrent: boolean): 'secondary' | 'outline' => (isCurrent ? 'secondary' : 'outline');
 const allPillLook = (isCurrent: boolean): string | undefined => (isCurrent ? undefined : allPillClass);
+
+/** The file a view shows, for its actions page's title: its name, or the view's title without one. */
+const fileNameOf = (panel: IDockviewPanel): string => {
+  const entryPath: unknown = panel.params?.['entryPath'];
+  return typeof entryPath === 'string' ? (entryPath.split('/').pop() ?? entryPath) : (panel.api.title ?? 'View');
+};
+
+/**
+ * One view in All: a pill that shows it, and its ⋯, which pushes the view's actions page (Mobile UI Policy, Rule 14).
+ * The page is titled with the file's name and holds the desktop tab menu's actions from the same hook, as two cards:
+ * what the file offers, then closing. No strip-order closes and no split: a phone has neither.
+ */
+function AllViewRow({
+  panel,
+  viewerApi,
+  name,
+  onShow,
+  onNavigate,
+  onMenuCloseAutoFocus,
+}: {
+  readonly panel: IDockviewPanel;
+  readonly viewerApi: DockviewApi;
+  readonly name: string | undefined;
+  readonly onShow: () => void;
+  readonly onNavigate: (surface: 'editor' | 'files') => void;
+  readonly onMenuCloseAutoFocus: (event: Event) => void;
+}): React.JSX.Element {
+  const actions = useViewerTabActions({ api: panel.api, params: panel.params, containerApi: viewerApi, onNavigate });
+  const title = `${name ? `${name} · ` : ''}${panel.api.title ?? 'Untitled view'}`;
+  const isCurrent = panel.id === viewerApi.activePanel?.id;
+  return (
+    <div data-view-id={panel.id} className='flex min-w-0 gap-1'>
+      <Button
+        variant={allPillVariant(isCurrent)}
+        size='default'
+        controlSize='chrome'
+        aria-current={isCurrent ? 'page' : undefined}
+        className={cn('min-w-0 flex-1 justify-start', allPillLook(isCurrent))}
+        onClick={onShow}
+      >
+        <Box aria-hidden />
+        <span className='truncate'>{title}</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant='outline'
+            size='icon'
+            controlSize='chrome'
+            aria-label={`More actions for ${title}`}
+            className={allPillClass}
+          >
+            <MoreIcon aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent drawerTitle={fileNameOf(panel)} onCloseAutoFocus={onMenuCloseAutoFocus}>
+          {viewerViewActionItems(actions)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
 
 const surfaceById = new Map<MobilePanelId, (typeof chatTabs)[number]>(chatTabs.map((tab) => [tab.id, tab]));
 
@@ -294,67 +356,36 @@ export function ChatInterfaceNav({
                       Open file
                     </Button>
                   </FileSelector>
-                  {views.map((panel) => {
-                    const title = `${viewerNames?.get(panel.id) ? `${viewerNames.get(panel.id)} · ` : ''}${panel.api.title ?? 'Untitled view'}`;
-                    return (
-                      <div key={panel.id} data-view-id={panel.id} className='flex min-w-0 gap-1'>
-                        <Button
-                          variant={allPillVariant(panel.id === viewerApi.activePanel?.id)}
-                          size='default'
-                          controlSize='chrome'
-                          aria-current={panel.id === viewerApi.activePanel?.id ? 'page' : undefined}
-                          className={cn(
-                            'min-w-0 flex-1 justify-start',
-                            allPillLook(panel.id === viewerApi.activePanel?.id),
-                          )}
-                          onClick={() => {
-                            hasChosenSurface.current = true;
-                            hasChosenView.current = true;
-                            panel.api.setActive();
-                            onTabChange('viewer');
-                            setAllOpen(false);
-                          }}
-                        >
-                          <Box aria-hidden />
-                          <span className='truncate'>{title}</span>
-                        </Button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant='outline'
-                              size='icon'
-                              controlSize='chrome'
-                              aria-label={`More actions for ${title}`}
-                              className={allPillClass}
-                            >
-                              <MoreIcon aria-hidden />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            onCloseAutoFocus={(event) => {
-                              if (hasChosenSurface.current) {
-                                event.preventDefault();
-                              } else if (!viewerApi.getPanel(panel.id)) {
-                                event.preventDefault();
-                                sheetRef.current?.querySelector<HTMLElement>('[data-open-view-file]')?.focus();
-                              }
-                            }}
-                          >
-                            <ViewerTabContextMenu
-                              api={panel.api}
-                              params={panel.params}
-                              variant='dropdown'
-                              onNavigate={(surface) => {
-                                hasChosenSurface.current = true;
-                                onTabChange(surface);
-                                setAllOpen(false);
-                              }}
-                            />
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    );
-                  })}
+                  {views
+                    .filter((panel) => isViewPanel(panel))
+                    .map((panel) => (
+                      <AllViewRow
+                        key={panel.id}
+                        panel={panel}
+                        viewerApi={viewerApi}
+                        name={viewerNames?.get(panel.id)}
+                        onShow={() => {
+                          hasChosenSurface.current = true;
+                          hasChosenView.current = true;
+                          panel.api.setActive();
+                          onTabChange('viewer');
+                          setAllOpen(false);
+                        }}
+                        onNavigate={(surface) => {
+                          hasChosenSurface.current = true;
+                          onTabChange(surface);
+                          setAllOpen(false);
+                        }}
+                        onMenuCloseAutoFocus={(event) => {
+                          if (hasChosenSurface.current) {
+                            event.preventDefault();
+                          } else if (!viewerApi.getPanel(panel.id)) {
+                            event.preventDefault();
+                            sheetRef.current?.querySelector<HTMLElement>('[data-open-view-file]')?.focus();
+                          }
+                        }}
+                      />
+                    ))}
                 </div>
               </section>
             ) : null}

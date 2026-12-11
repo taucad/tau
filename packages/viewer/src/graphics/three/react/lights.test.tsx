@@ -6,7 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { useDeferredValue, useLayoutEffect, useMemo } from 'react';
 import type * as ReactModule from 'react';
-import { CubeTexture, REVISION, PerspectiveCamera, Scene, Texture, WebGLRenderTarget } from 'three';
+import {
+  CubeTexture,
+  DataTexture,
+  EquirectangularReflectionMapping,
+  REVISION,
+  PerspectiveCamera,
+  Scene,
+  Texture,
+  WebGLRenderTarget,
+} from 'three';
 import type * as ThreeModule from 'three';
 import type { RenderTarget, WebGLRenderer } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -51,6 +60,7 @@ vi.mock('three', async (importOriginal) => {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
     PMREMGenerator: class {
       public fromCubemap = mocks.webglPrefilter;
+      public fromEquirectangular = mocks.webglPrefilter;
       public dispose = mocks.generatorDispose;
     },
   };
@@ -70,6 +80,7 @@ vi.mock('three/webgpu', async (importOriginal) => {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
     PMREMGenerator: class {
       public fromCubemap = mocks.webgpuPrefilter;
+      public fromEquirectangular = mocks.webgpuPrefilter;
       public dispose = mocks.generatorDispose;
     },
   };
@@ -105,23 +116,6 @@ vi.mock('@react-three/drei', () => ({
     }, [children, source]);
     return <div data-testid='environment'>{children}</div>;
   },
-  Lightformer: ({
-    intensity,
-    position,
-    rotation,
-    scale,
-  }: {
-    readonly intensity: number;
-    readonly position: readonly number[];
-    readonly rotation?: readonly number[];
-    readonly scale: readonly number[];
-  }) => (
-    <div
-      data-testid='lightformer'
-      data-intensity={intensity}
-      data-placement={JSON.stringify({ position, rotation, scale })}
-    />
-  ),
 }));
 
 vi.mock('#environment/viewer-environment.jsx', async (importOriginal) => {
@@ -159,13 +153,22 @@ describe('Lights', () => {
   it('uses the calibrated room and display energy by default', () => {
     render(<Lights />);
     expect(screen.getAllByTestId('environment')).toHaveLength(1);
-    expect(screen.queryByTestId('lightformer')).toBeNull();
     expect(renderer.toneMappingExposure).toBe(1);
     vi.mocked(useFrame).mock.calls.at(-1)?.[0](mock<RootState>(), 0);
     expect(vi.mocked(applyLightingForCamera).mock.calls.at(-1)?.[0].config).toMatchObject({
       ambientIntensity: 0.1,
       headlampIntensity: 1.5,
       environmentIntensity: 1,
+    });
+  });
+
+  it('should dim the studio to the lights-on presentation, over any stage override', () => {
+    render(<Lights isLightsOn settings={{ headlampIntensity: 2 }} />);
+    vi.mocked(useFrame).mock.calls.at(-1)?.[0](mock<RootState>(), 0);
+    expect(vi.mocked(applyLightingForCamera).mock.calls.at(-1)?.[0].config).toMatchObject({
+      ambientIntensity: 0.03,
+      headlampIntensity: 0.35,
+      environmentIntensity: 0.3,
     });
   });
 
@@ -180,12 +183,11 @@ describe('Lights', () => {
     expect(first).toMatchObject({ sceneRadius: 3 });
   });
 
-  it('should defer the five-panel studio environment and omit it in MatCap mode', () => {
-    const view = render(<Lights settings={{ environment: 'studio' }} />);
+  it('should defer the room environment and omit it in MatCap mode', () => {
+    const view = render(<Lights settings={{ environment: 'room' }} />);
     expect(useDeferredValue).toHaveBeenCalled();
     expect(screen.getAllByTestId('environment')).toHaveLength(1);
-    expect(screen.getAllByTestId('lightformer')).toHaveLength(5);
-    view.rerender(<Lights settings={{ environment: 'studio' }} enableMatcap />);
+    view.rerender(<Lights settings={{ environment: 'room' }} enableMatcap />);
     expect(screen.queryByTestId('environment')).toBeNull();
   });
 
@@ -205,7 +207,7 @@ describe('Lights', () => {
     });
   });
 
-  it.each(['studio', 'room', 'white'] as const)(
+  it.each(['room', 'white'] as const)(
     'should retain the %s environment when only display and direct-light factors change',
     (environment) => {
       const view = render(<Lights settings={{ environment }} />);
@@ -241,13 +243,13 @@ describe('Lights', () => {
       const previous = new Texture();
       const previousDispose = vi.spyOn(previous, 'dispose');
       scene.environment = previous;
-      const view = render(<Lights settings={{ environment: 'studio' }} />);
+      const view = render(<Lights settings={{ environment: 'room' }} />);
       const prefilter = backend === 'webgl' ? mocks.webglPrefilter : mocks.webgpuPrefilter;
       expect(prefilter).toHaveBeenCalledTimes(1);
       expect(scene.environment).toBe(targets[0]?.texture);
       const source = prefilter.mock.calls[0]?.[0] as CubeTexture;
       const sourceDispose = vi.spyOn(source, 'dispose');
-      view.rerender(<Lights settings={{ environment: 'studio', keyIntensity: 32 }} />);
+      view.rerender(<Lights settings={{ environment: 'white' }} />);
       expect(prefilter).toHaveBeenCalledTimes(2);
       expect(scene.environment).toBe(targets[1]?.texture);
       expect(targets[0]?.dispose).toHaveBeenCalledTimes(1);
@@ -287,13 +289,13 @@ describe('Lights', () => {
   it('should release the PMREM working target as soon as each environment is filtered', () => {
     // The generator's ping-pong target is as large as the filtered output (24 MiB at 512 px) and
     // is only needed while filtering.
-    const view = render(<Lights settings={{ environment: 'studio' }} />);
+    const view = render(<Lights settings={{ environment: 'room' }} />);
     expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
     expect(mocks.generatorDispose).toHaveBeenCalledTimes(1);
     expect(scene.environment).toBe(targets[0]?.texture);
     expect(targets[0]?.dispose).not.toHaveBeenCalled();
 
-    view.rerender(<Lights settings={{ environment: 'studio', keyIntensity: 32 }} />);
+    view.rerender(<Lights settings={{ environment: 'white' }} />);
     expect(mocks.webglPrefilter).toHaveBeenCalledTimes(2);
     expect(mocks.generatorDispose).toHaveBeenCalledTimes(2);
     expect(scene.environment).toBe(targets[1]?.texture);
@@ -311,7 +313,7 @@ describe('Lights', () => {
       target.addEventListener('dispose', disposed);
       throw new Error('node filter failed');
     });
-    expect(() => render(<Lights settings={{ environment: 'studio' }} />)).toThrow('node filter failed');
+    expect(() => render(<Lights settings={{ environment: 'room' }} />)).toThrow('node filter failed');
     expect(disposed).toHaveBeenCalledTimes(1);
     expect(mocks.generatorDispose).toHaveBeenCalledTimes(1);
   });
@@ -345,7 +347,7 @@ describe('Lights', () => {
     mocks.webglPrefilter.mockImplementation(() => {
       throw new Error('filter failed');
     });
-    expect(() => render(<Lights settings={{ environment: 'studio' }} />)).toThrow('filter failed');
+    expect(() => render(<Lights settings={{ environment: 'room' }} />)).toThrow('filter failed');
     expect(mocks.generatorDispose).toHaveBeenCalledTimes(1);
   });
 
@@ -366,7 +368,7 @@ describe('Lights', () => {
         toneMappingExposure: 1,
         xr: mock<WebGPURenderer['xr']>({ enabled: false }),
       });
-      render(<Lights settings={{ environment: 'studio' }} />);
+      render(<Lights settings={{ environment: 'room' }} />);
       expect(targets[0]).toMatchObject({ width: 3 * resolution, height: 4 * resolution, depthBuffer: false });
       expect(mocks.environmentResolution).toHaveBeenLastCalledWith(resolution);
     } finally {
@@ -385,15 +387,48 @@ describe('Lights', () => {
     Object.assign(renderer, {
       backend: { device: { adapterInfo: { vendor: 'google', architecture: 'swiftshader' } } },
     });
-    render(<Lights settings={{ environment: 'studio' }} />);
-    expect(targets[0]).toMatchObject({ width: 3 * 64, height: 4 * 64, depthBuffer: false });
+    render(<Lights settings={{ environment: 'room' }} />);
+    // Three's CubeUV atlas is never narrower than 3 × 112 texels; a 3 × 64 target scrambles the faces.
+    expect(targets[0]).toMatchObject({ width: 3 * 112, height: 4 * 64, depthBuffer: false });
     expect(mocks.environmentResolution).toHaveBeenLastCalledWith(64);
+  });
+
+  it('should prefilter the softbox from its baked equirectangular image without a capture', () => {
+    const view = render(<Lights settings={{ environment: 'softbox' }} />);
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
+    const [source] = mocks.webglPrefilter.mock.calls[0] as [DataTexture];
+    expect(source).toBeInstanceOf(DataTexture);
+    expect(source.mapping).toBe(EquirectangularReflectionMapping);
+    expect(source.image.width).toBe(2 * source.image.height);
+    expect(scene.environment).toBe(targets[0]?.texture);
+    view.rerender(<Lights settings={{ environment: 'softbox', exposure: 0.8, headlampIntensity: 3 }} />);
+    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
+    view.rerender(<Lights settings={{ environment: 'none' }} />);
+    expect(scene.environment).toBeNull();
+    expect(targets[0]?.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('should prefilter the software-tier softbox into a full-width CubeUV atlas', () => {
+    renderer = mock<WebGPURenderer>({
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
+      isWebGPURenderer: true,
+      toneMappingExposure: 1,
+      xr: mock<WebGPURenderer['xr']>({ enabled: false }),
+    });
+    Object.assign(renderer, {
+      backend: { device: { adapterInfo: { vendor: 'google', architecture: 'swiftshader' } } },
+    });
+    render(<Lights settings={{ environment: 'softbox' }} />);
+    const [source] = mocks.webgpuPrefilter.mock.calls[0] as [DataTexture];
+    expect(source.image).toMatchObject({ width: 4 * 64, height: 2 * 64 });
+    expect(targets[0]).toMatchObject({ width: 3 * 112, height: 4 * 64, depthBuffer: false });
   });
 
   it('should restore the previous environment when switching to none', () => {
     const previous = new Texture();
     scene.environment = previous;
-    const view = render(<Lights settings={{ environment: 'studio' }} />);
+    const view = render(<Lights settings={{ environment: 'room' }} />);
     view.rerender(<Lights settings={{ environment: 'none' }} />);
     expect(screen.queryByTestId('environment')).toBeNull();
     expect(scene.environment).toBe(previous);
@@ -404,71 +439,6 @@ describe('Lights', () => {
     render(<Lights settings={{ exposure: 0.85 }} />);
     expect(renderer.toneMappingExposure).toBe(0.85);
   });
-
-  it('should capture HDR studio floor radiance through an enclosure beyond the panels', () => {
-    const view = render(<Lights sceneRadius={3} settings={{ environment: 'studio', backgroundIntensity: 4 }} />);
-    expect(screen.getByTestId('environment').querySelector('color')).toHaveAttribute('args', '0,0,0');
-    expect(screen.getByTestId('environment').querySelector('meshBasicMaterial')).toHaveAttribute('color', '4,4,4');
-    expect(screen.getByTestId('environment').querySelector('boxGeometry')).toHaveAttribute('args', '60,60,60');
-    view.rerender(<Lights sceneRadius={3} settings={{ environment: 'studio', backgroundIntensity: 8 }} />);
-    expect(screen.getByTestId('environment').querySelector('meshBasicMaterial')).toHaveAttribute('color', '8,8,8');
-    expect(mocks.capture).toHaveBeenCalledTimes(2);
-    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(2);
-    expect(targets[0]?.dispose).toHaveBeenCalledTimes(1);
-  });
-
-  it('should omit the studio enclosure when the radiance floor is zero', () => {
-    render(<Lights settings={{ environment: 'studio', backgroundIntensity: 0 }} />);
-    expect(screen.getByTestId('environment').querySelector('boxGeometry')).toBeNull();
-    expect(screen.getByTestId('environment').querySelector('meshBasicMaterial')).toBeNull();
-  });
-
-  it.each([
-    { floor: 0, intensities: [64, 1.2, 0.25, 1.5, 8] },
-    { floor: 4, intensities: [68, 5.2, 4.25, 5.5, 12] },
-    { floor: 8, intensities: [72, 9.2, 8.25, 9.5, 16] },
-  ])('should include the $floor radiance floor in every studio card', ({ floor, intensities }) => {
-    render(<Lights settings={{ environment: 'studio', backgroundIntensity: floor }} />);
-    const cards = screen.getAllByTestId('lightformer');
-    expect(cards.map((card) => Number(card.dataset['intensity']))).toEqual(intensities);
-  });
-
-  it('should place the studio cards where the viewer has always placed them', () => {
-    const radius = 3;
-    render(<Lights sceneRadius={radius} settings={{ environment: 'studio' }} />);
-    const placements = screen
-      .getAllByTestId('lightformer')
-      .map((card): unknown => JSON.parse(card.dataset['placement'] ?? 'null'));
-    // The literal placement before the render profile owned it (charter invariant I1: viewer pixels do not change).
-    expect(placements).toStrictEqual([
-      { position: [radius, radius, radius], scale: [radius * 1.2, radius * 1.2, 1] },
-      {
-        position: [-radius * 3, radius, radius * 0.5],
-        rotation: [Math.PI / 8, Math.PI / 3, 0],
-        scale: [radius * 4, radius * 4, 1],
-      },
-      { position: [0, radius * 3, 0], rotation: [Math.PI / 2, 0, 0], scale: [radius * 3, radius * 3, 1] },
-      { position: [radius * 2, -radius * 3, 0], rotation: [-Math.PI / 2, 0, 0], scale: [radius * 6, radius * 6, 1] },
-      { position: [radius * 2, -radius * 3, radius * 4], scale: [radius * 2, radius * 2, 1] },
-    ]);
-  });
-
-  it('should preserve configurable panel contrast above the studio radiance floor', () => {
-    render(<Lights settings={{ environment: 'studio', backgroundIntensity: 4, keyIntensity: 12, fillIntensity: 2 }} />);
-    const cards = screen.getAllByTestId('lightformer');
-    expect(cards.map((card) => Number(card.dataset['intensity']))).toEqual([16, 6.4, 4.5, 7, 20]);
-  });
-
-  it.each(['room', 'white'] as const)(
-    'should leave the %s environment unchanged by studio background radiance',
-    (environment) => {
-      const view = render(<Lights settings={{ environment, backgroundIntensity: 0.25 }} />);
-      view.rerender(<Lights settings={{ environment, backgroundIntensity: 0.5 }} />);
-      expect(screen.getByTestId('environment').querySelector('color')).toBeNull();
-      expect(mocks.capture).toHaveBeenCalledTimes(1);
-      expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
-    },
-  );
 });
 
 // The supplied public target retains r184's CubeUV layout and texture semantics.

@@ -280,7 +280,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed).
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
- *   `isGridSizeLocked`, `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
+ *   `isGridSizeLocked`, `isLightsOn`, `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
  *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
@@ -328,6 +328,8 @@ export interface GraphicsContext {
   gridSizesComputed: GridSizes;
   /** Whether the grid size should be locked to the computed value */
   isGridSizeLocked: boolean;
+  /** The "lights on" presentation: the studio dims so the model's own light sources read as light. */
+  isLightsOn: boolean;
 
   /** Projection-neutral visible vertical span supplied by the active renderer. */
   cameraVisibleSpan: number;
@@ -525,6 +527,7 @@ export type GraphicsEvent =
   | { type: 'setGridVisibility'; payload: boolean }
   | { type: 'setAxesVisibility'; payload: boolean }
   | { type: 'setMatcapVisibility'; payload: boolean }
+  | { type: 'setLightsOn'; payload: boolean }
   | { type: 'setUpDirection'; payload: 'x' | 'y' | 'z' }
   /**
    * A view record's up direction (charter G6): graphics takes it, and the camera adopts it through
@@ -836,6 +839,7 @@ export const graphicsEventTypes = [
   'setGridVisibility',
   'setAxesVisibility',
   'setMatcapVisibility',
+  'setLightsOn',
   'setUpDirection',
   'adoptUpDirection',
   'setGraphicsBackendPreference',
@@ -1638,6 +1642,7 @@ const graphicsMachineDefinition = setup({
       gridSizes: { smallSize: 0.001, largeSize: 0.01 },
       gridSizesComputed: { smallSize: 0.001, largeSize: 0.01 },
       isGridSizeLocked: false,
+      isLightsOn: false,
       displayUnits: {
         length: {
           symbol: 'mm',
@@ -1964,6 +1969,7 @@ const graphicsMachineDefinition = setup({
         },
         setAxesVisibility: { context: ({ event }) => ({ enableAxes: event.payload }) },
         setMatcapVisibility: { context: ({ event }) => ({ enableMatcap: event.payload }) },
+        setLightsOn: { context: ({ event }) => ({ isLightsOn: event.payload }) },
         setUpDirection: ({ context, event }, enq) => {
           if (event.payload === context.upDirection) {
             return {};

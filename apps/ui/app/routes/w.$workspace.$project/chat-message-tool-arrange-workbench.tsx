@@ -8,6 +8,10 @@ import { workbenchPaths, workbenchTabSchema } from '@taucad/workbench';
 import type { WorkbenchNode, WorkbenchTab } from '@taucad/workbench';
 import { viewerLaneInputSchema, workbenchLaneInputSchema } from '@taucad/chat/schemas/tools/arrange-workbench';
 import { Button } from '@taucad/ui/components/button';
+import { ButtonBase } from '@taucad/ui/components/button-base';
+import { DrawerList, drawerGroupCardClass, drawerRowAttributes, drawerRowClass } from '@taucad/ui/components/drawer';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { cn } from '@taucad/ui/utils/cn';
 import {
   ChatToolCard,
   ChatToolCardBody,
@@ -21,7 +25,10 @@ import { countOf, formatCount } from '@taucad/chat-ui/utils/count-of';
 import { isFailedErrorText } from '@taucad/chat-ui/utils/tool-outcome';
 import { ChatToolError } from '#components/chat/chat-tool-error.js';
 import { useProject } from '#hooks/use-project.js';
-import { useWorkbenchLayoutController } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import {
+  useProjectWorkspace,
+  useWorkbenchLayoutController,
+} from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
 import type { WorkbenchLayoutSnapshot } from '#routes/w.$workspace.$project/workbench-layout-controller.js';
 import {
@@ -75,15 +82,103 @@ const lanesOf = (input: Readonly<Record<string, unknown>> | undefined, shown: un
 
 const hasLanes = ({ viewer, workbench }: Lanes): boolean => Boolean(viewer ?? workbench);
 
-function ArrangementGrids({
+const tabsIn = (node: WorkbenchNode): readonly WorkbenchTab[] =>
+  node.kind === 'group' ? node.tabs : node.children.flatMap(tabsIn);
+
+/** A tab's identity, so a tab placed twice (a split of one file) is listed once. */
+const tabKey = (tab: WorkbenchTab): string =>
+  tab.kind === 'pane' ? `pane:${tab.pane}` : tab.kind === 'file' ? `file:${tab.path}` : `view:${tab.view}`;
+
+/**
+ * What the arrangement opened, as a phone lists it: one row per view, pane or file (icon, name), each opening that
+ * surface. A phone shows one thing at a time, so it draws no lanes, tabs or splits; the saved desktop layout still takes
+ * the arrangement.
+ */
+function ArrangementRows({
   lanes: { viewer, workbench },
   views,
 }: {
   readonly lanes: Lanes;
   readonly views: ReadonlyMap<string, ViewLabelSource>;
 }): React.JSX.Element | undefined {
+  const workspace = useProjectWorkspace({ enableNoContext: true });
+  const controller = workspace?.layoutController;
+  const project = useProject({ enableNoContext: true });
+  const seen = new Set<string>();
+  const tabs = [...(viewer ? tabsIn(viewer) : []), ...(workbench ? tabsIn(workbench) : [])].filter((tab) => {
+    const key = tabKey(tab);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+  if (tabs.length === 0) {
+    return undefined;
+  }
+  const open = (tab: WorkbenchTab): void => {
+    if (tab.kind === 'pane') {
+      workspace?.openPanel(tab.pane);
+      return;
+    }
+    if (tab.kind === 'file') {
+      project?.editorRef.send({ type: 'openFile', path: tab.path, source: 'user' });
+      return;
+    }
+    /* A view is the stage: show its model there and close the chat drawer onto it. */
+    const entryPath = views.get(tab.view)?.entryPath;
+    if (entryPath !== undefined) {
+      controller?.requestViewerFile?.(entryPath);
+    }
+    project?.editorRef.send({ type: 'setPanelState', panelState: { mobileActiveTab: 'viewer' } });
+  };
+  return (
+    <DrawerList
+      data-slot='arrangement-rows'
+      role='group'
+      aria-label='Opened'
+      className={cn(
+        drawerGroupCardClass,
+        'mx-0 my-1 flex flex-col [--drawer-row-gap:0.75rem] [--drawer-row-icon:1.25rem] [--drawer-row-inset:1rem] [&_[data-drawer-row]>svg:first-child]:size-5',
+      )}
+    >
+      {tabs.map((tab) => {
+        const { title, detail, icon: Icon } = tabLabel(tab, views);
+        return (
+          <ButtonBase
+            key={tabKey(tab)}
+            {...drawerRowAttributes}
+            className={cn(drawerRowClass, 'relative flex items-center text-foreground')}
+            onClick={() => {
+              open(tab);
+            }}
+          >
+            <Icon aria-hidden='true' className='shrink-0 text-muted-foreground' />
+            <span className='min-w-0 flex-1 truncate'>{title}</span>
+            {detail === undefined ? undefined : (
+              <span className='max-w-1/2 shrink truncate text-sm text-muted-foreground'>{detail}</span>
+            )}
+          </ButtonBase>
+        );
+      })}
+    </DrawerList>
+  );
+}
+
+function ArrangementGrids({
+  lanes,
+  views,
+}: {
+  readonly lanes: Lanes;
+  readonly views: ReadonlyMap<string, ViewLabelSource>;
+}): React.JSX.Element | undefined {
+  const isMobile = useIsMobile();
+  const { viewer, workbench } = lanes;
   if (!viewer && !workbench) {
     return undefined;
+  }
+  if (isMobile) {
+    return <ArrangementRows lanes={lanes} views={views} />;
   }
   const isBoth = Boolean(viewer && workbench);
   return (

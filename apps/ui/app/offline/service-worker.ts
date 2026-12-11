@@ -5,10 +5,12 @@
  *
  * Built by `scripts/build-service-worker.ts` into `build/client/service-worker.js`: bundled with Google Workbox's
  * precache bookkeeping, its precache list injected at `self.__WB_MANIFEST` by `workbox-build`'s `injectManifest`, and
- * each answered class's closure at `self.__TAU_PRECACHE_CLASSES`. The list is generated from the route-class registry:
- * each answered class's document and the interactive tier (T1) its document loads, and the modules the registry holds
- * beyond them (`workerHeldRoots`: Settings), never a wasm, kernel or worker asset. Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve` builds never
- * register it.
+ * each answered class's closure at `self.__TAU_PRECACHE_CLASSES`. The list is the boot tier of the catalogue (offline
+ * PWA blueprint revision 6, OW1), generated from the route-class registry: each answered class's document and the
+ * interactive tier (T1) its document loads, the modules the registry holds beyond them (`workerHeldRoots`: Settings),
+ * and the file service's two workers with their static imports (`bootWorkers`), which join no class's closure; never a
+ * pack (kernel wasm, the C# bundle). The rest of the catalogue (`build/service-worker-catalogue.json`) is not fetched
+ * yet. Registered by `pwa-registration.ts` in web builds only; the desktop and `tau serve` builds never register it.
  *
  * **The rule.** The worker answers only from what it holds and never re-issues a request: a request the worker makes
  * is not the page's (it has no destination, and a content blocker or a policy keyed on request type may refuse it where
@@ -22,7 +24,7 @@
  * | Any other GET navigation (marketing at `/` included), or one whose class is not wholly stored (the next class that claims it answers) | The browser's own navigation; Tau's offline notice only when it fails with a network error (`offline-only`) |
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5), so, once the notice is wholly held, it is the one offline navigation that shows the browser's error page |
- * | A file the worker holds (precache, or cached on first use) | The cache |
+ * | A file the worker holds (the precache, the file service's workers included, or cached on first use) | The cache |
  * | Any other request | None: the browser handles it. An `/assets/*` or `/csharp-language/*` file is then copied from the HTTP cache for offline use |
  *
  * Lifecycle: no `skipWaiting` on install, so an open page keeps the worker and precache it loaded with; a page activates

@@ -694,9 +694,9 @@
     --drawer-group-divider-start: calc(var(--drawer-group-inset) + var(--drawer-group-icon) + var(--drawer-group-gap));
   }
 
-  /* A row led by its own checkbox (`DrawerCheckboxRow`) takes the indicator's slot as its icon's: its text, and its
-     divider, start past the row's icon column and gap. */
-  & > [data-drawer-row]:has(> [data-slot='row-label'] > [data-slot='checkbox']:first-child) {
+  /* A row led by its own checkbox (`DrawerCheckboxRow`), or a label row with an icon (`SwitchRow` in a drawer), takes
+     the row's icon column: its text, and its divider, start past that column and the row's gap. */
+  & > [data-drawer-row]:has(> [data-slot='row-label'] > :is([data-slot='checkbox'], svg):first-child) {
     --drawer-group-divider-start: calc(
       var(--drawer-group-inset) + var(--drawer-row-icon, var(--drawer-group-icon)) +
         var(--drawer-row-gap, var(--drawer-group-gap))
@@ -750,10 +750,14 @@
     content: none;
   }
 
-  /* A row that labels its own control (`DrawerCheckboxRow`) lights the same way while pressed or while its control
-     has keyboard focus. Every `:has()` here is on the row itself, the subject, so a change inside one row restyles
-     that row alone; the row after a pressed one drops its hairline through the sibling combinator. */
-  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):is(:active, :has(:focus-visible))::after {
+  /* A row that labels its own control (`DrawerCheckboxRow`, `SwitchRow`) lights the same way while pressed or while
+     its control has keyboard focus. Every `:has()` here is on the row itself, the subject, so a change inside one row
+     restyles that row alone; the row after a pressed one drops its hairline through the sibling combinator. */
+  &
+    > [data-drawer-row]:is([data-slot='drawer-checkbox-row'], [data-slot='switch-row']):not([data-disabled]):is(
+      :active,
+      :has(:focus-visible)
+    )::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -762,8 +766,14 @@
     pointer-events: none;
   }
 
-  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):is(:active, :has(:focus-visible))::before,
-  & > [data-drawer-row][data-slot='drawer-checkbox-row']:not([data-disabled]):active + [data-drawer-row]::before {
+  &
+    > [data-drawer-row]:is([data-slot='drawer-checkbox-row'], [data-slot='switch-row']):not([data-disabled]):is(
+      :active,
+      :has(:focus-visible)
+    )::before,
+  &
+    > [data-drawer-row]:is([data-slot='drawer-checkbox-row'], [data-slot='switch-row']):not([data-disabled]):active
+    + [data-drawer-row]::before {
     content: none;
   }
 }
@@ -1091,6 +1101,17 @@
     & :is([data-slot='command-group'] [cmdk-group-items], [data-slot='combobox-virtual-list']) {
       border: 1px solid var(--control-edge);
     }
+  }
+}
+
+/* A list's actions (`ComboBoxAction`) in a phone drawer's `drawer-command-cards`: cards in the flow like its groups (a
+   sheet never pins their band, as a desktop popover does), the first 16px below the card before it. Its own utility, so
+   the cards' rules keep their place in the cascade beside `drawer-command-rows`. */
+@utility drawer-command-actions {
+  &
+    :is([data-slot='command-group'], [data-slot='combobox-group-footnote'], [data-virtuoso-scroller])
+    + [data-combobox-part='actions'] {
+    margin-top: 1rem;
   }
 }
 

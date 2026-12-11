@@ -69,9 +69,9 @@ const firstPartyHosts: Readonly<Record<ContentSecurityPolicyEnvironment, FirstPa
 };
 
 /**
- * Third parties every environment reaches: GitHub, the Zoo converter API, Sentry ingest, the npm registry and
- * tscircuit's model CDN, from which the tscircuit kernel downloads each board's 3D models once into the project's asset
- * store (its declared `permissions.network`).
+ * Third parties every environment reaches: GitHub, the Zoo converter API, Sentry ingest, the npm registry, and
+ * tscircuit's model CDN and KiCad library cache, from which the tscircuit kernel downloads each board's 3D models and
+ * `kicad:` footprints once into the project's asset store (its declared `permissions.network`).
  */
 const sharedConnectSources = [
   'https://api.github.com',
@@ -81,6 +81,7 @@ const sharedConnectSources = [
   'https://*.ingest.us.sentry.io',
   'https://registry.npmjs.org',
   'https://modelcdn.tscircuit.com',
+  'https://kicad-mod-cache.tscircuit.com',
 ] as const;
 
 /**

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import type { IDockviewPanelHeaderProps } from 'dockview-react';
+import type { DockviewApi, IDockviewPanelHeaderProps } from 'dockview-react';
 import { Columns2, Copy, FileCode, FolderTree, Plus, Printer, Rows2, XCircle } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { ContextMenuItem, ContextMenuSeparator } from '@taucad/ui/components/context-menu';
@@ -24,80 +24,105 @@ type ViewerPanelParameters = {
   entryPath: string | undefined;
 };
 
+/** One view's actions, shared by the desktop tab context menu and the phone's view actions page. */
+export type ViewerTabActions = Readonly<{
+  entryPath: string | undefined;
+  hasOthers: boolean;
+  hasRight: boolean;
+  hasLeft: boolean;
+  close: () => void;
+  /** Desktop: the other tabs of this group. */
+  closeOthers: () => void;
+  closeRight: () => void;
+  closeLeft: () => void;
+  /** Desktop: every tab of this group. */
+  closeAll: () => void;
+  /** A phone: whether the dock holds another view, in any group. */
+  hasOtherViews: boolean;
+  /** A phone: every other view of the dock, in every group; launchers stay. */
+  closeOtherViews: () => void;
+  copyPath: () => void;
+  splitRight: () => void;
+  splitDown: () => void;
+  openInEditor: () => void;
+  revealInFiles: () => void;
+  revealInFileManager: ReturnType<typeof useRevealInFileManager>;
+}>;
+
+/** A dock panel that shows a view, not a launcher. */
+export const isViewPanel = (panel: Readonly<{ params?: unknown }>): boolean =>
+  typeof (panel.params as Partial<ViewerPanelParameters> | undefined)?.viewId === 'string';
+
 /**
- * Context menu content for viewer tabs.
+ * The actions of one viewer tab. The desktop context menu and the phone's view actions page draw them from here, so a
+ * view's actions behave the same wherever they are offered; a phone omits split and the strip-order closes.
  *
- * Provides close operations, path copying, split controls,
- * and cross-dock navigation (open in editor, reveal in file tree).
+ * @param options - The tab's panel API and params, the dock it is in, and where navigation goes.
+ * @returns The view's actions.
  */
-export function ViewerTabContextMenu(
-  properties: Pick<IDockviewPanelHeaderProps, 'api' | 'params'> & {
-    readonly variant?: 'context' | 'dropdown';
-    readonly onNavigate?: (surface: 'editor' | 'files') => void;
-  },
-): React.JSX.Element {
-  const { api, onNavigate, variant = 'context' } = properties;
-  const Item = variant === 'dropdown' ? DropdownMenuItem : ContextMenuItem;
-  const Separator = variant === 'dropdown' ? DropdownMenuSeparator : ContextMenuSeparator;
+export function useViewerTabActions({
+  api,
+  params,
+  containerApi,
+  onNavigate,
+}: Pick<IDockviewPanelHeaderProps, 'api' | 'params'> & {
+  readonly containerApi?: Pick<DockviewApi, 'panels'>;
+  readonly onNavigate?: (surface: 'editor' | 'files') => void;
+}): ViewerTabActions {
   const { editorRef, projectRef } = useProject();
   const projectId = useSelector(projectRef, (state) => state.context.project?.id);
   const revealInFileManager = useRevealInFileManager(projectId);
   const workspace = useProjectWorkspace({ enableNoContext: true });
 
-  const entryPath = (properties.params as ViewerPanelParameters | undefined)?.entryPath;
+  const entryPath = (params as ViewerPanelParameters | undefined)?.entryPath;
 
   const { panels } = api.group;
   const currentIndex = panels.findIndex((panel) => panel.id === api.id);
   const hasOthers = panels.length > 1;
   const hasRight = currentIndex < panels.length - 1;
   const hasLeft = currentIndex > 0;
+  const hasOtherViews = (containerApi?.panels ?? panels).some((panel) => panel.id !== api.id && isViewPanel(panel));
 
-  // ── Close actions ──
-  const handleClose = useCallback(() => {
+  const close = useCallback(() => {
     api.close();
   }, [api]);
-
-  const handleCloseOthers = useCallback(() => {
+  const closeOthers = useCallback(() => {
     closeOtherPanels(api);
   }, [api]);
-
-  const handleCloseRight = useCallback(() => {
+  const closeRight = useCallback(() => {
     closePanelsToTheRight(api);
   }, [api]);
-
-  const handleCloseLeft = useCallback(() => {
+  const closeLeft = useCallback(() => {
     closePanelsToTheLeft(api);
   }, [api]);
-
-  const handleCloseAll = useCallback(() => {
+  const closeAll = useCallback(() => {
     closeAllPanelsInGroup(api);
   }, [api]);
-
-  // ── Copy path ──
-  const handleCopyPath = useCallback(() => {
+  const closeOtherViews = useCallback(() => {
+    for (const panel of (containerApi?.panels ?? api.group.panels).toReversed()) {
+      if (panel.id !== api.id && isViewPanel(panel)) {
+        panel.api.close();
+      }
+    }
+  }, [api, containerApi]);
+  const copyPath = useCallback(() => {
     if (entryPath) {
       void copyPathToClipboard(entryPath);
     }
   }, [entryPath]);
-
-  // ── Split actions ──
-  const handleSplitRight = useCallback(() => {
+  const splitRight = useCallback(() => {
     api.moveTo({ group: api.group, position: 'right' });
   }, [api]);
-
-  const handleSplitDown = useCallback(() => {
+  const splitDown = useCallback(() => {
     api.moveTo({ group: api.group, position: 'bottom' });
   }, [api]);
-
-  // ── Navigation actions ──
-  const handleOpenInEditor = useCallback(() => {
+  const openInEditor = useCallback(() => {
     if (entryPath) {
       editorRef.send({ type: 'openFile', path: entryPath, source: 'user' });
       onNavigate?.('editor');
     }
   }, [editorRef, entryPath, onNavigate]);
-
-  const handleRevealInFileTree = useCallback(() => {
+  const revealInFiles = useCallback(() => {
     if (entryPath) {
       if (onNavigate) {
         onNavigate('files');
@@ -110,62 +135,136 @@ export function ViewerTabContextMenu(
     }
   }, [editorRef, entryPath, onNavigate, workspace]);
 
+  return {
+    entryPath,
+    hasOthers,
+    hasRight,
+    hasLeft,
+    close,
+    closeOthers,
+    closeRight,
+    closeLeft,
+    closeAll,
+    hasOtherViews,
+    closeOtherViews,
+    copyPath,
+    splitRight,
+    splitDown,
+    openInEditor,
+    revealInFiles,
+    revealInFileManager,
+  };
+}
+
+/**
+ * A phone's view actions page (Mobile UI Policy, Rule 14): the desktop tab menu's actions, from the same hook, without
+ * split or the strip-order closes. Returned as the menu's own children, not a component, so its separators part them
+ * into two cards: what the view's file offers, then closing.
+ *
+ * @param actions - The view's actions.
+ * @returns The page's items.
+ */
+export function viewerViewActionItems(actions: ViewerTabActions): React.JSX.Element {
+  const { entryPath, revealInFileManager } = actions;
+  return (
+    <>
+      <DropdownMenuItem disabled={!entryPath} onSelect={actions.openInEditor}>
+        <FileCode aria-hidden />
+        Open in Editor
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!entryPath} onSelect={actions.revealInFiles}>
+        <FolderTree aria-hidden />
+        Reveal in Files
+      </DropdownMenuItem>
+      {revealInFileManager && entryPath ? (
+        <DropdownMenuItem
+          onSelect={() => {
+            void revealInFileManager.reveal(entryPath);
+          }}
+        >
+          <NativeFileManagerIcon icon={revealInFileManager.icon} />
+          {revealInFileManager.label}
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem disabled={!entryPath} onSelect={actions.copyPath}>
+        <Copy aria-hidden />
+        Copy path
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={actions.close}>
+        <CloseIcon aria-hidden />
+        Close view
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!actions.hasOtherViews} onSelect={actions.closeOtherViews}>
+        <XCircle aria-hidden />
+        Close other views
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/**
+ * Context menu content for viewer tabs: the desktop strip's menu.
+ *
+ * Provides close operations, path copying, split controls,
+ * and cross-dock navigation (open in editor, reveal in file tree).
+ */
+export function ViewerTabContextMenu(properties: Pick<IDockviewPanelHeaderProps, 'api' | 'params'>): React.JSX.Element {
+  const actions = useViewerTabActions({ api: properties.api, params: properties.params });
+  const { entryPath, hasOthers, hasRight, hasLeft, revealInFileManager } = actions;
+
   return (
     <>
       {/* ── Close group ── */}
-      <Item onSelect={handleClose}>
+      <ContextMenuItem onSelect={actions.close}>
         <CloseIcon />
         Close
-      </Item>
-      <Item disabled={!hasOthers} onSelect={handleCloseOthers}>
+      </ContextMenuItem>
+      <ContextMenuItem disabled={!hasOthers} onSelect={actions.closeOthers}>
         <XCircle />
         Close Others
-      </Item>
-      <Item disabled={!hasRight} onSelect={handleCloseRight}>
+      </ContextMenuItem>
+      <ContextMenuItem disabled={!hasRight} onSelect={actions.closeRight}>
         Close to the Right
-      </Item>
-      <Item disabled={!hasLeft} onSelect={handleCloseLeft}>
+      </ContextMenuItem>
+      <ContextMenuItem disabled={!hasLeft} onSelect={actions.closeLeft}>
         Close to the Left
-      </Item>
-      <Item onSelect={handleCloseAll}>Close All</Item>
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={actions.closeAll}>Close All</ContextMenuItem>
 
-      <Separator />
+      <ContextMenuSeparator />
 
       {/* ── Copy path ── */}
-      <Item disabled={!entryPath} onSelect={handleCopyPath}>
+      <ContextMenuItem disabled={!entryPath} onSelect={actions.copyPath}>
         <Copy />
         Copy Path
-      </Item>
+      </ContextMenuItem>
 
-      <Separator />
+      <ContextMenuSeparator />
 
-      {variant === 'context' ? (
-        <>
-          {/* ── Split group ── */}
-          <Item onSelect={handleSplitRight}>
-            <Columns2 />
-            Split Right
-          </Item>
-          <Item onSelect={handleSplitDown}>
-            <Rows2 />
-            Split Down
-          </Item>
+      {/* ── Split group ── */}
+      <ContextMenuItem onSelect={actions.splitRight}>
+        <Columns2 />
+        Split Right
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={actions.splitDown}>
+        <Rows2 />
+        Split Down
+      </ContextMenuItem>
 
-          <Separator />
-        </>
-      ) : null}
+      <ContextMenuSeparator />
 
       {/* ── Navigation group ── */}
-      <Item disabled={!entryPath} onSelect={handleOpenInEditor}>
+      <ContextMenuItem disabled={!entryPath} onSelect={actions.openInEditor}>
         <FileCode />
         Open in Editor
-      </Item>
-      <Item disabled={!entryPath} onSelect={handleRevealInFileTree}>
+      </ContextMenuItem>
+      <ContextMenuItem disabled={!entryPath} onSelect={actions.revealInFiles}>
         <FolderTree />
         Reveal in File Tree
-      </Item>
+      </ContextMenuItem>
       {revealInFileManager ? (
-        <Item
+        <ContextMenuItem
           disabled={!entryPath}
           onSelect={() => {
             if (entryPath) {
@@ -175,7 +274,7 @@ export function ViewerTabContextMenu(
         >
           <NativeFileManagerIcon icon={revealInFileManager.icon} />
           {revealInFileManager.label}
-        </Item>
+        </ContextMenuItem>
       ) : null}
     </>
   );

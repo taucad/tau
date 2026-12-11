@@ -4,7 +4,7 @@ import { createViewportFxaa } from '#graphics/three/fxaa.js';
 import { encodeFrameOutput } from '#graphics/three/frame-output.js';
 import { scheduleCameraPreparation } from '#graphics/three/camera-preparation.js';
 import type { ReactNode } from 'react';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   BlendMode,
   NodeMaterial,
@@ -16,10 +16,14 @@ import {
 } from 'three/webgpu';
 import type { Node, NodeBuilder, WebGPURenderer } from 'three/webgpu';
 import {
+  clamp,
   colorToDirection,
   directionToColor,
+  emissive,
   float,
   Fn,
+  luminance,
+  max,
   mix,
   mrt,
   normalView,
@@ -30,6 +34,7 @@ import {
   sample,
   screenUV,
   select,
+  step,
   texture,
   uniform,
   vec3,
@@ -39,6 +44,8 @@ import {
 // use three's own node (`ao()` from three/addons/tsl/display/GTAONode.js) and retune the AO profile against it
 // (Tau Brain research/three-upgrade-tech-debt.md § 2).
 import { gtao } from '#graphics/three/gtao-node.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type BloomNode from 'three/addons/tsl/display/BloomNode.js';
 import type { GtaoNode } from '#graphics/three/gtao-node.js';
 import { aoTexel, encodeAoNormal, loadAoNormal } from '#graphics/three/ao-normal.js';
 import { createAoDenoise } from '#graphics/three/ao-denoise.js';
@@ -78,6 +85,7 @@ import { retireTransmissionCopy } from '#graphics/three/transmission-retirement.
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
 import { createPageBackground } from '#graphics/three/page-background-output.js';
 import { createLogDepthAoAdapter } from '#graphics/three/gtao-log-depth.js';
+import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
 
 type PostProcessingPipelineResources = Readonly<{
   camera: ThreeCamera;
@@ -88,6 +96,7 @@ type PostProcessingPipelineResources = Readonly<{
   prepareSurfaceReuse?: (width: number, height: number) => void;
   disposeSurfaceReuse?: () => void;
   aoNode?: GtaoNode;
+  glowNode?: BloomNode;
   denoiseNode?: ReturnType<typeof createAoDenoise>;
   denoiseInput?: ReturnType<typeof rtt>;
   depthRestore: QuadMesh;
@@ -117,6 +126,7 @@ const {
   samples: gtaoSamples,
   resolutionScale: aoResolutionScale,
 } = viewerRenderProfile.ambientOcclusion;
+const { sourceThreshold: emissionSourceThreshold, bloom: emissionBloom } = viewerRenderProfile.emission;
 const aoDisplayModes = { combined: 0, ao: 1, 'no-ao': 2 } as const;
 
 const updateGtaoSpatialScale = ({
@@ -228,7 +238,10 @@ const disposeLinearFrame = (frame: LinearFrame, renderer: WebGPURenderer): void 
 };
 
 /** Reacquire camera-dependent inputs once per composition, including same-frame preparation and capture. */
-const updatePerComposition = (quad: QuadMesh, nodes: ReadonlyArray<ReturnType<typeof pass> | GtaoNode>): void => {
+const updatePerComposition = (
+  quad: QuadMesh,
+  nodes: ReadonlyArray<ReturnType<typeof pass> | GtaoNode | BloomNode>,
+): void => {
   const composition = { value: 0 };
   for (const node of nodes) {
     const update = node.updateBefore.bind(node);
@@ -276,6 +289,18 @@ const blendsOverDepth = (material: Material): boolean =>
 // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
 const normalOwnership = Fn((builder: NodeBuilder) => float(blendsOverDepth(builder.material) ? 0 : 1));
 const normalBlending = new BlendMode(MaterialBlending);
+/*
+ * The emissive target keeps the emission of a light source seen through glass (a filament inside a bulb). Glass is drawn
+ * after the opaque scene and owns nothing in this target unless it emits itself: blending over the target with alpha 0
+ * leaves the source behind it, while every other draw writes alpha 1 and replaces what it covers.
+ */
+// oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
+const emissionOwnership = Fn((builder: NodeBuilder) => {
+  const { material } = builder;
+  const transmissive = 'transmission' in material && Number(material.transmission) > 0;
+  return float(transmissive || blendsOverDepth(material) ? 0 : 1);
+});
+const emissionBlending = new BlendMode(NormalBlending);
 
 const createPipelineResources = ({
   camera,
@@ -283,6 +308,7 @@ const createPipelineResources = ({
   scene,
   toneMapping,
   withAo,
+  withEmission,
   antialias,
 }: {
   readonly camera: ThreeCamera;
@@ -290,6 +316,8 @@ const createPipelineResources = ({
   readonly scene: Scene;
   readonly toneMapping: ToneMapping;
   readonly withAo: boolean;
+  /** Draw light-source emission to its own target: it keeps AO off lit faces and feeds the selective glow. */
+  readonly withEmission: boolean;
   /** Filter the beauty-only output with FXAA; off draws the tone-mapped scene pass as it is. */
   readonly antialias: boolean;
 }): PostProcessingPipelineResources => {
@@ -372,6 +400,7 @@ const createPipelineResources = ({
   };
   let frame: LinearFrame | undefined;
   let aoNode: GtaoNode | undefined;
+  let glowNode: BloomNode | undefined;
   let denoiseNode: ReturnType<typeof createAoDenoise> | undefined;
   let denoiseInput: ReturnType<typeof rtt> | undefined;
   let outputQuad: QuadMesh | undefined;
@@ -385,6 +414,11 @@ const createPipelineResources = ({
     // shader contexts without duplicating any framebuffer attachment.
     const withNormal = withAo;
     const projectionOutputs = new Map<boolean, ReturnType<typeof mrt>>();
+    // Only light sources reach the emissive target: the peak channel, so saturated lamps of any hue count.
+    const sourceGate = step(emissionSourceThreshold, max(emissive.r, max(emissive.g, emissive.b)));
+    const emissiveOutput: Readonly<Record<string, Node>> = withEmission
+      ? { emissive: vec4(emissive.mul(sourceGate), max(emissionOwnership(), sourceGate)) }
+      : {};
     const setCamera = (next: ThreeCamera): void => {
       const orthographic = 'isOrthographicCamera' in next && next.isOrthographicCamera;
       let outputs = projectionOutputs.get(orthographic);
@@ -393,12 +427,16 @@ const createPipelineResources = ({
           const owner = normalOwnership();
           outputs = mrt({
             output,
+            ...emissiveOutput,
             normal: compactNormals
               ? vec4(encodeAoNormal(normalView).mul(owner), 0, owner)
               : vec4(directionToColor(normalView).mul(owner), owner),
           }).setBlendMode('normal', normalBlending);
         } else {
-          outputs = mrt({ output });
+          outputs = mrt({ output, ...emissiveOutput });
+        }
+        if (withEmission) {
+          outputs.setBlendMode('emissive', emissionBlending);
         }
         projectionOutputs.set(orthographic, outputs);
       }
@@ -456,16 +494,35 @@ const createPipelineResources = ({
 
     const displayMode = uniform(0);
     const compositeStage = uniform(0);
+    /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access -- TSL fluent builder is typed as `any` in `@types/three`. */
+    const scenePassEmission = withEmission ? scenePass.getTextureNode('emissive') : undefined;
+    glowNode = scenePassEmission
+      ? bloom(scenePassEmission, emissionBloom.strength, emissionBloom.radius, 0)
+      : undefined;
+    // Three r184 types omit BloomNode.getTextureNode; sampling through it keeps the blur in the composition graph.
+    const glowTexture = (
+      glowNode as unknown as { getTextureNode?: () => ReturnType<typeof texture> } | undefined
+    )?.getTextureNode?.();
+    // Screen-blend the tone-mapped glow after the page restore, so a lamp's halo also reaches over the page.
+    const addGlow = (uv: Node<'vec2'>, beauty: Node<'vec4'>): Node<'vec4'> => {
+      if (!glowTexture) {
+        return beauty;
+      }
+      const glow = renderOutput(vec4(glowTexture.sample(uv).rgb, 1), toneMapping, LinearSRGBColorSpace);
+      return vec4(beauty.rgb.oneMinus().mul(glow.rgb.oneMinus()).oneMinus(), beauty.a);
+    };
+    /* oxlint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access */
+    const compositionNodes = glowNode ? [scenePass, glowNode] : [scenePass];
     if (!withAo) {
       const toneMapped = (uv: Node<'vec2'>): Node<'vec4'> => {
         const encoded: Node = renderOutput(scenePassColor.sample(uv), toneMapping, LinearSRGBColorSpace);
-        return showPage(uv, encoded as Node<'vec4'>);
+        return addGlow(uv, showPage(uv, encoded as Node<'vec4'>));
       };
       outputQuad = createOutputQuad(
         antialias ? createViewportFxaa(scenePassColor, toneMapped) : toneMapped(screenUV),
         frame.sharedDepth ? undefined : depthRestoreMaterial,
       );
-      updatePerComposition(outputQuad, [scenePass]);
+      updatePerComposition(outputQuad, compositionNodes);
       return {
         get camera() {
           return scenePass.camera as ThreeCamera;
@@ -474,6 +531,7 @@ const createPipelineResources = ({
         frame,
         outputQuad,
         renderEdges,
+        glowNode,
         depthRestore,
         depthRestoreMaterial,
         scenePass,
@@ -544,13 +602,20 @@ const createPipelineResources = ({
         denoiseNode!.upsample(denoiseInput!, uv, !frame!.sharedDepth),
         float(1),
       );
-      const visibility = select<'float'>(displayMode.equal(2), float(1), aoFactor);
+      // Emitted light is not occluded: lift AO towards 1 by the emitted share of the pixel.
+      const emittedShare = scenePassEmission
+        ? clamp(luminance(scenePassEmission.sample(uv).rgb).div(luminance(color.rgb).max(1e-4)), 0, 1)
+        : float(0);
+      const visibility = select<'float'>(displayMode.equal(2), float(1), mix(aoFactor, float(1), emittedShare));
       const beforeTone = select<'float'>(compositeStage.equal(0), visibility, float(1));
       const afterTone = select<'float'>(compositeStage.equal(1), visibility, float(1));
-      const beauty = showPage(
+      const beauty = addGlow(
         uv,
-        renderOutput(color.mul(vec4(vec3(beforeTone), 1)), toneMapping, LinearSRGBColorSpace).mul(
-          vec4(vec3(afterTone), 1),
+        showPage(
+          uv,
+          renderOutput(color.mul(vec4(vec3(beforeTone), 1)), toneMapping, LinearSRGBColorSpace).mul(
+            vec4(vec3(afterTone), 1),
+          ),
         ),
       );
       return mix(beauty, vec4(vec3(aoFactor), color.a), select<'float'>(displayMode.equal(1), float(1), float(0)));
@@ -598,7 +663,7 @@ const createPipelineResources = ({
     // Camera preparation can reuse this graph within Three's current animation
     // frame. Reused scene color needs fresh inputs for the next camera;
     // nested AO/filter draws still share a single scene acquisition.
-    updatePerComposition(outputQuad, [scenePass, aoNode]);
+    updatePerComposition(outputQuad, [...compositionNodes, aoNode]);
 
     return {
       get camera() {
@@ -609,6 +674,7 @@ const createPipelineResources = ({
       outputQuad,
       renderEdges,
       aoNode,
+      glowNode,
       denoiseNode,
       denoiseInput,
       depthRestore,
@@ -629,6 +695,7 @@ const createPipelineResources = ({
     (outputQuad?.material as NodeMaterial | undefined)?.dispose();
     disposeOwnedRtt(denoiseInput);
     aoNode?.dispose();
+    glowNode?.dispose();
     retireTransmissionCopy(scenePass.renderTarget);
     scenePass.dispose();
     throw error;
@@ -645,6 +712,7 @@ const disposePipelineResources = (
     (resource.outputQuad.material as NodeMaterial).dispose();
     disposeOwnedRtt(resource.denoiseInput);
     resource.aoNode?.dispose();
+    resource.glowNode?.dispose();
     resource.depthRestoreMaterial.dispose();
     retireTransmissionCopy(resource.scenePass.renderTarget);
     resource.scenePass.dispose();
@@ -685,6 +753,9 @@ function PostProcessingWebGpuActive({
   const drawingSize = useRef(new Vector2());
   const preparationRef = useRef<ReturnType<typeof scheduleCameraPreparation> | undefined>(undefined);
   const withAo = aoAllowed && aoEnabled && displayMode !== 'no-ao';
+  // The emissive target and glow cost a full-resolution attachment and a blur chain: only models with a lit source
+  // pay for them. Rendered frames re-check, so a lamp switched on or loaded later rebuilds the graph once.
+  const [withEmission, setWithEmission] = useState(() => hasVisibleEmissiveSource(scene));
 
   // Only the current endpoint is needed now. The other projection is created on its first frame.
   // AO changes replace the endpoint resources, so beauty-only scenes own no normal attachment or GTAO graph.
@@ -700,6 +771,7 @@ function PostProcessingWebGpuActive({
           scene,
           toneMapping,
           withAo,
+          withEmission,
           antialias: antialiasAllowed,
         }),
       );
@@ -712,7 +784,7 @@ function PostProcessingWebGpuActive({
       frameRef.current = undefined;
       resources.clear();
     };
-  }, [antialiasAllowed, gl, invalidate, scene, toneMapping, withAo]);
+  }, [antialiasAllowed, gl, invalidate, scene, toneMapping, withAo, withEmission]);
 
   const updateAoSettings = useCallback(
     (selected: PostProcessingPipelineResources): void => {
@@ -822,7 +894,7 @@ function PostProcessingWebGpuActive({
       preparation.dispose();
       preparationRef.current = undefined;
     };
-  }, [cameraRig, gl, invalidate, scene, speculativePreparation, toneMapping, withAo]);
+  }, [cameraRig, gl, invalidate, scene, speculativePreparation, toneMapping, withAo, withEmission]);
 
   const retarget = useCallback(
     (camera: ThreeCamera, snapshot: CameraDriverSnapshot): void => {
@@ -875,6 +947,10 @@ function PostProcessingWebGpuActive({
   useOverlayDepthRestore(restoreDepth);
 
   useFrame((state) => {
+    const emitting = hasVisibleEmissiveSource(scene);
+    if (emitting !== withEmission) {
+      setWithEmission(emitting);
+    }
     const camera = selectedCameraRef.current;
     let selected = resourcesRef.current.get(camera);
     if (!selected) {
@@ -884,6 +960,7 @@ function PostProcessingWebGpuActive({
         scene,
         toneMapping,
         withAo,
+        withEmission,
         antialias: antialiasAllowed,
       });
       resourcesRef.current.set(camera, selected);

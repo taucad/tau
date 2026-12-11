@@ -83,6 +83,10 @@ const httpCache =
 
 const noWait = async (): Promise<void> => undefined;
 
+/** A value read from a proxied object, bound to it when it is a method. */
+const bound = (value: unknown, target: unknown): unknown =>
+  typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+
 afterEach(async () => {
   await caches.delete(kernelBlobCacheName);
   await caches.delete(kernelStateCacheName);
@@ -144,6 +148,7 @@ describe('the service worker’s kernel route (KA5)', () => {
     expect(
       await keepKernelBlobOnFirstUse({
         caches,
+        locks: navigator.locks,
         url,
         route,
         origin: location.origin,
@@ -157,6 +162,7 @@ describe('the service worker’s kernel route (KA5)', () => {
     expect(
       await keepKernelBlobOnFirstUse({
         caches,
+        locks: navigator.locks,
         url,
         route,
         origin: location.origin,
@@ -172,6 +178,71 @@ describe('the service worker’s kernel route (KA5)', () => {
     await state.delete(kernelPackStateKey('indexes', index.build, location.origin));
     const reloaded = await loadKernelRoutes({ caches, origin: location.origin });
     expect(kernelRouteFor(reloaded, requestFor(wasm))).toMatchObject({ contentType: 'application/wasm' });
+  });
+
+  it('should keep a first use’s blob through a collection that runs between its blob and its entry', async () => {
+    const run = crypto.randomUUID();
+    const wasm = await fixtureFile(run, 'replicad-wasm');
+    const index = indexOf(run, [wasm]);
+    // A store opened online wrote the copy `current-index` names, which the worker's collection reads.
+    const opened = openKernelPackStore({ index, threads: false });
+    await opened.status('replicad');
+    opened.close();
+    const routes = await loadKernelRoutes({ caches, origin: location.origin });
+    const route = firstUseRouteFor(routes, requestFor(wasm))!;
+    const { url } = requestFor(wasm);
+    const entryKey = kernelPackStateKey('first-use', url, location.origin);
+    const writing = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<void>();
+    // The entry's write waits until the collection has run.
+    const gated = new Proxy(caches, {
+      get(target, property) {
+        if (property !== 'open') {
+          return bound(Reflect.get(target, property), target);
+        }
+        return async (name: string): Promise<Cache> => {
+          const cache = await target.open(name);
+          return new Proxy(cache, {
+            get(inner, member) {
+              if (member === 'put') {
+                return async (request: RequestInfo | URL, response: Response): Promise<void> => {
+                  if (request === entryKey) {
+                    writing.resolve();
+                    await written.promise;
+                  }
+                  await inner.put(request, response);
+                };
+              }
+              return bound(Reflect.get(inner, member), inner);
+            },
+          });
+        };
+      },
+    });
+
+    const keeping = keepKernelBlobOnFirstUse({
+      caches: gated,
+      locks: navigator.locks,
+      url,
+      route,
+      origin: location.origin,
+      fetchFile: httpCache(fixtureBytes(run, 'replicad-wasm', size)),
+      wait: noWait,
+      delays: [0],
+    });
+    await writing.promise;
+    expect(await blobStored(wasm)).toBe(true);
+    const collected = await collectKernelPacks({
+      caches,
+      locks: navigator.locks,
+      origin: location.origin,
+      threads: false,
+    });
+    written.resolve();
+
+    expect(await keeping).toBe(true);
+    expect(collected).toBe(0);
+    expect(await blobStored(wasm)).toBe(true);
   });
 
   it('should keep first-use entries within the budget, dropping the least recently used first', async () => {

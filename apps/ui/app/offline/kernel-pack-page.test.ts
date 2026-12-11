@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { KernelPackStore, PrepareOutcome } from '#offline/kernel-pack-store.js';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
+import type { KernelPackStore } from '#offline/kernel-pack-store.js';
 import {
   createRestoreGate,
   fetchKernelAssetIndex,
@@ -108,6 +110,89 @@ describe('the restore callback’s bounds (KA5, Install step 4)', () => {
     expect(ask).toHaveBeenCalledOnce();
   });
 
+  it('should ask once when two section reads of a pack decide at the same time', async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    const first = gate.restore('replicad', section);
+    const second = gate.restore('replicad', section);
+    answer.resolve(true);
+
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it('should ask a section read made while another read of the pack under Save-Data is still deciding', async () => {
+    const ask = vi.fn(async () => true);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    expect(await Promise.all([gate.restore('replicad', reader), gate.restore('replicad', section)])).toEqual([
+      false,
+      true,
+    ]);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(gate.cause('replicad')).toBe('starting');
+  });
+
+  it('should settle another read of a pack at once while its data-saver question waits for an answer', async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    const asking = gate.restore('replicad', section);
+    await vi.waitFor(() => {
+      expect(ask).toHaveBeenCalledOnce();
+    });
+
+    expect(await gate.restore('replicad', reader)).toBe(false);
+    expect(await gate.restore('replicad', section)).toBe(false);
+    answer.resolve(true);
+    expect(await asking).toBe(true);
+  });
+
+  it('should settle a read made in the same tick as a section read that goes on to ask', async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    const asking = gate.restore('replicad', section);
+    const other = await Promise.race([
+      gate.restore('replicad', reader),
+      new Promise<'waiting'>((resolve) => {
+        setTimeout(() => {
+          resolve('waiting');
+        }, 300);
+      }),
+    ]);
+
+    expect(other).toBe(false);
+    answer.resolve(true);
+    expect(await asking).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it('should start nothing on a yes given as the page went offline, and start on the next online read', async () => {
+    let online = true;
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ onLine: () => online, saveData: () => true, ask });
+
+    const asking = gate.restore('replicad', section);
+    await vi.waitFor(() => {
+      expect(gate.cause('replicad')).toBe('waiting-for-answer');
+    });
+    online = false;
+    answer.resolve(true);
+
+    expect(await asking).toBe(false);
+    expect(gate.cause('replicad')).toBe('offline');
+    online = true;
+    expect(await gate.restore('replicad', section)).toBe(true);
+    expect(gate.cause('replicad')).toBe('starting');
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
   it('should start nothing from the section under Save-Data when no question can be shown', async () => {
     const gate = gateWith({ saveData: () => true });
 
@@ -126,24 +211,52 @@ describe('the kernel asset index fetch (KA5)', () => {
     await expect(fetchKernelAssetIndex(async () => Response.json({ schema: 'other' }))).rejects.toThrow();
     await expect(fetchKernelAssetIndex(async () => new Response('', { status: 404 }))).rejects.toThrow();
   });
+
+  it.each([
+    ['packs is null', { packs: null }],
+    ['packs is an array', { packs: [] }],
+    ['sealed is missing', { sealed: undefined }],
+    ['a pack has no variants', { packs: { replicad: { packIntegrity: 'sha256-p', requires: [] } } }],
+    [
+      'a variant’s files are not a list',
+      { packs: { replicad: { packIntegrity: 'sha256-p', requires: [], variants: [{ target: {}, files: null }] } } },
+    ],
+    [
+      'a file has no integrity',
+      {
+        packs: {
+          replicad: {
+            packIntegrity: 'sha256-p',
+            requires: [],
+            variants: [{ target: {}, files: [{ url: '/k.wasm', byteLength: 1, contentType: 'application/wasm' }] }],
+          },
+        },
+      },
+    ],
+  ])('should refuse an index whose structure is malformed (%s), before the store keeps it', async (_, malformed) => {
+    const index = { schema: 'tau-kernel-assets-v1', build: 'sha256-a', sealed: true, packs: {}, ...malformed };
+
+    await expect(fetchKernelAssetIndex(async () => Response.json(index))).rejects.toThrow(
+      'is not a kernel asset index',
+    );
+  });
 });
 
 describe('the update rule (KA5)', () => {
-  const storeWith = (pinned: readonly string[]): KernelPackStore & { prepared: string[]; closed: boolean } => {
+  const storeWith = (
+    pinned: readonly string[],
+  ): MockProxy<KernelPackStore> & { prepared: string[]; closed: boolean } => {
     const prepared: string[] = [];
-    const store = {
-      prepared,
-      closed: false,
-      pinnedKernels: async () => pinned,
-      prepare: async (kernel: string): Promise<PrepareOutcome> => {
-        prepared.push(kernel);
-        return { status: 'ready', kernel };
-      },
-      close: () => {
-        store.closed = true;
-      },
-    };
-    return store as unknown as KernelPackStore & { prepared: string[]; closed: boolean };
+    const store = Object.assign(mock<KernelPackStore>(), { prepared, closed: false });
+    store.pinnedKernels.mockResolvedValue(pinned);
+    store.update.mockImplementation(async (kernel) => {
+      prepared.push(kernel);
+      return { status: 'ready', kernel };
+    });
+    store.close.mockImplementation(() => {
+      store.closed = true;
+    });
+    return store;
   };
 
   it('should prepare every pinned kernel for the new build, in turn, and close the store', async () => {
@@ -163,6 +276,25 @@ describe('the update rule (KA5)', () => {
       { status: 'ready', kernel: 'replicad' },
     ]);
     expect(store.closed).toBe(true);
+  });
+
+  it('should leave out a kernel removed since the pins were listed, which its update never pins again', async () => {
+    const store = storeWith(['openscad', 'replicad']);
+    store.update.mockImplementation(async (kernel) => {
+      store.prepared.push(kernel);
+      return kernel === 'openscad' ? undefined : { status: 'ready', kernel };
+    });
+
+    const outcomes = await updatePinnedKernels({
+      onLine: () => true,
+      saveData: () => false,
+      hasPins: async () => true,
+      open: () => store,
+    });
+
+    expect(store.prepare).not.toHaveBeenCalled();
+    expect(store.prepared).toEqual(['openscad', 'replicad']);
+    expect(outcomes).toEqual([{ status: 'ready', kernel: 'replicad' }]);
   });
 
   it('should open nothing with no pin, offline, or under Save-Data, where the Kernels section asks', async () => {
@@ -186,18 +318,16 @@ describe('the page’s update trigger (KA5)', () => {
     const open = vi.fn((): KernelPackStore => {
       const build = deployed;
       fetched.push(build);
-      const store = {
-        pinnedKernels: async () => ['replicad'],
-        prepare: async (kernel: string): Promise<PrepareOutcome> => {
-          if (build === 'build-1') {
-            await held.promise;
-          }
-          prepared.push(`${kernel}@${build}`);
-          return { status: 'ready', kernel };
-        },
-        close: () => undefined,
-      };
-      return store as unknown as KernelPackStore;
+      const store = mock<KernelPackStore>();
+      store.pinnedKernels.mockResolvedValue(['replicad']);
+      store.update.mockImplementation(async (kernel) => {
+        if (build === 'build-1') {
+          await held.promise;
+        }
+        prepared.push(`${kernel}@${build}`);
+        return { status: 'ready', kernel };
+      });
+      return store;
     });
     // The bootstrap opens no page store; only the update rule opens one.
     const hasPins = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);

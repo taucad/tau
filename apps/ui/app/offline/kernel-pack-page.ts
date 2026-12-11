@@ -9,15 +9,21 @@
  * `restore` before it starts the installer: at most once per pack per page load, only while `navigator.onLine`, and
  * only when no tab holds or waits for the pack's lock (`tau-kernel-pack:<id>`). Under `Save-Data` only a read from the
  * Kernels section may start it, after the data-saver question; any other read starts nothing and does not use up the
- * page load's one start, which only a started installer or an asked question uses. A declined question is recorded
- * beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or chooses
- * "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined, offline).
+ * page load's one start, which only a started installer or an asked question uses. A read made while another read of
+ * the pack is deciding waits for it, then decides itself only if that one started nothing and asked nothing (so a
+ * Kernels section read is never lost behind another read under `Save-Data`); a read never waits for an open
+ * question's answer. A yes given as the page went offline
+ * starts nothing then: it is kept, and the next online read starts without asking again. A declined question is
+ * recorded beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or
+ * chooses "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined,
+ * offline).
  *
  * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
- * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn; until
- * a new pack seals the store reports it `on-device` with reason `other-build`, and `downloading` with reason `update`
- * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3). A worker that installs
- * while the rule runs runs it again once it ends, with the index fetched then.
+ * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn
+ * (`update`, which never pins one removed meanwhile); until a new pack seals the store reports it `on-device` with
+ * reason `other-build`, and `downloading` with reason `update` while it runs. Not offline, and not under `Save-Data`,
+ * where the Kernels section asks (KD3). A worker that installs while the rule runs runs it again once it ends, with
+ * the index fetched then.
  */
 import {
   kernelPackLockName,
@@ -40,22 +46,62 @@ export const kernelAssetIndexUrl = '/tau-kernel-assets.json';
 /** Why a pinned pack missing a precache file is not restoring yet, for the Kernels section's row. */
 export type RestoreCause = 'starting' | 'waiting-for-answer' | 'declined' | 'offline';
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether a file entry has every field the store reads. */
+const isPackFile = (file: unknown): boolean =>
+  isRecord(file) &&
+  typeof file['url'] === 'string' &&
+  typeof file['integrity'] === 'string' &&
+  typeof file['byteLength'] === 'number' &&
+  typeof file['contentType'] === 'string';
+
+/** Whether a pack entry has the required packs and the variants, with their targets and files, the store reads. */
+const isPackEntry = (pack: unknown): boolean =>
+  isRecord(pack) &&
+  Array.isArray(pack['requires']) &&
+  pack['requires'].every((id) => typeof id === 'string') &&
+  Array.isArray(pack['variants']) &&
+  pack['variants'].every(
+    (variant) =>
+      isRecord(variant) &&
+      isRecord(variant['target']) &&
+      Array.isArray(variant['files']) &&
+      variant['files'].every((file) => isPackFile(file)),
+  );
+
+/**
+ * Whether a body is a kernel asset index as far as the store reads it, checked before the store keeps a copy and moves
+ * `current-index` to it: a malformed one would otherwise be the copy every later offline open reads.
+ *
+ * @param value - The parsed body.
+ * @returns `true` when it is one.
+ */
+const isKernelAssetIndex = (value: unknown): value is KernelPackIndex =>
+  isRecord(value) &&
+  value['schema'] === 'tau-kernel-assets-v1' &&
+  typeof value['build'] === 'string' &&
+  typeof value['sealed'] === 'boolean' &&
+  isRecord(value['packs']) &&
+  Object.values(value['packs']).every((pack) => isPackEntry(pack));
+
 /**
  * Fetch the running deploy's kernel asset index, past every cache.
  *
  * @param fetcher - The page's `fetch`.
- * @returns The index; rejects offline, on an error status or a body that is not an index.
+ * @returns The index; rejects offline, on an error status or a body that is not an index ({@link isKernelAssetIndex}).
  */
 export const fetchKernelAssetIndex = async (fetcher: typeof fetch = globalThis.fetch): Promise<KernelPackIndex> => {
   const response = await fetcher(kernelAssetIndexUrl, { cache: 'no-store', credentials: 'same-origin' });
   if (!response.ok) {
     throw new Error(`${kernelAssetIndexUrl}: HTTP ${String(response.status)}`);
   }
-  const index = (await response.json()) as Partial<KernelPackIndex>;
-  if (index.schema !== 'tau-kernel-assets-v1' || typeof index.build !== 'string' || index.packs === undefined) {
+  const index: unknown = await response.json();
+  if (!isKernelAssetIndex(index)) {
     throw new Error(`${kernelAssetIndexUrl} is not a kernel asset index.`);
   }
-  return index as KernelPackIndex;
+  return index;
 };
 
 const saveDataOn = (): boolean =>
@@ -85,6 +131,13 @@ export const createRestoreGate = (
 }> => {
   /** The packs this page load started a restore for or asked about. */
   const used = new Set<string>();
+  /**
+   * For each pack a read is deciding now, settled once that read has decided or has reached the question: two reads at
+   * once never both ask or both start, and no read waits for an answer.
+   */
+  const deciding = new Map<string, Promise<void>>();
+  /** The packs the person said yes to as the page went offline: the next online read starts without asking again. */
+  const accepted = new Set<string>();
   const causes = new Map<string, RestoreCause>();
   const lockContended = async (kernel: string): Promise<boolean> => {
     const name = kernelPackLockName(kernel);
@@ -95,10 +148,7 @@ export const createRestoreGate = (
       return true;
     }
   };
-  const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
-    if (used.has(kernel)) {
-      return false;
-    }
+  const decide = async (kernel: string, read: KernelPackRead, asking: () => void): Promise<boolean> => {
     if (!deps.onLine()) {
       causes.set(kernel, 'offline');
       return false;
@@ -106,7 +156,7 @@ export const createRestoreGate = (
     if (await lockContended(kernel)) {
       return false;
     }
-    if (deps.saveData()) {
+    if (deps.saveData() && !accepted.has(kernel)) {
       const { ask } = deps;
       if (!read.interactive || ask === undefined) {
         return false;
@@ -117,15 +167,50 @@ export const createRestoreGate = (
       }
       used.add(kernel);
       causes.set(kernel, 'waiting-for-answer');
+      asking();
       if (!(await ask(kernel))) {
         await deps.declined.decline(kernel);
         causes.set(kernel, 'declined');
         return false;
       }
+      if (!deps.onLine()) {
+        // Answered as the page went offline: kept, so the next online read starts without asking again.
+        accepted.add(kernel);
+        used.delete(kernel);
+        causes.set(kernel, 'offline');
+        return false;
+      }
     }
+    accepted.delete(kernel);
     used.add(kernel);
     causes.set(kernel, 'starting');
     return true;
+  };
+  const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
+    for (let current = deciding.get(kernel); current !== undefined; current = deciding.get(kernel)) {
+      // oxlint-disable-next-line no-await-in-loop -- Each read waits for the decision before it, one at a time.
+      await current;
+    }
+    // A decision that started or asked has put the pack in `used`; one that did neither leaves this read to decide.
+    if (used.has(kernel)) {
+      return false;
+    }
+    let reached = (): void => undefined;
+    const settled = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const release = (): void => {
+      if (deciding.get(kernel) === settled) {
+        deciding.delete(kernel);
+      }
+      reached();
+    };
+    deciding.set(kernel, settled);
+    try {
+      return await decide(kernel, read, release);
+    } finally {
+      release();
+    }
   };
   return { restore, cause: (kernel) => causes.get(kernel) };
 };
@@ -193,7 +278,7 @@ export const openPageKernelPackStore = (
  *
  * @param input - Whether the page is online and under `Save-Data`, whether a pin exists, and how to open the store
  *   (with the new deploy's index fetched now).
- * @returns Each prepare's outcome; none when nothing ran.
+ * @returns Each prepare's outcome, but a removed kernel's, which has none; none when nothing ran.
  */
 export const updatePinnedKernels = async (
   input: Readonly<{
@@ -210,8 +295,12 @@ export const updatePinnedKernels = async (
   try {
     const outcomes: PrepareOutcome[] = [];
     for (const kernel of await store.pinnedKernels()) {
+      // A kernel removed since the list was read stays removed: `update` checks the pin under the pack lock.
       // oxlint-disable-next-line no-await-in-loop -- One pack at a time, so an update never competes with itself.
-      outcomes.push(await store.prepare(kernel));
+      const outcome = await store.update(kernel);
+      if (outcome !== undefined) {
+        outcomes.push(outcome);
+      }
     }
     return outcomes;
   } finally {

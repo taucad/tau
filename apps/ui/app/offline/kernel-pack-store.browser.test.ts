@@ -131,7 +131,7 @@ const bound = (value: unknown, target: unknown): unknown =>
 /** The page's Cache Storage, with some members of the named caches replaced; everything else is the page's own. */
 const proxiedCaches = (
   names: readonly string[],
-  members: (inner: Cache) => Partial<Pick<Cache, 'match' | 'put'>>,
+  members: (inner: Cache) => Partial<Pick<Cache, 'match' | 'put' | 'delete'>>,
 ): CacheStorage =>
   new Proxy(caches, {
     get(target, property) {
@@ -552,6 +552,113 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(await blobStored(index, 'core', 'esbuild')).toBe(false);
   });
 
+  it('should settle as INSUFFICIENT_STORAGE and leave the files to the pin when the release record’s own write is refused (F3)', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
+    const release = new URL('/__tau/kernel-packs/releases/replicad', location.origin).href;
+    const store = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelBlobCacheName, kernelStateCacheName], (inner) => ({
+        put: async (request, response) => {
+          if (urlOf(request) === wasm || urlOf(request) === release) {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          await inner.put(request, response);
+        },
+      })),
+    });
+
+    expect(await store.prepare('replicad')).toMatchObject({ status: 'failed', code: 'INSUFFICIENT_STORAGE' });
+    // No release kept only in this tab's memory: another tab's install may count these files next.
+    await store.collectGarbage();
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await blobStored(index, 'core', 'draco')).toBe(true);
+  });
+
+  it('should keep the files a retry in another tab counted when a quota failure’s release is recorded late', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
+    const release = new URL('/__tau/kernel-packs/releases/replicad', location.origin).href;
+    const recording = Promise.withResolvers<void>();
+    const recorded = Promise.withResolvers<void>();
+    const retrying = Promise.withResolvers<void>();
+    const admitting = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+    unblock.push(recorded.resolve, retrying.resolve, admitted.resolve);
+    const written = { record: false, admitting: false };
+    // Tab A's quota failure waits at its release record's write, and after it, at its retry of what is recorded.
+    const refusing = proxiedCaches([kernelBlobCacheName, kernelStateCacheName], (inner) => ({
+      put: async (request, response) => {
+        if (urlOf(request) === wasm) {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        }
+        if (urlOf(request) === release) {
+          recording.resolve();
+          await recorded.promise;
+        }
+        await inner.put(request, response);
+        written.record ||= urlOf(request) === release;
+      },
+    }));
+    const firstTabCaches = new Proxy(refusing, {
+      get(target, property) {
+        if (property !== 'open') {
+          return bound(Reflect.get(target, property), target);
+        }
+        return async (name: string): Promise<Cache> => {
+          if (written.record && name === kernelStateCacheName) {
+            await retrying.promise;
+          }
+          return target.open(name);
+        };
+      },
+    });
+    const failing = open({ index, threads: false, caches: firstTabCaches }).prepare('replicad');
+    await recording.promise;
+    const cancel = new AbortController();
+    const retry = open({
+      index,
+      threads: false,
+      storage: {
+        estimate: async () => {
+          written.admitting = true;
+          admitting.resolve();
+          await admitted.promise;
+          return {};
+        },
+        persist: async () => true,
+      },
+    }).prepare('replicad', { signal: cancel.signal });
+    // Tab B's retry either waits for the pack lock or, once tab A let go of it, has counted the core pack present.
+    await vi.waitFor(async () => {
+      expect(written.admitting || (await lockPending(kernelPackLockName('replicad')))).toBe(true);
+    });
+    recorded.resolve();
+    expect(await failing).toMatchObject({ status: 'failed', code: 'INSUFFICIENT_STORAGE' });
+    await admitting.promise;
+    retrying.resolve();
+    cancel.abort();
+    admitted.resolve();
+
+    expect(await retry).toMatchObject({ status: 'failed', code: 'CANCELLED' });
+    // The record is gone: dropped when tab B's install started, or run once it settled.
+    await expect
+      .poll(async () => {
+        const state = await caches.open(kernelStateCacheName);
+        return state.match(release);
+      })
+      .toBeUndefined();
+    await expect
+      .poll(async () => !(await lockHeld(kernelPackStoreLockName)) && !(await lockPending(kernelPackStoreLockName)))
+      .toBe(true);
+    // Verified files stay, so the next retry fetches only the rest.
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await blobStored(index, 'core', 'draco')).toBe(true);
+  });
+
   it('should stop every lane before it settles when a file lookup fails mid-install', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -949,6 +1056,56 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
+  it('should not pin a kernel again when its update waited for the lock while another tab removed it', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await open({ index, threads: false }).prepare('replicad');
+    const next = nextDeploy(index, {
+      replicad: { ...index.packs['replicad']!, packIntegrity: `sha256-replicad-${run}-next` },
+    });
+    const updating = open({ index: next, threads: false });
+    const held = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    unblock.push(held.resolve);
+    const holder = navigator.locks.request(kernelPackLockName('replicad'), async () => {
+      holding.resolve();
+      await held.promise;
+    });
+    await holding.promise;
+    // The update rule listed the pin; the removal takes the pack lock first.
+    expect(await updating.pinnedKernels()).toEqual(['replicad']);
+    const removing = open({ index, threads: false }).remove('replicad');
+    await expect.poll(async () => lockPending(kernelPackLockName('replicad'))).toBe(true);
+    const update = updating.update('replicad');
+    held.resolve();
+    await holder;
+    await removing;
+
+    expect(await update).toBeUndefined();
+    expect(await updating.status('replicad')).toMatchObject({ pinned: false });
+    expect(await updating.pinnedKernels()).toEqual([]);
+  });
+
+  it('should settle a prepare with its outcome when clearing a declined question fails', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const declined = new URL('/__tau/kernel-packs/declined/replicad', location.origin).href;
+    const store = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelStateCacheName], (inner) => ({
+        delete: async (request, options) => {
+          if (urlOf(request) === declined) {
+            throw new DOMException('The delete failed.', 'UnknownError');
+          }
+          return inner.delete(request, options);
+        },
+      })),
+    });
+
+    expect(await store.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+  });
+
   it('should restore a sealed pack in an older tab when the pointer’s index has no such kernel', async () => {
     const run = crypto.randomUUID();
     const first = await fixtureIndex(run);
@@ -1291,6 +1448,61 @@ describe('the pack store’s garbage collection (KA4)', () => {
     });
   });
 
+  it('should keep a skipped collection’s record when the collection that runs it fails', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const pending = new URL('/__tau/kernel-packs/pending-collection', location.origin).href;
+    // No pin roots this file, so the sweep deletes it, and that delete fails.
+    await storeBlob(index, 'core', 'esbuild');
+    const state = await caches.open(kernelStateCacheName);
+    await state.put(pending, Response.json({ skippedAt: new Date().toISOString() }));
+    const store = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelBlobCacheName], () => ({
+        delete: async () => {
+          throw new DOMException('The delete failed.', 'UnknownError');
+        },
+      })),
+    });
+
+    await expect(store.collectGarbage()).rejects.toThrow('The delete failed.');
+    expect(await state.match(pending)).toBeDefined();
+  });
+
+  it('should keep the record of a collection skipped behind a running collection', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const pending = new URL('/__tau/kernel-packs/pending-collection', location.origin).href;
+    await storeBlob(index, 'core', 'esbuild');
+    // Opened first: an open with a fetched index writes its copy under the store lock the sweep holds.
+    const other = open({ index, threads: false });
+    await other.status('openscad');
+    const sweeping = Promise.withResolvers<void>();
+    const swept = Promise.withResolvers<void>();
+    unblock.push(swept.resolve);
+    const first = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelBlobCacheName], (inner) => ({
+        delete: async (request, options) => {
+          sweeping.resolve();
+          await swept.promise;
+          return inner.delete(request, options);
+        },
+      })),
+    }).collectGarbage();
+    await sweeping.promise;
+    // Another tab's remove asks for a collection while the first one sweeps: it is skipped and recorded.
+    expect(await other.collectGarbage()).toBe(0);
+    const state = await caches.open(kernelStateCacheName);
+    expect(await state.match(pending)).toBeDefined();
+    swept.resolve();
+    await first;
+
+    expect(await state.match(pending)).toBeDefined();
+  });
+
   it('should keep the files a pinned pack that never sealed requires', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -1339,12 +1551,12 @@ describe('the pack store’s garbage collection (KA4)', () => {
     // The install has counted the core pack present and is admitting the rest, before it pins openscad.
     const installing = store.prepare('openscad');
     await admitting.promise;
-    const collecting = open({ index, threads: false }).collectGarbage();
-    await Promise.race([collecting, delay(300)]);
+    // The install holds the store lock shared: both of the collection's attempts find it taken, so it settles skipped
+    // before the install goes on.
+    expect(await open({ index, threads: false }).collectGarbage()).toBe(0);
     admitted.resolve();
 
     expect(await installing).toEqual({ status: 'ready', kernel: 'openscad' });
-    expect(await collecting).toBe(0);
     expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
     expect(await counts(run)).not.toHaveProperty('esbuild');
   });

@@ -1468,6 +1468,39 @@ describe('the pack store’s garbage collection (KA4)', () => {
     expect(await state.match(pending)).toBeDefined();
   });
 
+  it('should keep the record of a collection skipped behind a running collection', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const pending = new URL('/__tau/kernel-packs/pending-collection', location.origin).href;
+    await storeBlob(index, 'core', 'esbuild');
+    // Opened first: an open with a fetched index writes its copy under the store lock the sweep holds.
+    const other = open({ index, threads: false });
+    await other.status('openscad');
+    const sweeping = Promise.withResolvers<void>();
+    const swept = Promise.withResolvers<void>();
+    unblock.push(swept.resolve);
+    const first = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelBlobCacheName], (inner) => ({
+        delete: async (request, options) => {
+          sweeping.resolve();
+          await swept.promise;
+          return inner.delete(request, options);
+        },
+      })),
+    }).collectGarbage();
+    await sweeping.promise;
+    // Another tab's remove asks for a collection while the first one sweeps: it is skipped and recorded.
+    expect(await other.collectGarbage()).toBe(0);
+    const state = await caches.open(kernelStateCacheName);
+    expect(await state.match(pending)).toBeDefined();
+    swept.resolve();
+    await first;
+
+    expect(await state.match(pending)).toBeDefined();
+  });
+
   it('should keep the files a pinned pack that never sealed requires', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);

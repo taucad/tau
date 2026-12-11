@@ -1116,21 +1116,28 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       exclusively(async () => {
         const opened = await openStateAndBlobs();
         await runReleases(resolved?.index, opened);
-        await collectIndexes(opened.state);
-        if (resolved === undefined) {
-          // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
-          await opened.state.delete(pendingCollectionKey);
-          return 0;
-        }
-        const { dropped } = await firstUseEntries(opened.state);
-        await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
-        const live = await liveFiles(resolved.index, opened.state);
-        const requests = await opened.blobs.keys();
-        const dead = requests.filter((request) => !live.has(request.url));
-        await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
-        // Only once the sweep succeeded: a sweep that fails leaves the record for the next trigger.
+        // Cleared before the live set is read, so a collection skipped behind this one records itself again after
+        // it; a sweep that fails writes the record back for the next trigger.
         await opened.state.delete(pendingCollectionKey);
-        return dead.length;
+        try {
+          await collectIndexes(opened.state);
+          if (resolved === undefined) {
+            // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+            return 0;
+          }
+          const { dropped } = await firstUseEntries(opened.state);
+          await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
+          const live = await liveFiles(resolved.index, opened.state);
+          const requests = await opened.blobs.keys();
+          const dead = requests.filter((request) => !live.has(request.url));
+          await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
+          return dead.length;
+        } catch (error) {
+          await writeJson(opened.state, pendingCollectionKey, { skippedAt: new Date().toISOString() }).catch(
+            () => undefined,
+          );
+          throw error;
+        }
       });
     const first = await attempt();
     if (first.ran) {

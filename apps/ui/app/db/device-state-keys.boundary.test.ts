@@ -32,8 +32,13 @@ const sharedRows = new Set([9, 18, 20, 21, 25, 26, 27]);
 type Keying =
   /** The route's key: its working copy's. */
   | Readonly<{ by: 'working-copy' }>
-  /** Something other than a project: a chat, a file, a tab, a workspace, an account, an origin, a share or a repository. */
-  | Readonly<{ by: 'chat' | 'file' | 'tab' | 'workspace' | 'account' | 'origin' | 'share' | 'repository' }>
+  /**
+   * Something other than a project: a chat, a file, a tab, a workspace, an account, an origin, a share, a repository or a
+   * kernel pack (one origin-wide install of a kernel's files, shared by every project).
+   */
+  | Readonly<{
+      by: 'chat' | 'file' | 'tab' | 'workspace' | 'account' | 'origin' | 'share' | 'repository' | 'kernel-pack';
+    }>
   /** A project, for state every copy shares (an audit row in {@link sharedRows}). */
   | Readonly<{ by: 'project'; auditRow: number }>
   /** Not a storage key: a literal the scan finds in a file that also uses storage. */
@@ -80,6 +85,7 @@ const deviceStateKeys: Readonly<Record<string, Keying>> = {
   'tau:identity:': { by: 'origin' },
   'tau:shared-run-consent:': { by: 'share' },
   'tau:github-import:': { by: 'repository' },
+  'tau-kernel-pack:': { by: 'kernel-pack' },
   'tau:create-project:': { by: 'project', auditRow: 9 },
   'tau:delete-cloud-project:': { by: 'project', auditRow: 20 },
   'tau:open-cloud-project:': { by: 'project', auditRow: 21 },

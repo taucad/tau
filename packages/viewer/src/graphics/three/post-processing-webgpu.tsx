@@ -289,6 +289,18 @@ const blendsOverDepth = (material: Material): boolean =>
 // oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
 const normalOwnership = Fn((builder: NodeBuilder) => float(blendsOverDepth(builder.material) ? 0 : 1));
 const normalBlending = new BlendMode(MaterialBlending);
+/*
+ * The emissive target keeps the emission of a light source seen through glass (a filament inside a bulb). Glass is drawn
+ * after the opaque scene and owns nothing in this target unless it emits itself: blending over the target with alpha 0
+ * leaves the source behind it, while every other draw writes alpha 1 and replaces what it covers.
+ */
+// oxlint-disable-next-line eslint/new-cap -- Three TSL shader-function factory.
+const emissionOwnership = Fn((builder: NodeBuilder) => {
+  const { material } = builder;
+  const transmissive = 'transmission' in material && Number(material.transmission) > 0;
+  return float(transmissive || blendsOverDepth(material) ? 0 : 1);
+});
+const emissionBlending = new BlendMode(NormalBlending);
 
 const createPipelineResources = ({
   camera,
@@ -403,8 +415,9 @@ const createPipelineResources = ({
     const withNormal = withAo;
     const projectionOutputs = new Map<boolean, ReturnType<typeof mrt>>();
     // Only light sources reach the emissive target: the peak channel, so saturated lamps of any hue count.
+    const sourceGate = step(emissionSourceThreshold, max(emissive.r, max(emissive.g, emissive.b)));
     const emissiveOutput: Readonly<Record<string, Node>> = withEmission
-      ? { emissive: emissive.mul(step(emissionSourceThreshold, max(emissive.r, max(emissive.g, emissive.b)))) }
+      ? { emissive: vec4(emissive.mul(sourceGate), max(emissionOwnership(), sourceGate)) }
       : {};
     const setCamera = (next: ThreeCamera): void => {
       const orthographic = 'isOrthographicCamera' in next && next.isOrthographicCamera;
@@ -421,6 +434,9 @@ const createPipelineResources = ({
           }).setBlendMode('normal', normalBlending);
         } else {
           outputs = mrt({ output, ...emissiveOutput });
+        }
+        if (withEmission) {
+          outputs.setBlendMode('emissive', emissionBlending);
         }
         projectionOutputs.set(orthographic, outputs);
       }

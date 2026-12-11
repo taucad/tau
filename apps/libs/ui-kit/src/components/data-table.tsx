@@ -621,6 +621,8 @@ export type DataTableFilterOption = {
   readonly isChecked: boolean;
   /** Drawn in place of the check on a checked row, such as a sort direction. */
   readonly indicator?: ReactNode;
+  /** How many items the choice keeps, drawn muted before the check, such as a kernel's examples. */
+  readonly count?: number;
   /** Keep the filter open after the pick, for a row a person picks again: a sort field, a column. */
   readonly keepsOpen?: boolean;
   readonly onSelect: () => void;
@@ -648,6 +650,8 @@ type DataTableFilterProps<Data> = {
   readonly hasColumns?: boolean;
   /** The trigger's drawn height at phone width; `chrome` (44px) beside a page's search field (OP33). */
   readonly controlSize?: ControlSize;
+  /** What the filter does, as its popover or drawer describes it; by default, sorting and showing the list. */
+  readonly description?: string;
 };
 
 const sortValue = (id: string): string => `sort:${id}`;
@@ -659,6 +663,9 @@ function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption 
     <>
       {option.icon}
       <span className='min-w-0 flex-1 truncate'>{option.label}</span>
+      {option.count === undefined ? null : (
+        <span className='shrink-0 text-muted-foreground tabular-nums'>{option.count}</span>
+      )}
       {option.isChecked ? (option.indicator ?? <Check aria-label='Selected' className='ml-auto' />) : null}
     </>
   );
@@ -671,7 +678,8 @@ function FilterOptionLabel({ option }: { readonly option: DataTableFilterOption 
  * and, for a table view, a Columns group. It is a chrome control at the search field's height on a phone (44px) and
  * 32px from `md` up.
  *
- * @param props - The picker, the table, the groups after Sort, whether to list the columns, and the phone control size.
+ * @param props - The picker, the table, the groups after Sort, whether to list the columns, the phone control size and
+ *   the description.
  * @returns The filter control.
  */
 export function DataTableFilter<Data>({
@@ -680,6 +688,7 @@ export function DataTableFilter<Data>({
   groups = [],
   hasColumns = false,
   controlSize = 'chrome',
+  description = 'Sort the list and choose how it is shown.',
 }: DataTableFilterProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
   'use no memo';
@@ -724,7 +733,7 @@ export function DataTableFilter<Data>({
 
   const pickerProperties: Omit<DataTableFilterPickerProperties, 'children'> = {
     title: 'Filter',
-    description: 'Sort the list and choose how it is shown.',
+    description,
     className: 'w-56',
     popoverProperties: { align: 'end' },
     groupedItems: allGroups.map((group) => ({ name: group.name, items: [...group.options] })),

@@ -601,7 +601,7 @@ describe('the browser kernel pack installer (KA4)', () => {
         written.record ||= urlOf(request) === release;
       },
     }));
-    const tabACaches = new Proxy(refusing, {
+    const firstTabCaches = new Proxy(refusing, {
       get(target, property) {
         if (property !== 'open') {
           return bound(Reflect.get(target, property), target);
@@ -614,7 +614,7 @@ describe('the browser kernel pack installer (KA4)', () => {
         };
       },
     });
-    const failing = open({ index, threads: false, caches: tabACaches }).prepare('replicad');
+    const failing = open({ index, threads: false, caches: firstTabCaches }).prepare('replicad');
     await recording.promise;
     const cancel = new AbortController();
     const retry = open({

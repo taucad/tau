@@ -16,13 +16,21 @@ const controller = vi.hoisted(() => ({
   snapshot: vi.fn(),
   subscribe: vi.fn(),
   restorePreviousArrangement: vi.fn<WorkbenchLayoutController['restorePreviousArrangement']>(),
+  requestViewerFile: vi.fn<(entryPath: string) => void>(),
 }));
+const openPanel = vi.hoisted(() => vi.fn<(panel: string) => void>());
 vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
   useWorkbenchLayoutController: () => controller,
+  useProjectWorkspace: () => ({ openPanel, layoutController: controller }),
 }));
 let appliedWorkbenchRevisions = new Map<string, `sha256:${string}`>();
 let appliedEntryRevisions = new Map<string, `sha256:${string}`>();
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ appliedWorkbenchRevisions, appliedEntryRevisions }) }));
+const editorRef = vi.hoisted(() => ({ send: vi.fn<(event: unknown) => void>() }));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ appliedWorkbenchRevisions, appliedEntryRevisions, editorRef }),
+}));
+let isMobile = false;
+vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => isMobile }));
 
 type Invocation = ToolInvocation<typeof toolName.arrangeWorkbench>;
 const digest = `sha256:${'a'.repeat(64)}` as const;
@@ -64,6 +72,7 @@ afterEach(() => {
   vi.clearAllMocks();
   appliedWorkbenchRevisions = new Map();
   appliedEntryRevisions = new Map();
+  isMobile = false;
 });
 
 describe('ChatMessageToolArrangeWorkbench', () => {
@@ -540,5 +549,74 @@ describe('ChatMessageToolArrangeWorkbench', () => {
     expect(screen.getByText('Arranging').parentElement).toHaveTextContent('Arranging workbench');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="layout-grid"]')).toBeNull();
+  });
+
+  describe('on a phone', () => {
+    const phonePart: Extract<Invocation, { state: 'output-available' }> = {
+      ...output,
+      input: {
+        views: [{ id: 'chair-profile', name: 'Chair profile', entryPath: 'models/chair.ts' }],
+        viewer: {
+          kind: 'split',
+          direction: 'row',
+          children: [
+            { kind: 'group', tabs: [{ kind: 'view', view: 'chair-profile' }] },
+            { kind: 'group', tabs: [{ kind: 'view', view: 'chair-profile' }] },
+          ],
+        },
+        workbench: {
+          kind: 'split',
+          direction: 'row',
+          children: [
+            { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
+            { kind: 'group', tabs: [{ kind: 'file', path: 'docs/review.md' }] },
+          ],
+        },
+      },
+    };
+
+    it('should list what was opened as rows, once each, with no layout diagram', async () => {
+      isMobile = true;
+      controller.snapshot.mockReturnValue(undefined);
+      controller.subscribe.mockReturnValue(() => undefined);
+      render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(phonePart))} />);
+      await openCard();
+
+      expect(document.querySelector('[data-slot="layout-grid"]')).toBeNull();
+      const opened = screen.getByRole('group', { name: 'Opened' });
+      const rows = [...opened.querySelectorAll('button')].map((row) => row.textContent);
+      expect(rows).toEqual(['Chair profilechair.ts', 'Parameters', 'review.md']);
+    });
+
+    it('should open each surface from its row', async () => {
+      isMobile = true;
+      controller.snapshot.mockReturnValue(undefined);
+      controller.subscribe.mockReturnValue(() => undefined);
+      render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(phonePart))} />);
+      await openCard();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Parameters' }));
+      expect(openPanel).toHaveBeenCalledWith('parameters');
+
+      await userEvent.click(screen.getByRole('button', { name: 'review.md' }));
+      expect(editorRef.send).toHaveBeenCalledWith({ type: 'openFile', path: 'docs/review.md', source: 'user' });
+
+      await userEvent.click(screen.getByRole('button', { name: /^Chair profile/u }));
+      expect(controller.requestViewerFile).toHaveBeenCalledWith('models/chair.ts');
+      expect(editorRef.send).toHaveBeenLastCalledWith({
+        type: 'setPanelState',
+        panelState: { mobileActiveTab: 'viewer' },
+      });
+    });
+
+    it('should keep the layout diagram from md up', async () => {
+      controller.snapshot.mockReturnValue(undefined);
+      controller.subscribe.mockReturnValue(() => undefined);
+      render(<ChatMessageToolArrangeWorkbench part={admittedForTest(admittedForTest(phonePart))} />);
+      await openCard();
+
+      expect(document.querySelectorAll('[data-slot="layout-grid"]')).toHaveLength(2);
+      expect(screen.queryByRole('group', { name: 'Opened' })).toBeNull();
+    });
   });
 });

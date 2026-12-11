@@ -131,7 +131,6 @@ const groups: ReadonlyArray<{ readonly title: string; readonly entries: readonly
       'collapsible',
       'tabs',
       'tab-bar.variants',
-      'responsive-tabs',
       'sidebar',
       'resizable',
       'scroll-area',

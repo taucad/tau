@@ -24,7 +24,7 @@ type ViewerBridge = {
     | { status: 'complete'; admittedSourceCount: number; exactSourceCount: number; perLoopSourceCount: number }
     | undefined;
   getMeasureState(): { isMeasureActive: boolean; currentStart: Point | undefined; mode: 'auto' | 'point' };
-  getViewSettings(): { enableGrid: boolean } | undefined;
+  isGridVisible(): boolean;
   getCamera(): { requestedFov: number; projection: 'orthographic' | 'perspective' };
   setCamera(camera: { position: Point; target?: Point; fov?: number }): void;
   projectWorldPoint(point: Point): { x: number; y: number; visible: boolean };
@@ -277,11 +277,8 @@ describe('Viewer controls bar', () => {
     await target.keyboardPress('Escape');
     await target.expectAttribute(toolToggle('Section view'), 'aria-pressed', 'false');
 
-    // G hides the grid, then shows it again.
-    const isGridEnabled = async (): Promise<boolean | undefined> => {
-      const settings = await callBridge('getViewSettings');
-      return settings?.enableGrid;
-    };
+    // G toggles the grid, then toggles it back. The live value: an inheriting view record holds the format value.
+    const isGridEnabled = async (): Promise<boolean> => callBridge('isGridVisible');
     const wasGridEnabled = await isGridEnabled();
     expect(wasGridEnabled).toBeTypeOf('boolean');
     await target.keyboardPress('g');

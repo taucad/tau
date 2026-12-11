@@ -1,4 +1,15 @@
 {
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
+      "owner": "rifont",
+      "issue": 347,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-11",
+      "expires": "2026-12-25",
+      "evidence": "7 flake events (retry 7) in its last 230 executions; runs 47695280067, 47697264075, 47798087176, 47985938872, 48058306741, 48201635113, 48210075951"
+    }
+  ]
 }

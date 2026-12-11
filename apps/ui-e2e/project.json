@@ -22,12 +22,14 @@
       "dependsOn": [
         "test:e2e:adaptive",
         "test:e2e:browser-agent-host-1",
+        "test:e2e:browser-agent-host-3",
         "test:e2e:browser-host-isolated-workspace",
         "test:e2e:daemon-host",
         "test:e2e:deploy-skew",
         "test:e2e:development",
         "test:e2e:filesystem-scenarios",
         "test:e2e:journey-chat-2",
+        "test:e2e:journey-chat-5",
         "test:e2e:journey-project-5",
         "test:e2e:journey-viewer-6",
         "test:e2e:non-isolated"
@@ -39,12 +41,10 @@
     "test:e2e:shadow": {
       "executor": "nx:noop",
       "dependsOn": [
-        "test:e2e:journey-chat-5",
         "test:e2e:journey-shell-1",
         "test:e2e:journey-viewer-1",
         "test:e2e:journey-viewer-2",
-        "test:e2e:journey-viewer-5",
-        "test:e2e:browser-agent-host-3"
+        "test:e2e:journey-viewer-5"
       ],
       "metadata": {
         "description": "The shadow rows (CI decomposition operator ruling Q1, option C; CI flake quarantine blueprint FQ-13): suites of this project on probation for test:e2e:queue. ci.yml's e2e-shadow lane runs each one as its own row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, outside the required gate and outside Fail fast, so a row never blocks a landing; its outcome rows reach the flake ledger like every lane's. A row joins test:e2e:queue once the ledger counts 100 consecutive runs with no failure of its own (shadow-row-promotion.yml proposes it), and a suite is in this list or in test:e2e:queue, never both. Running this target runs them all."

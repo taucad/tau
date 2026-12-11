@@ -181,8 +181,6 @@ const pendingOneThing: Readonly<Record<string, Readonly<Partial<Record<OneThingV
   'desktop-arrangement/editor': { groups: viewerOneView, sash: viewerOneView, 'layout-written': viewerOneView },
   /* One model still draws its section header and a Properties section. */
   'panes-model/model': { 'pane-header': hostedUnitPane },
-  /* The kernel shelf is a segmented row wider than the phone, which scrolls sideways. */
-  'community/rest': { segmented: 'pending-pr6: a filter button and sheet replace the kernel shelf' },
 };
 
 /** The violation kinds a probe found, sorted and unique. */

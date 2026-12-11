@@ -66,7 +66,6 @@ type Entry = Readonly<{
 }>;
 
 const projectRoute = 'apps/ui/app/routes/w.$workspace.$project';
-const previewRoute = 'apps/ui/app/routes/w.$workspace.$project_.preview';
 
 /** No hosted guard: the pane renders its `Paneview` (one section per model) in a phone drawer too. */
 const stacksSectionsOnPhone: Evidence = {
@@ -172,21 +171,6 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     `${projectRoute}/chat-kernel.tsx`,
     { reason: 'pending-pr3b', why: 'Telemetry stacks one section per model', evidence: stacksSectionsOnPhone },
   ],
-  [
-    'apps/ui/app/components/chat/chat-agent-sheet.tsx',
-    { reason: 'pending-pr5', why: 'the model picker’s settings are a value control built on Tabs (role="tab")' },
-  ],
-  [
-    'apps/ui/app/components/auth/settings/settings.tsx',
-    { reason: 'pending-pr5', why: 'unused tabbed account settings, to delete' },
-  ],
-  [`${previewRoute}/preview-desktop.tsx`, { reason: 'pending-pr5', why: 'unreachable preview tab bar, to delete' }],
-  [`${previewRoute}/preview-mobile.tsx`, { reason: 'pending-pr5', why: 'unreachable preview tab bar, to delete' }],
-  [`${previewRoute}/preview-nav.tsx`, { reason: 'pending-pr5', why: 'unreachable preview tab bar, to delete' }],
-  [
-    'apps/libs/ui-kit/src/components/responsive-tabs.tsx',
-    { reason: 'pending-pr5', why: 'unused ResponsiveTabs, to delete with its export' },
-  ],
 ]);
 
 /** Files that may name the strip's class, Dockview's own `.dv-tabs-and-actions-container`, each with its reason. */
@@ -217,10 +201,10 @@ const reviewedToggleGroups: ReadonlyMap<string, 'value' | `pending-${string}`> =
   ['apps/ui/app/routes/loader_.glass/route.tsx', 'value'],
   ['apps/ui/app/routes/[__debug].viewport/route.tsx', 'value'],
   [`${projectRoute}/chat-revisions.tsx`, 'value'],
+  /* The model picker's settings: one value per row. */
+  ['apps/ui/app/components/chat/chat-agent-sheet.tsx', 'value'],
   /* Trace or Timeline swaps the view under it; it moves behind ⋯ with the hosted-unit pane. */
   [`${projectRoute}/chat-kernel-traces.tsx`, 'pending-pr3b'],
-  /* The kernel shelf holds more than five options and scrolls sideways on a phone. */
-  ['apps/ui/app/routes/community/route.tsx', 'pending-pr6'],
 ]);
 
 const isSourceFile = (name: string): boolean =>

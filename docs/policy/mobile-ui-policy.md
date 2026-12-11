@@ -465,7 +465,7 @@ Under `md` a surface shows one thing. Tabs and splits are desktop arrangements (
 - **A segmented control sets a value.** It carries a label, holds at most five options, fits its row without scrolling, and is a `radiogroup`. It never swaps the content under it. A choice with more options, or one that does not fit at 320 px, is a row that pushes a page (Rule 5).
 - **The bottom bar is navigation.** Chat, Parameters, Model and All open drawers; it is a `nav` of buttons and the only bar of destinations.
 
-**Not yet conforming (2026-12-11)**: the viewer draws every group of a desktop split; Model tree, Kinematics, Console and Telemetry stack one section per model, and Telemetry switches Trace and Timeline in a toolbar; the shared preview drawer keeps its strip (`isTabStripKeptOnPhones`); the model picker's settings are built on `Tabs`; Community's kernel filter scrolls sideways. Each is a `pending` entry in both gates, naming the change that removes it; that change deletes the entry.
+**Not yet conforming (2026-12-11)**: the viewer draws every group of a desktop split; Model tree, Kinematics, Console and Telemetry stack one section per model, and Telemetry switches Trace and Timeline in a toolbar; the shared preview drawer keeps its strip (`isTabStripKeptOnPhones`). Each is a `pending` entry in both gates, naming the change that removes it; that change deletes the entry.
 
 **Why**: a 390 px screen cannot hold two panes or a strip of names, and every tab or split a phone showed was desktop chrome mounted unchanged.
 

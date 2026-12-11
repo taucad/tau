@@ -67,8 +67,8 @@ function UnitIcon({ entryPath }: { readonly entryPath: string }): ReactNode {
 export type HostedUnitRequest = { readonly entryPath: string };
 
 /**
- * The model a hosted pane shows: the one the person picked while the stage still shows the view it was picked over,
- * else the model on screen, else the first (the main entry).
+ * The model a hosted pane shows: the one the person picked, until the stage first changes, else the model on screen,
+ * else the first (the main entry).
  *
  * @param units - The models, main first; at least one.
  * @param request - The latest request to show a model (a reveal), which counts as a pick.
@@ -80,20 +80,26 @@ function useHostedUnit(
 ): { readonly unit: WorkbenchUnit; readonly choose: (entryPath: string) => void } {
   const useStageEntryPath = useWorkbenchPanesHost().useStageEntryPath ?? noStageEntry;
   const stageEntryPath = useStageEntryPath();
-  const [choice, setChoice] = useState<{ readonly entryPath: string; readonly over: string | undefined }>();
+  /* A request the pane mounts with (a reveal stored while it was away) is a pick too. */
+  const [choice, setChoice] = useState<string | undefined>(request?.entryPath);
   const [seenRequest, setSeenRequest] = useState(request);
+  const [seenStage, setSeenStage] = useState(stageEntryPath);
+  /* The first stage change ends the pick: returning to the view it was made over shows that view's model again. */
+  if (seenStage !== stageEntryPath) {
+    setSeenStage(stageEntryPath);
+    setChoice(undefined);
+  }
   if (seenRequest !== request) {
     setSeenRequest(request);
     if (request !== undefined) {
-      setChoice({ entryPath: request.entryPath, over: stageEntryPath });
+      setChoice(request.entryPath);
     }
   }
   const find = (entryPath: string | undefined): WorkbenchUnit | undefined =>
     entryPath === undefined ? undefined : units.find((candidate) => candidate.entryPath === entryPath);
-  const unit =
-    (choice?.over === stageEntryPath ? find(choice?.entryPath) : undefined) ?? find(stageEntryPath) ?? units[0]!;
+  const unit = find(choice) ?? find(stageEntryPath) ?? units[0]!;
   const choose = (entryPath: string): void => {
-    setChoice({ entryPath, over: stageEntryPath });
+    setChoice(entryPath);
   };
   return { unit, choose };
 }

@@ -937,8 +937,9 @@ function ArrayFieldTemplate(
       values.length > 0 &&
       values.length <= 4 &&
       values.every((value) => typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean');
+    /* Long values truncate at half the row, so the title and the chevron keep their room. */
     const countBadge = (
-      <span className='min-w-0 shrink-0 truncate text-sm text-muted-foreground tabular-nums'>
+      <span className='max-w-1/2 min-w-0 truncate text-sm text-muted-foreground tabular-nums'>
         {isVector ? values.map(String).join(', ') : countDisplay}
       </span>
     );

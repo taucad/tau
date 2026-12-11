@@ -58,6 +58,8 @@ type BooleanField = Readonly<{
   kind: 'boolean';
   path: readonly string[];
   label: string;
+  /** What the kernel uses while nothing is set at the path: the view's default, else the schema's. */
+  defaultValue: boolean | undefined;
 }>;
 
 /** The value an unset enum row offers when the schema declares no default: the kernel decides, so the row says so. */
@@ -165,7 +167,8 @@ const toField = (
 ): NumberField | BooleanField | EnumField | undefined => {
   const label = typeof node.title === 'string' ? node.title : humanize(path.at(-1) ?? '');
   if (node.type === 'boolean') {
-    return { kind: 'boolean', path, label };
+    const defaultValue = [fallback, node.default].find((value): value is boolean => typeof value === 'boolean');
+    return { kind: 'boolean', path, label, defaultValue };
   }
   const values = enumValues(node);
   if (values) {
@@ -271,12 +274,16 @@ const groupsAt = (
     }
     if (node.type === 'object' && node.properties) {
       const nested = asRecord(defaults[key] ?? node.default) ?? {};
+      /* A choice draws no title of its own, so each one inside the object is a group under its own title, after the
+         object's other settings: two choices with the same presets stay told apart. */
+      const choiceGroups: KernelSettingsGroup[] = [];
       const fields = Object.entries(node.properties).flatMap(
         ([leaf, child]): Array<KernelSettingsGroup['fields'][number]> => {
           const leafPath = [...path, leaf];
           const leafChoice = toChoiceField(leafPath, child);
           if (leafChoice) {
-            return [leafChoice];
+            choiceGroups.push({ label: leafChoice.label, fields: [leafChoice] });
+            return [];
           }
           if (child.type === 'object' && child.properties) {
             const inner = groupsAt(child.properties, leafPath, asRecord(nested[leaf] ?? child.default) ?? {});
@@ -298,6 +305,7 @@ const groupsAt = (
       if (fields.length > 0) {
         groups.push({ label: titleOf(key, node), fields });
       }
+      groups.push(...choiceGroups);
       continue;
     }
     const field = toField(path, node, defaults[key]);
@@ -552,8 +560,9 @@ export function KernelSettings({
   };
   const renderGroups = (levelGroups: readonly KernelSettingsGroup[]): React.JSX.Element[] =>
     levelGroups.map((group) => (
-      /* The menu's own group: in a drawer its label sits over its cards, as every section's does. */
-      <DropdownMenuGroup key={group.label ?? ''} aria-label={group.label}>
+      /* The menu's own group: in a drawer its label sits over its cards, as every section's does. Keyed by its first
+         setting's path, as two groups may share a title. */
+      <DropdownMenuGroup key={group.fields[0]?.path.join('.') ?? group.label ?? ''} aria-label={group.label}>
         {/* The group is named for assistive technology; its heading is for the eye. */}
         {group.label ? <DropdownMenuLabel aria-hidden='true'>{group.label}</DropdownMenuLabel> : undefined}
         {group.fields.map((field) => {
@@ -561,7 +570,9 @@ export function KernelSettings({
             return (
               <DropdownMenuSwitchItem
                 key={field.path.join('.')}
-                isChecked={valueAt(field.path) === true}
+                /* A nested switch the saved values and the view's defaults leave unset shows the schema's default,
+                   which the kernel fills in. */
+                isChecked={(valueAt(field.path) ?? field.defaultValue) === true}
                 onIsCheckedChange={(isChecked) => {
                   onChange(withSetting({ values, defaults }, field.path, isChecked));
                 }}

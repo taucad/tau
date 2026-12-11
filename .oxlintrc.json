@@ -2870,8 +2870,8 @@
     },
     {
       // Drawers that keep their own snaps or height, each by a ruling, until its owner moves it onto the primitive's:
-      // the phone workbench is the docked pane host on its site's [0.5, 1] snaps (OP50, WP7; `DrawerContent` closes it
-      // by the owned rule, `isDockedHalfFull`); the command palette is the full-height search sheet (OP95, WP4); the
+      // the phone workbench is the docked pane host on its site's [half, 1] snaps (OP50, WP7; `DrawerContent` closes it
+      // by the owned rule, `dockedLowerSnap`); the command palette is the full-height search sheet (OP95, WP4); the
       // shared-project workbench sheet keeps the snaps and height it shipped with (WP12c), carried to the final
       // verification pass.
       "files": [

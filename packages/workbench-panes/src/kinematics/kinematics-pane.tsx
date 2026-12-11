@@ -924,14 +924,28 @@ function KinematicsPushRow({
   icon,
   title,
   trailing,
+  reveal,
   children,
 }: {
   readonly icon: React.ReactNode;
   readonly title: string;
   readonly trailing: React.ReactNode;
+  /**
+   * A "Show kinematics" request for a row of the page: each new request opens the page with that row (by its test id)
+   * scrolled into view and its relation focused (the `subscribeReveal` contract).
+   */
+  readonly reveal?: Readonly<{ requestId: number; testId: string }>;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
+  /* The row a request opened the page for; a tap on the row opens it at its top. */
+  const [revealTestId, setRevealTestId] = useState<string>();
+  const [seenRequestId, setSeenRequestId] = useState<number>();
+  if (reveal !== undefined && reveal.requestId !== seenRequestId) {
+    setSeenRequestId(reveal.requestId);
+    setRevealTestId(reveal.testId);
+    setIsOpen(true);
+  }
   const triggerReference = useRef<HTMLButtonElement>(null);
   /* A workbench pane sets the pane tier (Rule 13): the row keeps the drawer row's shape at the pane's text size. */
   const isPane = useDensity() === 'pane';
@@ -948,6 +962,7 @@ function KinematicsPushRow({
           isPane && 'text-(length:--text-pane) leading-(--text-pane--line-height)',
         )}
         onClick={() => {
+          setRevealTestId(undefined);
           setIsOpen(true);
         }}
       >
@@ -960,6 +975,17 @@ function KinematicsPushRow({
         <DrawerPushPage
           data-slot='kinematics-push-page'
           title={title}
+          initialFocus={
+            revealTestId === undefined
+              ? undefined
+              : (page) => {
+                  const row = [...page.querySelectorAll<HTMLElement>('[data-testid]')].find(
+                    (candidate) => candidate.dataset['testid'] === revealTestId,
+                  );
+                  row?.scrollIntoView({ block: 'nearest' });
+                  return row?.querySelector<HTMLElement>('[data-slot=kinematics-relation]') ?? undefined;
+                }
+          }
           returnFocus={() => triggerReference.current ?? undefined}
           onBack={() => {
             setIsOpen(false);
@@ -978,24 +1004,25 @@ function KinematicsPushRow({
  * labelled card with its control open and a Followers row that pushes them as a page; the structure tree is a row that
  * pushes its page. Nothing on the page is a disclosure to open.
  */
-function KinematicsJointPage(): React.JSX.Element {
+function KinematicsJointPage({
+  revealed,
+}: {
+  /** The latest "Show kinematics" request this unit answered, with the joint it found. */
+  readonly revealed: Readonly<{ dofId: string; requestId: number }> | undefined;
+}): React.JSX.Element {
   const context = useUnitContext();
   const { dofs, mechanism, structure, term } = context;
-  if (dofs.length === 0) {
-    return (
-      <p className='px-8 py-2 text-sm text-muted-foreground'>
-        No movable joints. Every joint in this mechanism is fixed.
-      </p>
-    );
-  }
   const matching = structure.drivers.filter(
     (driver) =>
       matchesTerm(term, searchTexts(driver, context)) ||
       (structure.followersByDriver.get(driver.id) ?? []).some((dof) => matchesTerm(term, searchTexts(dof, context))),
   );
-  if (matching.length === 0) {
-    return <p className='px-8 py-2 text-sm text-muted-foreground'>No matching joints or parts</p>;
-  }
+  /* A revealed follower opens its driver's Followers page, scrolled to it and focused. */
+  const revealedDof = dofs.find((dof) => dof.id === revealed?.dofId);
+  const revealedFollower =
+    revealed !== undefined && revealedDof?.role === 'follower'
+      ? { driverId: getKinematicsRootDriver(revealedDof, dofs), dofId: revealedDof.id, requestId: revealed.requestId }
+      : undefined;
   /* Consecutive drivers without followers share one card; a driver with followers is a labelled card of its own. */
   const runs: Array<{ key: string; drivers: DegreeOfFreedom[]; followers: readonly DegreeOfFreedom[] }> = [];
   for (const driver of matching) {
@@ -1009,9 +1036,17 @@ function KinematicsJointPage(): React.JSX.Element {
   }
   const linkCount = Object.keys(mechanism.links).length;
   const jointCount = Object.keys(mechanism.joints).length;
+  /* With no joint to list, the page says why; the structure row stays under it, as fixed links still have a tree. */
+  const emptyMessage =
+    dofs.length === 0
+      ? 'No movable joints. Every joint in this mechanism is fixed.'
+      : matching.length === 0
+        ? 'No matching joints or parts'
+        : undefined;
   return (
     <CardRowContext value>
       <div data-slot='kinematics-page' className='flex flex-col gap-4 pt-2 pb-4'>
+        {emptyMessage === undefined ? null : <p className='px-8 py-2 text-sm text-muted-foreground'>{emptyMessage}</p>}
         {runs.map(({ key, drivers, followers }) => {
           if (followers.length === 0) {
             return (
@@ -1055,6 +1090,11 @@ function KinematicsJointPage(): React.JSX.Element {
                 <KinematicsPushRow
                   icon={<GitFork aria-hidden />}
                   title='Followers'
+                  reveal={
+                    revealedFollower?.driverId === driver.id
+                      ? { requestId: revealedFollower.requestId, testId: `kinematics-dof-${revealedFollower.dofId}` }
+                      : undefined
+                  }
                   trailing={
                     shown.length === followers.length ? followers.length : `${shown.length} of ${followers.length}`
                   }
@@ -1267,7 +1307,7 @@ function LiveKinematicsUnit({
         ) : (
           <UnitContext value={context}>
             {isPhonePage ? (
-              <KinematicsJointPage />
+              <KinematicsJointPage revealed={revealed} />
             ) : (
               <>
                 <KinematicsJointList

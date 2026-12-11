@@ -77,6 +77,20 @@ function SharedSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
   }
 }
 
+/**
+ * The surfaces `SharedSurface` renders, the editor included (Files opens it); with the Model view, the only ones a shared
+ * page's drawer shows. A surface the project page opens on its own (the chat, for `?archivedChats=1`) reads as the model.
+ */
+export const sharedSurfaceIds: ReadonlySet<MobilePanelId> = new Set<MobilePanelId>([
+  'parameters',
+  'files',
+  'editor',
+  'details',
+  'converter',
+  'model-tree',
+  'kinematics',
+]);
+
 /** The shared pages' phone shell: Model, Parameters and All on the bar, with no chat. */
 export const sharedSurfaceProfile: MobileSurfaceProfile = {
   destinations: ['model', 'parameters', 'all'],

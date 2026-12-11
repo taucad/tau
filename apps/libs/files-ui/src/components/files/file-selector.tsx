@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
 import { useDirectoryListing } from '@taucad/fs-client/react/use-directory-listing';
 import { classifyDirectoryListingError } from '@taucad/fs-client/directory-listing';
@@ -60,6 +60,13 @@ type FileSelectorProps = {
   readonly virtualizationThreshold?: number;
   /** Directory path to show when opened. If not provided, navigates to parent of selectedFile. */
   readonly initialPath?: string;
+  /**
+   * Whether the picker is open, for a caller that opens it from a control of its own (a row of another page): with it
+   * the picker draws no trigger. Pushed in a drawer, it stacks on the page that opened it, and Back returns there.
+   */
+  readonly isOpen?: boolean;
+  /** Called as the picker opens or closes, with `isOpen`. */
+  readonly onOpenChange?: (open: boolean) => void;
 };
 
 function useFileSelectorContextSearch(
@@ -138,13 +145,17 @@ export function FileSelector({
   virtualizationThreshold = 50,
   popoverProperties,
   initialPath,
+  isOpen,
+  onOpenChange,
 }: FileSelectorProps): React.JSX.Element {
   const fileServices = useOptionalFileServices();
   const pushHost = usePushPageHost();
   const contextSearch = useFileSelectorContextSearch(shouldIncludeDirectories ?? shouldShowDirectoriesOnly);
   const isExplicitBrowse = explicitSource !== undefined;
 
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = isOpen !== undefined;
+  const open = isOpen ?? uncontrolledOpen;
   const [listingReloadToken, setListingReloadToken] = useState(0);
   const isMobile = useIsMobile();
 
@@ -184,31 +195,45 @@ export function FileSelector({
     setListingReloadToken((n) => n + 1);
   }, []);
 
+  const prepareOpen = useCallback(() => {
+    let targetPath = '';
+    if (initialPath !== undefined) {
+      targetPath = initialPath;
+    } else if (selectedFile) {
+      const parts = selectedFile.split('/');
+      parts.pop();
+      targetPath = parts.join('/');
+    }
+    reset(targetPath);
+    setListingReloadToken(0);
+  }, [initialPath, selectedFile, reset]);
+
   const handleOpenChange = useCallback(
-    (isOpen: boolean) => {
-      setOpen(isOpen);
-      if (isOpen) {
-        let targetPath = '';
-        if (initialPath !== undefined) {
-          targetPath = initialPath;
-        } else if (selectedFile) {
-          const parts = selectedFile.split('/');
-          parts.pop();
-          targetPath = parts.join('/');
-        }
-        reset(targetPath);
-        setListingReloadToken(0);
+    (nextOpen: boolean) => {
+      setUncontrolledOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+      if (nextOpen && !isControlled) {
+        prepareOpen();
       }
     },
-    [initialPath, selectedFile, reset],
+    [isControlled, onOpenChange, prepareOpen],
   );
+
+  /* A caller that opens the picker itself: it starts at the selection's folder each time it opens. */
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (isControlled && open && !wasOpen.current) {
+      prepareOpen();
+    }
+    wasOpen.current = open;
+  }, [isControlled, open, prepareOpen]);
 
   const handleSelect = useCallback(
     (path: string) => {
       onSelect(path);
-      setOpen(false);
+      handleOpenChange(false);
     },
-    [onSelect],
+    [handleOpenChange, onSelect],
   );
 
   const selectedLabel = triggerLabel(selectedFile, shouldShowDirectoriesOnly, rootLabel);
@@ -261,16 +286,18 @@ export function FileSelector({
   if (isMobile && pushHost !== undefined) {
     return (
       <>
-        <SlotPrimitive.Slot
-          aria-haspopup='dialog'
-          aria-expanded={open}
-          data-state={open ? 'open' : 'closed'}
-          onClick={() => {
-            handleOpenChange(!open);
-          }}
-        >
-          {triggerButton}
-        </SlotPrimitive.Slot>
+        {isControlled ? null : (
+          <SlotPrimitive.Slot
+            aria-haspopup='dialog'
+            aria-expanded={open}
+            data-state={open ? 'open' : 'closed'}
+            onClick={() => {
+              handleOpenChange(!open);
+            }}
+          >
+            {triggerButton}
+          </SlotPrimitive.Slot>
+        )}
         {open ? (
           <DrawerPushPage
             data-slot='file-selector-page'
@@ -290,7 +317,7 @@ export function FileSelector({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
+        {isControlled ? null : <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>}
         {/* The drawer keeps its ground, the list's command paints none, and its rows sit in a card on it (Rule 5). */}
         <DrawerContent className='[&_[data-slot=command]]:bg-transparent'>
           {/* Mobile UI Policy, Rule 6a: Close at the start, the title centred, a hairline under the bar. */}
@@ -316,7 +343,7 @@ export function FileSelector({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+      {isControlled ? null : <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>}
       <PopoverContent {...popoverProperties} className={cn('w-75 p-0', popoverProperties?.className)}>
         {content}
       </PopoverContent>

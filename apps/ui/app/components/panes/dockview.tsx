@@ -16,7 +16,19 @@ import { dockviewStyleOverrides, tauDockviewTheme } from '@taucad/workbench-pane
 type DockviewProperties = Omit<ComponentProps<typeof DockviewReact>, 'scrollbars' | 'theme' | 'getAnnouncement'> & {
   readonly getTabIcon?: DockviewTabIconRenderer;
   readonly tabLeadingIcon?: DockviewTabProps['leadingIcon'];
+  /**
+   * Keep the tab strip under `md`. A phone dock shows no tabs, splits or strip actions (Mobile UI Policy, Rule 6a): its
+   * pane's title pill lists what the tabs held. Only the reviewed shared preview drawer opts out, where the strip is still
+   * the sheet's grab strip (`pane-header.policy.node.test.ts`).
+   */
+  readonly isTabStripKeptOnPhones?: boolean;
 };
+
+/**
+ * No dock draws its tab strip under `md`: Dockview observes the hidden header's zero height and gives that space back to
+ * the panel, so a phone keeps the mounted dock and its state without desktop tabs, splits or strip actions.
+ */
+export const phoneHiddenTabStripClass = 'max-md:[&_.dv-tabs-and-actions-container]:!hidden';
 
 const desktopDockviewStyleOverrides = isDesktopTarget()
   ? cn(
@@ -112,6 +124,7 @@ export function Dockview({
   onReady,
   rightHeaderActionsComponent,
   tabLeadingIcon,
+  isTabStripKeptOnPhones = false,
   ...properties
 }: DockviewProperties): React.JSX.Element {
   const resizeRootRef = useRef<HTMLDivElement>(null);
@@ -191,7 +204,12 @@ export function Dockview({
     <OmniScroller
       ref={resizeRootRef}
       data-resize-owner
-      className={cn('pane-resize size-full', dockviewStyleOverrides, desktopDockviewStyleOverrides)}
+      className={cn(
+        'pane-resize size-full',
+        dockviewStyleOverrides,
+        desktopDockviewStyleOverrides,
+        !isTabStripKeptOnPhones && phoneHiddenTabStripClass,
+      )}
       viewportSelector='.dv-tabs-container'
       onClick={handleTabClick}
     >

@@ -3,6 +3,7 @@ import {
   heldRevealLifetimeMilliseconds,
   runWhenRendered,
   subscribeWorkbenchFileReveal,
+  subscribeWorkbenchNewFile,
 } from '#routes/w.$workspace.$project/workbench-reveal.js';
 import { useLargeObjectPending, useProjectAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
@@ -1300,6 +1301,33 @@ export const ChatEditorFileTree = memo(function ({
     },
     [allPaths, focusedItem, selectedItems, tree],
   );
+
+  /* A new file another pane handed over (the phone Editor's New file): this pane's own naming field, in that folder. */
+  useEffect(() => {
+    if (readOnly) {
+      return undefined;
+    }
+    let cancelFocus: (() => void) | undefined;
+    const unsubscribe = subscribeWorkbenchNewFile(editorRef, ({ parentPath }) => {
+      const parts = parentPath.split('/').filter(Boolean);
+      const folders = parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+      if (folders.length > 0) {
+        setExpandedItems((previous) => [...new Set([...previous, ...folders])]);
+      }
+      setPendingFile({ parentPath, extension: 'txt', defaultName: '', content: '', error: undefined });
+      /* The field renders once its folder's listing has, in a drawer that may still be opening (inert until it has):
+       * it takes focus as soon as it can hold it, as it does from the pane's own ⋯. */
+      cancelFocus?.();
+      cancelFocus = runWhenRendered(() => {
+        const input = pendingFileInputRef.current;
+        input?.focus({ preventScroll: true });
+        return input !== null && document.activeElement === input ? () => undefined : undefined;
+      });
+    });
+    /* The focus wait outlives a re-subscription (a development remount takes the held request in the first run), and
+     * lapses by itself: an unmounted pane's field never renders. */
+    return unsubscribe;
+  }, [editorRef, readOnly, setExpandedItems]);
 
   const handleCreateFolder = useCallback(() => {
     // Determine parent path from the visible single selection first, then focused item.

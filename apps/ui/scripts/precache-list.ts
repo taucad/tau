@@ -363,12 +363,12 @@ export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-sc
 
 /**
  * The kernel wasm files, by name prefix: packs, which the kernel pack store keeps (Q2 A), never the catalogue. Every
- * other wasm file is tool wasm (S4: esbuild, the importers and codecs, the OpenSCAD language service, the terminal), so
+ * other wasm file is tool wasm (S4: esbuild, the importers and codecs, the OpenSCAD language service, the terminal, the
+ * GeoSpec engine that only the exact measurement worker and the GeoSpec runner load), so
  * a new wasm file the list does not name enters the catalogue and its budget catches it. The kernel asset index (KA1,
  * `tau-kernel-assets.json`) replaces this list once the build writes one.
  */
 export const kernelWasmPrefixes = [
-  'geospec_engine_native-',
   'kcl_wasm_lib_bg-',
   'libcascade_kcl-',
   'manifold-',

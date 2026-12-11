@@ -25,9 +25,9 @@
     }
   },
   "catalogue": {
-    "files": 2427,
-    "bytes": 177971523,
-    "brotliBytes": 50693640
+    "files": 2428,
+    "bytes": 195527537,
+    "brotliBytes": 55903358
   },
   "catalogueLimits": {
     "tolerance": 0.03,

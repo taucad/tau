@@ -48,6 +48,8 @@ vi.mock('dockview-react', async () => {
               activeGroup: { element },
               element,
               onDidActivePanelChange: () => ({ dispose: () => undefined }),
+              onDidRemovePanel: () => ({ dispose: () => undefined }),
+              onDidLayoutChange: () => ({ dispose: () => undefined }),
               get width() {
                 return dockviewSize.width;
               },

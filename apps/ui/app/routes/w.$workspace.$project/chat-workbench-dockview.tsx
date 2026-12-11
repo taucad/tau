@@ -76,6 +76,8 @@ import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime, idPref
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { useProject } from '#hooks/use-project.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { keepPhoneArrangement } from '#components/panes/phone-arrangement.js';
+import type { WorkbenchLaneNode, WorkbenchLaneTab } from '@taucad/workbench';
 import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import type { DockviewTabIconRenderer } from '#components/panes/dockview-tab.js';
 import { DockviewPaneAction } from '#components/panes/dockview-pane-action.js';
@@ -2300,22 +2302,41 @@ export const WorkbenchDockview = memo(function ({
 
   const workbenchOpen = useSelector(editorRef, (state) => state.context.panelState.desktopLayout.workbenchOpen);
 
-  const ports = useMemo<WorkbenchAdapterPorts>(
-    () => ({
+  const ports = useMemo<WorkbenchAdapterPorts>(() => {
+    /* A phone never writes the saved arrangement (Rule 14): its Editor shows one file of the desktop's workbench, so
+     * every node this dock reports on a phone is the record's own. */
+    const arrangement = keepPhoneArrangement<WorkbenchLaneTab>('none', isMobile && profile === 'editor');
+    const keep = <Node extends WorkbenchLaneNode | false | undefined>(node: Node): Node =>
+      (node === false || node === undefined ? node : arrangement.report(node)) as Node;
+    return {
       editor: editorRef,
       projectId,
       profile,
       isMobile,
-      controller: layoutController,
-      connectWorkbench,
+      controller: {
+        registerWorkbench: (apply) =>
+          layoutController.registerWorkbench((node, applied) => {
+            arrangement.shown(node);
+            apply(node, (landed) => {
+              applied(keep(landed));
+            });
+          }),
+        personWorkbenchChanged: (node) => {
+          layoutController.personWorkbenchChanged(arrangement.report(node));
+        },
+      },
+      connectWorkbench: (opener, activateFile) =>
+        connectWorkbench(
+          (panelId) => keep(opener(panelId)),
+          activateFile === undefined ? undefined : (path) => keep(activateFile(path)),
+        ),
       setWorkbenchOpen,
       navigate: requestEditorNavigation,
       dock: workbenchDockOperations[profile],
       connectBrowser: profile === 'shared' ? undefined : connectWorkbenchBrowser,
       connectAgentSignIns: profile === 'shared' ? undefined : connectWorkbenchAgentSignIns,
-    }),
-    [connectWorkbench, editorRef, isMobile, layoutController, profile, projectId, setWorkbenchOpen],
-  );
+    };
+  }, [connectWorkbench, editorRef, isMobile, layoutController, profile, projectId, setWorkbenchOpen]);
 
   /* The Dockview reaches its adapter through this ref callback (I1, react-policy 5.5): once Dockview is ready the
    * adapter holds its `DockviewApi` until the ref's cleanup, and owns every listener on it and on the editor. */

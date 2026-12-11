@@ -194,3 +194,71 @@ test('locates a compiler diagnostic in the author file that caused it', async ()
   expect(reported).toMatch(/main\.cs:3:\d+/u);
   await target.writeArtifact('picogk-browser-diagnostic.txt', `${reported}\n`);
 });
+
+test('runs a model that uses the framework APIs authors reach for', async () => {
+  await openExample('boolean-shell');
+  /*
+   * The browser compiles against the whole framework reference pack but runs a trimmed runtime. Each
+   * line names an API the host's own code would not keep: a `List<T>` collection expression compiles to
+   * CollectionsMarshal, and the rest are concurrent collections, Parallel, Vector128 and UTF8Encoding.
+   * A framed scene with no issues proves the runtime ships every one of them.
+   */
+  const model = [
+    'using System.Collections.Concurrent;',
+    'using System.Numerics;',
+    'using System.Runtime.Intrinsics;',
+    'using System.Text;',
+    'using PicoGK;',
+    '',
+    'Library.Go(0.7f, () =>',
+    '{',
+    '    List<float> radii = [24.0f, 20.0f];',
+    '    var sizes = new ConcurrentDictionary<int, float>();',
+    '    Parallel.ForEach(radii, radius => sizes.TryAdd((int)radius, radius));',
+    '    var scale = Vector128.Create(1.0f).GetElement(0) * new UTF8Encoding(false).GetByteCount("a");',
+    '    using var outer = Voxels.voxSphere(Vector3.Zero, sizes[24] * scale);',
+    '    using var inner = Voxels.voxSphere(Vector3.Zero, sizes[20] * scale);',
+    '    Library.oViewer().Add(outer - inner);',
+    '});',
+    '',
+  ].join('\n');
+  await writeWorkbenchFile('main.cs', model);
+  expect(await readWorkbenchTree(), 'the edit reached the project').toMatchObject({ '/main.cs': model });
+  await target.reload();
+  await target.expectVisible(selectors.getByTestId('cad-viewer-canvas-region').getByCss('canvas').first(), firstFrame);
+  await target.expectGeometryFramed();
+  await target.expectCount(selectors.getByRole('button', { name: /^Build failed\. Issues: /u }), 0);
+});
+
+test('refuses a framework API the browser runtime does not ship, at the line that uses it', async () => {
+  await openExample('boolean-shell');
+  // Regex stays trimmed to what the host uses, so its `Matches` is missing at run time.
+  const model = [
+    'using System.Numerics;',
+    'using System.Text.RegularExpressions;',
+    'using PicoGK;',
+    '',
+    'Library.Go(0.7f, () =>',
+    '{',
+    '    var count = Regex.Matches("24 20", "[0-9]+").Count;',
+    '    using var sphere = Voxels.voxSphere(Vector3.Zero, 10.0f * count);',
+    '    Library.oViewer().Add(sphere);',
+    '});',
+    '',
+  ].join('\n');
+  await writeWorkbenchFile('main.cs', model);
+  expect(await readWorkbenchTree(), 'the edit reached the project').toMatchObject({ '/main.cs': model });
+  await target.reload();
+  const segment = selectors.getByRole('button', { name: /^Build failed\. Issues: /u }).first();
+  await target.expectVisible(segment, firstFrame);
+  if ((await target.getAttribute(segment, 'aria-expanded')) !== 'true') {
+    await target.click(segment);
+  }
+  const issues = selectors.getByRole('region', { name: 'Issues', exact: true });
+  await target.expectVisible(issues, 30_000);
+  await target.expectVisible(issues.getByText('is not available in the browser', { exact: false }), 30_000);
+  const reported = (await target.textContent(issues)) ?? '';
+  expect(reported).toContain("'System.Text.RegularExpressions.Regex.Matches' is not available in the browser");
+  expect(reported).toMatch(/main\.cs:7:\d+/u);
+  await target.writeArtifact('picogk-browser-runtime-gap.txt', `${reported}\n`);
+});

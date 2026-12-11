@@ -74,6 +74,7 @@
   <ItemGroup Condition="'$(TauParityMode)' == 'dynamic'">
     <Compile Include="../Tau.PicoGK.Worker/CompilationService.cs" />
     <Compile Include="../Tau.PicoGK.Worker/Protocol.cs" />
+    <Compile Include="../Tau.PicoGK.Worker/RuntimeSurface.cs" />
     <Reference Include="PicoVoxel.Sdf.Generator" HintPath="$(TauPicoGKGeneratorPath)" />
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(TauPicoGKRoslynRoot)/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(TauPicoGKRoslynRoot)/Microsoft.CodeAnalysis.CSharp.dll" />

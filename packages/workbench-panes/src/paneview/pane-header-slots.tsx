@@ -28,6 +28,8 @@ export type PaneHeaderSlotName = 'title' | 'end';
 export type PaneHeaderTitleProperties = Omit<ComponentProps<'button'>, 'children' | 'title'> & {
   /** The title the control shows. */
   readonly title: string;
+  /** A glyph before the title, such as the shown model's file icon. */
+  readonly leading?: ReactNode;
 };
 
 type PaneHeaderSlotsValue = Readonly<{
@@ -192,13 +194,14 @@ export function PaneHeaderFill({
  * </PaneHeaderFill>
  * ```
  */
-export function PaneHeaderTitle({ title, className, ...properties }: PaneHeaderTitleProperties): ReactNode {
+export function PaneHeaderTitle({ title, leading, className, ...properties }: PaneHeaderTitleProperties): ReactNode {
   const renderTitle = useContext(PaneHeaderSlotsContext)?.renderTitle;
   if (renderTitle !== undefined) {
-    return renderTitle({ title, className, ...properties });
+    return renderTitle({ title, leading, className, ...properties });
   }
   return (
     <Button type='button' variant='outline' className={cn('min-w-0', className)} {...properties}>
+      {leading}
       <span className='min-w-0 truncate'>{title}</span>
     </Button>
   );

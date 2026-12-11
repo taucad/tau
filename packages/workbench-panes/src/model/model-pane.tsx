@@ -16,6 +16,7 @@ import type {
 } from '#model/model-unit-section.jsx';
 import {
   ExplorerEmptyState,
+  HostedModelUnitActions,
   ModelPaneviewHeader,
   ModelPaneviewPanel,
   ModelPropertiesPaneviewHeader,
@@ -23,6 +24,8 @@ import {
 } from '#model/model-unit-section.jsx';
 import { isPreviewablePart } from '#model/visible-components.js';
 import { Paneview } from '#paneview/paneview.jsx';
+import { HostedUnitPane } from '#paneview/hosted-unit.jsx';
+import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
 import { paneviewAttachedSurfaceStyleOverrides, paneviewHeaderSize } from '#paneview/paneview-header.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 
@@ -245,7 +248,7 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
           {units.length === 0 ? (
             <ExplorerEmptyState />
           ) : (
-            <ModelPaneview
+            <ModelUnits
               paneviewApiRef={paneviewApiRef}
               units={units}
               query={query}
@@ -259,20 +262,77 @@ export function ModelPane({ onRequestOpen }: { readonly onRequestOpen?: () => vo
   );
 }
 
-function ModelPaneview({
-  paneviewApiRef,
-  units,
-  query,
-  revealTarget,
-  onReveal,
-}: {
+type ModelUnitsProperties = {
   /** Filled with the Paneview's api once it is ready, for the text-size floors the pane keeps. */
   readonly paneviewApiRef: React.RefObject<PaneviewApi | undefined>;
   readonly units: readonly WorkbenchUnit[];
   readonly query: string;
   readonly revealTarget: ModelComponentRevealTarget | undefined;
   readonly onReveal: (target: ModelComponentTarget) => void;
-}): React.JSX.Element {
+};
+
+/**
+ * The entries' trees: under a hosted header (a phone drawer) the shared hosted-unit pane with one model's tree filling
+ * the drawer and its parts' properties a page of each part's ⋯ menu; elsewhere a section per entry and Properties.
+ *
+ * @param properties - The entries, the filter and the reveal.
+ * @returns The trees.
+ */
+function ModelUnits(properties: ModelUnitsProperties): React.JSX.Element {
+  const isHosted = useIsPaneHeaderHosted();
+  if (isHosted) {
+    return <HostedModelTree {...properties} />;
+  }
+  return <ModelPaneview {...properties} />;
+}
+
+/**
+ * One model's tree under a hosted header, with the model pill when there are several (Mobile UI Policy, Rule 14).
+ *
+ * @param props - The entries, the filter and the reveal.
+ * @returns The hosted tree.
+ */
+function HostedModelTree({
+  units,
+  query,
+  revealTarget,
+  onReveal,
+}: Omit<ModelUnitsProperties, 'paneviewApiRef'>): React.JSX.Element {
+  return (
+    <HostedUnitPane units={units} description='Choose the model whose parts to show.' request={revealTarget}>
+      {({ entryPath, graphicsRef }) => (
+        <>
+          {graphicsRef === undefined ? null : (
+            <PaneHeaderFill name='end'>
+              <HostedModelUnitActions entryPath={entryPath} graphicsRef={graphicsRef} />
+            </PaneHeaderFill>
+          )}
+          <div data-slot='model-hosted-unit' className='size-full min-h-0'>
+            <ModelPaneviewPanel
+              key={entryPath}
+              params={{
+                entryPath,
+                graphicsRef,
+                query,
+                revealTarget: revealTarget?.entryPath === entryPath ? revealTarget : undefined,
+                onReveal,
+                isHosted: true,
+              }}
+            />
+          </div>
+        </>
+      )}
+    </HostedUnitPane>
+  );
+}
+
+function ModelPaneview({
+  paneviewApiRef,
+  units,
+  query,
+  revealTarget,
+  onReveal,
+}: ModelUnitsProperties): React.JSX.Element {
   const source = useWorkbenchPanesHost().model;
   const usePanelLayout = source?.usePanelLayout ?? useDefaultLayout;
   const { savedState, connectApi } = usePanelLayout();

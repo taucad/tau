@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { ReactNode } from 'react';
 import type { ActorRefFrom } from 'xstate';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ExportSource } from '#export/export-source.js';
@@ -41,6 +42,13 @@ export type WorkbenchPanesHost = Readonly<{
    * @returns Releases the claim.
    */
   claimUnits?: (entryPaths: readonly string[]) => () => void;
+  /**
+   * The entry of the model on screen (the stage's shown view), or `undefined` when none shows one. A pane that shows one
+   * model at a time follows it. A hook: it is called during render.
+   */
+  useStageEntryPath?: () => string | undefined;
+  /** An entry's file icon, for its row in a pane's model list and its title pill; a generic file glyph without it. */
+  renderUnitIcon?: (entryPath: string) => ReactNode;
   kinematics?: KinematicsSource;
   parameters?: ParametersSource;
   model?: ModelSource;

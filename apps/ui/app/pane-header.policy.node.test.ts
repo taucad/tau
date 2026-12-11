@@ -230,8 +230,9 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     expect(start, 'MobilePane is in the phone shell').toBeGreaterThan(-1);
     const wrapper = shellSource.slice(start, shellSource.indexOf('\n}\n', start));
     expect(wrapper).toContain('<PaneHeader title={title} />');
-    // The header and the body share the header's slots, so a body can hand its actions to the bar's ⋯.
-    const slots = wrapper.indexOf('<PaneHeaderSlots>');
+    // The header and the body share the header's slots, so a body can hand its actions to the bar's ⋯ and its model
+    // pill to the title, drawn as the chrome title capsule.
+    const slots = wrapper.indexOf('<PaneHeaderSlots renderTitle={renderPaneTitleCapsule}>');
     expect(slots, 'MobilePane scopes its header and body in PaneHeaderSlots').toBeGreaterThan(-1);
     expect(slots).toBeLessThan(wrapper.indexOf('<PaneHeader title={title} />'));
     expect(wrapper.indexOf('</PaneHeaderSlots>')).toBeGreaterThan(wrapper.indexOf('</FloatingPanelContentBody>'));

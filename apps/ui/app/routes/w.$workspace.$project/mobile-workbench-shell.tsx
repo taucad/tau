@@ -17,7 +17,8 @@ import type { DockviewApi } from 'dockview-react';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { ChatInterfaceNav, surfaceTitle } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import type { SurfaceGroup } from '#routes/w.$workspace.$project/chat-interface-nav.js';
-import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
+import { renderPaneTitleCapsule, TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
+import { StageEntryProvider } from '#routes/w.$workspace.$project/stage-entry.js';
 import type { ViewerFileActions } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { PaneWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import type { ProjectWaitShape } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
@@ -114,7 +115,7 @@ export function MobilePane({
       <FloatingPanelContent>
         {/* The header hosts the body's contextual actions: a body hands them to the bar's ⋯ (`PaneHeaderMenuFill`)
             instead of drawing a toolbar of its own under the header (Rule 6a). */}
-        <PaneHeaderSlots>
+        <PaneHeaderSlots renderTitle={renderPaneTitleCapsule}>
           <PaneHeader title={title} />
           <FloatingPanelContentBody className='flex min-h-0 flex-col overflow-hidden p-0'>
             <Suspense fallback={<MobileSurfaceWait id={id} />}>{children}</Suspense>
@@ -608,7 +609,7 @@ export function MobileWorkbenchShell({
         {stage}
       </div>
 
-      {wrapSheet ? wrapSheet(sheet) : sheet}
+      <StageEntryProvider viewerApi={viewerApi}>{wrapSheet ? wrapSheet(sheet) : sheet}</StageEntryProvider>
 
       {/* Navigation: floating at the bottom, hidden under an open drawer (OP50) and under the keyboard (OP11). */}
       <NavigationDock ref={navigationRef}>

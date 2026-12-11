@@ -142,7 +142,18 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   // Hosted-guarded panes.
   [
     'packages/workbench-panes/src/parameters/parameters-pane.tsx',
-    { reason: 'hosted-guarded', why: 'Parameters: one model with a title pill under a hosted header' },
+    { reason: 'hosted-guarded', why: 'Parameters: the shared hosted-unit pane under a hosted header' },
+  ],
+  [
+    'packages/workbench-panes/src/model/model-pane.tsx',
+    {
+      reason: 'hosted-guarded',
+      why: 'Model tree: the shared hosted-unit pane under a hosted header; Properties is a page of the part ⋯ menu',
+    },
+  ],
+  [
+    'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
+    { reason: 'hosted-guarded', why: 'Kinematics: the shared hosted-unit pane under a hosted header' },
   ],
   // Phone-projected docks.
   [
@@ -154,24 +165,6 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     },
   ],
   // Pending: each change named here removes its entry.
-  [
-    'packages/workbench-panes/src/model/model-pane.tsx',
-    {
-      reason: 'pending-pr3a',
-      why: 'Model tree stacks one section per model plus Properties',
-      evidence: stacksSectionsOnPhone,
-    },
-  ],
-  [
-    'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
-    {
-      reason: 'pending-pr3a',
-      /* Under a hosted header it already shows one unit (`units.length > 0 && isHosted`), a guard the hosted-guard
-       * check does not read; pr3a moves the entry with the Model tree's. */
-      why: 'Kinematics stacks one section per model off a hosted header',
-      evidence: stacksSectionsOnPhone,
-    },
-  ],
   [
     `${projectRoute}/chat-console.tsx`,
     { reason: 'pending-pr3b', why: 'Console stacks one section per model', evidence: stacksSectionsOnPhone },

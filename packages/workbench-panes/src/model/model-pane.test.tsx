@@ -6,6 +6,7 @@ import type { WorkbenchUnit } from '#host/workbench-host.jsx';
 import { ModelPane } from '#model/model-pane.jsx';
 import type { ModelComponentTarget, ModelSource } from '#model/model-source.js';
 import { createGraphicsRefForUnit, createNode, ModelHost } from '#model/model.test-utils.jsx';
+import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
 
 const mocks = vi.hoisted(() => ({
   paneApis: new Map<string, { setExpanded: ReturnType<typeof vi.fn> }>(),
@@ -459,5 +460,39 @@ describe('ModelPane', () => {
     renderPane({ units: [{ entryPath: 'model.glb', graphicsRef }] });
 
     expect(screen.queryByRole('button', { name: 'glb_part' })).not.toBeInTheDocument();
+  });
+
+  it('should fill a hosted header with one model and its pill, with no sections or Properties section', () => {
+    const units = [
+      {
+        entryPath: 'src/main.ts',
+        graphicsRef: createGraphicsRefForUnit('src/main.ts', [createNode(firstComponentId, 'main_part')]),
+      },
+      {
+        entryPath: 'src/lid.ts',
+        graphicsRef: createGraphicsRefForUnit('src/lid.ts', [createNode(secondComponentId, 'lid_part')]),
+      },
+    ];
+    render(
+      <ModelHost units={units}>
+        <PaneHeaderSlots>
+          <header data-testid='host-header'>
+            <PaneHeaderSlot name='title'>
+              <h2>Model tree</h2>
+            </PaneHeaderSlot>
+            <PaneHeaderSlot name='end' />
+          </header>
+          <ModelPane />
+        </PaneHeaderSlots>
+      </ModelHost>,
+    );
+
+    expect(screen.queryByTestId('model-paneview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Properties' })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('host-header')).getByRole('button', { name: 'Model: src/main.ts' }),
+    ).toHaveTextContent('main.ts');
+    expect(screen.getByRole('region', { name: 'Model unit src/main.ts' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Model unit src/lid.ts' })).not.toBeInTheDocument();
   });
 });

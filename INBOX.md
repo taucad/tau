@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T06:25:19.282Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T06:26:36.536Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (16 of 20)
 
@@ -36,7 +36,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 157 | 2026-12-09 | 2026-12-16 |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 158 | 2026-12-09 | 2026-12-16 |
 
 <details>
 <summary>32 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>

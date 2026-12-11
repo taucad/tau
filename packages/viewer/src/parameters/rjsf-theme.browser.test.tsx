@@ -218,69 +218,71 @@ describe('Parameters theme computed styles', () => {
     }
   });
 
-  it('draws a phone info glyph inside the name line and a slider with the text field outline and a neutral fill', async () => {
-    const manifest = {
-      bindings: {
-        '/width': {
-          parameter: { value: 'width', stability: 'stable' },
-          schema: { resource: 'urn:taucad:test:parameters', pointer: '/properties/width' },
-          representation: 'binary64',
-          optional: false,
-          nullable: false,
-          unit: 'mm',
-          sourceUnitCapability: 'change-source-unit:preserve-size:v1',
-          quantityKind: 'http://qudt.org/vocab/quantitykind/Length',
-          space: 'linear',
-          constraints: { minimum: 0, maximum: 200 },
-        },
+  /** A number field whose unit Tau inferred, so its name line draws the info glyph. */
+  const inferredWidthManifest = {
+    bindings: {
+      '/width': {
+        parameter: { value: 'width', stability: 'stable' },
+        schema: { resource: 'urn:taucad:test:parameters', pointer: '/properties/width' },
+        representation: 'binary64',
+        optional: false,
+        nullable: false,
+        unit: 'mm',
+        sourceUnitCapability: 'change-source-unit:preserve-size:v1',
+        quantityKind: 'http://qudt.org/vocab/quantitykind/Length',
+        space: 'linear',
+        constraints: { minimum: 0, maximum: 200 },
       },
-      bindingDeclarations: {
-        '/width': {
-          unit: 'mm',
-          provenance: {
-            unit: {
-              origin: 'inferred',
-              producer: 'test',
-              sourceRevision: 'source',
-              profile: 'tau-educated-defaults-v1',
-              rule: 'name-token-length-v1',
-              evidence: 'width',
-            },
+    },
+    bindingDeclarations: {
+      '/width': {
+        unit: 'mm',
+        provenance: {
+          unit: {
+            origin: 'inferred',
+            producer: 'test',
+            sourceRevision: 'source',
+            profile: 'tau-educated-defaults-v1',
+            rule: 'name-token-length-v1',
+            evidence: 'width',
           },
         },
       },
-      provenance: {},
-      source: { id: 'replicad', version: 'test', revision: 'source', capability: 'json-structure' },
-    } as unknown as ParameterManifest;
-    function PhoneDrawer(): React.JSX.Element {
-      const pages = usePushPageHostState();
-      return (
-        <PushPageHostProvider value={pages.host}>
-          <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
-            <TooltipProvider>
-              <Parameters
-                parameters={{}}
-                defaultParameters={{ width: 100, label: 'Hello' }}
-                jsonSchema={{
-                  type: 'object',
-                  properties: {
-                    width: { type: 'number', default: 100, minimum: 0, maximum: 200 },
-                    label: { type: 'string', default: 'Hello' },
-                  },
-                }}
-                units={{ length: { displaySymbol: 'mm' } }}
-                parameterManifest={manifest}
-                parameterEdit={{ kind: 'transient' }}
-                enableSearch={false}
-                onParametersChange={vi.fn()}
-              />
-            </TooltipProvider>
-            <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
-          </div>
-        </PushPageHostProvider>
-      );
-    }
+    },
+    provenance: {},
+    source: { id: 'replicad', version: 'test', revision: 'source', capability: 'json-structure' },
+  } as unknown as ParameterManifest;
+  /** The Parameters pane in a phone drawer that hosts pushed pages. */
+  function PhoneDrawer(): React.JSX.Element {
+    const pages = usePushPageHostState();
+    return (
+      <PushPageHostProvider value={pages.host}>
+        <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
+          <TooltipProvider>
+            <Parameters
+              parameters={{}}
+              defaultParameters={{ width: 100, label: 'Hello' }}
+              jsonSchema={{
+                type: 'object',
+                properties: {
+                  width: { type: 'number', default: 100, minimum: 0, maximum: 200 },
+                  label: { type: 'string', default: 'Hello' },
+                },
+              }}
+              units={{ length: { displaySymbol: 'mm' } }}
+              parameterManifest={inferredWidthManifest}
+              parameterEdit={{ kind: 'transient' }}
+              enableSearch={false}
+              onParametersChange={vi.fn()}
+            />
+          </TooltipProvider>
+          <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+        </div>
+      </PushPageHostProvider>
+    );
+  }
 
+  it('draws a phone info glyph inside the name line and a slider with the text field outline and a neutral fill', async () => {
     await page.viewport(390, 844);
     try {
       render(<PhoneDrawer />);
@@ -325,6 +327,44 @@ describe('Parameters theme computed styles', () => {
       };
       expect(fill).toBe(colourOf('--foreground'));
       expect(fill).not.toBe(colourOf('--primary'));
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  });
+
+  it('gives the phone info glyph the full 44px target under a coarse pointer, clear of the value field, in a 44px row', async () => {
+    await commands.emulateCoarsePointer(true);
+    await page.viewport(390, 844);
+    try {
+      render(<PhoneDrawer />);
+      const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+      const title = glyph.closest('[data-slot=row-label-title]') ?? glyph.parentElement!;
+      const row = screen
+        .getByRole('group', { name: 'Parameter: Width' })
+        .closest<HTMLElement>('[data-slot=parameter-field]')!;
+      const glyphBox = glyph.getBoundingClientRect();
+      // WCAG 2.5.8's 24px drawn minimum, held inside the 20px name line, so the row stays the 44px touch row.
+      expect(glyphBox.width).toBe(24);
+      expect(glyphBox.height).toBe(24);
+      expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(20);
+      expect(row.getBoundingClientRect().height).toBe(44);
+
+      // Rule 1: the shared invisible target reaches 44px on both axes, centred on the glyph.
+      const target = getComputedStyle(glyph, '::after');
+      expect(target.content).toBe('""');
+      expect(target.width).toBe('44px');
+      expect(target.height).toBe('44px');
+      const reach = (44 - glyphBox.width) / 2;
+      const centreY = glyphBox.top + glyphBox.height / 2;
+      expect(document.elementFromPoint(glyphBox.left - reach + 1, centreY)).toBe(glyph);
+      expect(document.elementFromPoint(glyphBox.right + reach - 1, centreY)).toBe(glyph);
+
+      // The target never reaches the row's value field: a tap on the field's edge is the field's.
+      const field = row.querySelector<HTMLElement>('[data-slot=slider-input]')!;
+      expect(glyphBox.right + reach).toBeLessThanOrEqual(field.getBoundingClientRect().left);
+      // It stays inside its own row on the block axis.
+      expect(centreY - 22).toBeGreaterThanOrEqual(row.getBoundingClientRect().top - 0.5);
+      expect(centreY + 22).toBeLessThanOrEqual(row.getBoundingClientRect().bottom + 0.5);
     } finally {
       await page.viewport(1440, 900);
     }

@@ -465,10 +465,31 @@ function FloatingPanelContent({ children, className, errorFallback }: FloatingPa
 }
 
 /**
+ * The flex items of a drawer bar's side: its children, looking through every `display: contents` wrapper (the slot a
+ * pane fills, the grab strip around what it hands over), which lays its own children out in the side's row.
+ *
+ * @param parent - The side, or a wrapper inside it.
+ * @returns The side's flex items.
+ */
+function sideItems(parent: Element): HTMLElement[] {
+  return [...parent.children].flatMap((child) => {
+    if (getComputedStyle(child).display === 'contents') {
+      return sideItems(child);
+    }
+    return child instanceof HTMLElement ? [child] : [];
+  });
+}
+
+/**
  * Holds a drawer bar's two sides at the width of the wider one, so the title column sits on the bar's centre line
- * whatever Close and the actions measure (Rule 6a). Each side is measured by its content, through a range over it that
- * also counts what a pane hands to the header's slots, and both sides take the larger width as their minimum. It
+ * whatever Close and the actions measure (Rule 6a). Each side is measured by its flex items, what a pane hands to the
+ * header's slots included, and both sides take the larger width as their minimum. It
  * measures again when a side's content changes or the bar resizes, never at pointer rate.
+ *
+ * A flex item that draws nothing along the row (a pane's action group whose actions all render nothing, such as the
+ * Editor's while no wait shows) is collapsed out of the row (`data-pane-header-collapsed`), so it takes no 8px gap and
+ * the side measures what it shows: an empty child never pushes the title off the centre line. Each measure first
+ * restores every collapsed item, so one that gains content shows again. An absolutely placed child is no flex item.
  *
  * @param barRef - The drawer bar.
  * @param isEnabled - Whether the header is a drawer bar.
@@ -485,13 +506,38 @@ function useSymmetricSides(barRef: React.RefObject<HTMLElement | null>, isEnable
         ':scope > * > [data-slot=header-bar-start], :scope > * > [data-slot=header-bar-end]',
       ),
     ];
+    /* From the side's first drawn flex item to its last, gaps included. Not a range over the side: a range's box leaves
+       out the children of a `display: contents` slot in some Chromium versions, so what a pane handed over went
+       unmeasured. */
     const contentWidth = (side: HTMLElement): number => {
-      const range = document.createRange();
-      range.selectNodeContents(side);
-      // A DOM without layout (jsdom) has no range geometry.
-      return typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : 0;
+      const boxes = sideItems(side)
+        .filter((item) => item.dataset['paneHeaderCollapsed'] === undefined)
+        .map((item) => item.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      if (boxes.length === 0) {
+        return 0;
+      }
+      return Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left));
+    };
+    const collapseEmptyItems = (): void => {
+      // A DOM without layout (jsdom) measures every box at zero, so it collapses nothing.
+      if (bar.getBoundingClientRect().width === 0) {
+        return;
+      }
+      const items = sides.flatMap((side) => sideItems(side));
+      for (const item of items) {
+        delete item.dataset['paneHeaderCollapsed'];
+      }
+      const empty = items.filter((item) => {
+        const { position } = getComputedStyle(item);
+        return position !== 'absolute' && position !== 'fixed' && item.getBoundingClientRect().width === 0;
+      });
+      for (const item of empty) {
+        item.dataset['paneHeaderCollapsed'] = '';
+      }
     };
     const measure = (): void => {
+      collapseEmptyItems();
       const width = `${Math.max(0, ...sides.map((side) => contentWidth(side)))}px`;
       for (const side of sides) {
         if (side.style.minWidth !== width) {
@@ -659,6 +705,8 @@ function PaneHeader({
           'group/floating-panel-content-header relative flex shrink-0 items-center border-b',
           // A drawer bar: a 60px row over its own hairline, inset 16px on both sides, as every drawer's header is.
           'h-(--drawer-ruled-bar-height)! px-4',
+          // A side's flex item that draws nothing takes no gap (`useSymmetricSides`).
+          '[&_[data-pane-header-collapsed]]:hidden',
           'fade-row',
           paneSurfaceClass.header,
           className,

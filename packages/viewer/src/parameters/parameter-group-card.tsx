@@ -404,8 +404,11 @@ export function ParameterInfo({
     );
   }
 
-  /* A glyph in a text line: a 16px circle (24px under a coarse pointer, WCAG 2.5.8's drawn minimum) whose negative block
-   * margin keeps the name line at 20px, so a row with one is no taller; its tap target reaches 32px (`touch-target`). */
+  /* A glyph in a text line: a 14px glyph on an unfilled 16px circle (24px under a coarse pointer, WCAG 2.5.8's drawn
+   * minimum) whose negative block margin keeps the name line at 20px, so a row with one is no taller. Under a coarse
+   * pointer its invisible target reaches the full 44px (`touch-target`, Rule 1): 10px of reach on each side. The 44px
+   * row holds it on the block axis; on the inline axis its 4px end margin plus the line's 6px gap keeps that reach
+   * off the reset button beside it, and the row's 8px gap keeps it off the value field when the name truncates. */
   const glyph = (
     <Button
       ref={triggerReference}
@@ -419,7 +422,7 @@ export function ParameterInfo({
       aria-label={label}
       aria-haspopup={canPush ? 'dialog' : undefined}
       aria-expanded={canPush ? isOpen : undefined}
-      className='relative z-10 -my-0.5 text-muted-foreground touch-reach-1 hover:bg-transparent hover:text-foreground'
+      className='relative z-10 -my-0.5 text-muted-foreground touch-reach-2.5 hover:bg-transparent hover:text-foreground pointer-coarse:mr-1'
       onClick={
         canPush
           ? () => {

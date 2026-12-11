@@ -464,11 +464,11 @@ const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']
 
 /**
  * Why a file of the client output stays out of the catalogue: a source map, a `.data` file, build metadata
- * (`.vite/`, `tau-asset-receipt.json`, `tau-kernel-assets.json`, the `assets/tau-module-graph-*.json` module graphs, which no page loads), the
- * worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The build writes the
- * catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while `check-critical-budget.mts`
- * enumerates the compressed output, so a twin is never a catalogue file: the server picks it by content negotiation
- * for its original's URL.
+ * (`.vite/`, `tau-asset-receipt.json`, `tau-kernel-assets.json`, the `assets/tau-module-graph-*.json` module graphs,
+ * which no page loads), the worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The
+ * build writes the catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while
+ * `check-critical-budget.mts` enumerates the compressed output, so a twin is never a catalogue file: the server picks
+ * it by content negotiation for its original's URL.
  *
  * @param url - A root-relative URL of the client output.
  * @param wasmSources - The build's wasm sources ({@link readWasmSources}).

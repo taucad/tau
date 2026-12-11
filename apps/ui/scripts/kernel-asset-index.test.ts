@@ -478,6 +478,59 @@ describe('nested workers', () => {
   });
 
   /*
+   * The page and smlib both start the supervisor: a starter in a surface bundle (one no host carries) is core, so the
+   * supervisor is too, though no module of the page names it and only its built text does.
+   */
+  it('should make core a carried bundle that a surface bundle’s built text also starts', () => {
+    const host = graph(
+      [
+        { fileName: 'assets/runtime.worker-AAAAAAAA.js', moduleIds: ['apps/ui/app/workers/runtime.worker.ts'] },
+        { fileName: 'assets/smlib-MMMMMMMM.js', moduleIds: ['packages/plugins/smlib/src/smlib.kernel.ts'] },
+      ],
+      [
+        {
+          id: 'apps/ui/app/workers/runtime.worker.ts',
+          dynamicImports: ['packages/plugins/smlib/src/smlib.kernel.ts'],
+        },
+        { id: 'packages/plugins/smlib/src/smlib.kernel.ts' },
+      ],
+      [],
+    );
+    const page = graph(
+      [{ fileName: 'assets/root-QQQQQQQQ.js', moduleIds: ['apps/ui/app/root.tsx'] }],
+      [{ id: 'apps/ui/app/root.tsx' }],
+      [],
+    );
+    const supervisor = graph(
+      [{ fileName: 'assets/supervisor-NNNNNNNN.js', moduleIds: ['node_modules/smlib/supervisor.js'] }],
+      [{ id: 'node_modules/smlib/supervisor.js' }],
+      [],
+    );
+    const starts = 'new Worker(new URL(`/assets/supervisor-NNNNNNNN.js`, import.meta.url))';
+    const texts: Readonly<Record<string, string>> = {
+      'assets/runtime.worker-AAAAAAAA.js': 'import("./smlib-MMMMMMMM.js")',
+      'assets/smlib-MMMMMMMM.js': starts,
+      'assets/root-QQQQQQQQ.js': starts,
+    };
+    const files = [
+      'assets/runtime.worker-AAAAAAAA.js',
+      'assets/smlib-MMMMMMMM.js',
+      'assets/root-QQQQQQQQ.js',
+      'assets/supervisor-NNNNNNNN.js',
+    ];
+    const shared = (graphs: KernelAssetIndexInput['graphs']): KernelAssetIndexInput => ({
+      graphs,
+      kernelPlugins: new Set(['smlib']),
+      receipt: new Map(files.map((path) => [path, { bytes: 1, integrity: `sha384-${path}` }])),
+      readText: (path) => texts[path],
+    });
+    const index = buildKernelAssetIndex(shared([host, page, supervisor]));
+    expect(buildKernelAssetIndex(shared([supervisor, page, host]))).toEqual(index);
+    expect(urlsOf(index.packs['smlib']?.variants[0]?.files ?? [])).toEqual(['/assets/smlib-MMMMMMMM.js']);
+    expect(urlsOf(index.packs['core']?.variants[0]?.files ?? [])).toContain('/assets/supervisor-NNNNNNNN.js');
+  });
+
+  /*
    * Two carried bundles where one starts the other: the started bundle's verdict takes every starter, so it does not
    * depend on which bundle the build lists first.
    */

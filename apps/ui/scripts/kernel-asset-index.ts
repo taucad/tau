@@ -388,7 +388,9 @@ const demoteStaticImports = (hosts: readonly ModuleGraphDocument[], verdicts: Ve
  * of the bundle's chunks. Only the bundle's own chunks count: one whose name a host bundle's chunk shares (identical
  * output of two builds) starts nothing. A carried bundle's starters include the files other carried bundles class, so
  * each pass classes every bundle from the previous pass's classes and the passes repeat until none changes: a bundle
- * only moves from unclassed to a kernel to core, so this ends, and in the same place for any graph order.
+ * only moves from unclassed to a kernel to core, so this ends, and in the same place for any graph order. The bundles
+ * left unclassed are surfaces, and the carried bundles are classed again with every chunk of a surface a core starter
+ * by its built text, as the page's is of a worker it shares with a kernel; a surface stays a surface.
  *
  * @returns The bundles no host carries: other surfaces, whose named files are core.
  */
@@ -412,12 +414,21 @@ const classCarriedGraphs = (
     ...graph.chunks.map(({ fileName }) => fileName),
     ...(graph.modules ?? []).flatMap((module) => module.assets),
   ];
-  /** The host verdicts plus every other carried bundle's class: what a bundle's starters are read from. */
+  /** Every chunk of the surfaces other than the bundle: core starters, and never the bundle's own. */
+  const surfaceChunksFor = (graph: ModuleGraphDocument, surfaces: ReadonlySet<ModuleGraphDocument>): Set<string> =>
+    new Set(
+      [...surfaces].filter((other) => other !== graph).flatMap(({ chunks }) => chunks.map(({ fileName }) => fileName)),
+    );
+  /** The host verdicts, the surfaces' chunks as core and every other carried bundle's class: a bundle's starters. */
   const viewFor = (
     graph: ModuleGraphDocument,
     classes: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+    surfaces: ReadonlySet<ModuleGraphDocument>,
   ): Verdicts => {
     const view: Verdicts = new Map([...verdicts].map(([path, kernels]) => [path, [...kernels]]));
+    for (const path of surfaceChunksFor(graph, surfaces)) {
+      record(view, path, undefined);
+    }
     for (const [other, kernel] of classes) {
       if (other !== graph) {
         for (const path of filesOf(other)) {
@@ -428,8 +439,15 @@ const classCarriedGraphs = (
     return view;
   };
   /** The bundle's pack (`kernel` is `undefined` for core) from its starters in the view; none when nothing starts it. */
-  const classOf = (graph: ModuleGraphDocument, view: Verdicts): { kernel: string | undefined } | undefined => {
-    const own = graph.chunks.map(({ fileName }) => fileName).filter((fileName) => !hostChunks.has(fileName));
+  const classOf = (
+    graph: ModuleGraphDocument,
+    view: Verdicts,
+    surfaces: ReadonlySet<ModuleGraphDocument>,
+  ): { kernel: string | undefined } | undefined => {
+    const shared = surfaceChunksFor(graph, surfaces);
+    const own = graph.chunks
+      .map(({ fileName }) => fileName)
+      .filter((fileName) => !hostChunks.has(fileName) && !shared.has(fileName));
     const names = own.map((fileName) => baseName(fileName));
     const carried = own.filter((fileName) => view.has(fileName));
     const naming = [...view.keys()].filter((path) => {
@@ -444,13 +462,14 @@ const classCarriedGraphs = (
     const [only] = packs;
     return { kernel: packs.size === 1 && only !== corePackId ? only : undefined };
   };
-  /** One pass: every bundle classed from the previous pass's classes alone. */
+  /** One pass: every bundle classed from the surfaces and the previous pass's classes alone. */
   const passFrom = (
     classes: ReadonlyMap<ModuleGraphDocument, string | undefined>,
+    surfaces: ReadonlySet<ModuleGraphDocument>,
   ): Map<ModuleGraphDocument, string | undefined> => {
     const next = new Map<ModuleGraphDocument, string | undefined>();
-    for (const graph of others) {
-      const found = classOf(graph, viewFor(graph, classes));
+    for (const graph of others.filter((other) => !surfaces.has(other))) {
+      const found = classOf(graph, viewFor(graph, classes, surfaces), surfaces);
       if (found !== undefined) {
         next.set(graph, found.kernel);
       }
@@ -462,10 +481,17 @@ const classCarriedGraphs = (
     right: ReadonlyMap<ModuleGraphDocument, string | undefined>,
   ): boolean =>
     left.size === right.size && [...left].every(([graph, kernel]) => right.has(graph) && right.get(graph) === kernel);
-  let classes = new Map<ModuleGraphDocument, string | undefined>();
-  for (let next = passFrom(classes); !sameClasses(next, classes); next = passFrom(classes)) {
-    classes = next;
-  }
+  /** The classes the passes settle on with these surfaces. */
+  const settle = (surfaces: ReadonlySet<ModuleGraphDocument>): Map<ModuleGraphDocument, string | undefined> => {
+    let settled = new Map<ModuleGraphDocument, string | undefined>();
+    for (let next = passFrom(settled, surfaces); !sameClasses(next, settled); next = passFrom(settled, surfaces)) {
+      settled = next;
+    }
+    return settled;
+  };
+  const unseeded = settle(new Set());
+  const surfaces = new Set(others.filter((graph) => !unseeded.has(graph)));
+  const classes = settle(surfaces);
   for (const graph of others) {
     if (classes.has(graph)) {
       const kernel = classes.get(graph);

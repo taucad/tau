@@ -40,22 +40,62 @@ export const kernelAssetIndexUrl = '/tau-kernel-assets.json';
 /** Why a pinned pack missing a precache file is not restoring yet, for the Kernels section's row. */
 export type RestoreCause = 'starting' | 'waiting-for-answer' | 'declined' | 'offline';
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether a file entry has every field the store reads. */
+const isPackFile = (file: unknown): boolean =>
+  isRecord(file) &&
+  typeof file['url'] === 'string' &&
+  typeof file['integrity'] === 'string' &&
+  typeof file['byteLength'] === 'number' &&
+  typeof file['contentType'] === 'string';
+
+/** Whether a pack entry has the required packs and the variants, with their targets and files, the store reads. */
+const isPackEntry = (pack: unknown): boolean =>
+  isRecord(pack) &&
+  Array.isArray(pack['requires']) &&
+  pack['requires'].every((id) => typeof id === 'string') &&
+  Array.isArray(pack['variants']) &&
+  pack['variants'].every(
+    (variant) =>
+      isRecord(variant) &&
+      isRecord(variant['target']) &&
+      Array.isArray(variant['files']) &&
+      variant['files'].every((file) => isPackFile(file)),
+  );
+
+/**
+ * Whether a body is a kernel asset index as far as the store reads it, checked before the store keeps a copy and moves
+ * `current-index` to it: a malformed one would otherwise be the copy every later offline open reads.
+ *
+ * @param value - The parsed body.
+ * @returns `true` when it is one.
+ */
+const isKernelAssetIndex = (value: unknown): value is KernelPackIndex =>
+  isRecord(value) &&
+  value['schema'] === 'tau-kernel-assets-v1' &&
+  typeof value['build'] === 'string' &&
+  typeof value['sealed'] === 'boolean' &&
+  isRecord(value['packs']) &&
+  Object.values(value['packs']).every((pack) => isPackEntry(pack));
+
 /**
  * Fetch the running deploy's kernel asset index, past every cache.
  *
  * @param fetcher - The page's `fetch`.
- * @returns The index; rejects offline, on an error status or a body that is not an index.
+ * @returns The index; rejects offline, on an error status or a body that is not an index ({@link isKernelAssetIndex}).
  */
 export const fetchKernelAssetIndex = async (fetcher: typeof fetch = globalThis.fetch): Promise<KernelPackIndex> => {
   const response = await fetcher(kernelAssetIndexUrl, { cache: 'no-store', credentials: 'same-origin' });
   if (!response.ok) {
     throw new Error(`${kernelAssetIndexUrl}: HTTP ${String(response.status)}`);
   }
-  const index = (await response.json()) as Partial<KernelPackIndex>;
-  if (index.schema !== 'tau-kernel-assets-v1' || typeof index.build !== 'string' || index.packs === undefined) {
+  const index: unknown = await response.json();
+  if (!isKernelAssetIndex(index)) {
     throw new Error(`${kernelAssetIndexUrl} is not a kernel asset index.`);
   }
-  return index as KernelPackIndex;
+  return index;
 };
 
 const saveDataOn = (): boolean =>

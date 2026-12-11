@@ -126,6 +126,35 @@ describe('the kernel asset index fetch (KA5)', () => {
     await expect(fetchKernelAssetIndex(async () => Response.json({ schema: 'other' }))).rejects.toThrow();
     await expect(fetchKernelAssetIndex(async () => new Response('', { status: 404 }))).rejects.toThrow();
   });
+
+  it.each([
+    ['packs is null', { packs: null }],
+    ['packs is an array', { packs: [] }],
+    ['sealed is missing', { sealed: undefined }],
+    ['a pack has no variants', { packs: { replicad: { packIntegrity: 'sha256-p', requires: [] } } }],
+    [
+      'a variant’s files are not a list',
+      { packs: { replicad: { packIntegrity: 'sha256-p', requires: [], variants: [{ target: {}, files: null }] } } },
+    ],
+    [
+      'a file has no integrity',
+      {
+        packs: {
+          replicad: {
+            packIntegrity: 'sha256-p',
+            requires: [],
+            variants: [{ target: {}, files: [{ url: '/k.wasm', byteLength: 1, contentType: 'application/wasm' }] }],
+          },
+        },
+      },
+    ],
+  ])('should refuse an index whose structure is malformed (%s), before the store keeps it', async (_, malformed) => {
+    const index = { schema: 'tau-kernel-assets-v1', build: 'sha256-a', sealed: true, packs: {}, ...malformed };
+
+    await expect(fetchKernelAssetIndex(async () => Response.json(index))).rejects.toThrow(
+      'is not a kernel asset index',
+    );
+  });
 });
 
 describe('the update rule (KA5)', () => {

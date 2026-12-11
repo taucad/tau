@@ -399,7 +399,7 @@ type ModuleGraphAsset = Readonly<{ fileName?: string; sourcePath?: string }>;
  * `retain-previous-assets.mts` never retains, which {@link readWasmSources} reads and {@link catalogueExclusion} keeps
  * out of the catalogue.
  */
-const moduleGraphFile = /^\/?assets\/tau-module-graph-[\w-]+\.json$/u;
+export const moduleGraphFile = /^\/?assets\/tau-module-graph-[\w-]+\.json$/u;
 
 /**
  * The source of each wasm file of a client build, read from the module graphs the build writes beside its bundles
@@ -424,6 +424,12 @@ export const readWasmSources = (build: Pick<ClientBuildView, 'files' | 'readText
   }
   return sources;
 };
+
+/**
+ * Root files the build writes about itself: the asset receipt and the kernel asset index (`kernel-asset-index.ts`,
+ * KA1), which the kernel pack store reads when it opens (KA4), never a shell.
+ */
+const buildMetadataFiles = new Set(['/tau-asset-receipt.json', '/tau-kernel-assets.json']);
 
 /** A precompressed twin's suffix, as `compress-static-assets.mts` writes it. */
 const precompressedTwin = /\.(?:br|gz)$/u;
@@ -458,11 +464,11 @@ const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']
 
 /**
  * Why a file of the client output stays out of the catalogue: a source map, a `.data` file, build metadata
- * (`.vite/`, `tau-asset-receipt.json`, the `assets/tau-module-graph-*.json` module graphs, which no page loads), the
- * worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The build writes the
- * catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while `check-critical-budget.mts`
- * enumerates the compressed output, so a twin is never a catalogue file: the server picks it by content negotiation
- * for its original's URL.
+ * (`.vite/`, `tau-asset-receipt.json`, `tau-kernel-assets.json`, the `assets/tau-module-graph-*.json` module graphs,
+ * which no page loads), the worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The
+ * build writes the catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while
+ * `check-critical-budget.mts` enumerates the compressed output, so a twin is never a catalogue file: the server picks
+ * it by content negotiation for its original's URL.
  *
  * @param url - A root-relative URL of the client output.
  * @param wasmSources - The build's wasm sources ({@link readWasmSources}).
@@ -475,7 +481,7 @@ export const catalogueExclusion = (url: string, wasmSources?: WasmSources): Cata
   if (url.endsWith('.data')) {
     return 'data';
   }
-  if (url.startsWith('/.vite/') || url === '/tau-asset-receipt.json' || moduleGraphFile.test(url)) {
+  if (url.startsWith('/.vite/') || buildMetadataFiles.has(url) || moduleGraphFile.test(url)) {
     return 'metadata';
   }
   if (workerScripts.has(url)) {

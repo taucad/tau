@@ -305,6 +305,7 @@ export type UiBrowserCommands = {
   uiReadObservedWasm(settle?: boolean): Promise<readonly string[]>;
   uiStartObservedRequests(): Promise<void>;
   uiReadObservedRequests(settle?: boolean): Promise<readonly string[]>;
+  uiRefuseTargetPaths(paths: readonly string[]): Promise<void>;
   uiEmulateColorScheme(colorScheme: 'dark' | 'light' | 'no-preference', surface?: TargetSurface): Promise<void>;
   uiEmulateContrast(contrast: 'more' | 'no-preference', surface?: TargetSurface): Promise<void>;
   uiEmulateCpuThrottling(rate: number, surface?: TargetSurface): Promise<void>;
@@ -1083,3 +1084,7 @@ export const startObservedRequests = (): Promise<void> => server.commands.uiStar
 /** Drain the request paths the target started since the last read, by default after its network settles. */
 export const readObservedRequests = (settle?: boolean): Promise<readonly string[]> =>
   server.commands.uiReadObservedRequests(settle);
+
+/** Refuse every request for these root-relative paths from now on (`uiRefuseTargetPaths`). */
+export const refuseTargetPaths = (paths: readonly string[]): Promise<void> =>
+  server.commands.uiRefuseTargetPaths(paths);

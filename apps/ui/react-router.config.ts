@@ -1,4 +1,5 @@
 import type { Config } from '@react-router/dev/config';
+import path from 'node:path';
 import {
   resolveServiceWorkerKillSwitch,
   resolveUiBuildDirectory,
@@ -104,6 +105,8 @@ export default {
    * (offline-first course review Q4 A, `scripts/write-offline-notice.ts`),
    * where the warm manifest is written from the Vite build manifest and the
    * module-id manifest (progressive loading PL8, `scripts/write-warm-manifest.ts`),
+   * where the kernel asset index is written from the module graphs and the asset receipt
+   * (kernel asset delivery KA1, `scripts/kernel-asset-index.ts`),
    * and where the web app's one service worker is built, its precache list generated
    * from the route-class registry and the emitted shell documents (progressive
    * loading PL7, `scripts/build-service-worker.ts`). The desktop and daemon configs
@@ -128,6 +131,16 @@ export default {
     console.log(
       `Warm manifest: ${Object.entries(warm.classes)
         .map(([id, files]) => `${id} ${String(files.length)} files`)
+        .join(', ')}`,
+    );
+    const { writeKernelAssetIndex } = await import('./scripts/kernel-asset-index');
+    const kernelAssets = writeKernelAssetIndex({
+      clientDirectory,
+      workspaceRoot: path.resolve(reactRouterConfig.appDirectory, '../../..'),
+    });
+    console.log(
+      `Kernel asset index: ${Object.entries(kernelAssets.packs)
+        .map(([id, pack]) => `${id} ${String(pack.variants[0]?.files.length ?? 0)} files`)
         .join(', ')}`,
     );
     const { buildServiceWorker } = await import('./scripts/build-service-worker');

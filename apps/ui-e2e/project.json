@@ -755,6 +755,25 @@
         }
       }
     },
+    "test:e2e:kernel-asset-index": {
+      "executor": "nx:run-commands",
+      "dependsOn": [{ "projects": ["ui"], "target": "build" }],
+      "metadata": {
+        "description": "Kernel asset delivery KA1: for each browser kernel with a fixture to open, the requests that fixture makes are a subset of its pack's variant and the core pack among the files tau-kernel-assets.json indexes, and it renders with every other kernel's pack file refused. The first command serves the snapshot with COOP/COEP (the threaded variants), the second without (the unthreaded ones), on the PORT test:e2e:non-isolated uses. test:e2e runs the isolated half with the whole suite; this target is in no ring yet.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{workspaceRoot}/apps/ui-e2e",
+        "parallel": false,
+        "commands": [
+          "vitest run --config vitest.config.ts --project chromium src/kernel-asset-index.spec.ts",
+          "TAU_E2E_DISABLE_COI=true PORT=3015 vitest run --config vitest.config.ts --project chromium src/kernel-asset-index.spec.ts"
+        ],
+        "env": {
+          "TAU_E2E_UI_SNAPSHOT": "true"
+        }
+      }
+    },
     "test:e2e:non-isolated-firefox": {
       "executor": "nx:run-commands",
       "dependsOn": [{ "projects": ["ui"], "target": "build" }],

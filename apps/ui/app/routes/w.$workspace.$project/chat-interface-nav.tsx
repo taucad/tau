@@ -42,8 +42,11 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '@taucad/
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { isViewPanel, useViewerTabActions, viewerViewActionItems } from '#components/panes/viewer-tab-context-menu.js';
 import type { ViewerFileActions } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
-import { MobileWorkbenchNavigation } from '#components/mobile-workbench-navigation.js';
-import type { MobileWorkbenchDestinationCue } from '#components/mobile-workbench-navigation.js';
+import { MobileWorkbenchNavigation, projectWorkbenchDestinations } from '#components/mobile-workbench-navigation.js';
+import type {
+  MobileWorkbenchDestination,
+  MobileWorkbenchDestinationCue,
+} from '#components/mobile-workbench-navigation.js';
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 import { useFeature } from '#flags/use-feature.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
@@ -76,7 +79,7 @@ export const chatTabs = [
   icon: React.ReactNode;
 }>;
 
-type SurfaceGroup = {
+export type SurfaceGroup = {
   readonly label: 'Design' | 'Activity' | 'Project' | 'Diagnostics';
   readonly surfaces: readonly MobilePanelId[];
 };
@@ -99,12 +102,15 @@ export const secondarySurfaces: readonly MobilePanelId[] = secondarySurfaceGroup
  * The All groups this person can open, gated as the desktop launcher gates them: Browser in the desktop app only, Jobs
  * nowhere, Print behind Machines, Telemetry and Console behind debug mode.
  *
+ * @param groups - A page's groups; the project page's by default.
  * @returns The visible groups, without empty ones.
  */
-export function useVisibleSurfaceGroups(): readonly SurfaceGroup[] {
+export function useVisibleSurfaceGroups(
+  groups: readonly SurfaceGroup[] = secondarySurfaceGroups,
+): readonly SurfaceGroup[] {
   const isMachinesEnabled = useFeature('machines');
   const isTauDebugEnabled = useFeature('tauDebug');
-  return secondarySurfaceGroups.flatMap((group) => {
+  return groups.flatMap((group) => {
     const surfaces = group.surfaces.filter(
       (id) =>
         isSurfaceShipped(id) &&
@@ -205,8 +211,14 @@ export function ChatInterfaceNav({
   isSheetOpen = false,
   isAllOpen: isAllOpenProperty,
   onAllOpenChange,
+  destinations = projectWorkbenchDestinations,
+  surfaceGroups = secondarySurfaceGroups,
 }: {
   readonly className?: string;
+  /** The bar's destinations, in order (a page's surface profile); the project page's by default. */
+  readonly destinations?: readonly MobileWorkbenchDestination[];
+  /** The groups All lists (a page's surface profile); the project page's by default. */
+  readonly surfaceGroups?: readonly SurfaceGroup[];
   /**
    * Whether a workbench drawer is open over the bar (OP50): the bar hides under it, and under the All sheet (OP51),
    * and shows again when the drawer closes to the Model view.
@@ -241,7 +253,7 @@ export function ChatInterfaceNav({
   const sheetRef = useRef<HTMLDivElement>(null);
   // All has no dialog trigger, so Radix has nowhere to return focus; it goes back to what opened All.
   const opener = useRef<HTMLElement | undefined>(undefined);
-  const groups = useVisibleSurfaceGroups();
+  const groups = useVisibleSurfaceGroups(surfaceGroups);
   /* However All opens (its tab or a pane's switcher capsule), nothing is chosen yet and focus returns to what opened
      it. Before the sheet's own focus move, which runs in its passive effects. */
   const wasAllOpen = useRef(isAllOpen);
@@ -254,12 +266,17 @@ export function ChatInterfaceNav({
     wasAllOpen.current = isAllOpen;
   }, [isAllOpen]);
   const active =
-    activeTab === 'viewer' ? 'model' : activeTab === 'chat' || activeTab === 'parameters' ? activeTab : 'all';
+    activeTab === 'viewer'
+      ? 'model'
+      : destinations.includes(activeTab as MobileWorkbenchDestination)
+        ? activeTab
+        : 'all';
   return (
     <>
       <MobileWorkbenchNavigation
         className={className}
         active={isAllOpen ? 'all' : active}
+        shown={destinations}
         isHidden={isSheetOpen || isAllOpen}
         isAllOpen={isAllOpen}
         cues={chatCue && activeTab !== 'chat' ? { chat: chatCue } : undefined}

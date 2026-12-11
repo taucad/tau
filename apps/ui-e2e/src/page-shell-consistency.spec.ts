@@ -84,15 +84,15 @@ describe.each([
   { width: 320, height: 720 },
   { width: 390, height: 844 },
 ])('mobile Preview at $width×$height (HDR-12)', (viewport) => {
-  test('should put a 52px bar with Back to the project over the stage, with Export in the Workbench', async () => {
+  test("should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it", async () => {
     await target.setViewport({ width: 1280, height: 720 });
     await target.navigate('/__e2e/project-navigation');
     await target.expectUrl(/\/w\/[^/]+\/[^/]+$/u, 60_000);
     const editorUrl = new URL(await target.currentUrl()).pathname;
     await target.setViewport(viewport);
     await target.navigate(`${editorUrl}/preview`);
-    const workbench = selectors.getByRole('button', { name: 'Workbench', exact: true });
-    await target.expectVisible(workbench, 60_000);
+    const navigation = selectors.getByRole('navigation', { name: 'Workbench' });
+    await target.expectVisible(navigation, 60_000);
     await target.expectVisible(selectors.getByRole('application', { name: 'CAD canvas' }));
 
     // Rule 6: one 52px band at the top, Back at the start and 44px chrome circles, nothing scrolling sideways (I3).
@@ -103,7 +103,6 @@ describe.each([
     expect(geometry.bar.overflow).toBeLessThanOrEqual(0);
     expect(geometry.controls.map((control) => control.name)).toEqual([
       'Back to Project Navigation A',
-      'Workbench',
       'More preview actions',
     ]);
     for (const control of geometry.controls) {
@@ -117,49 +116,24 @@ describe.each([
     expect(await seriousAxeViolations()).toEqual([]);
     await target.screenshot(undefined, `preview-production-${String(viewport.width)}.png`);
 
-    // The Workbench drawer holds Preview's own surfaces under their workbench titles (I6), with a 40px grabber (D4)
-    // that has no space of its own below the bar: its target reaches over the tab strip, whose tabs stay on top (I3).
-    await target.click(workbench);
+    // The project page's phone shell (Rule 14): Model, Parameters and All, each pane a docked drawer with no strip.
+    await target.expectCount(navigation.getByRole('button'), 3);
+    await target.click(navigation.getByRole('button', { name: 'Parameters', exact: true }));
     const drawer = selectors.getByRole('dialog', { name: 'Project workbench' });
     await target.expectVisible(drawer);
-    await target.evaluateLocator(drawer, async (element) => {
-      await Promise.all(element.getAnimations().map(async (animation) => animation.finished.catch(() => undefined)));
-    });
-    const grabber = await target.evaluateLocator(drawer, (element) => {
-      const handle = element.querySelector('[data-slot="drawer-handle"]')!.getBoundingClientRect();
-      const strip = element.querySelector('.dv-tabs-and-actions-container')!;
-      const stripBox = strip.getBoundingClientRect();
-      const covered = [...strip.querySelectorAll<HTMLElement>('button, [role=tab]')]
-        .filter((control) => {
-          const box = control.getBoundingClientRect();
-          if (box.width === 0 || box.height === 0) {
-            return false;
-          }
-          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-          return !hit || !control.contains(hit);
-        })
-        .map((control) => control.getAttribute('aria-label') ?? control.textContent.trim());
-      const blank = document.elementFromPoint(stripBox.right - 4, stripBox.top + stripBox.height / 2);
-      return {
-        height: handle.height,
-        endsWithStrip: Math.abs(handle.bottom - stripBox.bottom) <= 0.5,
-        covered,
-        blankIsGrabber: blank?.closest('[data-vaul-handle]') !== null && blank !== null,
-      };
-    });
-    expect(grabber.height).toBeGreaterThanOrEqual(40);
-    expect(grabber).toMatchObject({ endsWithStrip: true, covered: [], blankIsGrabber: true });
-    await target.click(selectors.getByRole('button', { name: 'Open workbench tab', exact: true }));
-    await target.expectVisible(selectors.getByRole('menuitem', { name: 'Parameters', exact: true }));
-    await target.expectCount(selectors.getByText(/^Params$/u), 0);
-    await target.click(selectors.getByRole('menuitem', { name: 'Files', exact: true }));
-    await target.expectVisible(selectors.getByRole('tabpanel', { name: 'Open file', exact: true }));
+    await target.expectCount(selectors.getByCss('.dv-tabs-and-actions-container:visible'), 0);
+    await target.expectCount(selectors.getByRole('tab'), 0);
     expect(await seriousAxeViolations()).toEqual([]);
     await target.screenshot(undefined, `preview-workbench-${String(viewport.width)}.png`);
-    // Export is not on the bar (I4); the Workbench is where it lives.
-    await target.click(selectors.getByRole('button', { name: 'Open workbench tab', exact: true }));
-    await target.click(selectors.getByRole('menuitem', { name: 'Export', exact: true }));
-    await target.expectVisible(selectors.getByRole('tabpanel', { name: 'Export', exact: true }));
+    // Export is not on the bar (I4); All lists it with the other shared surfaces.
+    await target.click(drawer.getByRole('button', { name: 'Close', exact: true }));
+    await target.expectHidden(drawer);
+    await target.click(navigation.getByRole('button', { name: 'All', exact: true }));
+    const all = selectors.getByRole('dialog', { name: 'All surfaces' });
+    await target.expectVisible(all);
+    await target.click(all.getByRole('button', { name: 'Export', exact: true }));
+    await target.expectVisible(drawer);
+    await target.expectVisible(drawer.getByRole('heading', { name: 'Export' }));
     await target.keyboardPress('Escape');
     await target.expectHidden(drawer);
 

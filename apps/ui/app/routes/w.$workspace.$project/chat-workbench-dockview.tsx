@@ -1157,10 +1157,10 @@ export function seedFreshWorkbench({
 }: {
   readonly api: DockviewApi;
   readonly profile?: WorkbenchProfile;
-  /** A phone's Editor seeds nothing: it opens the project's main file instead of a launcher. */
+  /** A phone's Editor seeds nothing: it opens the project's main file instead of a launcher or a utility pane. */
   readonly isPhone?: boolean;
 }): void {
-  if (api.panels.length > 0 || (isPhone && profile === 'editor')) {
+  if (api.panels.length > 0 || isPhone) {
     return;
   }
   // A fresh dock's seed is the app's, not the person's: Dockview does not announce it ("New tab opened").
@@ -2305,7 +2305,7 @@ export const WorkbenchDockview = memo(function ({
   const ports = useMemo<WorkbenchAdapterPorts>(() => {
     /* A phone never writes the saved arrangement (Rule 14): its Editor shows one file of the desktop's workbench, so
      * every node this dock reports on a phone is the record's own. */
-    const arrangement = keepPhoneArrangement<WorkbenchLaneTab>('none', isMobile && profile === 'editor');
+    const arrangement = keepPhoneArrangement<WorkbenchLaneTab>('none', isMobile);
     const keep = <Node extends WorkbenchLaneNode | false | undefined>(node: Node): Node =>
       (node === false || node === undefined ? node : arrangement.report(node)) as Node;
     return {
@@ -2357,8 +2357,8 @@ export const WorkbenchDockview = memo(function ({
     [api, dockHost, dockId, ports],
   );
 
-  /* A phone's Editor projects the dock to one file (Rule 6a); the shared preview keeps its strip until it is ruled. */
-  const isPhoneProjection = isMobile && profile === 'editor';
+  /* A phone's Editor projects the dock to one file (Rule 6a), on the project page and the shared pages alike. */
+  const isPhoneProjection = isMobile;
 
   const seedWorkbenchFromState = useCallback(
     (dockApi: DockviewApi) => {
@@ -2560,7 +2560,6 @@ export const WorkbenchDockview = memo(function ({
                 noPanelsOverlay='emptyGroup'
                 defaultTabComponent={WorkbenchDockviewTab}
                 getTabIcon={getWorkbenchTabIcon}
-                isTabStripKeptOnPhones={profile === 'shared'}
                 leftHeaderActionsComponent={isPhoneProjection ? undefined : WorkbenchLeftActions}
                 rightHeaderActionsComponent={isPhoneProjection ? undefined : WorkbenchRightHeaderActions}
                 onReady={onReady}

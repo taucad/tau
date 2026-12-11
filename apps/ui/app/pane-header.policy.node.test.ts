@@ -47,6 +47,10 @@ const floatingPanelFile = join(appRoot, 'components', 'ui', 'floating-panel.tsx'
 const dockviewWrapperFile = join(appRoot, 'components', 'panes', 'dockview.tsx');
 const workbenchDockFile = join(projectRoute, 'chat-workbench-dockview.tsx');
 const mobileHostFile = join(projectRoute, 'chat-interface-mobile.tsx');
+/** The phone shell both the project page and the shared pages mount: it owns `MobilePane` and the drawer. */
+const mobileShellFile = join(projectRoute, 'mobile-workbench-shell.tsx');
+/** The shared pages' surface profile: the read-only bodies their phone shell shows. */
+const sharedProfileFile = join(appRoot, 'components', 'share', 'shared-surface-profile.tsx');
 const parametersPaneFile = join(
   appRoot,
   '..',
@@ -159,11 +163,11 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-/** The body of each `case '<id>':` of the host's `MobileSurface` switch. */
-function surfaceCases(source: string): Map<string, string> {
-  const start = source.indexOf('function MobileSurface(');
+/** The body of each `case '<id>':` of a profile's surface switch (the host's `MobileSurface` by default). */
+function surfaceCases(source: string, component = 'MobileSurface'): Map<string, string> {
+  const start = source.indexOf(`function ${component}(`);
   const end = source.indexOf('\n}\n', start);
-  expect(start, 'MobileSurface is in the phone host').toBeGreaterThan(-1);
+  expect(start, `${component} is in its profile's file`).toBeGreaterThan(-1);
   const body = source.slice(start, end);
   const cases = new Map<string, string>();
   const pattern = /case '([a-z-]+)': {/g;
@@ -176,7 +180,9 @@ function surfaceCases(source: string): Map<string, string> {
 
 describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
   const hostSource = readFileSync(mobileHostFile, 'utf8');
+  const shellSource = readFileSync(mobileShellFile, 'utf8');
   const cases = surfaceCases(hostSource);
+  const sharedCases = surfaceCases(readFileSync(sharedProfileFile, 'utf8'), 'SharedSurface');
 
   it.each(mobilePanelIds.filter((id) => !headerlessSurfaces.includes(id)))(
     'should draw the %s surface’s header with PaneHeader',
@@ -205,9 +211,24 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     expect(headerlessSurfaces.filter((id) => !known.has(id))).toEqual([]);
   });
 
+  it.each([...sharedCases.keys()])('should draw the shared pages’ %s surface’s header with PaneHeader', (id) => {
+    const surface = sharedCases.get(id)!;
+    const ownPanel = Object.entries(ownHeaderPanels).find(([surface]) => surface === id)?.[1];
+    if (ownPanel === undefined) {
+      expect(surface, `'${id}' is wrapped in MobilePane, or its own panel is listed in ownHeaderPanels`).toContain(
+        '<MobilePane id={id}>',
+      );
+      return;
+    }
+    expect(surface, `'${id}' draws its own header, so the profile does not wrap it in a second one`).not.toContain(
+      '<MobilePane',
+    );
+  });
+
   it('should render a PaneHeader in MobilePane, the wrapper of every other surface', () => {
-    const start = hostSource.indexOf('function MobilePane(');
-    const wrapper = hostSource.slice(start, hostSource.indexOf('\n}\n', start));
+    const start = shellSource.indexOf('function MobilePane(');
+    expect(start, 'MobilePane is in the phone shell').toBeGreaterThan(-1);
+    const wrapper = shellSource.slice(start, shellSource.indexOf('\n}\n', start));
     expect(wrapper).toContain('<PaneHeader title={title} />');
     // The header and the body share the header's slots, so a body can hand its actions to the bar's ⋯.
     const slots = wrapper.indexOf('<PaneHeaderSlots>');
@@ -293,9 +314,9 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
   });
 
   it('should give the workbench drawer one surface, whichever pane it shows', () => {
-    const surfaceOverrides = hostSource.match(/has-\[[^\]]*]]?:\[--drawer-surface:[^\]]*]/g) ?? [];
+    const surfaceOverrides = `${hostSource}${shellSource}`.match(/has-\[[^\]]*]]?:\[--drawer-surface:[^\]]*]/g) ?? [];
     expect(surfaceOverrides, 'no pane swaps the drawer surface for a ground of its own').toEqual([]);
-    expect(hostSource).toContain('[--background:var(--drawer-surface)] [--sidebar-background:var(--drawer-surface)]');
+    expect(shellSource).toContain('[--background:var(--drawer-surface)] [--sidebar-background:var(--drawer-surface)]');
   });
 
   it('should draw no tabs or splits on a phone by design: the shared Dockview wrapper hides every strip under md', () => {
@@ -303,22 +324,18 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     expect(wrapper).toContain(
       "export const phoneHiddenTabStripClass = 'max-md:[&_.dv-tabs-and-actions-container]:!hidden';",
     );
-    expect(wrapper).toContain('!isTabStripKeptOnPhones && phoneHiddenTabStripClass');
+    expect(wrapper).toMatch(/\n\s+phoneHiddenTabStripClass,\n/u);
     const sources = sourceFiles(appRoot).map((file) => [relative(appRoot, file).replaceAll('\\', '/'), file] as const);
-    // No dock hides or keeps its strip by a rule of its own: the wrapper alone decides.
+    // No dock hides or keeps its strip by a rule of its own: the wrapper alone decides, with no opt-out.
     const ownRules = sources
       .filter(([path]) => path !== 'components/panes/dockview.tsx')
       .filter(([, file]) => readFileSync(file, 'utf8').includes('dv-tabs-and-actions-container]:!hidden'))
       .map(([path]) => path);
     expect(ownRules).toEqual([]);
-    // Only the shared preview's drawer, where the strip is the sheet's grab strip, keeps it (a follow-up rules on it).
     const optOuts = sources
-      .filter(([path]) => path !== 'components/panes/dockview.tsx')
       .filter(([, file]) => readFileSync(file, 'utf8').includes('isTabStripKeptOnPhones'))
       .map(([path]) => path);
-    expect(optOuts).toEqual(['routes/w.$workspace.$project/chat-workbench-dockview.tsx']);
-    const workbench = readFileSync(workbenchDockFile, 'utf8');
-    expect(workbench).toContain("isTabStripKeptOnPhones={profile === 'shared'}");
+    expect(optOuts, 'no dock keeps its strip on a phone, the shared pages included').toEqual([]);
   });
 
   it('should show one file in the phone Editor: a title capsule, no utility tab, launcher or strip action', () => {

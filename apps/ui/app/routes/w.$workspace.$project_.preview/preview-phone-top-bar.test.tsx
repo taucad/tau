@@ -3,7 +3,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { Drawer } from '@taucad/ui/components/drawer';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PreviewPhoneTopBar } from '#routes/w.$workspace.$project_.preview/preview-phone-top-bar.js';
 
@@ -25,15 +24,13 @@ const renderBar = (onDownloadSource = vi.fn()): ReturnType<typeof render> =>
   render(
     <MemoryRouter>
       <TooltipProvider>
-        <Drawer>
-          <PreviewPhoneTopBar projectName='Bracket' editorUrl='/w/home/bracket' onDownloadSource={onDownloadSource} />
-        </Drawer>
+        <PreviewPhoneTopBar projectName='Bracket' editorUrl='/w/home/bracket' onDownloadSource={onDownloadSource} />
       </TooltipProvider>
     </MemoryRouter>,
   );
 
 describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
-  it('draws Back to the project, the Preview title centred, the Workbench and one More menu (Rule 6)', () => {
+  it('draws Back to the project, the Preview title centred and one More menu (Rule 6)', () => {
     renderBar();
     const bar = screen.getByRole('banner');
     const headerBar = bar.querySelector('[data-slot="header-bar"]');
@@ -46,9 +43,10 @@ describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
     const title = within(bar).getByRole('heading', { level: 1 });
     expect(title).toHaveTextContent('Bracket Preview');
     expect(title.closest('[data-slot="header-bar-title"]')).not.toBeNull();
-    // Workbench and More at the end, chrome circles at phone width; Export lives once, in the Workbench (I4).
+    // More at the end, a chrome circle at phone width. The panes open from the bottom bar, so no Workbench button (Rule
+    // 14); Export lives once, in All (I4).
     const buttons = within(bar).getAllByRole('button');
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Workbench', 'More preview actions']);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['More preview actions']);
     for (const button of buttons) {
       expect(button.closest('[data-slot="header-bar-end"]')).not.toBeNull();
       expect(button).toHaveClass('max-md:size-(--chrome-size)', 'max-md:shape-round');
@@ -85,7 +83,7 @@ describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
   it.each([
     { pointer: 'fine', shows: true },
     { pointer: 'coarse', shows: false },
-  ])('opens the Workbench tooltip on focus only on a $pointer pointer that can hover', async ({ pointer, shows }) => {
+  ])('opens the More tooltip on focus only on a $pointer pointer that can hover', async ({ pointer, shows }) => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(pointer: coarse)' && pointer === 'coarse',
       media: query,
@@ -96,10 +94,10 @@ describe('PreviewPhoneTopBar (HDR-12, D11)', () => {
       renderBar();
       // Focus as the closing drawer or menu hands it back.
       act(() => {
-        screen.getByRole('button', { name: 'Workbench' }).focus();
+        screen.getByRole('button', { name: 'More preview actions' }).focus();
       });
       await (shows
-        ? expect(screen.findByRole('tooltip')).resolves.toHaveTextContent('Workbench')
+        ? expect(screen.findByRole('tooltip')).resolves.toHaveTextContent('More preview actions')
         : waitFor(() => {
             expect(screen.queryByRole('tooltip')).toBeNull();
           }));

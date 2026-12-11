@@ -2875,7 +2875,7 @@
       // shared-project workbench sheet keeps the snaps and height it shipped with (WP12c), carried to the final
       // verification pass.
       "files": [
-        "apps/ui/app/routes/w.$workspace.$project/chat-interface-mobile.tsx",
+        "apps/ui/app/routes/w.$workspace.$project/mobile-workbench-shell.tsx",
         "apps/ui/app/components/layout/command-palette.tsx",
         "apps/ui/app/components/share/preview-workbench-layout.tsx"
       ],

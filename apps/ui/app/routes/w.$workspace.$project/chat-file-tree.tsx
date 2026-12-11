@@ -61,8 +61,10 @@ export const ChatFileTree = memo(function (props: {
   readonly className?: string;
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
+  /** A shared page browses its files without changing them; a file opens read-only in the Editor. */
+  readonly isReadOnly?: boolean;
 }) {
-  const { className, isExpanded = true, setIsExpanded } = props;
+  const { className, isExpanded = true, setIsExpanded, isReadOnly = false } = props;
 
   const toggleFileTree = useCallback(() => {
     setIsExpanded?.((current) => !current);
@@ -80,6 +82,7 @@ export const ChatFileTree = memo(function (props: {
         setIsExpanded?.(true);
       }}
       closeShortcut={formattedKeyCombination}
+      readOnly={isReadOnly}
     />
   );
 });

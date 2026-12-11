@@ -24,13 +24,6 @@ type DockviewProperties = Omit<ComponentProps<typeof DockviewReact>, 'scrollbars
   readonly getTabIcon?: DockviewTabIconRenderer;
   readonly tabLeadingIcon?: DockviewTabProps['leadingIcon'];
   /**
-   * Keep the tab strip under `md`. A phone dock shows no tabs, splits or strip actions (Mobile UI Policy, Rule 6a): its
-   * pane's title pill lists what the tabs held. Only the reviewed shared preview drawer opts out, where the strip is still
-   * the sheet's grab strip (`pane-header.policy.node.test.ts`). It keeps every group too: the phone projection
-   * (`projectDockForPhone`) is skipped with the strip.
-   */
-  readonly isTabStripKeptOnPhones?: boolean;
-  /**
    * Which panels a phone may show (Mobile UI Policy, Rule 14): when the active panel is not one (a launcher), the most
    * recently active one that is shows instead. Every panel by default.
    */
@@ -179,14 +172,13 @@ export function Dockview({
   onReady,
   rightHeaderActionsComponent,
   tabLeadingIcon,
-  isTabStripKeptOnPhones = false,
   isShownOnPhones = isAnyPanel,
   ...properties
 }: DockviewProperties): React.JSX.Element {
   const resizeRootRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<DockviewApi | undefined>(undefined);
   const [readyApi, setReadyApi] = useState<DockviewApi>();
-  const isPhoneProjection = useIsMobile() && !isTabStripKeptOnPhones;
+  const isPhoneProjection = useIsMobile();
   const isShownOnPhonesRef = useRef(isShownOnPhones);
   useEffect(() => {
     isShownOnPhonesRef.current = isShownOnPhones;
@@ -313,7 +305,7 @@ export function Dockview({
         'pane-resize size-full',
         dockviewStyleOverrides,
         desktopDockviewStyleOverrides,
-        !isTabStripKeptOnPhones && phoneHiddenTabStripClass,
+        phoneHiddenTabStripClass,
       )}
       viewportSelector='.dv-tabs-container'
       onClick={handleTabClick}

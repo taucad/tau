@@ -14,6 +14,14 @@ const destinations = [
 
 type Destination = (typeof destinations)[number]['id'];
 
+/** One of the bar's destinations; a page's surface profile chooses which it shows, in which order. */
+export type MobileWorkbenchDestination = Destination;
+
+/** The project page's bar: Chat, Parameters, Model, All. */
+export const projectWorkbenchDestinations: readonly Destination[] = destinations.map(({ id }) => id);
+
+const destinationById = new Map(destinations.map((destination) => [destination.id, destination]));
+
 /** Something waiting behind a destination: an attention dot, and the sentence a screen reader hears after its name. */
 export type MobileWorkbenchDestinationCue = Readonly<{
   tone: 'attention' | 'failed';
@@ -87,8 +95,11 @@ export function MobileWorkbenchNavigation({
   cues,
   isHidden = false,
   isAllOpen,
+  shown = projectWorkbenchDestinations,
 }: {
   readonly active: string;
+  /** The destinations the bar shows, in order; the project page's four unless a page's profile names fewer. */
+  readonly shown?: readonly Destination[];
   readonly onSelect: (destination: Destination) => void;
   readonly className?: string;
   /** Cues by destination; the name stays the label, the cue is its description (I6). */
@@ -121,7 +132,8 @@ export function MobileWorkbenchNavigation({
       data-state={isHidden ? 'hidden' : 'shown'}
       className={cn(tabBarClass, tabBarHeight, className)}
     >
-      {destinations.map(({ id, label, icon: Icon }) => {
+      {shown.map((id) => {
+        const { label, icon: Icon } = destinationById.get(id)!;
         const cue = cues?.[id];
         return (
           <ButtonBase

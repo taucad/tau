@@ -124,9 +124,12 @@ export function DetailsPanelBody({
 export function ChatDetails({
   isExpanded = true,
   setIsExpanded,
+  isReadOnly = false,
 }: {
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
+  /** A shared page shows the details without editing them, as its desktop Workbench does. */
+  readonly isReadOnly?: boolean;
 }): React.JSX.Element {
   const toggleDetails = (): void => {
     setIsExpanded?.((current) => !current);
@@ -138,7 +141,7 @@ export function ChatDetails({
       <FloatingPanelContent>
         <PaneHeader title='Details' closeShortcut={formattedEditorKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
-          <DetailsPanelBody />
+          <DetailsPanelBody readOnly={isReadOnly} />
         </FloatingPanelContentBody>
       </FloatingPanelContent>
     </FloatingPanel>

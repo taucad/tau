@@ -83,9 +83,11 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
   }, [fileManager, project]);
   const renderTopbar = useCallback(
     (workbenchTrigger?: React.ReactNode) =>
-      /* The layout hands a Workbench trigger while its container is compact. On a phone the bar is then the 48px phone
-       * bar (HDR-12, D12); a wider viewport whose open sidebar narrows the container keeps this header and its trigger. */
-      workbenchTrigger === undefined || !isMobile ? (
+      /* On a phone the bar is the 52px phone bar (HDR-12, D12) over the phone shell, whose bottom bar opens the panes. A
+       * wider viewport whose open sidebar narrows the container keeps this header, with the layout's Workbench trigger. */
+      isMobile ? (
+        <PreviewPhoneTopBar projectName={project?.name} editorUrl={editorUrl} onDownloadSource={downloadSource} />
+      ) : (
         <header
           data-slot='owned-preview-topbar'
           className='flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-2 py-2 @min-[640px]/preview:h-12 @min-[640px]/preview:flex-nowrap @min-[640px]/preview:gap-4 @min-[640px]/preview:px-4 @min-[640px]/preview:py-0'
@@ -135,8 +137,6 @@ export function OwnedPreviewWorkbench(): React.JSX.Element {
             </Button>
           </div>
         </header>
-      ) : (
-        <PreviewPhoneTopBar projectName={project?.name} editorUrl={editorUrl} onDownloadSource={downloadSource} />
       ),
     [downloadSource, editorUrl, isMobile, project?.name],
   );

@@ -12,8 +12,36 @@ import { ChatContextInsertionProvider } from '@taucad/chat-ui/components/chat-co
 import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
 import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import { useChatInterfaceState } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
+import { sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
 
-/** One viewer/workbench composition for published examples and owned project previews. */
+/**
+ * A phone's shared page: the project page's phone shell with the shared surfaces (Mobile UI Policy, Rule 14). The
+ * bottom bar opens Parameters and the other panes as docked drawers over the lit model; the page's own bar stays on top.
+ */
+function PreviewPhoneShell({ topBar }: { readonly topBar: React.ReactNode }): React.JSX.Element {
+  const state = useChatInterfaceState();
+  return (
+    <div className='relative min-h-0 flex-1'>
+      <MobileWorkbenchShell
+        profile={sharedSurfaceProfile}
+        state={state}
+        topBar={topBar}
+        stage={
+          <section ref={observeViewerWidth} className='relative size-full bg-background'>
+            <ViewerDockview profile='shared' />
+          </section>
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * One viewer/workbench composition for published examples and owned project previews: the phone shell on a phone, the
+ * workbench in a drawer under a narrow desktop container, and the viewer beside the workbench otherwise.
+ */
 export function PreviewWorkbenchLayout({
   renderTopbar,
 }: {
@@ -52,10 +80,13 @@ export function PreviewWorkbenchLayout({
     <div ref={rootRef} className='@container/preview flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar'>
       <ProjectWorkspaceProvider workbenchMode='pane' onWorkbenchOpen={openWorkbench}>
         <ChatContextInsertionProvider>
-          {compact ? (
+          {isMobile ? (
+            <PreviewPhoneShell topBar={renderTopbar()} />
+          ) : compact ? (
             <>
-              {/* The viewer's bottom edge belongs to its controls, so the workbench opens from the top bar. The drawer
-                wraps only the bar and its content, so `useIsInsideDrawer` stays false in the viewer. */}
+              {/* A desktop window whose open sidebar leaves the preview narrow. The viewer's bottom edge belongs to its
+                controls, so the workbench opens from the top bar. The drawer wraps only the bar and its content, so
+                `useIsInsideDrawer` stays false in the viewer. */}
               <Drawer modal open={drawerOpen} onOpenChange={setDrawerOpen}>
                 {renderTopbar(
                   <DrawerTrigger asChild>

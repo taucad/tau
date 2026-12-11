@@ -6,7 +6,7 @@ import axe from 'axe-core';
 import { StrictMode, Suspense, use, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { DockviewApi, IDockviewHeaderActionsProps } from 'dockview-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { Allotment } from '#components/panes/allotment.js';
@@ -71,7 +71,6 @@ const Fixture = ({ ready }: { readonly ready: (api: DockviewApi) => void }): Rea
           </Allotment.Pane>
           <Allotment.Pane minSize={200}>
             <Dockview
-              isTabStripKeptOnPhones
               components={components}
               rightHeaderActionsComponent={CornerActions}
               onReady={({ api }) => {
@@ -106,8 +105,11 @@ const afterLayout = async (change: () => void): Promise<void> => {
 
 afterEach(cleanup);
 
-/* These suites measure the desktop chrome. The browser's viewport is phone-narrow, where a dock hides its tab strip
- * unless it keeps it (Mobile UI Policy, Rule 6a), so each dock here keeps it. */
+/* These suites measure the desktop chrome. Under `md` every dock hides its tab strip (Mobile UI Policy, Rule 14), so
+ * each test starts at a desktop width. */
+beforeEach(async () => {
+  await page.viewport(1300, 650);
+});
 
 describe('Dockview tab close action in Chromium', () => {
   it('should close each tab from its own glyph, without a group-level close or nested interactive', async () => {
@@ -116,7 +118,6 @@ describe('Dockview tab close action in Chromium', () => {
       <TooltipProvider>
         <div data-testid='tab-frame' style={{ width: 900, height: 300 }}>
           <Dockview
-            isTabStripKeptOnPhones
             components={components}
             defaultTabComponent={DockviewTab}
             rightHeaderActionsComponent={CornerActions}
@@ -324,7 +325,6 @@ describe('editor chrome layout stability in Chromium', () => {
       <TooltipProvider>
         <div data-testid='direct-frame' style={{ width: 800, height: 300 }}>
           <Dockview
-            isTabStripKeptOnPhones
             components={components}
             onReady={(event) => {
               api = event.api;
@@ -351,7 +351,6 @@ describe('editor chrome layout stability in Chromium', () => {
         <TooltipProvider>
           <div data-testid='hidden-frame' style={{ width: 800, height: 300 }}>
             <Dockview
-              isTabStripKeptOnPhones
               components={components}
               rightHeaderActionsComponent={CornerActions}
               onReady={(event) => {
@@ -433,7 +432,6 @@ describe('editor chrome layout stability in Chromium', () => {
       <TooltipProvider>
         <div data-testid='overflow-frame' style={{ width: 1000, height: 300 }}>
           <Dockview
-            isTabStripKeptOnPhones
             components={components}
             rightHeaderActionsComponent={CornerActions}
             onReady={(event) => {
@@ -473,7 +471,6 @@ describe('editor chrome layout stability in Chromium', () => {
       <TooltipProvider>
         <div data-testid='scroll-frame' style={{ width: 600, height: 360 }}>
           <Dockview
-            isTabStripKeptOnPhones
             components={components}
             rightHeaderActionsComponent={CornerActions}
             onReady={(event) => {

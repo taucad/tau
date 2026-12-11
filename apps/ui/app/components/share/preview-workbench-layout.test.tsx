@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react';
+// @vitest-environment jsdom
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { mobileDrawerOpenSnapPoint, mobileDrawerSnapPoints } from '@taucad/ui-core/constants/editor.constants';
 import { PreviewWorkbenchLayout } from '#components/share/preview-workbench-layout.js';
 
+const device = vi.hoisted(() => ({ isMobile: true }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({
-  useIsMobile: () => true,
+  useIsMobile: () => device.isMobile,
 }));
 
 vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
@@ -12,23 +16,94 @@ vi.mock('#routes/w.$workspace.$project/project-workspace-provider.js', () => ({
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-viewer-dockview.js', () => ({
-  ViewerDockview: () => null,
+  ViewerDockview: () => <div>Model stage</div>,
 }));
 
 vi.mock('#routes/w.$workspace.$project/chat-workbench-dockview.js', () => ({
   WorkbenchDockview: () => <div data-resize-owner>Workbench panes</div>,
 }));
 
-describe('PreviewWorkbenchLayout', () => {
-  it('should lift the phone Workbench drawer tab strip out of the Dockview stacking context above the grabber', async () => {
-    render(<PreviewWorkbenchLayout renderTopbar={(trigger) => <header>{trigger}</header>} />);
+vi.mock('#routes/w.$workspace.$project/chat-parameters.js', () => ({
+  ChatParameters: () => <div>Parameters body</div>,
+}));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Workbench' }));
+vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 
-    const drawer = await screen.findByRole('dialog', { name: 'Project workbench' });
+/* The shown surface as the editor record holds it, kept in React state here: the shell reads only the contract. */
+vi.mock('#routes/w.$workspace.$project/use-chat-interface-state.js', () => ({
+  useChatInterfaceState: () => {
+    const [activeTab, setActiveTab] = useState('viewer');
+    return {
+      activeTab,
+      drawerOpen: activeTab !== 'viewer',
+      snapPoints: mobileDrawerSnapPoints,
+      activeSnapPoint: mobileDrawerOpenSnapPoint,
+      handleTabChange: (value: string) => {
+        setActiveTab(value);
+      },
+      handleDrawerChange: (open: boolean) => {
+        if (!open) {
+          setActiveTab('viewer');
+        }
+      },
+      handleSnapChange: () => undefined,
+    };
+  },
+}));
+
+const renderLayout = (): void => {
+  render(<PreviewWorkbenchLayout renderTopbar={(trigger) => <header>{trigger}</header>} />);
+};
+
+describe('PreviewWorkbenchLayout on a phone (Mobile UI Policy, Rule 14)', () => {
+  it('should mount the phone shell: Model, Parameters and All on the bar, with no Workbench button or chat', () => {
+    device.isMobile = true;
+    renderLayout();
+    const navigation = screen.getByRole('navigation', { name: 'Workbench' });
+    expect(
+      within(navigation)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Model', 'Parameters', 'All']);
+    expect(within(navigation).getByRole('button', { name: 'Model' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('button', { name: 'Workbench' })).toBeNull();
+    expect(screen.queryByText('Workbench panes')).toBeNull();
+  });
+
+  it('should open Parameters as a docked drawer that leaves the model lit and reachable', async () => {
+    device.isMobile = true;
+    const user = userEvent.setup();
+    renderLayout();
+    await user.click(screen.getByRole('button', { name: 'Parameters' }));
+    expect(await screen.findByText('Parameters body')).toBeInTheDocument();
+    const sheet = screen.getByRole('dialog', { name: 'Project workbench' });
+    // A docked workbench drawer is non-modal: no scrim, and the stage above it stays in the tree.
+    expect(sheet).not.toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText('Model stage').closest('[inert]')).toBeNull();
+  });
+
+  it('should list the shared surfaces in All', async () => {
+    device.isMobile = true;
+    const user = userEvent.setup();
+    renderLayout();
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    const all = await screen.findByRole('dialog', { name: 'All surfaces' });
+    await waitFor(() => {
+      expect(
+        within(all)
+          .getAllByRole('button')
+          .map((button) => button.textContent)
+          .filter((label) => label !== ''),
+      ).toEqual(['Model tree', 'Kinematics', 'Files', 'Export', 'Details']);
+    });
+    expect(within(all).queryByRole('heading', { name: 'Views' })).toBeNull();
+  });
+
+  it('should keep the desktop split from md up, with no phone bar', () => {
+    device.isMobile = false;
+    renderLayout();
+    expect(screen.queryByRole('navigation', { name: 'Workbench' })).toBeNull();
     expect(screen.getByText('Workbench panes')).toBeInTheDocument();
-    // Dockview's root is `isolate`, which would trap its z-6 tab strip under the grabber's z-1 reach; inside the sheet
-    // the root stacks in the sheet's own context instead, so the tabs and actions stay on top and take the pointer.
-    expect(drawer.className.split(' ')).toContain('[&_[data-resize-owner]]:isolation-auto');
+    expect(screen.getByText('Model stage')).toBeInTheDocument();
   });
 });

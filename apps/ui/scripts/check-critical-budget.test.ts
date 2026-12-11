@@ -82,6 +82,7 @@ const budget: ClassBudget = {
   knownHeavy: { three: 'PL5' },
 };
 const limits = { tolerance: { bytes: 0.01, requests: 2 }, ratchetMargin: { bytes: 0.05, requests: 5 } };
+const catalogueLimits = { tolerance: 0.03, ratchetMargin: 0.1 };
 
 describe('staticClosure', () => {
   it('should collect the static chunks and their stylesheets, and leave a dynamic chunk out', () => {
@@ -300,7 +301,8 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
   const check = (
     entries: readonly WrittenPrecacheEntry[] | undefined,
     generated: readonly string[] = expected,
-  ): string[] => findPrecacheProblems({ entries, expected: generated, closures, workerClassIds: ['home'] });
+  ): string[] =>
+    findPrecacheProblems({ entries, expected: generated, closures, workerClassIds: ['home'], manifest, moduleIds });
 
   it('should accept the generated list: documents and fonts revisioned, hashed files not', () => {
     expect(check(expected.map((url) => entry(url)))).toEqual([]);
@@ -316,13 +318,19 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
   });
 
   /*
-   * Offline PWA blueprint revision 6, OW1: the precache is the device store, not the first load, so a heavy family or a
-   * worker in it is allowed (the file service's workers are), while a pack, a map, `.data`, metadata or a file outside
-   * the catalogue is not.
+   * Offline PWA blueprint revision 6, OW1: the install list is the boot tier, so editor-only code stays out of it (SSR
+   * bundle policy rule 7): a heavy family's chunk or stylesheet, a wasm file or a worker is refused, the declared boot
+   * workers' files aside (`route-classes.ts` `bootWorkers`). A pack, a map, `.data`, metadata or a file outside the
+   * catalogue is refused too.
    */
-  it('should accept a heavy chunk and a worker bundle of the catalogue, and refuse a pack, a map, data, metadata or a file outside it', () => {
-    const allowed = ['/assets/three-e.js', '/assets/three-e.css', '/assets/kernel.worker-h.js'];
+  it('should refuse a heavy chunk, its stylesheet, a wasm file, an undeclared worker, a pack, a map, data, metadata or a file outside the catalogue, and allow the boot workers', () => {
+    const bootWorker = '/assets/file-manager.worker-k.js';
+    const bootWorkerImport = '/assets/three-e-worker.js';
     const refused = [
+      '/assets/three-e.js',
+      '/assets/three-e.css',
+      '/assets/kernel.worker-h.js',
+      '/assets/esbuild-o.wasm',
       '/assets/opencascade_single-i.wasm',
       '/csharp-language/_framework/dotnet.native.wasm',
       '/assets/entry.client-a.js.map',
@@ -330,16 +338,35 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
       '/.vite/manifest.json',
       '/assets/elsewhere-j.js',
     ];
-    const listed = [...expected, ...allowed, ...refused];
+    const listed = [...expected, bootWorker, bootWorkerImport, ...refused];
     expect(
       findPrecacheProblems({
         entries: listed.map((url) => entry(url)),
         expected: listed,
         closures,
         workerClassIds: ['home'],
-        catalogue: new Set([...expected, ...allowed]),
+        manifest,
+        moduleIds: {
+          ...moduleIds,
+          chunks: [
+            ...moduleIds.chunks,
+            chunk('assets/three-e-worker.js', [
+              'node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js',
+            ]),
+          ],
+          assets: [
+            ...moduleIds.assets,
+            { fileName: 'assets/file-manager.worker-k.js', sources: ['apps/ui/app/workers/file-manager.worker.ts'] },
+          ],
+        },
+        bootWorkerFiles: new Set([bootWorker, bootWorkerImport]),
+        catalogue: new Set([...expected, bootWorker, bootWorkerImport, ...refused.slice(0, 4)]),
       }),
     ).toEqual([
+      'precache: /assets/three-e.js belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
+      'precache: /assets/three-e.css belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
+      'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset outside the boot workers',
+      'precache: /assets/esbuild-o.wasm is a wasm, worker or runtime asset outside the boot workers',
       'precache: /assets/opencascade_single-i.wasm is a pack, which the kernel pack store keeps, never the precache',
       'precache: /csharp-language/_framework/dotnet.native.wasm is a pack, which the kernel pack store keeps, never the precache',
       'precache: /assets/entry.client-a.js.map is a source-map file, which is never precached',
@@ -382,6 +409,8 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
         expected,
         closures,
         workerClassIds: ['home'],
+        manifest,
+        moduleIds,
         killSwitch: true,
       });
     expect(killSwitch([])).toEqual([]);
@@ -404,6 +433,8 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
         expected,
         closures,
         workerClassIds: ['home'],
+        manifest,
+        moduleIds,
         named,
       }),
     ).toEqual([
@@ -425,7 +456,7 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
       expected: written,
       measure: recorded,
       budget: recorded,
-      limits,
+      limits: catalogueLimits,
       ...overrides,
     });
 
@@ -447,13 +478,31 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
 
   it('should fail a catalogue over its recorded budget, one far under it, and one with no budget', () => {
     expect(check({ measure: { files: 9, bytes: 1_200_000, brotliBytes: 300_000 } })).toEqual([
-      'catalogue: 9 files exceed the budget 3 by more than 2',
-      'catalogue: 1200000 B exceeds the budget 1000000 B by more than 1%',
+      'catalogue: 9 files exceed the budget 3 by more than 3%',
+      'catalogue: 1200000 B exceeds the budget 1000000 B by more than 3%',
     ]);
     expect(check({ measure: { files: 3, bytes: 1_000_000, brotliBytes: 200_000 } })).toEqual([
-      'catalogue: brotli 200000 B is more than 5% under the budget 300000 B; lower the budget (--write) to keep the gain',
+      'catalogue: brotli 200000 B is more than 10% under the budget 300000 B; lower the budget (--write) to keep the gain',
     ]);
     expect(check({ budget: undefined })).toEqual(['catalogue: no budget recorded; run with --write to record one']);
+  });
+
+  /*
+   * The catalogue has its own tolerance, a fraction of files and bytes: an ordinary docs or example change (a few files)
+   * passes, and a whole family leaking in (hundreds of files, or megabytes) fails.
+   */
+  it('should pass three added docs and fail a family of files leaking in, at the catalogue’s scale', () => {
+    const budget = { files: 2425, bytes: 173_079_814, brotliBytes: 48_872_961 };
+    const atScale = (files: number, bytes: number, brotliBytes: number): string[] =>
+      check({ budget, measure: { files, bytes, brotliBytes } });
+    expect(atScale(2428, 173_079_814 + 3 * 4000, 48_872_961 + 3 * 1500)).toEqual([]);
+    expect(atScale(2425 + 200, 173_079_814 + 200 * 4000, 48_872_961 + 200 * 1500)).toEqual([
+      'catalogue: 2625 files exceed the budget 2425 by more than 3%',
+    ]);
+    expect(atScale(2425 + 10, 173_079_814 + 8_000_000, 48_872_961 + 2_000_000)).toEqual([
+      'catalogue: 181079814 B exceeds the budget 173079814 B by more than 3%',
+      'catalogue: brotli 50872961 B exceeds the budget 48872961 B by more than 3%',
+    ]);
   });
 
   it('should require an empty catalogue from a kill switch build', () => {

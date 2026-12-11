@@ -32,10 +32,12 @@
  * The install list (the boot tier) equals the list generated from the registry (each answered class's document, its
  * references, its interactive tier, the modules the worker holds beyond it, `workerHeldRoots`, and the file service's
  * workers, `bootWorkers`), so nothing was added by hand; it holds each guarded class's measured closure; every entry is
- * in the catalogue and none is a pack, a source map, a `.data` file or build metadata; hashed `/assets/*` entries
- * carry no revision, every other entry carries one, and none carries an `integrity`. The written catalogue equals the
- * one enumerated from the build output, holds no pack, and stays within its recorded files, bytes and brotli bytes
- * (`critical-budget.json` `catalogue`, the same tolerance and ratchet as the class budgets). It also reports both
+ * in the catalogue and none is a pack, a source map, a `.data` file or build metadata; editor-only code stays out of
+ * it (SSR bundle policy rule 7): no entry is a chunk holding a heavy module family or its stylesheet, a wasm file, a
+ * worker or a runtime asset, except the declared boot workers' own files; hashed `/assets/*` entries carry no
+ * revision, every other entry carries one, and none carries an `integrity`. The written catalogue equals the one
+ * enumerated from the build output, holds no pack, and stays within its recorded files, bytes and brotli bytes
+ * (`critical-budget.json` `catalogue`, held by its own fractional `catalogueLimits`). It also reports both
  * sizes. A build with the kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, read here as the build read it) must list
  * nothing.
  *
@@ -68,6 +70,7 @@ import type { ViteManifest } from '#scripts/interactive-closure.ts';
 import { bootWorkers, routeClasses, workerHeldRoots, workerRouteClasses } from '../app/lib/route-classes.ts';
 import { resolveServiceWorkerKillSwitch, serviceWorkerKillSwitchVariable } from '../build-environment.ts';
 import {
+  bootWorkerFiles,
   catalogueExclusion,
   catalogueListFile,
   collectCatalogueFiles,
@@ -107,10 +110,19 @@ export type BudgetFile = {
    * metadata, the worker scripts and packs. Brotli bytes at quality 5, the wire estimate the blueprint states.
    */
   catalogue?: CatalogueBudget;
+  /** The catalogue's own limits, fractions of its files, bytes and brotli bytes (see {@link CatalogueLimits}). */
+  catalogueLimits: CatalogueLimits;
 };
 
 /** The catalogue's recorded size. */
 export type CatalogueBudget = { files: number; bytes: number; brotliBytes: number };
+
+/**
+ * The catalogue's tolerance and ratchet margin, each a fraction applied alike to its files, bytes and brotli bytes. The
+ * catalogue holds thousands of files, so the class budgets' fixed request count would fail an ordinary docs or example
+ * change; a fraction lets a few files through and still fails a whole family leaking in.
+ */
+export type CatalogueLimits = { tolerance: number; ratchetMargin: number };
 
 /** What one route class's interactive tier measures. */
 export type ClassMeasure = {
@@ -394,20 +406,46 @@ export type WrittenPrecacheEntry = Readonly<{
   integrity?: string;
 }>;
 
+/** What one install entry is checked against: the build manifests, the catalogue and the boot workers' files. */
+type PrecacheEntryContext = Readonly<{
+  manifest: ViteManifest;
+  chunks: ReadonlyMap<string, ModuleIdManifestChunk>;
+  assets: ReadonlySet<string>;
+  catalogue: ReadonlySet<string> | undefined;
+  bootWorkerFiles: ReadonlySet<string>;
+}>;
+
 /**
- * The violations of one precache entry: a file outside the catalogue (a pack, a source map, a `.data` file, build
- * metadata, the worker scripts, or any file the catalogue does not hold), or a wrong revision. A heavy family or a
- * worker bundle is allowed: the precache is the device store, not the first load (policy split R6).
+ * The violations of one install entry. The install list is the boot tier, so editor-only code stays out of it (SSR
+ * bundle policy rule 7): a chunk holding a heavy module family, or its stylesheet, and a wasm file, a worker or a
+ * runtime asset are refused, except the declared boot workers' own files (`route-classes.ts` `bootWorkers`). A file
+ * outside the catalogue (a pack, a source map, a `.data` file, build metadata, the worker scripts, or any file the
+ * catalogue does not hold) and a wrong revision are refused too.
  */
-const precacheEntryProblems = (entry: WrittenPrecacheEntry, catalogue: ReadonlySet<string> | undefined): string[] => {
+const precacheEntryProblems = (entry: WrittenPrecacheEntry, context: PrecacheEntryContext): string[] => {
   const problems: string[] = [];
   const excluded = catalogueExclusion(entry.url);
   if (excluded === 'pack') {
     problems.push(`precache: ${entry.url} is a pack, which the kernel pack store keeps, never the precache`);
   } else if (excluded !== undefined) {
     problems.push(`precache: ${entry.url} is a ${excluded} file, which is never precached`);
-  } else if (catalogue !== undefined && !catalogue.has(entry.url)) {
+  } else if (context.catalogue !== undefined && !context.catalogue.has(entry.url)) {
     problems.push(`precache: ${entry.url} is not in the catalogue`);
+  } else if (!context.bootWorkerFiles.has(entry.url)) {
+    const file = entry.url.replace(/^\//u, '');
+    const owners = file.endsWith('.css')
+      ? Object.values(context.manifest).flatMap((chunk) => (chunk.css?.includes(file) === true ? [chunk.file] : []))
+      : [file];
+    const heavy = owners
+      .flatMap((owner) => context.chunks.get(owner)?.modules ?? [])
+      .find((module) => heavyFamilyOfModuleId(module.id) !== undefined);
+    if (file.endsWith('.wasm') || (context.assets.has(file) && /\.[cm]?js$/u.test(file))) {
+      problems.push(`precache: ${entry.url} is a wasm, worker or runtime asset outside the boot workers`);
+    } else if (heavy !== undefined) {
+      problems.push(
+        `precache: ${entry.url} belongs with the ${heavyFamilyOfModuleId(heavy.id)?.name ?? ''} module ${heavy.id}, which stays out of the boot tier`,
+      );
+    }
   }
   const hashed = isHashedUrl(entry.url);
   if (hashed && entry.revision !== null) {
@@ -431,7 +469,8 @@ export const isPrecacheExemptFile = (url: string): boolean => /^\/assets\/[\w-]*
  * The service worker precache list's violations (shell invariant 8).
  *
  * @param input - The written list (`undefined` when missing), the list the registry generates for this build, each
- *   guarded class's measured closure, the classes the worker answers, and the catalogue.
+ *   guarded class's measured closure, the classes the worker answers, the build manifests, the boot workers' files and
+ *   the catalogue.
  * @returns One message per violation; empty when the list holds.
  */
 export const findPrecacheProblems = (input: {
@@ -439,6 +478,13 @@ export const findPrecacheProblems = (input: {
   expected: readonly string[];
   closures: ReadonlyMap<string, readonly string[]>;
   workerClassIds: readonly string[];
+  manifest: ViteManifest;
+  moduleIds: ModuleIdManifest;
+  /**
+   * The declared boot workers' files (`route-classes.ts` `bootWorkers`: each entry and its static imports), the one
+   * place a worker, or a heavy family it imports, may enter the boot tier.
+   */
+  bootWorkerFiles?: ReadonlySet<string>;
   /** The kill switch build (`TAU_SERVICE_WORKER_KILL_SWITCH=true`): its retiring worker precaches nothing. */
   killSwitch?: boolean;
   /**
@@ -483,12 +529,19 @@ export const findPrecacheProblems = (input: {
       );
     }
   }
-  return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, input.catalogue))];
+  const context: PrecacheEntryContext = {
+    manifest: input.manifest,
+    chunks: new Map(input.moduleIds.chunks.map((chunk) => [chunk.fileName, chunk])),
+    assets: new Set(input.moduleIds.assets.map((asset) => asset.fileName)),
+    catalogue: input.catalogue,
+    bootWorkerFiles: input.bootWorkerFiles ?? new Set(),
+  };
+  return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, context))];
 };
 
 /**
  * The catalogue's violations (offline PWA blueprint revision 6, OW1): a written list that is not the one enumerated
- * from the build output, a pack in it, or a size outside its recorded budget (the class budgets' tolerance and
+ * from the build output, a pack in it, or a size outside its recorded budget (its own limits, `catalogueLimits`, a
  * ratchet: growth past the tolerance fails, and so does landing under by more than the margin, until `--write`).
  *
  * @param input - The written catalogue (`undefined` when missing), the generated one, what the build measured, the
@@ -500,7 +553,7 @@ export const findCatalogueProblems = (input: {
   expected: readonly CatalogueEntry[];
   measure: CatalogueBudget;
   budget: CatalogueBudget | undefined;
-  limits: Pick<BudgetFile, 'tolerance' | 'ratchetMargin'>;
+  limits: CatalogueLimits;
   killSwitch?: boolean;
 }): string[] => {
   if (input.written === undefined) {
@@ -527,26 +580,26 @@ export const findCatalogueProblems = (input: {
   if (budget === undefined) {
     return [...problems, 'catalogue: no budget recorded; run with --write to record one'];
   }
-  if (measure.files > budget.files + limits.tolerance.requests) {
-    problems.push(
-      `catalogue: ${measure.files} files exceed the budget ${budget.files} by more than ${limits.tolerance.requests}`,
-    );
-  } else if (measure.files < budget.files - limits.ratchetMargin.requests) {
-    problems.push(
-      `catalogue: ${measure.files} files are more than ${limits.ratchetMargin.requests} under the budget ${budget.files}; lower the budget (--write)`,
-    );
-  }
-  for (const [name, measured, allowed] of [
-    ['', measure.bytes, budget.bytes],
-    ['brotli ', measure.brotliBytes, budget.brotliBytes],
+  const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;
+  // Each row: the measured value as the message names it, its verbs (over, under), and the budget as named.
+  for (const [measured, allowed, subject, [over, under], allowedText] of [
+    [measure.files, budget.files, `${measure.files} files`, ['exceed', 'are'], `${budget.files}`],
+    [measure.bytes, budget.bytes, `${measure.bytes} B`, ['exceeds', 'is'], `${budget.bytes} B`],
+    [
+      measure.brotliBytes,
+      budget.brotliBytes,
+      `brotli ${measure.brotliBytes} B`,
+      ['exceeds', 'is'],
+      `${budget.brotliBytes} B`,
+    ],
   ] as const) {
-    if (measured > Math.round(allowed * (1 + limits.tolerance.bytes))) {
+    if (measured > Math.round(allowed * (1 + limits.tolerance))) {
       problems.push(
-        `catalogue: ${name}${measured} B exceeds the budget ${allowed} B by more than ${limits.tolerance.bytes * 100}%`,
+        `catalogue: ${subject} ${over} the budget ${allowedText} by more than ${percent(limits.tolerance)}`,
       );
-    } else if (measured < Math.round(allowed * (1 - limits.ratchetMargin.bytes))) {
+    } else if (measured < Math.round(allowed * (1 - limits.ratchetMargin))) {
       problems.push(
-        `catalogue: ${name}${measured} B is more than ${limits.ratchetMargin.bytes * 100}% under the budget ${allowed} B; lower the budget (--write) to keep the gain`,
+        `catalogue: ${subject} ${under} more than ${percent(limits.ratchetMargin)} under the budget ${allowedText}; lower the budget (--write) to keep the gain`,
       );
     }
   }
@@ -708,6 +761,9 @@ const main = (): void => {
       catalogue: new Set(catalogue.map((entry) => entry.url)),
       closures,
       workerClassIds: workerClasses.map((workerClass) => workerClass.routeClass.id),
+      manifest,
+      moduleIds,
+      bootWorkerFiles: new Set(bootWorkerFiles(clientView, bootWorkers)),
       killSwitch,
       named: new Map(
         precacheDocuments.map(({ document }) => [
@@ -733,7 +789,7 @@ const main = (): void => {
         expected: catalogue,
         measure: catalogueMeasure,
         budget: budgetFile.catalogue,
-        limits: budgetFile,
+        limits: budgetFile.catalogueLimits,
         killSwitch,
       }),
     );

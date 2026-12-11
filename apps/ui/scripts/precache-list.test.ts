@@ -393,6 +393,12 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     const groups = new Map(collectCatalogueFiles(outputBuild.files ?? [], []).map((entry) => [entry.url, entry.group]));
     expect(groups.get('/assets/esbuild-ooo.wasm')).toBe('S4');
     expect(groups.get('/assets/ghostty-vt-ppp.wasm')).toBe('S4');
+    // The image plugin's codecs (resvg's `index_bg`, nanoraster's `render_wasm_bg`) are tool wasm, not kernel packs.
+    const imageCodecs = ['assets/index_bg-qqq.wasm', 'assets/render_wasm_bg-rrr.wasm'];
+    for (const codec of imageCodecs) {
+      expect(isPackUrl(`/${codec}`), codec).toBe(false);
+    }
+    expect(collectCatalogueFiles(imageCodecs, []).map((entry) => entry.group)).toStrictEqual(['S4', 'S4']);
   });
 
   it('should list the groups in fill order: the boot tier, code, tool wasm, static files, example models', () => {

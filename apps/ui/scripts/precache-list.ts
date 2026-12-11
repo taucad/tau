@@ -250,9 +250,12 @@ export const collectPrecacheFiles = (
 /**
  * The boot workers' files in a client build: each bundle's entry and its boot code ({@link workerBootClosure}).
  *
+ * @param build - Read side of the completed client build.
+ * @param stems - The boot workers' entry stems (`route-classes.ts` `bootWorkers`).
+ * @returns Root-relative URLs, each worker's entry first.
  * @throws When a boot worker is not in the build output, so a renamed worker never leaves the install list silently.
  */
-const bootWorkerFiles = (build: ClientBuildView, stems: readonly string[]): string[] => {
+export const bootWorkerFiles = (build: ClientBuildView, stems: readonly string[]): string[] => {
   const names = (build.files ?? [])
     .filter((file) => file.startsWith('assets/') && !file.slice('assets/'.length).includes('/'))
     .map((file) => file.slice('assets/'.length));
@@ -366,14 +369,12 @@ export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-sc
  */
 export const kernelWasmPrefixes = [
   'geospec_engine_native-',
-  'index_bg-',
   'kcl_wasm_lib_bg-',
   'libcascade_kcl-',
   'manifold-',
   'opencascade_',
   'openrscad_bg-',
   'pico-',
-  'render_wasm_bg-',
   'replicad_',
   'smlibwasm-',
 ] as const;

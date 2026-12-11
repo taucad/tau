@@ -31,7 +31,8 @@ it.each(['webgpu', 'webgl'] as const)(
   async (backendName) => {
     const canvas = document.createElement('canvas');
     document.body.append(canvas);
-    const renderer = await createRenderer('viewport', backendName, { canvas, nodePipeline: true });
+    // The viewport's node pipeline, as the viewer creates it on both backends.
+    const renderer = (await createRenderer('viewport', backendName, { canvas, nodePipeline: true })) as WebGPURenderer;
     expect(renderer.backend).toBeInstanceOf(backendName === 'webgpu' ? WebGPUBackend : WebGLBackend);
     const geometry = new BoxGeometry(1, 1, 0.2);
     const lens = (color: number) =>
@@ -64,7 +65,7 @@ it.each(['webgpu', 'webgl'] as const)(
       target.dispose();
       return pixels;
     };
-    const layering = transmissionLayerings.get(renderer as WebGPURenderer);
+    const layering = transmissionLayerings.get(renderer);
     expect(layering).toBeDefined();
     // Where the lenses overlap: right of centre, inside the front lens and in front of the green one.
     const overlap = [40, 32] as const;

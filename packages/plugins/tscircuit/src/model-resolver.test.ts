@@ -13,24 +13,26 @@ import {
   resolveModels,
   withoutCachebust,
 } from '#model-resolver.js';
-import type { ResolveModelsOptions, ResolverElement } from '#model-resolver.js';
+import type { ResolveModelsOptions, ResolverElement, StoredModel } from '#model-resolver.js';
 
 // Synthetic references only: no URL here names a real asset.
 const cdn = 'https://modelcdn.tscircuit.com/synthetic';
-const partHosts = new Set(['modelcdn.tscircuit.com', 'kicad-mod-cache.tscircuit.com']);
-const isPartHostUrl = (url: string): boolean => {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' && partHosts.has(parsed.hostname);
-  } catch {
-    return false;
-  }
-};
+const admittedOf =
+  (...hosts: string[]) =>
+  (url: string): boolean => {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'https:' && hosts.includes(parsed.hostname);
+    } catch {
+      return false;
+    }
+  };
 const fetchAsset = vi.fn(async (): Promise<Response> => {
   throw new Error('no bundled asset is read by these fixtures');
 });
-const offline: ResolveModelsOptions = { online: false, isPartHostUrl, fetchAsset };
-const online: ResolveModelsOptions = { ...offline, online: true };
+/** An empty asset store and the hosts the kernel admits. */
+const offline: ResolveModelsOptions = { isAdmittedUrl: admittedOf('modelcdn.tscircuit.com'), fetchAsset };
+const triangleBytes = new TextEncoder().encode('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n');
 
 /** One part: a 4 x 3 mm courtyard at (5, 2) and a cad_component carrying `model`. */
 const partOf = (name: string, model: Record<string, unknown>, ftype = 'simple_chip'): ResolverElement[] => [
@@ -159,7 +161,7 @@ describe('resolveModels', () => {
     expect(issues).toEqual([
       {
         message:
-          'D_VBUS shows a placeholder body: its 3D model on modelcdn.tscircuit.com is not downloaded, because Tau renders tscircuit boards offline.',
+          "D_VBUS shows a placeholder body: its 3D model on modelcdn.tscircuit.com is not in the project's asset store, and this host does not download parts.",
         code: 'RUNTIME',
         type: 'runtime',
         severity: 'warning',
@@ -195,7 +197,7 @@ describe('resolveModels', () => {
     expect(parseGenericBodyUrl(String(cad['model_glb_url']))).toMatchObject({ width: 3.5, depth: 2.5, x: 0, y: 0 });
     expect(cad).toMatchObject({ position: { x: 5, y: 2, z: 0.8 }, rotation: { x: 0, y: 0, z: 0 } });
     expect(issues.map((issue) => issue.message)).toEqual([
-      'U1 shows a placeholder body: its 3D model is on parts.example.com, which is not a tscircuit part host, so it is not downloaded.',
+      'U1 shows a placeholder body: its 3D model is on parts.example.com, which Tau does not download 3D models from.',
     ]);
   });
 
@@ -249,22 +251,25 @@ describe('resolveModels', () => {
     }
   });
 
-  it('should pass a part-host model and a data: URL through when online, keeping only the reference the converter loads', async () => {
+  it('should hand the converter a stored model and an authored data: URL as local bytes, keeping only the reference it loads', async () => {
+    const storedModel = vi.fn(async (): Promise<StoredModel> => ({ kind: 'stored', bytes: triangleBytes }));
     const circuit = [
       ...partOf('U1', { model_obj_url: `${cdn}/u1.obj`, model_step_url: `${cdn}/u1.step` }),
       ...partOf('U2', { model_obj_url: 'data:model/obj,v%200%200%200' }),
       ...partOf('U3', { model_glb_url: 'https://parts.example.com/u3.glb' }),
     ];
 
-    const { input, issues, passThrough } = await resolveModels(circuit, online);
+    const { input, issues, passThrough } = await resolveModels(circuit, { ...offline, storedModel });
 
-    expect(cadOf(input, 'U1')).toMatchObject({ model_obj_url: `${cdn}/u1.obj` });
+    const stored = String(cadOf(input, 'U1')['model_obj_url']);
+    expect(decodeDataUrl(stored)).toEqual({ bytes: triangleBytes, mediaType: 'model/obj' });
     expect(cadOf(input, 'U1')).not.toHaveProperty('model_step_url');
     expect(cadOf(input, 'U2')).toMatchObject({ model_obj_url: 'data:model/obj,v%200%200%200' });
     expect([...passThrough].sort()).toEqual(
-      [normalizeModelUrl(`${cdn}/u1.obj`), normalizeModelUrl('data:model/obj,v%200%200%200')].sort(),
+      [normalizeModelUrl(stored), normalizeModelUrl('data:model/obj,v%200%200%200')].sort(),
     );
-    // Online reaches part hosts only.
+    // The store is asked only for admitted hosts.
+    expect(storedModel).toHaveBeenCalledTimes(1);
     expect(issues.map((issue) => issue.message.split(' ')[0])).toEqual(['U3']);
   });
 
@@ -275,7 +280,7 @@ describe('resolveModels', () => {
     const first = await resolveModels(circuit, offline);
     expect(cadOf(first.input, 'U1')).toMatchObject({ model_obj_url: data });
     const retried = await resolveModels(circuit, {
-      ...online,
+      ...offline,
       failed: new Set([normalizeModelUrl(data), normalizeModelUrl(`${cdn}/u2.stl`)]),
     });
 
@@ -286,21 +291,31 @@ describe('resolveModels', () => {
     ]);
   });
 
-  it('should serve a stored copy from the stored-model step before any part host', async () => {
-    const storedModel = vi.fn(async ({ url }: { url: string }) =>
-      url.endsWith('hit.obj') ? 'tau-models:stored/hit.obj' : undefined,
+  it('should report a store miss as offline and a failed download as load-failed with its cause', async () => {
+    const storedModel = vi.fn(
+      async ({ url }: { url: string }): Promise<StoredModel> =>
+        url.endsWith('hit.obj')
+          ? { kind: 'stored', bytes: triangleBytes }
+          : url.endsWith('down.obj')
+            ? { kind: 'failed', reason: 'timeout' }
+            : { kind: 'missing' },
     );
     const circuit = [
       ...partOf('U1', { model_obj_url: `${cdn}/hit.obj` }),
       ...partOf('U2', { model_obj_url: `${cdn}/miss.obj` }),
+      ...partOf('U3', { model_obj_url: `${cdn}/down.obj` }),
     ];
 
-    const { input, issues, passThrough } = await resolveModels(circuit, { ...offline, storedModel });
+    const { input, issues } = await resolveModels(circuit, { ...offline, storedModel });
 
     expect(storedModel).toHaveBeenCalledWith({ url: `${cdn}/hit.obj`, format: 'obj' });
-    expect(cadOf(input, 'U1')).toMatchObject({ model_obj_url: 'tau-models:stored/hit.obj' });
-    expect(passThrough.size).toBe(0);
-    expect(issues.map((issue) => issue.message.split(' ')[0])).toEqual(['U2']);
+    expect(String(cadOf(input, 'U1')['model_obj_url'])).toMatch(/^data:model\/obj;base64,/u);
+    expect(issues.map((issue) => reasonOf(issue))).toEqual(['offline', 'load-failed']);
+    expect(issues[1]).toMatchObject({
+      message:
+        'U3 shows a placeholder body: its 3D model from modelcdn.tscircuit.com could not be loaded: the host did not answer in time.',
+      details: { cause: 'timeout', components: ['U3'] },
+    });
   });
 
   it('should keep pack models, JSCAD, footprinter strings and tau-models URLs local without warnings', async () => {
@@ -323,19 +338,26 @@ describe('resolveModels', () => {
     expect(issues).toEqual([]);
   });
 
-  it('should read a kicad-mod-cache VRML model outside the pack through its STEP sibling when online', async () => {
+  it('should read a kicad-mod-cache VRML model outside the pack through its STEP sibling, once that host is admitted', async () => {
     const wrl = `${kicadFootprintCacheUrl}/Synthetic_Library/Synthetic_Part.wrl`;
     const circuit = partOf('J1', { model_wrl_url: wrl });
+    const storedModel = vi.fn(async (): Promise<StoredModel> => ({ kind: 'stored', bytes: triangleBytes }));
 
-    const offlineResult = await resolveModels(circuit, offline);
-    const onlineResult = await resolveModels(circuit, online);
-
-    expect(offlineResult.issues.map((issue) => reasonOf(issue))).toEqual(['offline']);
-    expect(cadOf(onlineResult.input, 'J1')).toMatchObject({
-      model_step_url: `${kicadFootprintCacheUrl}/Synthetic_Library/Synthetic_Part.step`,
+    const notAdmitted = await resolveModels(circuit, offline);
+    const admitted = await resolveModels(circuit, {
+      ...offline,
+      isAdmittedUrl: admittedOf('kicad-mod-cache.tscircuit.com'),
+      storedModel,
     });
-    expect(cadOf(onlineResult.input, 'J1')).not.toHaveProperty('model_wrl_url');
-    expect(onlineResult.issues).toEqual([]);
+
+    expect(notAdmitted.issues.map((issue) => reasonOf(issue))).toEqual(['host-not-allowed']);
+    expect(storedModel).toHaveBeenCalledWith({
+      url: `${kicadFootprintCacheUrl}/Synthetic_Library/Synthetic_Part.step`,
+      format: 'step',
+    });
+    expect(String(cadOf(admitted.input, 'J1')['model_step_url'])).toMatch(/^data:model\/step;base64,/u);
+    expect(cadOf(admitted.input, 'J1')).not.toHaveProperty('model_wrl_url');
+    expect(admitted.issues).toEqual([]);
   });
 });
 

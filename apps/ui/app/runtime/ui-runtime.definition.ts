@@ -102,7 +102,8 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
         },
       },
     }),
-    tscircuit(),
+    // The acquisition profile governs 3D models too: a locked page downloads none into the project's asset store.
+    tscircuit({ kernels: { default: { parts: config.acquisition === 'locked' ? 'local' : 'online' } } }),
   ],
   middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],
 });

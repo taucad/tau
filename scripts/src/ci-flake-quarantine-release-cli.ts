@@ -1087,17 +1087,20 @@ const main = async (args: readonly string[]): Promise<number> => {
   const workspace = await readWorkspace(root);
   // The owner issues live on the private tracker (ruling O4); an older entry's issue stays where it was opened.
   const tracker = trackerRepository(process.env);
-  const github = trackerRouting(
+  const routing = trackerRouting(
     home,
     tracker === undefined
       ? undefined
       : client({ api, token: process.env['FLAKE_TRACKER_TOKEN'] ?? '', repository: tracker, maxRequests }),
     { entries: workspace.quarantines.flatMap((file) => parseQuarantine(file.text).entries) },
-  ).client;
+  );
+  const github = routing.client;
   const tests = quarantinedTests(workspace, values.today);
   const { pending, landed } = offline
     ? { pending: [], landed: [] }
     : await readRemovalBranches(github, `${addDays(values.today, -returnWindowDays)}T00:00:00Z`, values.base);
+  // A removal names its entries' owner issues, which have left `main`: an older entry's issue is on this repository.
+  routing.learnEntries([...pending, ...landed].flatMap((removal) => removal.removed.map(({ entry }) => entry)));
   const releases = values.releases === 'true';
   // An expiry-only run needs no fix: its lookups could only stop the expiries.
   const fixes = offline || !releases ? new Map<string, LinkedFix | undefined>() : await readFixes(github, tests, state);

@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { tscircuitKernel } from '@taucad/tscircuit';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildReportOnlyContentSecurityPolicy,
@@ -103,6 +104,7 @@ describe('buildReportOnlyContentSecurityPolicy', () => {
           'https://*.ingest.sentry.io',
           'https://*.ingest.us.sentry.io',
           'https://registry.npmjs.org',
+          'https://modelcdn.tscircuit.com',
           'wss:',
         ]),
       );
@@ -114,6 +116,18 @@ describe('buildReportOnlyContentSecurityPolicy', () => {
       expect(withoutHostLists(policy)).toBe(
         "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; report-to default;",
       );
+    },
+  );
+
+  it.each(['production', 'staging', 'development'] as const)(
+    "should admit exactly the tscircuit kernel's declared hosts in the %s policy",
+    (environment) => {
+      const declared = tscircuitKernel().permissions?.network ?? [];
+      expect(declared.length).toBeGreaterThan(0);
+      const tscircuitSources = directive(buildReportOnlyContentSecurityPolicy(environment), 'connect-src').filter(
+        (source) => source.includes('tscircuit'),
+      );
+      expect(tscircuitSources.toSorted()).toEqual([...declared].toSorted());
     },
   );
 

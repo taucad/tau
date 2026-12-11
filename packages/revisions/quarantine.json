@@ -1,0 +1,18 @@
+{
+  "$schema": "../../tools/vitest-ci/quarantine.schema.json",
+  "entries": [
+    {
+      "test": "src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 363,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-10",
+      "expires": "2026-12-24",
+      "evidence": "3 flake events (retry 3) in its last 24 executions; runs 48253059870, 48283231113, 48665841658"
+    }
+  ]
+}

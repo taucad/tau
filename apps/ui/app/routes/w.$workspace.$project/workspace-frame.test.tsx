@@ -593,7 +593,9 @@ describe('WorkspaceFrame', () => {
     const frame = renderFrame('/w/home/one');
 
     expect(frame.style.getPropertyValue('--frame-sheet-display')).toBe('flex');
-    expect(frame.style.getPropertyValue('--frame-sheet-height')).toBe('calc(0.5 * 100dvh)');
+    expect(frame.style.getPropertyValue('--frame-sheet-height')).toBe(
+      'min(calc(100dvh - 0.4 * var(--screen-height, 100dvh) + var(--screen-top-band, 0px)), calc(100dvh - env(safe-area-inset-top)))',
+    );
     expect(document.documentElement.getAttribute(frameTabAttribute)).toBe('parameters');
   });
 
@@ -638,7 +640,7 @@ describe('WorkspaceFrame', () => {
     /* Its column is the sheet's foot: the composer rests `--nav-gap` above the screen bottom, where the bar would. */
     const column = layer.firstElementChild!;
     expect(column.className).toContain('max-md:fixed');
-    expect(column.className).toContain('max-md:bottom-(--nav-gap)');
+    expect(column.className).toContain('max-md:bottom-[var(--composer-floor,var(--nav-gap))]');
     /* Once the live phone workspace shows another surface, the box hides and its text waits in the store. */
     const workspace = document.createElement('section');
     workspace.dataset['mobileWorkspace'] = 'ready';

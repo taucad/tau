@@ -205,7 +205,7 @@ const silkscreenCirclePath = (circle: SilkscreenCircle): Record<string, unknown>
  * A footprint from kicad-mod-cache as Tau inserts it: the reference designator text only, as @tscircuit/eval keeps
  * it, without KiCad's fabrication notes, and each outlined silkscreen circle (an LED or capacitor body, a polarity
  * dot) as a closed silkscreen path, because `@tscircuit/core` copies a footprint's silkscreen paths but not its
- * circles. Used by the pack build and the online parts mode alike.
+ * circles. Used by the pack build.
  *
  * @param elements - The mirror's circuit JSON elements.
  * @returns The elements to insert.

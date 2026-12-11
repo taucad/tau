@@ -80,8 +80,9 @@ import {
   listClientFiles,
   precacheListFile,
   readNamedFiles,
+  readWasmSources,
 } from './precache-list.ts';
-import type { CatalogueEntry, ClientBuildView, PrecacheDocument } from './precache-list.ts';
+import type { CatalogueEntry, ClientBuildView, PrecacheDocument, WasmSources } from './precache-list.ts';
 import { isWarmableHref, parseWarmManifest, warmHrefs, warmManifestFile } from '../app/lib/warm-manifest.ts';
 import type { WarmManifest } from '../app/lib/warm-manifest.ts';
 /* oxlint-enable no-restricted-imports */
@@ -413,6 +414,7 @@ type PrecacheEntryContext = Readonly<{
   assets: ReadonlySet<string>;
   catalogue: ReadonlySet<string> | undefined;
   bootWorkerFiles: ReadonlySet<string>;
+  wasmSources: WasmSources | undefined;
 }>;
 
 /**
@@ -424,7 +426,7 @@ type PrecacheEntryContext = Readonly<{
  */
 const precacheEntryProblems = (entry: WrittenPrecacheEntry, context: PrecacheEntryContext): string[] => {
   const problems: string[] = [];
-  const excluded = catalogueExclusion(entry.url);
+  const excluded = catalogueExclusion(entry.url, context.wasmSources);
   if (excluded === 'pack') {
     problems.push(`precache: ${entry.url} is a pack, which the kernel pack store keeps, never the precache`);
   } else if (excluded !== undefined) {
@@ -494,6 +496,8 @@ export const findPrecacheProblems = (input: {
   named?: ReadonlyMap<string, readonly string[]>;
   /** The catalogue's URLs: every install entry must be one (offline PWA blueprint revision 6, OW1). */
   catalogue?: ReadonlySet<string>;
+  /** The build's wasm sources (`readWasmSources`), which tell a kernel wasm from a tool wasm sharing its name stem. */
+  wasmSources?: WasmSources;
 }): string[] => {
   if (input.entries === undefined) {
     return [`precache: build/${precacheListFile} is missing`];
@@ -535,6 +539,7 @@ export const findPrecacheProblems = (input: {
     assets: new Set(input.moduleIds.assets.map((asset) => asset.fileName)),
     catalogue: input.catalogue,
     bootWorkerFiles: input.bootWorkerFiles ?? new Set(),
+    wasmSources: input.wasmSources,
   };
   return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, context))];
 };
@@ -555,6 +560,8 @@ export const findCatalogueProblems = (input: {
   budget: CatalogueBudget | undefined;
   limits: CatalogueLimits;
   killSwitch?: boolean;
+  /** The build's wasm sources (`readWasmSources`). */
+  wasmSources?: WasmSources;
 }): string[] => {
   if (input.written === undefined) {
     return [`catalogue: build/${catalogueListFile} is missing`];
@@ -573,7 +580,7 @@ export const findCatalogueProblems = (input: {
       .filter((entry) => !expected.has(key(entry)))
       .map((entry) => `catalogue: ${entry.url} is in the written catalogue but not generated from the build output`),
     ...input.written
-      .filter((entry) => isPackUrl(entry.url))
+      .filter((entry) => isPackUrl(entry.url, input.wasmSources))
       .map((entry) => `catalogue: ${entry.url} is a pack, which the kernel pack store keeps, never the catalogue`),
   ];
   const { budget, measure, limits } = input;
@@ -753,12 +760,14 @@ const main = (): void => {
     roots: workerClass.routeClass.interactive ?? [],
   }));
   const bootTier = collectPrecacheFiles(precacheDocuments, clientView, { heldRoots: workerHeldRoots, bootWorkers });
-  const catalogue = collectCatalogueFiles(clientView.files ?? [], bootTier);
+  const wasmSources = readWasmSources(clientView);
+  const catalogue = collectCatalogueFiles(clientView.files ?? [], bootTier, wasmSources);
   problems.push(
     ...findPrecacheProblems({
       entries: precache,
       expected: bootTier,
       catalogue: new Set(catalogue.map((entry) => entry.url)),
+      wasmSources,
       closures,
       workerClassIds: workerClasses.map((workerClass) => workerClass.routeClass.id),
       manifest,
@@ -791,6 +800,7 @@ const main = (): void => {
         budget: budgetFile.catalogue,
         limits: budgetFile.catalogueLimits,
         killSwitch,
+        wasmSources,
       }),
     );
   }

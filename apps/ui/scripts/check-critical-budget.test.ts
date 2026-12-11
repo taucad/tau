@@ -329,6 +329,7 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
     const refused = [
       '/assets/three-e.js',
       '/assets/three-e.css',
+      '/assets/kernel-g.js',
       '/assets/kernel.worker-h.js',
       '/assets/esbuild-o.wasm',
       '/assets/opencascade_single-i.wasm',
@@ -360,11 +361,12 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
           ],
         },
         bootWorkerFiles: new Set([bootWorker, bootWorkerImport]),
-        catalogue: new Set([...expected, bootWorker, bootWorkerImport, ...refused.slice(0, 4)]),
+        catalogue: new Set([...expected, bootWorker, bootWorkerImport, ...refused.slice(0, 5)]),
       }),
     ).toEqual([
       'precache: /assets/three-e.js belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
       'precache: /assets/three-e.css belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
+      'precache: /assets/kernel-g.js belongs with the kernels module packages/plugins/replicad/src/replicad.kernel.ts, which stays out of the boot tier',
       'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset outside the boot workers',
       'precache: /assets/esbuild-o.wasm is a wasm, worker or runtime asset outside the boot workers',
       'precache: /assets/opencascade_single-i.wasm is a pack, which the kernel pack store keeps, never the precache',

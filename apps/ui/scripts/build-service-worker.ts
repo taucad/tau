@@ -33,6 +33,7 @@ import { injectManifest } from 'workbox-build';
 import {
   catalogueListFile,
   collectCatalogueFiles,
+  readWasmSources,
   collectPrecacheFiles,
   listClientFiles,
   precacheEntries,
@@ -141,7 +142,11 @@ export const serviceWorkerLists = (input: {
       collectPrecacheFiles([document], input.build).filter((url) => url !== document.document),
     ]),
   );
-  return { files, closures, catalogue: collectCatalogueFiles(input.build.files ?? [], files) };
+  return {
+    files,
+    closures,
+    catalogue: collectCatalogueFiles(input.build.files ?? [], files, readWasmSources(input.build)),
+  };
 };
 
 /**

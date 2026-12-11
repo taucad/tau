@@ -12,6 +12,7 @@ import {
   precacheEntries,
   readInlineModuleSpecifiers,
   readNamedFiles,
+  readWasmSources,
   workerBootClosure,
 } from '#scripts/precache-list.js';
 import type { ClientBuildView, PrecacheDocument, ViteManifest } from '#scripts/precache-list.js';
@@ -283,6 +284,8 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     'assets/app-bbb.css': files.get('assets/app-bbb.css') ?? '',
     'assets/entry-aaa.js': 'entry',
     'assets/entry-aaa.js.map': '{}',
+    'assets/entry-aaa.js.br': 'entry twin',
+    'assets/entry-aaa.js.gz': 'entry twin',
     'assets/shared-ddd.js': 'shared',
     'assets/kernel-eee.js': 'kernel glue',
     'assets/route-ggg.js': 'route',
@@ -292,9 +295,28 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     'assets/README-kkk.md': '# docs',
     'assets/bracket-lll.glb': 'model',
     'assets/opencascade_multi-mmm.wasm': 'kernel',
-    'assets/kcl_wasm_lib_bg-nnn.wasm': 'kernel',
-    'assets/kcl_wasm_lib_bg-nnn.wasm.br': 'kernel twin',
-    'assets/kcl_wasm_lib_bg-nnn.wasm.gz': 'kernel twin',
+    'assets/opencascade_multi-mmm.wasm.br': 'kernel twin',
+    'assets/kcl_wasm_lib_bg-nnn.wasm': 'KCL kernel and language service',
+    'assets/kcl_wasm_lib_bg-nnn.wasm.br': 'tool twin',
+    'assets/kcl_wasm_lib_bg-nnn.wasm.gz': 'tool twin',
+    'assets/manifold-xxx.wasm': 'tscircuit kernel',
+    'assets/manifold-xxx.wasm.br': 'kernel twin',
+    'assets/manifold-yyy.wasm': 'slicer transcoder',
+    'assets/tau-module-graph-zzz.json': JSON.stringify({
+      chunks: [],
+      assets: [
+        {
+          fileName: 'assets/manifold-xxx.wasm',
+          sourcePath:
+            'node_modules/.pnpm/@tscircuit+manifold-2d@0.0.6/node_modules/@tscircuit/manifold-2d/vendor/manifold.wasm',
+        },
+        {
+          fileName: 'assets/manifold-yyy.wasm',
+          sourcePath: 'node_modules/.pnpm/manifold-3d@3.4.1/node_modules/manifold-3d/manifold.wasm',
+        },
+        { fileName: 'assets/esbuild-ooo.wasm', sourcePath: '' },
+      ],
+    }),
     'assets/esbuild-ooo.wasm': 'tool',
     'assets/ghostty-vt-ppp.wasm': 'tool',
     'assets/file-manager.worker-qqq.js': 'import { a } from "./fs-chunk-rrr.js"; import("./lazy-sss.js");',
@@ -327,8 +349,10 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
   };
   const fileService = ['file-manager.worker', 'object-store.worker'];
 
-  it('should hold every file of the output less maps, .data, metadata, the worker scripts and packs', () => {
-    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], []);
+  const wasmSources = readWasmSources(outputBuild);
+
+  it('should hold every file of the output less maps, .data, metadata, the worker scripts, packs and twins', () => {
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], [], wasmSources);
 
     expect(catalogue.map((entry) => entry.url).toSorted()).toStrictEqual(
       [
@@ -342,13 +366,16 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
         '/assets/fs-chunk-rrr.js',
         '/assets/fs-leaf-ttt.js',
         '/assets/ghostty-vt-ppp.wasm',
+        '/assets/kcl_wasm_lib_bg-nnn.wasm',
         '/assets/kernel-eee.js',
         '/assets/lazy-sss.js',
+        '/assets/manifold-yyy.wasm',
         '/assets/object-store.worker-uuu.js',
         '/assets/route-ggg.js',
         '/assets/route-hhh.css',
         '/assets/runtime.worker-vvv.js',
         '/assets/shared-ddd.js',
+        '/assets/tau-module-graph-zzz.json',
         '/assets/thumbnail-iii.webp',
         '/favicon.svg',
         '/fonts/Geist-Variable.woff2',
@@ -359,14 +386,18 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     );
     expect(
       Object.keys(output)
-        .map((file) => [file, catalogueExclusion(`/${file}`)])
+        .map((file) => [file, catalogueExclusion(`/${file}`, wasmSources)])
         .filter(([, reason]) => reason !== undefined),
     ).toStrictEqual([
       ['assets/entry-aaa.js.map', 'source-map'],
+      ['assets/entry-aaa.js.br', 'precompressed'],
+      ['assets/entry-aaa.js.gz', 'precompressed'],
       ['assets/opencascade_multi-mmm.wasm', 'pack'],
-      ['assets/kcl_wasm_lib_bg-nnn.wasm', 'pack'],
-      ['assets/kcl_wasm_lib_bg-nnn.wasm.br', 'pack'],
-      ['assets/kcl_wasm_lib_bg-nnn.wasm.gz', 'pack'],
+      ['assets/opencascade_multi-mmm.wasm.br', 'pack'],
+      ['assets/kcl_wasm_lib_bg-nnn.wasm.br', 'precompressed'],
+      ['assets/kcl_wasm_lib_bg-nnn.wasm.gz', 'precompressed'],
+      ['assets/manifold-xxx.wasm', 'pack'],
+      ['assets/manifold-xxx.wasm.br', 'pack'],
       ['csharp-language/_framework/dotnet.native.wasm', 'pack'],
       ['csharp-language/_framework/blazor.boot.json', 'pack'],
       ['usage.data', 'data'],
@@ -381,34 +412,79 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
   it("should make a kernel's wasm, its twins and the C# bundle packs, and tool wasm S4", () => {
     for (const pack of [
       '/assets/opencascade_multi-mmm.wasm',
-      '/assets/kcl_wasm_lib_bg-nnn.wasm.br',
-      '/assets/kcl_wasm_lib_bg-nnn.wasm.gz',
+      '/assets/opencascade_multi-mmm.wasm.br',
+      '/assets/manifold-xxx.wasm',
+      '/assets/manifold-xxx.wasm.br',
       '/csharp-language/_framework/dotnet.native.wasm',
     ]) {
-      expect(isPackUrl(pack), pack).toBe(true);
+      expect(isPackUrl(pack, wasmSources), pack).toBe(true);
     }
     // The kernels' JavaScript is code, in the catalogue; only the wasm is a pack.
     expect(isPackUrl('/assets/runtime.worker-vvv.js')).toBe(false);
     expect(isPackUrl('/assets/kernel-eee.js')).toBe(false);
-    const groups = new Map(collectCatalogueFiles(outputBuild.files ?? [], []).map((entry) => [entry.url, entry.group]));
+    const groups = new Map(
+      collectCatalogueFiles(outputBuild.files ?? [], [], wasmSources).map((entry) => [entry.url, entry.group]),
+    );
     expect(groups.get('/assets/esbuild-ooo.wasm')).toBe('S4');
     expect(groups.get('/assets/ghostty-vt-ppp.wasm')).toBe('S4');
-    // The image plugin's codecs (resvg's `index_bg`, nanoraster's `render_wasm_bg`) and the GeoSpec engine, which only
-    // the exact measurement worker and the GeoSpec runner load, are tool wasm, not kernel packs.
+    // The image plugin's codecs (resvg's `index_bg`, nanoraster's `render_wasm_bg`), the GeoSpec engine, which only
+    // the exact measurement worker and the GeoSpec runner load, KCL's wasm, which the KCL language-service worker loads
+    // as well as the kernel, and the slicer's `manifold-3d`, which shares tscircuit's `manifold-` stem, are tool wasm.
     const toolWasm = [
       'assets/index_bg-qqq.wasm',
       'assets/render_wasm_bg-rrr.wasm',
       'assets/geospec_engine_native-sss.wasm',
+      'assets/kcl_wasm_lib_bg-nnn.wasm',
+      'assets/manifold-yyy.wasm',
     ];
     for (const file of toolWasm) {
-      expect(isPackUrl(`/${file}`), file).toBe(false);
+      expect(isPackUrl(`/${file}`, wasmSources), file).toBe(false);
     }
-    expect(collectCatalogueFiles(toolWasm, []).map((entry) => entry.group)).toStrictEqual(['S4', 'S4', 'S4']);
+    expect(collectCatalogueFiles(toolWasm, [], wasmSources).map((entry) => entry.group)).toStrictEqual([
+      'S4',
+      'S4',
+      'S4',
+      'S4',
+      'S4',
+    ]);
+  });
+
+  /*
+   * The build writes the catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, and the check
+   * enumerates the compressed output: a twin of any file, code or tool wasm as much as a pack, is never in the catalogue.
+   */
+  it("should drop every precompressed twin, not only a pack's", () => {
+    const twins = [
+      '/assets/entry-aaa.js.br',
+      '/assets/entry-aaa.js.gz',
+      '/assets/app-bbb.css.br',
+      '/assets/esbuild-ooo.wasm.gz',
+      '/assets/kcl_wasm_lib_bg-nnn.wasm.br',
+      '/usage/index.html.gz',
+    ];
+    expect(twins.map((url) => catalogueExclusion(url, wasmSources))).toStrictEqual(twins.map(() => 'precompressed'));
+    expect(catalogueExclusion('/assets/opencascade_multi-mmm.wasm.gz')).toBe('pack');
+    const compressed = [...(outputBuild.files ?? []), ...twins.map((url) => url.slice(1))];
+    expect(collectCatalogueFiles(compressed, [], wasmSources)).toStrictEqual(
+      collectCatalogueFiles(outputBuild.files?.filter((file) => !/\.(?:br|gz)$/u.test(file)) ?? [], [], wasmSources),
+    );
+  });
+
+  it("should read each wasm file's source from the build's module graphs, leaving out a wasm with none", () => {
+    expect(wasmSources).toStrictEqual(
+      new Map([
+        [
+          '/assets/manifold-xxx.wasm',
+          'node_modules/.pnpm/@tscircuit+manifold-2d@0.0.6/node_modules/@tscircuit/manifold-2d/vendor/manifold.wasm',
+        ],
+        ['/assets/manifold-yyy.wasm', 'node_modules/.pnpm/manifold-3d@3.4.1/node_modules/manifold-3d/manifold.wasm'],
+      ]),
+    );
   });
 
   it('should list the groups in fill order: the boot tier, code, tool wasm, static files, example models', () => {
     const bootTier = collectPrecacheFiles([projectShell], outputBuild, { bootWorkers: fileService });
-    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], bootTier);
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], bootTier, wasmSources);
 
     expect(catalogueGroups).toStrictEqual(['boot', 'S1', 'S4', 'S2', 'S3']);
     const order = catalogue.map((entry) => entry.group);

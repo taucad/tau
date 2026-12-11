@@ -2,7 +2,8 @@
  * The service worker's lists (progressive loading PL7; offline PWA blueprint revision 6, OW1), generated from the
  * route-class registry and the client build: the install list (the boot tier: each answered class's closure, the held
  * roots and the boot workers), which `build-service-worker.ts` writes into the worker, and the catalogue (every file of
- * the client output less maps, `.data`, metadata, the worker scripts and packs), which it writes beside it.
+ * the client output less maps, `.data`, metadata, the worker scripts, packs and precompressed twins), which it writes
+ * beside it.
  * `check-critical-budget.mts` holds the written lists equal to these (shell invariant 8). No build tooling here, so the
  * check loads it cheaply.
  *
@@ -359,19 +360,19 @@ export type CatalogueGroup = (typeof catalogueGroups)[number];
 export type CatalogueEntry = Readonly<{ url: string; group: CatalogueGroup }>;
 
 /** Why a file of the client output is not in the catalogue. */
-export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-script' | 'pack';
+export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-script' | 'pack' | 'precompressed';
 
 /**
- * The kernel wasm files, by name prefix: packs, which the kernel pack store keeps (Q2 A), never the catalogue. Every
- * other wasm file is tool wasm (S4: esbuild, the importers and codecs, the OpenSCAD language service, the terminal, the
- * GeoSpec engine that only the exact measurement worker and the GeoSpec runner load), so
- * a new wasm file the list does not name enters the catalogue and its budget catches it. The kernel asset index (KA1,
- * `tau-kernel-assets.json`) replaces this list once the build writes one.
+ * The kernel wasm files, by name prefix: packs, which the kernel pack store keeps (Q2 A), never the catalogue. A wasm
+ * file is a pack only when a kernel and nothing else loads it; every other wasm file is tool wasm (S4: esbuild, the
+ * importers and codecs, the language services' wasm such as KCL's `kcl_wasm_lib_bg`, which the KCL language-service
+ * worker loads too, the slicer's `manifold-3d`, the terminal, the GeoSpec engine that only the exact measurement worker
+ * and the GeoSpec runner load), so a new wasm file the list does not name enters the catalogue and its budget catches
+ * it. A kernel wasm whose name stem a tool wasm shares is named by its source instead ({@link kernelWasmSources}). The
+ * kernel asset index (KA1, `tau-kernel-assets.json`) replaces both lists once the build writes one.
  */
 export const kernelWasmPrefixes = [
-  'kcl_wasm_lib_bg-',
   'libcascade_kcl-',
-  'manifold-',
   'opencascade_',
   'openrscad_bg-',
   'pico-',
@@ -380,21 +381,68 @@ export const kernelWasmPrefixes = [
 ] as const;
 
 /**
- * Whether a file of the client output is a pack: a kernel wasm file ({@link kernelWasmPrefixes}) or one of its
- * precompressed twins (`.br`, `.gz`), or a file of the C# language bundle (`csharp-language/`).
+ * Kernel wasm named by its source, for a name stem a tool wasm shares: tscircuit's `manifold.wasm`
+ * (`@tscircuit/manifold-2d`) is a pack, while the slicer's `manifold-3d` `manifold.wasm` is tool wasm, and both build to
+ * `manifold-<hash>.wasm`. Each entry is a path segment of the wasm's source as the build's module graphs record it
+ * ({@link readWasmSources}): the npm package path, stable across builds and versions, where a content hash is not.
+ */
+export const kernelWasmSources = ['/node_modules/@tscircuit/manifold-2d/'] as const;
+
+/** Each wasm file of a client build by root-relative URL, with its source path ({@link readWasmSources}). */
+export type WasmSources = ReadonlyMap<string, string>;
+
+/** One emitted asset as `tau-module-graph.json` records it (`vite.config.ts`). */
+type ModuleGraphAsset = Readonly<{ fileName?: string; sourcePath?: string }>;
+
+/**
+ * The source of each wasm file of a client build, read from the module graphs the build writes beside its bundles
+ * (`assets/tau-module-graph-<hash>.json`, one per bundle, worker bundles included), since Vite's manifest does not list
+ * the wasm a worker bundle loads.
+ *
+ * @param build - Every file of the client build, relative to its root, and the text of one.
+ * @returns Root-relative wasm URLs with their source paths; a wasm with no recorded source is left out.
+ */
+export const readWasmSources = (build: Pick<ClientBuildView, 'files' | 'readText'>): WasmSources => {
+  const sources = new Map<string, string>();
+  for (const file of build.files ?? []) {
+    if (!/^assets\/tau-module-graph-[\w-]+\.json$/u.test(file)) {
+      continue;
+    }
+    const graph = JSON.parse(build.readText(file) ?? '{}') as { assets?: readonly ModuleGraphAsset[] };
+    for (const { fileName, sourcePath } of graph.assets ?? []) {
+      if (fileName?.endsWith('.wasm') === true && sourcePath !== undefined && sourcePath !== '') {
+        sources.set(`/${fileName}`, sourcePath);
+      }
+    }
+  }
+  return sources;
+};
+
+/** A precompressed twin's suffix, as `compress-static-assets.mts` writes it. */
+const precompressedTwin = /\.(?:br|gz)$/u;
+
+/**
+ * Whether a file of the client output is a pack: a kernel wasm file ({@link kernelWasmPrefixes},
+ * {@link kernelWasmSources}) or one of its precompressed twins (`.br`, `.gz`), or a file of the C# language bundle
+ * (`csharp-language/`).
  *
  * @param url - A root-relative URL of the client output.
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}); a wasm absent from it is judged by name.
  * @returns `true` for a pack.
  */
-export const isPackUrl = (url: string): boolean => {
+export const isPackUrl = (url: string, wasmSources: WasmSources = new Map()): boolean => {
   if (url.startsWith('/csharp-language/')) {
     return true;
   }
-  const name = url.startsWith('/assets/') ? url.slice('/assets/'.length) : undefined;
+  const wasm = url.replace(precompressedTwin, '');
+  const name = wasm.startsWith('/assets/') ? wasm.slice('/assets/'.length) : undefined;
+  if (name === undefined || !name.endsWith('.wasm')) {
+    return false;
+  }
+  const source = `/${wasmSources.get(wasm) ?? ''}`;
   return (
-    name !== undefined &&
-    /\.wasm(?:\.br|\.gz)?$/u.test(name) &&
-    kernelWasmPrefixes.some((prefix) => name.startsWith(prefix))
+    kernelWasmPrefixes.some((prefix) => name.startsWith(prefix)) ||
+    kernelWasmSources.some((segment) => source.includes(segment))
   );
 };
 
@@ -403,12 +451,16 @@ const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']
 
 /**
  * Why a file of the client output stays out of the catalogue: a source map, a `.data` file, build metadata
- * (`.vite/`, `tau-asset-receipt.json`), the worker scripts or a pack ({@link isPackUrl}).
+ * (`.vite/`, `tau-asset-receipt.json`), the worker scripts, a pack ({@link isPackUrl}) or any precompressed twin
+ * (`.br`, `.gz`). The build writes the catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins,
+ * while `check-critical-budget.mts` enumerates the compressed output, so a twin is never a catalogue file: the server
+ * picks it by content negotiation for its original's URL.
  *
  * @param url - A root-relative URL of the client output.
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}).
  * @returns The reason, or `undefined` for a catalogue file.
  */
-export const catalogueExclusion = (url: string): CatalogueExclusion | undefined => {
+export const catalogueExclusion = (url: string, wasmSources?: WasmSources): CatalogueExclusion | undefined => {
   if (url.endsWith('.map')) {
     return 'source-map';
   }
@@ -421,7 +473,10 @@ export const catalogueExclusion = (url: string): CatalogueExclusion | undefined 
   if (workerScripts.has(url)) {
     return 'worker-script';
   }
-  return isPackUrl(url) ? 'pack' : undefined;
+  if (isPackUrl(url, wasmSources)) {
+    return 'pack';
+  }
+  return precompressedTwin.test(url) ? 'precompressed' : undefined;
 };
 
 /** Example models: the 3D files examples and fixtures load. */
@@ -448,14 +503,20 @@ const groupOf = (url: string, boot: ReadonlySet<string>): CatalogueGroup => {
  *
  * @param files - Every file of the client output, relative to its root.
  * @param bootTier - The install list ({@link collectPrecacheFiles} with the held roots and the boot workers).
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}), which tell a kernel wasm from a tool wasm
+ *   that shares its name stem.
  * @returns The catalogue in fill order.
  */
-export const collectCatalogueFiles = (files: readonly string[], bootTier: readonly string[]): CatalogueEntry[] => {
+export const collectCatalogueFiles = (
+  files: readonly string[],
+  bootTier: readonly string[],
+  wasmSources?: WasmSources,
+): CatalogueEntry[] => {
   const boot = new Set(bootTier);
   const rank = (group: CatalogueGroup): number => catalogueGroups.indexOf(group);
   return files
     .map((file) => `/${file}`)
-    .filter((url) => catalogueExclusion(url) === undefined)
+    .filter((url) => catalogueExclusion(url, wasmSources) === undefined)
     .map((url) => ({ url, group: groupOf(url, boot) }))
     .toSorted((left, right) => rank(left.group) - rank(right.group) || left.url.localeCompare(right.url));
 };

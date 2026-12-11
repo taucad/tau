@@ -69,6 +69,7 @@ import {
   DepthStencilFormat,
   Vector2,
   Vector3,
+  Color,
 } from 'three';
 import type { Camera, Material, ToneMapping, WebGLRenderTarget, Scene } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -83,7 +84,7 @@ import { defaultPostProcessingSettings, resolveAoRadiusCssPixels } from '#graphi
 import type { PostProcessingSettings } from '#graphics/three/post-processing-settings.js';
 import { retireTransmissionCopy } from '#graphics/three/transmission-retirement.js';
 import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
-import { createPageBackground } from '#graphics/three/page-background-output.js';
+import { createPageBackground, createSceneBackgroundNode } from '#graphics/three/page-background-output.js';
 import { createLogDepthAoAdapter } from '#graphics/three/gtao-log-depth.js';
 import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
 
@@ -369,14 +370,22 @@ const createPipelineResources = ({
     }
   };
   const acquireSurfaces = scenePass.updateBefore.bind(scenePass);
+  // The scene pass draws the page's backdrop behind the model, so glass refracts the gradient the page shows; only this
+  // pass, so the edge, depth and overlay renders of the same scene keep their plain clear.
+  const sceneBackground = createSceneBackgroundNode(scene);
   scenePass.updateBefore = (nodeFrame) => {
     delegate = gpuRenderer.getRenderObjectFunction();
     gpuRenderer.setRenderObjectFunction(surfaces);
+    const { backgroundNode } = scene;
+    if (scene.background instanceof Color) {
+      scene.backgroundNode = sceneBackground;
+    }
     try {
       return acquireSurfaces(nodeFrame);
     } finally {
       gpuRenderer.setRenderObjectFunction(delegate);
       delegate = null;
+      scene.backgroundNode = backgroundNode;
     }
   };
   const renderEdges = (): void => {

@@ -218,7 +218,8 @@ it.each(cases)('should capture the viewer frame of %s on %s with ao=%s', async (
   document.documentElement.classList.add('dark');
   const actor = createActor(
     graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => backend === 'webgpu' }) } }),
-    { input: {} },
+    // The ground shadow is off until nanoraster renders the profile's `ground` section; the gate then turns it on.
+    { input: { enableShadows: false } },
   ).start();
   if (backend === 'webgpu') {
     await vi.waitFor(() => {

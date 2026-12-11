@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { DrawerPushPage, drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { usePushPageHost } from '@taucad/ui/components/view-stack';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
@@ -134,6 +136,32 @@ export function useCanPushParameterPages(): boolean {
 }
 
 /**
+ * A group's description on a phone parameter page, as an iOS grouped section's footer: muted, at the description size,
+ * starting where the cards' row text does. Under its `card` it sits 8px below it, half the 16px to the next card, so it
+ * reads as that card's own, where a drawer group's footnote sits (`ComboBoxResponsive`); the note of a whole `page` of
+ * sections is one more item of the page, 16px under the last.
+ *
+ * @param props - What the note describes, a card or a whole page, and its text.
+ * @returns The description as a muted line under the card or the page.
+ */
+function ParameterNote({
+  of,
+  children,
+}: {
+  readonly of: 'card' | 'page';
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <div
+      data-slot='parameter-note'
+      className={cn('mx-4 px-4 text-xs text-pretty text-muted-foreground', of === 'card' && 'mt-2')}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
  * The body of a page a parameter group or a pane pushes: its fields' density and colours (a pushed page portals out of
  * the pane that sets them) and the space above and below its cards.
  *
@@ -157,6 +185,7 @@ export function ParameterPushGroup({
   headerActions,
   description,
   footer,
+  hasCard = true,
   children,
 }: {
   readonly title: string;
@@ -168,6 +197,11 @@ export function ParameterPushGroup({
   readonly description?: ReactNode;
   /** Content under the page's card, such as an array's Add. */
   readonly footer?: ReactNode;
+  /**
+   * Whether the page draws one card around its children. An object's page does not: its own fields lay themselves out
+   * as the page's cards and labelled sections ({@link ParameterPageSections}).
+   */
+  readonly hasCard?: boolean;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
@@ -199,14 +233,235 @@ export function ParameterPushGroup({
           }}
         >
           <div className={parameterPushPageBodyClass}>
-            <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
-              {children}
-            </div>
-            {description ? <div className='px-8 text-xs text-muted-foreground'>{description}</div> : null}
+            {hasCard ? (
+              /* The card and its note are one item of the page, so the note keeps its 8px under the card. */
+              <div className='flex min-w-0 flex-col'>
+                <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
+                  {children}
+                </div>
+                {description ? <ParameterNote of='card'>{description}</ParameterNote> : null}
+              </div>
+            ) : (
+              <>
+                {children}
+                {description ? <ParameterNote of='page'>{description}</ParameterNote> : null}
+              </>
+            )}
             {footer ? <div className='px-4'>{footer}</div> : null}
           </div>
         </DrawerPushPage>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A labelled section of a phone parameter page (Mobile UI Policy, Rule 5): the group's name as the muted label above
+ * its card, the group's fields as the card's rows, and its description as the muted note under the card. A page shows
+ * its top-level groups this way, open, with no disclosure to tap; a group inside one of them is a row of this card that
+ * pushes its own page ({@link ParameterPushGroup}), whose top-level groups are sections again, to any depth.
+ *
+ * @param props - The title, the status and controls beside it, the description, the footer and the fields.
+ * @returns The section.
+ * @public
+ */
+export function ParameterSection({
+  title,
+  searchTerm = '',
+  trailing,
+  headerActions,
+  description,
+  footer,
+  bodyClassName,
+  children,
+}: {
+  readonly title: string;
+  /** Highlights the matching part of the title. */
+  readonly searchTerm?: string;
+  /** Status after the title, such as `(12)`. */
+  readonly trailing?: ReactNode;
+  /** Controls beside the label, such as an array item's remove button. */
+  readonly headerActions?: ReactNode;
+  /** The muted note under the card. */
+  readonly description?: ReactNode;
+  /** Content under the card, such as an array's Add. */
+  readonly footer?: ReactNode;
+  /** Layout for the card's children, such as a union's grid. */
+  readonly bodyClassName?: string;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <section data-slot='parameter-section' aria-label={title} className='flex min-w-0 flex-col'>
+      <div data-slot='parameter-section-label' className='mx-4 mb-2 flex min-h-5 items-center gap-2 px-4'>
+        <h3 className='min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground'>
+          <HighlightText text={title} searchTerm={searchTerm} />
+        </h3>
+        {trailing}
+        {headerActions}
+      </div>
+      <div data-slot='parameter-section-card' className={cn(drawerGroupCardClass, bodyClassName)}>
+        {children}
+      </div>
+      {description ? <ParameterNote of='card'>{description}</ParameterNote> : null}
+      {footer ? <div className='mx-4 mt-2'>{footer}</div> : null}
+    </section>
+  );
+}
+
+/**
+ * The fields of a phone parameter page, in their schema order: each run of plain fields is one card with no label,
+ * and each group between them is a labelled {@link ParameterSection}.
+ *
+ * @param props - The page's items, each marked as a group or a plain field.
+ * @returns The page's cards.
+ * @public
+ */
+export function ParameterPageSections({
+  items,
+  className,
+}: {
+  readonly items: ReadonlyArray<Readonly<{ key: string; isGroup: boolean; content: ReactNode }>>;
+  readonly className?: string;
+}): React.JSX.Element {
+  /* A run's items keep their own keys, so React tells a card's rows apart as a filter adds and removes them. */
+  const runs: Array<{ key: string; isGroup: boolean; contents: Array<{ key: string; content: ReactNode }> }> = [];
+  for (const item of items) {
+    const last = runs.at(-1);
+    if (!item.isGroup && last !== undefined && !last.isGroup) {
+      last.contents.push(item);
+    } else {
+      runs.push({
+        key: item.key,
+        isGroup: item.isGroup,
+        contents: [item],
+      });
+    }
+  }
+  return (
+    <div data-slot='parameter-page' className={cn('flex flex-col gap-4', className)}>
+      {runs.map((run) => {
+        const contents = run.contents.map((item) => <Fragment key={item.key}>{item.content}</Fragment>);
+        return run.isGroup ? (
+          <Fragment key={run.key}>{contents}</Fragment>
+        ) : (
+          /* A run whose fields a filter hides leaves no empty card. */
+          <div key={run.key} data-slot='parameter-page-card' className={cn(drawerGroupCardClass, 'empty:hidden')}>
+            {contents}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * An info glyph beside a field's name that explains it, such as an inferred unit.
+ *
+ * On desktop it is a ghost icon button with a tooltip. On a phone it is drawn inside the 20px text line of its row, a
+ * 14px glyph in a 16px circle, so a described row keeps its height; its tap target grows invisibly to 32px (Mobile UI
+ * Policy, Rule 1) and, apart from the row's other controls, meets WCAG 2.5.8 by spacing. Inside a push host a tap pushes
+ * a page holding the explanation, as an About line does (OP78), never a popover; Back returns focus to the glyph.
+ *
+ * @param props - The glyph's accessible name, the page's title and the explanation.
+ * @returns The glyph and, while open on a phone, its page.
+ * @public
+ */
+export function ParameterInfo({
+  label,
+  title,
+  children,
+}: {
+  /** The glyph's accessible name, naming what it explains: `Inferred unit for Width`. */
+  readonly label: string;
+  /** The tooltip's text, and the title of the page a phone pushes. */
+  readonly title: string;
+  /** The explanation a phone's page holds under its title. */
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const isMobile = useIsMobile();
+  const canPush = useCanPushParameterPages();
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerReference = useRef<HTMLButtonElement>(null);
+
+  if (!isMobile) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon-xs'
+            /* Stands alone beside the name: 4 px of free room on each side gives a touch tablet's circle its target
+             * (Rule 1); a fine pointer keeps the drawn shape. */
+            className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
+            aria-label={label}
+          >
+            <Info aria-hidden='true' />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  /* A glyph in a text line: a 16px circle (24px under a coarse pointer, WCAG 2.5.8's drawn minimum) whose negative block
+   * margin keeps the name line at 20px, so a row with one is no taller; its tap target reaches 32px (`touch-target`). */
+  const glyph = (
+    <Button
+      ref={triggerReference}
+      type='button'
+      variant='ghost'
+      size='icon-2xs'
+      glyph='sm'
+      surface='none'
+      shape='round'
+      data-slot='parameter-info'
+      aria-label={label}
+      aria-haspopup={canPush ? 'dialog' : undefined}
+      aria-expanded={canPush ? isOpen : undefined}
+      className='relative z-10 -my-0.5 text-muted-foreground touch-reach-1 hover:bg-transparent hover:text-foreground'
+      onClick={
+        canPush
+          ? () => {
+              setIsOpen(true);
+            }
+          : undefined
+      }
+    >
+      <Info aria-hidden='true' />
+    </Button>
+  );
+
+  if (!canPush) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{glyph}</TooltipTrigger>
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <>
+      {glyph}
+      {isOpen ? (
+        <DrawerPushPage
+          data-slot='parameter-info-page'
+          title={title}
+          returnFocus={() => triggerReference.current ?? undefined}
+          onBack={() => {
+            setIsOpen(false);
+          }}
+        >
+          <div className={parameterPushPageBodyClass}>
+            <div data-slot='parameter-info-card' className={drawerGroupCardClass}>
+              <p className='px-4 py-3 text-(length:--text-row) leading-(--text-row--line-height) text-pretty text-foreground'>
+                {children}
+              </p>
+            </div>
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </>
   );
 }

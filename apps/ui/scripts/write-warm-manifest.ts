@@ -8,13 +8,14 @@
  * Called from `react-router.config.ts`'s `buildEnd`, after the client build has written `.vite/manifest.json` and the
  * module-id manifest. `scripts/check-critical-budget.mts` checks the written file.
  */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ModuleIdManifest } from '@taucad/vite/module-id-manifest';
 /* oxlint-disable no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
 import { criticalRouteClasses, heavyFamilyOfModuleId } from './critical-path.mts';
 import type { CriticalRouteClass } from './critical-path.mts';
 import { rootKeys, staticClosure } from './interactive-closure.ts';
+import { workerBootFiles } from './precache-list.ts';
 import type { ViteManifest } from './interactive-closure.ts';
 import { isSendWarmableHref, isWarmableHref, warmManifestFile, warmManifestVersion } from '../app/lib/warm-manifest.ts';
 import { routeClasses } from '../app/lib/route-classes.ts';
@@ -65,54 +66,6 @@ export const sendClasses: readonly SendClass[] = routeClasses.flatMap((routeClas
     ? []
     : [{ id: routeClass.id, roots: routeClass.send, workers: routeClass.sendWorkers ?? [] }],
 );
-
-/** The relative module files a built chunk imports statically. */
-const staticImportsOf = (code: string): string[] =>
-  [...code.matchAll(/(?:from|import)\s*["'`]\.\/([\w.~-]+\.js)["'`]/gu)].map((match) => match[1] ?? '');
-
-/** The relative module files a built chunk imports dynamically, by file stem. */
-const dynamicImportsOf = (code: string, stems: readonly string[]): string[] =>
-  [...code.matchAll(/import\(\s*["'`]\.\/([\w.~-]+\.js)["'`]\s*\)/gu)]
-    .map((match) => match[1] ?? '')
-    .filter((file) => stems.some((stem) => file.startsWith(`${stem}-`)));
-
-/**
- * The code a worker bundle loads at boot: its entry's static imports, the module it imports to start (its `impl`, by
- * the entry's stem with `.impl` for `.worker`), and their static imports, transitively. Read from the built files,
- * since worker bundles are not in Vite's manifest. The entry file itself is left out.
- *
- * @param assetsDirectory - The client build's `assets` directory.
- * @param workerStem - The entry's file stem, as `agent-host.worker`.
- * @returns Files of the `assets` directory, sorted; empty when the build has no such worker.
- */
-export const workerBootFiles = (assetsDirectory: string, workerStem: string): string[] => {
-  if (!existsSync(assetsDirectory)) {
-    return [];
-  }
-  const entry = readdirSync(assetsDirectory).find((file) => file.startsWith(`${workerStem}-`) && file.endsWith('.js'));
-  if (entry === undefined) {
-    return [];
-  }
-  const implStem = workerStem.replace(/\.worker$/u, '.impl');
-  const seen = new Set<string>([entry]);
-  const pending = [entry];
-  while (pending.length > 0) {
-    const file = pending.pop();
-    if (file === undefined || !existsSync(join(assetsDirectory, file))) {
-      continue;
-    }
-    const code = readFileSync(join(assetsDirectory, file), 'utf8');
-    const next = [...staticImportsOf(code), ...(file === entry ? dynamicImportsOf(code, [implStem]) : [])];
-    for (const imported of next) {
-      if (imported !== '' && !seen.has(imported)) {
-        seen.add(imported);
-        pending.push(imported);
-      }
-    }
-  }
-  seen.delete(entry);
-  return [...seen].toSorted();
-};
 
 /**
  * The send tier of one class (WP-12 step 2): the static closure of its send roots and the boot code of its workers,

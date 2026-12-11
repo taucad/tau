@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { workbenchRecords } from '@taucad/workbench';
+import { resolveViewSettings, tauViewDefaults, workbenchRecords } from '@taucad/workbench';
 import type { ViewFieldPath, ViewFieldValues, WorkbenchView } from '@taucad/workbench';
 import type { ViewerViewFieldPath, ViewerViewFieldValues } from '@taucad/viewer/cad/viewer-view-fields';
 import type { PersonalViewDefaults } from '@taucad/preferences';
@@ -116,8 +116,20 @@ describe('view field commands', () => {
 
   it('writes a format value alone with no personal default for the leaf', async () => {
     defaults = { 'display.axes': false };
-    await commands.setViewField(view, 'display.grid', true);
+    await commands.setViewField(view, 'display.lines', false);
+    await commands.setViewField(view, 'display.lines', true);
     expect(exceptions()).toEqual([]);
+  });
+
+  it("keeps the grid on when it is set to the format value over Tau's own value, with no personal default", async () => {
+    // Tau shows the grid off by default while the format value is on: without the exception the file reads as inherit.
+    expect(await commands.setViewField(view, 'display.grid', true)).toBe(true);
+    expect(exceptions()).toEqual(['display.grid']);
+    const resolved = resolveViewSettings({ tau: tauViewDefaults, exceptions: exceptions(), view: record() });
+    expect(resolved.values['display.grid']).toBe(true);
+    await commands.resetViewField(view, 'display.grid');
+    expect(exceptions()).toEqual([]);
+    expect(resolveViewSettings({ tau: tauViewDefaults, view: record() }).values['display.grid']).toBe(false);
   });
 
   it('removes the exception when a value away from the format value is set', async () => {

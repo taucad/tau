@@ -121,6 +121,7 @@ describe('resolveRenderTier', () => {
       antialias: true,
       speculativePreparation: true,
       environmentResolution: environmentResolution.softwareRasterizer,
+      groundShadow: 'coarse',
     });
   });
 

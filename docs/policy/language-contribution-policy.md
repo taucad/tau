@@ -3,12 +3,13 @@ title: 'Language Contribution Policy'
 description: 'CodeMirror and Lezer language support, code-pane admission, shared filesystem tiers, checked edits and TypeScript worker ownership'
 status: active
 created: '2026-05-07'
-updated: '2026-11-07'
+updated: '2026-12-11'
 related:
   - docs/research/language-fs-bridge-implementation.md
   - docs/research/scalable-language-contribution-fs-architecture.md
   - docs/policy/filesystem-policy.md
   - docs/policy/library-api-policy.md
+  - docs/policy/progressive-loading-policy.md
 ---
 
 # Language Contribution Policy
@@ -64,7 +65,7 @@ Mount generated dependency declarations at their canonical `/node_modules` paths
 
 Import CodeMirror only when a real source pane renders. Import the matching syntax family through `editor-syntax.ts`, and acquire its semantic service separately through `editor-language-runtime.ts`. Metadata modules must not import runtime editor code.
 
-Before admission, request no editor-only JavaScript, CSS, grammar, worker or declarations. This applies to link hover, route prefetch, service-worker precache, viewer-only and shared-model surfaces, Markdown preview and hidden mobile tabs. Do not activate unrelated language families or preload every kernel's declarations. `apps/ui-e2e/src/language-service-laziness.spec.ts` checks this against a production build. A new language service adds its adapter chunk, worker and staged assets to that spec's `languageResources`.
+Before admission, request no editor-only JavaScript, CSS, grammar, worker or declarations. This applies to link hover, route prefetch, the service worker's boot tier (its install list), viewer-only and shared-model surfaces, Markdown preview and hidden mobile tabs. The service worker's fill of the rest of the catalogue is exempt: it runs after activation and idle, and its responses go only to Cache Storage, never to a page or a dedicated worker ([progressive loading policy](progressive-loading-policy.md) rule 12). Do not activate unrelated language families or preload every kernel's declarations. `apps/ui-e2e/src/language-service-laziness.spec.ts` checks this against a production build. A new language service adds its adapter chunk, worker and staged assets to that spec's `languageResources`.
 
 Share backend services per project session and mirror each document once. Abort pending acquisition on pane closure; dispose per-view extensions and release the backend when its last view closes. Cached code modules do not justify keeping workers alive.
 

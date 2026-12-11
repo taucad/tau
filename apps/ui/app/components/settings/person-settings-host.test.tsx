@@ -116,9 +116,9 @@ describe('Settings → Viewer over the person record', () => {
         <OpenView viewId='pinned' record={inherits} />
       </TooltipProvider>,
     );
-    expect(screen.getByLabelText('inherits')).toHaveTextContent('true');
-    await userEvent.click(within(row('Grid')).getByRole('switch', { name: 'Grid' }));
     expect(screen.getByLabelText('inherits')).toHaveTextContent('false');
+    await userEvent.click(within(row('Grid')).getByRole('switch', { name: 'Grid' }));
+    expect(screen.getByLabelText('inherits')).toHaveTextContent('true');
     expect(screen.getByLabelText('sets')).toHaveTextContent('false');
     expect(screen.getByLabelText('pinned')).toHaveTextContent('true');
     // The only write is the person's own section; no view file or exception is touched.
@@ -126,7 +126,7 @@ describe('Settings → Viewer over the person record', () => {
   });
 
   it('does not apply the defaults to views while viewerControls is off', async () => {
-    personRecordStores.viewer.write({ viewDefaults: { 'display.grid': false } });
+    personRecordStores.viewer.write({ viewDefaults: { 'display.grid': true } });
     state.viewerControls = false;
     const inherits = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.ts' });
     function OpenView() {
@@ -138,7 +138,7 @@ describe('Settings → Viewer over the person record', () => {
       );
     }
     render(<OpenView />);
-    expect(screen.getByLabelText('inherits')).toHaveTextContent('true');
+    expect(screen.getByLabelText('inherits')).toHaveTextContent('false');
   });
 
   it('shows the status line when this device refuses the write, and keeps the value for this tab', async () => {
@@ -151,12 +151,12 @@ describe('Settings → Viewer over the person record', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Tau could not save this on this device. It applies until you close Tau',
     );
-    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).not.toBeChecked();
+    expect(within(row('Grid')).getByRole('switch', { name: 'Grid' })).toBeChecked();
     // Nothing is blocked; a later write that saves stores both.
     setItem.mockRestore();
     await userEvent.click(within(row('Axes')).getByRole('switch', { name: 'Axes' }));
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    expect(viewDefaults()).toEqual({ 'display.grid': false, 'display.axes': false });
+    expect(viewDefaults()).toEqual({ 'display.grid': true, 'display.axes': true });
   });
 
   it('shows Turntable, with nothing to reset, for an orbit style stored as the retired Tumble', () => {

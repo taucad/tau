@@ -1,11 +1,17 @@
 /**
- * The service worker's precache list (progressive loading PL7), generated from the route-class registry and the client
- * build: `build-service-worker.ts` writes it into the worker, and `check-critical-budget.mts` holds the written list
- * equal to it (shell invariant 8). No build tooling here, so the check loads it cheaply.
+ * The service worker's lists (progressive loading PL7; offline PWA blueprint revision 6, OW1), generated from the
+ * route-class registry and the client build: the install list (the boot tier: each answered class's closure, the held
+ * roots and the boot workers), which `build-service-worker.ts` writes into the worker, and the catalogue (every file of
+ * the client output less maps, `.data`, metadata (`.vite/`, the asset receipt and the `tau-module-graph-*.json` module
+ * graphs), the worker scripts, packs and precompressed twins), which it writes beside it.
+ * `check-critical-budget.mts` holds the written lists equal to these (shell invariant 8). No build tooling here, so the
+ * check loads it cheaply.
  *
  * Imports nothing app-aliased, so `react-router.config.ts`'s `buildEnd` and native Node checks can read it.
  */
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 /* oxlint-disable-next-line no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
 import { rootKeys } from './interactive-closure.ts';
 
@@ -33,6 +39,11 @@ export type ClientBuildView = {
   readonly exists: (relativePath: string) => boolean;
   /** The parsed Vite build manifest. */
   readonly manifest: ViteManifest;
+  /**
+   * Every file of the client build, relative to its root: read only for the boot workers, whose bundles Vite's
+   * manifest does not list.
+   */
+  readonly files?: readonly string[];
 };
 
 /** One document the worker answers, with the interactive roots its class loads on every open. */
@@ -49,6 +60,9 @@ export type PrecacheEntry = Readonly<{ url: string; revision: string | null }>;
 
 /** Where the build writes the precache list beside the client output, relative to the build directory. */
 export const precacheListFile = 'service-worker-precache.json';
+
+/** Where the build writes the catalogue beside the client output, relative to the build directory. */
+export const catalogueListFile = 'service-worker-catalogue.json';
 
 /** Whether a precache URL is content-hashed by name, so it carries no revision. */
 export const isHashedUrl = (url: string): boolean => url.startsWith('/assets/');
@@ -159,16 +173,19 @@ const readStylesheetReferences = (css: string): readonly string[] => {
  *
  * @param documents - The documents the worker answers.
  * @param build - Read side of the completed client build.
- * @param heldRoots - App-relative modules the worker holds beyond the documents' classes (`route-classes.ts`
- *   `workerHeldRoots`), expanded the same way; omitted for one class's own closure.
+ * @param beyond - What the worker holds beyond the documents' classes, omitted for one class's own closure:
+ *   `heldRoots`, app-relative modules (`route-classes.ts` `workerHeldRoots`), expanded the same way; `bootWorkers`,
+ *   worker bundles by entry stem (`route-classes.ts` `bootWorkers`), each with its static imports
+ *   ({@link workerBootFiles}), read from the build's files since Vite's manifest does not list them.
  * @returns Sorted, same-origin root-relative URLs, documents included.
- * @throws When a document, a root or a referenced file is missing from the build output.
+ * @throws When a document, a root, a boot worker or a referenced file is missing from the build output.
  */
 export const collectPrecacheFiles = (
   documents: readonly PrecacheDocument[],
   build: ClientBuildView,
-  heldRoots: readonly string[] = [],
+  beyond: Readonly<{ heldRoots?: readonly string[]; bootWorkers?: readonly string[] }> = {},
 ): string[] => {
+  const { heldRoots = [], bootWorkers: bootWorkerStems = [] } = beyond;
   const localOrigin = 'https://tau.invalid';
   const fileToKey = new Map(Object.entries(build.manifest).map(([key, chunk]) => [`/${chunk.file}`, key]));
   const pending: string[] = [];
@@ -224,8 +241,309 @@ export const collectPrecacheFiles = (
     }
   }
 
+  for (const file of bootWorkerFiles(build, bootWorkerStems)) {
+    collected.add(file);
+  }
+
   return [...collected].toSorted((left, right) => left.localeCompare(right));
 };
+
+/**
+ * The boot workers' files in a client build: each bundle's entry and its boot code ({@link workerBootClosure}).
+ *
+ * @param build - Read side of the completed client build.
+ * @param stems - The boot workers' entry stems (`route-classes.ts` `bootWorkers`).
+ * @returns Root-relative URLs, each worker's entry first.
+ * @throws When a boot worker is not in the build output, so a renamed worker never leaves the install list silently.
+ */
+export const bootWorkerFiles = (build: ClientBuildView, stems: readonly string[]): string[] => {
+  const names = (build.files ?? [])
+    .filter((file) => file.startsWith('assets/') && !file.slice('assets/'.length).includes('/'))
+    .map((file) => file.slice('assets/'.length));
+  return stems.flatMap((stem) => {
+    const boot = workerBootClosure({ names, readText: (file) => build.readText(`assets/${file}`) }, stem);
+    if (boot === undefined) {
+      throw new Error(`Service worker boot worker ${stem} is not in the build output`);
+    }
+    return [boot.entry, ...boot.files].map((file) => `/assets/${file}`);
+  });
+};
+
+/** The relative module files a built chunk imports statically. */
+const staticImportsOf = (code: string): string[] =>
+  [...code.matchAll(/(?:from|import)\s*["'`]\.\/([\w.~-]+\.js)["'`]/gu)].map((match) => match[1] ?? '');
+
+/** The relative module files a built chunk imports dynamically, by file stem. */
+const dynamicImportsOf = (code: string, stems: readonly string[]): string[] =>
+  [...code.matchAll(/import\(\s*["'`]\.\/([\w.~-]+\.js)["'`]\s*\)/gu)]
+    .map((match) => match[1] ?? '')
+    .filter((file) => stems.some((stem) => file.startsWith(`${stem}-`)));
+
+/** The `assets` directory of a client build, as {@link workerBootClosure} reads it. */
+export type AssetsView = Readonly<{
+  /** Every file name directly in the directory. */
+  names: readonly string[];
+  /** Text of a file of the directory, or `undefined` when absent. */
+  readText: (file: string) => string | undefined;
+}>;
+
+/**
+ * A worker bundle's entry and the code it loads at boot: its entry's static imports, the module it imports to start
+ * (its `impl`, by the entry's stem with `.impl` for `.worker`), and their static imports, transitively. Read from the
+ * built files, since worker bundles are not in Vite's manifest.
+ *
+ * @param assets - The client build's `assets` directory.
+ * @param workerStem - The entry's file stem, as `agent-host.worker`.
+ * @returns The entry file and the boot files (entry left out, sorted), or `undefined` when the build has no such worker.
+ */
+export const workerBootClosure = (
+  assets: AssetsView,
+  workerStem: string,
+): Readonly<{ entry: string; files: readonly string[] }> | undefined => {
+  const entry = assets.names.find((file) => file.startsWith(`${workerStem}-`) && file.endsWith('.js'));
+  if (entry === undefined) {
+    return undefined;
+  }
+  const implStem = workerStem.replace(/\.worker$/u, '.impl');
+  const seen = new Set<string>([entry]);
+  const pending = [entry];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    const code = file === undefined ? undefined : assets.readText(file);
+    if (code === undefined) {
+      continue;
+    }
+    const next = [...staticImportsOf(code), ...(file === entry ? dynamicImportsOf(code, [implStem]) : [])];
+    for (const imported of next) {
+      if (imported !== '' && !seen.has(imported)) {
+        seen.add(imported);
+        pending.push(imported);
+      }
+    }
+  }
+  seen.delete(entry);
+  return { entry, files: [...seen].toSorted() };
+};
+
+/**
+ * The code a worker bundle loads at boot ({@link workerBootClosure}), read from a client build's `assets` directory.
+ *
+ * @param assetsDirectory - The client build's `assets` directory.
+ * @param workerStem - The entry's file stem, as `agent-host.worker`.
+ * @returns Files of the `assets` directory, sorted, the entry left out; empty when the build has no such worker.
+ */
+export const workerBootFiles = (assetsDirectory: string, workerStem: string): string[] => {
+  if (!existsSync(assetsDirectory)) {
+    return [];
+  }
+  const boot = workerBootClosure(
+    {
+      names: readdirSync(assetsDirectory),
+      readText: (file) =>
+        existsSync(join(assetsDirectory, file)) ? readFileSync(join(assetsDirectory, file), 'utf8') : undefined,
+    },
+    workerStem,
+  );
+  return boot === undefined ? [] : [...boot.files];
+};
+
+/**
+ * The groups of the catalogue, in the order the fill takes them (offline PWA blueprint revision 6): the boot tier,
+ * which the install holds, then the rest of the code (S1), the tool wasm (S4), static files (S2) and example models
+ * (S3), so that a working editor arrives first.
+ */
+export const catalogueGroups = ['boot', 'S1', 'S4', 'S2', 'S3'] as const;
+
+export type CatalogueGroup = (typeof catalogueGroups)[number];
+
+/** One file of the catalogue, as the build writes it. */
+export type CatalogueEntry = Readonly<{ url: string; group: CatalogueGroup }>;
+
+/** Why a file of the client output is not in the catalogue. */
+export type CatalogueExclusion = 'source-map' | 'data' | 'metadata' | 'worker-script' | 'pack' | 'precompressed';
+
+/**
+ * The kernel wasm files, by name prefix: packs, which the kernel pack store keeps (Q2 A), never the catalogue. A wasm
+ * file is a pack only when a kernel and nothing else loads it; every other wasm file is tool wasm (S4: esbuild, the
+ * importers and codecs, the language services' wasm such as KCL's `kcl_wasm_lib_bg`, which the KCL language-service
+ * worker loads too, the slicer's `manifold-3d`, the terminal, the GeoSpec engine that only the exact measurement worker
+ * and the GeoSpec runner load), so a new wasm file the list does not name enters the catalogue and its budget catches
+ * it. A kernel wasm whose name stem a tool wasm shares is named by its source instead ({@link kernelWasmSources}). The
+ * kernel asset index (KA1, `tau-kernel-assets.json`) replaces both lists once the build writes one.
+ */
+export const kernelWasmPrefixes = [
+  'libcascade_kcl-',
+  'opencascade_',
+  'openrscad_bg-',
+  'pico-',
+  'replicad_',
+  'smlibwasm-',
+] as const;
+
+/**
+ * Kernel wasm named by its source, for a name stem a tool wasm shares: tscircuit's `manifold.wasm`
+ * (`@tscircuit/manifold-2d`) is a pack, while the slicer's `manifold-3d` `manifold.wasm` is tool wasm, and both build to
+ * `manifold-<hash>.wasm`. Each entry is a path segment of the wasm's source as the build's module graphs record it
+ * ({@link readWasmSources}): the npm package path, stable across builds and versions, where a content hash is not.
+ */
+export const kernelWasmSources = ['/node_modules/@tscircuit/manifold-2d/'] as const;
+
+/** Each wasm file of a client build by root-relative URL, with its source path ({@link readWasmSources}). */
+export type WasmSources = ReadonlyMap<string, string>;
+
+/** One emitted asset as `tau-module-graph.json` records it (`vite.config.ts`). */
+type ModuleGraphAsset = Readonly<{ fileName?: string; sourcePath?: string }>;
+
+/**
+ * A module graph the build writes beside its bundles (`vite.config.ts`): build metadata no page loads, the same files
+ * `retain-previous-assets.mts` never retains, which {@link readWasmSources} reads and {@link catalogueExclusion} keeps
+ * out of the catalogue.
+ */
+const moduleGraphFile = /^\/?assets\/tau-module-graph-[\w-]+\.json$/u;
+
+/**
+ * The source of each wasm file of a client build, read from the module graphs the build writes beside its bundles
+ * (`assets/tau-module-graph-<hash>.json`, one per bundle, worker bundles included), since Vite's manifest does not list
+ * the wasm a worker bundle loads.
+ *
+ * @param build - Every file of the client build, relative to its root, and the text of one.
+ * @returns Root-relative wasm URLs with their source paths; a wasm with no recorded source is left out.
+ */
+export const readWasmSources = (build: Pick<ClientBuildView, 'files' | 'readText'>): WasmSources => {
+  const sources = new Map<string, string>();
+  for (const file of build.files ?? []) {
+    if (!moduleGraphFile.test(file)) {
+      continue;
+    }
+    const graph = JSON.parse(build.readText(file) ?? '{}') as { assets?: readonly ModuleGraphAsset[] };
+    for (const { fileName, sourcePath } of graph.assets ?? []) {
+      if (fileName?.endsWith('.wasm') === true && sourcePath !== undefined && sourcePath !== '') {
+        sources.set(`/${fileName}`, sourcePath);
+      }
+    }
+  }
+  return sources;
+};
+
+/** A precompressed twin's suffix, as `compress-static-assets.mts` writes it. */
+const precompressedTwin = /\.(?:br|gz)$/u;
+
+/**
+ * Whether a file of the client output is a pack: a kernel wasm file ({@link kernelWasmPrefixes},
+ * {@link kernelWasmSources}) or one of its precompressed twins (`.br`, `.gz`), or a file of the C# language bundle
+ * (`csharp-language/`).
+ *
+ * @param url - A root-relative URL of the client output.
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}); a wasm absent from it is judged by name.
+ * @returns `true` for a pack.
+ */
+export const isPackUrl = (url: string, wasmSources: WasmSources = new Map()): boolean => {
+  if (url.startsWith('/csharp-language/')) {
+    return true;
+  }
+  const wasm = url.replace(precompressedTwin, '');
+  const name = wasm.startsWith('/assets/') ? wasm.slice('/assets/'.length) : undefined;
+  if (name === undefined || !name.endsWith('.wasm')) {
+    return false;
+  }
+  const source = `/${wasmSources.get(wasm) ?? ''}`;
+  return (
+    kernelWasmPrefixes.some((prefix) => name.startsWith(prefix)) ||
+    kernelWasmSources.some((segment) => source.includes(segment))
+  );
+};
+
+/** The worker scripts themselves: the worker, and the retiring worker at the retired `/usage` worker's URL. */
+const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']);
+
+/**
+ * Why a file of the client output stays out of the catalogue: a source map, a `.data` file, build metadata
+ * (`.vite/`, `tau-asset-receipt.json`, the `assets/tau-module-graph-*.json` module graphs, which no page loads), the
+ * worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The build writes the
+ * catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while `check-critical-budget.mts`
+ * enumerates the compressed output, so a twin is never a catalogue file: the server picks it by content negotiation
+ * for its original's URL.
+ *
+ * @param url - A root-relative URL of the client output.
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}).
+ * @returns The reason, or `undefined` for a catalogue file.
+ */
+export const catalogueExclusion = (url: string, wasmSources?: WasmSources): CatalogueExclusion | undefined => {
+  if (url.endsWith('.map')) {
+    return 'source-map';
+  }
+  if (url.endsWith('.data')) {
+    return 'data';
+  }
+  if (url.startsWith('/.vite/') || url === '/tau-asset-receipt.json' || moduleGraphFile.test(url)) {
+    return 'metadata';
+  }
+  if (workerScripts.has(url)) {
+    return 'worker-script';
+  }
+  if (isPackUrl(url, wasmSources)) {
+    return 'pack';
+  }
+  return precompressedTwin.test(url) ? 'precompressed' : undefined;
+};
+
+/** Example models: the 3D files examples and fixtures load. */
+const exampleModel = /\.(?:glb|gltf|stl|step|stp|3mf|obj)$/iu;
+
+const groupOf = (url: string, boot: ReadonlySet<string>): CatalogueGroup => {
+  if (boot.has(url)) {
+    return 'boot';
+  }
+  if (/\.(?:[cm]?js|css|html)$/u.test(url)) {
+    return 'S1';
+  }
+  if (url.endsWith('.wasm')) {
+    return 'S4';
+  }
+  return exampleModel.test(url) ? 'S3' : 'S2';
+};
+
+/**
+ * The catalogue (offline PWA blueprint revision 6, Q1 C): every file of the client output less what
+ * {@link catalogueExclusion} names, enumerated from the output so no import graph, registry field or exclusion table
+ * decides what is in. Each file is in one group, and the list is in fill order ({@link catalogueGroups}), each group
+ * sorted by URL.
+ *
+ * @param files - Every file of the client output, relative to its root.
+ * @param bootTier - The install list ({@link collectPrecacheFiles} with the held roots and the boot workers).
+ * @param wasmSources - The build's wasm sources ({@link readWasmSources}), which tell a kernel wasm from a tool wasm
+ *   that shares its name stem.
+ * @returns The catalogue in fill order.
+ */
+export const collectCatalogueFiles = (
+  files: readonly string[],
+  bootTier: readonly string[],
+  wasmSources?: WasmSources,
+): CatalogueEntry[] => {
+  const boot = new Set(bootTier);
+  const rank = (group: CatalogueGroup): number => catalogueGroups.indexOf(group);
+  return files
+    .map((file) => `/${file}`)
+    .filter((url) => catalogueExclusion(url, wasmSources) === undefined)
+    .map((url) => ({ url, group: groupOf(url, boot) }))
+    .toSorted((left, right) => rank(left.group) - rank(right.group) || left.url.localeCompare(right.url));
+};
+
+/**
+ * Every file under a client build directory, relative to it, with `/` separators.
+ *
+ * @param clientDirectory - The client build directory.
+ * @returns The files, sorted.
+ */
+export const listClientFiles = (clientDirectory: string): string[] =>
+  readdirSync(clientDirectory, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      join(entry.parentPath, entry.name)
+        .slice(clientDirectory.length + 1)
+        .replaceAll('\\', '/'),
+    )
+    .toSorted((left, right) => left.localeCompare(right));
 
 /**
  * Static imports and stylesheets of one built chunk. The files a chunk merely names (`assets`: images, font fallbacks)

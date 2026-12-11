@@ -16,6 +16,7 @@ type GraphicsState = {
     readonly enableGizmo: boolean;
     readonly enableGrid: boolean;
     readonly enableAxes: boolean;
+    readonly enableShadows: boolean;
     readonly enableMatcap: boolean;
     readonly graphicsBackendPreference: 'webgl' | 'webgpu';
     readonly webGpuAvailable: boolean;
@@ -58,8 +59,9 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
         enableSurfaces: true,
         enableLines: true,
         enableGizmo: true,
-        enableGrid: true,
-        enableAxes: true,
+        enableGrid: false,
+        enableAxes: false,
+        enableShadows: true,
         enableMatcap: false,
         graphicsBackendPreference: 'webgpu',
         webGpuAvailable: true,
@@ -176,6 +178,17 @@ describe('ViewerSettings', () => {
     expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setLinesVisibility', payload: false });
   });
 
+  it('should show the ground shadow switch on by default and turn the shadow off for this session', async () => {
+    const user = userEvent.setup();
+    await openViewerSettings(user);
+
+    const shadows = screen.getByRole('switch', { name: 'Shadows' });
+    expect(shadows).toBeChecked();
+    await user.click(shadows);
+
+    expect(mocks.graphicsSend).toHaveBeenCalledWith({ type: 'setShadowsVisibility', payload: false });
+  });
+
   describe('with the host view commands (T3.5)', () => {
     it('should set each toggle, the up direction and the field of view in the view, showing only the angle live', async () => {
       const user = userEvent.setup();
@@ -203,8 +216,8 @@ describe('ViewerSettings', () => {
         ['display.surfaces', false],
         ['display.matcap', true],
         ['display.gizmo', false],
-        ['display.grid', false],
-        ['display.axes', false],
+        ['display.grid', true],
+        ['display.axes', true],
         ['upDirection', 'y'],
         ['fieldOfView', 43],
       ]);

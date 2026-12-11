@@ -374,7 +374,8 @@ describe('Viewer controls on desktop in Chromium', () => {
 
   it('opens Viewer settings to the right of the bar, 8 px from it with the bottom edges aligned, when the pane has room', async () => {
     await page.viewport(1280, 800);
-    renderStage({ height: 480 });
+    // Tall enough for the whole menu above the bar's bottom edge, Shadows row included.
+    renderStage({ height: 560 });
     // Found before the menu opens, which hides the rest of the page from assistive technology.
     const barElement = bar();
     const pane = frame();

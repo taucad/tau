@@ -505,10 +505,13 @@ export function MobileWorkbenchShell({
             'data-[vaul-drawer-direction=bottom]:mt-0',
             // With the keyboard open the drawer stands on the keyboard's edge: no safe area under it.
             'data-[keyboard=open]:data-[vaul-drawer-direction=bottom]:pb-0',
-            /* One colour from the grabber to the composer, and the same one whichever pane is shown: the drawer's
-               surface is the pane's own fill (its `bg-sidebar/50` over `bg-background`, as one solid colour), which
-               every pane's header and body paint too (`PaneHeader`, Rule 6a). */
-            '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]',
+            /* One colour from the grabber to the foot, which every pane's header and body paint too
+               (`PaneHeader`, Rule 6a). A workbench pane stands on the drawer ground, as its pushed pages
+               do, so its cards read against it (operator, 2026-12-11); the pinned surface keeps its own fill (its
+               `bg-sidebar/50` over `bg-background`, as one solid colour) under the transcript. */
+            isPinnedSurface
+              ? '[--drawer-surface:color-mix(in_srgb,var(--sidebar-background)_50%,var(--background))]'
+              : '[--drawer-surface:var(--drawer-ground)]',
           )}
           style={{
             height: '100%',

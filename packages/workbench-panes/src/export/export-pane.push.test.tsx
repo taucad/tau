@@ -55,11 +55,37 @@ const formats: ExportFormatEntry[] = [
             properties: {
               margin: { type: 'number', default: 2 },
               clip: { type: 'boolean', default: false },
+              inset: {
+                type: 'object',
+                title: 'Inset',
+                properties: {
+                  top: { type: 'number', default: 1 },
+                  corner: {
+                    type: 'object',
+                    title: 'Corner',
+                    properties: {
+                      radius: { type: 'number', default: 0.5 },
+                      rounding: {
+                        type: 'object',
+                        title: 'Rounding',
+                        properties: { segments: { type: 'integer' } },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
         },
       },
-      defaults: { lane: 'exact', region: { margin: 2, clip: false } },
+      defaults: {
+        lane: 'exact',
+        region: {
+          margin: 2,
+          clip: false,
+          inset: { top: 1, corner: { radius: 0.5 } },
+        },
+      },
     },
   },
 ];
@@ -131,7 +157,7 @@ describe('ExportPane on a phone inside a docked drawer', () => {
     expect(within(row!.parentElement!).queryByRole('button', { name: /export/iu })).toBeNull();
   });
 
-  it('should push the options, then each choice and each nested group, as their own pages', async () => {
+  it('should open the options page with its top-level groups as labelled sections and push nested groups, recursively', async () => {
     render(<DockedDrawer />);
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     fireEvent.click(
@@ -141,37 +167,56 @@ describe('ExportPane on a phone inside a docked drawer', () => {
     const optionsRow = await screen.findByRole('button', { name: 'Export options Defaults' });
     fireEvent.click(optionsRow);
     const optionsPage = page('Export options');
-    // The fields are rows of one drawer card, not an inline select.
-    await within(optionsPage).findByRole('button', { name: 'Select for Lane' });
-    expect(optionsPage.querySelector('[data-slot=export-options-card]')).not.toBeNull();
+    // The plain options are rows of an unlabelled card, not an inline select.
+    const lane = await within(optionsPage).findByRole('button', {
+      name: 'Select for Lane',
+    });
+    expect(lane.closest('[data-slot=parameter-page-card]')).not.toBeNull();
     expect(within(optionsPage).queryByRole('combobox')).not.toBeInTheDocument();
+    // Nothing on a phone page is a disclosure.
+    expect(optionsPage.querySelector('[data-slot=parameter-group]')).toBeNull();
 
     // A choice pushes its options page and steps back to the options on a pick.
-    fireEvent.click(within(optionsPage).getByRole('button', { name: 'Select for Lane' }));
+    fireEvent.click(lane);
     fireEvent.click(within(page('Lane')).getByRole('option', { name: 'fast' }));
     await waitFor(() => {
       expect(within(page('Export options')).getByRole('button', { name: 'Select for Lane' })).toHaveTextContent('fast');
     });
 
-    // A nested group is a row that pushes its fields as a page.
-    expect(within(page('Export options')).queryByRole('button', { name: /^Group: Region/u })).not.toBeInTheDocument();
-    fireEvent.click(within(page('Export options')).getByRole('button', { name: /^Region/u }));
-    const regionPage = page('Region');
-    expect(within(regionPage).getByRole('group', { name: 'Parameter: Margin' })).toBeInTheDocument();
-    expect(within(regionPage).getByRole('switch', { name: 'Toggle for Clip' })).toBeInTheDocument();
+    // A top-level group is a labelled section with its fields open: no tap to reach them.
+    const region = within(page('Export options')).getByRole('region', {
+      name: 'Region',
+    });
+    expect(region).toHaveAttribute('data-slot', 'parameter-section');
+    expect(within(region).getByRole('group', { name: 'Parameter: Margin' })).toBeInTheDocument();
+    expect(within(region).getByRole('switch', { name: 'Toggle for Clip' })).toBeInTheDocument();
+    // A group inside it is a row with a chevron that pushes its own page.
+    expect(within(region).queryByRole('group', { name: 'Parameter: Top' })).not.toBeInTheDocument();
+    fireEvent.click(within(region).getByRole('button', { name: /^Inset/u }));
 
-    // A choice between schemas is a group too: its page holds the choice and the chosen schema's fields.
-    fireEvent.click(within(regionPage).getByRole('button', { name: 'Back' }));
-    fireEvent.click(within(page('Export options')).getByRole('button', { name: /^Quality/u }));
-    expect(within(page('Quality')).getByText('Type')).toBeInTheDocument();
-    expect(within(page('Quality')).getByRole('button', { name: 'Select for Quality type' })).toHaveTextContent(
-      'Preset',
-    );
-    // The chosen schema's fields are rows of the same page, not one more group to open.
-    expect(within(page('Quality')).getByRole('button', { name: 'Select for Preset' })).toBeInTheDocument();
+    // The pushed page lays out the same way: its fields in a card, its own groups as sections, deeper groups as rows.
+    const insetPage = page('Inset');
+    expect(within(insetPage).getByRole('group', { name: 'Parameter: Top' })).toBeInTheDocument();
+    const corner = within(insetPage).getByRole('region', { name: 'Corner' });
+    expect(within(corner).getByRole('group', { name: 'Parameter: Radius' })).toBeInTheDocument();
+    fireEvent.click(within(corner).getByRole('button', { name: /^Rounding/u }));
+    expect(
+      within(page('Rounding')).getByRole('group', {
+        name: 'Parameter: Segments',
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(page('Rounding')).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(page('Inset')).getByRole('button', { name: 'Back' }));
 
-    // Back returns to the options page, and Back again to the pane.
-    fireEvent.click(within(page('Quality')).getByRole('button', { name: 'Back' }));
+    // A top-level choice between schemas is a section too: the choice and the chosen schema's fields, open.
+    const quality = within(page('Export options')).getByRole('region', {
+      name: 'Quality',
+    });
+    expect(within(quality).getByText('Type')).toBeInTheDocument();
+    expect(within(quality).getByRole('button', { name: 'Select for Quality type' })).toHaveTextContent('Preset');
+    expect(within(quality).getByRole('button', { name: 'Select for Preset' })).toBeInTheDocument();
+
+    // Back returns to the pane.
     fireEvent.click(within(page('Export options')).getByRole('button', { name: 'Back' }));
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Export options' })).not.toBeInTheDocument();

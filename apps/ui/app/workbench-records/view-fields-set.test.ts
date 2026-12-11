@@ -25,8 +25,9 @@ describe("arrange_workbench's leaves on the device (BD7, V8)", () => {
   it('keeps a leaf the agent set to the format value over a personal default, as the menu does', () => {
     defaults = { 'display.grid': false, fieldOfView: 30 };
     markViewFieldsSet(ports, 'v-1', { 'display.grid': true, 'display.axes': true, fieldOfView: 45 });
-    // The grid is at the format value over a default: set. Axes have no default; field of view is away from it.
-    expect(exceptions()).toEqual(['display.grid']);
+    // The grid is at the format value over a default: set. Axes have no default but Tau shows them off: set too. The
+    // field of view is away from the format value.
+    expect(exceptions()).toEqual(['display.grid', 'display.axes']);
   });
 
   it('clears an exception when the agent sets a value away from the format value', () => {

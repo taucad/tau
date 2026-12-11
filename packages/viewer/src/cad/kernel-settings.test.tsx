@@ -359,4 +359,39 @@ describe('kernel settings for a string enum', () => {
       },
     );
   });
+
+  it('keeps settings at any depth: an object inside a group is a row of its own groups, and edits merge at that depth', () => {
+    const deepSchema = {
+      type: 'object',
+      properties: {
+        mesh: {
+          type: 'object',
+          title: 'Mesh',
+          properties: {
+            smooth: { type: 'boolean' },
+            refine: {
+              type: 'object',
+              title: 'Refine',
+              properties: {
+                passes: { type: 'integer', default: 2 },
+                edges: { type: 'object', title: 'Edges', properties: { sharp: { type: 'boolean' } } },
+              },
+            },
+          },
+        },
+      },
+    };
+    const deepDefaults = { mesh: { smooth: false, refine: { passes: 2, edges: { sharp: false } } } };
+    const [mesh] = kernelSettingsGroups(deepSchema, deepDefaults);
+    expect(mesh?.label).toBe('Mesh');
+    const refine = mesh?.fields.find((field) => field.kind === 'object');
+    expect(refine).toMatchObject({ kind: 'object', label: 'Refine', path: ['mesh', 'refine'] });
+    const refineGroups = refine?.kind === 'object' ? refine.groups : [];
+    expect(refineGroups.map((group) => group.label)).toEqual([undefined, 'Edges']);
+    expect(refineGroups[1]?.fields[0]).toMatchObject({ kind: 'boolean', path: ['mesh', 'refine', 'edges', 'sharp'] });
+
+    const next = withSetting({ values: {}, defaults: deepDefaults }, ['mesh', 'refine', 'edges', 'sharp'], true);
+    expect(next).toEqual({ mesh: { smooth: false, refine: { passes: 2, edges: { sharp: true } } } });
+    expect(countChangedSettings(kernelSettingsGroups(deepSchema, deepDefaults), next, deepDefaults)).toBe(1);
+  });
 });

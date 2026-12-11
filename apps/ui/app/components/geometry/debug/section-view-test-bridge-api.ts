@@ -234,6 +234,8 @@ export type SectionViewTestBridgeApi = Readonly<{
   getViewportCanvas(): HTMLCanvasElement;
   /** The durable record this view persists, for revisit-equals-reload assertions (Law 4). */
   getViewSettings(): GraphicsViewSettings | undefined;
+  /** Whether the viewer shows the grid now: the resolved value, which an inheriting record does not hold. */
+  isGridVisible(): boolean;
   isGeometryFramed(): boolean;
   /** Replaces the cuts, none selected, turning Section on (off for none); returns the ids of those added. */
   setSectionCuts(cuts: readonly SectionViewTestCut[]): string[];

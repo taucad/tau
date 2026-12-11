@@ -122,6 +122,7 @@ const samples: Samples = {
   setGridVisibility: [{ type: 'setGridVisibility', payload: false }],
   setAxesVisibility: [{ type: 'setAxesVisibility', payload: false }],
   setMatcapVisibility: [{ type: 'setMatcapVisibility', payload: true }],
+  setShadowsVisibility: [{ type: 'setShadowsVisibility', payload: false }],
   setLightsOn: [{ type: 'setLightsOn', payload: true }],
   setUpDirection: [{ type: 'setUpDirection', payload: 'y' }],
   adoptUpDirection: [{ type: 'adoptUpDirection', payload: 'y' }],

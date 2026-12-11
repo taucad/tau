@@ -46,8 +46,8 @@ const personal: Required<PersonViewFieldDefaults> = {
 const atFormat = parse({});
 
 describe('tauViewDefaults', () => {
-  it('equals the format values at launch', () => {
-    expect(tauViewDefaults).toEqual(viewRecordV1Defaults);
+  it('differs from the format values only in the grid and axes, off since the grounded scene', () => {
+    expect(tauViewDefaults).toEqual({ ...viewRecordV1Defaults, 'display.grid': false, 'display.axes': false });
     expect(Object.isFrozen(tauViewDefaults)).toBe(true);
   });
 });
@@ -117,6 +117,7 @@ describe('resolveViewSettings', () => {
     expect(resolved.values).toEqual({
       ...viewRecordV1Defaults,
       'display.grid': false,
+      'display.axes': false,
     });
   });
 
@@ -156,8 +157,13 @@ describe('resolveViewSettings', () => {
     expect(resolved.sources['display.matcap']).toBe('person');
     expect(resolved.sources['display.grid']).toBe('person');
     expect(resolved.sources.upDirection).toBe('tau');
-    // With no person, every leaf renders what the file holds.
-    expect(resolveViewSettings({ tau: tauViewDefaults, view }).values).toEqual(viewFieldValuesOf(view!));
+    // With no person, every leaf renders what the file holds, except where the file holds the format value and Tau's
+    // own default has moved since: the grid and axes, now off.
+    expect(resolveViewSettings({ tau: tauViewDefaults, view }).values).toEqual({
+      ...viewFieldValuesOf(view!),
+      'display.grid': false,
+      'display.axes': false,
+    });
   });
 
   it('resolves a short hand-written file with every omitted leaf inherited', () => {

@@ -102,7 +102,7 @@ describe('React event layer ceiling', () => {
             reason: 'instrument: debug-only probes (inventory X3)',
           },
           'apps/ui/app/components/geometry/debug/section-view-test-bridge.tsx': {
-            sites: 17,
+            sites: 18,
             reason: 'instrument: e2e bridge on globalThis.__TAU_SECTION_VIEW_TEST__ (inventory X1)',
           },
           'apps/ui/app/routes/[__e2e].onshape-render-profile/route.tsx': {

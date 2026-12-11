@@ -223,6 +223,104 @@ export const viewerRenderProfile = {
      */
     cardLineWidthCssPixels: 2,
   },
+  /**
+   * The backdrop the viewer draws behind the scene: a vertical screen-space gradient per colour scheme, top (`0`) to
+   * bottom (`1`), in display sRGB, dithered by `ditherAmplitude` (in 8-bit steps) against banding. Drawn into the opaque
+   * frame by the post-processing composition, so glass refracts it and captures show it. Tau Brain
+   * `research/viewer-ground-shadow-blueprint.md` (Finding 5; dark ruling O6, "stage").
+   */
+  backdrop: {
+    ditherAmplitude: 1,
+    light: {
+      stops: [
+        { color: 0xfc_fc_fd, position: 0 },
+        { color: 0xee_f0_f2, position: 1 },
+      ],
+    },
+    dark: {
+      stops: [
+        { color: 0x19_19_1c, position: 0 },
+        { color: 0x1d_1e_21, position: 0.3 },
+        { color: 0x2b_2c_31, position: 0.78 },
+        { color: 0x2f_30_35, position: 1 },
+      ],
+    },
+  },
+  /**
+   * The soft ground shadow under the part: an overhead area light baked once per geometry into a floor texture (one
+   * instanced draw of sheared projections, then a separable blur), a contact seam, and in the dark scheme a soft floor
+   * light. Lengths are fractions of the part's bounding-box diagonal `D` or its footprint half-diagonal `F`; angles are in
+   * degrees. Tau Brain `research/viewer-ground-shadow-blueprint.md` (algorithm specification; golden values in its
+   * `data/golden.json`).
+   */
+  ground: {
+    /** Where the floor is: at the world origin when the part rests on it or floats less than `floatTolerance × D` above. */
+    floor: { groundedTolerance: 0.002, floatTolerance: 0.5 },
+    /** The light cone: `atan(footprintFactor × F / height)`, between `minDegrees` and `maxDegrees`. */
+    cone: { footprintFactor: 0.9, minDegrees: 12, maxDegrees: 32 },
+    /** Light samples per bake: Fibonacci spiral over the cone, starting at `phase` radians. */
+    samples: { full: 64, coarse: 48, phase: 0.37, goldenAngle: 2.39996 },
+    /** A sample's fragments this far below the floor (× D) are discarded; coplanar faces cast fully ("seat"). */
+    cutBelowFloor: 1e-4,
+    area: {
+      /** Bake texture size in texels. */
+      resolution: 512,
+      /** Quad half side: `F + height × tan(cone) + margin × F`, at most `maxHalf × F`. */
+      margin: 0.3,
+      maxHalf: 6,
+      /** Blur step per tap, as a fraction of the quad side: `clamp(blurFactor × height × tan(cone) / sqrt(n) / side)`. */
+      blurFactor: 0.6,
+      blurMin: 0.003,
+      blurMax: 0.012,
+      /** Opacity falls with lift above the floor: `max(liftFloor, 1 / (1 + liftFactor × lift / F))`. */
+      liftFactor: 1.5,
+      liftFloor: 0.25,
+    },
+    contact: {
+      /** Depth texture size in texels per tier. */
+      resolution: { full: 512, coarse: 256 },
+      /** Quad side as a multiple of F. */
+      side: 3.6,
+      /** The camera starts this far (× D) below the floor and sees `range × D` above it. */
+      nearOffset: 0.004,
+      range: 0.064,
+      /** Blur extent as a fraction of the quad side, per tier. */
+      blur: { full: 0.012, coarse: 0.015 },
+      /** The seam fades out over a lift of `fadeLift × D`. */
+      fadeLift: 0.06,
+    },
+    /** The 9-tap Gaussian kernel, centre last. */
+    kernel: [0.051, 0.0918, 0.12245, 0.1531, 0.1633],
+    /** Quads fade out from `edgeFade` of their half side to the edge, so the bake never shows a hard clip. */
+    edgeFade: 0.85,
+    /** The floor fades out between `+elevationFade` and `-elevationFade` degrees of camera elevation above it. */
+    elevationFade: 4,
+    /**
+     * Each floor fragment fades in between these sines of the angle at which the eye sees it, so the far floor at a
+     * grazing angle never shows a hard horizon: `shadow` for the area shadow and the seam, `light` for the wider floor
+     * light.
+     */
+    grazingFade: { shadow: [0.03, 0.2], light: [0.08, 0.5] },
+    /**
+     * Ground occlusion on the part ("gao"): surfaces darken near the floor, `1 - strength × exp(-h / (falloff × D))`,
+     * scaled by `mix(upward, 1, downward-facing)` and applied to indirect light.
+     */
+    occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+    colorSchemes: {
+      light: { color: 0x1b_22_30, areaOpacity: 0.5, areaGamma: 1, contactOpacity: 0.55, floorLight: undefined },
+      dark: {
+        color: 0x00_00_00,
+        areaOpacity: 0.9,
+        areaGamma: 0.75,
+        contactOpacity: 0.95,
+        /**
+         * A soft light on the floor around the footprint: `opacity × exp(-(d / sigma)²)`, d the distance outside the
+         * footprint's rounded rectangle, `sigma = falloff × max(F, minFalloff × D)`, drawn out to `extent × sigma`.
+         */
+        floorLight: { color: 0xe6_ea_f5, opacity: 0.12, falloff: 1.8, minFalloff: 0.3, extent: 3.3 },
+      },
+    },
+  },
   /** Per-scheme factors. Dark mode raises the ambient floor while preserving the key and reflections. */
   colorSchemes: {
     light: {

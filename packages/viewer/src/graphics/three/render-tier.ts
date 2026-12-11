@@ -38,6 +38,12 @@ export type RenderTierFeatures = Readonly<{
    * seconds before the first frame shows: it captures at the profile's software size, with soft reflections.
    */
   environmentResolution: number;
+  /**
+   * The ground shadow's bake: `full` (64 light samples, 512² contact seam) on a hardware GPU with a fine pointer,
+   * `coarse` (48 samples, 256² seam) on a phone or tablet and on a software rasterizer, where the one-off bake costs
+   * 70 to 140 ms. Orbiting never re-bakes on either.
+   */
+  groundShadow: 'full' | 'coarse';
 }>;
 
 /**
@@ -106,6 +112,7 @@ export const renderTierFeatures = (
       : isCoarsePointerDevice()
         ? coarsePointerEnvironmentResolution
         : defaultEnvironmentResolution,
+    groundShadow: reduced || isCoarsePointerDevice() ? 'coarse' : 'full',
   };
 };
 

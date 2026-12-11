@@ -761,8 +761,8 @@ describe('view record binding', () => {
 
     it('should seed the inheritable leaves from the resolution, and write none of them (V6, V9)', () => {
       const harness = mount();
-      harness.binding.send({ type: 'levelsChanged', levels: { person: { 'display.grid': false, fieldOfView: 0 } } });
-      expect(harness.graphicsSent().at(-1)).toEqual({ type: 'setGridVisibility', payload: false });
+      harness.binding.send({ type: 'levelsChanged', levels: { person: { 'display.axes': true, fieldOfView: 0 } } });
+      expect(harness.graphicsSent().at(-1)).toEqual({ type: 'setAxesVisibility', payload: true });
       expect(harness.camera.getSnapshot().context.view.requestedVerticalFieldOfView).toBe(0);
       harness.binding.send({ type: 'ownersChanged', owners: { measurements: measured('m1') } });
       expect(harness.edits.at(-1)).toMatchObject({ display: initial().display, fieldOfView: initial().fieldOfView });
@@ -777,9 +777,9 @@ describe('view record binding', () => {
       const harness = mount();
       const before = harness.graphicsSent().length;
       harness.publish(
-        workbenchRecords.view.schema.parse({ ...initial(), display: { ...initial().display, grid: false } }),
+        workbenchRecords.view.schema.parse({ ...initial(), display: { ...initial().display, gizmo: false } }),
       );
-      expect(harness.graphicsSent().slice(before)).toEqual([{ type: 'setGridVisibility', payload: false }]);
+      expect(harness.graphicsSent().slice(before)).toEqual([{ type: 'setGizmoVisibility', payload: false }]);
     });
 
     it('should not edit before the first record is published', () => {

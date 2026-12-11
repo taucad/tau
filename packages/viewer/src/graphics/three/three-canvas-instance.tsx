@@ -204,6 +204,7 @@ export function ThreeCanvasInstance({
   );
   const phase = useSelector(canvasRef, (snapshot) => snapshot?.value);
   const failure = useSelector(canvasRef, (snapshot) => snapshot?.context.failure);
+  const enableShadows = useSelector(graphicsRef, (snapshot) => snapshot.context.enableShadows);
   const isContextLost = phase === 'lost';
   const cameraRig = useCameraRig();
   const cameraConnectorRef = useCameraConnectorRef();
@@ -329,7 +330,8 @@ export function ThreeCanvasInstance({
   );
 
   /*
-   * The grid's place in the scene: the canvas actor pads the camera's clip planes for the grid while it is drawn,
+   * The floor's place in the scene: the canvas actor pads the camera's clip planes for the grid or the ground shadow
+   * while either is drawn (both reach well past the model, and a far plane fitted to the model cuts them off),
    * reported from the scene's own mount and unmount as the surface's attach is; graphics tells the canvas the axis the
    * grid lies across. The marker re-reports to each canvas actor this mount attaches: a Suspense reveal (which
    * re-attaches the surface but not the scene, a separate root) gives the callback a new identity, so React detaches it
@@ -418,7 +420,7 @@ export function ThreeCanvasInstance({
               {enableAxes ? <AxesHelper /> : null}
               {enableGrid ? <Grid /> : null}
             </SceneOverlay>
-            {enableGrid ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
+            {enableGrid || enableShadows ? <group ref={presentGrid} name='grid-clip-policy' /> : null}
           </OverlayDepthProvider>
           {showRenderFps && isTauDebugEnabled ? (
             <RenderFpsOverlay hasTopRightGizmo={enableGizmo && Boolean(gizmoContainer)} />

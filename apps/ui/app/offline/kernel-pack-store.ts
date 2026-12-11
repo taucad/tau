@@ -1,7 +1,8 @@
 /**
- * The browser kernel pack store and installer (kernel asset delivery blueprint KA4, Brain
- * `research/kernel-asset-delivery-blueprint.md`, Stores, Install steps 1 to 5, garbage collection). Behind no caller
- * yet: nothing in the app opens it, and no read path serves from it (KA5).
+ * The browser kernel pack store and installer (kernel asset delivery blueprint KA4 and KA5's amendments, Brain
+ * `research/kernel-asset-delivery-blueprint.md`, Stores, Install steps 1 to 5, garbage collection). Opened by the page
+ * (`kernel-pack-page.ts`) and read by the service worker's kernel route (`kernel-pack-route.ts`), both behind
+ * `kernelPacksOnWeb` (`pwa-messages.ts`).
  *
  * - **Stores.** Verified files in Cache Storage `tau-kernel-blobs-v1`, keyed `/__tau/blobs/<algorithm>/<hex>` by their
  *   digest; pins, receipts and a copy of each kernel asset index the store is opened with, keyed by its `build`, as
@@ -50,6 +51,22 @@
  *   removed while it waited stays removed, and it settles writing nothing.
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
+ * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
+ *   index copy and the pointer under it shared; status reads take none. Collection and the release request it
+ *   exclusively with `ifAvailable`, so neither ever queues behind a download (a queued exclusive request would hold
+ *   every later shared one, an open's included, behind it): one that finds the lock taken is skipped and recorded in
+ *   `tau-kernel-state-v1` (a release with its kernel and the files its attempt wrote), and runs again at the next
+ *   activation, remove or settled install, the release still leaving that kernel's pin out, until it runs or the
+ *   kernel's next install starts.
+ * - **Open builds (KA5).** An open store holds `tau-kernel-build:<build>` shared until it closes, so collection keeps
+ *   the index copy of every build a tab still runs and, for a build that is not the pointer's, the files its packs
+ *   name, which that tab's read path still serves. A pin records its execution mode, so collection in a tab of the
+ *   other mode keeps the files it pinned. First-use entries the read path recorded stay within
+ *   {@link firstUseBudgetBytes}, the least recently used dropped first.
+ * - **Sealed (KA5).** A pin needs an index its deploy sealed (`sealed`, KA1's last deploy step): until then a compiled
+ *   chunk's listed digest is the pre-injection one, so no closure could be proved whole. A prepare from an unsealed
+ *   index is `blocked` and writes nothing. Serving needs no such gate: a stored blob was verified against the digest
+ *   it is keyed by, so it is the bytes that digest names.
  * - **Report.** Monotonic byte progress and each outcome, a blocked one included, on a `BroadcastChannel`, so every tab
  *   sees every install; a `superseded` refusal only in the tab refused. A tab reports `downloading` only while the pack's lock is held, so an install whose tab closed
  *   before it settled stops reading as running.
@@ -70,6 +87,41 @@ export const kernelPackChannelName = 'tau-kernel-packs';
 
 /** The lock every install holds shared and garbage collection holds exclusively. */
 export const kernelPackStoreLockName = 'tau-kernel-packs';
+
+/** The bytes of first-use entries collection keeps, least recently used dropped first (blueprint, Garbage collection). */
+export const firstUseBudgetBytes = 512 * 1024 * 1024;
+
+/**
+ * The lock an open store holds shared while it is open, so collection keeps its build's index copy and files.
+ *
+ * @param build - The build of the index the store runs on.
+ * @returns The lock name.
+ */
+export const kernelBuildLockName = (build: string): string => `tau-kernel-build:${build}`;
+
+/** The kinds of small entries `tau-kernel-state-v1` keeps, each under its own prefix. */
+export type KernelPackStateKind = 'pins' | 'receipts' | 'indexes' | 'declined' | 'releases' | 'first-use';
+
+/**
+ * Where `tau-kernel-state-v1` keeps one entry.
+ *
+ * @param kind - The kind of entry.
+ * @param name - Its name: a kernel, a build or, for a first-use entry, a URL.
+ * @param origin - The app origin.
+ * @returns The absolute key.
+ */
+export const kernelPackStateKey = (kind: KernelPackStateKind, name: string, origin: string): string =>
+  new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(name)}`, origin).href;
+
+/** A file the read path stored on its first use, by the digest an index copy listed for its URL. */
+export type FirstUseEntry = Readonly<{
+  url: string;
+  integrity: string;
+  byteLength: number;
+  contentType: string;
+  /** When it was stored or last served (ISO 8601): collection drops the least recently used first. */
+  usedAt: string;
+}>;
 
 /** Files fetched at once by one install (a starting point; not measured, blueprint M6). */
 export const installConcurrency = 4;
@@ -176,7 +228,19 @@ export type KernelPackStatus =
 export type DownloadReason = 'restore' | 'update';
 
 /** A kernel's row. */
-export type KernelPackState = Readonly<{ kernel: string; pinned: boolean; status: KernelPackStatus }>;
+export type KernelPackState = Readonly<{
+  kernel: string;
+  pinned: boolean;
+  /**
+   * This store's index is not the pointer's, and the pointer's copy has the kernel (Stores, Index): the row describes
+   * the pointer's build, a restore is the pointer's tab's to run, and an install over its pin or seal is refused.
+   */
+  superseded: boolean;
+  status: KernelPackStatus;
+}>;
+
+/** How a status read was made: from the Kernels section (`interactive`), or by any other reader. */
+export type KernelPackRead = Readonly<{ interactive: boolean }>;
 
 /** What an install reports, in this tab and every other. */
 export type KernelPackEvent =
@@ -202,9 +266,13 @@ export type KernelPackStoreOptions = Readonly<{
   precache?: () => Promise<PrecacheReader | undefined>;
   /**
    * Whether a status read may restore a pinned pack's missing files now; by default not under `Save-Data`, where the
-   * Kernels section asks first.
+   * Kernels section asks first. The page's bounds are `kernel-pack-page.ts`'s `createRestoreGate`.
    */
-  restore?: (kernel: string) => boolean | Promise<boolean>;
+  restore?: (kernel: string, read: KernelPackRead) => boolean | Promise<boolean>;
+  /** Whether the store holds its build's lock while open (an open tab of the build); the worker's store does not. */
+  holdBuild?: boolean;
+  /** The first-use budget, {@link firstUseBudgetBytes} by default. */
+  firstUseBudgetBytes?: number;
   storage?: Readonly<{
     estimate: () => Promise<Readonly<{ quota?: number; usage?: number }>>;
     persist: () => Promise<boolean>;
@@ -220,12 +288,20 @@ export type KernelPackStore = Readonly<{
   /** Pin and install; joins an install of the same pack running in this tab or another. */
   prepare: (kernel: string, options?: Readonly<{ signal?: AbortSignal }>) => Promise<PrepareOutcome>;
   /** The kernel's row, re-checked file by file; a pinned, sealed pack missing a precache file starts the installer. */
-  status: (kernel: string) => Promise<KernelPackState>;
+  status: (kernel: string, options?: Readonly<{ interactive?: boolean }>) => Promise<KernelPackState>;
+  /** The kernels pinned on this device, sorted. */
+  pinnedKernels: () => Promise<readonly string[]>;
+  /** Record that the person declined the data-saver question for a pin, kept until it is prepared or removed again. */
+  declineRestore: (kernel: string) => Promise<void>;
+  /** Whether the person declined the data-saver question for a pin. */
+  restoreDeclined: (kernel: string) => Promise<boolean>;
   /** Unpin, drop the receipt and collect. */
   remove: (kernel: string) => Promise<void>;
   /**
-   * Delete every stored file no pinned pack, or a pack it requires, names, and every index copy but the one
-   * `current-index` names and those a receipt or pin is of.
+   * Run every recorded release, then delete every stored file no pinned pack, or a pack it requires, a receipt, an
+   * open older build or a first-use entry within the budget names, and every index copy but the one `current-index`
+   * names, those a receipt or pin is of and those of an open build. Skipped, and recorded for the next activation,
+   * remove or settled install, while the store lock is not free; returns the files deleted (0 when skipped).
    */
   collectGarbage: () => Promise<number>;
   /** The answer to `persist()`, asked at the first pin and never awaited by an install; `undefined` before. */
@@ -263,8 +339,14 @@ export type KernelPackClosure = Readonly<{
   files: readonly ClosureFile[];
 }>;
 
-/** The record that a kernel is pinned, and the build of the index it was last installed from. */
-type Pin = Readonly<{ kernel: string; build: string; pinnedAt: string }>;
+/**
+ * The record that a kernel is pinned, the build of the index it was last installed from and the execution mode it was
+ * installed for (absent in a KA4 pin: the reader's own).
+ */
+type Pin = Readonly<{ kernel: string; build: string; pinnedAt: string; threads?: boolean }>;
+
+/** A release a quota failure recorded, which runs once the store lock is free. */
+type Release = Readonly<{ kernel: string; files: readonly string[] }>;
 
 /** The record that a closure is complete on this device. */
 type Receipt = Readonly<{
@@ -371,7 +453,7 @@ const isAbort = (error: unknown): boolean =>
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown error';
 
-const defaultRestore = (): boolean =>
+const defaultRestore = (_kernel: string, _read: KernelPackRead): boolean =>
   (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData !== true;
 
 /**
@@ -389,6 +471,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const origin = options.origin ?? globalThis.location.origin;
   const storageManager = options.storage ?? globalThis.navigator.storage;
   const restoreAllowed = options.restore ?? defaultRestore;
+  const budget = options.firstUseBudgetBytes ?? firstUseBudgetBytes;
+  /** Resolved by `close`: lets go of the build lock an open store holds. */
+  const closing = Promise.withResolvers<void>();
   const readPrecache = options.precache ?? (async () => undefined);
   const events = new Topic<KernelPackEvent>({ name: 'KernelPackStore.events' });
   /** Installs running anywhere, as this tab last heard of them. */
@@ -426,8 +511,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     observe(message.data);
   });
 
-  const stateKey = (kind: 'pins' | 'receipts' | 'indexes', name: string): string =>
-    new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(name)}`, origin).href;
+  const stateKey = (kind: KernelPackStateKind, name: string): string => kernelPackStateKey(kind, name, origin);
+  /** Set while a collection skipped beside a download waits to run again. */
+  const pendingCollectionKey = new URL('/__tau/kernel-packs/pending-collection', origin).href;
   /**
    * The build of the index of the last open that fetched online, on this origin (a rollback can move it back). Only
    * such an open moves it; an install never does.
@@ -441,7 +527,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     await cache.put(key, new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } }));
   };
   /** The names a kind of state entry is stored under. */
-  const stateNames = async (state: Cache, kind: 'pins' | 'receipts' | 'indexes'): Promise<string[]> => {
+  const stateNames = async (state: Cache, kind: KernelPackStateKind): Promise<string[]> => {
     const prefix = stateKey(kind, '');
     const requests = await state.keys();
     return requests
@@ -503,6 +589,21 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       : { index, requiredPacks: new Set(Object.values(index.packs).flatMap((pack) => pack.requires)) };
   };
   const context = resolveContext();
+  if (options.holdBuild !== false) {
+    // async-iife: bootstrap -- held until `close`; nothing waits for it, and no one takes this lock exclusively.
+    void (async () => {
+      const resolved = await context;
+      if (resolved === undefined) {
+        return;
+      }
+      try {
+        // A store closed before its index resolved takes the lock and lets go of it at once.
+        await locks.request(kernelBuildLockName(resolved.index.build), { mode: 'shared' }, async () => closing.promise);
+      } catch {
+        // Without Web Locks collection cannot see this tab; it still keeps every pin's and receipt's files.
+      }
+    })();
+  }
   const noIndex = 'The kernel asset index cannot be fetched and none is on this device.';
 
   /** Where a file is now: the pack store, the precache (by a per-file `match`), or nowhere. */
@@ -704,6 +805,20 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return { stop: false, reason: update ? 'update' : undefined };
   };
 
+  /** Pin a kernel to a build and this store's execution mode, keeping when it was first pinned. */
+  const writePin = async (
+    state: Cache,
+    kernel: string,
+    of: Readonly<{ build: string; pin: Pin | undefined }>,
+  ): Promise<void> => {
+    const { build, pin } = of;
+    if (pin?.build === build && pin.threads === threads) {
+      return;
+    }
+    const pinned: Pin = { kernel, build, pinnedAt: pin?.pinnedAt ?? new Date().toISOString(), threads };
+    await writeJson(state, stateKey('pins', kernel), pinned);
+  };
+
   /**
    * Install a closure under its pack lock and the store lock shared. A restore whose pin or seal of this closure is gone
    * by then (removed while it waited for the lock) writes nothing and returns `undefined`; an install the pointer's
@@ -724,6 +839,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return decision.outcome;
     }
     const { reason } = decision;
+    // This kernel's next install has started: a release its last attempt left recorded no longer runs (the files are
+    // this install's to count or fetch).
+    await stores.state.delete(stateKey('releases', kernel));
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing === 0 && precacheMissing === 0) {
@@ -742,10 +860,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     // The copy the pin names, under the store lock, so collection never drops it between this write and the pin that
     // keeps it (a collection since this store opened may have). `current-index` stays where the newest open put it.
     await storeIndex(stores.state, index);
-    if (pin?.build !== index.build) {
-      const pinned: Pin = { kernel, build: index.build, pinnedAt: pin?.pinnedAt ?? new Date().toISOString() };
-      await writeJson(stores.state, stateKey('pins', kernel), pinned);
-    }
+    await writePin(stores.state, kernel, { build: index.build, pin });
     if (!pins.includes(kernel)) {
       // Asked at the first pin and never awaited: a browser may hold the answer on a prompt (Firefox does). The
       // Kernels section shows it, since it cannot be assumed.
@@ -804,12 +919,49 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return receipts.filter((receipt): receipt is Receipt => receipt?.schema === 'tau-kernel-receipt-v1');
   };
 
+  /** The builds an open store runs on, in any tab, as their build locks say; empty when the locks cannot be queried. */
+  const openBuilds = async (): Promise<ReadonlySet<string>> => {
+    const prefix = kernelBuildLockName('');
+    try {
+      const snapshot = await locks.query();
+      return new Set(
+        (snapshot.held ?? []).flatMap((lock) =>
+          lock.name?.startsWith(prefix) === true ? [lock.name.slice(prefix.length)] : [],
+        ),
+      );
+    } catch {
+      return new Set();
+    }
+  };
+
+  /** The first-use entries within the budget, most recently used first, and the rest, which collection drops. */
+  const firstUseEntries = async (
+    state: Cache,
+  ): Promise<Readonly<{ kept: readonly FirstUseEntry[]; dropped: readonly FirstUseEntry[] }>> => {
+    const urls = await stateNames(state, 'first-use');
+    const entries = await Promise.all(
+      urls.map(async (url) => readJson<FirstUseEntry>(state, stateKey('first-use', url))),
+    );
+    const sorted = entries
+      .filter((entry): entry is FirstUseEntry => entry !== undefined)
+      .toSorted((first, second) => second.usedAt.localeCompare(first.usedAt));
+    const kept: FirstUseEntry[] = [];
+    const dropped: FirstUseEntry[] = [];
+    let total = 0;
+    for (const entry of sorted) {
+      total += entry.byteLength;
+      (total <= budget ? kept : dropped).push(entry);
+    }
+    return { kept, dropped };
+  };
+
   /**
    * The files collection keeps: every file of each pinned kernel's closure, sealed or not, and every file a receipt
-   * names (a receipt of another build keeps its files until this build's seal replaces it). A pin's closure resolves
-   * in the index copy of the pin's build, which collection keeps, so a tab of another deploy never deletes the files
-   * of a pack pinned but not yet sealed for the pointer's build; only when that copy is missing does it resolve in
-   * this store's own index.
+   * names (a receipt of another build keeps its files until this build's seal replaces it); every file of an open
+   * build other than the pointer's, which a tab of it still serves; and the first-use entries within the budget. A
+   * pin's closure resolves in the index copy of the pin's build, for the execution mode it was pinned in, which
+   * collection keeps, so a tab of another deploy or mode never deletes the files of a pack pinned but not yet sealed
+   * there; only when that copy is missing does it resolve in this store's own index.
    *
    * @param index - This store's own index, for a pin whose build has no copy.
    * @param state - The pins, receipts and index copies.
@@ -818,65 +970,167 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const liveFiles = async (index: KernelPackIndex, state: Cache, except?: string): Promise<Set<string>> => {
     const kernels = await pinnedKernels(state);
     const pinned = kernels.filter((kernel) => kernel !== except);
-    const receipts = await readReceipts(state);
+    const [receipts, builds, pointer, firstUse] = await Promise.all([
+      readReceipts(state),
+      openBuilds(),
+      pointerBuild(state),
+      firstUseEntries(state),
+    ]);
     const copies = new Map<string, Promise<KernelPackIndex | undefined>>([[index.build, Promise.resolve(index)]]);
-    const indexOf = async (build: string): Promise<KernelPackIndex> => {
+    const copyOf = async (build: string): Promise<KernelPackIndex | undefined> => {
       let copy = copies.get(build);
       if (copy === undefined) {
         copy = readJson<KernelPackIndex>(state, stateKey('indexes', build));
         copies.set(build, copy);
       }
-      return (await copy) ?? index;
+      return copy;
     };
     const pinnedFiles = await Promise.all(
       pinned.map(async (kernel) => {
         const pin = await readJson<Pin>(state, stateKey('pins', kernel));
-        const pinIndex = pin === undefined ? index : await indexOf(pin.build);
-        return (resolveClosure(pinIndex, kernel, { threads, origin })?.files ?? []).map((file) => file.key);
+        const pinIndex = pin === undefined ? index : ((await copyOf(pin.build)) ?? index);
+        const host = { threads: pin?.threads ?? threads, origin };
+        return (resolveClosure(pinIndex, kernel, host)?.files ?? []).map((file) => file.key);
       }),
+    );
+    const openFiles = await Promise.all(
+      [...builds]
+        .filter((build) => build !== pointer)
+        .map(async (build) => {
+          const copy = await copyOf(build);
+          return Object.values(copy?.packs ?? {}).flatMap((pack) =>
+            pack.variants.flatMap((variant) => variant.files.map((file) => blobKey(file.integrity, origin))),
+          );
+        }),
     );
     return new Set([
       ...pinnedFiles.flat(),
+      ...openFiles.flat(),
       ...receipts.flatMap((receipt) => receipt.files.map((file) => blobKey(file.integrity, origin))),
+      ...firstUse.kept.map((entry) => blobKey(entry.integrity, origin)),
     ]);
   };
 
   /**
-   * Drop every index copy but the one `current-index` names and each a receipt or pin is of (a tab of an older build
-   * still reads its own); returns how many it dropped.
+   * Drop every index copy but the one `current-index` names, each a receipt or pin is of, and each an open tab runs on
+   * (a tab of an older build still reads its own); returns how many it dropped.
    */
   const collectIndexes = async (state: Cache): Promise<number> => {
-    const [builds, receipts, kernels, current] = await Promise.all([
+    const [builds, receipts, kernels, current, open] = await Promise.all([
       stateNames(state, 'indexes'),
       readReceipts(state),
       pinnedKernels(state),
       pointerBuild(state),
+      openBuilds(),
     ]);
     const pins = await Promise.all(kernels.map(async (kernel) => readJson<Pin>(state, stateKey('pins', kernel))));
-    const live = new Set([current, ...receipts.map((receipt) => receipt.build), ...pins.map((pin) => pin?.build)]);
+    const live = new Set([
+      current,
+      ...open,
+      ...receipts.map((receipt) => receipt.build),
+      ...pins.map((pin) => pin?.build),
+    ]);
     const dead = builds.filter((build) => !live.has(build));
     await Promise.all(dead.map(async (build) => state.delete(stateKey('indexes', build))));
     return dead.length;
   };
 
   /**
-   * Delete the files an attempt wrote after a write hit the quota (F3), sparing every file collection keeps but the
-   * failing kernel's own pin. It holds the store lock exclusively, so it runs after every install that counts one of
-   * those files has sealed or settled, and never beside one.
+   * Run `work` holding the store lock exclusively, only if it is free at once (`ifAvailable`): never queued behind an
+   * install, an open's write or another tab's collection.
    */
-  const releaseAttempt = async (index: KernelPackIndex, kernel: string, written: readonly string[]): Promise<void> => {
-    try {
-      await locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
-        const [blobs, state] = await Promise.all([
-          storage.open(kernelBlobCacheName),
-          storage.open(kernelStateCacheName),
-        ]);
-        const live = await liveFiles(index, state, kernel);
-        await Promise.all(written.filter((key) => !live.has(key)).map(async (key) => blobs.delete(key)));
-      });
-    } catch {
-      // A file left behind is the next collection's to delete.
+  const exclusively = async <Value>(
+    work: () => Promise<Value>,
+  ): Promise<Readonly<{ ran: true; value: Value }> | Readonly<{ ran: false }>> =>
+    locks.request(kernelPackStoreLockName, { mode: 'exclusive', ifAvailable: true }, async (lock) =>
+      lock === null ? { ran: false } : { ran: true, value: await work() },
+    );
+
+  /**
+   * Delete the files each recorded release names (an attempt that failed for quota, F3), sparing every file collection
+   * keeps but that kernel's own pin; the caller holds the store lock exclusively.
+   */
+  const runReleases = async (
+    index: KernelPackIndex | undefined,
+    opened: Readonly<{ blobs: Cache; state: Cache }>,
+  ): Promise<void> => {
+    if (index === undefined) {
+      // Without an index no pin's closure resolves: the releases wait for a store that has one.
+      return;
     }
+    const kernels = await stateNames(opened.state, 'releases');
+    for (const kernel of kernels) {
+      // oxlint-disable-next-line no-await-in-loop -- Each release reads the store as the one before left it.
+      const recorded = await readJson<Release>(opened.state, stateKey('releases', kernel));
+      // oxlint-disable-next-line no-await-in-loop -- As above.
+      const live = await liveFiles(index, opened.state, kernel);
+      // oxlint-disable-next-line no-await-in-loop -- As above.
+      await Promise.all(
+        (recorded?.files ?? []).filter((key) => !live.has(key)).map(async (key) => opened.blobs.delete(key)),
+      );
+      // oxlint-disable-next-line no-await-in-loop -- As above.
+      await opened.state.delete(stateKey('releases', kernel));
+    }
+  };
+
+  const openStateAndBlobs = async (): Promise<Readonly<{ blobs: Cache; state: Cache }>> => {
+    const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
+    return { blobs, state };
+  };
+
+  const collectGarbage = async (): Promise<number> => {
+    const resolved = await context;
+    const outcome = await exclusively(async () => {
+      const opened = await openStateAndBlobs();
+      await runReleases(resolved?.index, opened);
+      await opened.state.delete(pendingCollectionKey);
+      await collectIndexes(opened.state);
+      if (resolved === undefined) {
+        // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+        return 0;
+      }
+      const { dropped } = await firstUseEntries(opened.state);
+      await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
+      const live = await liveFiles(resolved.index, opened.state);
+      const requests = await opened.blobs.keys();
+      const dead = requests.filter((request) => !live.has(request.url));
+      await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
+      return dead.length;
+    });
+    if (!outcome.ran) {
+      const state = await storage.open(kernelStateCacheName);
+      await writeJson(state, pendingCollectionKey, { skippedAt: new Date().toISOString() });
+      return 0;
+    }
+    return outcome.value;
+  };
+
+  /**
+   * Run what a skipped collection or release left recorded, if the store lock is free now: called after every settled
+   * install, and by every collection (activation, remove).
+   */
+  const retryPending = async (): Promise<void> => {
+    const state = await storage.open(kernelStateCacheName);
+    const [releases, pending] = await Promise.all([stateNames(state, 'releases'), state.match(pendingCollectionKey)]);
+    if (pending !== undefined) {
+      await collectGarbage();
+      return;
+    }
+    if (releases.length > 0) {
+      const resolved = await context;
+      await exclusively(async () => runReleases(resolved?.index, await openStateAndBlobs()));
+    }
+  };
+
+  /**
+   * Record the files an attempt wrote after a write hit the quota (F3), for {@link runReleases}, which runs once no
+   * install holds the store lock: an install that counted one of them has then sealed or settled.
+   */
+  const recordRelease = async (kernel: string, written: readonly string[]): Promise<void> => {
+    const state = await storage.open(kernelStateCacheName);
+    const recorded = await readJson<Release>(state, stateKey('releases', kernel));
+    const release: Release = { kernel, files: [...new Set([...(recorded?.files ?? []), ...written])] };
+    await writeJson(state, stateKey('releases', kernel), release);
   };
 
   /**
@@ -921,6 +1175,14 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         message: `${kernel} is installed with a kernel that requires it.`,
       });
     }
+    if (!index.sealed) {
+      return settle({
+        status: 'blocked',
+        kernel,
+        reason: 'unsupported-target',
+        message: `This deploy's kernel asset index is not sealed, so ${kernel} cannot be kept offline.`,
+      });
+    }
     const lockOptions = signal === undefined ? {} : { signal };
     const written: string[] = [];
     let outcome: PrepareOutcome | undefined;
@@ -939,11 +1201,24 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       const code: KernelPackErrorCode =
         error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
       if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
-        // Not awaited: it waits for every install holding the store lock, one of which may wait on this outcome.
-        void releaseAttempt(index, kernel, written);
+        try {
+          await recordRelease(kernel, written);
+        } catch {
+          // Unrecorded, the files stay until this kernel's pin is removed and a collection runs.
+        }
       }
       outcome = { status: 'failed', kernel, code, message: describeError(error) };
     }
+    // The install let go of its locks: a collection or release skipped beside it may run now. Not awaited, so the
+    // outcome is never held behind another tab's collection.
+    // async-iife: bootstrap -- the retry reports nothing; a failure leaves it recorded for the next one.
+    void (async () => {
+      try {
+        await retryPending();
+      } catch {
+        // Recorded still: the next activation, remove or settled install runs it.
+      }
+    })();
     // A withdrawn restore reported no progress, so no tab waits on its outcome.
     return outcome === undefined ? undefined : settle(outcome);
   };
@@ -951,6 +1226,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     kernel: string,
     prepareOptions?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<PrepareOutcome> => {
+    // The person pinned, retried or chose "Download all": a data-saver question declined for this pin may ask again.
+    const state = await storage.open(kernelStateCacheName);
+    await state.delete(stateKey('declined', kernel));
     const outcome = await prepareWith(kernel, {
       ...(prepareOptions?.signal === undefined ? {} : { signal: prepareOptions.signal }),
       restore: false,
@@ -972,8 +1250,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       restoring.delete(kernel);
     }
   };
-  const startRestore = async (kernel: string): Promise<void> => {
-    if (restoring.has(kernel) || !(await restoreAllowed(kernel)) || restoring.has(kernel)) {
+  const startRestore = async (kernel: string, read: KernelPackRead): Promise<void> => {
+    if (restoring.has(kernel) || !(await restoreAllowed(kernel, read)) || restoring.has(kernel)) {
       return;
     }
     restoring.set(kernel, runRestore(kernel));
@@ -1012,24 +1290,34 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return closure === undefined ? { closure: own, superseded: false } : { closure, superseded: true };
   };
 
-  const status = async (kernel: string): Promise<KernelPackState> => {
+  const status = async (
+    kernel: string,
+    statusOptions?: Readonly<{ interactive?: boolean }>,
+  ): Promise<KernelPackState> => {
+    const read: KernelPackRead = { interactive: statusOptions?.interactive === true };
     const resolved = await context;
     const stores = await openStores();
     const pin = await stores.state.match(stateKey('pins', kernel));
     const pinned = pin !== undefined;
     if (resolved === undefined) {
-      return { kernel, pinned, status: { state: 'error', code: 'OFFLINE', message: noIndex, retryable: true } };
+      return {
+        kernel,
+        pinned,
+        superseded: false,
+        status: { state: 'error', code: 'OFFLINE', message: noIndex, retryable: true },
+      };
     }
     const { index, requiredPacks } = resolved;
     const own = resolveClosure(index, kernel, { threads, origin });
     if (own === undefined || requiredPacks.has(kernel)) {
-      return { kernel, pinned, status: { state: 'unsupported', reason: 'unsupported-target' } };
+      return { kernel, pinned, superseded: false, status: { state: 'unsupported', reason: 'unsupported-target' } };
     }
     const { closure, superseded } = await sealClosure(stores.state, own, { index, kernel });
+    const row = (rowStatus: KernelPackStatus): KernelPackState => ({ kernel, pinned, superseded, status: rowStatus });
     const progress = running.get(kernel);
     if (progress !== undefined) {
       if (await installerHeld(kernel)) {
-        return { kernel, pinned, status: { state: 'downloading', ...progress } };
+        return row({ state: 'downloading', ...progress });
       }
       // Its installer's tab went away without settling (closed or crashed mid-install): the stores say the rest.
       if (running.get(kernel) === progress) {
@@ -1038,11 +1326,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
     const failure = failures.get(kernel);
     if (failure !== undefined) {
-      return {
-        kernel,
-        pinned,
-        status: { state: 'error', code: failure.code, message: failure.message, retryable: true },
-      };
+      return row({ state: 'error', code: failure.code, message: failure.message, retryable: true });
     }
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
     // Whether this build's seal lost a file it counted from the precache (Install step 4).
@@ -1052,10 +1336,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing > 0) {
-        return { kernel, pinned, status: { state: 'not-downloaded', reason: 'evicted' } };
+        return row({ state: 'not-downloaded', reason: 'evicted' });
       }
       if (precacheMissing === 0) {
-        return { kernel, pinned, status: { state: 'available-offline', sealedAt: receipt.sealedAt } };
+        return row({ state: 'available-offline', sealedAt: receipt.sealedAt });
       }
       sealedMissingPrecache = true;
     }
@@ -1068,40 +1352,15 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       // restore would be refused. One sealed only for another build waits for the update rule (KA5); one never sealed
       // (cancelled, failed or interrupted) waits for the person's retry.
       if (sealedMissingPrecache && !superseded) {
-        await startRestore(kernel);
+        await startRestore(kernel, read);
       }
-      return {
-        kernel,
-        pinned,
-        status: {
-          state: 'on-device',
-          presentBytes,
-          reason: sealedMissingPrecache ? 'missing-precache-file' : sealedOtherBuild ? 'other-build' : 'never-sealed',
-        },
-      };
+      return row({
+        state: 'on-device',
+        presentBytes,
+        reason: sealedMissingPrecache ? 'missing-precache-file' : sealedOtherBuild ? 'other-build' : 'never-sealed',
+      });
     }
-    return {
-      kernel,
-      pinned,
-      status: presentBytes > 0 ? { state: 'on-device', presentBytes } : { state: 'not-downloaded' },
-    };
-  };
-
-  const collectGarbage = async (): Promise<number> => {
-    const resolved = await context;
-    return locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
-      const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
-      await collectIndexes(state);
-      if (resolved === undefined) {
-        // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
-        return 0;
-      }
-      const live = await liveFiles(resolved.index, state);
-      const requests = await blobs.keys();
-      const dead = requests.filter((request) => !live.has(request.url));
-      await Promise.all(dead.map(async (request) => blobs.delete(request)));
-      return dead.length;
-    });
+    return row(presentBytes > 0 ? { state: 'on-device', presentBytes } : { state: 'not-downloaded' });
   };
 
   const remove = async (kernel: string): Promise<void> => {
@@ -1109,6 +1368,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       const state = await storage.open(kernelStateCacheName);
       await state.delete(stateKey('pins', kernel));
       await state.delete(stateKey('receipts', kernel));
+      await state.delete(stateKey('declined', kernel));
     });
     failures.delete(kernel);
     await collectGarbage();
@@ -1117,6 +1377,18 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   return {
     prepare,
     status,
+    pinnedKernels: async () => {
+      const kernels = await pinnedKernels(await storage.open(kernelStateCacheName));
+      return kernels.toSorted();
+    },
+    declineRestore: async (kernel) => {
+      const state = await storage.open(kernelStateCacheName);
+      await writeJson(state, stateKey('declined', kernel), { declinedAt: new Date().toISOString() });
+    },
+    restoreDeclined: async (kernel) => {
+      const state = await storage.open(kernelStateCacheName);
+      return (await state.match(stateKey('declined', kernel))) !== undefined;
+    },
     remove,
     collectGarbage,
     persistence: async () => persistence,
@@ -1127,6 +1399,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       ),
     close: () => {
       closed = true;
+      closing.resolve();
       events.dispose();
       channel?.close();
     },

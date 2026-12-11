@@ -34,7 +34,8 @@ type Keying =
   | Readonly<{ by: 'working-copy' }>
   /**
    * Something other than a project: a chat, a file, a tab, a workspace, an account, an origin, a share, a repository or a
-   * kernel pack (one origin-wide install of a kernel's files, shared by every project).
+   * kernel pack (one origin-wide install of a kernel's files, shared by every project, or the deploy's kernel asset index
+   * whose packs an open tab serves).
    */
   | Readonly<{
       by: 'chat' | 'file' | 'tab' | 'workspace' | 'account' | 'origin' | 'share' | 'repository' | 'kernel-pack';
@@ -86,6 +87,7 @@ const deviceStateKeys: Readonly<Record<string, Keying>> = {
   'tau:shared-run-consent:': { by: 'share' },
   'tau:github-import:': { by: 'repository' },
   'tau-kernel-pack:': { by: 'kernel-pack' },
+  'tau-kernel-build:': { by: 'kernel-pack' },
   'tau:create-project:': { by: 'project', auditRow: 9 },
   'tau:delete-cloud-project:': { by: 'project', auditRow: 20 },
   'tau:open-cloud-project:': { by: 'project', auditRow: 21 },

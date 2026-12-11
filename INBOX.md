@@ -1,8 +1,8 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T05:38:25.756Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T05:44:40.222Z. Do not edit: the next run rewrites it.
 
-## Quarantined (15 of 20)
+## Quarantined (16 of 20)
 
 | Test | File | Owner issue | Class | Owner | Expires |
 | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real…` | `packages/host/quarantine.json` | [taucad/tau-brain#358](https://github.com/taucad/tau-brain/issues/358) | unreproduced | rifont | 2026-12-23 (12 d) |
 | `src/service-worker-deploy.test.ts > the web app’s service worker across a deploy (PL7) > should retire an installed worker with one deploy of the kill switch` | `apps/ui-e2e/quarantine.json` | [taucad/tau-brain#352](https://github.com/taucad/tau-brain/issues/352) | unreproduced | rifont | 2026-12-23 (12 d) |
 | `src/native-git-port.transfer.test.ts > native LFS operation bounds > should cancel fetch without continuing the transfer or publishing a push ref` | `packages/revisions/quarantine.json` | [taucad/tau-brain#363](https://github.com/taucad/tau-brain/issues/363) | unreproduced | rifont | 2026-12-24 (13 d) |
+| `specs/framework-development.spec.ts > should render non-empty geometry through the framework development server` | `apps/react-e2e/quarantine.json` | [taucad/tau-brain#347](https://github.com/taucad/tau-brain/issues/347) | unreproduced | rifont | 2026-12-25 (14 d) |
 
 ## Not quarantined, waiting on a person
 

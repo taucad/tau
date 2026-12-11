@@ -62,7 +62,7 @@ it('should leave the first transmissive draw of a render to Three and refresh be
   expect(copied[0]!.texture).toBe(shared.getTextureForReference(target));
   expect(copied[0]!.generateMipmaps).toBe(true);
   expect(copied[0]!.texture.generateMipmaps).toBe(false);
-  expect(layering.stats).toEqual({ draws: 2, refreshes: 1, capped: 0 });
+  expect(layering.stats).toEqual({ draws: 2, refreshes: 1, needed: 1, capped: 0 });
 });
 
 it('should not copy for side-by-side lenses, opaque draws, back-side passes or overrides', () => {
@@ -75,7 +75,7 @@ it('should not copy for side-by-side lenses, opaque draws, back-side passes or o
   scene.overrideMaterial = new MeshStandardMaterial();
   draw(mesh(-4, 1));
   expect(renderer.copyFramebufferToTexture).not.toHaveBeenCalled();
-  expect(layering.stats).toEqual({ draws: 2, refreshes: 0, capped: 0 });
+  expect(layering.stats).toEqual({ draws: 2, refreshes: 0, needed: 0, capped: 0 });
 });
 
 it('should copy once per overlapping layer, forget what a copy captured, and restart each render', () => {
@@ -85,19 +85,33 @@ it('should copy once per overlapping layer, forget what a copy captured, and res
     draw(mesh(-4, z));
     draw(mesh(4, z));
   }
-  expect(layering.stats).toEqual({ draws: 6, refreshes: 2, capped: 0 });
+  expect(layering.stats).toEqual({ draws: 6, refreshes: 2, needed: 2, capped: 0 });
   renderer.info.calls += 1;
   draw(mesh(0));
-  expect(layering.stats).toEqual({ draws: 1, refreshes: 0, capped: 0 });
+  expect(layering.stats).toEqual({ draws: 1, refreshes: 0, needed: 0, capped: 0 });
 });
 
-it('should fall back to the stale copy past the refresh budget', () => {
+it('should spend the refresh budget on the frontmost layers once a view settles', () => {
   const { renderer, layering, mesh, draw } = setup(1);
-  for (const z of [-3, -2, -1, 0]) {
-    draw(mesh(0, z));
-  }
-  expect(renderer.copyFramebufferToTexture).toHaveBeenCalledOnce();
-  expect(layering.stats).toEqual({ draws: 4, refreshes: 1, capped: 2 });
+  /** Draws four stacked lenses back to front and returns the depth of each lens a copy preceded. */
+  const frame = (): number[] => {
+    renderer.info.calls += 1;
+    const copiedBefore: number[] = [];
+    for (const z of [-3, -2, -1, 0]) {
+      const copies = renderer.copyFramebufferToTexture.mock.calls.length;
+      draw(mesh(0, z));
+      if (renderer.copyFramebufferToTexture.mock.calls.length > copies) {
+        copiedBefore.push(z);
+      }
+    }
+    return copiedBefore;
+  };
+  // The first frame cannot know its demand: it spends the budget on the second layer.
+  expect(frame()).toEqual([-2]);
+  expect(layering.stats).toEqual({ draws: 4, refreshes: 1, needed: 3, capped: 2 });
+  // Settled, it leaves out the two rearmost refreshes and copies before the front lens alone.
+  expect(frame()).toEqual([0]);
+  expect(layering.stats).toEqual({ draws: 4, refreshes: 1, needed: 3, capped: 2 });
 });
 
 it('should treat an object crossing the camera plane as covering the screen', () => {

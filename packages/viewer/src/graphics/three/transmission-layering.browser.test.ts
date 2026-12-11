@@ -70,14 +70,14 @@ it.each(['webgpu', 'webgl'] as const)(
     const overlap = [40, 32] as const;
 
     const alone = await draw();
-    expect(layering!.stats).toEqual({ draws: 1, refreshes: 0, capped: 0 });
+    expect(layering!.stats).toEqual({ draws: 1, refreshes: 0, needed: 0, capped: 0 });
     const [redAlone] = pixel(alone, ...overlap);
     expect(redAlone).toBeGreaterThan(150);
 
     scene.add(back);
     const stacked = await draw();
     // One extra copy, before the front lens: it now refracts the green lens, and red through green is dark.
-    expect(layering!.stats).toEqual({ draws: 2, refreshes: 1, capped: 0 });
+    expect(layering!.stats).toEqual({ draws: 2, refreshes: 1, needed: 1, capped: 0 });
     const [redStacked, greenStacked] = pixel(stacked, ...overlap);
     expect(redStacked).toBeLessThan(redAlone! / 2);
     expect(greenStacked).toBeLessThan(redAlone! / 2);

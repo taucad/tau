@@ -5,7 +5,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { viewportOpaqueMipTexture } from 'three/tsl';
 
 /**
- * Refreshes per render past which later transmissive draws refract the last copy, as upstream does.
+ * Refresh budget per render. Past it the rearmost layers refract a stale copy, as every layer does upstream.
  * Each refresh is one full colour copy plus its mip chain (Finding 10 of docs/research/viewer-transmission-backdrop.md).
  */
 export const maxTransmissionRefreshes = 12;
@@ -25,7 +25,9 @@ export type TransmissionLayeringStats = {
   draws: number;
   /** Extra backdrop copies made in the last render. */
   refreshes: number;
-  /** Overlapping draws left on a stale copy because the cap was reached. */
+  /** Refreshes the render needed: draws that overlapped a draw made since the last (made or skipped) refresh. */
+  needed: number;
+  /** Needed refreshes left out, the rearmost first, to keep within the budget. */
   capped: number;
 };
 
@@ -66,8 +68,11 @@ export function createTransmissionLayering(
   }
   const dirty = new Float32Array(dirtyCapacity * 4);
   const rect = new Float32Array(4);
-  const stats: TransmissionLayeringStats = { draws: 0, refreshes: 0, capped: 0 };
+  const stats: TransmissionLayeringStats = { draws: 0, refreshes: 0, needed: 0, capped: 0 };
   let renderId = -1;
+  // Needed refreshes to leave out this render: last render's surplus over the budget. Views redraw at a settled
+  // camera, so the budget converges on the frontmost layers, the largest on screen, within one frame.
+  let skip = 0;
   let dirtyCount = 0;
 
   const overlapsDirty = (): boolean => {
@@ -119,21 +124,25 @@ export function createTransmissionLayering(
       const { calls } = renderer.info;
       if (calls !== renderId) {
         renderId = calls;
+        skip = Math.max(0, stats.needed - maxRefreshes);
         dirtyCount = 0;
         stats.draws = 0;
         stats.refreshes = 0;
+        stats.needed = 0;
         stats.capped = 0;
       }
       stats.draws += 1;
       screenRect(object, camera, rect);
       if (dirtyCount > 0 && overlapsDirty()) {
-        if (stats.refreshes < maxRefreshes) {
+        stats.needed += 1;
+        if (stats.needed > skip && stats.refreshes < maxRefreshes) {
           refresh();
           stats.refreshes += 1;
-          dirtyCount = 0;
         } else {
           stats.capped += 1;
         }
+        // A skipped refresh still starts a new layer: the next copy captures everything drawn before it.
+        dirtyCount = 0;
       }
       // The first draw records only: Three's own copy runs inside it.
       markDirty();

@@ -567,7 +567,7 @@ export const shaderEvidence = {
     ],
     'structural-perf': [
       'packages/viewer/src/graphics/three/transmission-layering.test.ts::should copy once per overlapping layer, forget what a copy captured, and restart each render',
-      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should fall back to the stale copy past the refresh budget',
+      'packages/viewer/src/graphics/three/transmission-layering.test.ts::should spend the refresh budget on the frontmost layers once a view settles',
       'packages/viewer/src/graphics/three/transmission-layering.test.ts::should not copy for side-by-side lenses, opaque draws, back-side passes or overrides',
       'packages/viewer/src/graphics/three/post-processing-webgpu.test.tsx::should share D24S8 on node WebGL2 and prepare all three views before drawing',
       'packages/viewer/src/graphics/three/post-processing-webgpu.test.tsx::should reuse scene color with compact composition and precise depth on %s',

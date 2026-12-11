@@ -16,7 +16,8 @@
  * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
  * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn; until
  * a new pack seals the store reports it `on-device` with reason `other-build`, and `downloading` with reason `update`
- * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3).
+ * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3). A worker that installs
+ * while the rule runs runs it again once it ends, with the index fetched then.
  */
 import {
   kernelPackLockName,
@@ -218,42 +219,69 @@ export const updatePinnedKernels = async (
   }
 };
 
+/** What {@link startPageKernelPacks} runs on; the page's own by default. */
+export type PageKernelPacksDeps = Readonly<{
+  onLine: () => boolean;
+  saveData: () => boolean;
+  hasPins: () => Promise<boolean>;
+  /** Open the page's store, with the running deploy's index fetched now. */
+  open: () => KernelPackStore;
+}>;
+
+const pageDeps = (): PageKernelPacksDeps => ({
+  onLine: () => globalThis.navigator.onLine,
+  saveData: saveDataOn,
+  hasPins: hasPinnedKernels,
+  open: () => openPageKernelPackStore().store,
+});
+
 /**
  * Start the page's kernel packs: when a pin exists, keep a store open for the page's lifetime (its build stays rooted
  * while this tab runs it), and run the update rule whenever a new build's worker installs.
  *
+ * @param deps - The page's state and store, the page's own by default.
  * @returns The update rule's trigger for `startServiceWorker`'s `onWorkerInstalled`, and a stop.
  */
-export const startPageKernelPacks = (): Readonly<{ onWorkerInstalled: () => void; stop: () => void }> => {
+export const startPageKernelPacks = (
+  deps: PageKernelPacksDeps = pageDeps(),
+): Readonly<{ onWorkerInstalled: () => void; stop: () => void }> => {
   const life: { page?: KernelPackStore; stopped: boolean } = { stopped: false };
   // async-iife: bootstrap -- opening the store never blocks the page; with no pin nothing is fetched.
   void (async () => {
     try {
-      const pinned = await hasPinnedKernels();
+      const pinned = await deps.hasPins();
       if (pinned && !life.stopped) {
-        life.page = openPageKernelPackStore().store;
+        life.page = deps.open();
       }
     } catch {
       // No Cache Storage: the kernels load from the network as with no worker.
     }
   })();
-  let updating: Promise<unknown> | undefined;
-  return {
-    onWorkerInstalled: () => {
-      updating ??= (async () => {
+  /** Set while the update rule runs; `dirty` when another worker installed meanwhile, which runs it again. */
+  const update = { running: false, dirty: false };
+  const runUpdates = async (): Promise<void> => {
+    update.running = true;
+    try {
+      do {
+        update.dirty = false;
         try {
-          await updatePinnedKernels({
-            onLine: () => globalThis.navigator.onLine,
-            saveData: saveDataOn,
-            hasPins: hasPinnedKernels,
-            open: () => openPageKernelPackStore().store,
-          });
+          // oxlint-disable-next-line no-await-in-loop -- One run at a time; a rerun fetches the then-current index.
+          await updatePinnedKernels(deps);
         } catch {
           // The next new worker, or the Kernels section, tries again.
-        } finally {
-          updating = undefined;
         }
-      })();
+      } while (update.dirty && !life.stopped);
+    } finally {
+      update.running = false;
+    }
+  };
+  return {
+    onWorkerInstalled: () => {
+      if (update.running) {
+        update.dirty = true;
+        return;
+      }
+      void runUpdates();
     },
     stop: () => {
       life.stopped = true;

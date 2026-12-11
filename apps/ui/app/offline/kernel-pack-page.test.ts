@@ -4,6 +4,7 @@ import {
   createRestoreGate,
   fetchKernelAssetIndex,
   kernelAssetIndexUrl,
+  startPageKernelPacks,
   updatePinnedKernels,
 } from '#offline/kernel-pack-page.js';
 
@@ -173,5 +174,50 @@ describe('the update rule (KA5)', () => {
     expect(await run({ onLine: () => false })).toEqual([]);
     expect(await run({ saveData: () => true })).toEqual([]);
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('the page’s update trigger (KA5)', () => {
+  it('should run the update rule again, with the then-current index, for a worker that installs while it runs', async () => {
+    let deployed = 'build-1';
+    const held = Promise.withResolvers<void>();
+    const fetched: string[] = [];
+    const prepared: string[] = [];
+    const open = vi.fn((): KernelPackStore => {
+      const build = deployed;
+      fetched.push(build);
+      const store = {
+        pinnedKernels: async () => ['replicad'],
+        prepare: async (kernel: string): Promise<PrepareOutcome> => {
+          if (build === 'build-1') {
+            await held.promise;
+          }
+          prepared.push(`${kernel}@${build}`);
+          return { status: 'ready', kernel };
+        },
+        close: () => undefined,
+      };
+      return store as unknown as KernelPackStore;
+    });
+    // The bootstrap opens no page store; only the update rule opens one.
+    const hasPins = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const packs = startPageKernelPacks({ onLine: () => true, saveData: () => false, hasPins, open });
+    await vi.waitFor(() => {
+      expect(hasPins).toHaveBeenCalledOnce();
+    });
+
+    packs.onWorkerInstalled();
+    await vi.waitFor(() => {
+      expect(fetched).toEqual(['build-1']);
+    });
+    deployed = 'build-2';
+    packs.onWorkerInstalled();
+    held.resolve();
+
+    await vi.waitFor(() => {
+      expect(prepared).toEqual(['replicad@build-1', 'replicad@build-2']);
+    });
+    expect(fetched).toEqual(['build-1', 'build-2']);
+    packs.stop();
   });
 });

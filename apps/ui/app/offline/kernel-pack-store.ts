@@ -29,9 +29,11 @@
  *   precache file missing reads `on-device` and starts the installer (Install step 4, as the `restore` callback allows),
  *   which stores the file here and seals again; one with a pack store file missing reads `not-downloaded` with reason
  *   `evicted`. Each pinned `on-device` row says why: `missing-precache-file` for that sealed pack, whose restore reads
- *   `downloading` with reason `restore` while it runs and `error` if it fails, or `never-sealed` for a pinned pack
- *   whose closure never sealed (cancelled, failed, interrupted, or sealed only for another build), which starts
- *   nothing.
+ *   `downloading` with reason `restore` while it runs and `error` if it fails; `other-build` for a pinned pack sealed
+ *   only for another build, whose prepare (the update rule's download) reads `downloading` with reason `update`; or
+ *   `never-sealed` for a pinned pack with no seal of any build (cancelled, failed or interrupted). Neither of the last
+ *   two starts anything. A restore, once it holds the pack lock, goes on only while the pin and a receipt of the
+ *   closure's identity still exist: a kernel removed while it waited stays removed, and it settles writing nothing.
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Report.** Monotonic byte progress and each outcome, a blocked one included, on a `BroadcastChannel`, so every tab
@@ -121,7 +123,10 @@ export type PrepareOutcome =
     }>
   | Readonly<{ status: 'failed'; kernel: string; code: KernelPackErrorCode; message: string }>;
 
-/** What a status read finds, computed from the stores, never remembered. */
+/**
+ * What a status read finds, computed from the stores, never remembered, but for the last failure of an install this tab
+ * ran, which a success in any tab clears.
+ */
 export type KernelPackStatus =
   | Readonly<{ state: 'not-downloaded'; reason?: 'evicted' }>
   | Readonly<{
@@ -129,28 +134,35 @@ export type KernelPackStatus =
       presentBytes: number;
       /**
        * A pinned pack's only: its seal lost a file it counted from the precache, which a restore stores here
-       * (`missing-precache-file`), or this closure never sealed (cancelled, failed, interrupted, or sealed only for
-       * another build), which waits for a retry (`never-sealed`).
+       * (`missing-precache-file`); it is sealed only for another build, which waits for the update rule's download
+       * (`other-build`); or no seal of any build exists (cancelled, failed or interrupted), which waits for a retry
+       * (`never-sealed`).
        */
-      reason?: 'missing-precache-file' | 'never-sealed';
+      reason?: 'missing-precache-file' | 'other-build' | 'never-sealed';
     }>
   | Readonly<{
       state: 'downloading';
       done: number;
       total: number;
-      /** Set when the install is a status read's restore of a pinned pack's missing files. */
-      reason?: 'restore';
+      /**
+       * Set when the install is a status read's restore of a pinned pack's missing files (`restore`), or a prepare of a
+       * pinned pack sealed for another build (`update`).
+       */
+      reason?: DownloadReason;
     }>
   | Readonly<{ state: 'available-offline'; sealedAt: string }>
   | Readonly<{ state: 'unsupported'; reason: 'unsupported-target' }>
   | Readonly<{ state: 'error'; code: KernelPackErrorCode; message: string; retryable: boolean }>;
+
+/** Why a download runs, when it is not a first install. */
+export type DownloadReason = 'restore' | 'update';
 
 /** A kernel's row. */
 export type KernelPackState = Readonly<{ kernel: string; pinned: boolean; status: KernelPackStatus }>;
 
 /** What an install reports, in this tab and every other. */
 export type KernelPackEvent =
-  | Readonly<{ type: 'progress'; kernel: string; done: number; total: number; reason?: 'restore' }>
+  | Readonly<{ type: 'progress'; kernel: string; done: number; total: number; reason?: DownloadReason }>
   | Readonly<{ type: 'settled'; kernel: string; outcome: PrepareOutcome }>;
 
 /** The precache as the store reads it: one `match` per file. */
@@ -359,8 +371,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const readPrecache = options.precache ?? (async () => undefined);
   const events = new Topic<KernelPackEvent>({ name: 'KernelPackStore.events' });
   /** Installs running anywhere, as this tab last heard of them. */
-  const running = new Map<string, Readonly<{ done: number; total: number; reason?: 'restore' }>>();
-  /** The last failure of an install this tab ran, cleared by a success; a status read reports it. */
+  const running = new Map<string, Readonly<{ done: number; total: number; reason?: DownloadReason }>>();
+  /** The last failure of an install this tab ran, cleared by a success in any tab; a status read reports it. */
   const failures = new Map<string, Extract<PrepareOutcome, { status: 'failed' }>>();
   const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(kernelPackChannelName);
   let closed = false;
@@ -386,6 +398,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     channel?.postMessage(event);
   };
   channel?.addEventListener('message', (message: MessageEvent<KernelPackEvent>) => {
+    // Another tab readied the pack: this tab's failure no longer says anything of it.
+    if (message.data.type === 'settled' && message.data.outcome.status === 'ready') {
+      failures.delete(message.data.kernel);
+    }
     observe(message.data);
   });
 
@@ -627,10 +643,39 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
   };
 
-  const install = async (kernel: string, closure: KernelPackClosure, attempt: Attempt): Promise<PrepareOutcome> => {
+  /**
+   * Why an install downloads: a restore, the update of a pinned pack sealed for another build, or neither. A restore
+   * whose pin or seal of this closure is gone (removed while it waited for the lock) is `withdrawn`.
+   */
+  const downloadReason = (
+    restore: boolean,
+    closure: KernelPackClosure,
+    found: Readonly<{ pin: Pin | undefined; receipt: Receipt | undefined }>,
+  ): DownloadReason | 'withdrawn' | undefined => {
+    const { pin, receipt } = found;
+    if (restore) {
+      return pin === undefined || receipt?.identity !== closure.identity ? 'withdrawn' : 'restore';
+    }
+    return pin !== undefined && receipt !== undefined && receipt.identity !== closure.identity ? 'update' : undefined;
+  };
+
+  /**
+   * Install a closure under its pack lock and the store lock shared. A restore whose pin or seal of this closure is gone
+   * by then (removed while it waited for the lock) writes nothing and returns `undefined`.
+   */
+  const install = async (
+    kernel: string,
+    closure: KernelPackClosure,
+    attempt: Attempt,
+  ): Promise<PrepareOutcome | undefined> => {
     const { index } = attempt;
     const stores = await openStores();
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    const pin = await readJson<Pin>(stores.state, stateKey('pins', kernel));
+    const reason = downloadReason(attempt.restore, closure, { pin, receipt });
+    if (reason === 'withdrawn') {
+      return undefined;
+    }
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing === 0 && precacheMissing === 0) {
@@ -646,7 +691,6 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return refusal;
     }
     const pins = await pinnedKernels(stores.state);
-    const pin = await readJson<Pin>(stores.state, stateKey('pins', kernel));
     // The copy the pin names, under the store lock, so collection never drops it between this write and the pin that
     // keeps it (a collection since this store opened may have). `current-index` stays where the newest open put it.
     await storeIndex(stores.state, index);
@@ -660,11 +704,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       persistence ??= pins.length === 0 ? requestPersistence() : undefined;
     }
     let done = 0;
-    const reason: Readonly<{ reason?: 'restore' }> = attempt.restore ? { reason: 'restore' } : {};
-    report({ type: 'progress', kernel, done, total: remainder, ...reason });
+    const reported: Readonly<{ reason?: DownloadReason }> = reason === undefined ? {} : { reason };
+    report({ type: 'progress', kernel, done, total: remainder, ...reported });
     const progress = (bytes: number): void => {
       done += bytes;
-      report({ type: 'progress', kernel, done, total: remainder, ...reason });
+      report({ type: 'progress', kernel, done, total: remainder, ...reported });
     };
     // Required packs first, each under its own lock, so two kernels never download the core pack twice.
     for (const pack of closure.packs.toReversed()) {
@@ -770,12 +814,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       });
     } catch {
       // A file left behind is the next collection's to delete.
-    } finally {
-      releasing.delete(written);
     }
   };
-  /** The releases running, by the files each attempt wrote, until each settles. */
-  const releasing = new Map<readonly string[], Promise<void>>();
 
   /** Report an outcome to every tab and remember a failure for status reads; returns it. */
   const settle = (outcome: PrepareOutcome): PrepareOutcome => {
@@ -788,10 +828,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return outcome;
   };
 
+  /** Prepare a kernel; `undefined` only for a restore that found its kernel removed and settled writing nothing. */
   const prepareWith = async (
     kernel: string,
     prepareOptions: Readonly<{ signal?: AbortSignal; restore: boolean }>,
-  ): Promise<PrepareOutcome> => {
+  ): Promise<PrepareOutcome | undefined> => {
     const { signal, restore } = prepareOptions;
     const resolved = await context;
     if (resolved === undefined) {
@@ -810,7 +851,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
     const lockOptions = signal === undefined ? {} : { signal };
     const written: string[] = [];
-    let outcome: PrepareOutcome;
+    let outcome: PrepareOutcome | undefined;
     try {
       // Inside the try: a malformed integrity in the index settles as a failure.
       const closure = resolveClosure(index, kernel, { threads, origin });
@@ -827,20 +868,26 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
       if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
         // Not awaited: it waits for every install holding the store lock, one of which may wait on this outcome.
-        releasing.set(written, releaseAttempt(index, kernel, written));
+        void releaseAttempt(index, kernel, written);
       }
       outcome = { status: 'failed', kernel, code, message: describeError(error) };
     }
-    return settle(outcome);
+    // A withdrawn restore reported no progress, so no tab waits on its outcome.
+    return outcome === undefined ? undefined : settle(outcome);
   };
   const prepare = async (
     kernel: string,
     prepareOptions?: Readonly<{ signal?: AbortSignal }>,
-  ): Promise<PrepareOutcome> =>
-    prepareWith(kernel, {
+  ): Promise<PrepareOutcome> => {
+    const outcome = await prepareWith(kernel, {
       ...(prepareOptions?.signal === undefined ? {} : { signal: prepareOptions.signal }),
       restore: false,
     });
+    if (outcome === undefined) {
+      throw new Error('Only a restore withdraws.');
+    }
+    return outcome;
+  };
 
   /** The restores a status read started, by kernel, until each settles. */
   const restoring = new Map<string, Promise<void>>();
@@ -907,6 +954,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
     // Whether this build's seal lost a file it counted from the precache (Install step 4).
     let sealedMissingPrecache = false;
+    // Whether the only seal is of another build (or execution mode), which the update rule's download replaces.
+    const sealedOtherBuild = receipt !== undefined && receipt.identity !== closure.identity;
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing > 0) {
@@ -922,8 +971,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const stored = await Promise.all(own.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
     const presentBytes = sumBytes(own.filter((_, position) => stored[position] === true));
     if (pinned) {
-      // Only a sealed pack whose re-check failed is restored. One that never sealed (cancelled, failed, interrupted,
-      // or sealed for another build) waits for the person's retry or the update rule (KA5).
+      // Only a sealed pack whose re-check failed is restored. One sealed only for another build waits for the update
+      // rule (KA5); one never sealed (cancelled, failed or interrupted) waits for the person's retry.
       if (sealedMissingPrecache) {
         await startRestore(kernel);
       }
@@ -933,7 +982,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         status: {
           state: 'on-device',
           presentBytes,
-          reason: sealedMissingPrecache ? 'missing-precache-file' : 'never-sealed',
+          reason: sealedMissingPrecache ? 'missing-precache-file' : sealedOtherBuild ? 'other-build' : 'never-sealed',
         },
       };
     }

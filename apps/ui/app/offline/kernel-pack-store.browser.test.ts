@@ -512,6 +512,88 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
+  it('should report a pinned kernel sealed only for another build as on-device for that reason', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    expect(await open({ index, threads: false }).prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const next = nextDeploy(index, {
+      replicad: {
+        ...index.packs['replicad']!,
+        packIntegrity: `sha256-replicad-next-${run}`,
+        variants: [
+          {
+            target: { runtime: 'browser' },
+            byteLength: size,
+            files: [await fixtureFile(run, 'replicad-next-wasm')],
+          },
+        ],
+      },
+    });
+
+    expect(await open({ index: next, threads: false }).status('replicad')).toMatchObject({
+      pinned: true,
+      status: { state: 'on-device', reason: 'other-build' },
+    });
+  });
+
+  it('should report the update of a pinned kernel sealed for another build as downloading for that reason', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    expect(await open({ index, threads: false }).prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const next = nextDeploy(index, {
+      replicad: {
+        ...index.packs['replicad']!,
+        packIntegrity: `sha256-replicad-next-${run}`,
+        variants: [
+          {
+            target: { runtime: 'browser' },
+            byteLength: size,
+            files: [await fixtureFile(run, 'replicad-next-wasm')],
+          },
+        ],
+      },
+    });
+    await control(run, { hang: ['replicad-next-wasm'] });
+    const newTab = open({ index: next, threads: false });
+
+    const updating = newTab.prepare('replicad');
+
+    await expect
+      .poll(async () => statusOf(newTab, 'replicad'))
+      .toMatchObject({ state: 'downloading', reason: 'update' });
+    await release(run);
+    expect(await updating).toEqual({ status: 'ready', kernel: 'replicad' });
+    expect(await stateOf(newTab, 'replicad')).toBe('available-offline');
+  });
+
+  it('should report a first download as downloading with no reason', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['replicad-wasm'] });
+    const store = open({ index, threads: false });
+
+    const installing = store.prepare('replicad');
+
+    await expect.poll(async () => statusOf(store, 'replicad')).toMatchObject({ state: 'downloading' });
+    expect(await statusOf(store, 'replicad')).not.toHaveProperty('reason');
+    await release(run);
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+  });
+
+  it('should clear a failure this tab heard when another tab readies the pack', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { fail: ['replicad-wasm'] });
+    const failing = open({ index, threads: false });
+    expect(await failing.prepare('replicad')).toMatchObject({ status: 'failed', code: 'DOWNLOAD_FAILED' });
+    expect(await statusOf(failing, 'replicad')).toMatchObject({ state: 'error' });
+    await control(run, {});
+
+    expect(await open({ index, threads: false }).prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+
+    await expect.poll(async () => stateOf(failing, 'replicad')).toBe('available-offline');
+  });
+
   it('should settle an install whose store was closed while it ran', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
@@ -705,6 +787,66 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     await expect
       .poll(async () => statusOf(store, 'replicad'))
       .toMatchObject({ state: 'error', code: 'DOWNLOAD_FAILED', retryable: true });
+  });
+
+  it('should not pin a kernel again when a restore a status read started meets its removal', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const precache = await precacheWith(run, index, ['esbuild', 'draco']);
+    const store = open({ index, threads: false, precache: async () => precache });
+    await store.prepare('replicad');
+    await precache.delete(new URL(fixtureUrl(run, 'esbuild', size), location.origin).href);
+
+    await Promise.all([store.status('replicad'), store.remove('replicad')]);
+    // Every lock the restore takes is let go once it settles.
+    await expect
+      .poll(
+        async () =>
+          !(await lockHeld(kernelPackLockName('replicad'))) &&
+          !(await lockPending(kernelPackLockName('replicad'))) &&
+          !(await lockHeld(kernelPackStoreLockName)) &&
+          !(await lockPending(kernelPackStoreLockName)),
+      )
+      .toBe(true);
+
+    expect(await store.status('replicad')).toMatchObject({ pinned: false });
+  });
+
+  it('should not pin a kernel again when another tab removed it while its restore waited for the lock', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const precache = await precacheWith(run, index, ['esbuild', 'draco']);
+    const tabA = open({ index, threads: false, precache: async () => precache });
+    const tabB = open({ index, threads: false, precache: async () => precache });
+    await tabA.prepare('replicad');
+    await precache.delete(new URL(fixtureUrl(run, 'esbuild', size), location.origin).href);
+    const held = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    unblock.push(held.resolve);
+    const holder = navigator.locks.request(kernelPackLockName('replicad'), async () => {
+      holding.resolve();
+      await held.promise;
+    });
+    await holding.promise;
+    const removing = tabB.remove('replicad');
+    await expect.poll(async () => lockPending(kernelPackLockName('replicad'))).toBe(true);
+
+    expect(await statusOf(tabA, 'replicad')).toMatchObject({ state: 'on-device', reason: 'missing-precache-file' });
+    held.resolve();
+    await holder;
+    await removing;
+    await expect
+      .poll(
+        async () =>
+          !(await lockHeld(kernelPackLockName('replicad'))) &&
+          !(await lockPending(kernelPackLockName('replicad'))) &&
+          !(await lockHeld(kernelPackStoreLockName)) &&
+          !(await lockPending(kernelPackStoreLockName)),
+      )
+      .toBe(true);
+
+    expect(await tabA.status('replicad')).toMatchObject({ pinned: false });
+    expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
   it('should not restore a pinned pack under Save-Data without the person’s answer', async () => {

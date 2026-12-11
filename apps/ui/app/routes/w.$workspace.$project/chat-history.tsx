@@ -10,14 +10,9 @@ import { Virtuoso } from 'react-virtuoso';
 import type { ScrollerProps, VirtuosoHandle } from 'react-virtuoso';
 import { useLocation } from 'react-router';
 import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.utils';
-import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
-import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
 import { ChatImageCarouselProvider } from '#routes/w.$workspace.$project/chat-image-carousel.js';
-import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
-import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
-import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
+import { ChatTurnGroup } from '#routes/w.$workspace.$project/chat-turn-group.js';
 import {
-  ChatMessageDividers,
   FirstUnseenMessageContext,
   useFirstUnseenMessageId,
 } from '#routes/w.$workspace.$project/chat-transcript-dividers.js';
@@ -81,40 +76,6 @@ function ComposerSlot({ children }: { readonly children: React.ReactNode }): Rea
     children
   );
 }
-
-// One conversational turn per virtual row, sized only by its content.
-const TurnGroup = memo(function ({
-  messageIds,
-  isLast,
-}: {
-  readonly messageIds: readonly string[];
-  readonly isLast: boolean;
-}) {
-  return (
-    /* On a phone turns sit 4 px closer, so an answer's actions and the next request read as one compact run. */
-    <div className='mx-auto flex w-[calc(100%_-_1rem)] max-w-xl flex-col gap-1 py-1 max-md:py-0.5'>
-      {messageIds.map((id, index) => (
-        // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
-        <ChatMessageBoundary key={id} messageId={id}>
-          {/* When it was written (the thread's top, after a long pause) and where the unseen messages begin. */}
-          <ChatMessageDividers messageId={id} />
-          <ChatMessage
-            messageId={id}
-            isPastTurn={!isLast}
-            // The request's revision summary is a card attached under the user
-            // message, so appending assistant messages never moves it.
-            footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
-          />
-        </ChatMessageBoundary>
-      ))}
-      {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
-      {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
-      {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
-      <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
-      {isLast ? <ChatError className='mx-4' /> : null}
-    </div>
-  );
-});
 
 /** How far past the transcript's foot Virtuoso renders, so an appended turn is measured and followed. Pixels. */
 const appendedTurnOverscan = { top: 0, bottom: 120 } as const;
@@ -446,7 +407,7 @@ const ExpandedChatHistory = memo(function ({
   const renderItem = useCallback(
     (index: number, group: TurnGroupData) => {
       const isLast = index === groups.length - 1;
-      return <TurnGroup messageIds={group.messageIds} isLast={isLast} />;
+      return <ChatTurnGroup messageIds={group.messageIds} isLast={isLast} />;
     },
     [groups.length],
   );

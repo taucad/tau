@@ -1,0 +1,52 @@
+import { memo } from 'react';
+import { cn } from '@taucad/ui/utils/cn';
+import { ChatMessagePlanning } from '#routes/w.$workspace.$project/chat-message-planning.js';
+import { ChatMessage } from '#routes/w.$workspace.$project/chat-message.js';
+import { ChatMessageBoundary } from '#routes/w.$workspace.$project/chat-part.js';
+import { ChatRevisionMarker } from '#routes/w.$workspace.$project/chat-revision-marker.js';
+import { ChatTurnEnding } from '#routes/w.$workspace.$project/chat-turn-ending.js';
+import { ChatMessageDividers } from '#routes/w.$workspace.$project/chat-transcript-dividers.js';
+import { ChatError } from '#routes/w.$workspace.$project/chat-error.js';
+
+/**
+ * The transcript's spacing scale, the one place it is set, the same on every surface. Within a turn its parts (a
+ * divider, a message, the live line, how the turn ended, its error) stand 4px apart: the turn column's gap. Turns
+ * stand 8px apart: each is its own virtual row, so the space is the turn's 4px of padding above and below. No message
+ * or row carries a margin of its own, so whatever role follows a message (and whether that message drew its action
+ * row) the space between them is one of these two. Under a coarse pointer a row's 24px buttons reach 4px past their
+ * box (`touch-reach-1`), which either space leaves clear of the next message.
+ */
+export const chatTurnClassName = 'flex flex-col gap-1 py-1';
+
+/** One conversational turn per virtual row, sized only by its content. */
+export const ChatTurnGroup = memo(function ({
+  messageIds,
+  isLast,
+}: {
+  readonly messageIds: readonly string[];
+  readonly isLast: boolean;
+}) {
+  return (
+    <div data-slot='chat-turn' className={cn('mx-auto w-[calc(100%_-_1rem)] max-w-xl', chatTurnClassName)}>
+      {messageIds.map((id, index) => (
+        // Ring 2: a message whose own work throws (grouping, summaries, its fold) fails alone, in place.
+        <ChatMessageBoundary key={id} messageId={id}>
+          {/* When it was written (the thread's top, after a long pause) and where the unseen messages begin. */}
+          <ChatMessageDividers messageId={id} />
+          <ChatMessage
+            messageId={id}
+            isPastTurn={!isLast}
+            // The request's revision summary is a card attached under the user
+            // message, so appending assistant messages never moves it.
+            footer={index === 0 ? <ChatRevisionMarker userMessageId={id} isLatestTurn={isLast} /> : undefined}
+          />
+        </ChatMessageBoundary>
+      ))}
+      {/* The latest turn ends on its live line until its answer streams and draws the line itself. */}
+      {isLast ? <ChatMessagePlanning className='mx-4' /> : null}
+      {/* A turn that stopped ends on the host's line, above the latest turn's card (agent prose policy rule 14). */}
+      <ChatTurnEnding messageIds={messageIds} isLatestTurn={isLast} className='mx-4' />
+      {isLast ? <ChatError className='mx-4' /> : null}
+    </div>
+  );
+});

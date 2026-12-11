@@ -518,7 +518,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "metadata": {
-        "description": "Real-browser source editor, chat lane and composer image conversion acceptance (raster host parity over the web-worker transport) on the affected CI browser lane."
+        "description": "Real-browser source editor, chat lane, transcript turn rhythm and composer image conversion acceptance (raster host parity over the web-worker transport) on the affected CI browser lane."
       },
       "options": {
         "cwd": "{projectRoot}/app/routes/w.$workspace.$project",
@@ -526,6 +526,7 @@
         "commands": [
           "vitest run --config ../../components/code/code-editor.vitest.browser.config.ts",
           "vitest run --config chat-history.vitest.browser.config.ts",
+          "vitest run --config chat-turn-group.vitest.browser.config.ts",
           "vitest run --config ../../hooks/attachment-image.vitest.browser.config.ts --project chromium"
         ]
       }

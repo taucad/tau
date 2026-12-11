@@ -5,6 +5,16 @@
  * interactive tier carries only these names and the kill switch's worker bundles nothing else.
  */
 
+/**
+ * Whether the web app runs the kernel pack store (kernel asset delivery blueprint KA5): the worker's kernel route and
+ * collection on activation (`kernel-pack-route.ts`), the page's store and the update rule (`kernel-pack-page.ts`).
+ * Off until the blueprint's M7 (whether a compiled-WASM code cache hit survives a response served from Cache Storage)
+ * is measured and the read order chosen; the blueprint does not enable the route before. Measured on 2026-12-11 in
+ * Playwright Chromium 158 (headless and headed under Xvfb), no wasm code-cache event appeared for any source, the
+ * plain HTTP cache included, so the comparison stays open.
+ */
+export const kernelPacksOnWeb = false as boolean;
+
 /** The cache-name prefix of every cache the worker owns (`setCacheNameDetails`). */
 export const cachePrefix = 'tau';
 

@@ -42,6 +42,27 @@ type MockAoNode = {
 };
 
 const mocks = vi.hoisted(() => {
+  // A chainable stand-in for the emission graph's TSL nodes: every property and call yields another node.
+  const node = (kind: string): unknown =>
+    new Proxy(
+      Object.assign(() => undefined, { kind }),
+      {
+        get: (target, key) =>
+          key === 'kind' ? target.kind : key === 'then' ? undefined : node(`${kind}.${String(key)}`),
+        apply: () => node(`${kind}()`),
+      },
+    );
+  const emission = { visible: false };
+  const glowDispose = vi.fn();
+  const bloom = vi.fn((...[input, strength, radius, threshold]: [unknown, number, number, number]) => ({
+    input,
+    strength,
+    radius,
+    threshold,
+    updateBefore: vi.fn(),
+    getTextureNode: () => node('glow'),
+    dispose: glowDispose,
+  }));
   const perspectiveCamera = {
     kind: 'perspective',
     isOrthographicCamera: false,
@@ -254,6 +275,10 @@ const mocks = vi.hoisted(() => {
   });
 
   return {
+    bloom,
+    emission,
+    glowDispose,
+    node,
     denoise: vi.fn(() => ({
       visibility: vi.fn(() => ({ kind: 'coarse-ao-r' })),
       upsample: vi.fn(() => ({ kind: 'denoised-ao-r' })),
@@ -355,6 +380,11 @@ vi.mock('@react-three/fiber', () => ({
   useThree: () => mocks.state,
 }));
 
+vi.mock('#graphics/three/emissive-sources.js', () => ({
+  hasVisibleEmissiveSource: () => mocks.emission.visible,
+}));
+vi.mock('three/addons/tsl/display/BloomNode.js', () => ({ bloom: mocks.bloom }));
+
 vi.mock('#hooks/use-graphics.jsx', () => ({
   useCameraRig: () => mocks.rig,
   useRenderFrame: () => mocks.rig.renderFrame,
@@ -394,6 +424,11 @@ vi.mock('#graphics/three/frame-output.js', async () => {
 });
 
 vi.mock('three/tsl', () => ({
+  emissive: mocks.node('emissive'),
+  step: vi.fn(() => mocks.node('source-gate')),
+  max: vi.fn(() => mocks.node('peak-channel')),
+  clamp: vi.fn(() => mocks.node('emitted-share')),
+  luminance: vi.fn(() => mocks.node('luminance')),
   texture: (value: unknown) => ({ kind: 'frame-texture', value }),
   colorSpaceToWorking: (value: unknown) => value,
   workingToColorSpace: (value: unknown) => value,
@@ -543,6 +578,9 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
       return target;
     });
     mocks.ao.mockClear();
+    mocks.bloom.mockClear();
+    mocks.glowDispose.mockClear();
+    mocks.emission.visible = false;
     mocks.denoise.mockClear();
     mocks.fxaa
       .mockReset()
@@ -1198,6 +1236,74 @@ describe('PostProcessingWebGPU active endpoint pipeline', () => {
     expect(createHash('sha256').update(source).digest('hex')).toBe(
       'f87704938524dc419b91d9dd29c89d53272c78819d17537780a1c3b7e42c921b',
     );
+  });
+
+  describe('light sources', () => {
+    const withNodeOutput = async (run: () => Promise<void>): Promise<void> => {
+      const original = mocks.renderOutput.getMockImplementation()!;
+      mocks.renderOutput.mockImplementation(
+        (color: unknown, toneMapping: unknown, colorSpace: unknown) =>
+          Object.assign(mocks.node('tone-mapped') as Record<string, unknown>, {
+            color,
+            toneMapping,
+            colorSpace,
+          }) as unknown as ReturnType<typeof original>,
+      );
+      try {
+        await run();
+      } finally {
+        mocks.renderOutput.mockImplementation(original);
+      }
+    };
+    const outputNames = (index: number): string[] =>
+      Object.keys(mocks.scenePasses[index]!.setMRT.mock.calls.at(-1)![0] as Record<string, unknown>);
+
+    it('should own no emissive target or glow for a scene without a light source', async () => {
+      const mounted = await mount();
+      mocks.getFrame()?.(mocks.state, 0);
+      expect(outputNames(0)).toEqual(['output', 'normal']);
+      expect(mocks.bloom).not.toHaveBeenCalled();
+      mounted.unmount();
+    });
+
+    it('should draw light sources to their own target and glow from it alone', async () => {
+      mocks.emission.visible = true;
+      await withNodeOutput(async () => {
+        const mounted = await mount();
+        expect(outputNames(0)).toEqual(['output', 'emissive', 'normal']);
+        expect(mocks.scenePasses[0]!.getTextureNode).toHaveBeenCalledWith('emissive');
+        expect(mocks.bloom).toHaveBeenCalledOnce();
+        expect(mocks.bloom).toHaveBeenCalledWith(mocks.colorNode, 0.8, 0.4, 0);
+        mocks.getFrame()?.(mocks.state, 0);
+        mounted.unmount();
+        expect(mocks.glowDispose).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('should glow in the beauty-only composition too', async () => {
+      mocks.emission.visible = true;
+      await withNodeOutput(async () => {
+        const mounted = await mount({ aoAllowed: false });
+        expect(outputNames(0)).toEqual(['output', 'emissive']);
+        expect(mocks.bloom).toHaveBeenCalledOnce();
+        mounted.unmount();
+        expect(mocks.glowDispose).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('should rebuild the graph once when a light source appears', async () => {
+      await withNodeOutput(async () => {
+        const mounted = await mount();
+        mocks.emission.visible = true;
+        act(() => mocks.getFrame()?.(mocks.state, 0));
+        expect(mocks.scenePasses[0]!.dispose).toHaveBeenCalledOnce();
+        expect(outputNames(1)).toEqual(['output', 'emissive', 'normal']);
+        act(() => mocks.getFrame()?.(mocks.state, 0));
+        expect(mocks.scenePasses).toHaveLength(2);
+        expect(mocks.bloom).toHaveBeenCalledOnce();
+        mounted.unmount();
+      });
+    });
   });
 
   it('should dispose the retargeted graph once on unmount', async () => {

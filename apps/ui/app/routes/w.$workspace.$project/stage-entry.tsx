@@ -7,13 +7,14 @@ import type { ReactNode } from 'react';
 import type { DockviewApi } from 'dockview-react';
 import { useProject } from '#hooks/use-project.js';
 
-const StageEntryContext = createContext<string | undefined>(undefined);
+/** The id of the view the stage shows. */
+const StageViewContext = createContext<string | undefined>(undefined);
 
 const subscribeToNothing = (): (() => void) => () => undefined;
 const noView = (): string | undefined => undefined;
 
 /**
- * Provides the entry of the stage's shown view to the panes below it.
+ * Provides the stage's shown view to the panes below it, whose `useStageEntryPath` reads its entry.
  *
  * @param props - The stage's viewer dock, once it is ready, and the subtree.
  * @returns The provider.
@@ -44,9 +45,7 @@ export function StageEntryProvider({
     viewerApi === undefined ? noView : () => viewerApi.activePanel?.id,
     noView,
   );
-  const { viewEntryPaths } = useProject();
-  const entryPath = activeViewId === undefined ? undefined : (viewEntryPaths.get(activeViewId) ?? undefined);
-  return <StageEntryContext value={entryPath}>{children}</StageEntryContext>;
+  return <StageViewContext value={activeViewId}>{children}</StageViewContext>;
 }
 
 /**
@@ -55,5 +54,7 @@ export function StageEntryProvider({
  * @returns The entry path.
  */
 export function useStageEntryPath(): string | undefined {
-  return useContext(StageEntryContext);
+  const viewId = useContext(StageViewContext);
+  const { viewEntryPaths } = useProject();
+  return viewId === undefined ? undefined : (viewEntryPaths.get(viewId) ?? undefined);
 }

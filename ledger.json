@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-11T06:54:14.353Z",
+  "updatedAt": "2026-12-11T06:55:39.621Z",
   "ingested": [
     {
       "run": 45957798940,
@@ -24544,6 +24544,19 @@
       "sha": "6208c3857151cd8ecaf37795db58f5f32a56b3d2",
       "at": "2026-12-11T06:54:02Z",
       "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48731529087,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "888acad972c9f3386ad65b33128e49f219d0ccbd",
+      "at": "2026-12-11T06:54:16Z",
+      "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -233107,7 +233120,6 @@
     }
   },
   "shadowTimedRuns": [
-    47423659419,
     47425244065,
     47429906053,
     47432408964,
@@ -233506,7 +233518,8 @@
     48728148099,
     48729023625,
     48729098784,
-    48731187736
+    48731187736,
+    48731529087
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-03": {
@@ -234172,6 +234185,15 @@
           "passes": 1
         }
       ]
+    },
+    "apps/ui/quarantine.json [\"app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed\",null,null,null] #353 2026-12-11": {
+      "path": "apps/ui/quarantine.json",
+      "id": "ui › app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
+      "since": "2026-12-11T06:55:39.621Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > Add to chat on each route (VUI-3) > should hand model context every part added, in order, on a host that takes it\",null,null,null] #354 2026-12-09": {
       "path": "packages/agent-plugin/quarantine.json",

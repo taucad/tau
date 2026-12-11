@@ -14,6 +14,7 @@ import {
   Spline,
   Sparkles,
   SunDim,
+  Lamp,
   ArrowUp,
   RotateCcw,
   Timer,
@@ -518,13 +519,15 @@ function useResetViewerSettings(
   };
   const isGridSizeLocked = useGraphicsSelector((state) => state.context.isGridSizeLocked);
   const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
+  const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
   const changedLeaves = viewerViewFieldPaths.filter((leaf) =>
     viewFields?.sourceOf === undefined
       ? !Object.is(live[leaf], viewerViewFieldDefaults[leaf])
       : viewFields.sourceOf(leaf) === 'view',
   );
   const isTimeoutChanged = operationTimeout !== undefined && operationTimeout.value !== operationTimeout.defaultValue;
-  const isChanged = changedLeaves.length > 0 || isGridSizeLocked || !enableShadows || isTimeoutChanged || isPartChanged;
+  const isChanged =
+    changedLeaves.length > 0 || isGridSizeLocked || !enableShadows || isLightsOn || isTimeoutChanged || isPartChanged;
   const reset = (): void => {
     for (const leaf of changedLeaves) {
       if (viewFields) {
@@ -557,6 +560,9 @@ function useResetViewerSettings(
     }
     if (!enableShadows) {
       graphicsRef.send({ type: 'setShadowsVisibility', payload: true });
+    }
+    if (isLightsOn) {
+      graphicsRef.send({ type: 'setLightsOn', payload: false });
     }
     if (isTimeoutChanged) {
       operationTimeout.onChange(operationTimeout.defaultValue);
@@ -670,6 +676,8 @@ export function ViewerSettings({
   const enableAxes = useGraphicsSelector((state) => state.context.enableAxes);
   const enableMatcap = useGraphicsSelector((state) => state.context.enableMatcap);
   const enableShadows = useGraphicsSelector((state) => state.context.enableShadows);
+  const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
+  const hasLightSources = useGraphicsSelector((state) => state.context.hasLightSources);
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
 
@@ -712,6 +720,10 @@ export function ViewerSettings({
       // The ground shadow is this view's own, not a view-record leaf: it changes the live owner only.
       shadows: (checked: boolean): void => {
         graphicsRef.send({ type: 'setShadowsVisibility', payload: checked });
+      },
+      // "Lights on" is a session presentation of this view, like the shadow.
+      lightsOn: (checked: boolean): void => {
+        graphicsRef.send({ type: 'setLightsOn', payload: checked });
       },
       upDirection: (value: UpDirection): void => {
         if (viewFields) {
@@ -832,6 +844,17 @@ export function ViewerSettings({
               >
                 Shadows
               </DropdownMenuSwitchItem>
+              {/* Offered only while the model has a light source to show off. */}
+              {hasLightSources || isLightsOn ? (
+                <DropdownMenuSwitchItem
+                  icon={<Lamp />}
+                  description='Dim the studio so lit parts light the model'
+                  isChecked={isLightsOn}
+                  onIsCheckedChange={handlers.lightsOn}
+                >
+                  Lights on
+                </DropdownMenuSwitchItem>
+              ) : undefined}
               <DropdownMenuSwitchItem
                 icon={<Grid3X3 />}
                 description={sourceLine(marks['display.grid'])}

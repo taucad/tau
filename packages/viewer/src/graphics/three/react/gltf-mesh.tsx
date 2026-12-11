@@ -120,6 +120,7 @@ import type {
 } from '#machines/graphics.machine.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
 import { attachEmitterLights } from '#graphics/three/emitter-lights.js';
+import { hasVisibleEmissiveSource } from '#graphics/three/emissive-sources.js';
 
 // Module-scoped GLTFLoader instance. GLTFLoader is stateless and fully reusable,
 // so creating a fresh instance per parse wastes initialization overhead and GC pressure.
@@ -2114,6 +2115,10 @@ export function createPresentationAttach(
       key: presentation.key,
       unitId: presentation.unitId,
       manifest: presentation.manifest,
+      hasLightSources:
+        typeof object === 'object' && object !== null && 'isObject3D' in object
+          ? hasVisibleEmissiveSource(object as Object3D)
+          : false,
     });
   };
 }

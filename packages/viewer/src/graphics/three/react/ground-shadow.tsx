@@ -6,7 +6,12 @@ import type { SnapshotFrom } from 'xstate';
 import { useFrame, useThree } from '@react-three/fiber';
 import { toThreeRenderPoint } from '@taucad/three/spatial';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
-import { useGraphicsSelector, useKinematicsSelector, useRenderFrame } from '#hooks/use-graphics.jsx';
+import {
+  useGraphicsSelector,
+  useKinematicsSelector,
+  useModelInteractionSelector,
+  useRenderFrame,
+} from '#hooks/use-graphics.jsx';
 import { selectPresentedGeometryKey } from '#machines/graphics.machine.js';
 import type { kinematicsMachine } from '#machines/kinematics.machine.js';
 import { SceneOverlay } from '#graphics/three/scene-overlay.jsx';
@@ -80,7 +85,10 @@ export function GroundShadow({
   const geometryKey = useGraphicsSelector(selectPresentedGeometryKey);
   const presentedRevision = useGraphicsSelector((state) => state.context.gltfPresentation.presentedRevision);
   const settledPoseRevision = useKinematicsSelector(selectSettledPoseRevision);
+  // Hiding, isolating or fading a component changes what casts.
+  const displayRevision = useModelInteractionSelector((state) => state.context.displayRevision);
   const renderFrame = useRenderFrame();
+  const { metersPerRenderUnit } = renderFrame;
 
   const baker = useMemo(() => (webGpu ? new GroundShadowBaker() : undefined), [webGpu]);
   const composite = useMemo(() => createGroundComposite(scene), [scene]);
@@ -127,7 +135,18 @@ export function GroundShadow({
     // A caster prepared for the old state would bake one stale frame.
     state.current.pending = undefined;
     invalidate();
-  }, [geometryKey, presentedRevision, settledPoseRevision, originLevel, upDirection, tier, isEnabled, invalidate]);
+  }, [
+    geometryKey,
+    presentedRevision,
+    settledPoseRevision,
+    displayRevision,
+    originLevel,
+    metersPerRenderUnit,
+    upDirection,
+    tier,
+    isEnabled,
+    invalidate,
+  ]);
 
   useEffect(() => {
     occlusion.strength.value = isEnabled && state.current.baked ? viewerRenderProfile.ground.occlusion.strength : 0;
@@ -170,6 +189,11 @@ export function GroundShadow({
           basis,
         };
         invalidate();
+      } else {
+        // Nothing casts yet, or every component is hidden: drop the last bake rather than show it again. The attempt
+        // stays open, because a model still mounting has no meshes until a later frame.
+        current.baked = false;
+        occlusion.strength.value = 0;
       }
     }
     const fade =

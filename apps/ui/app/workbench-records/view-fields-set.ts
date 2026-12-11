@@ -1,12 +1,12 @@
 /**
  * The device's record of what the agent's `arrange_workbench` set in a view. The tool runs in the agent host worker,
  * which has no local storage, so the worker tells the page which leaves a written view names and the page applies the
- * view menu's rule here: a leaf set to the format value while this device holds a personal default for it is kept as
- * an exception for the view, whatever the state of `viewerControls`; any other value clears one. The record is already
+ * view menu's rule here: a leaf set to the format value while this device holds a personal default for it, or while
+ * Tau's own value differs from it, is kept as an exception for the view, whatever the state of `viewerControls`; any other value clears one. The record is already
  * written, so only the exceptions change, and a refused exception write leaves the value alone: the leaves whose
  * exception this device could not store are returned, and the agent path warns about them.
  */
-import { viewFieldPaths, viewRecordV1Defaults } from '@taucad/workbench';
+import { tauViewDefaults, viewFieldPaths, viewRecordV1Defaults } from '@taucad/workbench';
 import type { ViewFieldPath, ViewFieldValues } from '@taucad/workbench';
 import type { PersonalViewDefaults } from '@taucad/preferences';
 import type { SectionWriteResult } from '#preferences/section-store.js';
@@ -15,6 +15,23 @@ import { viewExceptions } from '#workbench-records/view-exceptions.js';
 
 const hasPersonalDefault = (defaults: PersonalViewDefaults, leaf: ViewFieldPath): boolean =>
   (defaults as Readonly<Partial<Record<ViewFieldPath, unknown>>>)[leaf] !== undefined;
+
+/**
+ * Whether a leaf set in a view to `value` must be kept as an exception: the value equals the format value, so the file
+ * alone reads as inheriting, while the level it would inherit from (the person's default, else Tau's value, which
+ * since the grounded scene differs for the grid and axes) may say otherwise.
+ *
+ * @param defaults - The person's view defaults on this device.
+ * @param leaf - The leaf set.
+ * @param value - The value written.
+ * @returns True when the leaf must be listed as an exception for the view.
+ */
+export const isViewFieldException = <Leaf extends ViewFieldPath>(
+  defaults: PersonalViewDefaults,
+  leaf: Leaf,
+  value: ViewFieldValues[Leaf],
+): boolean =>
+  value === viewRecordV1Defaults[leaf] && (hasPersonalDefault(defaults, leaf) || tauViewDefaults[leaf] !== value);
 
 /** The ports the exception rule reads and writes. */
 export type ViewFieldExceptionPorts = Readonly<{
@@ -26,8 +43,8 @@ export type ViewFieldExceptionPorts = Readonly<{
 }>;
 
 /**
- * The exception rule for one leaf set in one view: a value equal to the format value over a personal default is kept
- * as an exception; any other value clears one.
+ * The exception rule for one leaf set in one view: a value equal to the format value over a personal default, or over
+ * a differing Tau value, is kept as an exception; any other value clears one.
  *
  * @param ports - The project, the person's defaults and the exceptions writers.
  * @param viewId - The view.
@@ -39,7 +56,7 @@ export const recordViewFieldException = <Leaf extends ViewFieldPath>(
   viewId: string,
   [leaf, value]: readonly [Leaf, ViewFieldValues[Leaf]],
 ): SectionWriteResult =>
-  value === viewRecordV1Defaults[leaf] && hasPersonalDefault(ports.personDefaults(), leaf)
+  isViewFieldException(ports.personDefaults(), leaf, value)
     ? ports.addException(ports.projectId, viewId, leaf)
     : ports.removeException(ports.projectId, viewId, leaf);
 

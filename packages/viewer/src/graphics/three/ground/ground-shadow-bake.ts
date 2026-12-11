@@ -238,10 +238,13 @@ export class GroundShadowBaker {
       const mesh = new Mesh(this.#casterGeometry, this.#projection);
       mesh.frustumCulled = false;
       this.#scene.add(mesh);
-      renderer.setRenderTarget(this.#area.source);
-      renderer.clear(true, true, false);
-      renderer.render(this.#scene, this.#camera);
-      this.#scene.remove(mesh);
+      try {
+        renderer.setRenderTarget(this.#area.source);
+        renderer.clear(true, true, false);
+        renderer.render(this.#scene, this.#camera);
+      } finally {
+        this.#scene.remove(mesh);
+      }
       this.#blur(renderer, this.#area, [frame.blurStep, frame.blurStep * 0.5]);
 
       let contact: Texture | undefined;
@@ -259,10 +262,13 @@ export class GroundShadowBaker {
         const seamMesh = new Mesh(this.#seamGeometry, this.#seam);
         seamMesh.frustumCulled = false;
         this.#scene.add(seamMesh);
-        renderer.setRenderTarget(this.#contact.source);
-        renderer.clear(true, true, false);
-        renderer.render(this.#scene, this.#camera);
-        this.#scene.remove(seamMesh);
+        try {
+          renderer.setRenderTarget(this.#contact.source);
+          renderer.clear(true, true, false);
+          renderer.render(this.#scene, this.#camera);
+        } finally {
+          this.#scene.remove(seamMesh);
+        }
         const half = frame.contactBlur / 2;
         this.#blur(renderer, this.#contact, [half, half * 0.4]);
         contact = this.#contact.output.texture;

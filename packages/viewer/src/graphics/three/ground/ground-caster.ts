@@ -238,8 +238,14 @@ export const simplifyGroundCaster = (
   for (let cells = clusterCells; cells >= clusterMinimumCells; cells = Math.floor(cells * clusterCoarsening)) {
     simplified = clusterCaster(caster, band, { min, cell: diagonal / cells, cells: Math.ceil(cells) });
     if (simplified.triangles <= groundCasterTriangleBudget) {
-      break;
+      return simplified;
     }
   }
-  return simplified;
+  // A dense part lying on the floor keeps its floor band exact through every pass; give that up rather than bake an
+  // unbounded caster.
+  return clusterCaster(caster, new Uint8Array(vertexCount), {
+    min,
+    cell: diagonal / clusterMinimumCells,
+    cells: clusterMinimumCells,
+  });
 };

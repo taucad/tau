@@ -54,6 +54,7 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerDivider,
+  DrawerGroup,
   drawerGroupCardClass,
   DrawerPushPage,
   drawerRowAttributes,
@@ -680,20 +681,27 @@ function EffortList({
   );
 }
 
+/** An on/off setting as the shared switch row: in a phone drawer, a row of the drawer's card (Rule 5). */
+function SettingSwitchRow({ setting }: { readonly setting: SwitchSetting }): React.JSX.Element {
+  return (
+    <SwitchRow
+      icon={setting.isFast ? <Zap aria-hidden='true' /> : undefined}
+      description={setting.description}
+      isChecked={setting.isOn}
+      onIsCheckedChange={setting.setOn}
+    >
+      {setting.name}
+    </SwitchRow>
+  );
+}
+
 /** One row under Settings — the name at the left, its control at the right, its note under the name. */
 function SettingRow({ setting }: { readonly setting: Setting }): React.JSX.Element {
   if (setting.kind === 'switch') {
     /* The shared switch row — the whole row toggles, as in the viewer settings. */
     return (
       <div data-slot='agent-switch' className='px-1'>
-        <SwitchRow
-          icon={setting.isFast ? <Zap aria-hidden='true' /> : undefined}
-          description={setting.description}
-          isChecked={setting.isOn}
-          onIsCheckedChange={setting.setOn}
-        >
-          {setting.name}
-        </SwitchRow>
+        <SettingSwitchRow setting={setting} />
       </div>
     );
   }
@@ -748,14 +756,47 @@ function SettingsPage({ settings }: { readonly settings: readonly Setting[] }): 
       page?.querySelector<HTMLElement>('button')
     )?.focus();
   }, []);
+  const isInsideDrawer = useIsInsideDrawer();
   return (
     <div ref={pageRef} data-slot='settings-page' className='min-h-0 flex-1 overflow-y-auto py-1'>
-      {settings.map((setting) => (
-        <SettingRow key={setting.id} setting={setting} />
-      ))}
+      {isInsideDrawer
+        ? /* In a phone drawer each run of switches is one card of drawer rows, as every other drawer's rows are. */
+          settingRuns(settings).map((run) =>
+            run.kind === 'switches' ? (
+              <DrawerGroup key={run.settings[0]?.id} data-slot='agent-switches' className='my-2'>
+                {run.settings.map((setting) => (
+                  <SettingSwitchRow key={setting.id} setting={setting} />
+                ))}
+              </DrawerGroup>
+            ) : (
+              <SettingRow key={run.setting.id} setting={run.setting} />
+            ),
+          )
+        : settings.map((setting) => <SettingRow key={setting.id} setting={setting} />)}
     </div>
   );
 }
+
+type SwitchSetting = Extract<Setting, { kind: 'switch' }>;
+type SettingRun =
+  | { readonly kind: 'switches'; readonly settings: readonly SwitchSetting[] }
+  | { readonly kind: 'choice'; readonly setting: Setting };
+
+/** The settings in order, each run of consecutive switches gathered into one card. */
+const settingRuns = (settings: readonly Setting[]): SettingRun[] => {
+  const runs: SettingRun[] = [];
+  for (const setting of settings) {
+    const last = runs.at(-1);
+    if (setting.kind !== 'switch') {
+      runs.push({ kind: 'choice', setting });
+    } else if (last?.kind === 'switches') {
+      runs[runs.length - 1] = { kind: 'switches', settings: [...last.settings, setting] };
+    } else {
+      runs.push({ kind: 'switches', settings: [setting] });
+    }
+  }
+  return runs;
+};
 
 /**
  * Where a Tau turn runs — a Settings choice when there is one — and a

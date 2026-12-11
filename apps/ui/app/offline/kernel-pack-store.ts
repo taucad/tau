@@ -4,8 +4,16 @@
  * yet: nothing in the app opens it, and no read path serves from it (KA5).
  *
  * - **Stores.** Verified files in Cache Storage `tau-kernel-blobs-v1`, keyed `/__tau/blobs/<algorithm>/<hex>` by their
- *   digest; pins and receipts as small JSON entries in `tau-kernel-state-v1`. Neither is a worker cache
- *   (`isWorkerCache`), so safe mode's sweep, the kill switch, `retire` and the boot watchdog leave both.
+ *   digest; pins, receipts and a copy of each kernel asset index the store is opened with, keyed by its `build`, as
+ *   small JSON entries in `tau-kernel-state-v1`. Neither is a worker cache (`isWorkerCache`), so safe mode's sweep, the
+ *   kill switch, `retire` and the boot watchdog leave both.
+ * - **Index.** `/tau-kernel-assets.json` is build metadata the worker never caches, so the store keeps it. The caller
+ *   passes the index it fetched, or the fetch still in flight: the store keeps a copy and points `current-index` at
+ *   its build. When the fetch fails (offline), the store opens from the copy `current-index` names: the last index a
+ *   store on this origin was opened with, which is the running deploy's, since a page of a newer deploy opens online
+ *   first. With no copy, a status read reports `OFFLINE` and a prepare fails with it. Each install stores its index
+ *   again under the store lock and its pin names the build; collection drops a copy once no receipt or pin of that
+ *   build remains.
  * - **Admit.** A file of the closure (the kernel's pack for the host's execution mode, and the packs it requires) is
  *   present when the pack store holds its digest, or when a per-file `match` of its URL finds it in the precache of
  *   the worker for the index's build. Nothing else counts it present: a file the catalogue lists may not be stored.
@@ -129,7 +137,11 @@ export type PrecacheReader = Pick<Cache, 'match'>;
 
 /** What the store runs on; every field but the index and the execution mode defaults to the page's own. */
 export type KernelPackStoreOptions = Readonly<{
-  index: KernelPackIndex;
+  /**
+   * The index fetched from `/tau-kernel-assets.json`, or that fetch: when it rejects (offline), the store opens from
+   * its copy of the running deploy's index.
+   */
+  index: KernelPackIndex | Promise<KernelPackIndex>;
   /** Whether the host runs threaded variants (`crossOriginIsolated`). */
   threads: boolean;
   /** The precache of the worker for the index's build, or `undefined` when there is none. */
@@ -157,7 +169,7 @@ export type KernelPackStore = Readonly<{
   status: (kernel: string) => Promise<KernelPackState>;
   /** Unpin, drop the receipt and collect. */
   remove: (kernel: string) => Promise<void>;
-  /** Delete every stored file no pinned pack, or a pack it requires, names. */
+  /** Delete every stored file no pinned pack, or a pack it requires, names, and each index no receipt or pin is of. */
   collectGarbage: () => Promise<number>;
   /** The answer to `persist()`, asked at the first pin and never awaited by an install; `undefined` before. */
   persistence: () => Promise<boolean | undefined>;
@@ -173,8 +185,11 @@ type ClosureFile = KernelPackFile & Readonly<{ pack: string; key: string }>;
 /** The two places a file of a closure can be present. */
 type Stores = Readonly<{ blobs: Cache; precache: PrecacheReader | undefined }>;
 
-/** One install attempt: its cancel signal and the files it wrote, which a quota failure releases. */
-type Attempt = Readonly<{ signal: AbortSignal | undefined; written: string[] }>;
+/**
+ * One install attempt: the index it installs from, its cancel signal and the files it wrote, which a quota failure
+ * releases.
+ */
+type Attempt = Readonly<{ index: KernelPackIndex; signal: AbortSignal | undefined; written: string[] }>;
 
 /** A kernel's closure for one execution mode. */
 export type KernelPackClosure = Readonly<{
@@ -185,6 +200,9 @@ export type KernelPackClosure = Readonly<{
   /** Each file once, by digest. */
   files: readonly ClosureFile[];
 }>;
+
+/** The record that a kernel is pinned, and the build of the index it was last installed from. */
+type Pin = Readonly<{ kernel: string; build: string; pinnedAt: string }>;
 
 /** The record that a closure is complete on this device. */
 type Receipt = Readonly<{
@@ -302,9 +320,7 @@ const defaultRestore = (): boolean =>
  */
 export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPackStore => {
   // `index.sealed` is not read here: whether an unsealed index may serve or be pinned is the read path's gate (KA5).
-  const { index, threads } = options;
-  /** Packs another pack requires (the core pack): installed with a kernel, never prepared or pinned alone. */
-  const requiredPacks = new Set(Object.values(index.packs).flatMap((pack) => pack.requires));
+  const { threads } = options;
   const storage = options.caches ?? globalThis.caches;
   const locks = options.locks ?? globalThis.navigator.locks;
   const fetchFile = options.fetchFile ?? globalThis.fetch.bind(globalThis);
@@ -340,8 +356,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     observe(message.data);
   });
 
-  const stateKey = (kind: 'pins' | 'receipts', kernel: string): string =>
-    new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(kernel)}`, origin).href;
+  const stateKey = (kind: 'pins' | 'receipts' | 'indexes', name: string): string =>
+    new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(name)}`, origin).href;
+  /** The build of the index a store on this origin was last opened with. */
+  const currentIndexKey = new URL('/__tau/kernel-packs/current-index', origin).href;
   const readJson = async <Value>(cache: Cache, key: string): Promise<Value | undefined> => {
     const response = await cache.match(key);
     return response === undefined ? undefined : ((await response.json()) as Value);
@@ -349,14 +367,57 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const writeJson = async (cache: Cache, key: string, value: unknown): Promise<void> => {
     await cache.put(key, new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } }));
   };
-  const pinnedKernels = async (state: Cache): Promise<string[]> => {
-    const prefix = stateKey('pins', '');
+  /** The names a kind of state entry is stored under. */
+  const stateNames = async (state: Cache, kind: 'pins' | 'receipts' | 'indexes'): Promise<string[]> => {
+    const prefix = stateKey(kind, '');
     const requests = await state.keys();
     return requests
       .map((request) => request.url)
       .filter((url) => url.startsWith(prefix))
       .map((url) => decodeURIComponent(url.slice(prefix.length)));
   };
+  const pinnedKernels = async (state: Cache): Promise<string[]> => stateNames(state, 'pins');
+  const storeIndex = async (state: Cache, index: KernelPackIndex): Promise<void> => {
+    await writeJson(state, stateKey('indexes', index.build), index);
+    await writeJson(state, currentIndexKey, { build: index.build });
+  };
+
+  // Settled at once, so a fetch that rejects before the state cache opens is never an unhandled rejection.
+  const settlePassed = async (): Promise<KernelPackIndex | undefined> => {
+    try {
+      return await options.index;
+    } catch {
+      return undefined;
+    }
+  };
+  const passed = settlePassed();
+  /** The index this store runs on: the one passed, now kept, or else the running deploy's copy, or `undefined`. */
+  const resolveIndex = async (): Promise<KernelPackIndex | undefined> => {
+    const state = await storage.open(kernelStateCacheName);
+    const index = await passed;
+    if (index === undefined) {
+      const current = await readJson<Readonly<{ build: string }>>(state, currentIndexKey);
+      return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current.build));
+    }
+    await storeIndex(state, index);
+    return index;
+  };
+  /** The index and the packs another pack requires (the core pack): installed with a kernel, never prepared alone. */
+  const resolveContext = async (): Promise<
+    Readonly<{ index: KernelPackIndex; requiredPacks: ReadonlySet<string> }> | undefined
+  > => {
+    let index: KernelPackIndex | undefined;
+    try {
+      index = await resolveIndex();
+    } catch {
+      return undefined;
+    }
+    return index === undefined
+      ? undefined
+      : { index, requiredPacks: new Set(Object.values(index.packs).flatMap((pack) => pack.requires)) };
+  };
+  const context = resolveContext();
+  const noIndex = 'The kernel asset index cannot be fetched and none is on this device.';
 
   /** Where a file is now: the pack store, the precache (by a per-file `match`), or nowhere. */
   const locate = async (stores: Stores, file: ClosureFile): Promise<'store' | 'precache' | 'missing'> => {
@@ -523,6 +584,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   };
 
   const install = async (kernel: string, closure: KernelPackClosure, attempt: Attempt): Promise<PrepareOutcome> => {
+    const { index } = attempt;
     const stores = await openStores();
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
     if (receipt?.identity === closure.identity) {
@@ -540,8 +602,14 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return refusal;
     }
     const pins = await pinnedKernels(stores.state);
+    const pin = await readJson<Pin>(stores.state, stateKey('pins', kernel));
+    // Under the store lock, so collection never drops the index between this write and the pin that keeps it.
+    await storeIndex(stores.state, index);
+    if (pin?.build !== index.build) {
+      const pinned: Pin = { kernel, build: index.build, pinnedAt: pin?.pinnedAt ?? new Date().toISOString() };
+      await writeJson(stores.state, stateKey('pins', kernel), pinned);
+    }
     if (!pins.includes(kernel)) {
-      await writeJson(stores.state, stateKey('pins', kernel), { kernel, pinnedAt: new Date().toISOString() });
       // Asked at the first pin and never awaited: a browser may hold the answer on a prompt (Firefox does). The
       // Kernels section shows it, since it cannot be assumed.
       persistence ??= pins.length === 0 ? requestPersistence() : undefined;
@@ -589,25 +657,46 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return { status: 'ready', kernel };
   };
 
+  /** Every receipt on the device. */
+  const readReceipts = async (state: Cache): Promise<Receipt[]> => {
+    const kernels = await stateNames(state, 'receipts');
+    const receipts = await Promise.all(
+      kernels.map(async (kernel) => readJson<Receipt>(state, stateKey('receipts', kernel))),
+    );
+    return receipts.filter((receipt): receipt is Receipt => receipt?.schema === 'tau-kernel-receipt-v1');
+  };
+
   /**
    * The files collection keeps: every file of each pinned kernel's closure, sealed or not, and every file a receipt
    * names (a receipt of another build keeps its files until this build's seal replaces it).
    *
+   * @param index - The index the pins' closures resolve in.
    * @param state - The pins and receipts.
    * @param except - A kernel whose pin does not count, for the attempt of its own that is being released.
    */
-  const liveFiles = async (state: Cache, except?: string): Promise<Set<string>> => {
+  const liveFiles = async (index: KernelPackIndex, state: Cache, except?: string): Promise<Set<string>> => {
     const pinned = await pinnedKernels(state);
-    const requests = await state.keys();
-    const receipts = await Promise.all(requests.map(async (request) => readJson<Receipt>(state, request.url)));
+    const receipts = await readReceipts(state);
     return new Set([
       ...pinned
         .filter((kernel) => kernel !== except)
         .flatMap((kernel) => (resolveClosure(index, kernel, { threads, origin })?.files ?? []).map((file) => file.key)),
-      ...receipts.flatMap((receipt) =>
-        receipt?.schema === 'tau-kernel-receipt-v1' ? receipt.files.map((file) => blobKey(file.integrity, origin)) : [],
-      ),
+      ...receipts.flatMap((receipt) => receipt.files.map((file) => blobKey(file.integrity, origin))),
     ]);
+  };
+
+  /** Drop every index copy no receipt or pin is of; returns how many it dropped. */
+  const collectIndexes = async (state: Cache): Promise<number> => {
+    const [builds, receipts, kernels] = await Promise.all([
+      stateNames(state, 'indexes'),
+      readReceipts(state),
+      pinnedKernels(state),
+    ]);
+    const pins = await Promise.all(kernels.map(async (kernel) => readJson<Pin>(state, stateKey('pins', kernel))));
+    const live = new Set([...receipts.map((receipt) => receipt.build), ...pins.map((pin) => pin?.build)]);
+    const dead = builds.filter((build) => !live.has(build));
+    await Promise.all(dead.map(async (build) => state.delete(stateKey('indexes', build))));
+    return dead.length;
   };
 
   /**
@@ -615,14 +704,14 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
    * failing kernel's own pin. It holds the store lock exclusively, so it runs after every install that counts one of
    * those files has sealed or settled, and never beside one.
    */
-  const releaseAttempt = async (kernel: string, written: readonly string[]): Promise<void> => {
+  const releaseAttempt = async (index: KernelPackIndex, kernel: string, written: readonly string[]): Promise<void> => {
     try {
       await locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
         const [blobs, state] = await Promise.all([
           storage.open(kernelBlobCacheName),
           storage.open(kernelStateCacheName),
         ]);
-        const live = await liveFiles(state, kernel);
+        const live = await liveFiles(index, state, kernel);
         await Promise.all(written.filter((key) => !live.has(key)).map(async (key) => blobs.delete(key)));
       });
     } catch {
@@ -639,6 +728,13 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     prepareOptions?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<PrepareOutcome> => {
     const signal = prepareOptions?.signal;
+    const resolved = await context;
+    if (resolved === undefined) {
+      const outcome: PrepareOutcome = { status: 'failed', kernel, code: 'OFFLINE', message: noIndex };
+      report({ type: 'settled', kernel, outcome });
+      return outcome;
+    }
+    const { index, requiredPacks } = resolved;
     if (requiredPacks.has(kernel)) {
       // Preparing the core pack alone would take its lock before the store lock, which every kernel's install takes
       // in the other order: with collection waiting between them, neither would run.
@@ -665,7 +761,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       }
       outcome = await locks.request(kernelPackLockName(kernel), lockOptions, async () =>
         locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () =>
-          install(kernel, closure, { signal, written }),
+          install(kernel, closure, { index, signal, written }),
         ),
       );
     } catch (error) {
@@ -673,7 +769,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
       if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
         // Not awaited: it waits for every install holding the store lock, one of which may wait on this outcome.
-        releasing.set(written, releaseAttempt(kernel, written));
+        releasing.set(written, releaseAttempt(index, kernel, written));
       }
       outcome = { status: 'failed', kernel, code, message: describeError(error) };
     }
@@ -705,10 +801,15 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   };
 
   const status = async (kernel: string): Promise<KernelPackState> => {
-    const closure = resolveClosure(index, kernel, { threads, origin });
+    const resolved = await context;
     const stores = await openStores();
     const pin = await stores.state.match(stateKey('pins', kernel));
     const pinned = pin !== undefined;
+    if (resolved === undefined) {
+      return { kernel, pinned, status: { state: 'error', code: 'OFFLINE', message: noIndex, retryable: true } };
+    }
+    const { index, requiredPacks } = resolved;
+    const closure = resolveClosure(index, kernel, { threads, origin });
     if (closure === undefined || requiredPacks.has(kernel)) {
       return { kernel, pinned, status: { state: 'unsupported', reason: 'unsupported-target' } };
     }
@@ -756,15 +857,22 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     };
   };
 
-  const collectGarbage = async (): Promise<number> =>
-    locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
+  const collectGarbage = async (): Promise<number> => {
+    const resolved = await context;
+    return locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
       const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
-      const live = await liveFiles(state);
+      await collectIndexes(state);
+      if (resolved === undefined) {
+        // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+        return 0;
+      }
+      const live = await liveFiles(resolved.index, state);
       const requests = await blobs.keys();
       const dead = requests.filter((request) => !live.has(request.url));
       await Promise.all(dead.map(async (request) => blobs.delete(request)));
       return dead.length;
     });
+  };
 
   const remove = async (kernel: string): Promise<void> => {
     await locks.request(kernelPackLockName(kernel), async () => {

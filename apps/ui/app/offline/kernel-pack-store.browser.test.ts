@@ -484,6 +484,74 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
   });
 });
 
+/** A fetch that refuses every request to the kernel asset index, as an offline page's does. */
+const refusingIndex: typeof fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (new URL(url, location.origin).pathname === '/tau-kernel-assets.json') {
+    throw new TypeError('Failed to fetch');
+  }
+  return fetch(input, init);
+};
+
+/** The caller's fetch of the kernel asset index, which fails offline. */
+const fetchIndex = async (fetcher: typeof fetch): Promise<KernelPackIndex> => {
+  const response = await fetcher('/tau-kernel-assets.json', { cache: 'no-store' });
+  return (await response.json()) as KernelPackIndex;
+};
+
+/** The builds whose index the pack store keeps. */
+const storedIndexBuilds = async (): Promise<string[]> => {
+  const state = await caches.open(kernelStateCacheName);
+  const prefix = new URL('/__tau/kernel-packs/indexes/', location.origin).href;
+  const requests = await state.keys();
+  return requests
+    .map((request) => request.url)
+    .filter((url) => url.startsWith(prefix))
+    .map((url) => decodeURIComponent(url.slice(prefix.length)))
+    .toSorted();
+};
+
+describe('the kernel asset index the pack store keeps (KA4)', () => {
+  it('should open from the stored index of the running deploy when the index cannot be fetched', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const online = open({ index, threads: false });
+    expect(await online.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    online.close();
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false });
+
+    expect(await offline.status('replicad')).toMatchObject({ pinned: true, status: { state: 'available-offline' } });
+    expect(await offline.status('openscad')).toEqual({
+      kernel: 'openscad',
+      pinned: false,
+      status: { state: 'not-downloaded' },
+    });
+    expect(await offline.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    expect(await counts(run)).toEqual({
+      esbuild: 1,
+      draco: 1,
+      'replicad-js': 1,
+      'replicad-wasm': 1,
+      'replicad-worker': 1,
+    });
+  });
+
+  it('should drop a stored index no receipt or pin is of, and keep one that is', async () => {
+    const sealedRun = crypto.randomUUID();
+    const sealedIndex = await fixtureIndex(sealedRun);
+    await open({ index: sealedIndex, threads: false }).prepare('replicad');
+    const unusedIndex = await fixtureIndex(crypto.randomUUID());
+    const store = open({ index: unusedIndex, threads: false });
+    await expect.poll(async () => storedIndexBuilds()).toEqual([sealedIndex.build, unusedIndex.build].toSorted());
+
+    await store.collectGarbage();
+
+    expect(await storedIndexBuilds()).toEqual([sealedIndex.build]);
+    expect(await blobStored(sealedIndex, 'replicad', 'replicad-wasm')).toBe(true);
+  });
+});
+
 describe('the pack store’s garbage collection (KA4)', () => {
   it('should keep the blobs of every pinned pack and of the packs it requires, and delete the rest', async () => {
     const run = crypto.randomUUID();

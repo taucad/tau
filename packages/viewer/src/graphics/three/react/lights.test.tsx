@@ -6,7 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { useDeferredValue, useLayoutEffect, useMemo } from 'react';
 import type * as ReactModule from 'react';
-import { CubeTexture, REVISION, PerspectiveCamera, Scene, Texture, WebGLRenderTarget } from 'three';
+import {
+  CubeTexture,
+  DataTexture,
+  EquirectangularReflectionMapping,
+  REVISION,
+  PerspectiveCamera,
+  Scene,
+  Texture,
+  WebGLRenderTarget,
+} from 'three';
 import type * as ThreeModule from 'three';
 import type { RenderTarget, WebGLRenderer } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -51,6 +60,7 @@ vi.mock('three', async (importOriginal) => {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
     PMREMGenerator: class {
       public fromCubemap = mocks.webglPrefilter;
+      public fromEquirectangular = mocks.webglPrefilter;
       public dispose = mocks.generatorDispose;
     },
   };
@@ -70,6 +80,7 @@ vi.mock('three/webgpu', async (importOriginal) => {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
     PMREMGenerator: class {
       public fromCubemap = mocks.webgpuPrefilter;
+      public fromEquirectangular = mocks.webgpuPrefilter;
       public dispose = mocks.generatorDispose;
     },
   };
@@ -386,8 +397,41 @@ describe('Lights', () => {
       backend: { device: { adapterInfo: { vendor: 'google', architecture: 'swiftshader' } } },
     });
     render(<Lights settings={{ environment: 'studio' }} />);
-    expect(targets[0]).toMatchObject({ width: 3 * 64, height: 4 * 64, depthBuffer: false });
+    // Three's CubeUV atlas is never narrower than 3 × 112 texels; a 3 × 64 target scrambles the faces.
+    expect(targets[0]).toMatchObject({ width: 3 * 112, height: 4 * 64, depthBuffer: false });
     expect(mocks.environmentResolution).toHaveBeenLastCalledWith(64);
+  });
+
+  it('should prefilter the softbox from its baked equirectangular image without a capture', () => {
+    const view = render(<Lights settings={{ environment: 'softbox' }} />);
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
+    const [source] = mocks.webglPrefilter.mock.calls[0] as [DataTexture];
+    expect(source).toBeInstanceOf(DataTexture);
+    expect(source.mapping).toBe(EquirectangularReflectionMapping);
+    expect(source.image.width).toBe(2 * source.image.height);
+    expect(scene.environment).toBe(targets[0]?.texture);
+    view.rerender(<Lights settings={{ environment: 'softbox', exposure: 0.8, headlampIntensity: 3 }} />);
+    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
+    view.rerender(<Lights settings={{ environment: 'none' }} />);
+    expect(scene.environment).toBeNull();
+    expect(targets[0]?.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('should prefilter the software-tier softbox into a full-width CubeUV atlas', () => {
+    renderer = mock<WebGPURenderer>({
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's discriminator or constructor name.
+      isWebGPURenderer: true,
+      toneMappingExposure: 1,
+      xr: mock<WebGPURenderer['xr']>({ enabled: false }),
+    });
+    Object.assign(renderer, {
+      backend: { device: { adapterInfo: { vendor: 'google', architecture: 'swiftshader' } } },
+    });
+    render(<Lights settings={{ environment: 'softbox' }} />);
+    const [source] = mocks.webgpuPrefilter.mock.calls[0] as [DataTexture];
+    expect(source.image).toMatchObject({ width: 4 * 64, height: 2 * 64 });
+    expect(targets[0]).toMatchObject({ width: 3 * 112, height: 4 * 64, depthBuffer: false });
   });
 
   it('should restore the previous environment when switching to none', () => {

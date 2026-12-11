@@ -6,6 +6,8 @@ import {
   CubeCamera,
   Scene,
   CubeUVReflectionMapping,
+  DataTexture,
+  EquirectangularReflectionMapping,
   HalfFloatType,
   LinearFilter,
   LinearSRGBColorSpace,
@@ -26,6 +28,7 @@ import {
   darkModeIntensityScale,
   darkModeAmbientBoost,
   defaultStudioLighting,
+  bakeStudioEnvironmentEquirect,
 } from '#graphics/three/utils/lights.utils.js';
 import type { StudioLightingSettings } from '#graphics/three/utils/lights.utils.js';
 import { isViewportWebGpu } from '#graphics/three/viewport-cad-renderer.js';
@@ -116,6 +119,7 @@ export function Lights({
   // what it draws. The studio is also keyed on those values: new radiance remounts the capture
   // and its filter together. Only the environment's own geometry and radiance controls recapture.
   const roomEnvironment = useMemo(() => <RoomLightingEnvironment resolution={resolution} />, [resolution]);
+  const softboxEnvironment = useMemo(() => <SoftboxLightingEnvironment resolution={resolution} />, [resolution]);
   const whiteEnvironment = useMemo(
     () => (
       <OwnedLightingEnvironment resolution={resolution} near={0.01} far={20}>
@@ -200,6 +204,7 @@ export function Lights({
       {/* Key direction stays upper-right in view space. */}
       <directionalLight ref={cameraLightReference} intensity={headlampBaseIntensity} color='white' />
 
+      {showEnvironment && lighting.environment === 'softbox' ? softboxEnvironment : null}
       {showEnvironment && lighting.environment === 'room' ? roomEnvironment : null}
       {showEnvironment && lighting.environment === 'white' ? whiteEnvironment : null}
       {showEnvironment && lighting.environment === 'studio' ? studioEnvironment : null}
@@ -221,6 +226,93 @@ function RoomLightingEnvironment({ resolution }: { readonly resolution: number }
       <primitive object={room} />
     </OwnedLightingEnvironment>
   );
+}
+
+/**
+ * The profile's analytic softbox studio (`viewerRenderProfile.lighting.softbox`), baked once per resolution into an
+ * equirectangular texture and prefiltered from it directly. There is no capture scene, so reflections show only the
+ * graded surround and the feathered cards. A width of four times the resolution gives the filtered cube faces the
+ * render tier's size (`PMREMGenerator` sizes faces from a quarter of the equirectangular width).
+ *
+ * @param props - The cube face size the render tier asks for.
+ * @returns Nothing; the environment is installed on the scene.
+ */
+function SoftboxLightingEnvironment({ resolution }: { readonly resolution: number }): React.ReactNode {
+  const { scene, gl, invalidate } = useThree();
+  useLayoutEffect(() => {
+    const width = 4 * resolution;
+    const height = 2 * resolution;
+    const source = new DataTexture(
+      bakeStudioEnvironmentEquirect(viewerRenderProfile.lighting.softbox, width, height),
+      width,
+      height,
+      RGBAFormat,
+      HalfFloatType,
+    );
+    source.mapping = EquirectangularReflectionMapping;
+    source.magFilter = LinearFilter;
+    source.minFilter = LinearFilter;
+    source.colorSpace = LinearSRGBColorSpace;
+    source.needsUpdate = true;
+    const generator = isViewportWebGpu(gl) ? new WebGpuPmremGenerator(gl) : new PMREMGenerator(gl);
+    let filtered: ReturnType<typeof generator.fromEquirectangular>;
+    const nodeTarget = generator instanceof WebGpuPmremGenerator ? createNodePmremTarget(resolution) : undefined;
+    try {
+      filtered =
+        generator instanceof WebGpuPmremGenerator
+          ? generator.fromEquirectangular(source, nodeTarget)
+          : generator.fromEquirectangular(source);
+    } catch (error) {
+      nodeTarget?.dispose();
+      throw error;
+    } finally {
+      generator.dispose();
+      source.dispose();
+    }
+    const previous = scene.environment;
+    // oxlint-disable-next-line react/immutability -- This effect owns the external Three scene's filtered environment and restores it on cleanup.
+    scene.environment = filtered.texture;
+    invalidate();
+    return () => {
+      if (scene.environment === filtered.texture) {
+        scene.environment = previous;
+      }
+      filtered.dispose();
+    };
+  }, [gl, invalidate, scene, resolution]);
+  return undefined;
+}
+
+/** Three's CubeUV atlas is at least `3 × 16 × 7` texels wide, whatever the face size (`PMREMGenerator._allocateTarget`). */
+const pmremMinimumAtlasFaceWidth = 16 * 7;
+
+/**
+ * Three r184's node PMREM defaults to a depth attachment although filtering only draws fullscreen quads. Supply its
+ * public output target with the same CubeUV layout and format. The width must match three's own atlas: its sampler
+ * places faces by that layout, so a narrower target (faces under 112 texels, the software tier's 64) scrambles every
+ * reflection across cube-face seams.
+ *
+ * @param resolution - The cube face size the render tier asks for.
+ * @returns A CubeUV output target for `PMREMGenerator`.
+ */
+function createNodePmremTarget(resolution: number): RenderTarget {
+  const faceSize = 2 ** Math.floor(Math.log2(resolution));
+  const target = new RenderTarget(3 * Math.max(faceSize, pmremMinimumAtlasFaceWidth), 4 * faceSize, {
+    magFilter: LinearFilter,
+    minFilter: LinearFilter,
+    generateMipmaps: false,
+    type: HalfFloatType,
+    format: RGBAFormat,
+    colorSpace: LinearSRGBColorSpace,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+  target.texture.mapping = CubeUVReflectionMapping;
+  target.texture.name = 'PMREM.cubeUv';
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's PMREM discriminator.
+  Object.assign(target.texture, { isPMREMTexture: true });
+  target.scissorTest = true;
+  return target;
 }
 
 /** Capture node environments with the target recognized by both node backends. */
@@ -296,28 +388,7 @@ function OwnedLightingEnvironment({
     // A generator keeps a ping-pong target as large as its output until disposed, and is only
     // needed while filtering: each capture gets its own and releases it immediately.
     const generator = isViewportWebGpu(gl) ? new WebGpuPmremGenerator(gl) : new PMREMGenerator(gl);
-    // Three r184's node PMREM defaults to a depth attachment although filtering only draws
-    // fullscreen quads. Supply its public output target with the same CubeUV layout/format.
-    const nodeTarget =
-      generator instanceof WebGpuPmremGenerator
-        ? new RenderTarget(3 * resolution, 4 * resolution, {
-            magFilter: LinearFilter,
-            minFilter: LinearFilter,
-            generateMipmaps: false,
-            type: HalfFloatType,
-            format: RGBAFormat,
-            colorSpace: LinearSRGBColorSpace,
-            depthBuffer: false,
-            stencilBuffer: false,
-          })
-        : undefined;
-    if (nodeTarget) {
-      nodeTarget.texture.mapping = CubeUVReflectionMapping;
-      nodeTarget.texture.name = 'PMREM.cubeUv';
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- Match Three's PMREM discriminator.
-      Object.assign(nodeTarget.texture, { isPMREMTexture: true });
-      nodeTarget.scissorTest = true;
-    }
+    const nodeTarget = generator instanceof WebGpuPmremGenerator ? createNodePmremTarget(resolution) : undefined;
     let filtered: ReturnType<typeof generator.fromCubemap>;
     try {
       filtered =

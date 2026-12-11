@@ -1228,6 +1228,7 @@ export function RenderingProfile(): React.JSX.Element {
                     }));
                   }}
                 >
+                  <option value='softbox'>Softbox studio</option>
                   <option value='studio'>Tau studio</option>
                   <option value='room'>Neutral room</option>
                   <option value='white'>White furnace</option>

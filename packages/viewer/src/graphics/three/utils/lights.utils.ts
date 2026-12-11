@@ -6,7 +6,12 @@
  */
 
 import * as THREE from 'three';
-import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import {
+  evaluateViewerStudioRadiance,
+  resolveViewerEnvironmentCards,
+  viewerRenderProfile,
+} from '@taucad/types/constants/viewer-render-profile';
+import type { ViewerStudioEnvironment } from '@taucad/types/constants/viewer-render-profile';
 
 /** Output buffer for camera world rotation — reused by every `applyLightingForCamera` call. */
 const scratchCameraWorldQuaternionForLighting = new THREE.Quaternion();
@@ -44,7 +49,7 @@ export const environmentBaseIntensity = profileLighting.environmentIntensity;
  * @public
  */
 export type StudioLightingSettings = {
-  environment: 'studio' | 'room' | 'white' | 'none';
+  environment: 'softbox' | 'studio' | 'room' | 'white' | 'none';
   ambientIntensity: number;
   headlampIntensity: number;
   environmentIntensity: number;
@@ -72,6 +77,49 @@ export const defaultStudioLighting: StudioLightingSettings = {
   backgroundIntensity: profileLighting.studio.backgroundIntensity,
   exposure: viewerRenderProfile.exposure,
 };
+
+// ── Softbox environment bake ───────────────────────────────────────────────
+
+/**
+ * Bake an analytic studio environment into an equirectangular, half-float RGBA image in three's equirectangular
+ * convention (`equirectUV`: column `c` at azimuth `φ = 2π ((c + ½) / width − ½)`, row `r` at latitude
+ * `π ((r + ½) / height − ½)`, row 0 at the nadir, direction `(cos φ cos λ, sin λ, sin φ cos λ)`), ready for
+ * `PMREMGenerator.fromEquirectangular`. Each texel is {@link evaluateViewerStudioRadiance} at its centre, so the viewer
+ * draws the same function headless renderers evaluate.
+ *
+ * @param environment - The analytic environment.
+ * @param width - Image width in pixels; twice the height keeps texels square in angle.
+ * @param height - Image height in pixels.
+ * @returns Half-float RGBA texels, `width × height × 4`.
+ * @public
+ */
+export function bakeStudioEnvironmentEquirect(
+  environment: ViewerStudioEnvironment,
+  width: number,
+  height: number,
+): Uint16Array {
+  const cards = resolveViewerEnvironmentCards(environment);
+  const texels = new Uint16Array(width * height * 4);
+  const one = THREE.DataUtils.toHalfFloat(1);
+  const direction: [number, number, number] = [0, 0, 0];
+  for (let row = 0; row < height; row++) {
+    const latitude = ((row + 0.5) / height - 0.5) * Math.PI;
+    const cosLatitude = Math.cos(latitude);
+    direction[1] = Math.sin(latitude);
+    for (let column = 0; column < width; column++) {
+      const azimuth = ((column + 0.5) / width - 0.5) * Math.PI * 2;
+      direction[0] = Math.cos(azimuth) * cosLatitude;
+      direction[2] = Math.sin(azimuth) * cosLatitude;
+      const radiance = THREE.DataUtils.toHalfFloat(evaluateViewerStudioRadiance(environment, direction, cards));
+      const index = (row * width + column) * 4;
+      texels[index] = radiance;
+      texels[index + 1] = radiance;
+      texels[index + 2] = radiance;
+      texels[index + 3] = one;
+    }
+  }
+  return texels;
+}
 
 // ── Dark-mode theme constants ──────────────────────────────────────────────
 

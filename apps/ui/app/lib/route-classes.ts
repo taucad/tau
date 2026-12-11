@@ -169,7 +169,7 @@ export const workerHeldRoots = [
  * start, so a document the worker answers offline can start the file service (offline PWA blueprint revision 6, OW1;
  * F14). Each bundle and its static imports join the install list (the boot tier) and no class's closure, so a refused
  * worker fetch never stops the worker answering a shell. Worker bundles are not in Vite's manifest; the build reads
- * them from the output (`scripts/precache-list.ts` `workerBootFiles`).
+ * them from the output (`scripts/precache-list.ts` `bootWorkerFiles`, through `workerBootClosure`).
  */
 export const bootWorkers = ['file-manager.worker', 'object-store.worker'] as const;
 

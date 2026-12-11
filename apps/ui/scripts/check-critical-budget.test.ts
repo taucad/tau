@@ -507,6 +507,20 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
     ]);
   });
 
+  /* `--write` rebaselines the sizes only: the list checks still run, so a pack or a stale list cannot be rebaselined. */
+  it('should still fail a pack, a stale list and a missing list under --write, skipping only the size comparison', () => {
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    const grown = { files: 9, bytes: 1_200_000, brotliBytes: 300_000 };
+    expect(check({ write: true, written: withPack, measure: grown })).toEqual([
+      'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',
+      'catalogue: /assets/replicad_single-b.wasm is a pack, which the kernel pack store keeps, never the catalogue',
+    ]);
+    expect(check({ write: true, written: undefined })).toEqual([
+      'catalogue: build/service-worker-catalogue.json is missing',
+    ]);
+    expect(check({ write: true, measure: grown, budget: undefined })).toEqual([]);
+  });
+
   it('should require an empty catalogue from a kill switch build', () => {
     expect(check({ killSwitch: true, written: [] })).toEqual([]);
     expect(check({ killSwitch: true })).toEqual([

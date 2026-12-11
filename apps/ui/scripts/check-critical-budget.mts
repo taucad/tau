@@ -548,9 +548,11 @@ export const findPrecacheProblems = (input: {
  * The catalogue's violations (offline PWA blueprint revision 6, OW1): a written list that is not the one enumerated
  * from the build output, a pack in it, or a size outside its recorded budget (its own limits, `catalogueLimits`, a
  * ratchet: growth past the tolerance fails, and so does landing under by more than the margin, until `--write`).
+ * Under `--write` only the size comparison is skipped, since the run records the new sizes; the list checks still run.
  *
  * @param input - The written catalogue (`undefined` when missing), the generated one, what the build measured, the
- *   recorded budget, the budget file's limits, and whether the build ships the kill switch.
+ *   recorded budget, the budget file's limits, whether the build ships the kill switch, and whether the run is
+ *   `--write`.
  * @returns One message per violation; empty when the catalogue holds.
  */
 export const findCatalogueProblems = (input: {
@@ -562,6 +564,8 @@ export const findCatalogueProblems = (input: {
   killSwitch?: boolean;
   /** The build's wasm sources (`readWasmSources`). */
   wasmSources?: WasmSources;
+  /** `--write`: the run records the measured sizes, so only they go unchecked. */
+  write?: boolean;
 }): string[] => {
   if (input.written === undefined) {
     return [`catalogue: build/${catalogueListFile} is missing`];
@@ -584,6 +588,9 @@ export const findCatalogueProblems = (input: {
       .map((entry) => `catalogue: ${entry.url} is a pack, which the kernel pack store keeps, never the catalogue`),
   ];
   const { budget, measure, limits } = input;
+  if (input.write === true) {
+    return problems;
+  }
   if (budget === undefined) {
     return [...problems, 'catalogue: no budget recorded; run with --write to record one'];
   }
@@ -791,19 +798,18 @@ const main = (): void => {
       params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
     }).length;
   }
-  if (!write) {
-    problems.push(
-      ...findCatalogueProblems({
-        written: existsSync(catalogueListPath) ? readJson<CatalogueEntry[]>(catalogueListPath) : undefined,
-        expected: catalogue,
-        measure: catalogueMeasure,
-        budget: budgetFile.catalogue,
-        limits: budgetFile.catalogueLimits,
-        killSwitch,
-        wasmSources,
-      }),
-    );
-  }
+  problems.push(
+    ...findCatalogueProblems({
+      written: existsSync(catalogueListPath) ? readJson<CatalogueEntry[]>(catalogueListPath) : undefined,
+      expected: catalogue,
+      measure: catalogueMeasure,
+      budget: budgetFile.catalogue,
+      limits: budgetFile.catalogueLimits,
+      killSwitch,
+      wasmSources,
+      write,
+    }),
+  );
   if (killSwitch) {
     console.info(`Service worker precache (${variant}): none, the build ships the kill switch`);
   } else if (precache !== undefined) {

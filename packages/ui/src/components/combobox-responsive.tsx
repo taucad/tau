@@ -100,6 +100,7 @@ export type ComboBoxSubView<T> = {
  */
 export type ComboBoxAction = {
   /** Tells actions apart; unique in the list. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a caller's key for a row of this list, minted by no authority and crossing no boundary.
   readonly id: string;
   /** The row's name, its text. */
   readonly label: string;
@@ -117,6 +118,7 @@ export type ComboBoxAction = {
  */
 export type ComboBoxActionGroup = {
   /** Tells groups apart; unique in the list. */
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a caller's key for a row of this list, minted by no authority and crossing no boundary.
   readonly id: string;
   readonly actions: readonly ComboBoxAction[];
 };

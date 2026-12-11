@@ -11,7 +11,8 @@
  * Kernels section may start it, after the data-saver question; any other read starts nothing and does not use up the
  * page load's one start, which only a started installer or an asked question uses. A read made while another read of
  * the pack is deciding waits for it, then decides itself only if that one started nothing and asked nothing (so a
- * Kernels section read is never lost behind another read under `Save-Data`). A yes given as the page went offline
+ * Kernels section read is never lost behind another read under `Save-Data`); a read never waits for an open
+ * question's answer. A yes given as the page went offline
  * starts nothing then: it is kept, and the next online read starts without asking again. A declined question is
  * recorded beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or
  * chooses "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined,
@@ -182,7 +183,12 @@ export const createRestoreGate = (
     return true;
   };
   const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
-    for (let current = deciding.get(kernel); current !== undefined; current = deciding.get(kernel)) {
+    // A read asking the question has put the pack in `used` before it asks, so no read ever waits on an answer.
+    for (
+      let current = deciding.get(kernel);
+      current !== undefined && !used.has(kernel);
+      current = deciding.get(kernel)
+    ) {
       // oxlint-disable-next-line no-await-in-loop -- Each read waits for the decision before it, one at a time.
       await current.catch(() => false);
     }

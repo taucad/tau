@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
 import type { cadMachine } from '#machines/cad.machine.js';
+import { PaneHeaderSlot, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 
 const mockCadRef = {
   id: 'cad:main.ts',
@@ -223,5 +224,26 @@ describe('ChatKernel', () => {
     expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-cad', 'second');
     expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-mounted-cad', 'second');
     expect(paneviewMountCount).toBe(1);
+  });
+
+  it('fills a hosting drawer with one model’s telemetry and puts the model pill in its title (Rule 14)', async () => {
+    mockGeometryUnits.set('helper.ts', mockCadRef2);
+    mockGeometryUnits.set('main.ts', mockCadRef);
+    const { TelemetryPanelContent } = await import('./chat-kernel.js');
+    render(
+      <PaneHeaderSlots>
+        <header data-testid='host-header'>
+          <PaneHeaderSlot name='title' />
+        </header>
+        <TelemetryPanelContent />
+      </PaneHeaderSlots>,
+    );
+
+    expect(screen.getByTestId('host-header')).toContainElement(
+      await screen.findByRole('button', { name: 'Model: main.ts' }),
+    );
+    expect(screen.queryAllByTestId(/^pane-/u)).toEqual([]);
+    expect(screen.getAllByTestId('cu-timing')).toHaveLength(1);
+    expect(screen.getByTestId('cu-timing')).toHaveAttribute('data-cad', 'first');
   });
 });

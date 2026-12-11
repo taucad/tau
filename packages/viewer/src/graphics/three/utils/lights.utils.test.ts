@@ -10,8 +10,10 @@ import {
   environmentBaseIntensity,
   darkModeIntensityScale,
   darkModeAmbientBoost,
+  bakeStudioEnvironmentEquirect,
 } from '#graphics/three/utils/lights.utils.js';
 import type { HeadlampConfig, LightingConfig } from '#graphics/three/utils/lights.utils.js';
+import { evaluateViewerStudioRadiance, viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 import { countConstructions } from '#test/three-allocations.test-utils.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -599,5 +601,39 @@ describe('applyLightingForCamera', () => {
 
       expect(scene.environmentIntensity).toBe(environmentBaseIntensity * darkModeIntensityScale);
     });
+  });
+});
+
+describe('bakeStudioEnvironmentEquirect', () => {
+  const { softbox } = viewerRenderProfile.lighting;
+  const width = 64;
+  const height = 32;
+  const texels = bakeStudioEnvironmentEquirect(softbox, width, height);
+  const radianceAt = (row: number, column: number): number =>
+    THREE.DataUtils.fromHalfFloat(texels[(row * width + column) * 4]!);
+
+  it('should hold one opaque grey RGBA texel per pixel', () => {
+    expect(texels).toHaveLength(width * height * 4);
+    expect(THREE.DataUtils.fromHalfFloat(texels[3]!)).toBe(1);
+    expect(texels[0]).toBe(texels[1]);
+    expect(texels[0]).toBe(texels[2]);
+  });
+
+  it('should put the nadir in row 0 and the zenith in the last row', () => {
+    expect(radianceAt(0, 0)).toBeCloseTo(softbox.surround.nadir, 1);
+    expect(radianceAt(height - 1, 0)).toBeGreaterThan(softbox.surround.horizon);
+  });
+
+  it('should evaluate each texel at its direction in the three equirectangular convention', () => {
+    const row = 20;
+    const column = 13;
+    const latitude = ((row + 0.5) / height - 0.5) * Math.PI;
+    const azimuth = ((column + 0.5) / width - 0.5) * Math.PI * 2;
+    const expected = evaluateViewerStudioRadiance(softbox, [
+      Math.cos(azimuth) * Math.cos(latitude),
+      Math.sin(latitude),
+      Math.sin(azimuth) * Math.cos(latitude),
+    ]);
+    expect(radianceAt(row, column)).toBeCloseTo(expected, 1);
   });
 });

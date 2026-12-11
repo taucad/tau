@@ -22,21 +22,68 @@ export type ViewerColorScheme = 'light' | 'dark';
 export type ViewerToneMapping = 'aces' | 'neutral' | 'linear' | 'none';
 
 /**
- * One rectangular studio light card, placed relative to the scene radius `r`. Its radiance is the studio background
- * radiance plus `intensity` times the studio fill intensity.
+ * One studio light card in an analytic environment: a flat, rounded rectangle seen from the centre of the environment
+ * sphere. Directions are in the environment's space (+X right, +Y up, +Z toward the viewer for `'view'`).
  *
  * @public
  */
-export type ViewerStudioFillCard = Readonly<{
-  /** Fill radiance factor, multiplied by the studio fill intensity. */
-  intensity: number;
-  /** World position as multiples of `r`. */
-  position: readonly [x: number, y: number, z: number];
-  /** XYZ Euler rotation in radians; omitted for an unrotated card facing +Z. */
-  rotation?: readonly [x: number, y: number, z: number];
-  /** Square edge length as a multiple of `r`. */
-  size: number;
+export type ViewerEnvironmentCard = Readonly<{
+  /** Direction of the card's centre; normalized on use, and a zero vector is rejected. */
+  direction: readonly [x: number, y: number, z: number];
+  /**
+   * Angular width and height in degrees, each in `[0.1, 170]`, measured on the plane tangent at the card's centre
+   * (gnomonic projection): half extents are `tan(size / 2)`.
+   */
+  size: readonly [widthDegrees: number, heightDegrees: number];
+  /** Linear radiance the card adds over the surround and any overlapping card. */
+  radiance: number;
+  /** Corner radius as a fraction of the smaller half extent: 0 is a sharp rectangle, 1 a stadium. */
+  roundness: number;
+  /**
+   * Width of the soft edge in degrees on the card's tangent plane, inside the outline; 0 is a hard edge. Measured at
+   * the card centre's scale, so a feather far from the centre of a large card spans slightly fewer degrees of the sky.
+   */
+  featherDegrees: number;
+  /**
+   * Rotation of the card about its direction in degrees, counter-clockwise as seen from the subject looking at the
+   * card; 0 keeps the card's height axis on the plane through its direction and +Y (−Z above the zenith, +Z below the
+   * nadir, where that plane is undefined).
+   */
+  rollDegrees?: number;
 }>;
+
+/**
+ * The radiance of an analytic environment away from its cards, graded by elevation with a smoothstep from the horizon
+ * to the zenith above and to the nadir below.
+ *
+ * @public
+ */
+export type ViewerEnvironmentSurround = Readonly<{
+  zenith: number;
+  horizon: number;
+  nadir: number;
+}>;
+
+/**
+ * A studio environment described analytically, so every renderer evaluates the same radiance
+ * ({@link evaluateViewerStudioRadiance}) instead of sharing a baked asset. Radiance is a scalar (grey).
+ *
+ * @public
+ */
+export type ViewerStudioEnvironment = Readonly<{
+  /** `'view'` turns the environment with the camera, as the viewer's environments do. */
+  space: 'view';
+  surround: ViewerEnvironmentSurround;
+  /** At most {@link viewerEnvironmentMaxCards} cards; they add over each other and the surround. */
+  cards: readonly ViewerEnvironmentCard[];
+}>;
+
+/**
+ * The most cards an analytic environment may hold.
+ *
+ * @public
+ */
+export const viewerEnvironmentMaxCards = 16;
 
 /**
  * The viewer's render profile. Values are the production defaults; the viewer's settings may override some of them at
@@ -110,24 +157,25 @@ export const viewerRenderProfile = {
       coarsePointer: 256,
       softwareRasterizer: 64,
     },
-    /** The `'studio'` Lightformer environment, selectable through the viewer's lighting settings. */
-    studio: {
-      keyIntensity: 64,
-      /** Key card edge length as a multiple of the scene radius. */
-      keySize: 1.2,
-      /** Key card position as multiples of the scene radius. */
-      keyPosition: [1, 1, 1],
-      fillIntensity: 1,
-      /** Minimum linear radiance across the studio; added to every card. */
-      backgroundIntensity: 0,
-      /** Broad, low-energy cards that keep metallic and back-facing surfaces readable: left, top, ground, back. */
-      fills: [
-        { intensity: 1.2, position: [-3, 1, 0.5], rotation: [Math.PI / 8, Math.PI / 3, 0], size: 4 },
-        { intensity: 0.25, position: [0, 3, 0], rotation: [Math.PI / 2, 0, 0], size: 3 },
-        { intensity: 1.5, position: [2, -3, 0], rotation: [-Math.PI / 2, 0, 0], size: 6 },
-        { intensity: 8, position: [2, -3, 4], size: 2 },
+    /**
+     * The `'softbox'` environment: a graded surround and six feathered cards (key, left strip, right fill, top and two
+     * rims) with no geometry, so reflections show deliberate highlights and never the room's furniture. Tuned in the
+     * viewer lab (Tau Brain `research/viewer-emissive-scene-lighting.md`, Finding R4 and C1): the key sits 35° right
+     * and 35° up so flat faces near the view axis reflect the surround rather than the key, and the dark nadir keeps
+     * metals' form. Mean brightness is within 5% of the room on the reference traffic light.
+     */
+    softbox: {
+      space: 'view',
+      surround: { zenith: 1.2, horizon: 0.45, nadir: 0.15 },
+      cards: [
+        { direction: [0.47, 0.574, 0.671], size: [20, 24], radiance: 30, roundness: 0.2, featherDegrees: 1.5 },
+        { direction: [-0.824, 0.309, 0.476], size: [4, 40], radiance: 24, roundness: 1, featherDegrees: 1 },
+        { direction: [0.925, 0.342, -0.163], size: [20, 30], radiance: 6, roundness: 0.2, featherDegrees: 2 },
+        { direction: [0, 0.966, 0.259], size: [40, 30], radiance: 2.5, roundness: 0.2, featherDegrees: 4 },
+        { direction: [-0.47, 0.342, -0.814], size: [3, 36], radiance: 10, roundness: 1, featherDegrees: 1 },
+        { direction: [0.47, 0.342, -0.814], size: [3, 36], radiance: 10, roundness: 1, featherDegrees: 1 },
       ],
-    },
+    } satisfies ViewerStudioEnvironment,
   },
   edges: {
     /** Characteristic-edge stroke width in CSS pixels. */
@@ -179,4 +227,146 @@ export const resolveViewerAoRadiusCssPixels = (
         radiusMinimumDevicePixels / viewport.dpr,
       )
     : radius;
+};
+
+const smoothstep01 = (t: number): number => t * t * (3 - 2 * t);
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+const degreesToRadians = Math.PI / 180;
+
+/** A card's frame, resolved once per environment. */
+type ResolvedEnvironmentCard = Readonly<{
+  centre: readonly [number, number, number];
+  right: readonly [number, number, number];
+  up: readonly [number, number, number];
+  halfWidth: number;
+  halfHeight: number;
+  corner: number;
+  feather: number;
+  radiance: number;
+  /** Cosine of the angle from the centre beyond which the card contributes nothing. */
+  cosineReach: number;
+}>;
+
+const normalize3 = (v: readonly [number, number, number]): [number, number, number] => {
+  const length = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / length, v[1] / length, v[2] / length];
+};
+
+const cross3 = (
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Card sizes outside this range are rejected, in degrees. */
+const cardSizeRange = [0.1, 170] as const;
+
+/**
+ * Resolve an environment's cards to their planar frames. Up is +Y projected onto the card plane (−Z for a card at the
+ * zenith, +Z at the nadir), right is `up × centre`, then both turn by the card's roll.
+ *
+ * @param environment - The analytic environment.
+ * @returns One resolved frame per card, in order.
+ * @throws RangeError when the environment has too many cards, a card's direction is zero or its size is out of range.
+ * @public
+ */
+export const resolveViewerEnvironmentCards = (
+  environment: ViewerStudioEnvironment,
+): readonly ResolvedEnvironmentCard[] => {
+  if (environment.cards.length > viewerEnvironmentMaxCards) {
+    throw new RangeError(`An environment holds at most ${viewerEnvironmentMaxCards} cards.`);
+  }
+  return environment.cards.map((card) => {
+    const length = Math.hypot(card.direction[0], card.direction[1], card.direction[2]);
+    if (length === 0) {
+      throw new RangeError('An environment card needs a non-zero direction.');
+    }
+    if (card.size.some((degrees) => degrees < cardSizeRange[0] || degrees > cardSizeRange[1])) {
+      throw new RangeError(
+        `An environment card's size must lie in [${cardSizeRange[0]}, ${cardSizeRange[1]}] degrees.`,
+      );
+    }
+    const centre: [number, number, number] = [
+      card.direction[0] / length,
+      card.direction[1] / length,
+      card.direction[2] / length,
+    ];
+    const projectedUp: [number, number, number] = [
+      -centre[1] * centre[0],
+      1 - centre[1] * centre[1],
+      -centre[1] * centre[2],
+    ];
+    const baseUp =
+      Math.hypot(...projectedUp) < 1e-6 ? ([0, 0, centre[1] > 0 ? -1 : 1] as const) : normalize3(projectedUp);
+    const baseRight = cross3(baseUp, centre);
+    // Counter-clockwise as seen from the subject, who looks along +centre: a positive turn about −centre.
+    const roll = (card.rollDegrees ?? 0) * degreesToRadians;
+    const cosine = Math.cos(roll);
+    const sine = Math.sin(roll);
+    const axis: [number, number, number] = [-centre[0], -centre[1], -centre[2]];
+    const turn = (v: readonly [number, number, number]): [number, number, number] => {
+      const w = cross3(axis, v);
+      return [v[0] * cosine + w[0] * sine, v[1] * cosine + w[1] * sine, v[2] * cosine + w[2] * sine];
+    };
+    const halfWidth = Math.tan((card.size[0] / 2) * degreesToRadians);
+    const halfHeight = Math.tan((card.size[1] / 2) * degreesToRadians);
+    return {
+      centre,
+      right: turn(baseRight),
+      up: turn(baseUp),
+      halfWidth,
+      halfHeight,
+      corner: card.roundness * Math.min(halfWidth, halfHeight),
+      feather: card.featherDegrees * degreesToRadians,
+      radiance: card.radiance,
+      cosineReach: Math.cos(Math.atan(Math.hypot(halfWidth, halfHeight))),
+    };
+  });
+};
+
+/**
+ * Linear radiance of an analytic studio environment in one direction: the graded surround plus every card whose
+ * rounded-rectangle outline contains the direction's projection onto the card plane, faded over its feather. Cards
+ * add over each other and the surround. Every
+ * renderer that draws the environment evaluates this function, so they agree by construction.
+ *
+ * @param environment - The analytic environment.
+ * @param direction - A unit direction in the environment's frame (+Y up).
+ * @param cards - The environment's resolved cards, from {@link resolveViewerEnvironmentCards}; pass them when
+ *   evaluating many directions.
+ * @returns Linear radiance.
+ * @public
+ *
+ * @example <caption>Radiance straight up</caption>
+ * ```typescript
+ * import { evaluateViewerStudioRadiance, viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+ *
+ * evaluateViewerStudioRadiance(viewerRenderProfile.lighting.softbox, [0, 1, 0]);
+ * ```
+ */
+export const evaluateViewerStudioRadiance = (
+  environment: ViewerStudioEnvironment,
+  direction: readonly [x: number, y: number, z: number],
+  cards: readonly ResolvedEnvironmentCard[] = resolveViewerEnvironmentCards(environment),
+): number => {
+  const { zenith, horizon, nadir } = environment.surround;
+  const [x, y, z] = direction;
+  let radiance =
+    y >= 0 ? horizon + (zenith - horizon) * smoothstep01(y) : horizon + (nadir - horizon) * smoothstep01(-y);
+  for (const card of cards) {
+    const facing = x * card.centre[0] + y * card.centre[1] + z * card.centre[2];
+    if (facing < card.cosineReach) {
+      continue;
+    }
+    // Gnomonic projection onto the card's tangent plane, relative to its centre.
+    const px = x / facing - card.centre[0];
+    const py = y / facing - card.centre[1];
+    const pz = z / facing - card.centre[2];
+    const u = Math.abs(px * card.right[0] + py * card.right[1] + pz * card.right[2]) - card.halfWidth + card.corner;
+    const v = Math.abs(px * card.up[0] + py * card.up[1] + pz * card.up[2]) - card.halfHeight + card.corner;
+    const distance = Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - card.corner;
+    const coverage =
+      card.feather > 0 ? 1 - smoothstep01(clamp01((distance + card.feather) / card.feather)) : distance <= 0 ? 1 : 0;
+    radiance += card.radiance * coverage;
+  }
+  return radiance;
 };

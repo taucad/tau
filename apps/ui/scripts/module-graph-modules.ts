@@ -43,8 +43,9 @@ export type ModuleGraphInput = Readonly<{
 /**
  * Asset placeholders a module's rendered code may still hold: `@taucad/runtime`'s package assets
  * (`__TAUCAD_RUNTIME_ASSET__<id>__`) and Vite's (`__VITE_ASSET__<id>__`), which `renderChunk` replaces in the chunk.
+ * The id is matched greedily, as Vite's own pattern does: a reference id may itself hold `__`.
  */
-const assetPlaceholder = /__(?:TAUCAD_RUNTIME|VITE)_ASSET__([\w$]+?)__/gu;
+const assetPlaceholder = /__(?:TAUCAD_RUNTIME|VITE)_ASSET__([\w$]+)__/gu;
 
 /** A hashed file name as the bundler writes it, `<name>-<hash>.<ext>`, so a literal reference is found by lookup. */
 const hashedFileName = /[\w.-]+-[\w-]{8}\.\w+/gu;

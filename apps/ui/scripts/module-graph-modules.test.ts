@@ -59,6 +59,24 @@ describe('moduleGraphModules', () => {
     expect(modules.find(({ id }) => id.endsWith('kernel.ts'))?.assets).toEqual([]);
   });
 
+  it('should resolve a placeholder whose reference id holds a double underscore or ends in an underscore', () => {
+    const modules = moduleGraphModules({
+      moduleIds: ['/repo/lazy.ts'],
+      moduleInfo: () => ({ importedIds: [], dynamicallyImportedIds: [] }),
+      renderedCode: new Map([
+        ['/repo/lazy.ts', 'const a = "__VITE_ASSET__Ab__cd__"; const b = "__TAUCAD_RUNTIME_ASSET__ef___";'],
+      ]),
+      assetFileNames: ['assets/a-AAAAAAAA.wasm', 'assets/b-BBBBBBBB.wasm'],
+      resolveReference: (referenceId) =>
+        new Map([
+          ['Ab__cd', 'assets/a-AAAAAAAA.wasm'],
+          ['ef_', 'assets/b-BBBBBBBB.wasm'],
+        ]).get(referenceId),
+      normalize,
+    });
+    expect(modules[0]?.assets).toEqual(['assets/a-AAAAAAAA.wasm', 'assets/b-BBBBBBBB.wasm']);
+  });
+
   it('should be stable whatever order the bundler lists its modules in', () => {
     const forward = moduleGraphModules({
       moduleIds: [...infos.keys()],

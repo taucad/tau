@@ -124,41 +124,84 @@ const storeBlob = async (index: KernelPackIndex, pack: string, name: string): Pr
   );
 };
 
-/**
- * The page's Cache Storage, except that the pack store refuses one key's `put` with `QuotaExceededError` once `refuse`
- * resolves.
- */
-const refusingPut = (key: string, refuse: Promise<void>): CacheStorage =>
+/** A value read from a proxied object, bound to it when it is a method. */
+const bound = (value: unknown, target: unknown): unknown =>
+  typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+
+/** The page's Cache Storage, with some members of the named caches replaced; everything else is the page's own. */
+const proxiedCaches = (
+  names: readonly string[],
+  members: (inner: Cache) => Partial<Pick<Cache, 'match' | 'put'>>,
+): CacheStorage =>
   new Proxy(caches, {
     get(target, property) {
       if (property !== 'open') {
-        const value: unknown = Reflect.get(target, property);
-        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+        return bound(Reflect.get(target, property), target);
       }
       return async (name: string): Promise<Cache> => {
         const cache = await target.open(name);
-        if (name !== kernelBlobCacheName) {
+        if (!names.includes(name)) {
           return cache;
         }
+        const replaced: Partial<Record<PropertyKey, unknown>> = members(cache);
         return new Proxy(cache, {
-          get(inner, member) {
-            const value: unknown = Reflect.get(inner, member);
-            if (member !== 'put') {
-              return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(inner) : value;
-            }
-            return async (request: RequestInfo | URL, response: Response): Promise<void> => {
-              const url = typeof request === 'string' ? request : request instanceof URL ? request.href : request.url;
-              if (url === key) {
-                await refuse;
-                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-              }
-              await inner.put(request, response);
-            };
-          },
+          get: (inner, member) => replaced[member] ?? bound(Reflect.get(inner, member), inner),
         });
       };
     },
   });
+
+const urlOf = (request: RequestInfo | URL): string =>
+  typeof request === 'string' ? request : request instanceof URL ? request.href : request.url;
+
+/**
+ * The page's Cache Storage, except that the pack store (its files or its state) refuses one key's `put` with
+ * `QuotaExceededError` once `refuse` resolves.
+ */
+const refusingPut = (key: string, refuse: Promise<void>): CacheStorage =>
+  proxiedCaches([kernelBlobCacheName, kernelStateCacheName], (inner) => ({
+    put: async (request, response) => {
+      if (urlOf(request) === key) {
+        await refuse;
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
+      await inner.put(request, response);
+    },
+  }));
+
+/**
+ * The page's Cache Storage, except that the pack store's lookup of one file rejects the `nth` time it is made, once
+ * `reject` resolves.
+ */
+const rejectingMatch = (key: string, nth: number, reject: Promise<void>): CacheStorage => {
+  let calls = 0;
+  return proxiedCaches([kernelBlobCacheName], (inner) => ({
+    match: async (request, options) => {
+      calls += urlOf(request) === key ? 1 : 0;
+      if (urlOf(request) === key && calls === nth) {
+        await reject;
+        throw new DOMException('The lookup failed.', 'UnknownError');
+      }
+      return inner.match(request, options);
+    },
+  }));
+};
+
+/** The page's Cache Storage, except that the first read of `current-index` runs `between` before it answers. */
+const afterPointerRead = (between: () => Promise<void>): CacheStorage => {
+  const pointer = new URL('/__tau/kernel-packs/current-index', location.origin).href;
+  let ran = false;
+  return proxiedCaches([kernelStateCacheName], (inner) => ({
+    match: async (request, options) => {
+      const response = await inner.match(request, options);
+      if (!ran && urlOf(request) === pointer) {
+        ran = true;
+        await between();
+      }
+      return response;
+    },
+  }));
+};
 
 /** A kernel's status state, read once. */
 const stateOf = async (store: KernelPackStore, kernel: string): Promise<string> => {
@@ -192,9 +235,8 @@ const lockHeld = async (name: string): Promise<boolean> => {
 const gatedCaches = (gate: { armed: boolean; open: Promise<void> }): CacheStorage =>
   new Proxy(caches, {
     get(target, property) {
-      const value: unknown = Reflect.get(target, property);
       if (property !== 'open') {
-        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+        return bound(Reflect.get(target, property), target);
       }
       return async (name: string): Promise<Cache> => {
         if (gate.armed && name === kernelStateCacheName) {
@@ -432,6 +474,7 @@ describe('the browser kernel pack installer (KA4)', () => {
     const index = await fixtureIndex(run);
     await control(run, { hang: ['openscad-wasm'] });
     const refuse = Promise.withResolvers<void>();
+    unblock.push(refuse.resolve);
     const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
     const replicadStore = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) });
 
@@ -458,13 +501,14 @@ describe('the browser kernel pack installer (KA4)', () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
     const refuse = Promise.withResolvers<void>();
+    const admitting = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+    unblock.push(admitted.resolve, refuse.resolve);
     const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
     const replicad = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) }).prepare('replicad');
     await expect
       .poll(async () => (await blobStored(index, 'core', 'esbuild')) && blobStored(index, 'core', 'draco'))
       .toBe(true);
-    const admitting = Promise.withResolvers<void>();
-    const admitted = Promise.withResolvers<void>();
     const openscad = open({
       index,
       threads: false,
@@ -477,7 +521,6 @@ describe('the browser kernel pack installer (KA4)', () => {
         persist: async () => true,
       },
     }).prepare('openscad');
-    unblock.push(admitted.resolve, refuse.resolve);
     // The openscad install has counted the core pack present and is admitting the rest, before its pin.
     await admitting.promise;
 
@@ -491,6 +534,43 @@ describe('the browser kernel pack installer (KA4)', () => {
     await expect.poll(async () => blobStored(index, 'replicad', 'replicad-js')).toBe(false);
     expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
     expect(await counts(run)).toMatchObject({ esbuild: 1, draco: 1 });
+  });
+
+  it('should fail a receipt write refused for quota as insufficient storage and release its files (F3)', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const receipt = new URL('/__tau/kernel-packs/receipts/replicad', location.origin).href;
+    const store = open({ index, threads: false, caches: refusingPut(receipt, Promise.resolve()) });
+
+    expect(await store.prepare('replicad')).toMatchObject({
+      status: 'failed',
+      kernel: 'replicad',
+      code: 'INSUFFICIENT_STORAGE',
+    });
+
+    await expect.poll(async () => blobStored(index, 'replicad', 'replicad-wasm')).toBe(false);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(false);
+  });
+
+  it('should stop every lane before it settles when a file lookup fails mid-install', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['replicad-wasm'] });
+    const js = blobKey(fileOf(index, 'replicad', 'replicad-js').integrity, location.origin);
+    const reject = Promise.withResolvers<void>();
+    unblock.push(reject.resolve);
+    // The first lookup is admission's; the second is the lane's, beside the lane that downloads the wasm.
+    const store = open({ index, threads: false, caches: rejectingMatch(js, 2, reject.promise) });
+    const installing = store.prepare('replicad');
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(1);
+
+    reject.resolve();
+    expect(await installing).toMatchObject({ status: 'failed', code: 'DOWNLOAD_FAILED' });
+    await release(run);
+    await delay(300);
+
+    // A lane still running after the outcome would store the wasm with no lock held.
+    expect(await blobStored(index, 'replicad', 'replicad-wasm')).toBe(false);
   });
 
   it('should start no install from a status read of a pinned pack that never sealed', async () => {
@@ -593,6 +673,25 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(await open({ index, threads: false }).prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
 
     await expect.poll(async () => stateOf(failing, 'replicad')).toBe('available-offline');
+  });
+
+  it('should read a pack another install sealed unheard as available offline over this tab’s failure', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { fail: ['replicad-wasm'] });
+    const failing = open({ index, threads: false });
+    expect(await failing.prepare('replicad')).toMatchObject({ status: 'failed', code: 'DOWNLOAD_FAILED' });
+    await control(run, { hang: ['replicad-wasm'] });
+    const departing = open({ index, threads: false });
+    const installing = departing.prepare('replicad');
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(2);
+
+    // Its store closes before it settles, so no tab hears that it readied the pack.
+    departing.close();
+    await release(run);
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+
+    expect(await statusOf(failing, 'replicad')).toMatchObject({ state: 'available-offline' });
   });
 
   it('should settle an install whose store was closed while it ran', async () => {
@@ -962,6 +1061,24 @@ describe('the kernel asset index the pack store keeps (KA4)', () => {
     });
   });
 
+  it('should open offline from the copy current-index named while another tab moves the pointer and collects', async () => {
+    const first = await fixtureIndex(crypto.randomUUID());
+    // A tab of the first deploy opened online, so current-index names it; no pin, receipt or open tab roots its copy.
+    await stateOf(open({ index: first, threads: false, holdBuild: false }), 'replicad');
+    const next = await fixtureIndex(crypto.randomUUID());
+    // Between the offline open's two reads, a tab of the next deploy opens online and collects.
+    const between = async (): Promise<void> => {
+      const newTab = open({ index: next, threads: false });
+      await stateOf(newTab, 'replicad');
+      await newTab.collectGarbage();
+    };
+
+    const offline = open({ index: fetchIndex(refusingIndex), threads: false, caches: afterPointerRead(between) });
+
+    expect(await statusOf(offline, 'replicad')).toEqual({ state: 'not-downloaded' });
+    expect(await storedIndexBuilds()).toEqual([first.build, next.build].toSorted());
+  });
+
   it('should keep the copy current-index names and each one a receipt or pin is of, and drop the rest', async () => {
     const sealedIndex = await fixtureIndex(crypto.randomUUID());
     await open({ index: sealedIndex, threads: false }).prepare('replicad');
@@ -1181,7 +1298,9 @@ describe('the pack store’s garbage collection (KA4)', () => {
     const store = open({ index, threads: false });
     const abort = new AbortController();
     const interrupted = store.prepare('openscad', { signal: abort.signal });
-    await expect.poll(async () => requestsOf(run, 'openscad-wasm')).toBe(1);
+    await expect
+      .poll(async () => (await requestsOf(run, 'openscad-wasm')) === 1 && blobStored(index, 'openscad', 'openscad-js'))
+      .toBe(true);
     abort.abort();
     expect(await interrupted).toMatchObject({ status: 'failed', code: 'CANCELLED' });
     await release(run);

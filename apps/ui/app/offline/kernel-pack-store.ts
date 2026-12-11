@@ -52,13 +52,13 @@
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
- *   index copy and the pointer under it shared; status reads take none. Collection and the release request it
- *   exclusively with `ifAvailable`, so neither ever queues behind a download (a queued exclusive request would hold
- *   every later shared one, an open's included, behind it): one that finds the lock taken is skipped and recorded in
- *   `tau-kernel-state-v1` (a release with its kernel and the files its attempt wrote), and runs again at the next
- *   activation, remove or settled install, the release still leaving that kernel's pin out, until it runs or the
- *   kernel's next install starts. A skipped collection tries once more after writing its record, so an install that
- *   settled while it was written, and found no record, never leaves it waiting.
+ *   index copy and the pointer under it shared (an offline open reads them under it); status reads take none.
+ *   Collection and the release request it exclusively with `ifAvailable`, so neither ever queues behind a download (a
+ *   queued exclusive request would hold every later shared one, an open's included, behind it): one that finds the
+ *   lock taken is skipped and recorded in `tau-kernel-state-v1` (a release with its kernel and the files its attempt
+ *   wrote), and runs again at the next activation, remove or settled install, the release still leaving that kernel's
+ *   pin out, until it runs or the kernel's next install starts. A skipped collection tries once more after writing its
+ *   record, so an install that settled while it was written, and found no record, never leaves it waiting.
  * - **Open builds (KA5).** An open store holds `tau-kernel-build:<build>` shared until it closes, so collection keeps
  *   the index copy of every build a tab still runs and, for a build that is not the pointer's, the files its packs
  *   name, which that tab's read path still serves. A pin records its execution mode, so collection in a tab of the
@@ -558,15 +558,17 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const passed = settlePassed();
   /**
    * The index this store runs on: the one fetched, now kept and named by `current-index`, or else the copy
-   * `current-index` names, or `undefined`. Both writes hold the store lock shared, so a collection never drops the
-   * copy between them.
+   * `current-index` names, or `undefined`. Both writes, or both reads, hold the store lock shared, so a collection
+   * never drops the copy between them.
    */
   const resolveIndex = async (): Promise<KernelPackIndex | undefined> => {
     const index = await passed;
     if (index === undefined) {
-      const state = await storage.open(kernelStateCacheName);
-      const current = await pointerBuild(state);
-      return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current));
+      return locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
+        const state = await storage.open(kernelStateCacheName);
+        const current = await pointerBuild(state);
+        return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current));
+      });
     }
     await locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
       const state = await storage.open(kernelStateCacheName);
@@ -668,7 +670,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
   };
 
-  /** Fetch files a bounded number at once, stopping every lane at the first failure. */
+  /**
+   * Fetch files a bounded number at once, stopping every lane at the first failure, a lookup's included, and returning
+   * only once every lane has stopped, so no lane writes after the install lets go of its locks.
+   */
   const acquireAll = async (
     attempt: Attempt & Readonly<{ blobs: Cache }>,
     files: readonly ClosureFile[],
@@ -680,20 +685,20 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     let firstError: KernelPackError | undefined;
     const lane = async (): Promise<void> => {
       for (let file = queue.shift(); file !== undefined && !signal.aborted; file = queue.shift()) {
-        // One file at a time per lane. A file another install stored while this one waited is not fetched again.
-        // oxlint-disable-next-line no-await-in-loop -- A lane fetches its files in turn; lanes run in parallel.
-        const stored = await attempt.blobs.match(file.key);
-        if (stored === undefined) {
-          try {
+        try {
+          // One file at a time per lane. A file another install stored while this one waited is not fetched again.
+          // oxlint-disable-next-line no-await-in-loop -- A lane fetches its files in turn; lanes run in parallel.
+          const stored = await attempt.blobs.match(file.key);
+          if (stored === undefined) {
             // oxlint-disable-next-line no-await-in-loop -- As above.
             await acquire(attempt.blobs, file, signal);
-          } catch (error) {
-            firstError ??=
-              error instanceof KernelPackError ? error : new KernelPackError('DOWNLOAD_FAILED', describeError(error));
-            failure.abort();
-            return;
+            attempt.written.push(file.key);
           }
-          attempt.written.push(file.key);
+        } catch (error) {
+          firstError ??=
+            error instanceof KernelPackError ? error : new KernelPackError('DOWNLOAD_FAILED', describeError(error));
+          failure.abort();
+          return;
         }
         progress(file.byteLength);
       }
@@ -1205,8 +1210,15 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
               ),
             );
     } catch (error) {
+      // A state write (the index copy, the pin or the receipt) refused for quota is a quota failure too (F3).
       const code: KernelPackErrorCode =
-        error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
+        error instanceof KernelPackError
+          ? error.code
+          : isAbort(error)
+            ? 'CANCELLED'
+            : isQuotaError(error)
+              ? 'INSUFFICIENT_STORAGE'
+              : 'DOWNLOAD_FAILED';
       if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
         try {
           await recordRelease(kernel, written);
@@ -1297,6 +1309,36 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return closure === undefined ? { closure: own, superseded: false } : { closure, superseded: true };
   };
 
+  /**
+   * What a kernel's seal and this tab's last failure say before its stored bytes are counted: a status when they decide
+   * it, else whether this build's seal lost a file it counted from the precache (Install step 4) and whether the only
+   * seal is of another build (or execution mode), which the update rule's download replaces.
+   */
+  const judgeSeal = async (
+    stores: Stores & Readonly<{ state: Cache }>,
+    kernel: string,
+    closure: KernelPackClosure,
+  ): Promise<KernelPackStatus | Readonly<{ sealedMissingPrecache: boolean; sealedOtherBuild: boolean }>> => {
+    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    const rechecked = receipt?.identity === closure.identity ? await recheck(stores, receipt, closure) : undefined;
+    // A seal whose every file is present says more than this tab's remembered failure: an install it did not hear of
+    // (its tab closed before it settled) sealed it since.
+    if (receipt !== undefined && rechecked?.storeMissing === 0 && rechecked.precacheMissing === 0) {
+      return { state: 'available-offline', sealedAt: receipt.sealedAt };
+    }
+    const failure = failures.get(kernel);
+    if (failure !== undefined) {
+      return { state: 'error', code: failure.code, message: failure.message, retryable: true };
+    }
+    if (rechecked !== undefined && rechecked.storeMissing > 0) {
+      return { state: 'not-downloaded', reason: 'evicted' };
+    }
+    return {
+      sealedMissingPrecache: rechecked !== undefined,
+      sealedOtherBuild: receipt !== undefined && receipt.identity !== closure.identity,
+    };
+  };
+
   const status = async (
     kernel: string,
     statusOptions?: Readonly<{ interactive?: boolean }>,
@@ -1331,25 +1373,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         running.delete(kernel);
       }
     }
-    const failure = failures.get(kernel);
-    if (failure !== undefined) {
-      return row({ state: 'error', code: failure.code, message: failure.message, retryable: true });
+    const seal = await judgeSeal(stores, kernel, closure);
+    if ('state' in seal) {
+      return row(seal);
     }
-    const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
-    // Whether this build's seal lost a file it counted from the precache (Install step 4).
-    let sealedMissingPrecache = false;
-    // Whether the only seal is of another build (or execution mode), which the update rule's download replaces.
-    const sealedOtherBuild = receipt !== undefined && receipt.identity !== closure.identity;
-    if (receipt?.identity === closure.identity) {
-      const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
-      if (storeMissing > 0) {
-        return row({ state: 'not-downloaded', reason: 'evicted' });
-      }
-      if (precacheMissing === 0) {
-        return row({ state: 'available-offline', sealedAt: receipt.sealedAt });
-      }
-      sealedMissingPrecache = true;
-    }
+    const { sealedMissingPrecache, sealedOtherBuild } = seal;
     // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
     const ownFiles = closure.files.filter((file) => file.pack === kernel);
     const stored = await Promise.all(ownFiles.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));

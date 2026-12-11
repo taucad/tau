@@ -7,11 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wireUsageSnapshotSchema } from '@taucad/billing';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import UsagePage from '#routes/usage/route.js';
+import type { DeploymentModeSnapshot } from '#cloud/deployment-mode.types.js';
 
-/* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
+/* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12), unless a test says otherwise. */
+const deploymentMode = vi.hoisted(() => ({ current: undefined as DeploymentModeSnapshot | undefined }));
 vi.mock('#cloud/use-deployment-mode.js', async () => {
   const fixture = await import('#cloud/funded-cloud.fixture.js');
-  return fixture.fundedModeModule();
+  const funded = fixture.fundedModeModule();
+  return {
+    ...funded,
+    useDeploymentMode: (): DeploymentModeSnapshot => deploymentMode.current ?? funded.useDeploymentMode(),
+  };
 });
 
 const useUsageSnapshot = vi.hoisted(() => vi.fn());
@@ -176,6 +182,7 @@ const renderPage = (): ReturnType<typeof render> => render(page());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  deploymentMode.current = undefined;
   useCredits.mockReturnValue(balance);
   useUsageSnapshot.mockReturnValue({ status: 'ready', snapshot, retry: vi.fn() });
   useBillingRevisionMinimum.mockReturnValue(undefined);
@@ -523,5 +530,33 @@ describe('UsagePage', () => {
 
     expect(screen.queryByTestId('purchased-balance')).not.toBeInTheDocument();
     expect(screen.getAllByText('Balance unavailable')).toHaveLength(1);
+  });
+});
+
+describe('UsagePage while the deployment mode is unknown', () => {
+  it.each([
+    { problem: 'pending', role: 'status', text: 'Checking this server…' },
+    { problem: 'unreachable', role: 'alert', text: 'Can’t check this server’s billing right now.' },
+    { problem: 'unsupported', role: 'alert', text: 'Can’t check this server’s billing right now.' },
+    { problem: 'misconfigured', role: 'alert', text: 'Can’t check this server’s billing right now.' },
+    { problem: 'safe-mode', role: 'status', text: 'Usage is off in safe mode. Restart normally to see it.' },
+  ] as const)('keeps the page’s one h1 while $problem', ({ problem, role, text }) => {
+    deploymentMode.current = { state: 'unknown', problem };
+    renderPage();
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Tau usage' })).toBeInTheDocument();
+    expect(screen.getByRole(role)).toHaveTextContent(text);
+    expect(screen.queryByTestId('usage-freshness')).not.toBeInTheDocument();
+  });
+
+  it('offers Retry only once the check has failed', () => {
+    deploymentMode.current = { state: 'unknown', problem: 'pending' };
+    const view = renderPage();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+    deploymentMode.current = { state: 'unknown', problem: 'unreachable' };
+    view.rerender(page());
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 });

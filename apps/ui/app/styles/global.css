@@ -395,6 +395,15 @@
   }
 }
 
+/* A browser tab's toolbar already stands below the page, so the phone chat composer rests 4 px above the page's bottom
+   edge, enough to keep its outline and shadow unclipped, rather than `--nav-gap` above it (operator, 2026-12-11).
+   Read with `--nav-gap` as the fallback. */
+@media (display-mode: browser) {
+  :root {
+    --composer-floor: 4px;
+  }
+}
+
 /* FONTS */
 
 /* Self-hosted Geist Fonts */

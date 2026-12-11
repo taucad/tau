@@ -1185,19 +1185,19 @@ export const workbenchFilePanels = (api: { readonly panels: readonly IDockviewPa
  * projection can make to the record is activating a file its group did not show, which a person's switch would make too.
  *
  * @param api - The dock.
- * @param preferredPaneId - The editor's active file pane.
+ * @param preferred - The editor's active file's panel, when the dock holds it.
  * @returns The file panel shown, or `undefined` when the dock holds no file.
  */
 export function projectWorkbenchForPhone(
   api: DockviewApi,
-  preferredPaneId: string | undefined,
+  preferred: IDockviewPanel | undefined,
 ): IDockviewPanel | undefined {
   const files = workbenchFilePanels(api);
   const active = api.activePanel;
   const isShownInGroup = (panel: IDockviewPanel): boolean => panel.group.activePanel?.id === panel.id;
   const target =
     files.find((panel) => panel.id === active?.id) ??
-    files.find((panel) => panel.id === preferredPaneId) ??
+    files.find((panel) => panel.id === preferred?.id) ??
     files.find((panel) => isShownInGroup(panel)) ??
     files[0];
   if (target === undefined) {
@@ -2346,44 +2346,31 @@ export const WorkbenchDockview = memo(function ({
     [isPhoneProjection, profile],
   );
 
+  /* The editor's active file, for the projection's fallback when the active panel is not a file. */
+  const activePaneId = useSelector(editorRef, (state) => state.context.activePaneId);
+  const activePaneIdRef = useRef(activePaneId);
+  useEffect(() => {
+    activePaneIdRef.current = activePaneId;
+  }, [activePaneId]);
+
   useEffect(() => {
     if (!api || !isPhoneProjection) {
       return undefined;
     }
-    /* After the operation that changed the dock has finished (a record apply, a drop, a close), never inside it. */
-    let isQueued = false;
-    let isDisposed = false;
     const project = (): void => {
-      if (isQueued) {
-        return;
-      }
-      isQueued = true;
-      queueMicrotask(() => {
-        isQueued = false;
-        if (isDisposed) {
-          return;
-        }
-        projectWorkbenchForPhone(api, editorRef.getSnapshot().context.activePaneId);
-      });
+      const preferred = activePaneIdRef.current;
+      projectWorkbenchForPhone(api, preferred === undefined ? undefined : api.getPanel(preferred));
     };
-    projectWorkbenchForPhone(api, editorRef.getSnapshot().context.activePaneId);
-    const disposables = [
-      api.onDidActivePanelChange(project),
-      api.onDidAddPanel(project),
-      api.onDidRemovePanel(project),
-      api.onDidAddGroup(project),
-      api.onDidRemoveGroup(project),
-      api.onDidLayoutFromJSON(project),
-    ];
+    project();
+    /* Dockview's layout change is buffered to the end of the operation that changed the dock (a record apply, a drop,
+     * a close, an activation), so the projection never runs inside one. A projection that changes nothing is quiet. */
+    const disposable = api.onDidLayoutChange(project);
     return () => {
-      isDisposed = true;
-      for (const disposable of disposables) {
-        disposable.dispose();
-      }
+      disposable.dispose();
       // Leaving the phone (a wider window): the desktop layout shows every group again.
       exitPhoneProjection(api);
     };
-  }, [api, editorRef, isPhoneProjection]);
+  }, [api, isPhoneProjection]);
 
   // Tag outgoing tab drags with the editor MIME so the viewer can identify them
   useEffect(() => {

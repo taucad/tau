@@ -115,7 +115,7 @@ describe('projectWorkbenchForPhone', () => {
 
     projectWorkbenchForPhone(api, undefined);
 
-    expect(api.panels.map((panel) => [panel.id, panel.params?.['filesOpen']])).toEqual([
+    expect(api.panels.map((panel): [string, unknown] => [panel.id, panel.params?.['filesOpen']])).toEqual([
       ['file-main.ts', true],
       ['parameters', undefined],
       ['file-lib/a.ts', false],
@@ -128,7 +128,7 @@ describe('projectWorkbenchForPhone', () => {
     api.fromJSON(desktopSplit);
     api.getPanel('parameters')?.api.setActive();
 
-    const shown = projectWorkbenchForPhone(api, 'file-lib/a.ts');
+    const shown = projectWorkbenchForPhone(api, api.getPanel('file-lib/a.ts'));
 
     // The editor's most recent file wins over a file another group happens to show.
     expect(shown?.id).toBe('file-lib/a.ts');

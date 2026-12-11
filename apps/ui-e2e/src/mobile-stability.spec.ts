@@ -153,7 +153,8 @@ const expectEditorSource = async (project: keyof typeof sources): Promise<void> 
   await openFromAll('Editor');
   const pill = surface('Editor').getByCss('[data-title-capsule]');
   await target.expectVisible(pill, 60_000);
-  if ((await target.textContent(pill))?.trim() !== entryFiles[project]) {
+  const shownFile = await target.textContent(pill);
+  if (shownFile?.trim() !== entryFiles[project]) {
     await target.click(pill, { touch: true });
     await target.click(
       selectors.getByCss(`[data-slot="combobox-page"] [data-slot="command-item"]:has-text("${entryFiles[project]}")`),

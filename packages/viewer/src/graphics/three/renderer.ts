@@ -456,10 +456,10 @@ async function createRendererOnce(
     }
 
     if (useCase === 'viewport') {
-      const layering = createTransmissionLayering(renderer);
-      transmissionLayerings.set(renderer, layering);
       // NodeRenderer does not invoke Material.onBeforeRender. Use its supported
       // draw callback for renderer-dependent surface bias and transmission layering, without per-draw arrays.
+      const layering = createTransmissionLayering(renderer);
+      transmissionLayerings.set(renderer, layering);
       // oxlint-disable-next-line max-params -- Three draw callback signature; avoid a rest-array allocation per draw.
       renderer.setRenderObjectFunction((object, scene, camera, geometry, material, group, lights, clipping, passId) => {
         if (renderer.logarithmicDepthBuffer) {

@@ -23,6 +23,31 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { readReportedBuildFloor, subscribeReportedBuildFloor } from '#lib/build-identity.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
 import { kernelPacksOnWeb, stopCachingMessageType } from '#offline/pwa-messages.js';
+import type { startPageKernelPacks } from '#offline/kernel-pack-page.js';
+
+/**
+ * Start the page's kernel packs (KA5, `kernel-pack-page.ts`) behind `kernelPacksOnWeb`. Never rejects: a chunk that
+ * does not load (a replaced build's) leaves the page without them, and the registration starts all the same.
+ *
+ * @param enabled - Whether `kernelPacksOnWeb` is on.
+ * @param load - The module's loader, the chunk by default.
+ * @returns The update rule's trigger and a stop, or `undefined` when off or not loaded.
+ */
+export const startKernelPacks = async (
+  enabled: boolean,
+  load: () => Promise<Readonly<{ startPageKernelPacks: typeof startPageKernelPacks }>> = async () =>
+    import('#offline/kernel-pack-page.js'),
+): Promise<Readonly<{ onWorkerInstalled: () => void; stop: () => void }> | undefined> => {
+  if (!enabled) {
+    return undefined;
+  }
+  try {
+    const page = await load();
+    return page.startPageKernelPacks();
+  } catch {
+    return undefined;
+  }
+};
 
 /** Longest wait for an idle period after load before registering anyway. Milliseconds. */
 export const registerIdleLimit = 10_000;
@@ -194,9 +219,9 @@ export function useServiceWorker(): void {
       void (async () => {
         try {
           const { startServiceWorker } = await import('#offline/pwa-registration.js');
-          // The kernel pack store (KA5): the page's store while a pin exists, and the update rule on a new build.
-          const kernelPackPage = kernelPacksOnWeb ? await import('#offline/kernel-pack-page.js') : undefined;
-          const kernelPacks = kernelPackPage?.startPageKernelPacks();
+          // The kernel pack store (KA5): the page's store while a pin exists, and the update rule on a new build. A
+          // failure there never keeps the worker from registering.
+          const kernelPacks = await startKernelPacks(kernelPacksOnWeb);
           if (stopped) {
             kernelPacks?.stop();
           } else {

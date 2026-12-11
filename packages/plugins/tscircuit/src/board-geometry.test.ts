@@ -95,6 +95,77 @@ describe('buildPresentationBoard', () => {
     expect(boundsOf(document, 'top-silkscreen')!.max[1]).toBeGreaterThan(boundsOf(document, 'top-mask')!.max[1]!);
   });
 
+  describe('silkscreen height', () => {
+    /** Printed ink thickness: the silkscreen's only height above the mask it is printed on. */
+    const silkscreenThickness = 0.012;
+    /** A 20 x 10 mm board with a copper pour under its right half and a label over each half. */
+    const labels: Array<{ type: string } & Record<string, unknown>> = [
+      circuitJson[0]!,
+      { type: 'pcb_copper_pour', shape: 'rect', layer: 'top', center: { x: 5, y: 0 }, width: 10, height: 10 },
+      { type: 'pcb_silkscreen_text', layer: 'top', text: 'GND', font_size: 1, anchor_position: { x: -5, y: 0 } },
+      { type: 'pcb_silkscreen_text', layer: 'top', text: '5V', font_size: 1, anchor_position: { x: 5, y: 0 } },
+      { type: 'pcb_silkscreen_text', layer: 'bottom', text: 'GND', font_size: 1, anchor_position: { x: -5, y: 0 } },
+    ];
+
+    it('should print silkscreen over laminate one ink thickness above the mask on the laminate', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, labels);
+
+      const maskTop = boundsOf(document, 'top-mask')!.max[1]!;
+      const silk = boundsOf(document, 'top-silkscreen')!;
+      // No part of the ink lies inside the mask, where the viewer's depth bias could show it.
+      expect(silk.min[1]).toBeCloseTo(maskTop, 6);
+      expect(silk.max[1]).toBeCloseTo(maskTop + silkscreenThickness, 6);
+      // The label lies wholly over the laminate half (scene X = -pcb.x).
+      expect(silk.min[0]).toBeGreaterThan(0);
+    });
+
+    it('should print silkscreen over copper one ink thickness above the mask on the copper', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, labels);
+
+      const maskTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
+      const silk = boundsOf(document, 'top-silkscreen-copper')!;
+      expect(silk.min[1]).toBeCloseTo(maskTop, 6);
+      expect(silk.max[1]).toBeCloseTo(maskTop + silkscreenThickness, 6);
+      expect(silk.max[0]).toBeLessThan(0);
+    });
+
+    it('should mirror the silkscreen height on the bottom side', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, labels);
+
+      const maskBottom = boundsOf(document, 'bottom-mask')!.min[1]!;
+      const silk = boundsOf(document, 'bottom-silkscreen')!;
+      expect(silk.max[1]).toBeCloseTo(maskBottom, 6);
+      expect(silk.min[1]).toBeCloseTo(maskBottom - silkscreenThickness, 6);
+    });
+
+    it('should split a line that crosses a copper edge at that edge', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        labels[0]!,
+        labels[1]!,
+        {
+          type: 'pcb_silkscreen_path',
+          layer: 'top',
+          route: [
+            { x: -2, y: 3 },
+            { x: 2, y: 3 },
+          ],
+          stroke_width: 0.2,
+        },
+      ]);
+
+      const onLaminate = boundsOf(document, 'top-silkscreen')!;
+      const onCopper = boundsOf(document, 'top-silkscreen-copper')!;
+      const maskStep = boundsOf(document, 'top-mask-copper')!.max[1]! - boundsOf(document, 'top-mask')!.max[1]!;
+      expect(onLaminate.min[0]).toBeCloseTo(0, 6);
+      expect(onCopper.max[0]).toBeCloseTo(0, 6);
+      expect(onCopper.max[1]! - onLaminate.max[1]!).toBeCloseTo(maskStep, 6);
+    });
+  });
+
   it.each([
     { fontSize: 1, glyph: 0.72 },
     // Reference designators (tscircuit's 0.4 mm): no fixed minimum line, so small labels keep their counters open.

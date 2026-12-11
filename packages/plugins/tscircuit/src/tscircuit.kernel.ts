@@ -1150,7 +1150,8 @@ export const tscircuitKernel = defineKernel({
   permissions: { network: modelHosts.map((host) => `https://${host}`), filesystemWrite: true },
   name: 'TscircuitKernel',
   // 1.7: models on tscircuit's model CDN render from the project's asset store, downloaded once by default.
-  version: `1.7.0+kicad.${kicadPackVersion}`,
+  // 1.7.1: silkscreen sits one ink thickness above the mask beneath it, over laminate and over copper.
+  version: `1.7.1+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

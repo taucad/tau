@@ -936,12 +936,26 @@ export const buildPresentationBoard = async (
           materials.maskOverCopper[side],
         );
         addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
+        // Silkscreen is ink printed on the mask, so it follows the mask: one ink thickness above the mask over
+        // copper and over laminate. Each slab starts at the mask top rather than inside the board, so the viewer's
+        // slope-scaled depth bias, which pushes the board's faces back at grazing angles, has no buried silk wall to
+        // reveal through the mask in front of it.
+        const silkOnCopper = own(silk.intersect(copper));
+        const silkOnLaminate = own(silk.subtract(copper));
         addSlab(
           document,
           root,
           `${side}-silkscreen`,
-          silk,
-          ...span(0, copperThickness + maskThickness + silkscreenThickness),
+          silkOnLaminate,
+          ...span(maskThickness, maskThickness + silkscreenThickness),
+          materials.silkscreen[side],
+        );
+        addSlab(
+          document,
+          root,
+          `${side}-silkscreen-copper`,
+          silkOnCopper,
+          ...span(copperThickness + maskThickness, copperThickness + maskThickness + silkscreenThickness),
           materials.silkscreen[side],
         );
       }

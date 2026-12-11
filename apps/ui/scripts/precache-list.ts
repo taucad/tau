@@ -2,8 +2,8 @@
  * The service worker's lists (progressive loading PL7; offline PWA blueprint revision 6, OW1), generated from the
  * route-class registry and the client build: the install list (the boot tier: each answered class's closure, the held
  * roots and the boot workers), which `build-service-worker.ts` writes into the worker, and the catalogue (every file of
- * the client output less maps, `.data`, metadata, the worker scripts, packs and precompressed twins), which it writes
- * beside it.
+ * the client output less maps, `.data`, metadata (`.vite/`, the asset receipt and the `tau-module-graph-*.json` module
+ * graphs), the worker scripts, packs and precompressed twins), which it writes beside it.
  * `check-critical-budget.mts` holds the written lists equal to these (shell invariant 8). No build tooling here, so the
  * check loads it cheaply.
  *
@@ -395,6 +395,13 @@ export type WasmSources = ReadonlyMap<string, string>;
 type ModuleGraphAsset = Readonly<{ fileName?: string; sourcePath?: string }>;
 
 /**
+ * A module graph the build writes beside its bundles (`vite.config.ts`): build metadata no page loads, the same files
+ * `retain-previous-assets.mts` never retains, which {@link readWasmSources} reads and {@link catalogueExclusion} keeps
+ * out of the catalogue.
+ */
+const moduleGraphFile = /^\/?assets\/tau-module-graph-[\w-]+\.json$/u;
+
+/**
  * The source of each wasm file of a client build, read from the module graphs the build writes beside its bundles
  * (`assets/tau-module-graph-<hash>.json`, one per bundle, worker bundles included), since Vite's manifest does not list
  * the wasm a worker bundle loads.
@@ -405,7 +412,7 @@ type ModuleGraphAsset = Readonly<{ fileName?: string; sourcePath?: string }>;
 export const readWasmSources = (build: Pick<ClientBuildView, 'files' | 'readText'>): WasmSources => {
   const sources = new Map<string, string>();
   for (const file of build.files ?? []) {
-    if (!/^assets\/tau-module-graph-[\w-]+\.json$/u.test(file)) {
+    if (!moduleGraphFile.test(file)) {
       continue;
     }
     const graph = JSON.parse(build.readText(file) ?? '{}') as { assets?: readonly ModuleGraphAsset[] };
@@ -451,10 +458,11 @@ const workerScripts = new Set(['/service-worker.js', '/offline-shell-worker.js']
 
 /**
  * Why a file of the client output stays out of the catalogue: a source map, a `.data` file, build metadata
- * (`.vite/`, `tau-asset-receipt.json`), the worker scripts, a pack ({@link isPackUrl}) or any precompressed twin
- * (`.br`, `.gz`). The build writes the catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins,
- * while `check-critical-budget.mts` enumerates the compressed output, so a twin is never a catalogue file: the server
- * picks it by content negotiation for its original's URL.
+ * (`.vite/`, `tau-asset-receipt.json`, the `assets/tau-module-graph-*.json` module graphs, which no page loads), the
+ * worker scripts, a pack ({@link isPackUrl}) or any precompressed twin (`.br`, `.gz`). The build writes the
+ * catalogue at `buildEnd`, before `compress-static-assets.mts` writes the twins, while `check-critical-budget.mts`
+ * enumerates the compressed output, so a twin is never a catalogue file: the server picks it by content negotiation
+ * for its original's URL.
  *
  * @param url - A root-relative URL of the client output.
  * @param wasmSources - The build's wasm sources ({@link readWasmSources}).
@@ -467,7 +475,7 @@ export const catalogueExclusion = (url: string, wasmSources?: WasmSources): Cata
   if (url.endsWith('.data')) {
     return 'data';
   }
-  if (url.startsWith('/.vite/') || url === '/tau-asset-receipt.json') {
+  if (url.startsWith('/.vite/') || url === '/tau-asset-receipt.json' || moduleGraphFile.test(url)) {
     return 'metadata';
   }
   if (workerScripts.has(url)) {

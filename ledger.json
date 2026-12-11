@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-11T05:26:07.863Z",
+  "updatedAt": "2026-12-11T05:27:53.131Z",
   "ingested": [
     {
       "run": 45944456425,
@@ -24482,6 +24482,19 @@
       "conclusion": "success",
       "artifacts": 22,
       "counted": 28295,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 48719068140,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "53f84995186ff0bbf15dc094b6c55bd39d3c6309",
+      "at": "2026-12-11T05:26:25Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -233635,7 +233648,6 @@
     }
   },
   "shadowTimedRuns": [
-    47318091719,
     47323836235,
     47326156109,
     47330595464,
@@ -234034,6 +234046,7 @@
     48716727700,
     48717046403,
     48718503907,
+    48719068140,
     48719694072
   ],
   "quarantineTracks": {
@@ -234049,279 +234062,6 @@
         "run": 48715985693,
         "attempt": 1,
         "at": "2026-12-11T04:48:33Z"
-      }
-    },
-    "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-01": {
-      "path": "apps/react-e2e/quarantine.json",
-      "id": "react-e2e › specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
-      "since": "2026-12-01T01:18:17.286Z",
-      "executions": 450,
-      "failures": 14,
-      "streak": 166,
-      "streakRuns": [
-        {
-          "run": 48222271935,
-          "attempt": 1,
-          "at": "2026-12-09T03:37:20Z",
-          "passes": 4
-        },
-        {
-          "run": 48224793062,
-          "attempt": 1,
-          "at": "2026-12-09T03:57:36Z",
-          "passes": 4
-        },
-        {
-          "run": 48226433188,
-          "attempt": 1,
-          "at": "2026-12-09T04:10:20Z",
-          "passes": 4
-        },
-        {
-          "run": 48229801650,
-          "attempt": 1,
-          "at": "2026-12-09T04:36:54Z",
-          "passes": 4
-        },
-        {
-          "run": 48230480963,
-          "attempt": 1,
-          "at": "2026-12-09T04:42:20Z",
-          "passes": 1
-        },
-        {
-          "run": 48231482903,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:25Z",
-          "passes": 4
-        },
-        {
-          "run": 48231486127,
-          "attempt": 1,
-          "at": "2026-12-09T04:50:27Z",
-          "passes": 4
-        },
-        {
-          "run": 48234446521,
-          "attempt": 1,
-          "at": "2026-12-09T05:14:09Z",
-          "passes": 4
-        },
-        {
-          "run": 48236567680,
-          "attempt": 1,
-          "at": "2026-12-09T05:30:43Z",
-          "passes": 4
-        },
-        {
-          "run": 48236572305,
-          "attempt": 1,
-          "at": "2026-12-09T05:30:45Z",
-          "passes": 4
-        },
-        {
-          "run": 48238152420,
-          "attempt": 1,
-          "at": "2026-12-09T05:43:14Z",
-          "passes": 4
-        },
-        {
-          "run": 48238160793,
-          "attempt": 1,
-          "at": "2026-12-09T05:43:18Z",
-          "passes": 4
-        },
-        {
-          "run": 48239316248,
-          "attempt": 1,
-          "at": "2026-12-09T05:52:22Z",
-          "passes": 1
-        },
-        {
-          "run": 48239901018,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:03Z",
-          "passes": 4
-        },
-        {
-          "run": 48239908812,
-          "attempt": 1,
-          "at": "2026-12-09T05:57:07Z",
-          "passes": 4
-        },
-        {
-          "run": 48241436288,
-          "attempt": 1,
-          "at": "2026-12-09T06:08:57Z",
-          "passes": 4
-        },
-        {
-          "run": 48241444551,
-          "attempt": 1,
-          "at": "2026-12-09T06:09:00Z",
-          "passes": 4
-        },
-        {
-          "run": 48243457281,
-          "attempt": 1,
-          "at": "2026-12-09T06:24:10Z",
-          "passes": 4
-        },
-        {
-          "run": 48244600790,
-          "attempt": 1,
-          "at": "2026-12-09T06:32:53Z",
-          "passes": 4
-        },
-        {
-          "run": 48247925814,
-          "attempt": 1,
-          "at": "2026-12-09T06:57:40Z",
-          "passes": 4
-        },
-        {
-          "run": 48248806407,
-          "attempt": 1,
-          "at": "2026-12-09T07:03:54Z",
-          "passes": 4
-        },
-        {
-          "run": 48253059870,
-          "attempt": 1,
-          "at": "2026-12-09T07:33:53Z",
-          "passes": 4
-        },
-        {
-          "run": 48253583784,
-          "attempt": 1,
-          "at": "2026-12-09T07:37:36Z",
-          "passes": 4
-        },
-        {
-          "run": 48261599012,
-          "attempt": 1,
-          "at": "2026-12-09T08:31:09Z",
-          "passes": 4
-        },
-        {
-          "run": 48265670641,
-          "attempt": 1,
-          "at": "2026-12-09T08:56:23Z",
-          "passes": 4
-        },
-        {
-          "run": 48276283388,
-          "attempt": 1,
-          "at": "2026-12-09T09:58:33Z",
-          "passes": 4
-        },
-        {
-          "run": 48283129945,
-          "attempt": 1,
-          "at": "2026-12-09T10:38:01Z",
-          "passes": 4
-        },
-        {
-          "run": 48435964126,
-          "attempt": 1,
-          "at": "2026-12-10T00:01:46Z",
-          "passes": 4
-        },
-        {
-          "run": 48441758249,
-          "attempt": 1,
-          "at": "2026-12-10T00:40:07Z",
-          "passes": 4
-        },
-        {
-          "run": 48485250133,
-          "attempt": 1,
-          "at": "2026-12-10T06:10:43Z",
-          "passes": 4
-        },
-        {
-          "run": 48512845374,
-          "attempt": 1,
-          "at": "2026-12-10T09:16:30Z",
-          "passes": 4
-        },
-        {
-          "run": 48520468178,
-          "attempt": 1,
-          "at": "2026-12-10T10:00:35Z",
-          "passes": 4
-        },
-        {
-          "run": 48526816147,
-          "attempt": 1,
-          "at": "2026-12-10T10:36:50Z",
-          "passes": 4
-        },
-        {
-          "run": 48529557588,
-          "attempt": 1,
-          "at": "2026-12-10T10:52:34Z",
-          "passes": 4
-        },
-        {
-          "run": 48533631248,
-          "attempt": 1,
-          "at": "2026-12-10T11:15:58Z",
-          "passes": 4
-        },
-        {
-          "run": 48546471223,
-          "attempt": 1,
-          "at": "2026-12-10T12:31:30Z",
-          "passes": 4
-        },
-        {
-          "run": 48652842451,
-          "attempt": 1,
-          "at": "2026-12-10T21:34:20Z",
-          "passes": 4
-        },
-        {
-          "run": 48691627781,
-          "attempt": 1,
-          "at": "2026-12-11T01:37:17Z",
-          "passes": 4
-        },
-        {
-          "run": 48696522735,
-          "attempt": 1,
-          "at": "2026-12-11T02:14:11Z",
-          "passes": 4
-        },
-        {
-          "run": 48699321438,
-          "attempt": 1,
-          "at": "2026-12-11T02:35:28Z",
-          "passes": 4
-        },
-        {
-          "run": 48703472119,
-          "attempt": 1,
-          "at": "2026-12-11T03:07:49Z",
-          "passes": 4
-        },
-        {
-          "run": 48706787409,
-          "attempt": 1,
-          "at": "2026-12-11T03:34:21Z",
-          "passes": 4
-        },
-        {
-          "run": 48715985693,
-          "attempt": 1,
-          "at": "2026-12-11T04:48:33Z",
-          "passes": 4
-        }
-      ],
-      "lastFailure": {
-        "run": 48210075951,
-        "attempt": 1,
-        "at": "2026-12-09T02:04:32Z"
       }
     },
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {

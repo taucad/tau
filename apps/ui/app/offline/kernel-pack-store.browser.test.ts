@@ -1516,12 +1516,12 @@ describe('the pack store’s garbage collection (KA4)', () => {
     // The install has counted the core pack present and is admitting the rest, before it pins openscad.
     const installing = store.prepare('openscad');
     await admitting.promise;
-    const collecting = open({ index, threads: false }).collectGarbage();
-    await Promise.race([collecting, delay(300)]);
+    // The install holds the store lock shared: both of the collection's attempts find it taken, so it settles skipped
+    // before the install goes on.
+    expect(await open({ index, threads: false }).collectGarbage()).toBe(0);
     admitted.resolve();
 
     expect(await installing).toEqual({ status: 'ready', kernel: 'openscad' });
-    expect(await collecting).toBe(0);
     expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
     expect(await counts(run)).not.toHaveProperty('esbuild');
   });

@@ -171,35 +171,33 @@ vi.mock('@taucad/ui/components/tooltip', () => ({
 }));
 
 vi.mock('@taucad/ui/components/combobox-responsive', () => ({
-  /* The unit picker's options as buttons, so a test can choose one; every other list shows its trigger alone. */
+  /* The model picker's rows as buttons, so a test can choose one; every other list shows its trigger alone. */
   ComboBoxResponsive: ({
     children,
     title,
-    groupedItems,
-    getValue,
+    groups,
     onSelect,
   }: {
     children: React.ReactNode;
     title: string;
-    groupedItems: Array<{ items: unknown[] }>;
-    getValue: (item: unknown) => string;
+    groups?: Array<{ rows: Array<{ value: string }> }>;
     onSelect?: (value: string) => void;
   }): React.ReactNode => (
     <>
       {children}
-      {title === 'Compilation units'
-        ? groupedItems
-            .flatMap(({ items }) => items)
-            .map((item) => (
+      {title === 'Models'
+        ? (groups ?? [])
+            .flatMap(({ rows }) => rows)
+            .map(({ value }) => (
               <button
-                key={getValue(item)}
+                key={value}
                 type='button'
                 data-testid='unit-option'
                 onClick={() => {
-                  onSelect?.(getValue(item));
+                  onSelect?.(value);
                 }}
               >
-                {getValue(item)}
+                {value}
               </button>
             ))
         : null}
@@ -764,20 +762,20 @@ describe('ParametersPane under a host header', () => {
     renderHostedPane();
 
     expect(screen.getByRole('heading', { name: 'Parameters' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Compilation unit/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Model: /u })).not.toBeInTheDocument();
   });
 
-  it('should make the host title a unit picker that switches the shown entry when the pane has several units', () => {
+  it('should make the host title a model picker that switches the shown entry when the pane has several units', () => {
     const { source } = renderHostedPane({}, twoUnits);
 
     const hostHeader = screen.getByTestId('host-header');
     expect(within(hostHeader).queryByRole('heading', { name: 'Parameters' })).not.toBeInTheDocument();
-    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: main.ts' })).toBeInTheDocument();
+    expect(within(hostHeader).getByRole('button', { name: 'Model: main.ts' })).toBeInTheDocument();
     expect(screen.getAllByTestId('parameters-component')).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
 
-    expect(within(hostHeader).getByRole('button', { name: 'Compilation unit: helper.ts' })).toBeInTheDocument();
+    expect(within(hostHeader).getByRole('button', { name: 'Model: helper.ts' })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('change-params'));
     expect(source.editValues).toHaveBeenCalledWith(
       'helper.ts',

@@ -44,7 +44,7 @@ import { ButtonBase } from '@taucad/ui/components/button-base';
 import { useDensity } from '@taucad/ui/components/density-context';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { PaneButton } from '#components/pane-button.jsx';
-import { HostedUnitPicker } from '#paneview/hosted-unit-picker.jsx';
+import { HostedUnitPane } from '#paneview/hosted-unit.jsx';
 import { PaneHeaderFill, useIsPaneHeaderHosted } from '#paneview/pane-header-slots.jsx';
 import { ParametersNumberField } from '@taucad/viewer/parameters/parameters-number-field';
 import { parameterFieldDensityClass } from '@taucad/viewer/parameters/parameter-select';
@@ -1522,49 +1522,35 @@ function HostedKinematics({
   readonly isShown: boolean;
   readonly reveal: KinematicsReveal | undefined;
 }): React.JSX.Element {
-  const [chosenEntryPath, setChosenEntryPath] = useState<string>();
   const [disclosures, setDisclosures] = useState<Readonly<Record<string, KinematicsDisclosure>>>({});
   const handleDisclosureChange = useCallback<UpdateDisclosure>((entryPath, update) => {
     setDisclosures((current) => ({ ...current, [entryPath]: update(current[entryPath] ?? initialDisclosure) }));
   }, []);
   // "Show kinematics" on a part shows that part's unit.
-  useEffect(() => {
-    if (reveal !== undefined) {
-      // oxlint-disable-next-line react/set-state-in-effect -- A reveal is an external request answered once.
-      setChosenEntryPath(reveal.entryPath);
-    }
-  }, [reveal]);
-  const unit = units.find((candidate) => candidate.entryPath === chosenEntryPath) ?? units[0]!;
   return (
-    <>
-      {units.length > 1 ? (
-        <PaneHeaderFill name='title'>
-          <HostedUnitPicker
-            units={units}
-            entryPath={unit.entryPath}
-            description='Choose the unit whose joints to show.'
-            onSelect={setChosenEntryPath}
+    <HostedUnitPane units={units} description='Choose the model whose joints to show.' request={reveal}>
+      {(unit) => (
+        <>
+          {unit.graphicsRef === undefined ? null : (
+            <PaneHeaderFill name='end'>
+              <HostedPoseReset graphicsRef={unit.graphicsRef} entryPath={unit.entryPath} />
+            </PaneHeaderFill>
+          )}
+          <KinematicsPanel
+            params={{
+              entryPath: unit.entryPath,
+              graphicsRef: unit.graphicsRef,
+              useUnitStatus,
+              filterTerm,
+              isShown,
+              disclosure: disclosures[unit.entryPath] ?? initialDisclosure,
+              onDisclosureChange: handleDisclosureChange,
+              reveal,
+            }}
           />
-        </PaneHeaderFill>
-      ) : null}
-      {unit.graphicsRef === undefined ? null : (
-        <PaneHeaderFill name='end'>
-          <HostedPoseReset graphicsRef={unit.graphicsRef} entryPath={unit.entryPath} />
-        </PaneHeaderFill>
+        </>
       )}
-      <KinematicsPanel
-        params={{
-          entryPath: unit.entryPath,
-          graphicsRef: unit.graphicsRef,
-          useUnitStatus,
-          filterTerm,
-          isShown,
-          disclosure: disclosures[unit.entryPath] ?? initialDisclosure,
-          onDisclosureChange: handleDisclosureChange,
-          reveal,
-        }}
-      />
-    </>
+    </HostedUnitPane>
   );
 }
 
@@ -1626,17 +1612,6 @@ function KinematicsContent({
     return claimUnits(entryKey.split('\0'));
   }, [claimUnits, entryKey, isShown]);
 
-  if (units.length > 0 && isHosted) {
-    return (
-      <HostedKinematics
-        units={units}
-        useUnitStatus={useUnitStatus}
-        filterTerm={filterTerm}
-        isShown={isShown}
-        reveal={reveal}
-      />
-    );
-  }
   if (units.length === 0) {
     return (
       <PanelEmptyState
@@ -1644,6 +1619,17 @@ function KinematicsContent({
         title='No geometry units'
         description='Joints appear here when an open model file declares a mechanism.'
         className='min-h-16'
+      />
+    );
+  }
+  if (isHosted) {
+    return (
+      <HostedKinematics
+        units={units}
+        useUnitStatus={useUnitStatus}
+        filterTerm={filterTerm}
+        isShown={isShown}
+        reveal={reveal}
       />
     );
   }

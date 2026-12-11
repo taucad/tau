@@ -13,9 +13,7 @@ import {
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
-import type { PaneHeaderTitleProperties } from '@taucad/workbench-panes/paneview/pane-header-slots';
-import { ControlSurface } from '@taucad/ui/components/control-surface';
-import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
+import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import type {
   ParametersEntryState,
   ParametersPaneviewPersistence,
@@ -401,15 +399,6 @@ function ProjectParametersPane(): React.JSX.Element {
 // Exports
 // ---------------------------------------------------------------------------
 
-/** The pane's title in the drawer header: the chrome title capsule (OP27), here the unit picker's trigger. */
-function renderParametersTitle({ title, ...button }: PaneHeaderTitleProperties): React.ReactNode {
-  return (
-    <ControlSurface surface='chrome' controlSize='chrome'>
-      <TitleCapsule title={title} {...button} />
-    </ControlSurface>
-  );
-}
-
 export const ChatParameters = memo(function (props: {
   readonly className?: string;
   readonly isExpanded?: boolean;
@@ -430,7 +419,7 @@ export const ChatParameters = memo(function (props: {
      (`PaneHeader` renders them); on desktop no slot is rendered and the pane keeps its own section headers. */
   return (
     <FloatingPanel isOpen={isExpanded} side='right' className={className} onOpenChange={setIsExpanded}>
-      <PaneHeaderSlots renderTitle={renderParametersTitle}>
+      <PaneHeaderSlots renderTitle={renderPaneTitleCapsule}>
         <FloatingPanelContent>
           <PaneHeader title='Parameters' closeShortcut={formattedParametersKeyCombination} />
 

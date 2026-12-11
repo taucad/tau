@@ -463,11 +463,11 @@ Under `md` a surface shows one thing. Tabs and splits are desktop arrangements (
 | The words "tab" and "split" in a label, a menu or an empty state    | The thing's name: file, view, model                                        |
 
 - **A dock keeps its desktop layout and shows one panel.** The shared `Dockview` wrapper (`apps/ui/app/components/panes/dockview.tsx`) hides every dock's tab strip under `md`; a dock shows one group, and the shared `Paneview` is not rendered under a hosted header. A phone never writes the saved arrangement, so the desktop layout returns unchanged. The phone Editor maximizes the shown file's group (Rule 6a).
-- **Several of one kind are a list.** Open files, open views and a project's models are rows (icon, name, a description, a check on the shown one) on a page pushed from the header's title pill, or in the All sheet. One hosted-unit pane serves every pane that shows one model at a time.
+- **Several of one kind are a list.** Open files, open views and a project's models are rows (icon, name, a description, a check on the shown one) on a page pushed from the header's title pill, or in the All sheet. One hosted-unit pane (`HostedUnitPane`, `packages/workbench-panes/src/paneview/hosted-unit.tsx`) serves every pane that shows one model at a time: it shows the model on screen (the stage's shown view), or the one picked from the pill until the view changes; with one model the title stays the pane's name. The Model tree's Properties is a page of a part's ⋯ menu, so a tap on a part still selects it on the model.
 - **A segmented control sets a value.** It carries a label, holds at most five options, fits its row without scrolling, and is a `radiogroup`. It never swaps the content under it. A choice with more options, or one that does not fit at 320 px, is a row that pushes a page (Rule 5).
 - **The bottom bar is navigation.** Chat, Parameters, Model and All open drawers; it is a `nav` of buttons and the only bar of destinations.
 
-**Not yet conforming (2026-12-11)**: Model tree, Kinematics, Console and Telemetry stack one section per model, and Telemetry switches Trace and Timeline in a toolbar. Each is a `pending` entry in both gates, naming the change that removes it; that change deletes the entry.
+**Not yet conforming (2026-12-11)**: Console and Telemetry stack one section per model, and Telemetry switches Trace and Timeline in a toolbar. Each is a `pending` entry in both gates, naming the change that removes it; that change deletes the entry.
 
 **Why**: a 390 px screen cannot hold two panes or a strip of names, and every tab or split a phone showed was desktop chrome mounted unchanged.
 

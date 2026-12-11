@@ -136,6 +136,7 @@ import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import type { OpenFile } from '@taucad/ui-core/types/editor.types';
 import { PaneButton } from '@taucad/workbench-panes/components/pane-button';
 import { PaneHeaderFill, useIsPaneHeaderHosted } from '@taucad/workbench-panes/paneview/pane-header-slots';
+import { offerFilePaneAlternateView } from '#routes/w.$workspace.$project/file-pane-alternate-view.js';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
 import {
   DropdownMenu,
@@ -1542,6 +1543,19 @@ function FileWorkbenchPane({
   const isHosted = useIsPaneHeaderHosted();
   const isShown = useWorkbenchPanelShown(panelApi);
   const filesAction = paneState.filesOpen ? `Hide files for ${title}` : `Show files for ${title}`;
+  const alternateViewId = alternateView?.id;
+  const alternateViewLabel = alternateView ? `View ${alternateView.label.toLocaleLowerCase()}` : undefined;
+  /* Offered while the hosted pane is shown and mounted; withdrawn as it hides, unmounts or loses its other view. */
+  /* React detaches a ref that returned no cleanup by calling it with nothing, hence the optional element. */
+  const offerAlternateView = (element: HTMLDivElement | undefined): (() => void) | undefined =>
+    alternateViewId === undefined || alternateViewLabel === undefined || element?.isConnected !== true
+      ? undefined
+      : offerFilePaneAlternateView(panelApi.id, {
+          label: alternateViewLabel,
+          select: () => {
+            panelApi.updateParameters({ viewId: alternateViewId });
+          },
+        });
 
   const actions = (
     <div className='ml-2 flex shrink-0 items-center gap-1' role='group' aria-label={`File actions for ${title}`}>
@@ -1582,24 +1596,19 @@ function FileWorkbenchPane({
   );
 
   if (isHosted) {
-    const hostedActions = [waitSlot, viewerActions, alternateView].some(Boolean) ? (
+    /* The other view is a ⋯ item, never a text button in the bar, which would push the title pill off a 320px bar. */
+    const hostedActions = [waitSlot, viewerActions].some(Boolean) ? (
       <div className='flex shrink-0 items-center gap-1' role='group' aria-label={`File actions for ${title}`}>
         {waitSlot}
         {viewerActions}
-        {alternateView ? (
-          <PaneButton
-            size='label'
-            onClick={() => {
-              panelApi.updateParameters({ viewId: alternateView.id });
-            }}
-          >
-            View {alternateView.label.toLocaleLowerCase()}
-          </PaneButton>
-        ) : null}
       </div>
     ) : undefined;
     return (
-      <div className='flex size-full min-h-0 flex-col bg-background' data-file-pane-id={paneId}>
+      <div
+        ref={isShown ? (element) => offerAlternateView(element ?? undefined) : undefined}
+        className='flex size-full min-h-0 flex-col bg-background'
+        data-file-pane-id={paneId}
+      >
         {isShown && hostedActions ? <PaneHeaderFill name='end'>{hostedActions}</PaneHeaderFill> : null}
         <div className='relative min-h-0 min-w-0 flex-1'>
           <EditorSymbolPathProvider onSymbolPath={setSymbolPath}>{children}</EditorSymbolPathProvider>

@@ -153,6 +153,7 @@ import { desktopKernelOptions } from '#constants/desktop-kernel-options.js';
 import { NativeFileManagerIcon, useRevealInFileManager } from '#hooks/use-native-file-manager.js';
 import type { RevealInFileManager } from '#hooks/use-native-file-manager.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
 
 /**
  * What one row shows about where its bytes come from.
@@ -2711,7 +2712,7 @@ function TreeItem({
             </span>
           ) : null}
           {presentation.isSubtreeRoot && presentation.glyph === 'lock' ? (
-            <Lock aria-hidden data-provenance-glyph='lock' className='size-3 shrink-0 text-muted-foreground' />
+            <ReadOnlyGlyph className='size-3 text-muted-foreground' />
           ) : null}
           {description ? (
             <span id={descriptionId} className='sr-only'>

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import type { DockviewApi, IDockviewHeaderActionsProps, IDockviewPanel } from 'dockview-react';
 import { Check, ChevronDown } from 'lucide-react';
 import { DockviewTabIcon } from '#components/panes/dockview-tab.js';
+import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
 import type { DockviewTabIconRenderer, DockviewTabProps } from '#components/panes/dockview-tab.js';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import type { ComboBoxGroup } from '@taucad/ui/components/combobox-responsive';
@@ -137,6 +138,11 @@ type DockviewTabsComboBoxProperties = Pick<IDockviewHeaderActionsProps, 'activeP
     readonly description?: string;
     /** Runs before the picked panel is activated. */
     readonly onPick?: (panel: IDockviewPanel) => void;
+    /**
+     * Why a file is read-only, for a file the person cannot change: its row leads with the lock glyph in the icon's
+     * place and describes it with this text in place of its folder.
+     */
+    readonly getReadOnlyLabel?: (panel: IDockviewPanel) => string | undefined;
   };
 
 /** The searchable "Open tabs" list shared by every surface that jumps to a Dockview tab. */
@@ -231,6 +237,11 @@ type DockviewOpenFilesComboBoxProperties = Pick<DockviewTabOverflowPickerPropert
     readonly isActionKeptOpen?: (value: string) => boolean;
     /** Runs before the picked panel is activated. */
     readonly onPick?: (panel: IDockviewPanel) => void;
+    /**
+     * Why a file is read-only, for a file the person cannot change: its row leads with the lock glyph in the icon's
+     * place and describes it with this text in place of its folder.
+     */
+    readonly getReadOnlyLabel?: (panel: IDockviewPanel) => string | undefined;
   };
 
 /**
@@ -247,6 +258,7 @@ export function DockviewOpenFilesComboBox({
   onAction,
   isActionKeptOpen,
   onPick,
+  getReadOnlyLabel,
   ...properties
 }: DockviewOpenFilesComboBoxProperties): React.JSX.Element {
   const tabIds = useSyncExternalStore(subscribeToNothing, () => panels.map(({ id }) => id).join('\0'));
@@ -258,12 +270,18 @@ export function DockviewOpenFilesComboBox({
         key: 'open-files',
         rows: files.map((panel) => {
           const title = getPanelTitle(panel);
+          const readOnlyLabel = getReadOnlyLabel?.(panel);
           return {
             value: openFileRowValue(panel),
             title,
-            description: panelFolder(panel),
+            description: readOnlyLabel ?? panelFolder(panel),
             leading: {
-              icon: <DockviewTabIcon title={title} leadingIcon={leadingIcon} icon={getIcon?.(panel)} />,
+              icon:
+                readOnlyLabel === undefined ? (
+                  <DockviewTabIcon title={title} leadingIcon={leadingIcon} icon={getIcon?.(panel)} />
+                ) : (
+                  <ReadOnlyGlyph />
+                ),
             },
             keywords: [getPanelPath(panel) ?? panel.id],
           };
@@ -271,7 +289,7 @@ export function DockviewOpenFilesComboBox({
       },
       ...actions,
     ];
-  }, [actions, getIcon, leadingIcon, panels, tabIds]);
+  }, [actions, getIcon, getReadOnlyLabel, leadingIcon, panels, tabIds]);
 
   return (
     <ComboBoxResponsive

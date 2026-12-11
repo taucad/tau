@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { openSearchPanel } from '@codemirror/search';
 import { CodeEditor, markCodeEditorMilestone } from '@taucad/editor-ui/components/code/code-editor.client';
 import { useEditorDocument, useEditorLanguageEnvironment } from '#hooks/use-editor-document-session.js';
 import { useProject } from '#hooks/use-project.js';
@@ -160,6 +161,9 @@ function MountedCodeEditor({
                       effects: EditorView.scrollIntoView(offset, { y: 'center' }),
                     });
                     view.focus();
+                  },
+                  find: () => {
+                    openSearchPanel(view);
                   },
                 })
             : undefined

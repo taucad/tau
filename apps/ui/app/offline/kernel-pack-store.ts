@@ -9,12 +9,20 @@
  *   kill switch, `retire` and the boot watchdog leave both.
  * - **Index.** `/tau-kernel-assets.json` is build metadata the worker never caches, so the store keeps it. The caller
  *   passes the index it fetched, or the fetch still in flight. An open with a fetched index keeps a copy and points
- *   `current-index` at its build, both under the store lock: the pointer names the newest deploy this origin has seen
- *   online, since a page of a newer deploy opens online first. Only such an open moves it. When the fetch fails
- *   (offline), the store opens from the copy `current-index` names; with no copy, a status read reports `OFFLINE` and
- *   a prepare fails with it. An install writes its own index's copy again under the store lock, never the pointer,
- *   and its pin names that build, so a tab of an older deploy installing never takes the pointer back. Collection
- *   keeps the copy the pointer names and every copy a pin's or receipt's build refers to, and drops the rest.
+ *   `current-index` at its build, both under the store lock: the pointer names the index of the last open that fetched
+ *   online (a rollback can move it back). Only such an open moves it. When the fetch fails (offline), the store opens
+ *   from the copy `current-index` names; with no copy, a status read reports `OFFLINE` and a prepare fails with it. An
+ *   install writes its own index's copy again under the store lock, never the pointer, and its pin names that build,
+ *   so a tab of an older deploy installing never takes the pointer back. Collection keeps the copy the pointer names
+ *   and every copy a pin's or receipt's build refers to, and drops the rest.
+ * - **Superseded.** A store keeps the index it opened with, but a seal is judged against the pointer's build. An
+ *   install whose index is not the pointer's, over a pin or receipt of the pointer's build, is refused before it writes
+ *   anything (`blocked`, reason `superseded`), so a tab of another deploy never rewrites the pin or overwrites the
+ *   receipt its successor sealed; the caller reloads to the pointer's build. With neither of the pointer's build
+ *   present, it installs as before. A status read in such a tab compares the receipt with the kernel's closure in the
+ *   pointer's index copy, not its own: the pointer's seal reads as sealed there, and its own seal of another build
+ *   reads `other-build`. This tab's precache is its own build's, so a file the pointer's seal counted from its precache
+ *   may read missing here (`missing-precache-file`); such a tab starts no restore, which is the pointer's tab's to run.
  * - **Admit.** A file of the closure (the kernel's pack for the host's execution mode, and the packs it requires) is
  *   present when the pack store holds its digest, or when a per-file `match` of its URL finds it in the precache of
  *   the worker for the index's build. Nothing else counts it present: a file the catalogue lists may not be stored.
@@ -32,8 +40,9 @@
  *   `downloading` with reason `restore` while it runs and `error` if it fails; `other-build` for a pinned pack sealed
  *   only for another build, whose prepare (the update rule's download) reads `downloading` with reason `update`; or
  *   `never-sealed` for a pinned pack with no seal of any build (cancelled, failed or interrupted). Neither of the last
- *   two starts anything. A restore, once it holds the pack lock, goes on only while the pin and a receipt of the
- *   closure's identity still exist: a kernel removed while it waited stays removed, and it settles writing nothing.
+ *   two starts anything. `other-build` and the update are judged against the pointer's build. A restore, once it
+ *   holds the pack lock, goes on only while the pin and a receipt of the closure's identity still exist: a kernel
+ *   removed while it waited stays removed, and it settles writing nothing.
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Report.** Monotonic byte progress and each outcome, a blocked one included, on a `BroadcastChannel`, so every tab
@@ -118,7 +127,8 @@ export type PrepareOutcome =
   | Readonly<{
       status: 'blocked';
       kernel: string;
-      reason: 'insufficient-storage' | 'unsupported-target';
+      /** `superseded`: the kernel is pinned or sealed for the pointer's build, which is not this store's. */
+      reason: 'insufficient-storage' | 'unsupported-target' | 'superseded';
       message: string;
     }>
   | Readonly<{ status: 'failed'; kernel: string; code: KernelPackErrorCode; message: string }>;
@@ -408,8 +418,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const stateKey = (kind: 'pins' | 'receipts' | 'indexes', name: string): string =>
     new URL(`/__tau/kernel-packs/${kind}/${encodeURIComponent(name)}`, origin).href;
   /**
-   * The build of the last index a store on this origin was opened with fresh from the network: the newest deploy this
-   * origin has seen online. Only such an open moves it; an install never does.
+   * The build of the index of the last open that fetched online, on this origin (a rollback can move it back). Only
+   * such an open moves it; an install never does.
    */
   const currentIndexKey = new URL('/__tau/kernel-packs/current-index', origin).href;
   const readJson = async <Value>(cache: Cache, key: string): Promise<Value | undefined> => {
@@ -429,6 +439,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       .map((url) => decodeURIComponent(url.slice(prefix.length)));
   };
   const pinnedKernels = async (state: Cache): Promise<string[]> => stateNames(state, 'pins');
+  /** The build `current-index` names, or `undefined` before any open fetched online. */
+  const pointerBuild = async (state: Cache): Promise<string | undefined> => {
+    const current = await readJson<Readonly<{ build: string }>>(state, currentIndexKey);
+    return current?.build;
+  };
   /** Keep a copy of an index, by its build; the caller holds the store lock until the write that roots the copy. */
   const storeIndex = async (state: Cache, index: KernelPackIndex): Promise<void> => {
     await writeJson(state, stateKey('indexes', index.build), index);
@@ -452,8 +467,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const index = await passed;
     if (index === undefined) {
       const state = await storage.open(kernelStateCacheName);
-      const current = await readJson<Readonly<{ build: string }>>(state, currentIndexKey);
-      return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current.build));
+      const current = await pointerBuild(state);
+      return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current));
     }
     await locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
       const state = await storage.open(kernelStateCacheName);
@@ -644,24 +659,44 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   };
 
   /**
-   * Why an install downloads: a restore, the update of a pinned pack sealed for another build, or neither. A restore
-   * whose pin or seal of this closure is gone (removed while it waited for the lock) is `withdrawn`.
+   * Whether an install goes on, and why it downloads: a restore, the update of a pinned pack sealed for another build,
+   * or neither. A restore whose pin or seal of this closure is gone (removed while it waited for the lock) stops with
+   * no outcome. An install whose index is not the pointer's, over a pin or receipt of the pointer's build, stops
+   * `blocked` as `superseded`; only one whose index is the pointer's is an update.
    */
-  const downloadReason = (
+  const decide = (
     restore: boolean,
     closure: KernelPackClosure,
-    found: Readonly<{ pin: Pin | undefined; receipt: Receipt | undefined }>,
-  ): DownloadReason | 'withdrawn' | undefined => {
-    const { pin, receipt } = found;
-    if (restore) {
-      return pin === undefined || receipt?.identity !== closure.identity ? 'withdrawn' : 'restore';
+    found: Readonly<{
+      kernel: string;
+      build: string;
+      pointer: string | undefined;
+      pin: Pin | undefined;
+      receipt: Receipt | undefined;
+    }>,
+  ):
+    | Readonly<{ stop: true; outcome: PrepareOutcome | undefined }>
+    | Readonly<{ stop: false; reason: DownloadReason | undefined }> => {
+    const { kernel, build, pin, receipt } = found;
+    const pointer = found.pointer ?? build;
+    if (build !== pointer && (pin?.build === pointer || receipt?.build === pointer)) {
+      const message = `${kernel} is installed for build ${pointer}; reload to use it.`;
+      return { stop: true, outcome: { status: 'blocked', kernel, reason: 'superseded', message } };
     }
-    return pin !== undefined && receipt !== undefined && receipt.identity !== closure.identity ? 'update' : undefined;
+    if (restore) {
+      return pin === undefined || receipt?.identity !== closure.identity
+        ? { stop: true, outcome: undefined }
+        : { stop: false, reason: 'restore' };
+    }
+    const update =
+      build === pointer && pin !== undefined && receipt !== undefined && receipt.identity !== closure.identity;
+    return { stop: false, reason: update ? 'update' : undefined };
   };
 
   /**
    * Install a closure under its pack lock and the store lock shared. A restore whose pin or seal of this closure is gone
-   * by then (removed while it waited for the lock) writes nothing and returns `undefined`.
+   * by then (removed while it waited for the lock) writes nothing and returns `undefined`; an install the pointer's
+   * build superseded writes nothing and is blocked.
    */
   const install = async (
     kernel: string,
@@ -672,10 +707,12 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const stores = await openStores();
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
     const pin = await readJson<Pin>(stores.state, stateKey('pins', kernel));
-    const reason = downloadReason(attempt.restore, closure, { pin, receipt });
-    if (reason === 'withdrawn') {
-      return undefined;
+    const pointer = await pointerBuild(stores.state);
+    const decision = decide(attempt.restore, closure, { kernel, build: index.build, pointer, pin, receipt });
+    if (decision.stop) {
+      return decision.outcome;
     }
+    const { reason } = decision;
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing === 0 && precacheMissing === 0) {
@@ -784,14 +821,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       stateNames(state, 'indexes'),
       readReceipts(state),
       pinnedKernels(state),
-      readJson<Readonly<{ build: string }>>(state, currentIndexKey),
+      pointerBuild(state),
     ]);
     const pins = await Promise.all(kernels.map(async (kernel) => readJson<Pin>(state, stateKey('pins', kernel))));
-    const live = new Set([
-      current?.build,
-      ...receipts.map((receipt) => receipt.build),
-      ...pins.map((pin) => pin?.build),
-    ]);
+    const live = new Set([current, ...receipts.map((receipt) => receipt.build), ...pins.map((pin) => pin?.build)]);
     const dead = builds.filter((build) => !live.has(build));
     await Promise.all(dead.map(async (build) => state.delete(stateKey('indexes', build))));
     return dead.length;
@@ -920,6 +953,25 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
   };
 
+  /**
+   * The closure a status read judges a seal against: the kernel's in the pointer's index copy, when the pointer names
+   * another build than this store's (`superseded`) and that copy has it, else this store's own.
+   */
+  const sealClosure = async (
+    state: Cache,
+    own: KernelPackClosure,
+    of: Readonly<{ index: KernelPackIndex; kernel: string }>,
+  ): Promise<Readonly<{ closure: KernelPackClosure; superseded: boolean }>> => {
+    const { index, kernel } = of;
+    const pointer = await pointerBuild(state);
+    if (pointer === undefined || pointer === index.build) {
+      return { closure: own, superseded: false };
+    }
+    const pointerIndex = await readJson<KernelPackIndex>(state, stateKey('indexes', pointer));
+    const closure = pointerIndex === undefined ? undefined : resolveClosure(pointerIndex, kernel, { threads, origin });
+    return { closure: closure ?? own, superseded: true };
+  };
+
   const status = async (kernel: string): Promise<KernelPackState> => {
     const resolved = await context;
     const stores = await openStores();
@@ -929,10 +981,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return { kernel, pinned, status: { state: 'error', code: 'OFFLINE', message: noIndex, retryable: true } };
     }
     const { index, requiredPacks } = resolved;
-    const closure = resolveClosure(index, kernel, { threads, origin });
-    if (closure === undefined || requiredPacks.has(kernel)) {
+    const own = resolveClosure(index, kernel, { threads, origin });
+    if (own === undefined || requiredPacks.has(kernel)) {
       return { kernel, pinned, status: { state: 'unsupported', reason: 'unsupported-target' } };
     }
+    const { closure, superseded } = await sealClosure(stores.state, own, { index, kernel });
     const progress = running.get(kernel);
     if (progress !== undefined) {
       if (await installerHeld(kernel)) {
@@ -967,13 +1020,14 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       sealedMissingPrecache = true;
     }
     // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
-    const own = closure.files.filter((file) => file.pack === kernel);
-    const stored = await Promise.all(own.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
-    const presentBytes = sumBytes(own.filter((_, position) => stored[position] === true));
+    const ownFiles = closure.files.filter((file) => file.pack === kernel);
+    const stored = await Promise.all(ownFiles.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
+    const presentBytes = sumBytes(ownFiles.filter((_, position) => stored[position] === true));
     if (pinned) {
-      // Only a sealed pack whose re-check failed is restored. One sealed only for another build waits for the update
-      // rule (KA5); one never sealed (cancelled, failed or interrupted) waits for the person's retry.
-      if (sealedMissingPrecache) {
+      // Only a sealed pack whose re-check failed is restored, and only in a tab of the pointer's build, whose precache
+      // the seal counted. One sealed only for another build waits for the update rule (KA5); one never sealed
+      // (cancelled, failed or interrupted) waits for the person's retry.
+      if (sealedMissingPrecache && !superseded) {
         await startRestore(kernel);
       }
       return {

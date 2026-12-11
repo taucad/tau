@@ -892,6 +892,13 @@ const storedIndexBuilds = async (): Promise<string[]> => {
     .toSorted();
 };
 
+/** A pin or receipt the pack store keeps, read directly. */
+const stateEntry = async (kind: 'pins' | 'receipts', kernel: string): Promise<unknown> => {
+  const state = await caches.open(kernelStateCacheName);
+  const response = await state.match(new URL(`/__tau/kernel-packs/${kind}/${kernel}`, location.origin).href);
+  return response === undefined ? undefined : ((await response.json()) as unknown);
+};
+
 describe('the kernel asset index the pack store keeps (KA4)', () => {
   it('should open from the stored index of the running deploy when the index cannot be fetched', async () => {
     const run = crypto.randomUUID();
@@ -972,6 +979,57 @@ describe('the kernel asset index the pack store keeps (KA4)', () => {
     const offline = open({ index: fetchIndex(refusingIndex), threads: false });
     expect(await statusOf(offline, 'manifold')).toEqual({ state: 'not-downloaded' });
     expect(await stateOf(offline, 'replicad')).toBe('available-offline');
+  });
+
+  it('should refuse an older tab’s install over the newer deploy’s seal, and keep that seal', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    expect(await oldTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const next = nextDeploy(first, {
+      replicad: {
+        ...first.packs['replicad']!,
+        packIntegrity: `sha256-replicad-next-${run}`,
+        variants: [
+          { target: { runtime: 'browser' }, byteLength: size, files: [await fixtureFile(run, 'replicad-next-wasm')] },
+        ],
+      },
+    });
+    const newTab = open({ index: next, threads: false });
+    expect(await newTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+    const sealed = await statusOf(newTab, 'replicad');
+    expect(sealed).toMatchObject({ state: 'available-offline' });
+
+    const refused = await oldTab.prepare('replicad');
+
+    expect(refused).toMatchObject({ status: 'blocked', kernel: 'replicad', reason: 'superseded' });
+    expect(await statusOf(newTab, 'replicad')).toEqual(sealed);
+    // The old tab reads the seal against the pointer's build: the newer deploy's seal is not stale.
+    expect(await oldTab.status('replicad')).toEqual({ kernel: 'replicad', pinned: true, status: sealed });
+    expect(await stateEntry('pins', 'replicad')).toMatchObject({ build: next.build });
+    expect(await stateEntry('receipts', 'replicad')).toMatchObject({ build: next.build });
+    expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
+  });
+
+  it('should let an older tab install when the newer deploy has no pin or seal of the kernel', async () => {
+    const run = crypto.randomUUID();
+    const first = await fixtureIndex(run);
+    const oldTab = open({ index: first, threads: false });
+    await stateOf(oldTab, 'replicad');
+    const next = nextDeploy(first, {
+      replicad: { ...first.packs['replicad']!, packIntegrity: `sha256-replicad-next-${run}` },
+    });
+    await stateOf(open({ index: next, threads: false }), 'replicad');
+
+    expect(await oldTab.prepare('replicad')).toEqual({ status: 'ready', kernel: 'replicad' });
+
+    expect(await stateEntry('pins', 'replicad')).toMatchObject({ build: first.build });
+    expect(await stateEntry('receipts', 'replicad')).toMatchObject({ build: first.build });
+    // Against the pointer's build, the old tab's own seal is of another build.
+    expect(await oldTab.status('replicad')).toMatchObject({
+      pinned: true,
+      status: { state: 'on-device', reason: 'other-build' },
+    });
   });
 
   it('should keep an install’s index copy when a collection ran between the open and the install', async () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModuleIdManifest, ModuleIdManifestChunk } from '@taucad/vite/module-id-manifest';
 import {
   compareWithBudget,
+  findCatalogueProblems,
   findEarlyKernelPreloads,
   findPrecacheProblems,
   findSplitRouteModules,
@@ -299,8 +300,7 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
   const check = (
     entries: readonly WrittenPrecacheEntry[] | undefined,
     generated: readonly string[] = expected,
-  ): string[] =>
-    findPrecacheProblems({ entries, expected: generated, closures, workerClassIds: ['home'], manifest, moduleIds });
+  ): string[] => findPrecacheProblems({ entries, expected: generated, closures, workerClassIds: ['home'] });
 
   it('should accept the generated list: documents and fonts revisioned, hashed files not', () => {
     expect(check(expected.map((url) => entry(url)))).toEqual([]);
@@ -315,25 +315,37 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
     ]);
   });
 
-  it('should refuse a heavy chunk, its stylesheet, a kernel, a worker and a wasm file', () => {
-    const heavy = [
-      '/assets/three-e.js',
-      '/assets/three-e.css',
-      '/assets/kernel-g.js',
-      '/assets/kernel.worker-h.js',
-      '/assets/opencascade-i.wasm',
+  /*
+   * Offline PWA blueprint revision 6, OW1: the precache is the device store, not the first load, so a heavy family or a
+   * worker in it is allowed (the file service's workers are), while a pack, a map, `.data`, metadata or a file outside
+   * the catalogue is not.
+   */
+  it('should accept a heavy chunk and a worker bundle of the catalogue, and refuse a pack, a map, data, metadata or a file outside it', () => {
+    const allowed = ['/assets/three-e.js', '/assets/three-e.css', '/assets/kernel.worker-h.js'];
+    const refused = [
+      '/assets/opencascade_single-i.wasm',
+      '/csharp-language/_framework/dotnet.native.wasm',
+      '/assets/entry.client-a.js.map',
+      '/usage.data',
+      '/.vite/manifest.json',
+      '/assets/elsewhere-j.js',
     ];
+    const listed = [...expected, ...allowed, ...refused];
     expect(
-      check(
-        [...expected, ...heavy].map((url) => entry(url)),
-        [...expected, ...heavy],
-      ),
+      findPrecacheProblems({
+        entries: listed.map((url) => entry(url)),
+        expected: listed,
+        closures,
+        workerClassIds: ['home'],
+        catalogue: new Set([...expected, ...allowed]),
+      }),
     ).toEqual([
-      expect.stringMatching(/\/assets\/three-e\.js belongs with the three module/u),
-      expect.stringMatching(/\/assets\/three-e\.css belongs with the three module/u),
-      expect.stringMatching(/\/assets\/kernel-g\.js belongs with the kernels module/u),
-      'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset',
-      'precache: /assets/opencascade-i.wasm is a wasm, worker or runtime asset',
+      'precache: /assets/opencascade_single-i.wasm is a pack, which the kernel pack store keeps, never the precache',
+      'precache: /csharp-language/_framework/dotnet.native.wasm is a pack, which the kernel pack store keeps, never the precache',
+      'precache: /assets/entry.client-a.js.map is a source-map file, which is never precached',
+      'precache: /usage.data is a data file, which is never precached',
+      'precache: /.vite/manifest.json is a metadata file, which is never precached',
+      'precache: /assets/elsewhere-j.js is not in the catalogue',
     ]);
   });
 
@@ -370,8 +382,6 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
         expected,
         closures,
         workerClassIds: ['home'],
-        manifest,
-        moduleIds,
         killSwitch: true,
       });
     expect(killSwitch([])).toEqual([]);
@@ -394,12 +404,64 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
         expected,
         closures,
         workerClassIds: ['home'],
-        manifest,
-        moduleIds,
         named,
       }),
     ).toEqual([
       'precache: /__shell/home/index.html names /assets/manifest-db2a97cf.js, which the worker does not precache',
+    ]);
+  });
+});
+
+describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => {
+  const written = [
+    { url: '/__shell/home/index.html', group: 'boot' },
+    { url: '/assets/viewer-f.js', group: 'S1' },
+    { url: '/assets/esbuild-a.wasm', group: 'S4' },
+  ] as const;
+  const recorded = { files: 3, bytes: 1_000_000, brotliBytes: 300_000 };
+  const check = (overrides: Partial<Parameters<typeof findCatalogueProblems>[0]> = {}): string[] =>
+    findCatalogueProblems({
+      written,
+      expected: written,
+      measure: recorded,
+      budget: recorded,
+      limits,
+      ...overrides,
+    });
+
+  it('should accept the generated catalogue within its recorded budget', () => {
+    expect(check()).toEqual([]);
+  });
+
+  it('should refuse a pack in the catalogue, and a list that is not the generated one', () => {
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    expect(check({ written: withPack })).toEqual([
+      'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',
+      'catalogue: /assets/replicad_single-b.wasm is a pack, which the kernel pack store keeps, never the catalogue',
+    ]);
+    expect(check({ written: written.slice(1) })).toEqual([
+      'catalogue: /__shell/home/index.html is generated from the build output but not in the written catalogue',
+    ]);
+    expect(check({ written: undefined })).toEqual(['catalogue: build/service-worker-catalogue.json is missing']);
+  });
+
+  it('should fail a catalogue over its recorded budget, one far under it, and one with no budget', () => {
+    expect(check({ measure: { files: 9, bytes: 1_200_000, brotliBytes: 300_000 } })).toEqual([
+      'catalogue: 9 files exceed the budget 3 by more than 2',
+      'catalogue: 1200000 B exceeds the budget 1000000 B by more than 1%',
+    ]);
+    expect(check({ measure: { files: 3, bytes: 1_000_000, brotliBytes: 200_000 } })).toEqual([
+      'catalogue: brotli 200000 B is more than 5% under the budget 300000 B; lower the budget (--write) to keep the gain',
+    ]);
+    expect(check({ budget: undefined })).toEqual(['catalogue: no budget recorded; run with --write to record one']);
+  });
+
+  it('should require an empty catalogue from a kill switch build', () => {
+    expect(check({ killSwitch: true, written: [] })).toEqual([]);
+    expect(check({ killSwitch: true })).toEqual([
+      'catalogue: /__shell/home/index.html is listed, but the kill switch worker holds nothing',
+      'catalogue: /assets/viewer-f.js is listed, but the kill switch worker holds nothing',
+      'catalogue: /assets/esbuild-a.wasm is listed, but the kill switch worker holds nothing',
     ]);
   });
 });

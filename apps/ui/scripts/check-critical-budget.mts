@@ -27,12 +27,17 @@
  * the next step never fetches a viewer, three.js, kernel, wasm or worker asset. It also reports what each warm-up
  * prefetches once idle, after the warming page's own interactive tier.
  *
- * The service worker's precache list (PL7, shell invariant 8, `scripts/build-service-worker.ts`): it equals the list
- * generated from the registry (each answered class's document, its references, its interactive tier and the modules
- * the worker holds beyond it, `workerHeldRoots`), so nothing was added by hand; it holds each guarded class's measured closure; no entry is a wasm file, a worker or runtime
- * asset, or a chunk holding any heavy module family; hashed `/assets/*` entries carry no revision, every other entry
- * carries one, and none carries an `integrity`. It also reports the precache's size. A build with the kill switch
- * (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, read here as the build read it) must list nothing.
+ * The service worker's lists (PL7, shell invariant 8, `scripts/build-service-worker.ts`; offline PWA blueprint revision
+ * 6, OW1). The precache list is the device store, not the first load, so the first-load rules above do not read it.
+ * The install list (the boot tier) equals the list generated from the registry (each answered class's document, its
+ * references, its interactive tier, the modules the worker holds beyond it, `workerHeldRoots`, and the file service's
+ * workers, `bootWorkers`), so nothing was added by hand; it holds each guarded class's measured closure; every entry is
+ * in the catalogue and none is a pack, a source map, a `.data` file or build metadata; hashed `/assets/*` entries
+ * carry no revision, every other entry carries one, and none carries an `integrity`. The written catalogue equals the
+ * one enumerated from the build output, holds no pack, and stays within its recorded files, bytes and brotli bytes
+ * (`critical-budget.json` `catalogue`, the same tolerance and ratchet as the class budgets). It also reports both
+ * sizes. A build with the kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, read here as the build read it) must list
+ * nothing.
  *
  * "No split route module" (React Router 8 migration B8, RR6): no route's client loader, action, middleware or hydrate
  * fallback is split into a chunk of its own ({@link findSplitRouteModules}).
@@ -60,10 +65,20 @@ import { criticalRouteClasses, heavyFamilyOfModuleId } from '#scripts/critical-p
 import { rootKeys, staticClosure } from '#scripts/interactive-closure.ts';
 import type { ViteManifest } from '#scripts/interactive-closure.ts';
 /* oxlint-disable no-restricted-imports -- Native Node scripts read the registry without bundler aliases. */
-import { routeClasses, workerHeldRoots, workerRouteClasses } from '../app/lib/route-classes.ts';
+import { bootWorkers, routeClasses, workerHeldRoots, workerRouteClasses } from '../app/lib/route-classes.ts';
 import { resolveServiceWorkerKillSwitch, serviceWorkerKillSwitchVariable } from '../build-environment.ts';
-import { collectPrecacheFiles, isHashedUrl, precacheListFile, readNamedFiles } from './precache-list.ts';
-import type { ClientBuildView, PrecacheDocument } from './precache-list.ts';
+import {
+  catalogueExclusion,
+  catalogueListFile,
+  collectCatalogueFiles,
+  collectPrecacheFiles,
+  isHashedUrl,
+  isPackUrl,
+  listClientFiles,
+  precacheListFile,
+  readNamedFiles,
+} from './precache-list.ts';
+import type { CatalogueEntry, ClientBuildView, PrecacheDocument } from './precache-list.ts';
 import { isWarmableHref, parseWarmManifest, warmHrefs, warmManifestFile } from '../app/lib/warm-manifest.ts';
 import type { WarmManifest } from '../app/lib/warm-manifest.ts';
 /* oxlint-enable no-restricted-imports */
@@ -87,7 +102,15 @@ export type BudgetFile = {
   /** How far under budget a class may land before the budget must be lowered. */
   ratchetMargin: { bytes: number; requests: number };
   variants: Partial<Record<BuildVariant, Record<string, ClassBudget>>>;
+  /**
+   * The catalogue the service worker holds (offline PWA blueprint revision 6): the client output less maps, `.data`,
+   * metadata, the worker scripts and packs. Brotli bytes at quality 5, the wire estimate the blueprint states.
+   */
+  catalogue?: CatalogueBudget;
 };
+
+/** The catalogue's recorded size. */
+export type CatalogueBudget = { files: number; bytes: number; brotliBytes: number };
 
 /** What one route class's interactive tier measures. */
 export type ClassMeasure = {
@@ -372,31 +395,19 @@ export type WrittenPrecacheEntry = Readonly<{
 }>;
 
 /**
- * The violations of one precache entry: a heavy-family, wasm, worker or runtime file, or a wrong revision. Code loaded
- * on demand may be precached only through `workerHeldRoots`, whose closure the generated list already carries.
+ * The violations of one precache entry: a file outside the catalogue (a pack, a source map, a `.data` file, build
+ * metadata, the worker scripts, or any file the catalogue does not hold), or a wrong revision. A heavy family or a
+ * worker bundle is allowed: the precache is the device store, not the first load (policy split R6).
  */
-const precacheEntryProblems = (
-  entry: WrittenPrecacheEntry,
-  input: Readonly<{
-    manifest: ViteManifest;
-    chunks: ReadonlyMap<string, ModuleIdManifestChunk>;
-    assets: ReadonlySet<string>;
-  }>,
-): string[] => {
+const precacheEntryProblems = (entry: WrittenPrecacheEntry, catalogue: ReadonlySet<string> | undefined): string[] => {
   const problems: string[] = [];
-  const file = entry.url.replace(/^\//u, '');
-  const owners = file.endsWith('.css')
-    ? Object.values(input.manifest).flatMap((chunk) => (chunk.css?.includes(file) === true ? [chunk.file] : []))
-    : [file];
-  const heavy = owners
-    .flatMap((owner) => input.chunks.get(owner)?.modules ?? [])
-    .find((module) => heavyFamilyOfModuleId(module.id) !== undefined);
-  if (file.endsWith('.wasm') || (input.assets.has(file) && /\.[cm]?js$/u.test(file))) {
-    problems.push(`precache: ${entry.url} is a wasm, worker or runtime asset`);
-  } else if (heavy !== undefined) {
-    problems.push(
-      `precache: ${entry.url} belongs with the ${heavyFamilyOfModuleId(heavy.id)?.name ?? ''} module ${heavy.id}`,
-    );
+  const excluded = catalogueExclusion(entry.url);
+  if (excluded === 'pack') {
+    problems.push(`precache: ${entry.url} is a pack, which the kernel pack store keeps, never the precache`);
+  } else if (excluded !== undefined) {
+    problems.push(`precache: ${entry.url} is a ${excluded} file, which is never precached`);
+  } else if (catalogue !== undefined && !catalogue.has(entry.url)) {
+    problems.push(`precache: ${entry.url} is not in the catalogue`);
   }
   const hashed = isHashedUrl(entry.url);
   if (hashed && entry.revision !== null) {
@@ -420,7 +431,7 @@ export const isPrecacheExemptFile = (url: string): boolean => /^\/assets\/[\w-]*
  * The service worker precache list's violations (shell invariant 8).
  *
  * @param input - The written list (`undefined` when missing), the list the registry generates for this build, each
- *   guarded class's measured closure, the classes the worker answers, and the build manifests.
+ *   guarded class's measured closure, the classes the worker answers, and the catalogue.
  * @returns One message per violation; empty when the list holds.
  */
 export const findPrecacheProblems = (input: {
@@ -428,8 +439,6 @@ export const findPrecacheProblems = (input: {
   expected: readonly string[];
   closures: ReadonlyMap<string, readonly string[]>;
   workerClassIds: readonly string[];
-  manifest: ViteManifest;
-  moduleIds: ModuleIdManifest;
   /** The kill switch build (`TAU_SERVICE_WORKER_KILL_SWITCH=true`): its retiring worker precaches nothing. */
   killSwitch?: boolean;
   /**
@@ -437,6 +446,8 @@ export const findPrecacheProblems = (input: {
    * precached shell boots offline, or past asset retention, only if all of them are precached (D4).
    */
   named?: ReadonlyMap<string, readonly string[]>;
+  /** The catalogue's URLs: every install entry must be one (offline PWA blueprint revision 6, OW1). */
+  catalogue?: ReadonlySet<string>;
 }): string[] => {
   if (input.entries === undefined) {
     return [`precache: build/${precacheListFile} is missing`];
@@ -472,12 +483,74 @@ export const findPrecacheProblems = (input: {
       );
     }
   }
-  const context = {
-    manifest: input.manifest,
-    chunks: new Map(input.moduleIds.chunks.map((chunk) => [chunk.fileName, chunk])),
-    assets: new Set(input.moduleIds.assets.map((asset) => asset.fileName)),
-  };
-  return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, context))];
+  return [...problems, ...input.entries.flatMap((entry) => precacheEntryProblems(entry, input.catalogue))];
+};
+
+/**
+ * The catalogue's violations (offline PWA blueprint revision 6, OW1): a written list that is not the one enumerated
+ * from the build output, a pack in it, or a size outside its recorded budget (the class budgets' tolerance and
+ * ratchet: growth past the tolerance fails, and so does landing under by more than the margin, until `--write`).
+ *
+ * @param input - The written catalogue (`undefined` when missing), the generated one, what the build measured, the
+ *   recorded budget, the budget file's limits, and whether the build ships the kill switch.
+ * @returns One message per violation; empty when the catalogue holds.
+ */
+export const findCatalogueProblems = (input: {
+  written: readonly CatalogueEntry[] | undefined;
+  expected: readonly CatalogueEntry[];
+  measure: CatalogueBudget;
+  budget: CatalogueBudget | undefined;
+  limits: Pick<BudgetFile, 'tolerance' | 'ratchetMargin'>;
+  killSwitch?: boolean;
+}): string[] => {
+  if (input.written === undefined) {
+    return [`catalogue: build/${catalogueListFile} is missing`];
+  }
+  if (input.killSwitch === true) {
+    return input.written.map((entry) => `catalogue: ${entry.url} is listed, but the kill switch worker holds nothing`);
+  }
+  const key = (entry: CatalogueEntry): string => `${entry.group} ${entry.url}`;
+  const written = new Set(input.written.map((entry) => key(entry)));
+  const expected = new Set(input.expected.map((entry) => key(entry)));
+  const problems = [
+    ...input.expected
+      .filter((entry) => !written.has(key(entry)))
+      .map((entry) => `catalogue: ${entry.url} is generated from the build output but not in the written catalogue`),
+    ...input.written
+      .filter((entry) => !expected.has(key(entry)))
+      .map((entry) => `catalogue: ${entry.url} is in the written catalogue but not generated from the build output`),
+    ...input.written
+      .filter((entry) => isPackUrl(entry.url))
+      .map((entry) => `catalogue: ${entry.url} is a pack, which the kernel pack store keeps, never the catalogue`),
+  ];
+  const { budget, measure, limits } = input;
+  if (budget === undefined) {
+    return [...problems, 'catalogue: no budget recorded; run with --write to record one'];
+  }
+  if (measure.files > budget.files + limits.tolerance.requests) {
+    problems.push(
+      `catalogue: ${measure.files} files exceed the budget ${budget.files} by more than ${limits.tolerance.requests}`,
+    );
+  } else if (measure.files < budget.files - limits.ratchetMargin.requests) {
+    problems.push(
+      `catalogue: ${measure.files} files are more than ${limits.ratchetMargin.requests} under the budget ${budget.files}; lower the budget (--write)`,
+    );
+  }
+  for (const [name, measured, allowed] of [
+    ['', measure.bytes, budget.bytes],
+    ['brotli ', measure.brotliBytes, budget.brotliBytes],
+  ] as const) {
+    if (measured > Math.round(allowed * (1 + limits.tolerance.bytes))) {
+      problems.push(
+        `catalogue: ${name}${measured} B exceeds the budget ${allowed} B by more than ${limits.tolerance.bytes * 100}%`,
+      );
+    } else if (measured < Math.round(allowed * (1 - limits.ratchetMargin.bytes))) {
+      problems.push(
+        `catalogue: ${name}${measured} B is more than ${limits.ratchetMargin.bytes * 100}% under the budget ${allowed} B; lower the budget (--write) to keep the gain`,
+      );
+    }
+  }
+  return problems;
 };
 
 function readJson<T>(path: string): T {
@@ -620,19 +693,21 @@ const main = (): void => {
         : undefined,
     exists: (relativePath) => existsSync(join(clientDirectory, relativePath)),
     manifest,
+    files: listClientFiles(clientDirectory),
   };
   const precacheDocuments: PrecacheDocument[] = workerClasses.map((workerClass) => ({
     document: workerClass.document,
     roots: workerClass.routeClass.interactive ?? [],
   }));
+  const bootTier = collectPrecacheFiles(precacheDocuments, clientView, { heldRoots: workerHeldRoots, bootWorkers });
+  const catalogue = collectCatalogueFiles(clientView.files ?? [], bootTier);
   problems.push(
     ...findPrecacheProblems({
       entries: precache,
-      expected: collectPrecacheFiles(precacheDocuments, clientView, workerHeldRoots),
+      expected: bootTier,
+      catalogue: new Set(catalogue.map((entry) => entry.url)),
       closures,
       workerClassIds: workerClasses.map((workerClass) => workerClass.routeClass.id),
-      manifest,
-      moduleIds,
       killSwitch,
       named: new Map(
         precacheDocuments.map(({ document }) => [
@@ -642,14 +717,48 @@ const main = (): void => {
       ),
     }),
   );
+  const catalogueListPath = join(paths.root, catalogueListFile);
+  const catalogueMeasure: CatalogueBudget = { files: catalogue.length, bytes: 0, brotliBytes: 0 };
+  for (const { url } of catalogue) {
+    const bytes = readFileSync(join(clientDirectory, url.slice(1)));
+    catalogueMeasure.bytes += bytes.length;
+    catalogueMeasure.brotliBytes += brotliCompressSync(bytes, {
+      params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+    }).length;
+  }
+  if (!write) {
+    problems.push(
+      ...findCatalogueProblems({
+        written: existsSync(catalogueListPath) ? readJson<CatalogueEntry[]>(catalogueListPath) : undefined,
+        expected: catalogue,
+        measure: catalogueMeasure,
+        budget: budgetFile.catalogue,
+        limits: budgetFile,
+        killSwitch,
+      }),
+    );
+  }
   if (killSwitch) {
     console.info(`Service worker precache (${variant}): none, the build ships the kill switch`);
   } else if (precache !== undefined) {
     const bytes = precache.reduce((total, entry) => total + brotliSize(entry.url.slice(1)), 0);
+    const withoutBootWorkers = new Set(
+      collectPrecacheFiles(precacheDocuments, clientView, { heldRoots: workerHeldRoots }),
+    );
+    const added = bootTier.filter((url) => !withoutBootWorkers.has(url));
+    const addedBytes = added.reduce((total, url) => total + brotliSize(url.slice(1)), 0);
     console.info(
-      `Service worker precache (${variant}): ${formatBytes(bytes)} brotli in ${precache.length} entries, for ${workerClasses.map((workerClass) => workerClass.routeClass.id).join(', ')}`,
+      `Service worker install list, the boot tier (${variant}): ${formatBytes(bytes)} brotli in ${precache.length} entries, for ${workerClasses.map((workerClass) => workerClass.routeClass.id).join(', ')}; the boot workers (${bootWorkers.join(', ')}) add ${formatBytes(addedBytes)} in ${added.length} entries`,
     );
   }
+  const megabytes = (bytes: number): string => `${(bytes / 1_000_000).toFixed(1)} MB`;
+  console.info(
+    `Service worker catalogue (${variant}): ${catalogueMeasure.files} files, ${megabytes(catalogueMeasure.bytes)} on the device, ${megabytes(catalogueMeasure.brotliBytes)} brotli 5 over the wire; by group ${(
+      ['boot', 'S1', 'S4', 'S2', 'S3'] as const
+    )
+      .map((group) => `${group} ${catalogue.filter((entry) => entry.group === group).length}`)
+      .join(', ')}`,
+  );
 
   const warm = parseWarmManifest(readJson<unknown>(join(clientDirectory, warmManifestFile)));
   problems.push(...findWarmManifestProblems({ warm, closures, manifest, moduleIds }));
@@ -674,6 +783,7 @@ const main = (): void => {
   if (write) {
     /* The one build's entry replaces every pinned build's (W12). */
     budgetFile.variants = { [variant]: measured };
+    budgetFile.catalogue = killSwitch ? budgetFile.catalogue : catalogueMeasure;
     writeFileSync(budgetPath, `${JSON.stringify(budgetFile, undefined, 2)}\n`);
     console.info(`Wrote the ${variant} budgets to ${budgetPath}`);
   }
@@ -682,7 +792,7 @@ const main = (): void => {
     process.exit(1);
   }
   console.info(
-    'Critical budget OK; no document preloads a kernel, wasm or worker asset; the precache holds no heavy family, wasm, kernel or worker asset; no route module is split',
+    'Critical budget OK; no document preloads a kernel, wasm or worker asset; the install list is the boot tier and holds no pack; the catalogue is within its budget; no route module is split',
   );
 };
 

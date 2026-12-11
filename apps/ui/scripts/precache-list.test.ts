@@ -2,12 +2,17 @@
  * The precache list is generated, never hand-maintained (progressive loading PL7): it must resolve to real build
  * output and fail the build when it cannot.
  */
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
+  catalogueExclusion,
+  catalogueGroups,
+  collectCatalogueFiles,
   collectPrecacheFiles,
+  isPackUrl,
   precacheEntries,
   readInlineModuleSpecifiers,
   readNamedFiles,
+  workerBootClosure,
 } from '#scripts/precache-list.js';
 import type { ClientBuildView, PrecacheDocument, ViteManifest } from '#scripts/precache-list.js';
 
@@ -96,7 +101,7 @@ it('adds a class’s interactive roots and their static closure, never a dynamic
 });
 
 it('adds a held root and its static closure beside the documents, never a dynamic import', () => {
-  const files = collectPrecacheFiles([usage], build, ['routes/w.$workspace.$project/route.tsx']);
+  const files = collectPrecacheFiles([usage], build, { heldRoots: ['routes/w.$workspace.$project/route.tsx'] });
 
   expect(files).toStrictEqual([
     '/assets/app-bbb.css',
@@ -112,7 +117,7 @@ it('adds a held root and its static closure beside the documents, never a dynami
 });
 
 it('fails when a held root is missing from the build manifest', () => {
-  expect(() => collectPrecacheFiles([usage], build, ['components/settings/renamed.tsx'])).toThrow(
+  expect(() => collectPrecacheFiles([usage], build, { heldRoots: ['components/settings/renamed.tsx'] })).toThrow(
     /no entry for app\/components\/settings\/renamed.tsx/u,
   );
 });
@@ -263,4 +268,186 @@ import("/assets/shared-ddd.js");</script>
     '/assets/shared-ddd.js',
     '/assets/sprite-kkk.svg',
   ]);
+});
+
+/*
+ * Offline PWA blueprint revision 6, OW1: the catalogue is every file of the client output less maps, `.data`, build
+ * metadata, the worker scripts and packs, enumerated from the output; the install list (the boot tier) is today's list
+ * plus the file service's two workers and their static imports.
+ */
+describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1)', () => {
+  /** A client output: what each fixture file is, by its path. */
+  const output: Readonly<Record<string, string>> = {
+    'usage/index.html': files.get('usage/index.html') ?? '',
+    'w/__shell/__shell/index.html': files.get('w/__shell/__shell/index.html') ?? '',
+    'assets/app-bbb.css': files.get('assets/app-bbb.css') ?? '',
+    'assets/entry-aaa.js': 'entry',
+    'assets/entry-aaa.js.map': '{}',
+    'assets/shared-ddd.js': 'shared',
+    'assets/kernel-eee.js': 'kernel glue',
+    'assets/route-ggg.js': 'route',
+    'assets/route-hhh.css': 'route styles',
+    'assets/thumbnail-iii.webp': 'image',
+    'assets/KaTeX_Main-jjj.woff': 'font fallback',
+    'assets/README-kkk.md': '# docs',
+    'assets/bracket-lll.glb': 'model',
+    'assets/opencascade_multi-mmm.wasm': 'kernel',
+    'assets/kcl_wasm_lib_bg-nnn.wasm': 'kernel',
+    'assets/kcl_wasm_lib_bg-nnn.wasm.br': 'kernel twin',
+    'assets/kcl_wasm_lib_bg-nnn.wasm.gz': 'kernel twin',
+    'assets/esbuild-ooo.wasm': 'tool',
+    'assets/ghostty-vt-ppp.wasm': 'tool',
+    'assets/file-manager.worker-qqq.js': 'import { a } from "./fs-chunk-rrr.js"; import("./lazy-sss.js");',
+    'assets/fs-chunk-rrr.js': 'import "./fs-leaf-ttt.js";',
+    'assets/fs-leaf-ttt.js': 'leaf',
+    'assets/lazy-sss.js': 'on demand',
+    'assets/object-store.worker-uuu.js': 'object store',
+    'assets/runtime.worker-vvv.js': 'kernel host',
+    'csharp-language/_framework/dotnet.native.wasm': 'C#',
+    'csharp-language/_framework/blazor.boot.json': '{}',
+    'fonts/Geist-Variable.woff2': 'font',
+    'fonts/GeistMono-Variable.woff2': 'mono font',
+    'favicon.svg': '<svg/>',
+    'usage.data': 'data',
+    '_root.data': 'data',
+    '.vite/manifest.json': '{}',
+    'tau-asset-receipt.json': '{}',
+    'service-worker.js': 'worker',
+    'offline-shell-worker.js': 'retiring worker',
+  };
+  const outputBuild: ClientBuildView = {
+    readText: (relativePath) => output[relativePath],
+    exists: (relativePath) => relativePath in output,
+    manifest,
+    files: Object.keys(output).toSorted(),
+  };
+  const projectShell: PrecacheDocument = {
+    document: '/w/__shell/__shell/index.html',
+    roots: ['routes/w.$workspace.$project/route.tsx'],
+  };
+  const fileService = ['file-manager.worker', 'object-store.worker'];
+
+  it('should hold every file of the output less maps, .data, metadata, the worker scripts and packs', () => {
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], []);
+
+    expect(catalogue.map((entry) => entry.url).toSorted()).toStrictEqual(
+      [
+        '/assets/KaTeX_Main-jjj.woff',
+        '/assets/README-kkk.md',
+        '/assets/app-bbb.css',
+        '/assets/bracket-lll.glb',
+        '/assets/entry-aaa.js',
+        '/assets/esbuild-ooo.wasm',
+        '/assets/file-manager.worker-qqq.js',
+        '/assets/fs-chunk-rrr.js',
+        '/assets/fs-leaf-ttt.js',
+        '/assets/ghostty-vt-ppp.wasm',
+        '/assets/kernel-eee.js',
+        '/assets/lazy-sss.js',
+        '/assets/object-store.worker-uuu.js',
+        '/assets/route-ggg.js',
+        '/assets/route-hhh.css',
+        '/assets/runtime.worker-vvv.js',
+        '/assets/shared-ddd.js',
+        '/assets/thumbnail-iii.webp',
+        '/favicon.svg',
+        '/fonts/Geist-Variable.woff2',
+        '/fonts/GeistMono-Variable.woff2',
+        '/usage/index.html',
+        '/w/__shell/__shell/index.html',
+      ].toSorted(),
+    );
+    expect(
+      Object.keys(output)
+        .map((file) => [file, catalogueExclusion(`/${file}`)])
+        .filter(([, reason]) => reason !== undefined),
+    ).toStrictEqual([
+      ['assets/entry-aaa.js.map', 'source-map'],
+      ['assets/opencascade_multi-mmm.wasm', 'pack'],
+      ['assets/kcl_wasm_lib_bg-nnn.wasm', 'pack'],
+      ['assets/kcl_wasm_lib_bg-nnn.wasm.br', 'pack'],
+      ['assets/kcl_wasm_lib_bg-nnn.wasm.gz', 'pack'],
+      ['csharp-language/_framework/dotnet.native.wasm', 'pack'],
+      ['csharp-language/_framework/blazor.boot.json', 'pack'],
+      ['usage.data', 'data'],
+      ['_root.data', 'data'],
+      ['.vite/manifest.json', 'metadata'],
+      ['tau-asset-receipt.json', 'metadata'],
+      ['service-worker.js', 'worker-script'],
+      ['offline-shell-worker.js', 'worker-script'],
+    ]);
+  });
+
+  it("should make a kernel's wasm, its twins and the C# bundle packs, and tool wasm S4", () => {
+    for (const pack of [
+      '/assets/opencascade_multi-mmm.wasm',
+      '/assets/kcl_wasm_lib_bg-nnn.wasm.br',
+      '/assets/kcl_wasm_lib_bg-nnn.wasm.gz',
+      '/csharp-language/_framework/dotnet.native.wasm',
+    ]) {
+      expect(isPackUrl(pack), pack).toBe(true);
+    }
+    // The kernels' JavaScript is code, in the catalogue; only the wasm is a pack.
+    expect(isPackUrl('/assets/runtime.worker-vvv.js')).toBe(false);
+    expect(isPackUrl('/assets/kernel-eee.js')).toBe(false);
+    const groups = new Map(collectCatalogueFiles(outputBuild.files ?? [], []).map((entry) => [entry.url, entry.group]));
+    expect(groups.get('/assets/esbuild-ooo.wasm')).toBe('S4');
+    expect(groups.get('/assets/ghostty-vt-ppp.wasm')).toBe('S4');
+  });
+
+  it('should list the groups in fill order: the boot tier, code, tool wasm, static files, example models', () => {
+    const bootTier = collectPrecacheFiles([projectShell], outputBuild, { bootWorkers: fileService });
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], bootTier);
+
+    expect(catalogueGroups).toStrictEqual(['boot', 'S1', 'S4', 'S2', 'S3']);
+    const order = catalogue.map((entry) => entry.group);
+    expect(order).toStrictEqual(
+      order.toSorted((left, right) => catalogueGroups.indexOf(left) - catalogueGroups.indexOf(right)),
+    );
+    expect(catalogue.filter((entry) => entry.group === 'boot').map((entry) => entry.url)).toStrictEqual(bootTier);
+    expect(Object.fromEntries(catalogue.map((entry) => [entry.url, entry.group]))).toMatchObject({
+      '/assets/kernel-eee.js': 'S1',
+      '/assets/lazy-sss.js': 'S1',
+      '/assets/runtime.worker-vvv.js': 'S1',
+      '/usage/index.html': 'S1',
+      '/assets/esbuild-ooo.wasm': 'S4',
+      '/assets/README-kkk.md': 'S2',
+      '/assets/thumbnail-iii.webp': 'S2',
+      '/favicon.svg': 'S2',
+      '/assets/bracket-lll.glb': 'S3',
+    });
+  });
+
+  it("should install today's list plus the file service's two workers and their static imports, never in a class's closure", () => {
+    const today = collectPrecacheFiles([projectShell], outputBuild);
+    const bootTier = collectPrecacheFiles([projectShell], outputBuild, { bootWorkers: fileService });
+
+    expect(bootTier.filter((url) => !today.includes(url))).toStrictEqual([
+      '/assets/file-manager.worker-qqq.js',
+      '/assets/fs-chunk-rrr.js',
+      '/assets/fs-leaf-ttt.js',
+      '/assets/object-store.worker-uuu.js',
+    ]);
+    expect(today.every((url) => bootTier.includes(url))).toBe(true);
+    expect(() => collectPrecacheFiles([projectShell], outputBuild, { bootWorkers: ['renamed.worker'] })).toThrow(
+      /boot worker renamed\.worker is not in the build output/u,
+    );
+  });
+
+  it("should read a worker's boot code from the built files: static imports and its impl, never another dynamic import", () => {
+    const assets: Readonly<Record<string, string>> = {
+      'agent-host.worker-a1.js': 'import "./shared-b2.js"; import("./agent-host.impl-c3.js"); import("./other-d4.js");',
+      'shared-b2.js': 'shared',
+      'agent-host.impl-c3.js': 'import "./impl-dep-e5.js";',
+      'impl-dep-e5.js': 'dep',
+      'other-d4.js': 'other',
+    };
+    const view = { names: Object.keys(assets), readText: (file: string) => assets[file] };
+
+    expect(workerBootClosure(view, 'agent-host.worker')).toStrictEqual({
+      entry: 'agent-host.worker-a1.js',
+      files: ['agent-host.impl-c3.js', 'impl-dep-e5.js', 'shared-b2.js'],
+    });
+    expect(workerBootClosure(view, 'missing.worker')).toBeUndefined();
+  });
 });

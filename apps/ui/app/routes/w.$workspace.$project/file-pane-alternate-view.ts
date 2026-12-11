@@ -24,6 +24,7 @@ const notify = (): void => {
  * @param view - Its other view.
  * @returns Withdraws the offer.
  */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- a Dockview panel id, which has no id kind; it only keys this in-memory store.
 export function offerFilePaneAlternateView(panelId: string, view: FilePaneAlternateView): () => void {
   views.set(panelId, view);
   notify();
@@ -43,6 +44,7 @@ const subscribe = (listener: () => void): (() => void) => changes.subscribe(list
  * @param panelId - The pane's Dockview panel id.
  * @returns Its other view, or `undefined`.
  */
+// oxlint-disable-next-line tau-lint/branded-id-signature -- a Dockview panel id, which has no id kind; it only keys this in-memory store.
 export function useFilePaneAlternateView(panelId: string): FilePaneAlternateView | undefined {
   const read = useCallback(() => views.get(panelId), [panelId]);
   return useSyncExternalStore(subscribe, read, read);

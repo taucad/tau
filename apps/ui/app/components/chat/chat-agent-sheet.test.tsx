@@ -1023,6 +1023,30 @@ describe('ChatAgentSheet', () => {
     expect(screen.queryByRole('radio', { name: 'On' })).toBeNull();
   });
 
+  it('draws a phone drawer’s switches as drawer rows in one card, and a tap on the row writes the value', async () => {
+    viewport.isMobile = true;
+    state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
+    state.placements = [codex()];
+    const select = vi.fn();
+    try {
+      renderSheet(vi.fn(), codexConfig({ mode: 'default', fast: 'off' }, select));
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      /* A click, not a pointer sequence: vaul reads drag geometry jsdom does not lay out. */
+      fireEvent.click(screen.getByRole('button', { name: /^Settings/u }));
+
+      const fast = screen.getByRole('switch', { name: 'Fast mode' });
+      const row = fast.closest('[data-slot=switch-row]');
+      expect(row).toHaveAttribute('data-drawer-row');
+      expect(row?.parentElement).toHaveAttribute('data-slot', 'agent-switches');
+      expect(document.querySelector('[data-slot=agent-switch]')).toBeNull();
+
+      fireEvent.click(screen.getByText('1.5x speed, increased usage'));
+      expect(select).toHaveBeenCalledWith('fast-mode', 'on');
+    } finally {
+      viewport.isMobile = false;
+    }
+  });
+
   it('names Codex Fast mode on the trigger when its Off/On choice is on', () => {
     state.execution = { kind: 'acp', hostId: 'desktop', agentId: 'codex' };
     state.placements = [codex()];

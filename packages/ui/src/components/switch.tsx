@@ -3,6 +3,7 @@ import { Switch as SwitchPrimitive } from 'radix-ui';
 import { cva } from 'class-variance-authority';
 import type { VariantProps } from 'class-variance-authority';
 import { menuItemVariants, menuSwitchRowVariants } from '#components/menu.variants.js';
+import { drawerRowAttributes, drawerRowClass, useIsInsideDrawer } from '#components/drawer.js';
 import { RowLabel } from '#components/row-label.js';
 import { cn } from '#utils/cn.js';
 
@@ -84,6 +85,11 @@ function Switch({
  * row looks and behaves the same everywhere. The title names the switch; the description, when
  * given, describes it.
  *
+ * Inside a phone drawer it is a drawer row instead (Mobile UI Policy, Rule 5), the same anatomy as every other row of a
+ * `DrawerGroup` card: the row's 17px text, 16px insets and 44px touch height, its icon in the row's icon column, its
+ * divider from where its title starts, and the drawer's pressed band in place of the menu's hover. Place it as a
+ * direct child of a `DrawerGroup`.
+ *
  * @public
  * @param properties - The checked state, its change handler, an optional icon and description, and the title.
  * @returns A label holding the icon, title and description, with the switch at its trailing edge.
@@ -122,19 +128,36 @@ function SwitchRow({
 }): React.JSX.Element {
   const id = React.useId();
   const isDescribed = description !== undefined;
+  const isInsideDrawer = useIsInsideDrawer();
   return (
     <label
+      {...(isInsideDrawer ? drawerRowAttributes : {})}
       data-slot='switch-row'
       data-disabled={isDisabled ? '' : undefined}
       className={cn(
-        menuItemVariants(),
-        menuSwitchRowVariants({ described: isDescribed }),
-        'has-focus-visible:bg-menu-highlight has-focus-visible:text-foreground',
+        isInsideDrawer
+          ? [
+              'relative flex items-center justify-between outline-hidden select-none',
+              drawerRowClass,
+              isDescribed && 'py-2.5',
+              isDisabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-action',
+            ]
+          : [
+              menuItemVariants(),
+              menuSwitchRowVariants({ described: isDescribed }),
+              'has-focus-visible:bg-menu-highlight has-focus-visible:text-foreground',
+            ],
         className,
       )}
       {...properties}
     >
-      <RowLabel icon={icon} description={description} titleId={`${id}-title`} descriptionId={`${id}-description`}>
+      <RowLabel
+        icon={icon}
+        description={description}
+        titleId={`${id}-title`}
+        descriptionId={`${id}-description`}
+        className={isInsideDrawer ? 'flex-1' : undefined}
+      >
         {children}
       </RowLabel>
       <Switch

@@ -1116,10 +1116,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       exclusively(async () => {
         const opened = await openStateAndBlobs();
         await runReleases(resolved?.index, opened);
-        await opened.state.delete(pendingCollectionKey);
         await collectIndexes(opened.state);
         if (resolved === undefined) {
           // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+          await opened.state.delete(pendingCollectionKey);
           return 0;
         }
         const { dropped } = await firstUseEntries(opened.state);
@@ -1128,6 +1128,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         const requests = await opened.blobs.keys();
         const dead = requests.filter((request) => !live.has(request.url));
         await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
+        // Only once the sweep succeeded: a sweep that fails leaves the record for the next trigger.
+        await opened.state.delete(pendingCollectionKey);
         return dead.length;
       });
     const first = await attempt();

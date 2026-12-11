@@ -1446,6 +1446,28 @@ describe('the pack store’s garbage collection (KA4)', () => {
     });
   });
 
+  it('should keep a skipped collection’s record when the collection that runs it fails', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const pending = new URL('/__tau/kernel-packs/pending-collection', location.origin).href;
+    // No pin roots this file, so the sweep deletes it, and that delete fails.
+    await storeBlob(index, 'core', 'esbuild');
+    const state = await caches.open(kernelStateCacheName);
+    await state.put(pending, Response.json({ skippedAt: new Date().toISOString() }));
+    const store = open({
+      index,
+      threads: false,
+      caches: proxiedCaches([kernelBlobCacheName], () => ({
+        delete: async () => {
+          throw new DOMException('The delete failed.', 'UnknownError');
+        },
+      })),
+    });
+
+    await expect(store.collectGarbage()).rejects.toThrow('The delete failed.');
+    expect(await state.match(pending)).toBeDefined();
+  });
+
   it('should keep the files a pinned pack that never sealed requires', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);

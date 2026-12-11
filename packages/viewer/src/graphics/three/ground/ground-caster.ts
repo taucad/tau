@@ -12,7 +12,6 @@ import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 /** Triangles above which the caster is simplified before baking (Tau Brain viewer-ground-shadow-blueprint.md). */
 export const groundCasterTriangleBudget = 16_000;
 /** The simplifier's error bound, relative to the caster's extent. */
-const simplifyError = 0.005;
 
 /**
  * Merged caster triangles in world units.
@@ -155,49 +154,92 @@ export const groundCasterBounds = (
   return { min, max };
 };
 
+/** Cells across the caster's diagonal for the first clustering pass; each pass over budget coarsens by `0.7`. */
+const clusterCells = 160;
+const clusterCoarsening = 0.7;
+const clusterMinimumCells = 8;
+
 /**
- * Simplify a dense caster to the triangle budget. Vertices within `lockBand` of the floor stay where they are, so the
- * footprint, which the contact seam and the shadow's inner edge show, is exact.
+ * Cluster the caster's vertices on a grid of `cells` cells across `diagonal`, each cluster drawn at its first vertex.
+ * Vertices in the floor band keep their own position.
+ */
+const clusterCaster = (
+  caster: GroundCaster,
+  band: Uint8Array<ArrayBuffer>,
+  { min, cell, cells }: Readonly<{ min: readonly number[]; cell: number; cells: number }>,
+): GroundCaster => {
+  const span = cells + 1;
+  const clusterOf = new Map<number, number>();
+  const representative = new Int32Array(caster.positions.length / 3);
+  const positions: number[] = [];
+  const vertexCount = caster.positions.length / 3;
+  for (let vertex = 0; vertex < vertexCount; vertex++) {
+    const x = caster.positions[vertex * 3]!;
+    const y = caster.positions[vertex * 3 + 1]!;
+    const z = caster.positions[vertex * 3 + 2]!;
+    const key =
+      band[vertex] === 1
+        ? -1 - vertex
+        : Math.floor((x - min[0]!) / cell) +
+          span * (Math.floor((y - min[1]!) / cell) + span * Math.floor((z - min[2]!) / cell));
+    let cluster = clusterOf.get(key);
+    if (cluster === undefined) {
+      cluster = positions.length / 3;
+      clusterOf.set(key, cluster);
+      positions.push(x, y, z);
+    }
+    representative[vertex] = cluster;
+  }
+  const indices: number[] = [];
+  for (let corner = 0; corner < caster.indices.length; corner += 3) {
+    const a = representative[caster.indices[corner]!]!;
+    const b = representative[caster.indices[corner + 1]!]!;
+    const c = representative[caster.indices[corner + 2]!]!;
+    if (a !== b && b !== c && a !== c) {
+      indices.push(a, b, c);
+    }
+  }
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), triangles: indices.length / 3 };
+};
+
+/**
+ * Simplify a dense caster towards the triangle budget by vertex clustering, coarsening the grid until it fits. The
+ * shadow is blurred over several percent of the part, so a cluster grid far finer than the blur leaves it unchanged.
+ * Vertices within `lockBand` of the floor stay where they are, so the footprint, which the contact seam and the
+ * shadow's inner edge show, is exact.
  *
  * @param caster - The merged caster.
  * @param options - The floor basis' up vector, the floor level and the locked band's height.
- * @returns The simplified caster, or the caster itself when it is within budget or the simplifier is unavailable.
+ * @returns The simplified caster, or the caster itself when it is within budget.
  * @public
  */
-export const simplifyGroundCaster = async (
+export const simplifyGroundCaster = (
   caster: GroundCaster,
   { up, floor, lockBand }: Readonly<{ up: readonly [number, number, number]; floor: number; lockBand: number }>,
-): Promise<GroundCaster> => {
+): GroundCaster => {
   if (caster.triangles <= groundCasterTriangleBudget) {
     return caster;
   }
-  const { MeshoptSimplifier: simplifier } = await import('meshoptimizer');
-  if (!simplifier.supported) {
+  const { min, max } = groundCasterBounds(caster);
+  const diagonal = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+  if (!(diagonal > 0)) {
     return caster;
   }
-  await simplifier.ready;
-  // Merge vertices that share a position, so seams between normals or UV islands do not stop the simplifier.
-  const remap = simplifier.generatePositionRemap(caster.positions, 3);
-  const welded = caster.indices.map((index) => remap[index]!);
   const vertexCount = caster.positions.length / 3;
-  const lock = new Uint8Array(vertexCount);
-  for (let index = 0; index < vertexCount; index++) {
+  const band = new Uint8Array(vertexCount);
+  for (let vertex = 0; vertex < vertexCount; vertex++) {
     const level =
-      caster.positions[index * 3]! * up[0] +
-      caster.positions[index * 3 + 1]! * up[1] +
-      caster.positions[index * 3 + 2]! * up[2];
-    lock[index] = level - floor <= lockBand ? 1 : 0;
+      caster.positions[vertex * 3]! * up[0] +
+      caster.positions[vertex * 3 + 1]! * up[1] +
+      caster.positions[vertex * 3 + 2]! * up[2];
+    band[vertex] = level - floor <= lockBand ? 1 : 0;
   }
-  const [indices] = simplifier.simplifyWithAttributes(
-    welded,
-    caster.positions,
-    3,
-    new Float32Array(0),
-    0,
-    [],
-    lock,
-    groundCasterTriangleBudget * 3,
-    simplifyError,
-  );
-  return { positions: caster.positions, indices, triangles: indices.length / 3 };
+  let simplified = caster;
+  for (let cells = clusterCells; cells >= clusterMinimumCells; cells = Math.floor(cells * clusterCoarsening)) {
+    simplified = clusterCaster(caster, band, { min, cell: diagonal / cells, cells: Math.ceil(cells) });
+    if (simplified.triangles <= groundCasterTriangleBudget) {
+      break;
+    }
+  }
+  return simplified;
 };

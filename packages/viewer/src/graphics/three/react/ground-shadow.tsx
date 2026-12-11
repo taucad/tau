@@ -115,7 +115,7 @@ export function GroundShadow({
     invalidate();
   }, [colorScheme, composite, invalidate]);
 
-  const state = useRef({ dirty: true, token: 0, pending: undefined as PendingBake | undefined, baked: false });
+  const state = useRef({ dirty: true, pending: undefined as PendingBake | undefined, baked: false });
   const basis = groundBasis(upDirection);
   const originLevel = useMemo(() => {
     const origin = toThreeRenderPoint({ renderFrame, pointMeters: [0, 0, 0] });
@@ -124,7 +124,8 @@ export function GroundShadow({
 
   useEffect(() => {
     state.current.dirty = true;
-    state.current.token += 1;
+    // A caster prepared for the old state would bake one stale frame.
+    state.current.pending = undefined;
     invalidate();
   }, [geometryKey, presentedRevision, settledPoseRevision, originLevel, upDirection, tier, isEnabled, invalidate]);
 
@@ -161,22 +162,14 @@ export function GroundShadow({
           : undefined;
       if (frame) {
         current.dirty = false;
-        const { token } = current;
         const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
-        const prepare = async (): Promise<void> => {
-          let caster = merged;
-          try {
-            caster = await simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand });
-          } catch {
-            // Without the simplifier (its module failed to load), the full caster bakes the same shadow, only slower.
-          }
-          if (token === state.current.token) {
-            state.current.pending = { caster, frame, basis };
-            invalidate();
-          }
+        // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
+        current.pending = {
+          caster: simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand }),
+          frame,
+          basis,
         };
-        // async-iife: bootstrap -- a frame callback cannot await; the token drops a result a newer change superseded.
-        void prepare();
+        invalidate();
       }
     }
     const fade =

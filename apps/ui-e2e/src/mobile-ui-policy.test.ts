@@ -155,7 +155,6 @@ const probeOneThing = (): Array<{ kind: OneThingViolation; what: string }> => {
 };
 
 /** The changes that remove today's offenders (Rule 14's **Not yet conforming**; the PR plan of the no-tabs design). */
-const viewerOneView = 'pending-pr2: the viewer shows one view and a phone never writes the saved layout';
 const hostedUnitPane = 'pending-pr3a: Model tree and Kinematics show one model behind the title pill';
 
 /**
@@ -164,21 +163,10 @@ const hostedUnitPane = 'pending-pr3a: Model tree and Kinematics show one model b
  * deletes its kind; at the other phone widths they stay within it.
  */
 const pendingOneThing: Readonly<Record<string, Readonly<Partial<Record<OneThingViolation, string>>>>> = {
-  /* The seeded desktop arrangement: its viewer split draws both groups and the sash between them on every state. */
-  'desktop-arrangement/stage': { groups: viewerOneView, sash: viewerOneView },
-  'desktop-arrangement/parameters': { groups: viewerOneView, sash: viewerOneView },
-  'desktop-arrangement/model-tree': {
-    groups: viewerOneView,
-    sash: viewerOneView,
-    'pane-header': hostedUnitPane,
-  },
-  'desktop-arrangement/kinematics': {
-    groups: viewerOneView,
-    sash: `${viewerOneView}; ${hostedUnitPane}`,
-    'pane-header': hostedUnitPane,
-  },
-  /* Opening the phone Editor writes the workbench split's sizes and the file's `filesOpen` into the saved layout. */
-  'desktop-arrangement/editor': { groups: viewerOneView, sash: viewerOneView, 'layout-written': viewerOneView },
+  /* The seeded desktop arrangement: the viewer shows one group and a phone writes no layout (#3628); Kinematics still
+   * stacks one section per model. */
+  'desktop-arrangement/model-tree': { 'pane-header': hostedUnitPane },
+  'desktop-arrangement/kinematics': { sash: hostedUnitPane, 'pane-header': hostedUnitPane },
   /* One model still draws its section header and a Properties section. */
   'panes-model/model': { 'pane-header': hostedUnitPane },
 };

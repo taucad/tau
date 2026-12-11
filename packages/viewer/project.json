@@ -22,9 +22,16 @@
         "jobPerDependency": true
       }
     },
+    "test:e2e:queue": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:gltf-batches", "test:e2e:svg-viewer"],
+      "metadata": {
+        "description": "The merge-queue e2e ratchet: the suites of this project that gate the merge queue. ci.yml's e2e-queue lane runs each one as its own job in the merge queue whenever this project is affected, and e2e-nightly.yml leaves every suite listed here out of its matrix. A shadow row (test:e2e:shadow) joins once the flake ledger counts 100 consecutive passing runs (CI flake quarantine blueprint FQ-13), and never moves back. Running this target runs them all."
+      }
+    },
     "test:e2e:shadow": {
       "executor": "nx:noop",
-      "dependsOn": ["test:e2e:svg-viewer", "test:e2e:gltf-batches", "test:e2e:rjsf-theme"],
+      "dependsOn": ["test:e2e:rjsf-theme"],
       "metadata": {
         "description": "The shadow rows of this project (CI decomposition DC-26, operator ruling Q1 option C, global review ruling 8): suites on probation for this project's test:e2e:queue, which the first promotion creates. ci.yml's e2e-shadow lane runs each one as its own non-gating row in the merge queue (and on a push to main the queue did not prove) whenever this project is affected, and e2e-nightly.yml no longer runs them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4 (testing policy § 16.6). Each of test:e2e's four tasks was a row: each was green in the e2e-nightly runs 46302771008 and 46503836994. test:e2e:viewer-resize and test:e2e:post-processing-antialias left for test:e2e:nightly (ring 2) after they went red in ring 1. They open no chat, so they capture no chat log. post-processing-antialias's open issue (#2279) is its hardware-only rows, which run in test:e2e:webgpu, not here."
       }

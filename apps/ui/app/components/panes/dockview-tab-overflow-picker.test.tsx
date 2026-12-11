@@ -366,7 +366,12 @@ describe('DockviewTabOverflowPicker', () => {
 type CapturedRowsProperties = {
   readonly groups: ReadonlyArray<{
     readonly key: string;
-    readonly rows: ReadonlyArray<{ readonly value: string; readonly title: string; readonly description?: string }>;
+    readonly rows: ReadonlyArray<{
+      readonly value: string;
+      readonly title: string;
+      readonly description?: string;
+      readonly leading?: { readonly icon?: React.ReactNode };
+    }>;
   }>;
   readonly value: string | undefined;
   readonly title: string;
@@ -380,7 +385,10 @@ describe('DockviewOpenFilesComboBox', () => {
     createPanel({ id: 'file-b', title: 'gear.ts', params: { filePath: 'parts/gears/gear.ts' } }),
   ];
   const actions = [{ key: 'file-actions', rows: [{ value: 'action:open-file', title: 'Open file' }] }];
-  const renderOpenFiles = (onAction = vi.fn()) => {
+  const renderOpenFiles = (
+    onAction = vi.fn(),
+    getReadOnlyLabel?: (panel: (typeof files)[number]) => string | undefined,
+  ) => {
     render(
       <DockviewOpenFilesComboBox
         panels={files}
@@ -388,6 +396,7 @@ describe('DockviewOpenFilesComboBox', () => {
         actions={actions}
         isActionKeptOpen={(value) => value === 'action:open-file'}
         onAction={onAction}
+        getReadOnlyLabel={getReadOnlyLabel}
       >
         <button type='button'>gear.ts</button>
       </DockviewOpenFilesComboBox>,
@@ -423,5 +432,17 @@ describe('DockviewOpenFilesComboBox', () => {
 
     expect(properties.shouldCloseOnSelect('action:open-file')).toBe(false);
     expect(properties.shouldCloseOnSelect('panel:file-a')).toBe(true);
+  });
+
+  it('leads a read-only file with the lock and says why in place of its folder', () => {
+    const properties = renderOpenFiles(vi.fn(), (panel) =>
+      panel.id === 'file-b' ? 'Dependencies · read-only' : undefined,
+    );
+    const [main, gear] = properties.groups[0]?.rows ?? [];
+
+    expect(gear?.description).toBe('Dependencies · read-only');
+    expect(main?.description).toBe('Project root');
+    render(<div>{gear?.leading?.icon}</div>);
+    expect(document.querySelector('[data-provenance-glyph=lock]')).not.toBeNull();
   });
 });

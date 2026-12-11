@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ClassValue } from 'clsx';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
-import { Box, Copy, FileCode, FilePlus, FolderOpen, FolderTree, XCircle } from 'lucide-react';
+import { Box, Copy, Eye, FileCode, FilePlus, FolderOpen, FolderTree, Search, XCircle } from 'lucide-react';
 import { useSelector } from '@xstate/react';
 import { FloatingPanel, FloatingPanelContent, PaneHeader } from '#components/ui/floating-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
@@ -13,9 +13,11 @@ import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
+import { canOpenEditorFind, openEditorFind } from '@taucad/editor-ui/lib/editor-navigation-service';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { DockviewTabIcon } from '#components/panes/dockview-tab.js';
 import { DockviewOpenFilesComboBox } from '#components/panes/dockview-tab-overflow-picker.js';
+import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
 import { closeAllFilePanels, panelFilePath } from '#components/panes/tab-context-menu-actions.js';
 import { useFileTabActions } from '#components/panes/use-file-tab-actions.js';
 import { useProject } from '#hooks/use-project.js';
@@ -31,6 +33,8 @@ import {
   useWorkspaceLayoutReady,
 } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { TitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
+import { useEditorFileLabels } from '#routes/w.$workspace.$project/editor-file-label.js';
+import { useFilePaneAlternateView } from '#routes/w.$workspace.$project/file-pane-alternate-view.js';
 import { requestWorkbenchNewFile } from '#routes/w.$workspace.$project/workbench-reveal.js';
 
 export const keyCombinationEditor = projectWorkspaceKeyCombinations.editor;
@@ -62,14 +66,61 @@ const folderOf = (path: string | undefined): string => {
   return path === undefined || slash <= 0 ? '' : path.slice(0, slash);
 };
 
+/** Whether the panel was opened read-only (a file a chat or a tool opened for reading). */
+const isPanelReadOnly = (panel: IDockviewPanel): boolean =>
+  (panel.params as Readonly<Record<string, unknown>> | undefined)?.['readOnly'] === true;
+
+/** The pane a panel's source view registered under, for Find in file. */
+const panelPaneId = (panel: IDockviewPanel): string | undefined => {
+  const paneId = (panel.params as Readonly<Record<string, unknown>> | undefined)?.['paneId'];
+  return typeof paneId === 'string' ? paneId : undefined;
+};
+
+/**
+ * The ⋯ page's Find in file: it opens the shown code view's own find panel, as its shortcut does, once the page has
+ * closed, in place of handing focus back to ⋯. It is read as the page opens, so a file with no code view (an image, a
+ * model) offers none.
+ */
+function FindInFileItem({
+  projectId,
+  panel,
+  onFind,
+}: Readonly<{
+  projectId: string;
+  panel: IDockviewPanel;
+  /** Takes the find request; it runs as the page closes, so the find field keeps the focus. */
+  onFind: (target: Parameters<typeof openEditorFind>[0]) => void;
+}>): React.ReactNode {
+  const filePath = panelFilePath(panel);
+  if (filePath === undefined) {
+    return null;
+  }
+  const paneId = panelPaneId(panel);
+  const target = { projectId, path: filePath, ...(paneId === undefined ? {} : { paneId }) };
+  if (!canOpenEditorFind(target)) {
+    return null;
+  }
+  return (
+    <DropdownMenuItem
+      onSelect={() => {
+        onFind(target);
+      }}
+    >
+      <Search aria-hidden />
+      Find in file
+    </DropdownMenuItem>
+  );
+}
+
 type EditorHeaderProperties = Readonly<{
   titleControl?: React.ReactNode;
   closeShortcut?: string;
 }>;
 
 /**
- * The phone Editor's header with the shown file's actions behind its ⋯ (Mobile UI Policy, Rule 6a): the desktop tab
- * menu's actions from the same hook, without split or close to the left or right. The items are the menu's own
+ * The phone Editor's header with the shown file's actions behind its ⋯ (Mobile UI Policy, Rule 6a): Find in file and
+ * the file's other view (a Markdown file's source or preview) first, then the desktop tab menu's actions from the same
+ * hook, without split or close to the left or right. The items are the menu's own
  * children, so its separators part them into cards.
  */
 function EditorFileHeader({
@@ -86,6 +137,9 @@ function EditorFileHeader({
     hasOtherFiles: boolean;
   }>): React.JSX.Element {
   const filePath = panelFilePath(panel);
+  const { projectId } = useProject();
+  const findRequest = useRef<Parameters<typeof openEditorFind>[0]>(undefined);
+  const alternateView = useFilePaneAlternateView(panel.id);
   const actions = useFileTabActions({ api: panel.api, containerApi, filePath, revealTarget: 'files-pane' });
   const { revealInFileManager } = actions;
   return (
@@ -94,12 +148,37 @@ function EditorFileHeader({
       titleControl={titleControl}
       closeShortcut={closeShortcut}
       className='md:hidden'
+      onMenuCloseAutoFocus={(event) => {
+        const target = findRequest.current;
+        findRequest.current = undefined;
+        if (target) {
+          /* The find panel focuses its own field as it mounts, a frame after the page has gone and the pane under it
+             takes focus again; ⋯ does not take the focus back. */
+          event.preventDefault();
+          requestAnimationFrame(() => {
+            openEditorFind(target);
+          });
+        }
+      }}
       menu={
         <>
+          <FindInFileItem
+            projectId={projectId}
+            panel={panel}
+            onFind={(target) => {
+              findRequest.current = target;
+            }}
+          />
           <DropdownMenuItem onSelect={actions.openInViewer}>
             <Box aria-hidden />
             Open in viewer
           </DropdownMenuItem>
+          {alternateView ? (
+            <DropdownMenuItem onSelect={alternateView.select}>
+              <Eye aria-hidden />
+              {alternateView.label}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={actions.revealInFiles}>
             <FolderTree aria-hidden />
@@ -260,6 +339,19 @@ export function ChatEditorLayout({
   const [isOpenFilesShown, setIsOpenFilesShown] = useState(false);
   const [isFilePickerShown, setIsFilePickerShown] = useState(false);
   const shownPath = shownPanel ? panelFilePath(shownPanel) : undefined;
+  /* A read-only file leads with the lock, in the pill and in its Open files row, and says why in the row. */
+  const labels = useEditorFileLabels(filePanels.map((panel) => panelFilePath(panel) ?? ''));
+  const getReadOnlyLabel = useCallback(
+    (panel: IDockviewPanel): string | undefined => {
+      const label = labels[filePanels.indexOf(panel)];
+      if (label?.readOnly === true) {
+        return label.description;
+      }
+      return isPanelReadOnly(panel) ? 'Read-only' : undefined;
+    },
+    [filePanels, labels],
+  );
+  const shownReadOnlyLabel = shownPanel ? getReadOnlyLabel(shownPanel) : undefined;
 
   const handleOpenFilesAction = useCallback(
     (value: string) => {
@@ -282,14 +374,21 @@ export function ChatEditorLayout({
         getIcon={getWorkbenchTabIcon}
         actions={openFilesActions}
         isActionKeptOpen={isOpenFileActionKeptOpen}
+        getReadOnlyLabel={getReadOnlyLabel}
         isOpen={isOpenFilesShown}
         onOpenChange={setIsOpenFilesShown}
         onAction={handleOpenFilesAction}
       >
         <TitleCapsule
           title={shownTitle ?? shownPanel.id}
-          aria-description='Switch file'
-          leading={<DockviewTabIcon title={shownTitle ?? shownPanel.id} icon={getWorkbenchTabIcon(shownPanel)} />}
+          aria-description={shownReadOnlyLabel === undefined ? 'Switch file' : `${shownReadOnlyLabel}. Switch file`}
+          leading={
+            shownReadOnlyLabel === undefined ? (
+              <DockviewTabIcon title={shownTitle ?? shownPanel.id} icon={getWorkbenchTabIcon(shownPanel)} />
+            ) : (
+              <ReadOnlyGlyph className='size-4 text-muted-foreground' />
+            )
+          }
         />
       </DockviewOpenFilesComboBox>
     ) : undefined;

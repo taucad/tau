@@ -1,7 +1,13 @@
 import { assertRootedPath } from '@taucad/utils/path';
 
 type Navigation = Readonly<{ projectId: string; path: string; paneId?: string; line: number; column: number }>;
-type ViewPort = Readonly<{ paneId: string; reveal: (line: number, column: number) => void }>;
+type ViewPort = Readonly<{
+  paneId: string;
+  reveal: (line: number, column: number) => void;
+  /** Opens the view's Find in file panel, focused. */
+  find?: () => void;
+}>;
+type ViewTarget = Pick<Navigation, 'projectId' | 'path' | 'paneId'>;
 
 const mounted = new Map<string, Set<ViewPort>>();
 const pending = new Map<string, Navigation>();
@@ -37,10 +43,11 @@ export function registerEditorView(input: {
   path: string;
   paneId: string;
   reveal: ViewPort['reveal'];
+  find?: ViewPort['find'];
 }): () => void {
   const key = keyOf(input.projectId, input.path);
   const views = mounted.get(key) ?? new Set<ViewPort>();
-  const view = { paneId: input.paneId, reveal: input.reveal };
+  const view: ViewPort = { paneId: input.paneId, reveal: input.reveal, ...(input.find ? { find: input.find } : {}) };
   views.add(view);
   mounted.set(key, views);
   const queued = pending.get(key);
@@ -53,6 +60,38 @@ export function registerEditorView(input: {
       mounted.delete(key);
     }
   };
+}
+
+/** The mounted view of a file that can find in it: the named pane's, else the file's first. */
+const findTarget = (target: ViewTarget): ViewPort | undefined => {
+  let key: string;
+  try {
+    key = keyOf(target.projectId, target.path);
+  } catch {
+    // A path no source view could have registered under (a virtual declaration, an absolute path) has none.
+    return undefined;
+  }
+  const views = [...(mounted.get(key) ?? [])].filter((view) => view.find);
+  return views.find((view) => view.paneId === target.paneId) ?? views[0];
+};
+
+/**
+ * Whether a mounted source view of the file can find in it (a code view can; an image or a model viewer cannot).
+ *
+ * @param target - The project, the file's rooted path and, optionally, the pane showing it.
+ * @returns `true` when {@link openEditorFind} would open a Find in file panel.
+ */
+export function canOpenEditorFind(target: ViewTarget): boolean {
+  return findTarget(target) !== undefined;
+}
+
+/**
+ * Open Find in file in a mounted source view of the file, the same panel its keyboard shortcut opens.
+ *
+ * @param target - The project, the file's rooted path and, optionally, the pane showing it.
+ */
+export function openEditorFind(target: ViewTarget): void {
+  findTarget(target)?.find?.();
 }
 
 /** Discard pending jumps when a project provider exits. */

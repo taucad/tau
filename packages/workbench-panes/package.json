@@ -61,6 +61,7 @@
     "./model/model-source": "./src/model/model-source.ts",
     "./model/part-gallery": "./src/model/part-gallery.tsx",
     "./paneview/dockview-theme": "./src/paneview/dockview-theme.ts",
+    "./paneview/hosted-unit": "./src/paneview/hosted-unit.tsx",
     "./paneview/paneview": "./src/paneview/paneview.tsx",
     "./paneview/pane-header-slots": "./src/paneview/pane-header-slots.tsx",
     "./paneview/paneview-header": "./src/paneview/paneview-header.tsx",
@@ -224,6 +225,11 @@
         "types": "./dist/paneview/paneview.d.mts",
         "import": "./dist/paneview/paneview.mjs",
         "default": "./dist/paneview/paneview.mjs"
+      },
+      "./paneview/hosted-unit": {
+        "types": "./dist/paneview/hosted-unit.d.mts",
+        "import": "./dist/paneview/hosted-unit.mjs",
+        "default": "./dist/paneview/hosted-unit.mjs"
       },
       "./paneview/pane-header-slots": {
         "types": "./dist/paneview/pane-header-slots.d.mts",

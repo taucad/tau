@@ -153,9 +153,25 @@ export const shellRoots = ['entry.client.tsx', 'root.tsx'] as const;
  * one never stops the worker answering a shell, and the critical-path budgets do not measure them.
  *
  * Settings is the first: every shell's page opens it from `?settings=<section>`, and its sections that need no server
- * work offline (offline-first course review, S1 of the whole-catalogue rule, which supersedes this list).
+ * work offline (offline-first course review, S1 of the whole-catalogue rule, which supersedes this list). The command
+ * palette's example items are the second: the root mounts them on every page after hydration
+ * (`deferred-example-command-items.tsx`) with no error boundary of their own, so a page whose file service starts
+ * offline fails whole if their chunk is not held (offline PWA blueprint revision 6, OW1; F14).
  */
-export const workerHeldRoots = ['components/settings/settings-content.tsx'] as const;
+export const workerHeldRoots = [
+  'components/settings/settings-content.tsx',
+  'components/nav/example-command-items.tsx',
+] as const;
+
+/**
+ * The worker bundles the service worker installs with every class it answers, by their entry's file stem, as
+ * {@link RouteClassBase.sendWorkers} names a send tier's: the file service's two workers, which every project and Home
+ * start, so a document the worker answers offline can start the file service (offline PWA blueprint revision 6, OW1;
+ * F14). Each bundle and its static imports join the install list (the boot tier) and no class's closure, so a refused
+ * worker fetch never stops the worker answering a shell. Worker bundles are not in Vite's manifest; the build reads
+ * them from the output (`scripts/precache-list.ts` `bootWorkerFiles`, through `workerBootClosure`).
+ */
+export const bootWorkers = ['file-manager.worker', 'object-store.worker'] as const;
 
 /**
  * The project shell: every `/w/:workspace/:project` document is the one prerendered at `/w/__shell/__shell`. The

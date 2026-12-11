@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { metaConfig } from '#constants/meta.constants.js';
 import {
   appStartUrl,
+  bootWorkers,
   classesOwningRoute,
   homeAppEntry,
   edgeShellClasses,
@@ -576,6 +577,20 @@ describe('the service worker’s classes (PL7)', () => {
       ['project', 'cache-first', '/w/__shell/__shell/index.html'],
       ['home', 'cache-first', homeShellDocument],
     ]);
+  });
+
+  /* Offline PWA blueprint revision 6, OW1: the install holds the file service's workers, so an offline document starts it. */
+  it("should install the file service's two workers, each a module worker the app constructs by that stem", () => {
+    expect(bootWorkers).toStrictEqual(['file-manager.worker', 'object-store.worker']);
+    const sources = readdirSync(appRoot, { recursive: true, encoding: 'utf8' }).filter(
+      (file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file),
+    );
+    for (const stem of bootWorkers) {
+      const constructs = sources.filter((file) =>
+        readFileSync(join(appRoot, file), 'utf8').includes(`new Worker(new URL('${stem}.ts', import.meta.url)`),
+      );
+      expect(constructs, stem).toHaveLength(1);
+    }
   });
 
   it('should match exactly the URLs Netlify serves each shell for', () => {

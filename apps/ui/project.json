@@ -207,7 +207,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "metadata": {
-        "description": "Critical-path budget gate (progressive loading guard G3 and shell invariant 7): measures each route class's interactive tier in the web client build (brotli bytes, requests, largest chunk) against the one `adaptive` entry of critical-budget.json, names any heavy module family (AI SDK, three.js, kernels, editor, telemetry) among the tier's module ids, and fails when a document may preload a kernel, wasm or worker asset. Every build is the adaptive app (adaptive app deployment mode W12). CI's build lane runs it whenever this app is affected."
+        "description": "Critical-path budget gate (progressive loading guard G3 and shell invariant 7): measures each route class's interactive tier in the web client build (brotli bytes, requests, largest chunk) against the one `adaptive` entry of critical-budget.json, names any heavy module family (AI SDK, three.js, kernels, editor, telemetry) among the tier's module ids, and fails when a document may preload a kernel, wasm or worker asset. It also holds the service worker's lists (shell invariant 8): the install list equals the generated boot tier and holds no pack, map, .data or metadata file, and no heavy-family chunk or stylesheet, wasm, worker or runtime asset beyond the declared boot workers' own files; the catalogue (the client output less those, the worker scripts and precompressed twins (.br, .gz)) equals the enumerated one and stays within its recorded files, bytes and brotli bytes under its own fractional catalogueLimits (offline PWA blueprint revision 6, OW1). Every build is the adaptive app (adaptive app deployment mode W12). CI's build lane runs it whenever this app is affected."
       },
       "dependsOn": ["build"],
       "inputs": [
@@ -220,7 +220,7 @@
           "env": "TAU_SERVICE_WORKER_KILL_SWITCH"
         },
         {
-          "dependentTasksOutputFiles": "apps/ui/build/{client-module-ids.json,service-worker-precache.json,client/.vite/manifest.json,client/assets/**,client/**/*.html}"
+          "dependentTasksOutputFiles": "apps/ui/build/{client-module-ids.json,service-worker-precache.json,service-worker-catalogue.json,client/**}"
         }
       ],
       "outputs": [],

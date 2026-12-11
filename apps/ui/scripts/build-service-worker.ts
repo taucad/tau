@@ -6,9 +6,11 @@
  * document exists. The precache list is generated, never hand-maintained: for each class of the route-class registry
  * the worker answers (`workerRouteClasses`), its document, every same-origin file the document references, the class's
  * interactive roots, and the modules the worker holds beyond them (`workerHeldRoots`: Settings), all expanded through
- * the Vite build manifest's static import graph and the stylesheets' `url()` references (fonts). Dynamic imports are
- * never followed, so no kernel, wasm or worker asset enters it; `check-critical-budget.mts` holds that on the output
- * (shell invariant 8).
+ * the Vite build manifest's static import graph and the stylesheets' `url()` references (fonts), and the file
+ * service's two worker bundles with their static imports (`bootWorkers`, offline PWA blueprint revision 6, OW1). That
+ * list is the boot tier the install holds. The catalogue (every file of the client output less maps, `.data`,
+ * metadata, the worker scripts and packs, in fill order) is written beside it (`build/service-worker-catalogue.json`);
+ * the worker does not fetch it yet. `check-critical-budget.mts` holds both on the output (shell invariant 8).
  *
  * The worker source is bundled with Workbox's runtime modules (esbuild), and Google Workbox's `injectManifest`
  * (`workbox-build`) writes the list into it, and each answered class's closure beside it
@@ -28,8 +30,22 @@ import { join } from 'node:path';
 import { build as bundle } from 'esbuild';
 import { injectManifest } from 'workbox-build';
 /* oxlint-disable no-restricted-imports -- Called from react-router.config.ts before app aliases exist. */
-import { collectPrecacheFiles, precacheEntries, precacheListFile } from './precache-list.ts';
-import type { ClientBuildView, PrecacheEntry, ViteManifest } from './precache-list.ts';
+import {
+  catalogueListFile,
+  collectCatalogueFiles,
+  readWasmSources,
+  collectPrecacheFiles,
+  listClientFiles,
+  precacheEntries,
+  precacheListFile,
+} from './precache-list.ts';
+import type {
+  CatalogueEntry,
+  ClientBuildView,
+  PrecacheDocument,
+  PrecacheEntry,
+  ViteManifest,
+} from './precache-list.ts';
 import type { WorkerRouteClass } from '../app/lib/route-classes.ts';
 /* oxlint-enable no-restricted-imports */
 
@@ -92,6 +108,47 @@ export const bundleServiceWorker = async (source: string, outfile: string): Prom
   });
 };
 
+/** What the worker is built with: its install list, each answered class's closure, and the catalogue. */
+export type ServiceWorkerLists = Readonly<{
+  /** The install list (the boot tier): what `__WB_MANIFEST` carries. */
+  files: readonly string[];
+  /** Each answered class's document and closure: what `__TAU_PRECACHE_CLASSES` carries. */
+  closures: Readonly<Record<string, readonly string[]>>;
+  /** The catalogue in fill order, written beside the client output ({@link catalogueListFile}). */
+  catalogue: readonly CatalogueEntry[];
+}>;
+
+/**
+ * The worker's lists for a build. The held roots and the boot workers join the install list and never a class's
+ * closure, so a file of theirs that fails at install never stops the worker answering a shell (FP1): the worker serves
+ * a class's document from its cache only while that closure is stored (`completeDocuments`).
+ *
+ * @param input - The answered documents, the client build (with its files), the held roots and the boot workers.
+ * @returns The lists.
+ */
+export const serviceWorkerLists = (input: {
+  readonly documents: readonly PrecacheDocument[];
+  readonly build: ClientBuildView;
+  readonly heldRoots?: readonly string[];
+  readonly bootWorkers?: readonly string[];
+}): ServiceWorkerLists => {
+  const files = collectPrecacheFiles(input.documents, input.build, {
+    heldRoots: input.heldRoots,
+    bootWorkers: input.bootWorkers,
+  });
+  const closures = Object.fromEntries(
+    input.documents.map((document) => [
+      document.document,
+      collectPrecacheFiles([document], input.build).filter((url) => url !== document.document),
+    ]),
+  );
+  return {
+    files,
+    closures,
+    catalogue: collectCatalogueFiles(input.build.files ?? [], files, readWasmSources(input.build)),
+  };
+};
+
 /**
  * Build the service worker into the client output.
  *
@@ -111,6 +168,11 @@ export const buildServiceWorker = async (options: {
    */
   readonly heldRoots?: readonly string[];
   /**
+   * Worker bundles the worker installs beyond the classes, by entry stem (`route-classes.ts` `bootWorkers`): each and
+   * its static imports join the precache list, never a class's closure.
+   */
+  readonly bootWorkers?: readonly string[];
+  /**
    * The kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH`, `build-environment.ts`): `workerSourcePath` is the retiring
    * worker (`app/offline/service-worker-kill-switch.ts`), bundled as it is, and the precache list is empty.
    */
@@ -122,6 +184,7 @@ export const buildServiceWorker = async (options: {
   if (options.killSwitch === true) {
     await bundleServiceWorker(options.workerSourcePath, resolvePath(serviceWorkerFile));
     writeFileSync(join(options.buildDirectory, precacheListFile), '[]\n');
+    writeFileSync(join(options.buildDirectory, catalogueListFile), '[]\n');
     return { entries: [], bytes: 0 };
   }
   const manifestPath = resolvePath('.vite/manifest.json');
@@ -135,18 +198,18 @@ export const buildServiceWorker = async (options: {
       existsSync(resolvePath(relativePath)) ? readFileSync(resolvePath(relativePath), 'utf8') : undefined,
     exists: (relativePath) => existsSync(resolvePath(relativePath)),
     manifest: JSON.parse(readFileSync(manifestPath, 'utf8')) as ViteManifest,
+    files: listClientFiles(clientDirectory),
   };
   const documents = options.classes.map((workerClass) => ({
     document: workerClass.document,
     roots: workerClass.routeClass.interactive ?? [],
   }));
-  const files = collectPrecacheFiles(documents, build, options.heldRoots);
-  const closures = Object.fromEntries(
-    documents.map((document) => [
-      document.document,
-      collectPrecacheFiles([document], build).filter((url) => url !== document.document),
-    ]),
-  );
+  const { files, closures, catalogue } = serviceWorkerLists({
+    documents,
+    build,
+    heldRoots: options.heldRoots,
+    bootWorkers: options.bootWorkers,
+  });
   const entries = precacheEntries(files, (relativePath) => Uint8Array.from(readFileSync(resolvePath(relativePath))));
 
   const staging = mkdtempSync(join(tmpdir(), 'tau-service-worker-'));
@@ -184,6 +247,7 @@ export const buildServiceWorker = async (options: {
     rmSync(staging, { recursive: true, force: true });
   }
   writeFileSync(join(options.buildDirectory, precacheListFile), `${JSON.stringify(entries, undefined, 2)}\n`);
+  writeFileSync(join(options.buildDirectory, catalogueListFile), `${JSON.stringify(catalogue, undefined, 2)}\n`);
   const bytes = files.reduce((total, url) => total + statSync(resolvePath(url.slice(1))).size, 0);
   return { entries, bytes };
 };

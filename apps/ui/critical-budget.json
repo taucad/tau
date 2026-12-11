@@ -1,5 +1,5 @@
 {
-  "$comment": "Guard G3 (scripts/check-critical-budget.mts): each route class's interactive tier on the web client build, in the one adaptive entry (adaptive app deployment mode W12; written from main with --write, gate G1). Growth past the tolerance fails, and so does landing under the budget by more than the ratchet margin until it is lowered (--write). Raising a budget names its reason in the commit.",
+  "$comment": "Guard G3 (scripts/check-critical-budget.mts): each route class's interactive tier on the web client build, in the one adaptive entry (adaptive app deployment mode W12; written from main with --write, gate G1). Growth past the tolerance fails, and so does landing under the budget by more than the ratchet margin until it is lowered (--write). Raising a budget names its reason in the commit. The catalogue entry is the service worker's catalogue (offline PWA blueprint revision 6, OW1): every file of the client output less maps, .data, metadata, the worker scripts, packs and precompressed twins (.br, .gz); files, bytes and brotli-5 bytes, held by its own catalogueLimits: tolerance and ratchetMargin are fractions applied alike to files, bytes and brotli bytes, so a few added docs pass and a whole family leaking in fails.",
   "tolerance": {
     "bytes": 0.01,
     "requests": 2
@@ -23,5 +23,14 @@
         "knownHeavy": {}
       }
     }
+  },
+  "catalogue": {
+    "files": 2398,
+    "bytes": 208969183,
+    "brotliBytes": 59403622
+  },
+  "catalogueLimits": {
+    "tolerance": 0.03,
+    "ratchetMargin": 0.1
   }
 }

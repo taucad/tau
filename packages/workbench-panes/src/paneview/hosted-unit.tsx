@@ -20,6 +20,13 @@ const noStageEntry = (): string | undefined => undefined;
  *
  * @param entryPath - The entry's project-relative path.
  * @returns The file name.
+ * @public
+ * @example <caption>Name a model.</caption>
+ * ```typescript
+ * import { unitName } from '@taucad/workbench-panes/paneview/hosted-unit';
+ *
+ * unitName('parts/lid.ts'); // 'lid.ts'
+ * ```
  */
 export const unitName = (entryPath: string): string => entryPath.slice(entryPath.lastIndexOf('/') + 1) || entryPath;
 
@@ -28,6 +35,13 @@ export const unitName = (entryPath: string): string => entryPath.slice(entryPath
  *
  * @param entryPath - The entry's project-relative path.
  * @returns The folder, as a row's description.
+ * @public
+ * @example <caption>Describe a model's place.</caption>
+ * ```typescript
+ * import { unitFolder } from '@taucad/workbench-panes/paneview/hosted-unit';
+ *
+ * unitFolder('parts/lid.ts'); // 'parts'
+ * ```
  */
 export const unitFolder = (entryPath: string): string => {
   const slash = entryPath.lastIndexOf('/');
@@ -37,15 +51,19 @@ export const unitFolder = (entryPath: string): string => {
 /**
  * An entry's file icon from the host, else a generic file glyph.
  *
- * @param props - The entry.
- * @returns The icon.
+ * @param props - Names the entry whose file type picks the glyph.
+ * @returns The host's glyph for that file type, or a generic file glyph.
  */
 function UnitIcon({ entryPath }: { readonly entryPath: string }): ReactNode {
   const { renderUnitIcon } = useWorkbenchPanesHost();
   return renderUnitIcon?.(entryPath) ?? <FileGlyph aria-hidden className='size-4 shrink-0 text-muted-foreground' />;
 }
 
-/** A request to show a model, such as a reveal from a part's menu; a new object is a new request. */
+/**
+ * A request to show a model, such as a reveal from a part's menu; a new object is a new request.
+ *
+ * @public
+ */
 export type HostedUnitRequest = { readonly entryPath: string };
 
 /**
@@ -141,6 +159,13 @@ function HostedUnitPicker({
  * @param props - The models (main first, at least one), what the pill's page says they are shown for, the latest
  * request to show one, and the body for the shown model.
  * @returns The hosted pane body.
+ * @public
+ * @example <caption>Show one model's logs under a phone drawer's header.</caption>
+ * ```tsx
+ * <HostedUnitPane units={units} description='Choose the model whose logs to show.'>
+ *   {({ entryPath }) => <Logs entryPath={entryPath} />}
+ * </HostedUnitPane>
+ * ```
  */
 export function HostedUnitPane({
   units,

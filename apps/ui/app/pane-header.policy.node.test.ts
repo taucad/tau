@@ -98,7 +98,10 @@ const flaggedPaneBodies: ReadonlyArray<readonly [MobilePanelId, string]> = [
  * Bodies under `MobilePane` that have pane actions, which they hand to the drawer bar's ⋯ (`PaneHeaderMenuFill`) while
  * the header hosts them, in place of a toolbar under the header. Paths are relative to `apps/ui/app`.
  */
-const hostedMenuBodies: readonly string[] = ['routes/w.$workspace.$project/chat-console.tsx'];
+const hostedMenuBodies: readonly string[] = [
+  'routes/w.$workspace.$project/chat-console.tsx',
+  'routes/w.$workspace.$project/chat-kernel-traces.tsx',
+];
 
 /** What only the pane header itself may name; a hand-built header in a drawer needs at least one. */
 const headerOnlyTokens: readonly string[] = [

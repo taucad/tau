@@ -5,6 +5,7 @@ import type { TelemetrySpanRecord } from '@taucad/runtime';
 import type { ActorRefFrom } from 'xstate';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { PaneHeaderSlot, PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { GeometryUnitTiming } from '#routes/w.$workspace.$project/chat-kernel-timing.js';
 import {
   clearRendererSpans,
@@ -207,6 +208,35 @@ describe('GeometryUnitTiming', () => {
     const toolbar = screen.getByRole('button', { name: 'Filter spans' }).closest('.border-border');
     expect(toolbar).toHaveClass('border-b');
     expect(toolbar).not.toHaveClass('border-y');
+  });
+
+  it('folds the trace controls behind a hosting drawer bar’s ⋯ with no toolbar row (Rules 6a and 14)', async () => {
+    render(
+      <TooltipProvider>
+        <PaneHeaderSlots>
+          <header data-testid='host-header'>
+            <PaneHeaderSlot name='end' />
+          </header>
+          <GeometryUnitTiming cadRef={actor()} query='' />
+        </PaneHeaderSlots>
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByRole('radio', { name: 'Timeline' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filter spans' })).not.toBeInTheDocument();
+    const more = await screen.findByRole('button', { name: 'More Telemetry actions' });
+    expect(screen.getByTestId('host-header')).toContainElement(more);
+
+    fireEvent.keyDown(more, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: /^Filter spans/u })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Display' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Export trace' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Collapse all spans' })).toBeInTheDocument();
+    const view = screen.getByRole('menuitem', { name: /^View/u });
+    expect(view).toHaveTextContent('Trace');
+    fireEvent.click(view);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Timeline' }));
+    expect(screen.getByRole('tree', { name: 'Telemetry trace timeline' })).toBeInTheDocument();
   });
 
   it('keeps the trace the user pinned after the machine has evicted its spans', () => {

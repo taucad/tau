@@ -42,7 +42,7 @@ The document client opens synchronously with `client.open({ source })`, selects 
 
 ## Network behaviour
 
-The circuit uses the local autorouter and no parts engine. The board view downloads each `cadModel` on `modelcdn.tscircuit.com` once, without credentials, into the project's asset store; with `parts: 'local'` (the locked profile) it only reads the store. Other URLs are never requested: each attempt, and each unknown `kicad:` or `jlcpcb:` reference, becomes a `warning`.
+The kernel uses the local autorouter and no parts engine. Each `cadModel` on `modelcdn.tscircuit.com`, and each `kicad:` footprint outside the bundled pack with its STEP model from `kicad-mod-cache.tscircuit.com`, downloads once into the project's asset store, which pins it; `parts: 'local'` (locked profile) only reads it. Other URLs, missing footprints and `jlcpcb:` references become warnings.
 
 ## Install
 

@@ -566,7 +566,9 @@ describe('TscircuitKernel', () => {
         expect.objectContaining({
           code: 'RUNTIME',
           severity: 'warning',
-          message: expect.stringContaining("not in Tau's local KiCad pack"),
+          message: expect.stringContaining(
+            'KiCad footprint "Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm" is not in Tau\'s KiCad pack or the project\'s asset store',
+          ),
           details: expect.objectContaining({ producer: 'tscircuit' }),
         }),
       );
@@ -821,9 +823,9 @@ describe('TscircuitKernel', () => {
       expect((terminal.max[0]! + terminal.min[0]!) / 2).toBeCloseTo(10, 0);
     });
 
-    it('never fetches a kicad: footprint outside the pack or a model on another host, even when parts are online', async () => {
+    it('requests a kicad: footprint outside the pack from kicad-mod-cache only, and never a model on another host', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const online = vi.fn(async (input: string | URL | Request) => {
+      const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         throw new Error(`unexpected request ${url}`);
       });
@@ -857,14 +859,24 @@ describe('TscircuitKernel', () => {
 
       expect(outcome.superseded).toBe(false);
       const result = outcome.superseded ? undefined : outcome.rendering;
-      expect(online).not.toHaveBeenCalled();
-      // A host other than tscircuit's model CDN is never requested.
+      // Only the footprint's `.kicad_mod` on tscircuit's KiCad library cache: a host other than tscircuit's is never
+      // requested.
+      expect(
+        online.mock.calls.map(([input]) =>
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+        ),
+      ).toEqual(['https://kicad-mod-cache.tscircuit.com/Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm.kicad_mod']);
       expect(result?.success && result.issues).toContainEqual(
         expectPlaceholderWarning('U2', 'example.invalid', 'host-not-allowed'),
       );
-      // KiCad footprints outside the pack are not downloaded: the part reports it and stays unplaced.
+      // The failed download is reported and leaves the part unplaced.
       expect(
-        result?.success && result.issues.some(({ message }) => message.includes("not in Tau's local KiCad pack")),
+        result?.success &&
+          result.issues.some(({ message }) =>
+            message.includes(
+              'KiCad footprint "Package_SO/SOIC-20W_7.5x12.8mm_P1.27mm" could not be downloaded from kicad-mod-cache.tscircuit.com: the request failed.',
+            ),
+          ),
       ).toBe(true);
     });
 
@@ -1099,7 +1111,7 @@ describe('TscircuitKernel', () => {
     it('should download models from the model CDN when online and replace one that fails to load', async () => {
       const urlOf = (input: string | URL | Request) =>
         typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      const online = vi.fn(async (input: string | URL | Request) => {
+      const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
         const url = urlOf(input);
         if (url === `${cdn}/good.obj`) {
           return new Response(triangleObject);

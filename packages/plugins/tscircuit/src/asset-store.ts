@@ -14,8 +14,9 @@
  *
  * A download goes only to an admitted host over HTTPS, with no credentials and no referrer; it refuses redirects, is
  * bounded by a timeout and a size cap, runs at most `concurrency` at a time per project, is shared by every render that
- * needs the same URL, and stops when every render waiting on it is cancelled. Assets are 3D models for now; footprints
- * become further kinds of the same store.
+ * needs the same URL, and stops when every render waiting on it is cancelled. Assets are 3D models (`model`) and KiCad
+ * footprints (`kicad-footprint`). A KiCad footprint host is mutable, so the stored record is what pins a footprint: a
+ * stored URL is never requested again.
  */
 
 import { sha256Bytes, sha256String } from '@taucad/runtime/kernel';
@@ -25,14 +26,26 @@ import { normalizeModelUrl, withoutCachebust } from '#model-resolver.js';
 /** The store's directory in the project filesystem. */
 export const assetStoreRoot = 'node_modules/.tau-tscircuit';
 
-/** The hosts the kernel downloads 3D models from, over HTTPS only (blueprint R3, D9): tscircuit's model CDN. @public */
-export const modelHosts: readonly string[] = ['modelcdn.tscircuit.com'];
+/** The model CDN of tscircuit: any 3D model on it is admitted. */
+const modelHost = 'modelcdn.tscircuit.com';
+
+/**
+ * The KiCad library cache of tscircuit, which `@tscircuit/eval` resolves `kicad:` footprints from: only a
+ * `/<Library>/<Footprint>.kicad_mod` footprint and its `.step` model are admitted.
+ */
+const kicadHost = 'kicad-mod-cache.tscircuit.com';
+
+/**
+ * The hosts the kernel downloads part assets from, over HTTPS only (blueprint R3, D9): tscircuit's model CDN and its
+ * KiCad library cache. The kernel's `permissions.network` and the web CSP list exactly these.
+ */
+export const assetHosts: readonly string[] = [modelHost, kicadHost];
 
 /** Download bounds. Mutable only so tests can shorten the timeout. */
 export const acquisitionLimits = { timeoutMilliseconds: 15_000, maximumBytes: 32 * 1024 * 1024, concurrency: 4 };
 
-/** What kind of asset a record holds. */
-export type AssetKind = 'model';
+/** What kind of asset a record holds: a 3D model, or a KiCad `.kicad_mod` footprint. */
+export type AssetKind = 'model' | 'kicad-footprint';
 
 /** The filesystem calls the store makes, all on canonical root-relative paths. */
 export type AssetFileSystem = {
@@ -79,19 +92,83 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export const canonicalAssetUrl = (url: string): string => normalizeModelUrl(withoutCachebust(url));
 
+/** A KiCad library or footprint name: KiCad's own characters, never a dot segment or another path separator. */
+const kicadSegment = /^[\w+,-][\w.+,-]{0,127}$/u;
+
+/** Where Tau downloads a `kicad:` footprint from: tscircuit's KiCad library cache. */
+export type KicadFootprintUrls = {
+  /** `Library/Footprint`. */
+  readonly name: string;
+  /** The `.kicad_mod` footprint. */
+  readonly footprint: string;
+  /** Its STEP model, the URL `@tscircuit/eval` gives the part as `cadModel.stepUrl`. */
+  readonly model: string;
+};
+
 /**
- * Whether the kernel may download a model from this URL: HTTPS, an admitted host, no credentials and no port.
- * @param url - A model reference.
- * @returns True for a URL on {@link modelHosts}.
+ * The URLs Tau downloads a `kicad:` footprint from, as `@tscircuit/eval` names them on tscircuit's KiCad library cache.
+ * @param reference - The name after `kicad:`: `Library/Footprint`, or KiCad's own `Library:Footprint`.
+ * @returns The URLs, or `undefined` for a name that is not one library and one footprint (it is never requested).
  */
-export const isAdmittedModelUrl = (url: string): boolean => {
+export const kicadFootprintUrls = (reference: string): KicadFootprintUrls | undefined => {
+  // KiCad writes `Library:Footprint`; the cache's paths are `Library/Footprint`.
+  const name = reference.replace(':', '/');
+  const segments = name.split('/');
+  if (segments.length !== 2 || !segments.every((segment) => kicadSegment.test(segment))) {
+    return undefined;
+  }
+  const base = `https://${kicadHost}/${name}`;
+  return { name, footprint: `${base}.kicad_mod`, model: `${base}.step` };
+};
+
+/** The KiCad file a URL on the KiCad library cache names exactly, as {@link kicadFootprintUrls} spells it. */
+const kicadFileOf = (url: URL): 'kicad_mod' | 'step' | undefined => {
+  const match = /^\/(.+)\.(kicad_mod|step)$/u.exec(url.pathname);
+  if (!match || url.search !== '' || url.hash !== '') {
+    return undefined;
+  }
+  const [, path = '', extension] = match;
+  let name: string;
   try {
-    const { protocol, hostname, username, password, port } = new URL(url);
-    return protocol === 'https:' && username === '' && password === '' && port === '' && modelHosts.includes(hostname);
+    name = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  const urls = kicadFootprintUrls(name);
+  const file = extension === 'kicad_mod' ? 'kicad_mod' : 'step';
+  return urls && new URL(file === 'step' ? urls.model : urls.footprint).href === url.href ? file : undefined;
+};
+
+/**
+ * Whether the kernel may download an asset of this kind from this URL: HTTPS without credentials or a port, and for a
+ * model any URL on the model CDN or a KiCad footprint's STEP model, for a KiCad footprint only its `.kicad_mod` file.
+ * @param url - A canonical asset URL.
+ * @param kind - The asset's kind.
+ * @returns True for an admitted URL.
+ */
+export const isAdmittedAssetUrl = (url: string, kind: AssetKind): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
   } catch {
     return false;
   }
+  const { protocol, hostname, username, password, port } = parsed;
+  if (protocol !== 'https:' || username !== '' || password !== '' || port !== '') {
+    return false;
+  }
+  if (hostname === kicadHost) {
+    return kicadFileOf(parsed) === (kind === 'model' ? 'step' : 'kicad_mod');
+  }
+  return kind === 'model' && hostname === modelHost;
 };
+
+/**
+ * Whether the kernel may download a 3D model from this URL ({@link isAdmittedAssetUrl}).
+ * @param url - A model reference.
+ * @returns True for a model on {@link assetHosts} that the kernel downloads.
+ */
+export const isAdmittedModelUrl = (url: string): boolean => isAdmittedAssetUrl(url, 'model');
 
 /**
  * The record path of a canonical URL.
@@ -102,9 +179,11 @@ export const assetRecordPath = async (url: string): Promise<string> =>
   `${assetStoreRoot}/requests/${await sha256String(url)}.json`;
 
 const literalUrls = new RegExp(
-  String.raw`(["'\x60])(https://(?:${modelHosts.map((host) => host.replaceAll('.', String.raw`\.`)).join('|')})/[^"'\x60\\\s]*)\1`,
+  String.raw`(["'\x60])(https://(?:${assetHosts.map((host) => host.replaceAll('.', String.raw`\.`)).join('|')})/[^"'\x60\\\s]*)\1`,
   'gu',
 );
+
+const literalKicadNames = /(["'\u0060])kicad:([^"'\u0060\\\s]+)\1/gu;
 
 /**
  * The record paths of the admitted model URLs a bundle names as string literals, for the kernel's dependency list.
@@ -119,6 +198,23 @@ export const assetRecordPathsIn = async (code: string): Promise<string[]> => {
   return [...new Set(paths)].sort();
 };
 
+/**
+ * The `kicad:` footprints a bundle names as string literals (`footprint="kicad:Library/Footprint"`), each with its
+ * download URLs; a name {@link kicadFootprintUrls} refuses is left out.
+ * @param code - Bundled module code.
+ * @returns The footprints, without duplicates.
+ */
+export const kicadFootprintsIn = (code: string): KicadFootprintUrls[] => {
+  const footprints = new Map<string, KicadFootprintUrls>();
+  for (const match of code.matchAll(literalKicadNames)) {
+    const urls = kicadFootprintUrls(match[2] ?? '');
+    if (urls) {
+      footprints.set(urls.name, urls);
+    }
+  }
+  return [...footprints.values()];
+};
+
 // =============================================================================
 // Reading
 // =============================================================================
@@ -126,6 +222,7 @@ export const assetRecordPathsIn = async (code: string): Promise<string[]> => {
 const readStored = async (
   filesystem: AssetFileSystem,
   url: string,
+  kind: AssetKind,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mediaType: string } | undefined> => {
   const path = await assetRecordPath(url);
   if (!(await filesystem.exists(path))) {
@@ -135,6 +232,7 @@ const readStored = async (
   if (
     !isRecord(record) ||
     record['url'] !== url ||
+    record['kind'] !== kind ||
     typeof record['sha256'] !== 'string' ||
     !digestPattern.test(record['sha256']) ||
     typeof record['mediaType'] !== 'string'
@@ -363,8 +461,11 @@ const writeStored = async (
 
 /** A render's view of the project asset store. */
 export type AssetStore = {
-  /** The stored bytes of a model URL, downloading them first when the store may; never a request to another host. */
-  lookup(url: string): Promise<AssetOutcome>;
+  /**
+   * The stored bytes of an asset URL (a 3D model unless `kind` says otherwise), downloading them first when the store
+   * may; never a request to a URL {@link isAdmittedAssetUrl} refuses for that kind.
+   */
+  lookup(url: string, kind?: AssetKind): Promise<AssetOutcome>;
   /** End the render's telemetry span: hits, misses, downloads and failures, by count only. */
   report(): void;
 };
@@ -385,7 +486,7 @@ export const createAssetStore = (options: {
   const answers = new Map<string, Promise<AssetOutcome>>();
   const counts = { hits: 0, misses: 0, downloads: 0, failures: 0, bytes: 0 };
 
-  const acquireAsset = async (url: string): Promise<AssetOutcome> => {
+  const acquireAsset = async (url: string, kind: AssetKind): Promise<AssetOutcome> => {
     const downloads = downloadsOf(filesystem);
     let pending = downloads.pending.get(url);
     if (!pending) {
@@ -396,7 +497,7 @@ export const createAssetStore = (options: {
             download(url, fetchImpl, controller.signal),
           );
           try {
-            await writeStored(filesystem, { kind: 'model', url, mediaType: asset.mediaType }, asset.bytes);
+            await writeStored(filesystem, { kind, url, mediaType: asset.mediaType }, asset.bytes);
           } catch {
             // A read-only project still renders the downloaded bytes; the next render downloads them again.
           }
@@ -408,7 +509,7 @@ export const createAssetStore = (options: {
       pending = { controller, promise, waiters: 0 };
       downloads.pending.set(url, pending);
     }
-    const span = tracer?.startSpan('tscircuit.asset.download', { kind: 'model', host: new URL(url).hostname });
+    const span = tracer?.startSpan('tscircuit.asset.download', { kind, host: new URL(url).hostname });
     try {
       const asset = await waitFor(pending, signal);
       counts.downloads++;
@@ -424,13 +525,13 @@ export const createAssetStore = (options: {
     }
   };
 
-  const answer = async (url: string): Promise<AssetOutcome> => {
-    if (!isAdmittedModelUrl(url)) {
+  const answer = async (url: string, kind: AssetKind): Promise<AssetOutcome> => {
+    if (!isAdmittedAssetUrl(url, kind)) {
       return { kind: 'missing' };
     }
     let stored: Awaited<ReturnType<typeof readStored>>;
     try {
-      stored = await readStored(filesystem, url);
+      stored = await readStored(filesystem, url, kind);
     } catch {
       signal.throwIfAborted();
       stored = undefined;
@@ -443,16 +544,17 @@ export const createAssetStore = (options: {
       counts.misses++;
       return { kind: 'missing' };
     }
-    return acquireAsset(url);
+    return acquireAsset(url, kind);
   };
 
   return {
-    async lookup(reference) {
+    async lookup(reference, kind = 'model') {
       const url = canonicalAssetUrl(reference);
-      let outcome = answers.get(url);
+      const key = `${kind} ${url}`;
+      let outcome = answers.get(key);
       if (!outcome) {
-        outcome = answer(url);
-        answers.set(url, outcome);
+        outcome = answer(url, kind);
+        answers.set(key, outcome);
       }
       return outcome;
     },

@@ -11,6 +11,7 @@ import { projectUrl } from '@taucad/files-ui/utils/project-url.utils';
 import { homeProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import { createModuleWorker } from '@taucad/ui-core/lib/worker-factory';
+import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
 
 /** Same shape the project-creation-location fixture accepts: one OPFS directory name. */
 const validWorkspaceFixture = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
@@ -131,6 +132,68 @@ const mainEntryPathFor = (fixture: string | undefined): string =>
         : fixture === 'preview-mixed'
           ? 'public/models/preview-mixed.js'
           : 'public/models/honeycomb.js';
+
+/**
+ * A desktop arrangement for the one-thing-at-a-time check (Mobile UI Policy, Rule 14; `?layout=desktop-arrangement`):
+ * the viewer split between two models' views, and the workbench split between utility tabs, a file with a utility tab
+ * and a launcher (an empty group). A phone shows one thing of each and never rewrites these bytes, which the page keeps
+ * on `globalThis.__tauE2eSeededLayout` for the check to compare after its visit.
+ */
+const desktopArrangementLayout = 'desktop-arrangement';
+
+const buildDesktopArrangement = (
+  mainEntryPath: string,
+): Readonly<{ files: Record<string, { content: Uint8Array<ArrayBuffer> }>; layout: string }> => {
+  const views = [
+    ['arrangement-main', mainEntryPath],
+    ['arrangement-second', 'public/models/nested/strainer.js'],
+  ] as const;
+  const layout = workbenchRecords.layout.serialize(
+    workbenchRecords.layout.schema.parse({
+      version: 1,
+      lanes: { chat: false, workbench: true },
+      viewer: {
+        kind: 'split',
+        direction: 'row',
+        children: views.map(([view]) => ({ kind: 'group', tabs: [{ kind: 'view', view }] })),
+      },
+      workbench: {
+        kind: 'split',
+        direction: 'row',
+        children: [
+          {
+            kind: 'group',
+            tabs: [
+              { kind: 'pane', pane: 'parameters' },
+              { kind: 'pane', pane: 'model' },
+              { kind: 'pane', pane: 'kinematics' },
+              { kind: 'pane', pane: 'export' },
+            ],
+            active: 0,
+          },
+          {
+            kind: 'group',
+            tabs: [
+              { kind: 'file', path: 'public/models/honeycomb.js' },
+              { kind: 'pane', pane: 'details' },
+            ],
+            active: 0,
+          },
+          { kind: 'group', tabs: [] },
+        ],
+      },
+    }),
+  );
+  const files: Record<string, { content: Uint8Array<ArrayBuffer> }> = {
+    [workbenchPaths.layout]: { content: encode(layout) },
+  };
+  for (const [view, entryPath] of views) {
+    files[workbenchPaths.view(view)] = {
+      content: encode(workbenchRecords.view.serialize(workbenchRecords.view.schema.parse({ version: 1, entryPath }))),
+    };
+  }
+  return { files, layout };
+};
 
 const mebibyte = 1024 * 1024;
 
@@ -480,6 +543,7 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
    * fixture that needs branches has to be able to open the composer without
    * also starting an agent run. */
   const chatOpen = searchParameters.get('chat') === '1';
+  const isDesktopArrangement = searchParameters.get('layout') === desktopArrangementLayout;
   const [error, setError] = React.useState<string | undefined>(undefined);
   const seedStarted = React.useRef(false);
 
@@ -515,6 +579,7 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
       __tauE2eReleaseProjectFile: releaseProjectFile,
     });
 
+    const arrangement = isDesktopArrangement ? buildDesktopArrangement(mainEntryPathFor(mainFixture)) : undefined;
     const seed = async (): Promise<void> => {
       try {
         const location = await resolveLocation();
@@ -542,6 +607,7 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
             ...(mainFixture === 'touch-parameters'
               ? { [touchParametersPath]: { content: encode(touchParametersModel) } }
               : {}),
+            ...arrangement?.files,
           },
           ...(seededPrompt === undefined
             ? {}
@@ -560,6 +626,9 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
             },
           },
         });
+        if (arrangement !== undefined) {
+          Object.assign(globalThis, { __tauE2eSeededLayout: arrangement.layout });
+        }
         void navigate(projectUrl(project.slugs));
       } catch (seedError) {
         setError(seedError instanceof Error ? seedError.message : String(seedError));
@@ -567,7 +636,7 @@ const ProjectFileTreeDebugRoute = (): React.JSX.Element => {
     };
 
     void seed();
-  }, [connectWorkspace, createProject, mainFixture, navigate, workspaceFixture]);
+  }, [connectWorkspace, createProject, isDesktopArrangement, mainFixture, navigate, workspaceFixture]);
 
   if (error) {
     return (

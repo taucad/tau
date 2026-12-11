@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { KernelPackStore, PrepareOutcome } from '#offline/kernel-pack-store.js';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
+import type { KernelPackStore } from '#offline/kernel-pack-store.js';
 import {
   createRestoreGate,
   fetchKernelAssetIndex,
@@ -192,21 +194,20 @@ describe('the kernel asset index fetch (KA5)', () => {
 });
 
 describe('the update rule (KA5)', () => {
-  const storeWith = (pinned: readonly string[]): KernelPackStore & { prepared: string[]; closed: boolean } => {
+  const storeWith = (
+    pinned: readonly string[],
+  ): MockProxy<KernelPackStore> & { prepared: string[]; closed: boolean } => {
     const prepared: string[] = [];
-    const store = {
-      prepared,
-      closed: false,
-      pinnedKernels: async () => pinned,
-      prepare: async (kernel: string): Promise<PrepareOutcome> => {
-        prepared.push(kernel);
-        return { status: 'ready', kernel };
-      },
-      close: () => {
-        store.closed = true;
-      },
-    };
-    return store as unknown as KernelPackStore & { prepared: string[]; closed: boolean };
+    const store = Object.assign(mock<KernelPackStore>(), { prepared, closed: false });
+    store.pinnedKernels.mockResolvedValue(pinned);
+    store.update.mockImplementation(async (kernel) => {
+      prepared.push(kernel);
+      return { status: 'ready', kernel };
+    });
+    store.close.mockImplementation(() => {
+      store.closed = true;
+    });
+    return store;
   };
 
   it('should prepare every pinned kernel for the new build, in turn, and close the store', async () => {
@@ -226,6 +227,25 @@ describe('the update rule (KA5)', () => {
       { status: 'ready', kernel: 'replicad' },
     ]);
     expect(store.closed).toBe(true);
+  });
+
+  it('should leave out a kernel removed since the pins were listed, which its update never pins again', async () => {
+    const store = storeWith(['openscad', 'replicad']);
+    store.update.mockImplementation(async (kernel) => {
+      store.prepared.push(kernel);
+      return kernel === 'openscad' ? undefined : { status: 'ready', kernel };
+    });
+
+    const outcomes = await updatePinnedKernels({
+      onLine: () => true,
+      saveData: () => false,
+      hasPins: async () => true,
+      open: () => store,
+    });
+
+    expect(store.prepare).not.toHaveBeenCalled();
+    expect(store.prepared).toEqual(['openscad', 'replicad']);
+    expect(outcomes).toEqual([{ status: 'ready', kernel: 'replicad' }]);
   });
 
   it('should open nothing with no pin, offline, or under Save-Data, where the Kernels section asks', async () => {
@@ -249,18 +269,16 @@ describe('the page’s update trigger (KA5)', () => {
     const open = vi.fn((): KernelPackStore => {
       const build = deployed;
       fetched.push(build);
-      const store = {
-        pinnedKernels: async () => ['replicad'],
-        prepare: async (kernel: string): Promise<PrepareOutcome> => {
-          if (build === 'build-1') {
-            await held.promise;
-          }
-          prepared.push(`${kernel}@${build}`);
-          return { status: 'ready', kernel };
-        },
-        close: () => undefined,
-      };
-      return store as unknown as KernelPackStore;
+      const store = mock<KernelPackStore>();
+      store.pinnedKernels.mockResolvedValue(['replicad']);
+      store.update.mockImplementation(async (kernel) => {
+        if (build === 'build-1') {
+          await held.promise;
+        }
+        prepared.push(`${kernel}@${build}`);
+        return { status: 'ready', kernel };
+      });
+      return store;
     });
     // The bootstrap opens no page store; only the update rule opens one.
     const hasPins = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);

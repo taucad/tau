@@ -48,7 +48,8 @@
  *   `never-sealed` for a pinned pack with no seal of any build (cancelled, failed or interrupted). Neither of the last
  *   two starts anything. `other-build` and the update are judged against the pointer's build. A restore, once it
  *   holds the pack lock, goes on only while the pin and a receipt of the closure's identity still exist: a kernel
- *   removed while it waited stays removed, and it settles writing nothing.
+ *   removed while it waited stays removed, and it settles writing nothing. The update rule's prepare (`update`) goes
+ *   on only while the pin exists, so it never pins a kernel removed since the rule listed the pins.
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
  *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
@@ -288,6 +289,12 @@ export type KernelPackStoreOptions = Readonly<{
 export type KernelPackStore = Readonly<{
   /** Pin and install; joins an install of the same pack running in this tab or another. */
   prepare: (kernel: string, options?: Readonly<{ signal?: AbortSignal }>) => Promise<PrepareOutcome>;
+  /**
+   * The update rule's prepare of a pinned kernel: as `prepare`, but it never pins. A kernel whose pin is gone by the
+   * time its install holds the pack lock (removed in any tab, `remove` takes that lock) settles writing nothing, and
+   * the result is `undefined`; a declined data-saver question stays.
+   */
+  update: (kernel: string) => Promise<PrepareOutcome | undefined>;
   /** The kernel's row, re-checked file by file; a pinned, sealed pack missing a precache file starts the installer. */
   status: (kernel: string, options?: Readonly<{ interactive?: boolean }>) => Promise<KernelPackState>;
   /** The kernels pinned on this device, sorted. */
@@ -320,13 +327,20 @@ type ClosureFile = KernelPackFile & Readonly<{ pack: string; key: string }>;
 type Stores = Readonly<{ blobs: Cache; precache: PrecacheReader | undefined }>;
 
 /**
- * One install attempt: the index it installs from, its cancel signal, whether it is a status read's restore, and the
- * files it wrote, which a quota failure releases.
+ * Why an install runs: the person's prepare (`prepare`), a status read's restore (`restore`) or the update rule's
+ * prepare of a pinned kernel (`update`). A restore or an update whose pin is gone by the time it holds the pack lock
+ * writes nothing.
+ */
+type Purpose = 'prepare' | 'restore' | 'update';
+
+/**
+ * One install attempt: the index it installs from, its cancel signal, why it runs, and the files it wrote, which a
+ * quota failure releases.
  */
 type Attempt = Readonly<{
   index: KernelPackIndex;
   signal: AbortSignal | undefined;
-  restore: boolean;
+  purpose: Purpose;
   written: string[];
 }>;
 
@@ -778,12 +792,12 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   /**
    * Whether an install goes on, and why it downloads: a restore, the update of a pinned pack sealed for another build,
-   * or neither. A restore whose pin or seal of this closure is gone (removed while it waited for the lock) stops with
-   * no outcome. An install whose index is not the pointer's, over a pin or receipt of the pointer's build, stops
+   * or neither. A restore whose pin or seal of this closure is gone, or an update whose pin is gone (removed while it
+   * waited for the lock), stops with no outcome. An install whose index is not the pointer's, over a pin or receipt of the pointer's build, stops
    * `blocked` as `superseded`; only one whose index is the pointer's is an update.
    */
   const decide = (
-    restore: boolean,
+    purpose: Purpose,
     closure: KernelPackClosure,
     found: Readonly<{
       kernel: string;
@@ -801,7 +815,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       const message = `A newer build has pinned or installed ${kernel}; reload to use it.`;
       return { stop: true, outcome: { status: 'blocked', kernel, reason: 'superseded', message } };
     }
-    if (restore) {
+    if (purpose === 'update' && pin === undefined) {
+      return { stop: true, outcome: undefined };
+    }
+    if (purpose === 'restore') {
       return pin === undefined || receipt?.identity !== closure.identity
         ? { stop: true, outcome: undefined }
         : { stop: false, reason: 'restore' };
@@ -840,7 +857,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
     const pin = await readJson<Pin>(stores.state, stateKey('pins', kernel));
     const pointer = await pointerBuild(stores.state);
-    const decision = decide(attempt.restore, closure, { kernel, build: index.build, pointer, pin, receipt });
+    const decision = decide(attempt.purpose, closure, { kernel, build: index.build, pointer, pin, receipt });
     if (decision.stop) {
       return decision.outcome;
     }
@@ -1166,12 +1183,15 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return outcome;
   };
 
-  /** Prepare a kernel; `undefined` only for a restore that found its kernel removed and settled writing nothing. */
+  /**
+   * Prepare a kernel; `undefined` only for a restore or an update that found its kernel removed and settled writing
+   * nothing.
+   */
   const prepareWith = async (
     kernel: string,
-    prepareOptions: Readonly<{ signal?: AbortSignal; restore: boolean }>,
+    prepareOptions: Readonly<{ signal?: AbortSignal; purpose: Purpose }>,
   ): Promise<PrepareOutcome | undefined> => {
-    const { signal, restore } = prepareOptions;
+    const { signal, purpose } = prepareOptions;
     const resolved = await context;
     if (resolved === undefined) {
       return settle({ status: 'failed', kernel, code: 'OFFLINE', message: noIndex });
@@ -1206,7 +1226,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
           ? { status: 'blocked', kernel, reason: 'unsupported-target', message: `${kernel} has no pack for this host.` }
           : await locks.request(kernelPackLockName(kernel), lockOptions, async () =>
               locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () =>
-                install(kernel, closure, { index, signal, restore, written }),
+                install(kernel, closure, { index, signal, purpose, written }),
               ),
             );
     } catch (error) {
@@ -1238,7 +1258,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         // Recorded still: the next activation, remove or settled install runs it.
       }
     })();
-    // A withdrawn restore reported no progress, so no tab waits on its outcome.
+    // A withdrawn restore or update reported no progress, so no tab waits on its outcome.
     return outcome === undefined ? undefined : settle(outcome);
   };
   const prepare = async (
@@ -1250,10 +1270,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     await state.delete(stateKey('declined', kernel));
     const outcome = await prepareWith(kernel, {
       ...(prepareOptions?.signal === undefined ? {} : { signal: prepareOptions.signal }),
-      restore: false,
+      purpose: 'prepare',
     });
     if (outcome === undefined) {
-      throw new Error('Only a restore withdraws.');
+      throw new Error('Only a restore or an update withdraws.');
     }
     return outcome;
   };
@@ -1262,7 +1282,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const restoring = new Map<string, Promise<void>>();
   const runRestore = async (kernel: string): Promise<void> => {
     try {
-      await prepareWith(kernel, { restore: true });
+      await prepareWith(kernel, { purpose: 'restore' });
     } catch {
       // The restore's outcome is the next status read's to report; nothing awaits this one.
     } finally {
@@ -1411,6 +1431,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   return {
     prepare,
+    update: async (kernel) => prepareWith(kernel, { purpose: 'update' }),
     status,
     pinnedKernels: async () => {
       const kernels = await pinnedKernels(await storage.open(kernelStateCacheName));

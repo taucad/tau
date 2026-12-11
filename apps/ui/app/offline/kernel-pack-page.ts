@@ -16,7 +16,7 @@
  * gate records the cause the section shows (starting, waiting for your answer, declined, offline).
  *
  * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
- * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn; until
+ * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn (`update`, which never pins one removed meanwhile); until
  * a new pack seals the store reports it `on-device` with reason `other-build`, and `downloading` with reason `update`
  * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3). A worker that installs
  * while the rule runs runs it again once it ends, with the index fetched then.
@@ -255,7 +255,7 @@ export const openPageKernelPackStore = (
  *
  * @param input - Whether the page is online and under `Save-Data`, whether a pin exists, and how to open the store
  *   (with the new deploy's index fetched now).
- * @returns Each prepare's outcome; none when nothing ran.
+ * @returns Each prepare's outcome, but a removed kernel's, which has none; none when nothing ran.
  */
 export const updatePinnedKernels = async (
   input: Readonly<{
@@ -272,8 +272,12 @@ export const updatePinnedKernels = async (
   try {
     const outcomes: PrepareOutcome[] = [];
     for (const kernel of await store.pinnedKernels()) {
+      // A kernel removed since the list was read stays removed: `update` checks the pin under the pack lock.
       // oxlint-disable-next-line no-await-in-loop -- One pack at a time, so an update never competes with itself.
-      outcomes.push(await store.prepare(kernel));
+      const outcome = await store.update(kernel);
+      if (outcome !== undefined) {
+        outcomes.push(outcome);
+      }
     }
     return outcomes;
   } finally {

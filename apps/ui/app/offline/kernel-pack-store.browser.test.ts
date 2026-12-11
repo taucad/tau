@@ -949,6 +949,36 @@ describe('the precache as a source of present files (KA4 Install steps 1 and 4)'
     expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
   });
 
+  it('should not pin a kernel again when its update waited for the lock while another tab removed it', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await open({ index, threads: false }).prepare('replicad');
+    const next = nextDeploy(index, {
+      replicad: { ...index.packs['replicad']!, packIntegrity: `sha256-replicad-${run}-next` },
+    });
+    const updating = open({ index: next, threads: false });
+    const held = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    unblock.push(held.resolve);
+    const holder = navigator.locks.request(kernelPackLockName('replicad'), async () => {
+      holding.resolve();
+      await held.promise;
+    });
+    await holding.promise;
+    // The update rule listed the pin; the removal takes the pack lock first.
+    expect(await updating.pinnedKernels()).toEqual(['replicad']);
+    const removing = open({ index, threads: false }).remove('replicad');
+    await expect.poll(async () => lockPending(kernelPackLockName('replicad'))).toBe(true);
+    const update = updating.update('replicad');
+    held.resolve();
+    await holder;
+    await removing;
+
+    expect(await update).toBeUndefined();
+    expect(await updating.status('replicad')).toMatchObject({ pinned: false });
+    expect(await updating.pinnedKernels()).toEqual([]);
+  });
+
   it('should restore a sealed pack in an older tab when the pointer’s index has no such kernel', async () => {
     const run = crypto.randomUUID();
     const first = await fixtureIndex(run);

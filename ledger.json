@@ -1,33 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-11T05:38:25.756Z",
+  "updatedAt": "2026-12-11T05:44:40.222Z",
   "ingested": [
-    {
-      "run": 45946016662,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-2950",
-      "sha": "591a11d1e1ea9947e458aadf4624d7b20ed546c6",
-      "at": "2026-11-27T05:39:54Z",
-      "conclusion": "success",
-      "artifacts": 3,
-      "counted": 31,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 45946469472,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "591a11d1e1ea9947e458aadf4624d7b20ed546c6",
-      "at": "2026-11-27T05:38:37Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 45947108201,
       "attempt": 1,
@@ -24523,6 +24497,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48722207328,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "a0cd0dca4f0caa5a0e69806aac0c8cec0ad2ad5b",
+      "at": "2026-12-11T05:44:27Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24869,14 +24856,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 567,
-      "tests": 567,
+      "executions": 568,
+      "tests": 568,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-11T05:32:32Z",
+      "lastSeen": "2026-12-11T05:44:27Z",
       "targets": {
-        "vitest linux-x64 project=suites": 534
+        "vitest linux-x64 project=suites": 535
       }
     },
     "archive-core:test": {
@@ -42535,20 +42522,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 45946016662,
-          "attempt": 1,
-          "at": "2026-11-27T05:39:54Z",
-          "hash": "3728551759309983872",
-          "variant": "linux-x64",
-          "sha": "591a11d1e1ea9947e458aadf4624d7b20ed546c6",
-          "lineage": "pr-2950",
-          "base": "8d6831a146da68b3976c8dddc49c788ba0578df2",
-          "execution": 28,
-          "variantExecution": 28,
-          "error": "TimeoutError: locator.waitFor: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 45947108201,
           "attempt": 1,
@@ -233997,6 +233970,15 @@
         "attempt": 1,
         "at": "2026-12-11T04:48:33Z"
       }
+    },
+    "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-11": {
+      "path": "apps/react-e2e/quarantine.json",
+      "id": "react-e2e › specs/framework-development.spec.ts > should render non-empty geometry through the framework development server",
+      "since": "2026-12-11T05:44:40.222Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {
       "path": "apps/ui-e2e/quarantine.json",

@@ -1,4 +1,15 @@
 {
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "app/workers/seam.browser.test.ts > the seam on the browser leg > SC-S7: should forward a keyed command to the leader, and answer its re-send replayed",
+      "owner": "rifont",
+      "issue": 353,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-11",
+      "expires": "2026-12-25",
+      "evidence": "3 flake events (retry 3) in its last 230 executions; runs 47705364792, 48043172435, 48157397134"
+    }
+  ]
 }

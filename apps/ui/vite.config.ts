@@ -37,6 +37,10 @@ import { createGeoSpecMtAssets } from './geospec-mt-assets.vite-plugin.js';
 import { createPicogkBrowserAssets } from './picogk-browser-assets.vite-plugin.js';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Vite configuration runs outside the app alias resolver.
 import { createCadmpegEngines } from './cadmpeg-engines.vite-plugin.js';
+// oxlint-disable-next-line eslint/no-restricted-imports -- Vite configuration runs outside the app alias resolver.
+import { moduleGraphModules } from './scripts/module-graph-modules.js';
+// oxlint-disable-next-line eslint/no-restricted-imports -- Vite configuration runs outside the app alias resolver.
+import type { ModuleGraphModule } from './scripts/module-graph-modules.js';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Vite config cannot use app aliases.
 import { createOpenscadLanguageAssets } from './openscad-language-assets.vite-plugin.js';
 // oxlint-disable-next-line eslint/no-restricted-imports -- Vite config cannot use app aliases.
@@ -235,6 +239,7 @@ export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = 
     sourcePath: string;
     sha256: string;
   }> = [];
+  let graphModules: ModuleGraphModule[] = [];
   return {
     name: 'tau-ui-source-alias',
     enforce: 'pre',
@@ -317,6 +322,24 @@ export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = 
           : '',
         sha256: createHash('sha256').update(asset.source).digest('hex'),
       }));
+      graphModules = moduleGraphModules({
+        moduleIds: [...this.getModuleIds()],
+        moduleInfo: (moduleId) => this.getModuleInfo(moduleId) ?? undefined,
+        renderedCode: new Map(
+          chunks.flatMap((chunk) =>
+            Object.entries(chunk.modules).map(([moduleId, rendered]) => [moduleId, rendered.code ?? ''] as const),
+          ),
+        ),
+        assetFileNames: assets.map((asset) => asset.fileName),
+        resolveReference: (referenceId) => {
+          try {
+            return this.getFileName(referenceId);
+          } catch {
+            return undefined;
+          }
+        },
+        normalize: normalizeProvenancePath,
+      });
       const graphReferenceId = this.emitFile({
         type: 'asset',
         name: 'tau-module-graph.json',
@@ -350,6 +373,7 @@ export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = 
             };
           }),
           assets: graphAssets,
+          modules: graphModules,
         }),
       });
       graphFileName = this.getFileName(graphReferenceId);
@@ -414,6 +438,7 @@ export const createUiSourceAliasPlugin = (options: UiSourceAliasPluginOptions = 
           JSON.stringify({
             chunks: chunks.filter((chunk) => chunk !== undefined),
             assets,
+            modules: graphModules,
           }),
         );
       },

@@ -334,6 +334,7 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     '_root.data': 'data',
     '.vite/manifest.json': '{}',
     'tau-asset-receipt.json': '{}',
+    'tau-kernel-assets.json': '{}',
     'service-worker.js': 'worker',
     'offline-shell-worker.js': 'retiring worker',
   };
@@ -404,6 +405,7 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
       ['_root.data', 'data'],
       ['.vite/manifest.json', 'metadata'],
       ['tau-asset-receipt.json', 'metadata'],
+      ['tau-kernel-assets.json', 'metadata'],
       ['service-worker.js', 'worker-script'],
       ['offline-shell-worker.js', 'worker-script'],
     ]);

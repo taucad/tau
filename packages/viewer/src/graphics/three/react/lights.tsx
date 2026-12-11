@@ -40,6 +40,8 @@ type UpDirection = 'x' | 'y' | 'z';
 type LightsProperties = {
   readonly settings?: Partial<StudioLightingSettings>;
   readonly enableMatcap?: boolean;
+  /** The "lights on" presentation: `viewerRenderProfile.presentations.lightsOn` replaces the studio intensities. */
+  readonly isLightsOn?: boolean;
   readonly sceneRadius?: number;
   readonly upDirection?: UpDirection;
 };
@@ -48,11 +50,16 @@ type LightsProperties = {
 export function Lights({
   settings,
   enableMatcap = false,
+  isLightsOn = false,
   sceneRadius = 0,
   upDirection = 'z',
 }: LightsProperties): React.JSX.Element {
   const { camera, scene, gl, invalidate } = useThree();
-  const lighting = { ...defaultStudioLighting, ...settings };
+  const lighting = {
+    ...defaultStudioLighting,
+    ...settings,
+    ...(isLightsOn ? viewerRenderProfile.presentations.lightsOn : {}),
+  };
   const cameraLightReference = useRef<THREE.DirectionalLight>(null);
   const ambientReference = useRef<THREE.AmbientLight>(null);
   const { colorScheme } = useViewerEnvironment();

@@ -128,18 +128,16 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     'packages/workbench-panes/src/parameters/parameters-pane.tsx',
     { reason: 'hosted-guarded', why: 'Parameters: one model with a title pill under a hosted header' },
   ],
-  // Pending: each change named here removes its entry.
+  // Phone-projected docks.
   [
     `${projectRoute}/chat-viewer-dockview.tsx`,
     {
-      reason: 'pending-pr2',
-      why: 'the viewer draws every group of a desktop split under md; the viewer change shows one view',
-      evidence: {
-        pattern: /^(?![\s\S]*(?:maximizeGroup|projectViewerForPhone|dv-active-group))/u,
-        says: 'shows no single group under md',
-      },
+      reason: 'phone-projected',
+      why: 'the viewer: the shared Dockview wrapper shows one group under md, the active view’s or the last one’s',
+      evidence: { pattern: /isShownOnPhones=\{isViewPanel\}/u, says: 'tells the wrapper which panels are views' },
     },
   ],
+  // Pending: each change named here removes its entry.
   [
     `${projectRoute}/chat-workbench-dockview.tsx`,
     {

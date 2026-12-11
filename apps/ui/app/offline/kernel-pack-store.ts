@@ -51,7 +51,10 @@
  *   removed while it waited stays removed, and it settles writing nothing. The update rule's prepare (`update`) goes
  *   on only while the pin exists, so it never pins a kernel removed since the rule listed the pins.
  * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
- *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
+ *   exclusively, sparing every file a receipt names or another pinned pack's closure holds. The attempt records them
+ *   before it lets go of its locks, so the kernel's next install, which drops the record when it starts, never counts
+ *   a file a late record releases; when the record's own write is refused too, the tab keeps them in memory and
+ *   releases them like a record while its store is open.
  * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
  *   index copy and the pointer under it shared (an offline open reads them under it); status reads take none.
  *   Collection and the release request it exclusively with `ifAvailable`, so neither ever queues behind a download (a
@@ -495,6 +498,11 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const running = new Map<string, Readonly<{ done: number; total: number; reason?: DownloadReason }>>();
   /** The last failure of an install this tab ran, cleared by a success in any tab; a status read reports it. */
   const failures = new Map<string, Extract<PrepareOutcome, { status: 'failed' }>>();
+  /**
+   * Releases this tab could not record (the record's write refused for quota too), by kernel: run with the recorded
+   * ones while this store is open, and dropped, like a record, when the kernel's next install here starts.
+   */
+  const unrecorded = new Map<string, readonly string[]>();
   const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(kernelPackChannelName);
   let closed = false;
 
@@ -865,6 +873,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     // This kernel's next install has started: a release its last attempt left recorded no longer runs (the files are
     // this install's to count or fetch).
     await stores.state.delete(stateKey('releases', kernel));
+    unrecorded.delete(kernel);
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing === 0 && precacheMissing === 0) {
@@ -1081,18 +1090,18 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       // Without an index no pin's closure resolves: the releases wait for a store that has one.
       return;
     }
-    const kernels = await stateNames(opened.state, 'releases');
+    const kernels = new Set([...(await stateNames(opened.state, 'releases')), ...unrecorded.keys()]);
     for (const kernel of kernels) {
       // oxlint-disable-next-line no-await-in-loop -- Each release reads the store as the one before left it.
       const recorded = await readJson<Release>(opened.state, stateKey('releases', kernel));
+      const files = new Set([...(recorded?.files ?? []), ...(unrecorded.get(kernel) ?? [])]);
       // oxlint-disable-next-line no-await-in-loop -- As above.
       const live = await liveFiles(index, opened.state, kernel);
       // oxlint-disable-next-line no-await-in-loop -- As above.
-      await Promise.all(
-        (recorded?.files ?? []).filter((key) => !live.has(key)).map(async (key) => opened.blobs.delete(key)),
-      );
+      await Promise.all([...files].filter((key) => !live.has(key)).map(async (key) => opened.blobs.delete(key)));
       // oxlint-disable-next-line no-await-in-loop -- As above.
       await opened.state.delete(stateKey('releases', kernel));
+      unrecorded.delete(kernel);
     }
   };
 
@@ -1145,7 +1154,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       await collectGarbage();
       return;
     }
-    if (releases.length > 0) {
+    if (releases.length > 0 || unrecorded.size > 0) {
       const resolved = await context;
       await exclusively(async () => runReleases(resolved?.index, await openStateAndBlobs()));
     }
@@ -1153,13 +1162,18 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
 
   /**
    * Record the files an attempt wrote after a write hit the quota (F3), for {@link runReleases}, which runs once no
-   * install holds the store lock: an install that counted one of them has then sealed or settled.
+   * install holds the store lock: an install that counted one of them has then sealed or settled. When the record's own
+   * write is refused (the quota still full), this tab keeps the files instead, in {@link unrecorded}. Never rejects.
    */
-  const recordRelease = async (kernel: string, written: readonly string[]): Promise<void> => {
-    const state = await storage.open(kernelStateCacheName);
-    const recorded = await readJson<Release>(state, stateKey('releases', kernel));
-    const release: Release = { kernel, files: [...new Set([...(recorded?.files ?? []), ...written])] };
-    await writeJson(state, stateKey('releases', kernel), release);
+  const keepRelease = async (kernel: string, written: readonly string[]): Promise<void> => {
+    try {
+      const state = await storage.open(kernelStateCacheName);
+      const recorded = await readJson<Release>(state, stateKey('releases', kernel));
+      const release: Release = { kernel, files: [...new Set([...(recorded?.files ?? []), ...written])] };
+      await writeJson(state, stateKey('releases', kernel), release);
+    } catch {
+      unrecorded.set(kernel, [...new Set([...(unrecorded.get(kernel) ?? []), ...written])]);
+    }
   };
 
   /**
@@ -1182,6 +1196,16 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     }
     return outcome;
   };
+
+  /** Why an install failed; a state write (the index copy, the pin or the receipt) refused for quota is one too (F3). */
+  const errorCode = (error: unknown): KernelPackErrorCode =>
+    error instanceof KernelPackError
+      ? error.code
+      : isAbort(error)
+        ? 'CANCELLED'
+        : isQuotaError(error)
+          ? 'INSUFFICIENT_STORAGE'
+          : 'DOWNLOAD_FAILED';
 
   /**
    * Prepare a kernel; `undefined` only for a restore or an update that found its kernel removed and settled writing
@@ -1225,28 +1249,21 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         closure === undefined
           ? { status: 'blocked', kernel, reason: 'unsupported-target', message: `${kernel} has no pack for this host.` }
           : await locks.request(kernelPackLockName(kernel), lockOptions, async () =>
-              locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () =>
-                install(kernel, closure, { index, signal, purpose, written }),
-              ),
+              locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () => {
+                try {
+                  return await install(kernel, closure, { index, signal, purpose, written });
+                } catch (error) {
+                  // Kept while this attempt still holds both locks: the kernel's next install, in any tab, deletes
+                  // the record when it starts, so no late record releases a file that install counted.
+                  if (errorCode(error) === 'INSUFFICIENT_STORAGE' && written.length > 0) {
+                    await keepRelease(kernel, written);
+                  }
+                  throw error;
+                }
+              }),
             );
     } catch (error) {
-      // A state write (the index copy, the pin or the receipt) refused for quota is a quota failure too (F3).
-      const code: KernelPackErrorCode =
-        error instanceof KernelPackError
-          ? error.code
-          : isAbort(error)
-            ? 'CANCELLED'
-            : isQuotaError(error)
-              ? 'INSUFFICIENT_STORAGE'
-              : 'DOWNLOAD_FAILED';
-      if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
-        try {
-          await recordRelease(kernel, written);
-        } catch {
-          // Unrecorded, the files stay until this kernel's pin is removed and a collection runs.
-        }
-      }
-      outcome = { status: 'failed', kernel, code, message: describeError(error) };
+      outcome = { status: 'failed', kernel, code: errorCode(error), message: describeError(error) };
     }
     // The install let go of its locks: a collection or release skipped beside it may run now. Not awaited, so the
     // outcome is never held behind another tab's collection.

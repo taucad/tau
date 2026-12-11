@@ -23,6 +23,8 @@ import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
+import { RowLabel } from '@taucad/ui/components/row-label';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { ParametersBoolean } from '#parameters/parameters-boolean.jsx';
 import { ParameterSelect } from '#parameters/parameter-select.jsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -145,7 +147,10 @@ function useParameterDisclosure(formContext: RJSFContext, id: string) {
   return [isOpen, setIsOpen] as const;
 }
 
-/** A discriminated union's body: the discriminator's name and select on the first row, the branch's fields under it. */
+/**
+ * A discriminated union's body in a disclosure: the discriminator's name and select on the first row, the branch's
+ * fields under it. A phone page draws rows instead, the select's own first.
+ */
 const compositeBodyClassName =
   'grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] items-center [&>.panel]:contents [&>.panel>.field-group]:col-span-2 [&>.panel>[data-slot=parameter-field]]:col-span-2 [&>.panel>.form-group]:col-start-2 [&>.panel>.form-group]:row-start-1 [&>.panel>.form-group]:flex [&>.panel>.form-group]:justify-end [&>.panel>.form-group]:py-1.5 [&>.panel>.form-group]:pr-2.5 max-md:[&>.panel>.form-group]:pr-4';
 
@@ -202,27 +207,17 @@ function CompositeFieldTemplate({
   const propertyCount = Object.keys(selectedBranch?.properties ?? {}).length;
   const prettyTitle = formatFieldLabel(label, schema.title);
   const discriminatorLabel = formatDisplayLabel(union.discriminator);
-  const discriminatorName = (
-    <span
-      className={cn(
-        'col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground max-md:px-4',
-        isPushNesting && 'text-foreground',
-      )}
-    >
-      {discriminatorLabel}
-    </span>
-  );
   const count = <span className='shrink-0 text-xs text-muted-foreground tabular-nums'>({propertyCount})</span>;
 
+  /* On a phone page the discriminator's select draws its own row (`SelectWidget`), the first of the card's rows, and
+   * the branch's fields follow it as rows: no grid joins a name to a select. */
   if (isPushNesting && pushLevel !== 'section') {
     return (
       <ParameterSection
         title={prettyTitle}
         searchTerm={formContext.searchTerm}
         headerActions={<ArrayItemRemoveAction action={action} />}
-        bodyClassName={compositeBodyClassName}
       >
-        {discriminatorName}
         <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
       </ParameterSection>
     );
@@ -235,13 +230,16 @@ function CompositeFieldTemplate({
         trailing={count}
         headerActions={<ArrayItemRemoveAction action={action} />}
       >
-        <div className={compositeBodyClassName}>
-          {discriminatorName}
-          <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
-        </div>
+        <rjsfLayoutContext.Provider value={selectedBranchContext}>{children}</rjsfLayoutContext.Provider>
       </ParameterPushGroup>
     );
   }
+
+  const discriminatorName = (
+    <span className='col-start-1 row-start-1 truncate px-2.5 text-sm text-muted-foreground max-md:px-4'>
+      {discriminatorLabel}
+    </span>
+  );
 
   return (
     <ParameterGroupCard
@@ -260,15 +258,53 @@ function CompositeFieldTemplate({
 }
 
 /*
- * OP15 and OP59 at phone width: a field is a row of its group's card, at least the 44px touch row, its text 16px from
- * the card's edge, and every row after another draws a hairline along its top edge from the row text to the card's
- * trailing content edge, as `DrawerGroup` rows do. From `md` up nothing changes.
+ * OP15 and OP59 at phone width: the box of a row of a parameter card, which a field, a group that pushes a page and a
+ * union's or a choice's own select all draw. It is at least the 44px touch row, its text 16px from the card's edge.
+ *
+ * Every row draws the hairline on the pixel above its top edge, from the row text to the card's trailing content edge,
+ * and the card, which clips, hides the first row's. A row never tests what precedes it, so the row after a union's
+ * select, the rows of a list's items and a row behind any wrapper are all parted the same way. From `md` up nothing
+ * changes.
  */
-const phoneFieldRowClassName =
-  "max-md:relative max-md:my-0 max-md:min-h-touch-row max-md:justify-center max-md:px-4 max-md:py-1 max-md:[[data-slot=parameter-field]+&]:before:pointer-events-none max-md:[[data-slot=parameter-field]+&]:before:absolute max-md:[[data-slot=parameter-field]+&]:before:inset-x-4 max-md:[[data-slot=parameter-field]+&]:before:top-0 max-md:[[data-slot=parameter-field]+&]:before:border-t max-md:[[data-slot=parameter-field]+&]:before:border-border max-md:[[data-slot=parameter-field]+&]:before:content-['']";
+const phoneRowClassName =
+  "max-md:relative max-md:min-h-touch-row max-md:px-4 max-md:py-1 max-md:before:pointer-events-none max-md:before:absolute max-md:before:inset-x-4 max-md:before:-top-px max-md:before:border-t max-md:before:border-border max-md:before:content-['']";
+
+/** A field's row: its line, help and errors stack, centred in the row's height. */
+const phoneFieldRowClassName = cn('max-md:my-0 max-md:justify-center', phoneRowClassName);
+
+/*
+ * The anatomy of a field's row on a phone, as an iOS grouped row (Mobile UI Policy, Rule 5): the name with its
+ * description directly under it (`RowLabel`, the label every drawer row draws) in one text column, and the control
+ * centred on that column at the row's trailing edge. The description is never a line of its own under the control,
+ * where it sat nearer the next row's hairline than its own name.
+ *
+ * `field`: a control that needs room (a number, text or colour field) keeps the pane's 40/60 split, on a phone as on
+ * desktop, and a phone's description wraps in the name's column. `compact`: a phone's control that is only a value (a
+ * switch, or a select's value and chevron) takes its own width, at most 60%, and the text takes the rest.
+ */
+const fieldRowAnatomy = {
+  field: { text: 'shrink-0 @[240px]/parameter:w-[40%]', line: '', control: 'flex-1' },
+  compact: { text: 'flex-1', line: 'max-md:gap-3', control: 'max-w-[60%] flex-none' },
+} as const;
+
+/*
+ * The block padding of a field's row on a phone: 4px around a 36px control makes the 44px touch row, and a row with a
+ * description takes the described drawer row's 10px (`DrawerCheckboxRow`), so its two lines sit clear of the hairlines.
+ *
+ * A switch line takes the same padding as its reach: the line holds the switch's row-wide target, so it takes in the
+ * row's padding above and below it with a negative margin its own padding cancels (as a Settings switch row does). The
+ * target is then the row's full height and nothing moves.
+ */
+const phoneRowPadding = {
+  plain: { row: 'max-md:py-1', switchReach: 'max-md:-my-1 max-md:py-1' },
+  described: { row: 'max-md:py-2.5', switchReach: 'max-md:-my-2.5 max-md:py-2.5' },
+} as const;
 
 /** The name of a pushed choice's own select (its `Type`), which sits in no field row. */
 const choiceLabelContext = createContext<string | undefined>(undefined);
+
+/** What a choice's own select row is called on a phone page: it picks which schema the fields under it follow. */
+const choiceRowName = 'Type';
 
 /** The layout a pushed choice gives its chosen schema: its object's fields join the choice's card. */
 const choiceBranchLayout: RjsfLayoutContextValue = {
@@ -292,6 +328,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const instancePointer = fieldPath === undefined ? undefined : toInstancePointer(fieldPath);
   const { parameterManifest, parameterGroup } = formContext;
   const isPushNesting = useIsPushNesting();
+  /* The viewport the row's `max-md:` classes follow: a phone's row holds its description in its text column. */
+  const isPhoneRow = useIsMobile();
   /* Every field template re-renders on each filter keystroke; the projection depends on none of it.
    * A group's pointer has no binding, so projecting it returns at once. */
   const fieldProjection = useMemo(
@@ -351,8 +389,12 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       return null;
     }
 
-    /* A pushed choice's chosen object spans the choice's grid; its fields are the card's rows. */
-    if (isPushNesting && !isRoot && layoutContext.isChoiceBranch === true) {
+    /* A pushed choice's chosen object, and a union's chosen branch, is no group of its own: its fields are rows of
+     * the card its select's row heads. */
+    const isUnionBranch =
+      layoutContext.embeddedDiscriminator !== undefined &&
+      Object.hasOwn(schema.properties ?? {}, layoutContext.embeddedDiscriminator);
+    if (isPushNesting && !isRoot && (layoutContext.isChoiceBranch === true || isUnionBranch)) {
       return (
         <div data-slot='field-group' className='field-group'>
           {children}
@@ -399,16 +441,14 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   }
 
   /* Pushed, a choice between schemas (`oneOf`, `anyOf`) is a group: its row pushes a page with the choice and the
-   * chosen schema's fields as rows, in the union's grid. */
+   * chosen schema's fields as rows. */
   if (isPushNesting && isChoiceSchema(schema, registry.schemaUtils)) {
     const choiceName = `${prettyLabel} type`;
+    /* The choice's own select draws the card's first row, `Type` (`SelectWidget`); the chosen schema's rows follow. */
     const choiceBody = (
-      <>
-        <span className='col-start-1 row-start-1 truncate px-4 text-sm text-foreground'>Type</span>
-        <choiceLabelContext.Provider value={choiceName}>
-          <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
-        </choiceLabelContext.Provider>
-      </>
+      <choiceLabelContext.Provider value={choiceName}>
+        <rjsfLayoutContext.Provider value={choiceBranchLayout}>{children}</rjsfLayoutContext.Provider>
+      </choiceLabelContext.Provider>
     );
     if (layoutContext.pushLevel !== 'section') {
       return (
@@ -417,7 +457,6 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
             title={prettyLabel}
             searchTerm={formContext.searchTerm}
             description={descriptionText || undefined}
-            bodyClassName={compositeBodyClassName}
           >
             {choiceBody}
           </ParameterSection>
@@ -427,7 +466,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     return (
       <div data-slot='parameter-field' className={pushGroupRowClassName}>
         <ParameterPushGroup title={prettyLabel} description={descriptionText || undefined}>
-          <div className={compositeBodyClassName}>{choiceBody}</div>
+          {choiceBody}
         </ParameterPushGroup>
       </div>
     );
@@ -491,72 +530,100 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
     </span>
   );
 
+  /* On a phone a switch, and a select that pushes its options, are only a value at the row's end. */
+  const anatomy =
+    fieldRowAnatomy[
+      isPhoneRow && (isSwitchRow || (isPushNesting && registry.schemaUtils.isSelect(schema))) ? 'compact' : 'field'
+    ];
+  const padding = phoneRowPadding[isPhoneRow && descriptionText ? 'described' : 'plain'];
+  const fieldNameLine = (
+    <>
+      <span className='flex min-w-0 items-center gap-0.5'>
+        {isSwitchRow ? (
+          <Label htmlFor={id} className={cn('min-w-0', !isSwitchDisabled && 'cursor-action')}>
+            {fieldName}
+          </Label>
+        ) : (
+          fieldName
+        )}
+        {inferredHint ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-xs'
+                /* Stands alone beside the name: 4 px of free room on each side gives the 36 px phone circle its
+                 * 44 px target (Rule 1); a fine pointer keeps the drawn shape. */
+                className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
+                aria-label={`${inferredHint} for ${prettyLabel}`}
+              >
+                <Info aria-hidden='true' />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{inferredHint}</TooltipContent>
+          </Tooltip>
+        ) : null}
+      </span>
+      {fieldHasValue && canReset ? (
+        <ModifiedIndicator
+          onReset={handleReset}
+          tooltip={`Reset ${prettyLabel}`}
+          tooltipSide='left'
+          className='z-10 group-hover/field:**:data-[slot=dot]:opacity-0 group-hover/field:**:data-[slot=icon]:opacity-100'
+        />
+      ) : null}
+    </>
+  );
+  const fieldDescription = descriptionText ? (
+    <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
+  ) : undefined;
+
   return (
     <div
       data-slot='parameter-field'
       className={cn(
         'group/field @container/parameter my-1.5 flex flex-col gap-0.5 px-2.5 transition-colors',
         phoneFieldRowClassName,
+        padding.row,
       )}
     >
       <div
         data-switch-row={isSwitchRow ? '' : undefined}
         className={cn(
           'flex items-center gap-2 @[240px]/parameter:flex-row',
+          anatomy.line,
           isSwitchRow &&
             /* The label's ::after spreads the switch's hit area across the row while the row holds the switch (a
              * coarse pointer's row control covers the row itself). The row tests that and its label reads it (I7). */
             "relative min-h-(--param-field-h) pointer-coarse:min-h-touch-row md:pointer-coarse:min-h-8 has-[[data-slot=switch]]:[--param-switch-hit:''] [&_label]:after:absolute [&_label]:after:inset-0 [&_label]:after:content-(--param-switch-hit)",
+          isSwitchRow && padding.switchReach,
           isSwitchRow && !isSwitchDisabled && '[&_[data-slot=switch]]:cursor-action',
         )}
       >
-        <div className='flex min-w-0 shrink-0 items-center gap-1.5 @[240px]/parameter:w-[40%]'>
-          <div className='flex min-w-0 items-center gap-0.5'>
-            {isSwitchRow ? (
-              <Label htmlFor={id} className={cn('min-w-0', !isSwitchDisabled && 'cursor-action')}>
-                {fieldName}
-              </Label>
-            ) : (
-              fieldName
-            )}
-            {inferredHint ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon-xs'
-                    /* Stands alone beside the name: 4 px of free room on each side gives the 36 px phone circle its
-                     * 44 px target (Rule 1); a fine pointer keeps the drawn shape. */
-                    className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
-                    aria-label={`${inferredHint} for ${prettyLabel}`}
-                  >
-                    <Info aria-hidden='true' />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{inferredHint}</TooltipContent>
-              </Tooltip>
-            ) : null}
-          </div>
-          {fieldHasValue && canReset ? (
-            <ModifiedIndicator
-              onReset={handleReset}
-              tooltip={`Reset ${prettyLabel}`}
-              tooltipSide='left'
-              className='z-10 group-hover/field:**:data-[slot=dot]:opacity-0 group-hover/field:**:data-[slot=icon]:opacity-100'
-            />
-          ) : null}
-        </div>
-        <div className='flex min-w-0 flex-1 items-center justify-end gap-2'>
+        {isPhoneRow ? (
+          <RowLabel description={fieldDescription} className={anatomy.text}>
+            <span className='flex min-w-0 items-center gap-1.5'>{fieldNameLine}</span>
+          </RowLabel>
+        ) : (
+          <div className={cn('flex min-w-0 items-center gap-1.5', anatomy.text)}>{fieldNameLine}</div>
+        )}
+        <div
+          className={cn(
+            'flex min-w-0 items-center justify-end gap-2',
+            anatomy.control,
+            /* A coarse pointer's row control draws the switch out of flow, at the row's end: the column keeps the
+             * switch's width (`md`, 40px) free of the text. */
+            isPhoneRow && isSwitchRow && 'min-w-10',
+          )}
+        >
           <FieldLabelContext.Provider value={prettyLabel}>{children}</FieldLabelContext.Provider>
         </div>
       </div>
-      {descriptionText ? (
-        <div className='text-xs text-muted-foreground'>
-          <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
-        </div>
-      ) : (
+      {fieldDescription === undefined ? (
         description
+      ) : isPhoneRow ? null : (
+        <div className='text-xs text-muted-foreground'>{fieldDescription}</div>
       )}
       {help}
       {errors}
@@ -1068,6 +1135,21 @@ const ParameterArrayList = memo(function ParameterArrayList({
   );
 });
 
+/**
+ * A pushed select's current value and the chevron after it, at the end of its row.
+ *
+ * @param props - The selected option's label.
+ * @returns The value, truncated to its room, and the chevron.
+ */
+function SelectRowValue({ children }: { readonly children: string }): React.JSX.Element {
+  return (
+    <>
+      <span className='min-w-0 truncate'>{children}</span>
+      <ChevronRight aria-hidden='true' className='size-4 shrink-0' />
+    </>
+  );
+}
+
 // Custom Select Widget for Enums
 function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
   const { id, options, onChange, onBlur, onFocus, placeholder, name, disabled, readonly, autofocus, schema } = props;
@@ -1109,6 +1191,7 @@ function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJ
 
   if (isPushNesting) {
     const selected = enumOptions.find((option) => String(option.value) === selectedValue);
+    const selectedLabel = selected ? String(selected.label) : (placeholder ?? 'Choose');
     return (
       <ComboBoxResponsive
         title={prettyLabel === '' ? 'Option' : prettyLabel}
@@ -1127,21 +1210,38 @@ function SelectWidget(props: WidgetProps<Record<string, unknown>, RJSFSchema, RJ
         value={selectedValue}
         onSelect={handleChange}
       >
-        {/* The row's value and a chevron, as a Settings choice row: the whole row pushes the options page, except a
-            union's discriminator, which shares its row with the union's grid. */}
-        <ButtonBase
-          id={id}
-          disabled={isDisabled}
-          autoFocus={autofocus}
-          aria-label={prettyLabel ? `Select for ${prettyLabel}` : 'Select option'}
-          className={cn(
-            'flex min-h-9 max-w-full min-w-0 cursor-action items-center justify-end gap-1 text-sm text-muted-foreground',
-            isInFieldRow && "after:absolute after:inset-0 after:content-['']",
-          )}
-        >
-          <span className='min-w-0 truncate'>{selected ? String(selected.label) : (placeholder ?? 'Choose')}</span>
-          <ChevronRight aria-hidden='true' className='size-4 shrink-0' />
-        </ButtonBase>
+        {/* The row's value and a chevron, as a Settings choice row, and the whole row pushes the options page. In a
+            field's row the select is the value at the row's end and spreads its target across the row; a union's or
+            a choice's own select sits in no field row, so it is the row: its name, `Type`, then the value. */}
+        {isInFieldRow ? (
+          <ButtonBase
+            id={id}
+            disabled={isDisabled}
+            autoFocus={autofocus}
+            aria-label={prettyLabel ? `Select for ${prettyLabel}` : 'Select option'}
+            className="flex min-h-9 max-w-full min-w-0 cursor-action items-center justify-end gap-1 text-sm text-muted-foreground after:absolute after:inset-0 after:content-['']"
+          >
+            <SelectRowValue>{selectedLabel}</SelectRowValue>
+          </ButtonBase>
+        ) : (
+          <ButtonBase
+            id={id}
+            data-slot='parameter-choice-row'
+            disabled={isDisabled}
+            autoFocus={autofocus}
+            aria-label={prettyLabel ? `Select for ${prettyLabel}` : 'Select option'}
+            className={cn('flex w-full cursor-action items-center gap-3 text-left text-sm', phoneRowClassName)}
+          >
+            <span className='min-w-0 flex-1 truncate text-foreground'>
+              {layoutContext.embeddedDiscriminator === undefined
+                ? choiceRowName
+                : formatDisplayLabel(layoutContext.embeddedDiscriminator)}
+            </span>
+            <span className='flex max-w-[60%] min-w-0 items-center gap-1 text-muted-foreground'>
+              <SelectRowValue>{selectedLabel}</SelectRowValue>
+            </span>
+          </ButtonBase>
+        )}
       </ComboBoxResponsive>
     );
   }

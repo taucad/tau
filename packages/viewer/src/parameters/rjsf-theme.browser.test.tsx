@@ -5,6 +5,7 @@ import { commands, page, userEvent } from 'vitest/browser';
 import type { RJSFSchema } from '@rjsf/utils';
 import type { ParameterManifest } from '@taucad/parameters';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 import { Parameters } from '#parameters/parameters.jsx';
 
 declare module 'vitest/internal/browser' {
@@ -17,7 +18,8 @@ declare module 'vitest/internal/browser' {
 /*
  * The theme's selector-driven rules, read as computed style in Chromium: a boolean row's label spreads the switch's hit
  * area across the row only while the row holds the switch itself, and the catalog's "No parameters matching" state
- * shows only while the catalog lists nothing.
+ * shows only while the catalog lists nothing. And a phone row's geometry: the description directly under its name, the
+ * control centred on the pair, a hairline above every row but its card's first.
  */
 
 afterEach(() => {
@@ -85,6 +87,135 @@ describe('Parameters theme computed styles', () => {
     await userEvent.fill(screen.getByPlaceholderText('Filter parameters…'), 'width');
     await expect.poll(() => catalog().childElementCount).toBeGreaterThan(0);
     expect(getComputedStyle(emptyState()).display).toBe('none');
+  });
+
+  it('lays a phone row out as a grouped row: description under its name, control centred, rows parted', async () => {
+    const describedSchema: RJSFSchema = {
+      type: 'object',
+      properties: {
+        binary: { type: 'boolean', title: 'Binary', description: 'Binary STL format' },
+        tessellation: {
+          title: 'Tessellation',
+          oneOf: [
+            {
+              type: 'object',
+              properties: {
+                type: { const: 'preset' },
+                preset: {
+                  type: 'string',
+                  title: 'Preset',
+                  description: 'Quality preset derived from the shape bounding-box diagonal',
+                  enum: ['low', 'high'],
+                  default: 'high',
+                },
+              },
+              required: ['type'],
+            },
+            {
+              type: 'object',
+              properties: { type: { const: 'custom' }, tolerance: { type: 'number', default: 1 } },
+              required: ['type'],
+            },
+          ],
+        },
+        tolerance: { type: 'number', title: 'Tolerance', description: 'Linear deflection' },
+        scale: { type: 'number', title: 'Scale' },
+      },
+    };
+    function PhoneDrawer(): React.JSX.Element {
+      const pages = usePushPageHostState();
+      return (
+        <PushPageHostProvider value={pages.host}>
+          <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
+            <TooltipProvider>
+              <Parameters
+                parameters={{}}
+                defaultParameters={{
+                  binary: true,
+                  tessellation: { type: 'preset', preset: 'high' },
+                  tolerance: 1,
+                  scale: 1,
+                }}
+                jsonSchema={describedSchema}
+                units={{ length: { displaySymbol: 'mm' } }}
+                parameterManifest={emptyManifest}
+                parameterEdit={{ kind: 'transient' }}
+                enableSearch={false}
+                onParametersChange={vi.fn()}
+              />
+            </TooltipProvider>
+            <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+          </div>
+        </PushPageHostProvider>
+      );
+    }
+    const rowOf = (name: string): HTMLElement =>
+      screen.getByRole('group', { name: `Parameter: ${name}` }).closest<HTMLElement>('[data-slot=parameter-field]')!;
+    const box = (element: Element): DOMRect => element.getBoundingClientRect();
+    const part = (row: HTMLElement, selector: string): Element => {
+      const found = row.querySelector(selector);
+      if (!found) {
+        throw new Error(`No ${selector} in the row`);
+      }
+      return found;
+    };
+    const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
+
+    await page.viewport(390, 844);
+    try {
+      render(<PhoneDrawer />);
+
+      for (const name of ['Binary', 'Preset', 'Tolerance']) {
+        const row = rowOf(name);
+        const title = box(part(row, '[data-slot=row-label-title]'));
+        const description = box(part(row, '[data-slot=row-label-description]'));
+        const text = box(part(row, '[data-slot=row-label]'));
+        const control = box(part(row, '[data-slot=row-label] + *'));
+        const rowBox = box(row);
+        // The description starts on the name's own bottom edge and left edge: one tight block.
+        expect(Math.abs(description.top - title.bottom)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(description.left - title.left)).toBeLessThanOrEqual(0.5);
+        // The control is centred on that block, and the block sits as far from the row's top as from its bottom.
+        expect(Math.abs(middle(control) - middle(text))).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(text.top - rowBox.top - (rowBox.bottom - text.bottom))).toBeLessThanOrEqual(0.5);
+        expect(text.top - rowBox.top).toBeGreaterThanOrEqual(10);
+        expect(rowBox.height).toBeGreaterThanOrEqual(44);
+      }
+      // A switch and a select value leave the text the row; a field keeps the 40/60 split.
+      expect(box(part(rowOf('Preset'), '[data-slot=row-label]')).width).toBeGreaterThan(
+        box(rowOf('Preset')).width * 0.6,
+      );
+      expect(box(part(rowOf('Tolerance'), '[data-slot=row-label]')).width).toBeLessThan(
+        box(rowOf('Tolerance')).width * 0.4,
+      );
+      // A row with no description is the 44px touch row.
+      expect(box(rowOf('Scale')).height).toBe(44);
+
+      // A union's own select is a row of its card: the card's full width, 44px, its name on the rows' text edge.
+      const choice = document.querySelector<HTMLElement>('[data-slot=parameter-choice-row]')!;
+      const card = choice.closest<HTMLElement>('[data-slot=parameter-section-card]')!;
+      expect(box(choice).width).toBe(card.clientWidth);
+      expect(box(choice).height).toBe(44);
+      expect(box(choice).bottom).toBe(box(rowOf('Preset')).top);
+
+      // Every row draws its hairline on the pixel above it, so the row after the union's select is parted from it,
+      // and the first row of a card has its own clipped by the card.
+      for (const row of [choice, rowOf('Preset'), rowOf('Binary'), rowOf('Scale')]) {
+        const hairline = getComputedStyle(row, '::before');
+        expect(hairline.content).toBe('""');
+        expect(hairline.top).toBe('-1px');
+        expect(hairline.borderTopWidth).toBe('1px');
+      }
+      for (const first of [choice, rowOf('Binary')]) {
+        const firstCard = first.closest<HTMLElement>(
+          '[data-slot=parameter-section-card], [data-slot=parameter-page-card]',
+        )!;
+        expect(getComputedStyle(firstCard).overflowY).toBe('hidden');
+        expect(box(first).top).toBe(box(firstCard).top);
+      }
+    } finally {
+      await page.viewport(1440, 900);
+    }
   });
 
   // Last: turning touch emulation back off leaves the page without a fine pointer.

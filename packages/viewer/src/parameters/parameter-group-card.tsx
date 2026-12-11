@@ -134,6 +134,32 @@ export function useCanPushParameterPages(): boolean {
 }
 
 /**
+ * A group's description on a phone parameter page, as an iOS grouped section's footer: muted, at the description size,
+ * starting where the cards' row text does. Under its `card` it sits 8px below it, half the 16px to the next card, so it
+ * reads as that card's own, where a drawer group's footnote sits (`ComboBoxResponsive`); the note of a whole `page` of
+ * sections is one more item of the page, 16px under the last.
+ *
+ * @param props - What the note describes, a card or a whole page, and its text.
+ * @returns The description as a muted line under the card or the page.
+ */
+function ParameterNote({
+  of,
+  children,
+}: {
+  readonly of: 'card' | 'page';
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return (
+    <div
+      data-slot='parameter-note'
+      className={cn('mx-4 px-4 text-xs text-pretty text-muted-foreground', of === 'card' && 'mt-2')}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
  * The body of a page a parameter group or a pane pushes: its fields' density and colours (a pushed page portals out of
  * the pane that sets them) and the space above and below its cards.
  *
@@ -206,13 +232,19 @@ export function ParameterPushGroup({
         >
           <div className={parameterPushPageBodyClass}>
             {hasCard ? (
-              <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
-                {children}
+              /* The card and its note are one item of the page, so the note keeps its 8px under the card. */
+              <div className='flex min-w-0 flex-col'>
+                <div data-slot='parameter-push-card' className={drawerGroupCardClass}>
+                  {children}
+                </div>
+                {description ? <ParameterNote of='card'>{description}</ParameterNote> : null}
               </div>
             ) : (
-              children
+              <>
+                {children}
+                {description ? <ParameterNote of='page'>{description}</ParameterNote> : null}
+              </>
             )}
-            {description ? <div className='px-8 text-xs text-muted-foreground'>{description}</div> : null}
             {footer ? <div className='px-4'>{footer}</div> : null}
           </div>
         </DrawerPushPage>
@@ -268,7 +300,7 @@ export function ParameterSection({
       <div data-slot='parameter-section-card' className={cn(drawerGroupCardClass, bodyClassName)}>
         {children}
       </div>
-      {description ? <div className='mx-4 mt-2 px-4 text-xs text-muted-foreground'>{description}</div> : null}
+      {description ? <ParameterNote of='card'>{description}</ParameterNote> : null}
       {footer ? <div className='mx-4 mt-2'>{footer}</div> : null}
     </section>
   );

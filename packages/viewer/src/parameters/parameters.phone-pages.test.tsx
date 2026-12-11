@@ -381,4 +381,136 @@ describe('Parameters on a phone: drawer pages for every schema shape', () => {
     expect(within(quality).getByText('Type')).toBeInTheDocument();
     expect(within(quality).getByRole('button', { name: 'Select for Preset' })).toBeInTheDocument();
   });
+
+  /* The row anatomy (Mobile UI Policy, Rule 5): the description sits directly under its name, in the name's column
+   * (`RowLabel`, the label every drawer row draws), and the control is centred on that column at the row's end. */
+  const describedSchema: RJSFSchema = {
+    type: 'object',
+    properties: {
+      binary: { type: 'boolean', title: 'Binary', description: 'Binary STL format', default: true },
+      up: { type: 'string', title: 'Up', description: 'Output convention', enum: ['z-up', 'y-up'], default: 'z-up' },
+      tolerance: { type: 'number', title: 'Tolerance', description: 'Linear deflection', default: 1 },
+      scale: { type: 'number', title: 'Scale', default: 1 },
+    },
+  };
+  const describedDefaults = { binary: true, up: 'z-up', tolerance: 1, scale: 1 };
+  const rowOf = (name: string): HTMLElement => field(document.body, name).closest('[data-slot=parameter-field]')!;
+
+  it('stacks a field description directly under its name, inside the row line the control is centred on', () => {
+    render(<PhoneDrawer schema={describedSchema} defaults={describedDefaults} />);
+    for (const [name, description] of [
+      ['Binary', 'Binary STL format'],
+      ['Up', 'Output convention'],
+      ['Tolerance', 'Linear deflection'],
+    ] as const) {
+      const row = rowOf(name);
+      const label = row.querySelector('[data-slot=row-label]')!;
+      const line = label.parentElement!;
+      // One text column holds the name and, directly after it, the description.
+      expect(label.querySelector('[data-slot=row-label-title]')).toContainElement(field(row, name));
+      expect(label.querySelector('[data-slot=row-label-title]')!.nextElementSibling).toBe(
+        within(row).getByText(description),
+      );
+      expect(within(row).getByText(description)).toHaveAttribute('data-slot', 'row-label-description');
+      // The line holds only that column and the control, centred; nothing of the row hangs under it.
+      expect(line).toHaveClass('flex', 'items-center');
+      expect(line.childElementCount).toBe(2);
+      expect(row.childElementCount).toBe(1);
+      // A described row takes the described drawer row's padding, so its two lines sit clear of the hairlines.
+      expect(row).toHaveClass('max-md:py-2.5');
+    }
+    // A row with no description keeps the 44px row's padding.
+    expect(rowOf('Scale')).toHaveClass('max-md:py-1');
+    expect(rowOf('Scale')).not.toHaveClass('max-md:py-2.5');
+    expect(rowOf('Scale').querySelector('[data-slot=row-label-description]')).toBeNull();
+  });
+
+  it('gives the text the row beside a switch or a select value, and keeps the 40/60 split beside a field', () => {
+    render(<PhoneDrawer schema={describedSchema} defaults={describedDefaults} />);
+    for (const name of ['Binary', 'Up']) {
+      const label = rowOf(name).querySelector('[data-slot=row-label]')!;
+      expect(label).toHaveClass('flex-1');
+      expect(label.nextElementSibling).toHaveClass('flex-none', 'max-w-[60%]');
+    }
+    const label = rowOf('Tolerance').querySelector('[data-slot=row-label]')!;
+    expect(label).toHaveClass('shrink-0', '@[240px]/parameter:w-[40%]');
+    expect(label.nextElementSibling).toHaveClass('flex-1');
+    // The switch line reaches over the row's own padding, so the switch's target is the row's full height.
+    expect(rowOf('Binary').querySelector('[data-switch-row]')).toHaveClass('max-md:-my-2.5', 'max-md:py-2.5');
+  });
+
+  it("draws a union's and a choice's own select as the first row of its card, the whole row its target", () => {
+    const shape: RJSFSchema = {
+      oneOf: [
+        {
+          type: 'object',
+          properties: { kind: { const: 'preset' }, level: { type: 'string', default: 'high' } },
+          required: ['kind'],
+        },
+        {
+          type: 'object',
+          properties: { kind: { const: 'custom' }, tolerance: { type: 'number', default: 1 } },
+          required: ['kind'],
+        },
+      ],
+    };
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            tessellation: { title: 'Tessellation', description: 'Mesh quality', ...shape },
+            quality: {
+              title: 'Quality',
+              oneOf: [
+                { title: 'Preset', type: 'object', properties: { preset: { type: 'string', enum: ['low', 'high'] } } },
+                { title: 'Explicit', type: 'object', properties: { tolerance: { type: 'number' } } },
+              ],
+            },
+          },
+        }}
+        defaults={{ tessellation: { kind: 'preset', level: 'high' } }}
+      />,
+    );
+    for (const [title, name] of [
+      ['Tessellation', 'Kind'],
+      ['Quality', 'Type'],
+    ] as const) {
+      const card = section(document.body, title).querySelector('[data-slot=parameter-section-card]')!;
+      const row = card.querySelector('[data-slot=parameter-choice-row]')!;
+      // The select is the row: a full-width button naming the choice, with the value at its end.
+      expect(row.tagName).toBe('BUTTON');
+      expect(row).toHaveClass('w-full', 'max-md:min-h-touch-row', 'max-md:px-4');
+      expect(within(row as HTMLElement).getByText(name)).toBeInTheDocument();
+      // No grid joins a name to a select, so the rows after it stack as rows and draw their own hairline.
+      expect(card).not.toHaveClass('grid');
+      const rows = [...card.querySelectorAll('[data-slot=parameter-choice-row], [data-slot=parameter-field]')];
+      expect(rows[0]).toBe(row);
+      const next = rows[1]!;
+      expect(next).toHaveClass('max-md:before:border-t', 'max-md:before:-top-px');
+    }
+  });
+
+  it("sets a group's description as the note under its card", () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            size: {
+              type: 'object',
+              title: 'Size',
+              description: 'Outer dimensions',
+              properties: { width: { type: 'number', default: 1 } },
+            },
+          },
+        }}
+        defaults={{ size: { width: 1 } }}
+      />,
+    );
+    const note = within(section(document.body, 'Size')).getByText('Outer dimensions');
+    expect(note).toHaveAttribute('data-slot', 'parameter-note');
+    expect(note.previousElementSibling).toHaveAttribute('data-slot', 'parameter-section-card');
+    expect(note).toHaveClass('mt-2', 'px-4', 'text-xs', 'text-muted-foreground');
+  });
 });

@@ -28,26 +28,13 @@ describe('viewerRenderProfile', () => {
   });
 
   it('should light with the room environment, a camera-relative headlamp and a low ambient fill', () => {
-    const { studio, softbox: _softbox, ...lighting } = viewerRenderProfile.lighting;
+    const { softbox: _softbox, ...lighting } = viewerRenderProfile.lighting;
     expect(lighting).toStrictEqual({
       environment: 'room',
       environmentIntensity: 1,
       ambientIntensity: 0.1,
       headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2, targetRightSkew: 0, targetUpSkew: 0, targetDistance: 2 },
       environmentResolution: { default: 512, coarsePointer: 256, softwareRasterizer: 64 },
-    });
-    expect(studio).toStrictEqual({
-      keyIntensity: 64,
-      keySize: 1.2,
-      keyPosition: [1, 1, 1],
-      fillIntensity: 1,
-      backgroundIntensity: 0,
-      fills: [
-        { intensity: 1.2, position: [-3, 1, 0.5], rotation: [Math.PI / 8, Math.PI / 3, 0], size: 4 },
-        { intensity: 0.25, position: [0, 3, 0], rotation: [Math.PI / 2, 0, 0], size: 3 },
-        { intensity: 1.5, position: [2, -3, 0], rotation: [-Math.PI / 2, 0, 0], size: 6 },
-        { intensity: 8, position: [2, -3, 4], size: 2 },
-      ],
     });
   });
 

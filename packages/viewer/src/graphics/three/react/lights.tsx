@@ -18,7 +18,7 @@ import {
 import { CubeRenderTarget, PMREMGenerator as WebGpuPmremGenerator } from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createPortal, useThree, useFrame } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { Environment } from '@react-three/drei';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 import {
   applyLightingForCamera,
@@ -36,9 +36,6 @@ import { useRenderTier } from '#graphics/three/use-render-tier.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
 
 type UpDirection = 'x' | 'y' | 'z';
-
-/** Studio card placement, as multiples of the scene radius; broad, low-energy fills keep metallic and back-facing surfaces readable. */
-const { keyPosition: studioKeyPosition, fills: studioFills } = viewerRenderProfile.lighting.studio;
 
 type LightsProperties = {
   readonly settings?: Partial<StudioLightingSettings>;
@@ -115,9 +112,8 @@ export function Lights({
   // The canvas's render tier sizes the environment (`viewerRenderProfile.lighting.environmentResolution`).
   const resolution = useRenderTier().features.environmentResolution;
 
-  // Drei recaptures whenever its children change, so each environment is memoised on exactly
-  // what it draws. The studio is also keyed on those values: new radiance remounts the capture
-  // and its filter together. Only the environment's own geometry and radiance controls recapture.
+  // Drei recaptures whenever its children change, so each environment is memoised on exactly what it draws: only
+  // the environment's own geometry and radiance recapture.
   const roomEnvironment = useMemo(() => <RoomLightingEnvironment resolution={resolution} />, [resolution]);
   const softboxEnvironment = useMemo(() => <SoftboxLightingEnvironment resolution={resolution} />, [resolution]);
   const whiteEnvironment = useMemo(
@@ -131,70 +127,6 @@ export function Lights({
     ),
     [resolution],
   );
-  const studioEnvironment = useMemo(
-    () => (
-      <OwnedLightingEnvironment
-        key={[
-          clampedSceneRadius,
-          lighting.backgroundIntensity,
-          lighting.fillIntensity,
-          lighting.keyIntensity,
-          lighting.keySize,
-        ].join(':')}
-        resolution={resolution}
-        near={clampedSceneRadius * 0.01}
-        far={clampedSceneRadius * 20}
-      >
-        <>
-          <color attach='background' args={[0, 0, 0]} />
-          {lighting.backgroundIntensity > 0 ? (
-            <mesh>
-              <boxGeometry args={[clampedSceneRadius * 20, clampedSceneRadius * 20, clampedSceneRadius * 20]} />
-              {/* A shader writes HDR radiance; WebGL clearColor clamps a Color background to [0, 1]. */}
-              <meshBasicMaterial
-                color={[lighting.backgroundIntensity, lighting.backgroundIntensity, lighting.backgroundIntensity]}
-                side={BackSide}
-                toneMapped={false}
-              />
-            </mesh>
-          ) : null}
-          {/* Cards occlude the enclosure, so each carries the same base radiance plus its local contrast. */}
-          <Lightformer
-            form='rect'
-            intensity={lighting.backgroundIntensity + lighting.keyIntensity}
-            position={[
-              clampedSceneRadius * studioKeyPosition[0],
-              clampedSceneRadius * studioKeyPosition[1],
-              clampedSceneRadius * studioKeyPosition[2],
-            ]}
-            scale={[clampedSceneRadius * lighting.keySize, clampedSceneRadius * lighting.keySize, 1]}
-          />
-          {studioFills.map((card) => (
-            <Lightformer
-              key={card.position.join(',')}
-              form='rect'
-              intensity={lighting.backgroundIntensity + card.intensity * lighting.fillIntensity}
-              position={[
-                clampedSceneRadius * card.position[0],
-                clampedSceneRadius * card.position[1],
-                clampedSceneRadius * card.position[2],
-              ]}
-              {...('rotation' in card ? { rotation: [card.rotation[0], card.rotation[1], card.rotation[2]] } : {})}
-              scale={[clampedSceneRadius * card.size, clampedSceneRadius * card.size, 1]}
-            />
-          ))}
-        </>
-      </OwnedLightingEnvironment>
-    ),
-    [
-      clampedSceneRadius,
-      lighting.backgroundIntensity,
-      lighting.fillIntensity,
-      lighting.keyIntensity,
-      lighting.keySize,
-      resolution,
-    ],
-  );
 
   return (
     <>
@@ -207,7 +139,6 @@ export function Lights({
       {showEnvironment && lighting.environment === 'softbox' ? softboxEnvironment : null}
       {showEnvironment && lighting.environment === 'room' ? roomEnvironment : null}
       {showEnvironment && lighting.environment === 'white' ? whiteEnvironment : null}
-      {showEnvironment && lighting.environment === 'studio' ? studioEnvironment : null}
     </>
   );
 }

@@ -49,15 +49,10 @@ export const environmentBaseIntensity = profileLighting.environmentIntensity;
  * @public
  */
 export type StudioLightingSettings = {
-  environment: 'softbox' | 'studio' | 'room' | 'white' | 'none';
+  environment: 'softbox' | 'room' | 'white' | 'none';
   ambientIntensity: number;
   headlampIntensity: number;
   environmentIntensity: number;
-  keyIntensity: number;
-  keySize: number;
-  fillIntensity: number;
-  /** Minimum linear radiance across the studio; added to every reflection card. */
-  backgroundIntensity: number;
   exposure: number;
 };
 
@@ -71,10 +66,6 @@ export const defaultStudioLighting: StudioLightingSettings = {
   ambientIntensity: ambientBaseIntensity,
   headlampIntensity: headlampBaseIntensity,
   environmentIntensity: environmentBaseIntensity,
-  keyIntensity: profileLighting.studio.keyIntensity,
-  keySize: profileLighting.studio.keySize,
-  fillIntensity: profileLighting.studio.fillIntensity,
-  backgroundIntensity: profileLighting.studio.backgroundIntensity,
   exposure: viewerRenderProfile.exposure,
 };
 

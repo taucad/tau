@@ -1229,31 +1229,19 @@ export function RenderingProfile(): React.JSX.Element {
                   }}
                 >
                   <option value='softbox'>Softbox studio</option>
-                  <option value='studio'>Tau studio</option>
                   <option value='room'>Neutral room</option>
                   <option value='white'>White furnace</option>
                   <option value='none'>Black / direct only</option>
                 </select>
               </label>
-              {(
-                [
-                  'ambientIntensity',
-                  'headlampIntensity',
-                  'environmentIntensity',
-                  'keyIntensity',
-                  'keySize',
-                  'fillIntensity',
-                  'backgroundIntensity',
-                  'exposure',
-                ] as const
-              ).map((name) => (
+              {(['ambientIntensity', 'headlampIntensity', 'environmentIntensity', 'exposure'] as const).map((name) => (
                 <label key={name} className='flex justify-between'>
                   {name}
                   <input
                     aria-label={name}
                     type='number'
                     min='0'
-                    step={name === 'keyIntensity' ? 1 : 0.05}
+                    step={0.05}
                     value={lighting[name]}
                     onChange={(event) => {
                       setLighting((previous) => ({
@@ -1272,29 +1260,6 @@ export function RenderingProfile(): React.JSX.Element {
                 }}
               >
                 Editing profile
-              </button>
-              <button
-                type='button'
-                onClick={() => {
-                  setLighting({
-                    ...defaultStudioLighting,
-                    environment: 'studio',
-                    environmentIntensity: 0.09,
-                    ambientIntensity: 0.6,
-                    headlampIntensity: 2.5,
-                    exposure: 0.5,
-                  });
-                  setPost({
-                    ...defaultPostProcessingSettings,
-                    toneMapping: 'aces',
-                    aoCompositeStage: 'scene',
-                    radiusCssPixels: 12,
-                    intensity: 1,
-                    webglDenoiseRadiusCssPixels: 12 / pixelRatio,
-                  });
-                }}
-              >
-                Previous studio
               </button>
               <button
                 type='button'

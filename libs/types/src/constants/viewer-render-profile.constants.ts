@@ -22,23 +22,6 @@ export type ViewerColorScheme = 'light' | 'dark';
 export type ViewerToneMapping = 'aces' | 'neutral' | 'linear' | 'none';
 
 /**
- * One rectangular studio light card, placed relative to the scene radius `r`. Its radiance is the studio background
- * radiance plus `intensity` times the studio fill intensity.
- *
- * @public
- */
-export type ViewerStudioFillCard = Readonly<{
-  /** Fill radiance factor, multiplied by the studio fill intensity. */
-  intensity: number;
-  /** World position as multiples of `r`. */
-  position: readonly [x: number, y: number, z: number];
-  /** XYZ Euler rotation in radians; omitted for an unrotated card facing +Z. */
-  rotation?: readonly [x: number, y: number, z: number];
-  /** Square edge length as a multiple of `r`. */
-  size: number;
-}>;
-
-/**
  * One studio light card in an analytic environment: a flat, rounded rectangle seen from the centre of the environment
  * sphere. Directions are in the environment's space (+X right, +Y up, +Z toward the viewer for `'view'`).
  *
@@ -193,24 +176,6 @@ export const viewerRenderProfile = {
         { direction: [0.47, 0.342, -0.814], size: [3, 36], radiance: 10, roundness: 1, featherDegrees: 1 },
       ],
     } satisfies ViewerStudioEnvironment,
-    /** The `'studio'` Lightformer environment, selectable through the viewer's lighting settings. */
-    studio: {
-      keyIntensity: 64,
-      /** Key card edge length as a multiple of the scene radius. */
-      keySize: 1.2,
-      /** Key card position as multiples of the scene radius. */
-      keyPosition: [1, 1, 1],
-      fillIntensity: 1,
-      /** Minimum linear radiance across the studio; added to every card. */
-      backgroundIntensity: 0,
-      /** Broad, low-energy cards that keep metallic and back-facing surfaces readable: left, top, ground, back. */
-      fills: [
-        { intensity: 1.2, position: [-3, 1, 0.5], rotation: [Math.PI / 8, Math.PI / 3, 0], size: 4 },
-        { intensity: 0.25, position: [0, 3, 0], rotation: [Math.PI / 2, 0, 0], size: 3 },
-        { intensity: 1.5, position: [2, -3, 0], rotation: [-Math.PI / 2, 0, 0], size: 6 },
-        { intensity: 8, position: [2, -3, 4], size: 2 },
-      ],
-    },
   },
   edges: {
     /** Characteristic-edge stroke width in CSS pixels. */

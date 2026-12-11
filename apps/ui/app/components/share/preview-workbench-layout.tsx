@@ -14,14 +14,14 @@ import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/
 import { WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
 import { useChatInterfaceState } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
 import { MobileWorkbenchShell } from '#routes/w.$workspace.$project/mobile-workbench-shell.js';
-import { sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
+import { sharedSurfaceIds, sharedSurfaceProfile } from '#components/share/shared-surface-profile.js';
 
 /**
  * A phone's shared page: the project page's phone shell with the shared surfaces (Mobile UI Policy, Rule 14). The
  * bottom bar opens Parameters and the other panes as docked drawers over the lit model; the page's own bar stays on top.
  */
 function PreviewPhoneShell({ topBar }: { readonly topBar: React.ReactNode }): React.JSX.Element {
-  const state = useChatInterfaceState();
+  const state = useChatInterfaceState(sharedSurfaceIds);
   return (
     <div className='relative min-h-0 flex-1'>
       <MobileWorkbenchShell

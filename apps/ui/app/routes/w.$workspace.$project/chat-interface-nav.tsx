@@ -291,8 +291,10 @@ export function ChatInterfaceNav({
       <Drawer open={isAllOpen} onOpenChange={setAllOpen}>
         <DrawerContent
           ref={sheetRef}
-          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area. */
+          /* OP51: All docks over the tab bar like the workbench panes, full width on the safe area, and is never dimmed
+             under a scrim (OP50). It stays modal: focus stays inside it, and a tap on the page behind closes it. */
           placement='docked'
+          overlayClassName='bg-transparent'
           className='outline-none'
           onOpenAutoFocus={(event) => {
             // Vaul leaves focus on the opener, outside the modal the page is hidden behind; the sheet takes it (T6).

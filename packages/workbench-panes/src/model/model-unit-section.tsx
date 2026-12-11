@@ -757,7 +757,7 @@ function MissingPartList({
  */
 function HostedMissingParts(props: MissingPartProperties): React.JSX.Element {
   return (
-    <div className='flex min-w-0 items-center justify-between gap-2 border-t px-4 py-1 text-sm text-muted-foreground'>
+    <div className='flex min-w-0 items-center justify-between gap-2 border-t px-4 py-1 text-sm text-muted-foreground pointer-coarse:py-2.5'>
       <span className='truncate'>Weight · 0 of {props.ids.length} parts known</span>
       {props.ids.length > 0 ? <MissingPartPicker {...props} /> : null}
     </div>
@@ -810,7 +810,8 @@ function MissingPartPicker({
         onReveal?.({ entryPath, unitId, componentId: id });
       }}
     >
-      <Button type='button' variant='outline' size='sm' className='shrink-0'>
+      {/* An inline link in the footer's touch row, its 44 px target reaching above and below it (Rule 1). */}
+      <Button type='button' variant='link' size='inline' className='touch-target shrink-0 touch-reach-y-2.5'>
         Missing
       </Button>
     </ComboBoxResponsive>

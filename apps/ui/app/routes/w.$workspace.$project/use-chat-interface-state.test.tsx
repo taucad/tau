@@ -60,6 +60,24 @@ describe('useChatInterfaceState mobile drawer', () => {
     expect(result.current.drawerOpen).toBe(true);
   });
 
+  it('reads a surface the page does not offer as the Viewer, so the drawer stays closed, and opens an offered one', () => {
+    const offered = new Set(['parameters'] as const);
+    const { result, rerender } = renderHook(() => useChatInterfaceState(offered));
+
+    // The project page's archive link opens the chat, which a shared page does not render.
+    state.activeTab = 'chat';
+    rerender();
+    expect(result.current.activeTab).toBe('viewer');
+    expect(result.current.drawerOpen).toBe(false);
+
+    act(() => {
+      result.current.handleTabChange('parameters');
+    });
+    rerender();
+    expect(result.current.activeTab).toBe('parameters');
+    expect(result.current.drawerOpen).toBe(true);
+  });
+
   it('persists tab changes and closes the drawer for the Viewer', () => {
     state.activeTab = 'chat';
     const { result, rerender } = renderHook(() => useChatInterfaceState());

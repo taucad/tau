@@ -26,7 +26,7 @@
  *   `MobilePane`, or a body under `MobilePane` handing actions to the header other than through `PaneHeaderMenuFill`
  *   behind `useIsPaneHeaderHosted`, which is how Console came to keep a toolbar of its own under the header;
  * - a dock that draws tabs or splits on a phone: the shared `Dockview` wrapper hides every tab strip under `md`, only
- *   the reviewed shared preview drawer keeps its strip, the phone Editor names its shown file in a title capsule, and its
+ *   no dock keeps its strip there, the phone Editor names its shown file in a title capsule, and its
  *   dock draws no utility tab, launcher or split there;
  * - a sheet header (`DrawerBar`) that holds a Close anywhere but its `start` slot, which is how the project sheet came
  *   to keep its name at the start and Close at the end after every pane had moved, and a phone sheet listed in
@@ -185,7 +185,16 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
   const hostSource = readFileSync(mobileHostFile, 'utf8');
   const shellSource = readFileSync(mobileShellFile, 'utf8');
   const cases = surfaceCases(hostSource);
-  const sharedCases = surfaceCases(readFileSync(sharedProfileFile, 'utf8'), 'SharedSurface');
+  const sharedProfileSource = readFileSync(sharedProfileFile, 'utf8');
+  const sharedCases = surfaceCases(sharedProfileSource, 'SharedSurface');
+  /** Each lazily loaded body of the shared profile and the project route file it comes from. */
+  const sharedBodyFiles = new Map(
+    [
+      ...sharedProfileSource.matchAll(
+        /const (\w+) = lazyCode\(async \(\) => {\s*const module = await import\('#routes\/w\.\$workspace\.\$project\/([\w-]+)\.js'\);/g,
+      ),
+    ].map((match) => [match[1]!, `${match[2]!}.tsx`] as const),
+  );
 
   it.each(mobilePanelIds.filter((id) => !headerlessSurfaces.includes(id)))(
     'should draw the %s surface’s header with PaneHeader',
@@ -214,6 +223,14 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     expect(headerlessSurfaces.filter((id) => !known.has(id))).toEqual([]);
   });
 
+  it('should offer on the shared pages exactly the surfaces SharedSurface renders', () => {
+    const start = sharedProfileSource.indexOf('export const sharedSurfaceIds');
+    expect(start, 'the shared profile lists its surfaces').toBeGreaterThan(-1);
+    const list = sharedProfileSource.slice(start, sharedProfileSource.indexOf(']);', start));
+    const offered = [...list.matchAll(/'([a-z-]+)'/g)].map((match) => match[1]!);
+    expect(offered.toSorted()).toEqual([...sharedCases.keys()].toSorted());
+  });
+
   it.each([...sharedCases.keys()])('should draw the shared pages’ %s surface’s header with PaneHeader', (id) => {
     const surface = sharedCases.get(id)!;
     const ownPanel = Object.entries(ownHeaderPanels).find(([surface]) => surface === id)?.[1];
@@ -225,6 +242,23 @@ describe('pane header policy (Mobile UI Policy, Rule 6a)', () => {
     }
     expect(surface, `'${id}' draws its own header, so the profile does not wrap it in a second one`).not.toContain(
       '<MobilePane',
+    );
+    /* The case renders a body that owns a header: the listed panel itself, or a body that renders it. */
+    const body = /<([A-Z]\w*)/.exec(surface)?.[1];
+    const bodyFile = body === undefined ? undefined : sharedBodyFiles.get(body);
+    expect(bodyFile, `'${id}' renders a body the profile loads from a project route file`).toBeDefined();
+    const ownModule = ownPanel.replace(/\.tsx$/, '');
+    const bodySource = readFileSync(join(projectRoute, bodyFile!), 'utf8');
+    const ownComponents = [
+      ...bodySource.matchAll(
+        new RegExp(`import \\{([^}]+)\\} from '#routes/w\\.\\$workspace\\.\\$project/${ownModule}\\.js'`, 'g'),
+      ),
+    ].flatMap((match) => match[1]!.split(',').map((name) => name.trim()));
+    const rendersOwner =
+      bodyFile === ownPanel || ownComponents.some((component) => bodySource.includes(`<${component}`));
+    expect(rendersOwner, `${bodyFile} is ${ownPanel} or renders a component from it`).toBe(true);
+    expect(readFileSync(join(projectRoute, ownPanel), 'utf8'), `${ownPanel} renders a PaneHeader`).toContain(
+      '<PaneHeader',
     );
   });
 

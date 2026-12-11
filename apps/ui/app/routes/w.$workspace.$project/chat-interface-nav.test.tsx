@@ -135,6 +135,17 @@ describe('All surfaces', () => {
     expect(within(sheet).queryByRole('heading', { name: 'Diagnostics' })).not.toBeInTheDocument();
   });
 
+  it('should open All docked with no scrim dimming the page (OP50, OP51)', async () => {
+    render(<ControlledNav />);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'All surfaces' });
+    expect(sheet).toHaveAttribute('data-placement', 'docked');
+    const overlay = document.querySelector('[data-slot=drawer-overlay]');
+    expect(overlay).toHaveClass('bg-transparent');
+    expect(overlay).not.toHaveClass('bg-black/50');
+  });
+
   it('should move focus into All as it opens, so a keyboard user is inside the modal sheet', async () => {
     render(<ControlledNav />);
     const all = within(screen.getByRole('navigation', { name: 'Workbench' })).getByRole('button', { name: 'All' });

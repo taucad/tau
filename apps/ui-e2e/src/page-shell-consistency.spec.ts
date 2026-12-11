@@ -126,7 +126,7 @@ describe.each([
     expect(await seriousAxeViolations()).toEqual([]);
     await target.screenshot(undefined, `preview-workbench-${String(viewport.width)}.png`);
     // Export is not on the bar (I4); All lists it with the other shared surfaces.
-    await target.click(drawer.getByRole('button', { name: 'Close', exact: true }));
+    await target.click(drawer.getByRole('button', { name: 'Close Parameters', exact: true }));
     await target.expectHidden(drawer);
     await target.click(navigation.getByRole('button', { name: 'All', exact: true }));
     const all = selectors.getByRole('dialog', { name: 'All surfaces' });

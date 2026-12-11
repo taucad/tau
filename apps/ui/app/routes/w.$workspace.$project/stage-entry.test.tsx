@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import type { DockviewApi } from 'dockview-react';
+import { mock } from 'vitest-mock-extended';
+import type { DockviewActivePanelChangeEvent, DockviewApi, IDockviewPanel } from 'dockview-react';
 import { StageEntryProvider, useStageEntryPath } from '#routes/w.$workspace.$project/stage-entry.js';
 
 vi.mock('#hooks/use-project.js', () => ({
@@ -14,13 +15,10 @@ vi.mock('#hooks/use-project.js', () => ({
 
 /** A viewer dock stand-in whose active panel the test moves. */
 function createViewerApi(activeId: string | undefined): { api: DockviewApi; activate: (id: string) => void } {
-  let active = activeId;
-  const listeners = new Set<() => void>();
-  const api = {
-    get activePanel() {
-      return active === undefined ? undefined : { id: active };
-    },
-    onDidActivePanelChange: (listener: () => void) => {
+  let active = activeId === undefined ? undefined : mock<IDockviewPanel>({ id: activeId });
+  const listeners = new Set<(event: DockviewActivePanelChangeEvent) => void>();
+  const api = mock<DockviewApi>({
+    onDidActivePanelChange: (listener) => {
       listeners.add(listener);
       return {
         dispose: () => {
@@ -29,13 +27,14 @@ function createViewerApi(activeId: string | undefined): { api: DockviewApi; acti
       };
     },
     onDidLayoutChange: () => ({ dispose: () => undefined }),
-  } as unknown as DockviewApi;
+  });
+  Object.defineProperty(api, 'activePanel', { get: () => active });
   return {
     api,
     activate: (id) => {
-      active = id;
+      active = mock<IDockviewPanel>({ id });
       for (const listener of listeners) {
-        listener();
+        listener({ panel: active, origin: 'api' });
       }
     },
   };

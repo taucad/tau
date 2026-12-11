@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-11T02:35:12.461Z",
+  "updatedAt": "2026-12-11T02:36:29.016Z",
   "ingested": [
     {
       "run": 45928100832,
@@ -24099,6 +24099,19 @@
       "counted": 14831,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 48698996198,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3624",
+      "sha": "1b051e61885d1fab7e7cb5e48a90feb78826dca4",
+      "at": "2026-12-11T02:36:07Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 1101,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24478,14 +24491,14 @@
       }
     },
     "bambu:test": {
-      "executions": 143,
-      "tests": 31482,
+      "executions": 144,
+      "tests": 31702,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-11T01:56:05Z",
+      "lastSeen": "2026-12-11T02:36:07Z",
       "targets": {
-        "test linux-x64": 136
+        "test linux-x64": 137
       }
     },
     "billing-e2e:test": {
@@ -25838,14 +25851,14 @@
       }
     },
     "telemetry:test": {
-      "executions": 41,
-      "tests": 14937,
+      "executions": 42,
+      "tests": 15305,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-11T01:56:05Z",
+      "lastSeen": "2026-12-11T02:36:07Z",
       "targets": {
-        "test linux-x64": 36
+        "test linux-x64": 37
       }
     },
     "three:test": {
@@ -25871,14 +25884,14 @@
       }
     },
     "types:test": {
-      "executions": 32,
-      "tests": 6401,
+      "executions": 33,
+      "tests": 6603,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-11T01:56:05Z",
+      "lastSeen": "2026-12-11T02:36:07Z",
       "targets": {
-        "test linux-x64": 29
+        "test linux-x64": 30
       }
     },
     "ui-core:test": {
@@ -26574,14 +26587,14 @@
       }
     },
     "utils:test": {
-      "executions": 34,
-      "tests": 10976,
+      "executions": 35,
+      "tests": 11287,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-11T01:56:05Z",
+      "lastSeen": "2026-12-11T02:36:07Z",
       "targets": {
-        "test linux-x64": 30
+        "test linux-x64": 31
       }
     },
     "viewer:test": {

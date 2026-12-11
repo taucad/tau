@@ -4365,6 +4365,19 @@ export const uiReadObservedRequests: BrowserCommand<[settle?: boolean], readonly
   return drained;
 };
 
+/**
+ * Refuse every request for one of these root-relative paths from now on, in the page, its frames and their dedicated
+ * workers (a network error, as an absent file on a server would be), so a spec can prove the target works with only the
+ * other files served. A refused request still reaches `uiStartObservedRequests`.
+ */
+export const uiRefuseTargetPaths: BrowserCommand<[paths: readonly string[]]> = async (commandContext, paths) => {
+  const refused = new Set(paths);
+  await sessionFor(commandContext).context.route(
+    (url) => refused.has(url.pathname),
+    async (route) => route.abort('blockedbyclient'),
+  );
+};
+
 export const uiReadTargetEvents: BrowserCommand<
   [],
   {
@@ -4416,6 +4429,7 @@ export const uiBrowserCommands = {
   uiReadObservedWasm,
   uiStartObservedRequests,
   uiReadObservedRequests,
+  uiRefuseTargetPaths,
   uiEmulateColorScheme,
   uiEmulateContrast,
   uiEmulateCpuThrottling,

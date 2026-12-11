@@ -66,15 +66,81 @@ const counts = async (run: string): Promise<Record<string, number>> => {
   return (await response.json()) as Record<string, number>;
 };
 
-const blobStored = async (index: KernelPackIndex, pack: string, name: string): Promise<boolean> => {
+/** The requests one file of a run received. */
+const requestsOf = async (run: string, name: string): Promise<number> => {
+  const requested = await counts(run);
+  return requested[name] ?? 0;
+};
+
+/** Answer every held request of a run. */
+const release = async (run: string): Promise<void> => {
+  await fetch(`${fixtureBase}/release?run=${encodeURIComponent(run)}`, { cache: 'no-store' });
+};
+
+const delay = async (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+
+const fileOf = (index: KernelPackIndex, pack: string, name: string): KernelPackFile => {
   const file = index.packs[pack]?.variants[0]?.files.find((candidate) => candidate.url.includes(`name=${name}&`));
   if (file === undefined) {
     throw new Error(`no fixture file ${name}`);
   }
+  return file;
+};
+
+const blobStored = async (index: KernelPackIndex, pack: string, name: string): Promise<boolean> => {
   const blobs = await caches.open(kernelBlobCacheName);
-  const stored = await blobs.match(blobKey(file.integrity, location.origin));
+  const stored = await blobs.match(blobKey(fileOf(index, pack, name).integrity, location.origin));
   return stored !== undefined;
 };
+
+/** Store a fixture file in the pack store directly, as an earlier install that no pin roots would have left it. */
+const storeBlob = async (index: KernelPackIndex, pack: string, name: string): Promise<void> => {
+  const run = new URL(fileOf(index, pack, name).url, location.origin).searchParams.get('run') ?? '';
+  const blobs = await caches.open(kernelBlobCacheName);
+  await blobs.put(
+    blobKey(fileOf(index, pack, name).integrity, location.origin),
+    new Response(fixtureBytes(run, name, size)),
+  );
+};
+
+/**
+ * The page's Cache Storage, except that the pack store refuses one key's `put` with `QuotaExceededError` once `refuse`
+ * resolves.
+ */
+const refusingPut = (key: string, refuse: Promise<void>): CacheStorage =>
+  new Proxy(caches, {
+    get(target, property) {
+      if (property !== 'open') {
+        const value: unknown = Reflect.get(target, property);
+        return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(target) : value;
+      }
+      return async (name: string): Promise<Cache> => {
+        const cache = await target.open(name);
+        if (name !== kernelBlobCacheName) {
+          return cache;
+        }
+        return new Proxy(cache, {
+          get(inner, member) {
+            const value: unknown = Reflect.get(inner, member);
+            if (member !== 'put') {
+              return typeof value === 'function' ? (value as (...values: unknown[]) => unknown).bind(inner) : value;
+            }
+            return async (request: RequestInfo | URL, response: Response): Promise<void> => {
+              const url = typeof request === 'string' ? request : request instanceof URL ? request.href : request.url;
+              if (url === key) {
+                await refuse;
+                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+              }
+              await inner.put(request, response);
+            };
+          },
+        });
+      };
+    },
+  });
 
 /** A kernel's status state, read once. */
 const stateOf = async (store: KernelPackStore, kernel: string): Promise<string> => {
@@ -143,7 +209,7 @@ describe('the browser kernel pack installer (KA4)', () => {
     abort.abort();
     expect(await first).toMatchObject({ status: 'failed', code: 'CANCELLED' });
     expect(await stateOf(store, 'replicad')).not.toBe('available-offline');
-    await fetch(`${fixtureBase}/release?run=${encodeURIComponent(run)}`, { cache: 'no-store' });
+    await release(run);
     await control(run, {});
 
     const second = await open({ index, threads: false }).prepare('replicad');
@@ -227,6 +293,124 @@ describe('the browser kernel pack installer (KA4)', () => {
 
     const row = await store.status('replicad');
     expect(row.status).toEqual({ state: 'not-downloaded', reason: 'evicted' });
+  });
+
+  it('should keep the files a concurrent pinned install counted when another install hits the quota (F3)', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['openscad-wasm'] });
+    const refuse = Promise.withResolvers<void>();
+    const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
+    const replicadStore = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) });
+
+    const replicad = replicadStore.prepare('replicad');
+    // The replicad install stores the core pack; openscad, pinned and not yet sealed, then counts it and downloads its own wasm.
+    await expect
+      .poll(async () => (await blobStored(index, 'core', 'esbuild')) && blobStored(index, 'core', 'draco'))
+      .toBe(true);
+    const openscad = open({ index, threads: false }).prepare('openscad');
+    await expect.poll(async () => requestsOf(run, 'openscad-wasm')).toBe(1);
+    refuse.resolve();
+    expect(await replicad).toMatchObject({ status: 'failed', kernel: 'replicad', code: 'INSUFFICIENT_STORAGE' });
+    await release(run);
+
+    expect(await openscad).toEqual({ status: 'ready', kernel: 'openscad' });
+    expect(await counts(run)).toMatchObject({ esbuild: 1, draco: 1 });
+    // The quota failure still releases what its attempt wrote that no pinned pack names.
+    await expect.poll(async () => blobStored(index, 'replicad', 'replicad-js')).toBe(false);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await stateOf(replicadStore, 'openscad')).toBe('available-offline');
+  });
+
+  it('should start no install from a status read of a pinned pack that never sealed', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['replicad-wasm'] });
+    const abort = new AbortController();
+    const cancelled = open({ index, threads: false }).prepare('replicad', { signal: abort.signal });
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(1);
+    abort.abort();
+    expect(await cancelled).toMatchObject({ status: 'failed', code: 'CANCELLED' });
+    await release(run);
+    await control(run, {});
+
+    const other = open({ index, threads: false });
+    const row = await other.status('replicad');
+
+    expect(row).toMatchObject({ pinned: true, status: { state: 'on-device' } });
+    await delay(500);
+    expect(await requestsOf(run, 'replicad-wasm')).toBe(1);
+  });
+
+  it('should settle an install whose store was closed while it ran', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['replicad-wasm'] });
+    const store = open({ index, threads: false });
+    const installing = store.prepare('replicad');
+    await expect.poll(async () => requestsOf(run, 'replicad-wasm')).toBe(1);
+
+    store.close();
+    await release(run);
+
+    expect(await installing).toEqual({ status: 'ready', kernel: 'replicad' });
+  });
+
+  it('should settle a prepare as failed when the index carries a malformed integrity', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const replicad = index.packs['replicad']!;
+    const variant = replicad.variants[0]!;
+    const malformed: KernelPackIndex = {
+      ...index,
+      packs: {
+        ...index.packs,
+        replicad: {
+          ...replicad,
+          variants: [{ ...variant, files: [{ ...variant.files[0]!, integrity: 'sha384-not base64' }] }],
+        },
+      },
+    };
+
+    const outcome = await open({ index: malformed, threads: false }).prepare('replicad');
+
+    expect(outcome).toMatchObject({ status: 'failed', kernel: 'replicad' });
+    expect(await counts(run)).toEqual({});
+  });
+
+  it('should refuse to prepare a pack that only kernels require', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+
+    expect(await store.prepare('core')).toMatchObject({
+      status: 'blocked',
+      kernel: 'core',
+      reason: 'unsupported-target',
+    });
+    expect(await counts(run)).toEqual({});
+    expect(await store.status('core')).toMatchObject({ pinned: false, status: { state: 'unsupported' } });
+  });
+
+  it('should stop a listener when its subscription signal aborts', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    const store = open({ index, threads: false });
+    const abort = new AbortController();
+    const stopped: KernelPackEvent[] = [];
+    const kept: KernelPackEvent[] = [];
+    store.subscribe((event) => stopped.push(event), { signal: abort.signal });
+    store.subscribe((event) => kept.push(event));
+
+    abort.abort();
+    await store.prepare('replicad');
+
+    expect(stopped).toEqual([]);
+    expect(kept.at(-1)).toEqual({
+      type: 'settled',
+      kernel: 'replicad',
+      outcome: { status: 'ready', kernel: 'replicad' },
+    });
   });
 });
 
@@ -321,5 +505,61 @@ describe('the pack store’s garbage collection (KA4)', () => {
       pinned: false,
       status: { state: 'not-downloaded' },
     });
+  });
+
+  it('should keep the files a pinned pack that never sealed requires', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    await control(run, { hang: ['openscad-wasm'] });
+    const store = open({ index, threads: false });
+    const abort = new AbortController();
+    const interrupted = store.prepare('openscad', { signal: abort.signal });
+    await expect.poll(async () => requestsOf(run, 'openscad-wasm')).toBe(1);
+    abort.abort();
+    expect(await interrupted).toMatchObject({ status: 'failed', code: 'CANCELLED' });
+    await release(run);
+    // A file no pin roots, which collection deletes.
+    await storeBlob(index, 'replicad', 'replicad-js');
+
+    expect(await store.collectGarbage()).toBe(1);
+
+    expect(await blobStored(index, 'replicad', 'replicad-js')).toBe(false);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await blobStored(index, 'core', 'draco')).toBe(true);
+    expect(await blobStored(index, 'openscad', 'openscad-js')).toBe(true);
+  });
+
+  it('should not delete a file an install counted present while that install runs', async () => {
+    const run = crypto.randomUUID();
+    const index = await fixtureIndex(run);
+    // The core pack is stored and no pin roots it, so a collection now would delete it.
+    await storeBlob(index, 'core', 'esbuild');
+    await storeBlob(index, 'core', 'draco');
+    const admitting = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+    const store = open({
+      index,
+      threads: false,
+      storage: {
+        estimate: async () => {
+          admitting.resolve();
+          await admitted.promise;
+          return {};
+        },
+        persist: async () => true,
+      },
+    });
+
+    // The install has counted the core pack present and is admitting the rest, before it pins openscad.
+    const installing = store.prepare('openscad');
+    await admitting.promise;
+    const collecting = open({ index, threads: false }).collectGarbage();
+    await Promise.race([collecting, delay(300)]);
+    admitted.resolve();
+
+    expect(await installing).toEqual({ status: 'ready', kernel: 'openscad' });
+    expect(await collecting).toBe(0);
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await counts(run)).not.toHaveProperty('esbuild');
   });
 });

@@ -16,9 +16,12 @@
  * - **Acquire.** At most {@link installConcurrency} files at once, each checked for length and digest before `put`:
  *   a mismatch is `INTEGRITY_MISMATCH` and is never stored. Verified files stay, so a retry fetches only the rest.
  * - **Seal.** The receipt is written last, only when every file of the closure is present, and lists the files it
- *   counted from the precache. A status read re-checks every file with one `match`: a pinned pack with a precache file
- *   missing reads `on-device` and starts the installer, which stores the file here and seals again; one with a pack
- *   store file missing reads `not-downloaded` with reason `evicted`.
+ *   counted from the precache. A status read re-checks every file with one `match`: a pinned, sealed pack with a
+ *   precache file missing reads `on-device` and starts the installer (Install step 4, as the `restore` callback allows),
+ *   which stores the file here and seals again; one with a pack store file missing reads `not-downloaded` with reason
+ *   `evicted`. A pinned pack that never sealed (cancelled, failed, interrupted) reads `on-device` and starts nothing.
+ * - **Release.** A write refused for quota (F3) deletes the files that attempt wrote, under the store lock held
+ *   exclusively, sparing every file a receipt names or another pinned pack's closure holds.
  * - **Report.** Monotonic byte progress and each outcome on a `BroadcastChannel`, so every tab sees every install.
  */
 import { Topic } from '@taucad/events';
@@ -150,7 +153,7 @@ export type KernelPackStoreOptions = Readonly<{
 export type KernelPackStore = Readonly<{
   /** Pin and install; joins an install of the same pack running in this tab or another. */
   prepare: (kernel: string, options?: Readonly<{ signal?: AbortSignal }>) => Promise<PrepareOutcome>;
-  /** The kernel's row, re-checked file by file; a pinned pack missing a precache file starts the installer. */
+  /** The kernel's row, re-checked file by file; a pinned, sealed pack missing a precache file starts the installer. */
   status: (kernel: string) => Promise<KernelPackState>;
   /** Unpin, drop the receipt and collect. */
   remove: (kernel: string) => Promise<void>;
@@ -158,7 +161,9 @@ export type KernelPackStore = Readonly<{
   collectGarbage: () => Promise<number>;
   /** The answer to `persist()`, asked at the first pin and never awaited by an install; `undefined` before. */
   persistence: () => Promise<boolean | undefined>;
-  subscribe: (listener: (event: KernelPackEvent) => void) => () => void;
+  /** Hear every install's events; the returned function, or the signal's abort, stops it. */
+  subscribe: (listener: (event: KernelPackEvent) => void, options?: Readonly<{ signal?: AbortSignal }>) => () => void;
+  /** Stop hearing and reporting events; an install that is running still settles. */
   close: () => void;
 }>;
 
@@ -296,7 +301,10 @@ const defaultRestore = (): boolean =>
  * @returns The store.
  */
 export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPackStore => {
+  // `index.sealed` is not read here: whether an unsealed index may serve or be pinned is the read path's gate (KA5).
   const { index, threads } = options;
+  /** Packs another pack requires (the core pack): installed with a kernel, never prepared or pinned alone. */
+  const requiredPacks = new Set(Object.values(index.packs).flatMap((pack) => pack.requires));
   const storage = options.caches ?? globalThis.caches;
   const locks = options.locks ?? globalThis.navigator.locks;
   const fetchFile = options.fetchFile ?? globalThis.fetch.bind(globalThis);
@@ -310,6 +318,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   /** The last failure of an install this tab ran, cleared by a success; a status read reports it. */
   const failures = new Map<string, Extract<PrepareOutcome, { status: 'failed' }>>();
   const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(kernelPackChannelName);
+  let closed = false;
 
   const observe = (event: KernelPackEvent): void => {
     if (event.type === 'progress') {
@@ -320,6 +329,10 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     events.emit(event);
   };
   const report = (event: KernelPackEvent): void => {
+    // A closed store reports nothing; an install that is running still settles (a closed channel throws on post).
+    if (closed) {
+      return;
+    }
     observe(event);
     channel?.postMessage(event);
   };
@@ -576,37 +589,80 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     return { status: 'ready', kernel };
   };
 
-  /** Delete the files an attempt wrote that no receipt names, after a write hit the quota (F3). */
-  const releaseAttempt = async (written: readonly string[]): Promise<void> => {
-    const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
+  /**
+   * The files collection keeps: every file of each pinned kernel's closure, sealed or not, and every file a receipt
+   * names (a receipt of another build keeps its files until this build's seal replaces it).
+   *
+   * @param state - The pins and receipts.
+   * @param except - A kernel whose pin does not count, for the attempt of its own that is being released.
+   */
+  const liveFiles = async (state: Cache, except?: string): Promise<Set<string>> => {
+    const pinned = await pinnedKernels(state);
     const requests = await state.keys();
     const receipts = await Promise.all(requests.map(async (request) => readJson<Receipt>(state, request.url)));
-    const named = new Set(
-      receipts.flatMap((receipt) =>
+    return new Set([
+      ...pinned
+        .filter((kernel) => kernel !== except)
+        .flatMap((kernel) => (resolveClosure(index, kernel, { threads, origin })?.files ?? []).map((file) => file.key)),
+      ...receipts.flatMap((receipt) =>
         receipt?.schema === 'tau-kernel-receipt-v1' ? receipt.files.map((file) => blobKey(file.integrity, origin)) : [],
       ),
-    );
-    await Promise.all(written.filter((key) => !named.has(key)).map(async (key) => blobs.delete(key)));
+    ]);
   };
+
+  /**
+   * Delete the files an attempt wrote after a write hit the quota (F3), sparing every file collection keeps but the
+   * failing kernel's own pin. It holds the store lock exclusively, so it runs after every install that counts one of
+   * those files has sealed or settled, and never beside one.
+   */
+  const releaseAttempt = async (kernel: string, written: readonly string[]): Promise<void> => {
+    try {
+      await locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
+        const [blobs, state] = await Promise.all([
+          storage.open(kernelBlobCacheName),
+          storage.open(kernelStateCacheName),
+        ]);
+        const live = await liveFiles(state, kernel);
+        await Promise.all(written.filter((key) => !live.has(key)).map(async (key) => blobs.delete(key)));
+      });
+    } catch {
+      // A file left behind is the next collection's to delete.
+    } finally {
+      releasing.delete(written);
+    }
+  };
+  /** The releases running, by the files each attempt wrote, until each settles. */
+  const releasing = new Map<readonly string[], Promise<void>>();
 
   const prepare = async (
     kernel: string,
     prepareOptions?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<PrepareOutcome> => {
     const signal = prepareOptions?.signal;
-    const closure = resolveClosure(index, kernel, { threads, origin });
-    if (closure === undefined) {
+    if (requiredPacks.has(kernel)) {
+      // Preparing the core pack alone would take its lock before the store lock, which every kernel's install takes
+      // in the other order: with collection waiting between them, neither would run.
       return {
         status: 'blocked',
         kernel,
         reason: 'unsupported-target',
-        message: `${kernel} has no pack for this host.`,
+        message: `${kernel} is installed with a kernel that requires it.`,
       };
     }
     const lockOptions = signal === undefined ? {} : { signal };
     const written: string[] = [];
     let outcome: PrepareOutcome;
     try {
+      // Inside the try: a malformed integrity in the index settles as a failure.
+      const closure = resolveClosure(index, kernel, { threads, origin });
+      if (closure === undefined) {
+        return {
+          status: 'blocked',
+          kernel,
+          reason: 'unsupported-target',
+          message: `${kernel} has no pack for this host.`,
+        };
+      }
       outcome = await locks.request(kernelPackLockName(kernel), lockOptions, async () =>
         locks.request(kernelPackStoreLockName, { mode: 'shared', ...lockOptions }, async () =>
           install(kernel, closure, { signal, written }),
@@ -615,8 +671,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     } catch (error) {
       const code: KernelPackErrorCode =
         error instanceof KernelPackError ? error.code : isAbort(error) ? 'CANCELLED' : 'DOWNLOAD_FAILED';
-      if (code === 'INSUFFICIENT_STORAGE') {
-        await releaseAttempt(written);
+      if (code === 'INSUFFICIENT_STORAGE' && written.length > 0) {
+        // Not awaited: it waits for every install holding the store lock, one of which may wait on this outcome.
+        releasing.set(written, releaseAttempt(kernel, written));
       }
       outcome = { status: 'failed', kernel, code, message: describeError(error) };
     }
@@ -634,6 +691,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const runRestore = async (kernel: string): Promise<void> => {
     try {
       await prepare(kernel);
+    } catch {
+      // The restore's outcome is the next status read's to report; nothing awaits this one.
     } finally {
       restoring.delete(kernel);
     }
@@ -650,7 +709,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const stores = await openStores();
     const pin = await stores.state.match(stateKey('pins', kernel));
     const pinned = pin !== undefined;
-    if (closure === undefined) {
+    if (closure === undefined || requiredPacks.has(kernel)) {
       return { kernel, pinned, status: { state: 'unsupported', reason: 'unsupported-target' } };
     }
     const progress = running.get(kernel);
@@ -666,6 +725,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       };
     }
     const receipt = await readJson<Receipt>(stores.state, stateKey('receipts', kernel));
+    // Whether this build's seal lost a file it counted from the precache (Install step 4).
+    let sealedMissingPrecache = false;
     if (receipt?.identity === closure.identity) {
       const { storeMissing, precacheMissing } = await recheck(stores, receipt, closure);
       if (storeMissing > 0) {
@@ -674,14 +735,18 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       if (precacheMissing === 0) {
         return { kernel, pinned, status: { state: 'available-offline', sealedAt: receipt.sealedAt } };
       }
+      sealedMissingPrecache = true;
     }
     // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
     const own = closure.files.filter((file) => file.pack === kernel);
     const stored = await Promise.all(own.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
     const presentBytes = sumBytes(own.filter((_, position) => stored[position] === true));
     if (pinned) {
-      // A pinned pack not whole here (interrupted, another build, or a precache file swept): restore it.
-      await startRestore(kernel);
+      // Only a sealed pack whose re-check failed is restored. One that never sealed (cancelled, failed, interrupted,
+      // or sealed for another build) waits for the person's retry or the update rule (KA5).
+      if (sealedMissingPrecache) {
+        await startRestore(kernel);
+      }
       return { kernel, pinned, status: { state: 'on-device', presentBytes } };
     }
     return {
@@ -694,17 +759,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   const collectGarbage = async (): Promise<number> =>
     locks.request(kernelPackStoreLockName, { mode: 'exclusive' }, async () => {
       const [blobs, state] = await Promise.all([storage.open(kernelBlobCacheName), storage.open(kernelStateCacheName)]);
-      const pinned = await pinnedKernels(state);
-      const receipts = await Promise.all(
-        pinned.map(async (kernel) => readJson<Receipt>(state, stateKey('receipts', kernel))),
-      );
-      const live = new Set([
-        ...pinned.flatMap((kernel) =>
-          (resolveClosure(index, kernel, { threads, origin })?.files ?? []).map((file) => file.key),
-        ),
-        // A receipt of another build keeps its files until this build's seal replaces it.
-        ...receipts.flatMap((receipt) => (receipt?.files ?? []).map((file) => blobKey(file.integrity, origin))),
-      ]);
+      const live = await liveFiles(state);
       const requests = await blobs.keys();
       const dead = requests.filter((request) => !live.has(request.url));
       await Promise.all(dead.map(async (request) => blobs.delete(request)));
@@ -727,8 +782,13 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     remove,
     collectGarbage,
     persistence: async () => persistence,
-    subscribe: (listener) => events.subscribe(listener),
+    subscribe: (listener, subscribeOptions) =>
+      events.subscribe(
+        listener,
+        subscribeOptions?.signal === undefined ? undefined : { signal: subscribeOptions.signal },
+      ),
     close: () => {
+      closed = true;
       events.dispose();
       channel?.close();
     },

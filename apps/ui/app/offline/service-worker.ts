@@ -25,6 +25,8 @@
  * | The same, while the notice is not wholly stored | The browser's own navigation: the navigation preload response |
  * | A safe-mode navigation (`?safe=1`) | None: the browser handles it (FP5), so, once the notice is wholly held, it is the one offline navigation that shows the browser's error page |
  * | A file the worker holds (the precache, the file service's workers included, or cached on first use) | The cache |
+ * | With `kernelPacksOnWeb`: a URL a kernel asset index copy or first-use entry lists, its blob stored (KA5) | The pack store, by digest (`kernel-pack-route.ts`) |
+ * | The same, its blob not stored | None: the browser handles it, and the file is then copied from the HTTP cache into the pack store, verified |
  * | Any other request | None: the browser handles it. An `/assets/*` or `/csharp-language/*` file is then copied from the HTTP cache for offline use |
  *
  * Lifecycle: no `skipWaiting` on install, so an open page keeps the worker and precache it loaded with; a page activates
@@ -67,11 +69,25 @@ import {
 import {
   assetCacheName,
   cachePrefix,
+  kernelPacksOnWeb,
   precacheNamePart,
   stateCacheName,
   stopCachingMessageType,
 } from '#offline/pwa-messages.js';
 import { createCachingStop } from '#offline/service-worker-stop.js';
+import {
+  collectKernelPacks,
+  firstUseRouteFor,
+  keepKernelBlobOnFirstUse,
+  kernelRouteFor,
+  loadKernelRoutes,
+  noKernelRoutes,
+  readKernelBlob,
+  touchFirstUse,
+} from '#offline/kernel-pack-route.js';
+import type { KernelRoute, KernelRoutes } from '#offline/kernel-pack-route.js';
+import { kernelPackChannelName } from '#offline/kernel-pack-store.js';
+import type { KernelPackEvent, KernelPackIndex } from '#offline/kernel-pack-store.js';
 import { isPreFixWorkerCache, isRetiredWorkerCache } from '#offline/pwa-caches.js';
 import type { ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
@@ -84,7 +100,8 @@ type FetchEventLike = LifecycleEvent & {
 /** The worker global, as far as this file uses it (the DOM library has no `ServiceWorkerGlobalScope`). */
 type WorkerScope = {
   readonly location: { readonly origin: string };
-  readonly navigator: { readonly onLine: boolean };
+  readonly navigator: { readonly onLine: boolean; readonly locks: LockManager };
+  readonly crossOriginIsolated: boolean;
   readonly registration: {
     readonly installing: unknown;
     readonly waiting: unknown;
@@ -177,7 +194,27 @@ const openExisting = async (cacheName: string): Promise<Cache | undefined> =>
 const matchStored = async (cacheName: string, key: string): Promise<Response | undefined> =>
   scope.caches.match(key, { cacheName });
 
+/** The kernel pack store's routes (KA5): every URL its index copies and first-use entries list, and its blobs. */
+let kernelRoutes: KernelRoutes = noKernelRoutes;
+/** Index copies parsed so far, by build: a copy never changes. */
+const kernelIndexMemo = new Map<string, KernelPackIndex>();
+const loadKernelPackRoutes = async (): Promise<void> => {
+  if (!kernelPacksOnWeb) {
+    return;
+  }
+  try {
+    kernelRoutes = await loadKernelRoutes({
+      caches: scope.caches,
+      origin: scope.location.origin,
+      memo: kernelIndexMemo,
+    });
+  } catch {
+    kernelRoutes = noKernelRoutes;
+  }
+};
+
 const loadIndex = async (): Promise<void> => {
+  await loadKernelPackRoutes();
   const [precacheCache, assetCache] = await Promise.all([openExisting(precacheName), openExisting(assetCacheName)]);
   [precached, assets] = await Promise.all([
     readStoredUrls(precacheCache === undefined ? [] : [precacheCache]),
@@ -198,6 +235,16 @@ let indexReady = settle(loadIndex());
 const reloadIndex = (): void => {
   indexReady = settle(loadIndex());
 };
+
+if (kernelPacksOnWeb && typeof BroadcastChannel !== 'undefined') {
+  // An install that settled ready stored blobs and an index copy the routes do not list yet.
+  new BroadcastChannel(kernelPackChannelName).addEventListener('message', (message: MessageEvent<KernelPackEvent>) => {
+    if (message.data.type === 'settled' && message.data.outcome.status === 'ready') {
+      // async-iife: bootstrap -- a channel listener cannot await; the next request reads the new routes.
+      void loadKernelPackRoutes();
+    }
+  });
+}
 
 const postToPages = async (message: ServiceWorkerMessage): Promise<void> => {
   for (const client of await scope.clients.matchAll({ includeUncontrolled: true })) {
@@ -305,6 +352,20 @@ scope.addEventListener('activate', (event) => {
       reloadIndex();
       await indexReady;
       await scope.clients.claim();
+      if (kernelPacksOnWeb) {
+        // Never queued behind an install: skipped and recorded while one holds the store lock (KA5).
+        await settle(
+          caching.write(async () => {
+            await collectKernelPacks({
+              caches: scope.caches,
+              locks: scope.navigator.locks,
+              origin: scope.location.origin,
+              threads: scope.crossOriginIsolated,
+            });
+          }),
+        );
+        await loadKernelPackRoutes();
+      }
     })(),
   );
 });
@@ -490,7 +551,8 @@ const answerOfflineAfterIndex = async (event: FetchEventLike): Promise<Response>
   await indexReady;
   const location = locateStored(event.request.url);
   if (location === undefined) {
-    return Response.error();
+    const route = kernelPacksOnWeb ? kernelRouteFor(kernelRoutes, event.request) : undefined;
+    return (route === undefined ? undefined : await readKernelBlob(scope.caches, route)) ?? Response.error();
   }
   return (await matchStored(location.cacheName, location.key)) ?? Response.error();
 };
@@ -543,6 +605,57 @@ const keepForOffline = (event: FetchEventLike, url: string): void => {
   event.waitUntil(copy());
 };
 
+/** A stored blob the routes list, by digest; a blob gone since they loaded sends this one request to the network. */
+const answerFromKernelStore = async (event: FetchEventLike, route: KernelRoute): Promise<Response> => {
+  const response = await readKernelBlob(scope.caches, route);
+  if (response !== undefined) {
+    if (kernelRoutes.firstUse.has(event.request.url)) {
+      event.waitUntil(
+        settle(
+          caching.write(async () =>
+            touchFirstUse({ caches: scope.caches, url: event.request.url, origin: scope.location.origin }),
+          ),
+        ),
+      );
+    }
+    return response;
+  }
+  // async-iife: bootstrap -- the routes are read again for later requests; this one is the browser's own.
+  void loadKernelPackRoutes();
+  return scope.fetch(event.request);
+};
+
+/** After the page's own request for a listed file, copy it from the HTTP cache into the pack store, verified. */
+const keepKernelOnFirstUse = (event: FetchEventLike, route: KernelRoute): void => {
+  const { url } = event.request;
+  filling.add(url);
+  const copy = async (): Promise<void> => {
+    try {
+      await caching.write(async () => {
+        const stored = await keepKernelBlobOnFirstUse({
+          caches: scope.caches,
+          url,
+          route,
+          origin: scope.location.origin,
+          fetchFile: async (input, init) => scope.fetch(input, init),
+          wait: async (milliseconds) =>
+            new Promise<void>((resolve) => {
+              setTimeout(resolve, milliseconds);
+            }),
+        });
+        if (stored) {
+          await loadKernelPackRoutes();
+        }
+      });
+    } catch {
+      // The copy is only for offline use: the next miss tries again.
+    } finally {
+      filling.delete(url);
+    }
+  };
+  event.waitUntil(copy());
+};
+
 scope.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') {
@@ -569,6 +682,21 @@ scope.addEventListener('fetch', (event) => {
   if (location !== undefined) {
     event.respondWith(answerFromCache(event, location.cacheName, location.key));
     return;
+  }
+  if (kernelPacksOnWeb) {
+    const route = kernelRouteFor(kernelRoutes, request);
+    if (route !== undefined) {
+      event.respondWith(answerFromKernelStore(event, route));
+      return;
+    }
+    const firstUse = firstUseRouteFor(kernelRoutes, request);
+    if (firstUse !== undefined) {
+      // A pack's file goes to the pack store on first use, never to the asset cache.
+      if (!filling.has(request.url) && !caching.isStopped() && !storageCleared) {
+        keepKernelOnFirstUse(event, firstUse);
+      }
+      return;
+    }
   }
   // A miss: no answer, so the request stays the browser's own.
   if (isCachedOnFirstUse(request, scope.location.origin) && !filling.has(request.url) && !caching.isStopped()) {

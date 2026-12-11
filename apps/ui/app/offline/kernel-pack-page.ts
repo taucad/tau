@@ -1,0 +1,293 @@
+/**
+ * The page's side of the kernel pack store (kernel asset delivery blueprint KA5, Brain
+ * `research/kernel-asset-delivery-blueprint.md`, Install step 4, Update rule, Stores): the store opened with the index
+ * fetched from `/tau-kernel-assets.json` and the scope's one precache, the bounds of the restore a status read may
+ * start, and the update rule. Loaded on demand behind `kernelPacksOnWeb` (`pwa-messages.ts`), never by a shell: the
+ * index is fetched only when a pin exists, the update rule runs or (with KA3) the Kernels section opens.
+ *
+ * **Restore bounds.** A status read of a pinned pack that failed its re-check asks {@link createRestoreGate}'s
+ * `restore` before it starts the installer: at most once per pack per page load, only while `navigator.onLine`, and
+ * only when no tab holds or waits for the pack's lock (`tau-kernel-pack:<id>`). Under `Save-Data` only a read from the
+ * Kernels section may start it, after the data-saver question; any other read starts nothing and does not use up the
+ * page load's one start, which only a started installer or an asked question uses. A declined question is recorded
+ * beside the pin (`declineRestore`), so no read in any tab asks again until the person pins, retries or chooses
+ * "Download all". The gate records the cause the section shows (starting, waiting for your answer, declined, offline).
+ *
+ * **Update rule.** When a worker of a new build installs (`pwa-registration.ts`'s `onWorkerInstalled`), the page
+ * fetches the new deploy's index, which moves `current-index`, and prepares each pinned kernel for it in turn; until
+ * a new pack seals the store reports it `on-device` with reason `other-build`, and `downloading` with reason `update`
+ * while it runs. Not offline, and not under `Save-Data`, where the Kernels section asks (KD3). A worker that installs
+ * while the rule runs runs it again once it ends, with the index fetched then.
+ */
+import {
+  kernelPackLockName,
+  kernelPackStateKey,
+  kernelStateCacheName,
+  openKernelPackStore,
+  precacheCacheName,
+} from '#offline/kernel-pack-store.js';
+import type {
+  KernelPackIndex,
+  KernelPackRead,
+  KernelPackStore,
+  PrecacheReader,
+  PrepareOutcome,
+} from '#offline/kernel-pack-store.js';
+
+/** Where every deploy serves its kernel asset index (`apps/ui/scripts/kernel-asset-index.ts`). */
+export const kernelAssetIndexUrl = '/tau-kernel-assets.json';
+
+/** Why a pinned pack missing a precache file is not restoring yet, for the Kernels section's row. */
+export type RestoreCause = 'starting' | 'waiting-for-answer' | 'declined' | 'offline';
+
+/**
+ * Fetch the running deploy's kernel asset index, past every cache.
+ *
+ * @param fetcher - The page's `fetch`.
+ * @returns The index; rejects offline, on an error status or a body that is not an index.
+ */
+export const fetchKernelAssetIndex = async (fetcher: typeof fetch = globalThis.fetch): Promise<KernelPackIndex> => {
+  const response = await fetcher(kernelAssetIndexUrl, { cache: 'no-store', credentials: 'same-origin' });
+  if (!response.ok) {
+    throw new Error(`${kernelAssetIndexUrl}: HTTP ${String(response.status)}`);
+  }
+  const index = (await response.json()) as Partial<KernelPackIndex>;
+  if (index.schema !== 'tau-kernel-assets-v1' || typeof index.build !== 'string' || index.packs === undefined) {
+    throw new Error(`${kernelAssetIndexUrl} is not a kernel asset index.`);
+  }
+  return index as KernelPackIndex;
+};
+
+const saveDataOn = (): boolean =>
+  (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection?.saveData === true;
+
+/**
+ * The bounds of the restore a status read may start (Install step 4), as the store's `restore` callback.
+ *
+ * @param deps - Whether the page is online and under `Save-Data`, Web Locks, the data-saver question (absent where no
+ *   Kernels section shows one) and the declined record kept beside the pin.
+ * @returns The callback and the cause each pack last waited on.
+ */
+export const createRestoreGate = (
+  deps: Readonly<{
+    onLine: () => boolean;
+    saveData: () => boolean;
+    locks: Pick<LockManager, 'query'>;
+    ask?: (kernel: string) => Promise<boolean>;
+    declined: Readonly<{
+      isDeclined: (kernel: string) => Promise<boolean>;
+      decline: (kernel: string) => Promise<void>;
+    }>;
+  }>,
+): Readonly<{
+  restore: (kernel: string, read: KernelPackRead) => Promise<boolean>;
+  cause: (kernel: string) => RestoreCause | undefined;
+}> => {
+  /** The packs this page load started a restore for or asked about. */
+  const used = new Set<string>();
+  const causes = new Map<string, RestoreCause>();
+  const lockContended = async (kernel: string): Promise<boolean> => {
+    const name = kernelPackLockName(kernel);
+    try {
+      const snapshot = await deps.locks.query();
+      return [...(snapshot.held ?? []), ...(snapshot.pending ?? [])].some((lock) => lock.name === name);
+    } catch {
+      return true;
+    }
+  };
+  const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
+    if (used.has(kernel)) {
+      return false;
+    }
+    if (!deps.onLine()) {
+      causes.set(kernel, 'offline');
+      return false;
+    }
+    if (await lockContended(kernel)) {
+      return false;
+    }
+    if (deps.saveData()) {
+      const { ask } = deps;
+      if (!read.interactive || ask === undefined) {
+        return false;
+      }
+      if (await deps.declined.isDeclined(kernel)) {
+        causes.set(kernel, 'declined');
+        return false;
+      }
+      used.add(kernel);
+      causes.set(kernel, 'waiting-for-answer');
+      if (!(await ask(kernel))) {
+        await deps.declined.decline(kernel);
+        causes.set(kernel, 'declined');
+        return false;
+      }
+    }
+    used.add(kernel);
+    causes.set(kernel, 'starting');
+    return true;
+  };
+  return { restore, cause: (kernel) => causes.get(kernel) };
+};
+
+/**
+ * The scope's one precache (`precacheCacheName(scope)`), which every tab checks whatever its build; never created.
+ *
+ * @param scope - The registration's scope, the origin's root by default.
+ * @returns The cache, or `undefined` when no worker installed one.
+ */
+export const readScopedPrecache = async (
+  scope: string = new URL('/', globalThis.location.origin).href,
+): Promise<PrecacheReader | undefined> => {
+  const name = precacheCacheName(scope);
+  return (await globalThis.caches.has(name)) ? globalThis.caches.open(name) : undefined;
+};
+
+/**
+ * Whether any kernel is pinned on this device, read without creating the store's caches.
+ *
+ * @returns `true` when a pin exists.
+ */
+export const hasPinnedKernels = async (): Promise<boolean> => {
+  if (!(await globalThis.caches.has(kernelStateCacheName))) {
+    return false;
+  }
+  const state = await globalThis.caches.open(kernelStateCacheName);
+  const prefix = kernelPackStateKey('pins', '', globalThis.location.origin);
+  const requests = await state.keys();
+  return requests.some((request) => request.url.startsWith(prefix));
+};
+
+/**
+ * Open the page's kernel pack store: the index fetched now (its stored copy offline), the scope's precache and the
+ * restore bounds. The store holds its build's lock until closed, so collection keeps what this tab serves.
+ *
+ * @param input - The data-saver question, which only the Kernels section shows, and the page's `fetch`.
+ * @returns The store and the cause each pack's restore last waited on.
+ */
+export const openPageKernelPackStore = (
+  input: Readonly<{ ask?: (kernel: string) => Promise<boolean>; fetcher?: typeof fetch }> = {},
+): Readonly<{ store: KernelPackStore; restoreCause: (kernel: string) => RestoreCause | undefined }> => {
+  // The declined record is the store's, which the gate reads only from a status read, after the store exists.
+  const gate = createRestoreGate({
+    onLine: () => globalThis.navigator.onLine,
+    saveData: saveDataOn,
+    locks: globalThis.navigator.locks,
+    ...(input.ask === undefined ? {} : { ask: input.ask }),
+    declined: {
+      isDeclined: async (kernel) => store.restoreDeclined(kernel),
+      decline: async (kernel) => store.declineRestore(kernel),
+    },
+  });
+  const store = openKernelPackStore({
+    index: fetchKernelAssetIndex(input.fetcher),
+    threads: globalThis.crossOriginIsolated,
+    precache: async () => readScopedPrecache(),
+    restore: gate.restore,
+  });
+  return { store, restoreCause: gate.cause };
+};
+
+/**
+ * The update rule: prepare every pinned kernel for the new build, one at a time, then close the store.
+ *
+ * @param input - Whether the page is online and under `Save-Data`, whether a pin exists, and how to open the store
+ *   (with the new deploy's index fetched now).
+ * @returns Each prepare's outcome; none when nothing ran.
+ */
+export const updatePinnedKernels = async (
+  input: Readonly<{
+    onLine: () => boolean;
+    saveData: () => boolean;
+    hasPins: () => Promise<boolean>;
+    open: () => KernelPackStore;
+  }>,
+): Promise<readonly PrepareOutcome[]> => {
+  if (!input.onLine() || input.saveData() || !(await input.hasPins())) {
+    return [];
+  }
+  const store = input.open();
+  try {
+    const outcomes: PrepareOutcome[] = [];
+    for (const kernel of await store.pinnedKernels()) {
+      // oxlint-disable-next-line no-await-in-loop -- One pack at a time, so an update never competes with itself.
+      outcomes.push(await store.prepare(kernel));
+    }
+    return outcomes;
+  } finally {
+    store.close();
+  }
+};
+
+/** What {@link startPageKernelPacks} runs on; the page's own by default. */
+export type PageKernelPacksDeps = Readonly<{
+  onLine: () => boolean;
+  saveData: () => boolean;
+  hasPins: () => Promise<boolean>;
+  /** Open the page's store, with the running deploy's index fetched now. */
+  open: () => KernelPackStore;
+}>;
+
+const pageDeps = (): PageKernelPacksDeps => ({
+  onLine: () => globalThis.navigator.onLine,
+  saveData: saveDataOn,
+  hasPins: hasPinnedKernels,
+  open: () => openPageKernelPackStore().store,
+});
+
+/**
+ * Start the page's kernel packs: when a pin exists, keep a store open for the page's lifetime (its build stays rooted
+ * while this tab runs it), and run the update rule whenever a new build's worker installs.
+ *
+ * @param deps - The page's state and store, the page's own by default.
+ * @returns The update rule's trigger for `startServiceWorker`'s `onWorkerInstalled`, and a stop.
+ */
+export const startPageKernelPacks = (
+  deps: PageKernelPacksDeps = pageDeps(),
+): Readonly<{ onWorkerInstalled: () => void; stop: () => void }> => {
+  const life: { page?: KernelPackStore; stopped: boolean } = { stopped: false };
+  // async-iife: bootstrap -- opening the store never blocks the page; with no pin nothing is fetched.
+  void (async () => {
+    try {
+      const pinned = await deps.hasPins();
+      if (pinned && !life.stopped) {
+        life.page = deps.open();
+      }
+    } catch {
+      // No Cache Storage: the kernels load from the network as with no worker.
+    }
+  })();
+  /** Set while the update rule runs; `dirty` when another worker installed meanwhile, which runs it again. */
+  const update = { running: false, dirty: false };
+  /** Whether a worker installed while the rule ran (read through a call: the loop's await changes it). */
+  const rerun = (): boolean => update.dirty && !life.stopped;
+  const runUpdates = async (): Promise<void> => {
+    update.running = true;
+    try {
+      do {
+        update.dirty = false;
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- One run at a time; a rerun fetches the then-current index.
+          await updatePinnedKernels(deps);
+        } catch {
+          // The next new worker, or the Kernels section, tries again.
+        }
+      } while (rerun());
+    } finally {
+      update.running = false;
+    }
+  };
+  return {
+    onWorkerInstalled: () => {
+      if (update.running) {
+        update.dirty = true;
+        return;
+      }
+      void runUpdates();
+    },
+    stop: () => {
+      life.stopped = true;
+      life.page?.close();
+    },
+  };
+};

@@ -110,8 +110,9 @@ const kernelPackServer = (): Plugin => {
 };
 
 /**
- * The browser kernel pack store and installer acceptance (kernel asset delivery blueprint KA4) in Chromium, Firefox
- * and WebKit: real Cache Storage, Web Locks, `crypto.subtle` and `BroadcastChannel` against a counting file server.
+ * The browser kernel pack store and installer acceptance (kernel asset delivery blueprint KA4, with KA5's store
+ * amendments) and the service worker's kernel route (KA5) in Chromium, Firefox and WebKit: real Cache Storage, Web
+ * Locks, `crypto.subtle` and `BroadcastChannel` against a counting file server.
  */
 export default defineConfig({
   root: fileURLToPath(new URL('../..', import.meta.url)),
@@ -121,7 +122,7 @@ export default defineConfig({
   test: {
     reporters: testReporters('default'),
     retry: testRetry(),
-    include: ['app/offline/kernel-pack-store.browser.test.ts'],
+    include: ['app/offline/kernel-pack-store.browser.test.ts', 'app/offline/kernel-pack-route.browser.test.ts'],
     testTimeout: 30_000,
     fileParallelism: false,
     browser: {

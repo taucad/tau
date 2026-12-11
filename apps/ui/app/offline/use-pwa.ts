@@ -22,7 +22,7 @@ import { buildId, queryLiveBuild, readServerVerdict, subscribeServerVerdict } fr
 import { isDesktopTarget } from '#lib/build-target.js';
 import { readReportedBuildFloor, subscribeReportedBuildFloor } from '#lib/build-identity.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
-import { stopCachingMessageType } from '#offline/pwa-messages.js';
+import { kernelPacksOnWeb, stopCachingMessageType } from '#offline/pwa-messages.js';
 
 /** Longest wait for an idle period after load before registering anyway. Milliseconds. */
 export const registerIdleLimit = 10_000;
@@ -187,13 +187,20 @@ export function useServiceWorker(): void {
       return;
     }
     let stop: (() => void) | undefined;
+    let stopKernelPacks: (() => void) | undefined;
     let stopped = false;
     const cancelStart = afterLoadAndIdle(() => {
       // async-iife: bootstrap -- registering must never block the view the visitor came for.
       void (async () => {
         try {
           const { startServiceWorker } = await import('#offline/pwa-registration.js');
-          if (!stopped) {
+          // The kernel pack store (KA5): the page's store while a pin exists, and the update rule on a new build.
+          const kernelPackPage = kernelPacksOnWeb ? await import('#offline/kernel-pack-page.js') : undefined;
+          const kernelPacks = kernelPackPage?.startPageKernelPacks();
+          if (stopped) {
+            kernelPacks?.stop();
+          } else {
+            stopKernelPacks = kernelPacks?.stop;
             stop = startServiceWorker({
               inWorkspace,
               verdict: { readServerVerdict, subscribeServerVerdict, queryLiveBuild },
@@ -201,6 +208,7 @@ export function useServiceWorker(): void {
               /* No page shows the install outcome since the offline usage shell was retired (W12). */
               onInstallStatus: () => undefined,
               buildId,
+              ...(kernelPacks === undefined ? {} : { onWorkerInstalled: kernelPacks.onWorkerInstalled }),
             });
           }
         } catch {
@@ -212,6 +220,7 @@ export function useServiceWorker(): void {
       stopped = true;
       cancelStart();
       stop?.();
+      stopKernelPacks?.();
     };
   }, [inWorkspace]);
 }

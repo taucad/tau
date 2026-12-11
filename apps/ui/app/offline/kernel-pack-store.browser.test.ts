@@ -552,7 +552,7 @@ describe('the browser kernel pack installer (KA4)', () => {
     expect(await blobStored(index, 'core', 'esbuild')).toBe(false);
   });
 
-  it('should release a quota failure’s files when the release record’s own write is refused for quota (F3)', async () => {
+  it('should settle as INSUFFICIENT_STORAGE and leave the files to the pin when the release record’s own write is refused (F3)', async () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
     const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
@@ -571,8 +571,10 @@ describe('the browser kernel pack installer (KA4)', () => {
     });
 
     expect(await store.prepare('replicad')).toMatchObject({ status: 'failed', code: 'INSUFFICIENT_STORAGE' });
-    await expect.poll(async () => blobStored(index, 'core', 'esbuild')).toBe(false);
-    expect(await blobStored(index, 'core', 'draco')).toBe(false);
+    // No release kept only in this tab's memory: another tab's install may count these files next.
+    await store.collectGarbage();
+    expect(await blobStored(index, 'core', 'esbuild')).toBe(true);
+    expect(await blobStored(index, 'core', 'draco')).toBe(true);
   });
 
   it('should keep the files a retry in another tab counted when a quota failure’s release is recorded late', async () => {

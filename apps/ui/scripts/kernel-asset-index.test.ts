@@ -328,6 +328,50 @@ describe('static chunk imports', () => {
       '/assets/replicad_single-FFFFFFFF.wasm',
     ]);
   });
+
+  /*
+   * The bundler emits a module-less facade for a dynamic import that only re-exports another chunk. The facade holds
+   * no module of the host, so it loads nothing the host needs: it must not pull what it forwards to into core.
+   */
+  it('should keep in its kernel pack a chunk that only a module-less facade imports statically', () => {
+    const facaded = graph(
+      [
+        {
+          fileName: 'assets/runtime.worker-AAAAAAAA.js',
+          moduleIds: ['apps/ui/app/workers/runtime.worker.ts', 'packages/plugins/smlib/src/smlib.kernel.ts'],
+        },
+        { fileName: 'assets/kernel-FFFFFFFF.js', moduleIds: [] },
+        { fileName: 'assets/kernel-KKKKKKKK.js', moduleIds: ['node_modules/smlibwasm/kernel.js'] },
+      ],
+      [
+        { id: 'apps/ui/app/workers/runtime.worker.ts', imports: ['packages/plugins/smlib/src/smlib.kernel.ts'] },
+        {
+          id: 'packages/plugins/smlib/src/smlib.kernel.ts',
+          dynamicImports: ['node_modules/smlibwasm/kernel.js'],
+        },
+        { id: 'node_modules/smlibwasm/kernel.js' },
+      ],
+      [],
+    );
+    const withFacade: ModuleGraphDocument = {
+      ...facaded,
+      chunks: facaded.chunks.map((chunk) =>
+        chunk.fileName === 'assets/kernel-FFFFFFFF.js' ? { ...chunk, imports: ['assets/kernel-KKKKKKKK.js'] } : chunk,
+      ),
+    };
+    const files = ['assets/runtime.worker-AAAAAAAA.js', 'assets/kernel-FFFFFFFF.js', 'assets/kernel-KKKKKKKK.js'];
+    const index = buildKernelAssetIndex({
+      graphs: [withFacade],
+      kernelPlugins: new Set(['smlib']),
+      receipt: new Map(files.map((path) => [path, { bytes: 1, integrity: `sha384-${path}` }])),
+    });
+    // The facade takes the pack of what it forwards to.
+    expect(urlsOf(index.packs['smlib']?.variants[0]?.files ?? [])).toEqual([
+      '/assets/kernel-FFFFFFFF.js',
+      '/assets/kernel-KKKKKKKK.js',
+    ]);
+    expect(urlsOf(index.packs['core']?.variants[0]?.files ?? [])).toEqual(['/assets/runtime.worker-AAAAAAAA.js']);
+  });
 });
 
 describe('nested workers', () => {

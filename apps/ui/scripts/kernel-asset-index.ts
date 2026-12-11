@@ -85,8 +85,13 @@ export type KernelAssetIndex = Readonly<{
 
 /** A module graph as `vite.config.ts` writes it; `modules` is absent from a graph written before KA1. */
 export type ModuleGraphDocument = Readonly<{
-  /** Each chunk with its modules and the chunks it imports statically (client-relative file names). */
-  chunks: ReadonlyArray<Readonly<{ fileName: string; moduleIds: readonly string[]; imports?: readonly string[] }>>;
+  /**
+   * Each chunk with its modules and the chunks it imports statically (client-relative file names); `forwardingOnly`
+   * when its code only imports and re-exports.
+   */
+  chunks: ReadonlyArray<
+    Readonly<{ fileName: string; moduleIds: readonly string[]; imports?: readonly string[]; forwardingOnly?: boolean }>
+  >;
   assets?: ReadonlyArray<Readonly<{ fileName: string }>>;
   modules?: readonly ModuleGraphModule[];
 }>;
@@ -272,12 +277,20 @@ const record = (verdicts: Verdicts, path: string, kernel: string | undefined): v
   verdicts.set(path, [...(verdicts.get(path) ?? []), kernel]);
 };
 
-/** Class every chunk a host bundle holds and every file its modules name, by the modules' owners. */
+type GraphChunk = ModuleGraphDocument['chunks'][number];
+
+/**
+ * A facade: a chunk the bundler emits for a dynamic import that only re-exports other chunks (no module, or code that
+ * only imports and re-exports). It runs nothing of its own, so its modules' owners say nothing about who loads it.
+ */
+const isFacade = (chunk: GraphChunk): boolean => chunk.moduleIds.length === 0 || chunk.forwardingOnly === true;
+
+/** Class every chunk a host bundle holds and every file its modules name, by the modules' owners; facades wait. */
 const classHostGraph = (graph: ModuleGraphDocument, kernelPlugins: ReadonlySet<string>, verdicts: Verdicts): void => {
   const modules = graph.modules ?? [];
   const owners = moduleOwners(modules);
   const ownersById = new Map(modules.map((module, index) => [module.id, owners[index]]));
-  for (const chunk of graph.chunks) {
+  for (const chunk of graph.chunks.filter((candidate) => !isFacade(candidate))) {
     record(
       verdicts,
       chunk.fileName,
@@ -321,11 +334,33 @@ const packOf = (verdicts: Verdicts, namedElsewhere: ReadonlySet<string>, path: s
 };
 
 /**
+ * A facade takes the pack of the chunks it forwards to: a kernel's when they are all that kernel's, else core (a facade
+ * forwarding to nothing, such as an emptied stylesheet's, is core). A facade that forwards to a facade waits for it; a
+ * cycle of facades is core.
+ */
+const classFacades = (hosts: readonly ModuleGraphDocument[], verdicts: Verdicts): void => {
+  const none = new Set<string>();
+  let pending = hosts.flatMap(({ chunks }) => chunks.filter((chunk) => isFacade(chunk)));
+  const waiting = (): ReadonlySet<string> => new Set(pending.map(({ fileName }) => fileName));
+  for (let blocked = waiting(); pending.length > 0; blocked = waiting()) {
+    const ready = pending.filter(({ imports = [] }) => imports.every((imported) => !blocked.has(imported)));
+    const resolving = ready.length > 0 ? ready : pending;
+    for (const { fileName, imports = [] } of resolving) {
+      const packs = new Set(ready.length > 0 ? imports.map((imported) => packOf(verdicts, none, imported)) : []);
+      const [only] = packs;
+      record(verdicts, fileName, packs.size === 1 && only !== corePackId ? only : undefined);
+    }
+    pending = pending.filter((chunk) => !resolving.includes(chunk));
+  }
+};
+
+/**
  * A chunk loads with every chunk that imports it statically, whatever its modules' owners: the bundler hoists a module
  * shared by a kernel's chunks into a chunk the host's entry imports when one of those modules is in the entry. So a
  * chunk that a chunk of another pack (core included) imports statically is core. The files its modules name keep
  * their owners' pack: loading a module names a URL, and only the owning kernel's code requests it. This repeats until
- * no chunk changes, since a demoted chunk demotes what it imports.
+ * no chunk changes, since a demoted chunk demotes what it imports. A facade ({@link classFacades}) is classed by what
+ * it forwards to, so it demotes only when a chunk of another pack imports it.
  */
 const demoteStaticImports = (hosts: readonly ModuleGraphDocument[], verdicts: Verdicts): void => {
   const none = new Set<string>();
@@ -459,6 +494,7 @@ export const buildKernelAssetIndex = (input: KernelAssetIndexInput): KernelAsset
       classedChunks.add(fileName);
     }
   }
+  classFacades(hosts, verdicts);
   demoteStaticImports(hosts, verdicts);
   const surfaces = classCarriedGraphs(
     input.graphs.filter((candidate) => !isHost(candidate)),

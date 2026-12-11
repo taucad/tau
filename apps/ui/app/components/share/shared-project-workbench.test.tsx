@@ -236,6 +236,8 @@ describe('SharedProjectWorkbench', () => {
     projectProvider.mockReset();
     viewPing.mockReset();
     globalThis.sessionStorage.clear();
+    // The paused-model suite records kills here; in a shuffled order they would pause these models too.
+    globalThis.localStorage.clear();
   });
 
   it('should not start a kernel for a shared model until the viewer chooses to run it', async () => {

@@ -392,7 +392,6 @@ export function MobileWorkbenchShell({
   }
 
   // A surface the person chooses takes focus; one restored from storage or opened by the app does not.
-  // oxlint-disable-next-line tau-lint/id-declaration -- a surface id from the shell's own list, moved from the project page's host
   const surfaceToFocus = useRef<MobilePanelId | undefined>(undefined);
   const chooseSurface = useCallback(
     (id: MobilePanelId) => {

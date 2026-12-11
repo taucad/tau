@@ -131,8 +131,11 @@ export const createRestoreGate = (
 }> => {
   /** The packs this page load started a restore for or asked about. */
   const used = new Set<string>();
-  /** The decision a read is making for each pack now, so two reads at once never both ask or both start. */
-  const deciding = new Map<string, Promise<boolean>>();
+  /**
+   * For each pack a read is deciding now, settled once that read has decided or has reached the question: two reads at
+   * once never both ask or both start, and no read waits for an answer.
+   */
+  const deciding = new Map<string, Promise<void>>();
   /** The packs the person said yes to as the page went offline: the next online read starts without asking again. */
   const accepted = new Set<string>();
   const causes = new Map<string, RestoreCause>();
@@ -145,7 +148,7 @@ export const createRestoreGate = (
       return true;
     }
   };
-  const decide = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
+  const decide = async (kernel: string, read: KernelPackRead, asking: () => void): Promise<boolean> => {
     if (!deps.onLine()) {
       causes.set(kernel, 'offline');
       return false;
@@ -164,6 +167,7 @@ export const createRestoreGate = (
       }
       used.add(kernel);
       causes.set(kernel, 'waiting-for-answer');
+      asking();
       if (!(await ask(kernel))) {
         await deps.declined.decline(kernel);
         causes.set(kernel, 'declined');
@@ -183,25 +187,29 @@ export const createRestoreGate = (
     return true;
   };
   const restore = async (kernel: string, read: KernelPackRead): Promise<boolean> => {
-    // A read asking the question has put the pack in `used` before it asks, so no read ever waits on an answer.
-    for (
-      let current = deciding.get(kernel);
-      current !== undefined && !used.has(kernel);
-      current = deciding.get(kernel)
-    ) {
+    for (let current = deciding.get(kernel); current !== undefined; current = deciding.get(kernel)) {
       // oxlint-disable-next-line no-await-in-loop -- Each read waits for the decision before it, one at a time.
-      await current.catch(() => false);
+      await current;
     }
     // A decision that started or asked has put the pack in `used`; one that did neither leaves this read to decide.
     if (used.has(kernel)) {
       return false;
     }
-    const decision = decide(kernel, read);
-    deciding.set(kernel, decision);
+    let reached = (): void => undefined;
+    const settled = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const release = (): void => {
+      if (deciding.get(kernel) === settled) {
+        deciding.delete(kernel);
+      }
+      reached();
+    };
+    deciding.set(kernel, settled);
     try {
-      return await decision;
+      return await decide(kernel, read, release);
     } finally {
-      deciding.delete(kernel);
+      release();
     }
   };
   return { restore, cause: (kernel) => causes.get(kernel) };

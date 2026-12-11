@@ -151,6 +151,27 @@ describe('the restore callback’s bounds (KA5, Install step 4)', () => {
     expect(await asking).toBe(true);
   });
 
+  it('should settle a read made in the same tick as a section read that goes on to ask', async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const ask = vi.fn(async () => answer.promise);
+    const gate = gateWith({ saveData: () => true, ask });
+
+    const asking = gate.restore('replicad', section);
+    const other = await Promise.race([
+      gate.restore('replicad', reader),
+      new Promise<'waiting'>((resolve) => {
+        setTimeout(() => {
+          resolve('waiting');
+        }, 300);
+      }),
+    ]);
+
+    expect(other).toBe(false);
+    answer.resolve(true);
+    expect(await asking).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
   it('should start nothing on a yes given as the page went offline, and start on the next online read', async () => {
     let online = true;
     const answer = Promise.withResolvers<boolean>();

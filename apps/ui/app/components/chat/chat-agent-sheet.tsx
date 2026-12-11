@@ -73,7 +73,7 @@ import {
 } from '@taucad/ui/components/view-stack';
 import { Popover, PopoverContent, PopoverTrigger } from '@taucad/ui/components/popover';
 import { SwitchRow } from '@taucad/ui/components/switch';
-import { Tabs, TabsList, TabsTrigger } from '@taucad/ui/components/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@taucad/ui/components/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
@@ -129,15 +129,17 @@ const acpReasoningOrder: readonly string[] = ['none', 'minimal', ...reasoningLev
  * the thumb's glide instead of animating colour (transform and opacity only).
  */
 const segmentClass = cn(
-  'h-full w-auto min-w-0 flex-auto overflow-hidden rounded-sm border-0 px-1.5 text-xs font-normal text-muted-foreground dark:text-muted-foreground',
+  'isolate z-10 h-full w-auto min-w-0 flex-auto gap-1.5 overflow-hidden rounded-sm border-0 bg-transparent px-1.5 py-1 text-xs font-normal whitespace-nowrap text-muted-foreground select-none dark:text-muted-foreground',
   'hover:bg-accent/50 hover:text-foreground',
-  'data-[state=active]:font-medium data-[state=active]:text-foreground dark:data-[state=active]:text-foreground',
-  'data-[state=active]:hover:bg-transparent',
+  /* The thumb is the selected look: the shared item's own pressed fill stays off. */
+  'data-[state=on]:bg-transparent aria-[checked=true]:bg-transparent',
+  'data-[state=on]:font-medium data-[state=on]:text-foreground dark:data-[state=on]:text-foreground',
+  'data-[state=on]:hover:bg-transparent',
   'transition-[color] delay-[60ms] duration-0 motion-reduce:delay-0',
 );
 
 /**
- * A value control on the stock `Tabs` well, with one neutral `bg-accent` thumb
+ * A value control on the shared `ToggleGroup` well, with one neutral `bg-accent` thumb
  * that glides to the chosen segment (operator ruling: the chip is neutral, not
  * the primary finish). Segments differ in width, so the glide is a FLIP: the
  * thumb takes the new width at once, is scaled back to where it visibly is,
@@ -145,8 +147,9 @@ const segmentClass = cn(
  * first placement, and a resize, land without motion. Callers key it by its
  * options, so another model's levels land without a glide.
  *
- * Its values are `tab`s, never `option`s, so a query for options finds only
- * models (Finding 8).
+ * It sets one value, so it is a `radiogroup` of `radio`s (Mobile UI Policy: a
+ * segmented control sets a value; tabs are desktop arrangements). Its values are
+ * never `option`s, so a query for options finds only models (Finding 8).
  */
 function SegmentedControl({
   label,
@@ -214,40 +217,47 @@ function SegmentedControl({
       }
     });
     observer.observe(list);
-    for (const tab of list.querySelectorAll('[role="tab"]')) {
-      observer.observe(tab);
+    for (const segment of list.querySelectorAll('[data-segment]')) {
+      observer.observe(segment);
     }
     return () => {
       observer.disconnect();
     };
   }, [value]);
   return (
-    <Tabs value={value ?? ''} className='gap-0' onValueChange={onChange}>
-      <TabsList
-        ref={listRef}
-        aria-label={label}
-        activeClassName='hidden'
-        className='relative w-full gap-0.5 p-0.5 data-[orientation=horizontal]:flex data-[orientation=horizontal]:min-h-7 pointer-coarse:data-[orientation=horizontal]:min-h-10'
-      >
-        <span
-          ref={thumbRef}
-          aria-hidden='true'
-          data-slot='segmented-thumb'
-          className='pointer-events-none absolute top-0 left-0 origin-left rounded-sm border border-border bg-accent opacity-0 shadow-xs transition-transform duration-150 ease-out motion-reduce:transition-none'
-        />
-        {options.map((option) => (
-          <TabsTrigger
-            key={option.id}
-            value={option.id}
-            data-segment={option.id}
-            disabled={option.isDisabled}
-            className={segmentClass}
-          >
-            {option.name}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <ToggleGroup
+      ref={listRef}
+      type='single'
+      /* Not 0: a zero-spacing group squares its items' inner corners. */
+      spacing={1}
+      aria-label={label}
+      value={value ?? ''}
+      className='relative min-h-7 w-full items-center justify-center gap-0.5 rounded-md border bg-sidebar p-0.5 text-muted-foreground pointer-coarse:min-h-10'
+      onValueChange={(next) => {
+        /* A press on the chosen segment would clear a single group; a value control always has one. */
+        if (next !== '') {
+          onChange(next);
+        }
+      }}
+    >
+      <span
+        ref={thumbRef}
+        aria-hidden='true'
+        data-slot='segmented-thumb'
+        className='pointer-events-none absolute top-0 left-0 origin-left rounded-sm border border-border bg-accent opacity-0 shadow-xs transition-transform duration-150 ease-out motion-reduce:transition-none'
+      />
+      {options.map((option) => (
+        <ToggleGroupItem
+          key={option.id}
+          value={option.id}
+          data-segment={option.id}
+          disabled={option.isDisabled}
+          className={segmentClass}
+        >
+          {option.name}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
@@ -734,7 +744,7 @@ function SettingsPage({ settings }: { readonly settings: readonly Setting[] }): 
     /* The first setting's own control: its switch or its chosen value, not the first segment in it. */
     const page = pageRef.current;
     (
-      page?.querySelector<HTMLElement>('[role=switch], [role=tab][data-state=active]:not([disabled])') ??
+      page?.querySelector<HTMLElement>('[role=switch], [role=radio][data-state=on]:not([disabled])') ??
       page?.querySelector<HTMLElement>('button')
     )?.focus();
   }, []);

@@ -681,10 +681,12 @@ function ConverterPanelBodyContent({
 
 export const ChatConverter = memo(function (properties: {
   readonly className?: string;
+  /** A shared page downloads the model only, as its desktop Workbench does. */
+  readonly downloadOnly?: boolean;
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
 }) {
-  const { className, isExpanded = true, setIsExpanded } = properties;
+  const { className, isExpanded = true, setIsExpanded, downloadOnly = false } = properties;
   const toggleConverterOpen = useCallback(() => {
     setIsExpanded?.((current) => !current);
   }, [setIsExpanded]);
@@ -697,7 +699,7 @@ export const ChatConverter = memo(function (properties: {
       <FloatingPanelContent>
         <PaneHeader title='Export' closeShortcut={formattedConverterKeyCombination} />
         <FloatingPanelContentBody className='p-0'>
-          <ConverterPanelBody isShown={isExpanded} />
+          <ConverterPanelBody downloadOnly={downloadOnly} isShown={isExpanded} />
         </FloatingPanelContentBody>
       </FloatingPanelContent>
     </FloatingPanel>

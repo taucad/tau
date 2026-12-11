@@ -83,7 +83,10 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     {
       reason: 'phone-projected',
       why: 'the shared Dockview wrapper: hides every dock’s tab strip under md',
-      evidence: { pattern: /!isTabStripKeptOnPhones && phoneHiddenTabStripClass/u, says: 'applies the strip rule' },
+      evidence: {
+        pattern: /^(?![\s\S]*isTabStripKeptOnPhones)[\s\S]*\n\s+phoneHiddenTabStripClass,\n/u,
+        says: 'applies the strip rule to every dock, with no opt-out',
+      },
     },
   ],
   [
@@ -119,8 +122,21 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     'apps/ui/app/components/share/preview-workbench-layout.tsx',
     {
       reason: 'desktop-only',
-      why: 'the shared preview’s viewer and workbench split, drawn only from md up',
-      evidence: { pattern: /\{compact \? \([\s\S]*\) : \([\s\S]*<Allotment\b/u, says: 'splits only when not compact' },
+      why: 'the shared pages’ viewer and workbench split, drawn only from md up; a phone mounts the phone shell',
+      evidence: {
+        pattern:
+          /\{isMobile \? \([\s\S]*<PreviewPhoneShell\b[\s\S]*\) : compact \? \([\s\S]*\) : \([\s\S]*<Allotment\b/u,
+        says: 'mounts the phone shell on a phone and splits only when not compact',
+      },
+    },
+  ],
+  // Phone-projected docks.
+  [
+    `${projectRoute}/chat-workbench-dockview.tsx`,
+    {
+      reason: 'phone-projected',
+      why: 'the workbench dock: on a phone, the project page’s and the shared pages’ Editor shows one file',
+      evidence: { pattern: /const isPhoneProjection = isMobile;/u, says: 'projects every profile on a phone' },
     },
   ],
   // Hosted-guarded panes.
@@ -138,17 +154,6 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     },
   ],
   // Pending: each change named here removes its entry.
-  [
-    `${projectRoute}/chat-workbench-dockview.tsx`,
-    {
-      reason: 'pending-pr4',
-      why: 'the phone Editor is projected to one file, but the shared preview drawer keeps its strip until the shared pages mount the phone shell',
-      evidence: {
-        pattern: /isTabStripKeptOnPhones=\{profile === 'shared'\}/u,
-        says: 'keeps the strip for the shared profile',
-      },
-    },
-  ],
   [
     'packages/workbench-panes/src/model/model-pane.tsx',
     {
@@ -182,8 +187,8 @@ const reviewedStripClassFiles: ReadonlyMap<string, Reason> = new Map<string, Rea
   ['apps/ui/app/components/panes/dockview.tsx', 'phone-projected'],
   ['packages/workbench-panes/src/paneview/dockview-theme.ts', 'desktop-only'],
   [`${projectRoute}/chat-interface-desktop.tsx`, 'desktop-only'],
-  /* The shared preview drawer makes the strip its grab strip (pane-header gate). */
-  ['apps/ui/app/components/share/preview-workbench-layout.tsx', 'pending-pr4'],
+  /* A narrow desktop container's workbench drawer makes the strip its grab strip; a phone mounts the phone shell. */
+  ['apps/ui/app/components/share/preview-workbench-layout.tsx', 'desktop-only'],
 ]);
 
 /**

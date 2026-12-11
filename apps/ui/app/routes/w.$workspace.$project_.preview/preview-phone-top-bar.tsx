@@ -2,16 +2,15 @@
  * Preview's compact top bar (canvas HDR-12, charter D11, W9).
  *
  * A `HeaderBar` as the shell pages' phone bar draws it (Mobile UI Policy, Rule 6): Back to the project at the start
- * (named "Back to Bracket"), the page title centred, then Preview's own two chrome circles at the end: Workbench,
- * which opens the drawer with Parameters, Files, Export and Details, and one More menu for the rest. Each destination
- * is here once (I4): Export lives in the Workbench, and Back is the way to the editor, so More holds no Edit.
+ * (named "Back to Bracket"), the page title centred, then Preview's More menu at the end. The panes (Parameters, Files,
+ * Export, Details and the rest) open from the phone shell's bottom bar (Mobile UI Policy, Rule 14). Each destination is
+ * here once (I4): Export lives in All, and Back is the way to the editor, so More holds no Edit.
  */
 import { Heading } from '@taucad/ui/components/heading';
 import { useCallback, useRef, useState } from 'react';
-import { Download, PanelBottom, Settings } from 'lucide-react';
+import { Download, Settings } from 'lucide-react';
 import { MoreIcon } from '@taucad/ui/components/more-icon';
 import { Button } from '@taucad/ui/components/button';
-import { DrawerTrigger } from '@taucad/ui/components/drawer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,8 +28,8 @@ export const previewMoreActionsLabel = 'More preview actions';
 /**
  * A tooltip that stays shut on a coarse pointer. There a bar control's tooltip could open only from focus, and the
  * focus it gets is the focus the drawer, the menu or the settings dialog hands back on close: the tooltip would pop
- * over the bar after every tap. The project bar avoids it by never handing focus to a tooltipped control; these two
- * controls must take focus back (T6), so their tooltips decline to open instead.
+ * over the bar after every tap. The project bar avoids it by never handing focus to a tooltipped control; More must
+ * take focus back (T6), so its tooltip declines to open instead.
  */
 const useBarTooltip = (): { readonly open: boolean; readonly onOpenChange: (open: boolean) => void } => {
   const [open, setOpen] = useState(false);
@@ -44,7 +43,7 @@ const useBarTooltip = (): { readonly open: boolean; readonly onOpenChange: (open
 };
 
 /**
- * The compact Preview bar. It renders inside the workbench layout's `Drawer`, whose trigger it supplies.
+ * The compact Preview bar, over the phone shell.
  *
  * @param props - The project and its actions.
  * @returns The 52px bar.
@@ -63,7 +62,6 @@ export function PreviewPhoneTopBar({
   const moreRef = useRef<HTMLButtonElement>(null);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const parent = projectName ?? 'Project';
-  const workbenchTooltip = useBarTooltip();
   const moreTooltip = useBarTooltip();
   const openSettings = useCallback(() => {
     setSettingsOpen(true);
@@ -75,24 +73,12 @@ export function PreviewPhoneTopBar({
         /* Rule 6: one chrome circle at the start, Back to the project's editor (the crumb's way back, I6). */
         start={<PageParentCrumb to={editorUrl} label={parent} />}
         end={
-          <>
-            <Tooltip {...workbenchTooltip}>
-              <DrawerTrigger asChild>
-                <TooltipTrigger asChild>
-                  <Button type='button' variant='ghost' size='icon' glyph='lg' aria-label='Workbench'>
-                    <PanelBottom aria-hidden />
-                  </Button>
-                </TooltipTrigger>
-              </DrawerTrigger>
-              <TooltipContent>Workbench</TooltipContent>
-            </Tooltip>
-            <PreviewMoreMenu
-              onDownloadSource={onDownloadSource}
-              moreRef={moreRef}
-              onOpenSettings={openSettings}
-              tooltip={moreTooltip}
-            />
-          </>
+          <PreviewMoreMenu
+            onDownloadSource={onDownloadSource}
+            moreRef={moreRef}
+            onOpenSettings={openSettings}
+            tooltip={moreTooltip}
+          />
         }
       >
         <Heading level={1} variant='label' className='truncate'>

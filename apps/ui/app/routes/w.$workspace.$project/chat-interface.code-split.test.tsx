@@ -79,6 +79,7 @@ vi.mock('#routes/w.$workspace.$project/project-manifest-issue-banner.js', () => 
 vi.mock('#routes/w.$workspace.$project/chat-interface-nav.js', () => ({
   ChatInterfaceNav: () => null,
   surfaceTitle: (id: string) => id,
+  secondarySurfaceGroups: [],
 }));
 vi.mock('#routes/w.$workspace.$project/workspace-frame.js', () => ({ WorkspaceOpening: () => null }));
 /* The project top bar (W2) has its own suite; this shell suite only needs its slot. */

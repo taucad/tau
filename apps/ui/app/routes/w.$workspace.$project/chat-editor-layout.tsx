@@ -27,6 +27,7 @@ import {
   WorkbenchDockview,
   workbenchFilePanels,
 } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
+import type { WorkbenchProfile } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
 import {
   projectWorkspaceKeyCombinations,
   useProjectWorkspace,
@@ -56,6 +57,15 @@ const openFilesActions: readonly ComboBoxGroup[] = [
     key: 'close-files',
     rows: [{ value: closeAllAction, title: 'Close all files', leading: { icon: <XCircle aria-hidden /> } }],
   },
+];
+
+/** A shared page's files are read-only: it opens and closes files, and starts none. */
+const sharedOpenFilesActions: readonly ComboBoxGroup[] = [
+  {
+    key: 'file-actions',
+    rows: [{ value: openFileAction, title: 'Open file', leading: { icon: <FolderOpen aria-hidden /> } }],
+  },
+  openFilesActions[1]!,
 ];
 
 const isOpenFileActionKeptOpen = (value: string): boolean => value === openFileAction;
@@ -273,7 +283,7 @@ function useDockviewFiles(api: DockviewApi | undefined): {
 }
 
 /** The phone Editor's file state: the open files, the shown one, and the main file opened when nothing is. */
-function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean) {
+function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean, isReadOnly: boolean) {
   const { editorRef, mainEntryPath } = useProject();
   const workspace = useProjectWorkspace({ enableNoContext: true });
   const isLayoutReady = useWorkspaceLayoutReady();
@@ -294,14 +304,14 @@ function usePhoneEditor(api: DockviewApi | undefined, isEnabled: boolean) {
       return;
     }
     hadFiles.current = true;
-    editorRef.send({ type: 'openFile', path: mainEntryPath, source: 'user' });
-  }, [api, editorRef, hasOpenFiles, isEnabled, isLayoutReady, mainEntryPath]);
+    editorRef.send({ type: 'openFile', path: mainEntryPath, source: 'user', readOnly: isReadOnly || undefined });
+  }, [api, editorRef, hasOpenFiles, isEnabled, isLayoutReady, isReadOnly, mainEntryPath]);
 
   const openFile = useCallback(
     (path: string) => {
-      editorRef.send({ type: 'openFile', path, source: 'user' });
+      editorRef.send({ type: 'openFile', path, source: 'user', readOnly: isReadOnly || undefined });
     },
-    [editorRef],
+    [editorRef, isReadOnly],
   );
   const openPanel = workspace?.openPanel;
   const startNewFile = useCallback(() => {
@@ -323,8 +333,11 @@ export function ChatEditorLayout({
   className,
   isExpanded = true,
   setIsExpanded,
+  profile = 'editor',
 }: {
   readonly className?: ClassValue;
+  /** The workbench's profile: a shared page's Editor shows its files read-only and starts none. */
+  readonly profile?: WorkbenchProfile;
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
 }): React.JSX.Element {
@@ -335,7 +348,11 @@ export function ChatEditorLayout({
   const { formattedKeyCombination: formattedEditorKeyCombination } = useKeybinding(keyCombinationEditor, toggleEditor);
   const isMobile = useIsMobile();
   const [api, setApi] = useState<DockviewApi>();
-  const { filePanels, shownPanel, shownTitle, openFile, startNewFile, isEmpty } = usePhoneEditor(api, isMobile);
+  const { filePanels, shownPanel, shownTitle, openFile, startNewFile, isEmpty } = usePhoneEditor(
+    api,
+    isMobile,
+    profile === 'shared',
+  );
   const [isOpenFilesShown, setIsOpenFilesShown] = useState(false);
   const [isFilePickerShown, setIsFilePickerShown] = useState(false);
   const shownPath = shownPanel ? panelFilePath(shownPanel) : undefined;
@@ -372,7 +389,7 @@ export function ChatEditorLayout({
         panels={filePanels}
         shownPanel={shownPanel}
         getIcon={getWorkbenchTabIcon}
-        actions={openFilesActions}
+        actions={profile === 'shared' ? sharedOpenFilesActions : openFilesActions}
         isActionKeptOpen={isOpenFileActionKeptOpen}
         getReadOnlyLabel={getReadOnlyLabel}
         isOpen={isOpenFilesShown}
@@ -409,7 +426,7 @@ export function ChatEditorLayout({
             <PaneHeader title='Editor' closeShortcut={formattedEditorKeyCombination} className='md:hidden' />
           )}
           <div className={cn('relative h-full min-h-0', className)}>
-            <WorkbenchDockview onApiChange={setApi} />
+            <WorkbenchDockview profile={profile} onApiChange={setApi} />
             {isMobile && isEmpty ? (
               <PanelEmptyState icon={FileCode} title='No file open' className='absolute inset-0 bg-background'>
                 <Button

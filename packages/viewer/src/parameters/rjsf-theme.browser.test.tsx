@@ -370,6 +370,57 @@ describe('Parameters theme computed styles', () => {
     }
   });
 
+  it('truncates a long short-array summary at half its row, so the title and the chevron stay inside the card', async () => {
+    const longValue = 'a'.repeat(120);
+    function VectorDrawer(): React.JSX.Element {
+      const pages = usePushPageHostState();
+      return (
+        <PushPageHostProvider value={pages.host}>
+          <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
+            <TooltipProvider>
+              <Parameters
+                parameters={{}}
+                defaultParameters={{ holes: { tags: [longValue] } }}
+                jsonSchema={{
+                  type: 'object',
+                  properties: {
+                    holes: {
+                      type: 'object',
+                      title: 'Holes',
+                      properties: { tags: { type: 'array', title: 'Tags', items: { type: 'string' } } },
+                    },
+                  },
+                }}
+                units={{ length: { displaySymbol: 'mm' } }}
+                parameterManifest={emptyManifest}
+                parameterEdit={{ kind: 'transient' }}
+                enableSearch={false}
+                onParametersChange={vi.fn()}
+              />
+            </TooltipProvider>
+            <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+          </div>
+        </PushPageHostProvider>
+      );
+    }
+    await page.viewport(390, 844);
+    try {
+      render(<VectorDrawer />);
+      const row = document.querySelector<HTMLElement>('[data-slot=parameter-push-group]');
+      expect(row).not.toBeNull();
+      const trigger = row!.querySelector<HTMLElement>('[aria-haspopup=dialog]')!;
+      const triggerBox = trigger.getBoundingClientRect();
+      const summary = screen.getByText(longValue);
+      const chevron = trigger.querySelector('svg:last-of-type')!;
+
+      expect(summary.getBoundingClientRect().width).toBeLessThanOrEqual(triggerBox.width / 2 + 0.5);
+      expect(screen.getByText('Tags').getBoundingClientRect().width).toBeGreaterThan(0);
+      expect(chevron.getBoundingClientRect().right).toBeLessThanOrEqual(triggerBox.right + 0.5);
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  });
+
   // Last: turning touch emulation back off leaves the page without a fine pointer.
   it('gives the label no overlay under a coarse pointer, where the row control replaces the switch', async () => {
     await commands.emulateCoarsePointer(true);

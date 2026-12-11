@@ -139,6 +139,27 @@ describe('HostedUnitPane', () => {
 
     expect(screen.getByTestId('shown')).toHaveTextContent('parts/bracket.ts');
   });
+
+  it('should show the model a request names when the pane mounts with it', () => {
+    renderPane({ stage: 'main.ts', request: { entryPath: 'parts/bracket.ts' } });
+
+    expect(screen.getByTestId('shown')).toHaveTextContent('parts/bracket.ts');
+  });
+
+  it('should end a pick at the first stage change, so returning to its view shows that view’s model', () => {
+    const { rerender } = renderPane({
+      units: [...twoUnits, unit('parts/lid.ts')],
+      stage: 'main.ts',
+    });
+    fireEvent.click(screen.getByRole('button', { name: /bracket\.ts$/u }));
+    expect(screen.getByTestId('shown')).toHaveTextContent('parts/bracket.ts');
+
+    rerender({ stage: 'parts/lid.ts' });
+    expect(screen.getByTestId('shown')).toHaveTextContent('parts/lid.ts');
+
+    rerender({ stage: 'main.ts' });
+    expect(screen.getByTestId('shown')).toHaveTextContent('main.ts');
+  });
 });
 
 describe('unitName and unitFolder', () => {

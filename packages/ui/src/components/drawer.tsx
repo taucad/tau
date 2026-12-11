@@ -908,11 +908,14 @@ function useCloseOnLowRelease({
   close,
   isEnabled,
   isFloating,
+  lowerSnap,
 }: {
   readonly element: HTMLDivElement | undefined;
   readonly close: React.RefObject<HTMLButtonElement | undefined>;
   readonly isEnabled: boolean;
   readonly isFloating: boolean;
+  /** The drawer's lower detent as a share of the viewport: 0.5, or a docked pane's adjusted half. */
+  readonly lowerSnap: number;
 }): void {
   React.useEffect(() => {
     if (!isEnabled || !element) {
@@ -929,10 +932,11 @@ function useCloseOnLowRelease({
         return;
       }
       const translate = Math.max(0, readTranslateY(element));
-      const half = globalThis.innerHeight * openingSnapPoint;
+      /* Vaul translates the box by `(1 - snap) × innerHeight` at a snap. */
+      const half = globalThis.innerHeight * (1 - lowerSnap);
       const rect = element.getBoundingClientRect();
       const clip = isFloating ? Math.min(translate, half) : 0;
-      /* What shows now, and what shows at the 50% snap: the box less the half screen vaul translates it by. */
+      /* What shows now, and what shows at the lower snap: the box less what vaul translates it by there. */
       const visible = Math.min(rect.bottom - clip, globalThis.innerHeight) - rect.top;
       const halfVisible = rect.height - half;
       if (halfVisible > 0 && visible < halfVisible / 2) {
@@ -946,7 +950,7 @@ function useCloseOnLowRelease({
       element.removeEventListener('pointerdown', press, { capture: true });
       element.removeEventListener('pointerup', release, { capture: true });
     };
-  }, [element, close, isEnabled, isFloating]);
+  }, [element, close, isEnabled, isFloating, lowerSnap]);
 }
 
 /** The resistance curve vaul gives a drag past a drawer's top detent: the lift for a drag of `distance` px. */
@@ -1210,16 +1214,27 @@ function DrawerContent({
       }
     };
   }, [isPushOverlay, isPushed, contentElement]);
-  /* A docked pane on its site's [0.5, 1] snaps (the workbench, closed being its Model view) closes on the same release
-     rule as a drawer the primitive owns (OP84): its box is the full screen, as an owned full-reach drawer's is. */
-  const isDockedHalfFull =
+  /* A docked pane on its site's [half, 1] snaps (the workbench, closed being its Model view; its half moved up by the top
+     safe area, such as [0.6, 1]) closes on the same release rule as a drawer the primitive owns (OP84), past the middle
+     of its own lower snap: its box is the full screen, as an owned full-reach drawer's is. */
+  const dockedLowerSnap =
     placement === 'docked' &&
     snaps?.isSiteSnapped === true &&
     snaps.points.length === 2 &&
-    snaps.points[0] === openingSnapPoint &&
-    snaps.points[1] === 1;
-  const hasReleaseClose = reach === 'full' || isDockedHalfFull;
-  useCloseOnLowRelease({ element: contentElement, close: closeReference, isEnabled: hasReleaseClose, isFloating });
+    typeof snaps.points[0] === 'number' &&
+    snaps.points[0] > 0 &&
+    snaps.points[0] < 1 &&
+    snaps.points[1] === 1
+      ? snaps.points[0]
+      : undefined;
+  const hasReleaseClose = reach === 'full' || dockedLowerSnap !== undefined;
+  useCloseOnLowRelease({
+    element: contentElement,
+    close: closeReference,
+    isEnabled: hasReleaseClose,
+    isFloating,
+    lowerSnap: dockedLowerSnap ?? openingSnapPoint,
+  });
   const wakeMotion = React.useCallback(() => {
     motion.current?.wake();
   }, []);

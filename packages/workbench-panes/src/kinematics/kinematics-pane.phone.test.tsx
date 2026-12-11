@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { Mechanism } from '@taucad/kinematics';
@@ -10,6 +10,7 @@ import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
 import { KinematicsPane } from '#kinematics/kinematics-pane.jsx';
+import type { KinematicsRevealRequest } from '#kinematics/kinematics-source.js';
 
 /*
  * The Kinematics pane in a phone drawer: the drawer's darker ground under the shared drawer cards, the joints as rows of
@@ -86,9 +87,15 @@ function PhoneDrawer({ host }: { readonly host: WorkbenchPanesHost }): React.JSX
   );
 }
 
-function renderPhonePane(): void {
+function renderPhonePane({
+  loaded = mechanism,
+  source = {},
+}: {
+  readonly loaded?: Mechanism;
+  readonly source?: NonNullable<WorkbenchPanesHost['kinematics']>;
+} = {}): void {
   const kinematics = createActor(kinematicsMachine, { input: {} }).start();
-  kinematics.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
+  kinematics.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism: loaded });
   const modelInteractionRef = staticRef({
     context: { unitsById: { 'file:main.ts': { manifest: { nodesById: {} } } } },
   });
@@ -97,7 +104,7 @@ function renderPhonePane(): void {
   }) as unknown as GraphicsRef;
   const host: WorkbenchPanesHost = {
     useUnits: () => [{ entryPath: 'main.ts', graphicsRef }],
-    kinematics: {},
+    kinematics: source,
   };
   render(<PhoneDrawer host={host} />);
 }
@@ -153,5 +160,50 @@ describe('KinematicsPane in a phone drawer', () => {
     fireEvent.click(structure);
 
     expect(within(screen.getByRole('region', { name: 'Structure' })).getByText('Carrier')).toBeInTheDocument();
+  });
+
+  it('should open a revealed follower’s Followers page with its relation focused', async () => {
+    let reveal: ((request: KinematicsRevealRequest) => void) | undefined;
+    renderPhonePane({
+      source: {
+        subscribeReveal: (listener) => {
+          reveal = listener;
+          return () => undefined;
+        },
+      },
+    });
+    expect(screen.queryByRole('region', { name: 'Followers' })).toBeNull();
+
+    act(() => {
+      reveal?.({ entryPath: 'main.ts', componentId: 'component:carrier' });
+    });
+
+    const page = await screen.findByRole('region', { name: 'Followers' });
+    const carrier = within(page).getByTestId('kinematics-dof-carrier');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(carrier.querySelector('[data-slot=kinematics-relation]'));
+    });
+    expect(carrier.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(pushRow(/^Followers/u)).toHaveAttribute('aria-expanded', 'true');
+
+    // Back still steps out to the page.
+    fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('region', { name: 'Followers' })).toBeNull();
+  });
+
+  it('should keep the structure row under the empty state when every joint is fixed', () => {
+    renderPhonePane({
+      loaded: {
+        schemaVersion: 1,
+        units: { length: 'm', angle: 'rad' },
+        root: 'base',
+        links: { base: { components: ['component:base'] }, lid: { components: ['component:lid'] } },
+        joints: { lid: { type: 'fixed', parent: 'base', child: 'lid', origin: [0, 0, 0] } },
+        couplings: [],
+      },
+    });
+
+    expect(screen.getByText('No movable joints. Every joint in this mechanism is fixed.')).toBeInTheDocument();
+    expect(pushRow(/^Structure/u)).toHaveTextContent('Structure2 links · 1 joint');
   });
 });

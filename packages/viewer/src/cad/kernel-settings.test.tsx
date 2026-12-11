@@ -395,3 +395,70 @@ describe('kernel settings for a string enum', () => {
     expect(countChangedSettings(kernelSettingsGroups(deepSchema, deepDefaults), next, deepDefaults)).toBe(1);
   });
 });
+
+describe('kernel settings inside an object', () => {
+  /** An object holding two choices with the same presets, a switch the kernel turns on by default, and a number. */
+  const meshSchema = {
+    type: 'object',
+    properties: {
+      mesh: {
+        type: 'object',
+        title: 'Mesh',
+        properties: {
+          passes: { type: 'integer', default: 2 },
+          smooth: { type: 'boolean', default: true },
+          tessellation: unionSchema.properties.tessellation,
+          quality: { ...unionSchema.properties.tessellation, title: 'Quality' },
+        },
+      },
+    },
+  };
+
+  const renderMesh = (values: Record<string, unknown>): void => {
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>Viewer settings</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <KernelSettings
+            groups={kernelSettingsGroups(meshSchema, {})}
+            values={values}
+            defaults={{}}
+            onChange={vi.fn()}
+            onReset={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    openKernelSettings();
+  };
+
+  it('names each choice inside an object by its own title, so two with the same presets are told apart', () => {
+    expect(kernelSettingsGroups(meshSchema, {}).map((group) => group.label)).toEqual([
+      'Mesh',
+      'Tessellation',
+      'Quality',
+    ]);
+
+    renderMesh({});
+
+    for (const name of ['Tessellation', 'Quality']) {
+      expect(
+        within(screen.getByRole('group', { name }))
+          .getAllByRole('menuitemradio')
+          .map((item) => item.textContent),
+      ).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Custom']);
+    }
+  });
+
+  it('shows a nested switch at the schema default the kernel uses while nothing is set at its path', () => {
+    renderMesh({ mesh: { passes: 3 } });
+
+    expect(screen.getByRole('switch', { name: 'Smooth' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows a nested switch at its saved value over the schema default', () => {
+    renderMesh({ mesh: { smooth: false } });
+
+    expect(screen.getByRole('switch', { name: 'Smooth' })).toHaveAttribute('aria-checked', 'false');
+  });
+});

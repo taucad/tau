@@ -410,7 +410,10 @@ describe('the primitive owns a bottom drawer snaps', () => {
     slotRelease,
     isHandleOnly,
     className,
+    snapPoints = paneSnapPoints,
   }: {
+    /** The site's snaps: [0.5, 1], or with the half moved up by the top safe area, as the phone shell passes. */
+    readonly snapPoints?: number[];
     readonly onOpenChange?: (open: boolean) => void;
     /** The header's Close, a control of the grab strip. */
     readonly onHeaderClose?: () => void;
@@ -426,7 +429,7 @@ describe('the primitive owns a bottom drawer snaps', () => {
         open
         handleOnly={isHandleOnly}
         modal={false}
-        snapPoints={paneSnapPoints}
+        snapPoints={snapPoints}
         activeSnapPoint={snap}
         setActiveSnapPoint={(next) => {
           setSnap(next ?? undefined);
@@ -493,6 +496,18 @@ describe('the primitive owns a bottom drawer snaps', () => {
       globalThis.removeEventListener('pointerout', swallowPointerOut, { capture: true });
     });
   };
+
+  it('should close a docked pane on an adjusted [0.6, 1] from full past the middle of its own lower snap (OP84)', async () => {
+    holdPointer();
+    const onOpenChange = vi.fn<(open: boolean) => void>();
+    render(<DockedPane snapPoints={[0.6, 1]} initialSnap={1} onOpenChange={onOpenChange} />);
+    await settle();
+
+    /* 600px of 844 down leaves 244px showing: under half of the 506px the 60% snap shows, over half of a 50% snap's. */
+    await dragDown(600);
+
+    await expect.poll(() => onOpenChange.mock.calls.at(-1)?.[0]).toBe(false);
+  });
 
   it('should leave a handle-only docked pane in place when its body is dragged, so the body scrolls instead', async () => {
     holdPointer();

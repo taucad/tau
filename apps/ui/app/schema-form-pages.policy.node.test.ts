@@ -92,6 +92,6 @@ describe('schema forms lay out as drawer pages on a phone', () => {
       .toSorted();
     expect(users).toEqual(reviewedGroupCardFiles.toSorted());
     const kinematics = files.find(({ path }) => path === 'packages/workbench-panes/src/kinematics/kinematics-pane.tsx');
-    expect(kinematics?.text).toMatch(/isPhonePage \? \(\s*<KinematicsJointPage \/>/u);
+    expect(kinematics?.text).toMatch(/isPhonePage \? \(\s*<KinematicsJointPage revealed=\{revealed\} \/>/u);
   });
 });

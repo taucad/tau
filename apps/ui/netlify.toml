@@ -207,8 +207,9 @@ Cross-Origin-Embedder-Policy = "require-corp"
 # https://api.kittycad.io), Sentry browser error reports
 # (https://*.ingest.sentry.io, https://*.ingest.us.sentry.io; launch gate OBS-7),
 # https://registry.npmjs.org (the Packages panel's Install) and
-# https://modelcdn.tscircuit.com (tscircuit 3D models, downloaded once into the
-# project's asset store; the kernel's declared network permission). The CDN, files
+# https://modelcdn.tscircuit.com and https://kicad-mod-cache.tscircuit.com
+# (tscircuit 3D models and KiCad footprints, downloaded once into the project's
+# asset store; the kernel's declared network permission). The CDN, files
 # and dependency hosts serve signed LFS downloads and the PicoGK browser host by
 # digest; the private R2 endpoint stays for presigned uploads and for rollback to
 # presigned downloads. The API hosts are listed although `wss:` is still

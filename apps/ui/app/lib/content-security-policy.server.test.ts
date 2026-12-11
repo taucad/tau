@@ -105,6 +105,7 @@ describe('buildReportOnlyContentSecurityPolicy', () => {
           'https://*.ingest.us.sentry.io',
           'https://registry.npmjs.org',
           'https://modelcdn.tscircuit.com',
+          'https://kicad-mod-cache.tscircuit.com',
           'wss:',
         ]),
       );

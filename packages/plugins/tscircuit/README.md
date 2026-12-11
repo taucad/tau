@@ -54,13 +54,17 @@ const outcome = await pcb.rendering();
 
 Evaluation is offline: local autorouter, no parts engine, and `fetch` is disabled while the board
 evaluates and while the GLB is built, so each attempted URL becomes a `warning` issue naming it. The one
-network use is 3D models on tscircuit's model CDN (`https://modelcdn.tscircuit.com`, the kernel's declared
-`permissions.network`): the board view downloads each distinct model once, from its canonical URL with no
-credentials and no referrer, into the project's asset store (`node_modules/.tau-tscircuit/`,
-content-addressed), and every later render and runtime reads it from there. Downloads are bounded (15 s and
-32 MiB per request, four at a time) and stop when the render is cancelled. A model URL on any other host is
-never requested. The kernel option `parts: 'local'` (Tau's locked acquisition profile sets it) renders only
-from what the store already holds; models added to the store later re-render the board. A part
+network use is part assets on tscircuit's hosts (the kernel's declared `permissions.network`): 3D models on
+its model CDN (`https://modelcdn.tscircuit.com`), and `kicad:` footprints outside the pack below on its KiCad
+library cache (`https://kicad-mod-cache.tscircuit.com`, only `/<Library>/<Footprint>.kicad_mod` and its
+`.step` model). The board view downloads each distinct model, and evaluation each such footprint, once, from
+its canonical URL with no credentials and no referrer, into the project's asset store
+(`node_modules/.tau-tscircuit/`, content-addressed), and every later render and runtime reads it from there;
+a stored footprint is never requested again, so a change on the mutable cache does not change the board.
+Downloads are bounded (15 s and 32 MiB per request, four at a time) and stop when the operation is
+cancelled. Any other URL is never requested. The kernel option `parts: 'local'` (Tau's locked acquisition
+profile sets it) renders only from what the store already holds; assets added to the store later re-render
+the board. A part
 whose `cadModel` cannot be loaded (a remote model the store does not hold under `parts: 'local'`, a model on
 another host, a VRML-only model, or a model that fails to download or load) renders as a
 placeholder body inside its courtyard with one `warning` naming the part, the host and the reason; the
@@ -69,8 +73,11 @@ bundled KiCad pack (about a hundred footprints: passives, LEDs, diodes, SOT/TO p
 QFP and DIP ICs, headers, connectors, crystals, switches and modules) gives common parts real 3D bodies
 offline: plain footprint strings such as `0603`, `soic8`, `sot23`, `qfn32` or `pinrow4` use the matching
 KiCad model, and `kicad:` footprints in the pack, such as `kicad:Package_SO/SOIC-8_3.9x4.9mm_P1.27mm`, load
-their KiCad footprint and model. Other `kicad:` names and `jlcpcb:` references produce a `warning` and an
-unplaced part; Tau does not download footprints.
+their KiCad footprint and model. Other `kicad:` names load their footprint and STEP model through the
+asset store, as tscircuit's own resolver does; a name that is not one library and one footprint, a footprint
+the store does not hold under `parts: 'local'` or a failed download leaves the part unplaced with one
+`warning` naming the footprint. A STEP model renders only where the host reads STEP, else as a
+placeholder body. `jlcpcb:` references produce a `warning` and an unplaced part.
 
 Models and footprints in the project load offline. Importing a `.glb`, `.gltf`, `.obj`, `.stl`, `.step`,
 `.stp` or `.kicad_mod` file evaluates to its root-relative project path (`import body from './part.step'`

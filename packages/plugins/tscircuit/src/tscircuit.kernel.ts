@@ -9,10 +9,12 @@
  * engine, local autorouter, and `fetch` is trapped during evaluation and GLB
  * conversion so every URL becomes a warning issue instead of a request
  * (charter D3–D6, D10, I1, as amended by the out-of-the-box blueprint's D2). `kicad:` footprints and common
- * footprinter strings resolve from Tau's local KiCad pack. Before conversion the model resolver (`model-resolver.ts`)
+ * footprinter strings resolve from Tau's local KiCad pack, and other `kicad:` footprints from the project's asset store,
+ * which downloads each `.kicad_mod` once during evaluation (blueprint R7a). Before conversion the model resolver (`model-resolver.ts`)
  * makes every 3D model reference local, so a model that cannot be loaded becomes a placeholder body and one warning,
- * never a failed board. A model on tscircuit's model CDN comes from the project's asset store (`asset-store.ts`), which
- * downloads it once when the `parts` option is `online` (the default): the one place the kernel reaches the network.
+ * never a failed board. A model on tscircuit's hosts comes from the project's asset store (`asset-store.ts`), which
+ * downloads it once when the `parts` option is `online` (the default): with footprints, the one place the kernel
+ * reaches the network.
  * Models and `.kicad_mod` footprints in the project (`import url from './part.glb'`, `'./part.obj'`,
  * `'/models/part.step'`) are read from the runtime filesystem (`project-files.ts`) and are build dependencies.
  */
@@ -43,13 +45,22 @@ import {
 } from '#kicad-pack.js';
 import {
   canonicalModelReferences,
+  causeText,
   decodeDataUrl,
   modelReferenceOf,
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
-import { assetRecordPathsIn, createAssetStore, isAdmittedModelUrl, modelHosts } from '#asset-store.js';
+import {
+  assetHosts,
+  assetRecordPath,
+  assetRecordPathsIn,
+  createAssetStore,
+  isAdmittedModelUrl,
+  kicadFootprintUrls,
+  kicadFootprintsIn,
+} from '#asset-store.js';
 import type { AssetStore } from '#asset-store.js';
 import type { ReadProjectFile } from '#project-files.js';
 
@@ -107,16 +118,17 @@ export const tscircuitDetectPattern =
   /import\s+.*from\s+["'](tscircuit|@tscircuit\/core)["']|require\s*\(\s*["'](tscircuit|@tscircuit\/core)["']\s*\)/;
 
 /**
- * Where parts come from. `online` (the default) downloads each 3D model on tscircuit's model CDN
- * (`modelHosts` in `asset-store.ts`) once into the project's asset store; `local` reads the store but never downloads,
- * which hosts set for the `locked` acquisition profile. Either way every other URL stays blocked.
+ * Where parts come from. `online` (the default) downloads each 3D model on tscircuit's model CDN and each `kicad:`
+ * footprint outside Tau's KiCad pack, with its STEP model, from tscircuit's KiCad library cache (`assetHosts` in
+ * `asset-store.ts`) once into the project's asset store; `local` reads the store but never downloads, which hosts set
+ * for the `locked` acquisition profile. Either way every other URL stays blocked.
  * @public
  */
 export const tscircuitOptionsSchema = z.object({
   parts: z.enum(['local', 'online']).optional().meta({
     title: 'Parts',
     description:
-      "Download 3D models from tscircuit's model CDN into the project (online, the default), or never (local).",
+      "Download 3D models and KiCad footprints from tscircuit's hosts into the project (online, the default), or never (local).",
   }),
 });
 
@@ -181,11 +193,14 @@ type TscircuitNativeHandle = {
 type TscircuitContext = {
   /** Whether a render downloads models missing from the project's asset store. */
   acquire: boolean;
-  /** Evaluate an entry module's board component to settled circuit JSON, reading project footprints through `readProjectFile`. */
+  /**
+   * Evaluate an entry module's board component to settled circuit JSON, reading project footprints through
+   * `readProjectFile` and `kicad:` footprints outside the pack through the project's asset `store`.
+   */
   renderCircuit: (
     module: unknown,
     parameters: Record<string, unknown>,
-    readProjectFile: ReadProjectFile,
+    sources: { readonly readProjectFile: ReadProjectFile; readonly store: AssetStore },
   ) => Promise<{
     circuitJson: CircuitElement[];
     authoredSheets: ReadonlyMap<string, string>;
@@ -591,22 +606,61 @@ const withOfflineFetch = async <T>(
 
 type FootprintLibraryResult = { footprintCircuitJson: unknown[]; cadModel?: { stepUrl: string } };
 
-// `kicad:Library/Footprint` resolves from the local pack, as @tscircuit/eval's resolver does from kicad-mod-cache.
-// The cadModel stays the canonical STEP URL so circuit JSON matches tscircuit's own; rendering swaps in the pack's
-// GLB (see `resolveModels`). Footprints outside the pack are not downloaded yet.
-const resolveKicadFootprint = async (reference: string): Promise<FootprintLibraryResult> => {
+/** The store records of the `kicad:` footprints outside the pack a bundle names, and of their STEP models. */
+const kicadRecordPathsIn = async (code: string): Promise<string[]> => {
+  const footprints = kicadFootprintsIn(code);
+  if (footprints.length === 0) {
+    return [];
+  }
+  const pack = await loadKicadPack();
+  return Promise.all(
+    footprints
+      .filter(({ name }) => !pack.entry(name))
+      .flatMap(({ footprint, model }) => [footprint, model])
+      .map(async (url) => assetRecordPath(url)),
+  );
+};
+
+// `kicad:Library/Footprint` resolves as @tscircuit/eval's resolver does from kicad-mod-cache, with the same STEP
+// `cadModel`, so circuit JSON matches tscircuit's own: from the local pack (rendering swaps in the pack's GLB, see
+// `resolveModels`), else from the footprint's `.kicad_mod` in the project's asset store, which downloads it once when
+// the `parts` option is `online` (blueprint R7a). That host is mutable, so the stored bytes pin the footprint.
+const resolveKicadFootprint = async (reference: string, store: AssetStore): Promise<FootprintLibraryResult> => {
   // KiCad writes `Library:Footprint`; kicad-mod-cache paths are `Library/Footprint`.
   const name = reference.replace(':', '/');
-  const cadModel = { stepUrl: `${kicadFootprintCacheUrl}/${name}.step` };
   const pack = await loadKicadPack();
   const entry = pack.entry(name);
-  if (!entry) {
-    throw new Error(
-      `KiCad footprint "${name}" is not in Tau's local KiCad pack, and Tau does not download KiCad footprints.`,
-    );
+  if (entry) {
+    const footprint = await loadPackFootprint(entry, hostFetch);
+    return {
+      footprintCircuitJson: Array.isArray(footprint) ? footprint : [],
+      cadModel: { stepUrl: `${kicadFootprintCacheUrl}/${name}.step` },
+    };
   }
-  const footprint = await loadPackFootprint(entry, hostFetch);
-  return { footprintCircuitJson: Array.isArray(footprint) ? footprint : [], cadModel };
+  const urls = kicadFootprintUrls(reference);
+  if (!urls) {
+    throw new Error(`"${reference}" is not a KiCad Library/Footprint name, so Tau does not download it.`);
+  }
+  const outcome = await store.lookup(urls.footprint, 'kicad-footprint');
+  switch (outcome.kind) {
+    case 'missing': {
+      throw new Error(
+        `KiCad footprint "${urls.name}" is not in Tau's KiCad pack or the project's asset store, and this host does not download parts.`,
+      );
+    }
+    case 'failed': {
+      throw new Error(
+        `KiCad footprint "${urls.name}" could not be downloaded from ${new URL(urls.footprint).hostname}: ${causeText(outcome.reason)}.`,
+      );
+    }
+    case 'stored': {
+      const { parseKicadFootprint } = await import('#engine/kicad-footprint.js');
+      return {
+        footprintCircuitJson: parseKicadFootprint(new TextDecoder().decode(outcome.bytes)),
+        cadModel: { stepUrl: urls.model },
+      };
+    }
+  }
 };
 
 // `footprintFileParserMap.kicad_mod`: core hands a `.kicad_mod` footprint string here, a project reference as
@@ -1146,12 +1200,13 @@ export const tscircuitKernel = defineKernel({
     debug: { name: 'debug', version: '4.4.3' },
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
-  // Models are downloaded from tscircuit's model CDN into the project's asset store (`asset-store.ts`).
-  permissions: { network: modelHosts.map((host) => `https://${host}`), filesystemWrite: true },
+  // Models and `kicad:` footprints are downloaded from tscircuit's hosts into the project's asset store (`asset-store.ts`).
+  permissions: { network: assetHosts.map((host) => `https://${host}`), filesystemWrite: true },
   name: 'TscircuitKernel',
   // 1.7: models on tscircuit's model CDN render from the project's asset store, downloaded once by default.
   // 1.7.1: silkscreen sits one ink thickness above the mask beneath it, over laminate and over copper.
-  version: `1.7.1+kicad.${kicadPackVersion}`,
+  // 1.8: `kicad:` footprints outside the pack place their pads from the project's asset store, downloaded once.
+  version: `1.8.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1216,7 +1271,7 @@ export const tscircuitKernel = defineKernel({
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
     return {
       acquire: options.parts !== 'local',
-      async renderCircuit(module, parameters, readProjectFile) {
+      async renderCircuit(module, parameters, { readProjectFile, store }) {
         const component = resolveCircuitComponent(module);
         if (!component) {
           throw new Error(
@@ -1224,7 +1279,8 @@ export const tscircuitKernel = defineKernel({
           );
         }
         // No `partsEngine` and the local autorouter keep evaluation offline (charter D4); `kicad:` footprints resolve
-        // from the local pack.
+        // from the local pack or the project's asset store, whose `.kicad_mod` downloads are the one request evaluation
+        // makes.
         // Routing is never gated (blueprint R11, D7): core skips autorouting when its pre-route placement checks
         // find an error unless `placementDrcChecksDisabled` is set, and reads the platform's value before any
         // board's. An author's own `drcChecksDisabled` or `placementDrcChecksDisabled` still turns checks off.
@@ -1232,7 +1288,7 @@ export const tscircuitKernel = defineKernel({
           platform: {
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
-            footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name) },
+            footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name, store) },
             // Project `.kicad_mod` files and imports. Tau sets no `projectBaseUrl`, so references stay as authored.
             footprintFileParserMap: {
               // eslint-disable-next-line @typescript-eslint/naming-convention -- core keys parsers by file extension.
@@ -1264,16 +1320,19 @@ export const tscircuitKernel = defineKernel({
 
   // The bundle's sources, plus the project models and footprints its code names as string literals: the kernel reads
   // those itself, so they are keyed by content (an imported one is already a bundle dependency the code only names).
-  // Likewise the asset-store record of each model URL on tscircuit's model CDN the code names (R14): a placeholder
-  // render keys on the record's absence, so the record arriving renders the board again with the model.
+  // Likewise the asset-store record of each model URL on tscircuit's hosts the code names, and of the footprint and
+  // STEP model of each `kicad:` name outside the pack (R7a, R14): a render without the asset keys on the record's
+  // absence, so the record arriving renders the board again with it.
   async resolve({ entryPath }, runtime) {
     const dependencies = await runtime.bundler.resolveDependencies(entryPath);
     const bundle = await runtime.bundler.bundle(entryPath);
     const known = new Set([...dependencies.resolved, ...dependencies.unresolved]);
     const referenced = bundle.success
-      ? [...projectReferencesIn(bundle.code), ...(await assetRecordPathsIn(bundle.code))].filter(
-          (path) => !known.has(path),
-        )
+      ? [
+          ...projectReferencesIn(bundle.code),
+          ...(await assetRecordPathsIn(bundle.code)),
+          ...(await kicadRecordPathsIn(bundle.code)),
+        ].filter((path, index, paths) => !known.has(path) && paths.indexOf(path) === index)
       : [];
     if (referenced.length === 0) {
       return dependencies;
@@ -1334,12 +1393,25 @@ export const tscircuitKernel = defineKernel({
     let authoredSheets: ReadonlyMap<string, string>;
     let networkIssues: KernelIssue[];
     let ignoredProps: ReadonlyMap<string, number> | undefined;
+    // `kicad:` footprints come from the store before core places their pads: footprints shape the circuit, so unlike
+    // 3D models they cannot wait for the board view. The store reaches only the admitted `.kicad_mod` URLs, through the
+    // host's own `fetch`; the trap still refuses every other request.
+    const store = createAssetStore({
+      filesystem: runtime.filesystem,
+      acquire: context.acquire,
+      fetch: hostFetch,
+      signal: runtime.signal,
+      tracer: runtime.tracer,
+    });
     try {
       ({
         value: { circuitJson, authoredSheets, ignoredProps },
         issues: networkIssues,
       } = await withOfflineFetch(async () =>
-        context.renderCircuit(executeResult.value, parameters, projectFileReader(runtime.filesystem)),
+        context.renderCircuit(executeResult.value, parameters, {
+          readProjectFile: projectFileReader(runtime.filesystem),
+          store,
+        }),
       ));
       runtime.signal.throwIfAborted();
     } catch (error) {
@@ -1360,6 +1432,8 @@ export const tscircuitKernel = defineKernel({
           location,
         },
       ]);
+    } finally {
+      store.report();
     }
 
     // Canonical model references (R14): core appends the host's origin to tscircuit CDN URLs, so the same source

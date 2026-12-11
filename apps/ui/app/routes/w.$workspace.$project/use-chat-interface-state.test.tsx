@@ -205,8 +205,8 @@ describe('useChatInterfaceState mobile drawer', () => {
 
   it('offers half and full detents, in that order: collapsed is the sheet closed on the model', () => {
     const { result } = renderHook(() => useChatInterfaceState());
-    expect(result.current.snapPoints).toEqual([0.5, 1]);
-    expect(mobileDrawerOpenSnapPoint).toBe(0.5);
+    expect(result.current.snapPoints).toEqual([0.6, 1]);
+    expect(mobileDrawerOpenSnapPoint).toBe(0.6);
   });
 
   it('opens the editor at half like every surface and keeps the chosen height when switching between surfaces', () => {

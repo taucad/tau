@@ -328,17 +328,34 @@ function snapPointLength(point: number | string | null): string {
     : `min(100dvh - ${1 - Number(point)} * var(--screen-height, 100dvh) + var(--screen-top-band, 0px), 100dvh - env(safe-area-inset-top))`;
 }
 
-/** The top safe area in CSS pixels, read once per viewport change; 0 on the server and before a measure. */
+/** The top safe area in CSS pixels, read once per change of the probes below; 0 on the server and before a measure. */
 let measuredTopInset: number | undefined;
 
-const readTopInset = (): number => {
-  if (measuredTopInset === undefined) {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+/**
+ * Hidden fixed probes whose boxes follow the top safe area and the dynamic viewport. An installed iOS app can report a
+ * zero inset at launch and correct it later without a `resize`, and Safari can move its bars the same way, so the half
+ * detent is recomputed whenever either box changes rather than read once (operator, 2026-12-11).
+ */
+const viewportProbes = new Map<'inset' | 'viewport', HTMLElement>();
+const probeStyles = {
+  inset: 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none',
+  viewport: 'position:fixed;top:0;left:0;width:0;height:100dvh;visibility:hidden;pointer-events:none',
+} as const;
+
+const readProbe = (kind: 'inset' | 'viewport'): HTMLElement => {
+  let probe = viewportProbes.get(kind);
+  if (!probe?.isConnected) {
+    probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = probeStyles[kind];
     document.body.append(probe);
-    measuredTopInset = probe.getBoundingClientRect().height;
-    probe.remove();
+    viewportProbes.set(kind, probe);
   }
+  return probe;
+};
+
+const readTopInset = (): number => {
+  measuredTopInset ??= readProbe('inset').getBoundingClientRect().height;
   return measuredTopInset;
 };
 
@@ -358,7 +375,7 @@ const readVaulHalfSnapPoint = (): number => {
 const maxVaulHalfSnapPoint = 0.9;
 const readServerVaulHalfSnapPoint = (): number => mobileDrawerOpenSnapPoint;
 const subscribeViewportResize = (onChange: () => void): (() => void) => {
-  const handleResize = (): void => {
+  const handleChange = (): void => {
     measuredTopInset = undefined;
     // The CSS lengths read the band the frame hint set before paint; a resize moves Safari's bars, so refresh it.
     const band = `${browserTopBand(window.screen.height, window.innerHeight, globalThis.matchMedia('(display-mode: browser)').matches)}px`;
@@ -369,9 +386,13 @@ const subscribeViewportResize = (onChange: () => void): (() => void) => {
     }
     onChange();
   };
-  window.addEventListener('resize', handleResize);
+  const observer = new ResizeObserver(handleChange);
+  observer.observe(readProbe('inset'));
+  observer.observe(readProbe('viewport'));
+  window.addEventListener('resize', handleChange);
   return () => {
-    window.removeEventListener('resize', handleResize);
+    observer.disconnect();
+    window.removeEventListener('resize', handleChange);
   };
 };
 
@@ -945,7 +966,7 @@ export const ChatInterfaceMobile = memo(function (): React.JSX.Element {
                           /* The chat's composer rests where the tab bar would, `--nav-gap` above the screen bottom
                              (operator, 2026-12-10): its pane stands on that gap rather than the whole safe area, so the
                              composer stays inside the pane's clip at every detent. In a browser tab `--composer-floor`
-                             is 4px: the toolbar below is the gap (operator, 2026-12-11). */
+                             is 1px: the toolbar below is the gap (operator, 2026-12-11). */
                           isPinnedSurface &&
                             'data-[vaul-drawer-direction=bottom]:pb-[var(--composer-floor,var(--nav-gap))]',
                           // C2: at full the box starts below the top safe area, as an owned drawer's does.

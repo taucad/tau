@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T02:11:55.454Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-11T02:25:13.609Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (16 of 20)
 
@@ -40,43 +40,41 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 149 | 2026-12-09 | 2026-12-16 |
 
 <details>
-<summary>34 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
+<summary>32 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
 | `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, kernel, and mobile drawers` | 43 | 2026-12-01 | 2026-12-08 (overdue) |
 | `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to the model selector → microphone → Send` | 131 | 2026-12-05 | 2026-12-12 |
 | `ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos` | 88 | 2026-12-07 | 2026-12-14 |
-| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 210 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 164 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 164 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 73 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 163 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 103 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 278 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 226 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 125 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 129 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 295 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 85 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 80 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 80 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 80 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 80 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 174 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 152 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 127 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 127 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 42 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 44 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 44 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 91 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 91 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 27 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 27 | 2026-12-09 | 2026-12-16 |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 26 | 2026-12-09 | 2026-12-16 |
-| `ui-e2e › src/mobile-shell.spec.ts > docks the chat drawer over the hidden nav with its composer on screen at every detent at 320×640` | 52 | 2026-12-11 | 2026-12-18 |
-| `ui-e2e › src/mobile-shell.spec.ts > docks the chat drawer over the hidden nav with its composer on screen at every detent at 390×844` | 52 | 2026-12-11 | 2026-12-18 |
-| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 47 | 2026-12-11 | 2026-12-18 |
+| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 212 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 75 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 165 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 105 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 280 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 228 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 127 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-panes.spec.ts > opens every changed pane at 320×640 with no horizontal overflow and no target under 24px` | 131 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 297 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 87 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 82 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 82 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 82 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 82 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 176 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 154 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 129 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 129 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 44 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > prints the chat pyramid on the simulated X1C only after Start in the pane` | 46 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/desktop-print-dry-run.spec.ts > slices, previews and starts a person-initiated print on the simulated X1C` | 46 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 93 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 93 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 29 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 29 | 2026-12-09 | 2026-12-16 |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 28 | 2026-12-09 | 2026-12-16 |
+| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 49 | 2026-12-11 | 2026-12-18 |
 
 </details>

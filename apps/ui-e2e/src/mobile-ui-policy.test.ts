@@ -10,6 +10,12 @@
  * 1440×900, 1024×768 with touch and 390×844 with touch: every Button draws the height, width, radius and glyph of its
  * `data-size` row.
  *
+ * The Rule 14 check (one thing at a time: no tabs, no splits) runs inside the same pass at each phone viewport, over the
+ * whole page, and on its own over the project a desktop arranged (`support/mobile-surfaces/arrangement.ts`). A
+ * surface that still draws a tab, a split or a section stack lists what it draws in `pendingOneThing` with the change
+ * that removes it: at 390×844 its violations must equal that list exactly, so a fix fails here until its entry goes,
+ * and at the other phone widths they must stay within it. The source half is `apps/ui/app/no-tabs.policy.node.test.ts`.
+ *
  * Each probe's report and a screenshot are written under `out/test-results/mobile-ui/probe/`. Needs a built UI (`nx run
  * ui:build`); run from the workspace root:
  *
@@ -38,6 +44,7 @@ import { homeSurface } from './support/mobile-surfaces/home.ts';
 import { panesModelSurface, panesParametersSurface } from './support/mobile-surfaces/panes.ts';
 import { projectSurface } from './support/mobile-surfaces/project.ts';
 import { communitySurface, newProjectSurface, notFoundSurface } from './support/mobile-surfaces/pages.ts';
+import { desktopArrangementSurface } from './support/mobile-surfaces/arrangement.ts';
 import { projectsFilterSurface, projectsSurface } from './support/mobile-surfaces/projects.ts';
 import { settingsSurface } from './support/mobile-surfaces/settings.ts';
 import { sidebarPhoneSurface, sidebarSearchSurface, sidebarSurface } from './support/mobile-surfaces/sidebar.ts';
@@ -83,6 +90,127 @@ const tierOf = (viewport: ProbeViewport): 'phone' | 'desktop' | undefined => {
 
 const drawnAt = (surface: MobileSurface, viewport: ProbeViewport): boolean =>
   viewport.width >= (surface.widths?.min ?? 0) && viewport.width <= (surface.widths?.max ?? Number.POSITIVE_INFINITY);
+
+/** What Rule 14 forbids under `md`, one kind per check of its **Check**. */
+type OneThingViolation = 'tab' | 'tab-strip' | 'pane-header' | 'groups' | 'sash' | 'segmented' | 'layout-written';
+
+/**
+ * The Rule 14 check, run in the page: every element that draws a tab, a strip, a section header, a second dock group,
+ * an enabled sash or an oversized segmented group, by kind, each with what it is for the report.
+ */
+const probeOneThing = (): Array<{ kind: OneThingViolation; what: string }> => {
+  const found: Array<{ kind: OneThingViolation; what: string }> = [];
+  const hasBox = (element: Element): boolean => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true });
+  };
+  const nameOf = (element: Element): string =>
+    (element.getAttribute('aria-label') ?? element.textContent).trim().slice(0, 40);
+  const drawn = (selector: string, kind: OneThingViolation): void => {
+    for (const element of document.querySelectorAll(selector)) {
+      if (hasBox(element)) {
+        found.push({ kind, what: nameOf(element) });
+      }
+    }
+  };
+  const docks = (): void => {
+    for (const dock of document.querySelectorAll('.dv-dockview')) {
+      const groups = [...dock.querySelectorAll('.dv-groupview')].filter(
+        (group) => group.closest('.dv-dockview') === dock && hasBox(group),
+      );
+      if (hasBox(dock) && groups.length !== 1) {
+        found.push({ kind: 'groups', what: `${String(groups.length)} groups` });
+      }
+    }
+  };
+  const sashes = (): void => {
+    for (const sash of document.querySelectorAll('.sash, .dv-sash, [data-slot="resizable-handle"]')) {
+      const disabled = sash.matches('.sash-disabled, .dv-disabled, [aria-disabled="true"]');
+      if (!disabled && getComputedStyle(sash).pointerEvents !== 'none' && hasBox(sash)) {
+        found.push({ kind: 'sash', what: sash.getAttribute('aria-label') ?? 'sash' });
+      }
+    }
+  };
+  /* A segmented control (`ToggleGroup`): at most five options, no wider than its row and no row scrolling it. */
+  const segmented = (): void => {
+    for (const group of document.querySelectorAll('[data-slot="toggle-group"]')) {
+      const count = [...group.querySelectorAll('[data-slot="toggle-group-item"]')].filter((item) =>
+        hasBox(item),
+      ).length;
+      const row = group.parentElement ?? group;
+      const rowScrolls = row.scrollWidth > row.clientWidth + 1 && getComputedStyle(row).overflowX !== 'visible';
+      const wider = group.getBoundingClientRect().width > row.getBoundingClientRect().width + 1;
+      if (hasBox(group) && (count > 5 || group.scrollWidth > group.clientWidth + 1 || wider || rowScrolls)) {
+        found.push({ kind: 'segmented', what: `${nameOf(group)} (${String(count)} options)` });
+      }
+    }
+  };
+  drawn('[role="tab"], [role="tablist"]', 'tab');
+  drawn('.dv-tabs-and-actions-container', 'tab-strip');
+  drawn('.dv-pane-header', 'pane-header');
+  docks();
+  sashes();
+  segmented();
+  return found;
+};
+
+/** The changes that remove today's offenders (Rule 14's **Not yet conforming**; the PR plan of the no-tabs design). */
+const viewerOneView = 'pending-pr2: the viewer shows one view and a phone never writes the saved layout';
+const hostedUnitPane = 'pending-pr3a: Model tree and Kinematics show one model behind the title pill';
+
+/**
+ * Surfaces that still draw what Rule 14 forbids, by `<surface id>/<state>`: each kind with the change that removes it.
+ * At 390×844 a surface's violation kinds equal its entry's exactly, so the change that fixes one fails here until it
+ * deletes its kind; at the other phone widths they stay within it.
+ */
+const pendingOneThing: Readonly<Record<string, Readonly<Partial<Record<OneThingViolation, string>>>>> = {
+  /* The seeded desktop arrangement: its viewer split draws both groups and the sash between them on every state. */
+  'desktop-arrangement/stage': { groups: viewerOneView, sash: viewerOneView },
+  'desktop-arrangement/parameters': { groups: viewerOneView, sash: viewerOneView },
+  'desktop-arrangement/model-tree': {
+    groups: viewerOneView,
+    sash: viewerOneView,
+    'pane-header': hostedUnitPane,
+  },
+  'desktop-arrangement/kinematics': {
+    groups: viewerOneView,
+    sash: `${viewerOneView}; ${hostedUnitPane}`,
+    'pane-header': hostedUnitPane,
+  },
+  /* Opening the phone Editor writes the workbench split's sizes and the file's `filesOpen` into the saved layout. */
+  'desktop-arrangement/editor': { groups: viewerOneView, sash: viewerOneView, 'layout-written': viewerOneView },
+  /* One model still draws its section header and a Properties section. */
+  'panes-model/model': { 'pane-header': hostedUnitPane },
+  /* The kernel shelf is a segmented row wider than the phone, which scrolls sideways. */
+  'community/rest': { segmented: 'pending-pr6: a filter button and sheet replace the kernel shelf' },
+};
+
+/** The violation kinds a probe found, sorted and unique. */
+const kindsOf = (found: ReadonlyArray<{ kind: OneThingViolation }>): OneThingViolation[] =>
+  [...new Set(found.map(({ kind }) => kind))].toSorted();
+
+/** Holds one phone probe to Rule 14: exact at 390 px, within the pending entry elsewhere. */
+const expectOneThing = (
+  key: string,
+  viewport: ProbeViewport,
+  found: ReadonlyArray<{ kind: OneThingViolation; what: string }>,
+): void => {
+  const pending = pendingOneThing[key] ?? {};
+  const allowed = (Object.keys(pending) as OneThingViolation[]).toSorted();
+  const kinds = kindsOf(found);
+  const message = `Rule 14 on ${key}: ${JSON.stringify(found)}; pending ${JSON.stringify(pending)}`;
+  if (viewport.width === 390) {
+    expect(kinds, message).toEqual(allowed);
+  } else {
+    expect(
+      kinds.filter((kind) => !allowed.includes(kind)),
+      message,
+    ).toEqual([]);
+  }
+};
+
+/** Phone viewports Rule 14 is checked at. */
+const isRule14Viewport = (viewport: ProbeViewport): boolean => viewport.touch && viewport.width < 768;
 
 describe('the Mobile UI Policy probe (A8)', () => {
   let browser: Browser | undefined;
@@ -131,6 +259,9 @@ describe('the Mobile UI Policy probe (A8)', () => {
         writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
 
         expect(report.controls.length, 'controls probed').toBeGreaterThan(0);
+        if (isRule14Viewport(viewport)) {
+          expectOneThing(`${surface.id}/${state.name}`, viewport, await page.evaluate(probeOneThing));
+        }
         const tier = tierOf(viewport);
         if (tier !== undefined) {
           expect(unmetExpectations(report, surface.expectations, tier)).toEqual([]);
@@ -139,6 +270,69 @@ describe('the Mobile UI Policy probe (A8)', () => {
           const sizes = surface.phoneOnlySizes !== true || viewport.width < 768;
           expect(ruleViolations(report, { sizes })).toEqual([]);
         }
+      } finally {
+        await context.close();
+      }
+    },
+    180_000,
+  );
+});
+
+describe('one thing at a time on a desktop arrangement (Mobile UI Policy, Rule 14)', () => {
+  let browser: Browser | undefined;
+  let server: BuildServer | undefined;
+
+  beforeAll(async () => {
+    server = await startBuildServer(buildRoot);
+    browser = await chromium.launch({ executablePath: process.env['TAU_E2E_CHROMIUM_EXECUTABLE'] });
+    mkdirSync(outputRoot, { recursive: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await server?.close();
+  });
+
+  const cases = desktopArrangementSurface.states.flatMap((state) =>
+    probeViewports.filter((viewport) => isRule14Viewport(viewport)).map((viewport) => ({ state, viewport })),
+  );
+
+  it.each(cases)(
+    'should show one thing of $state.name at $viewport.width×$viewport.height and keep the saved layout',
+    async ({ state, viewport }) => {
+      const context = await browser!.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: 1,
+        hasTouch: true,
+        isMobile: true,
+        serviceWorkers: 'block',
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      });
+      try {
+        const page = await context.newPage();
+        await openState(page, server!.origin, { surface: desktopArrangementSurface, state });
+        const found = await page.evaluate(probeOneThing);
+        /* The saved arrangement is the desktop's: a phone visit reads it and never writes it. */
+        const layout = await page.evaluate(async () => {
+          const seeded = (globalThis as { __tauE2eSeededLayout?: string }).__tauE2eSeededLayout;
+          const root = await navigator.storage.getDirectory();
+          const project = await root.getDirectoryHandle(globalThis.location.pathname.split('/').at(-1)!);
+          const tau = await project.getDirectoryHandle('.tau');
+          const workbench = await tau.getDirectoryHandle('workbench');
+          const handle = await workbench.getFileHandle('layout.json');
+          const file = await handle.getFile();
+          return { seeded, saved: await file.text() };
+        });
+        expect(layout.seeded, 'the seed route recorded the bytes it wrote').toBeDefined();
+        const stem = `rule14-${state.name}-${viewport.width}x${viewport.height}`;
+        writeFileSync(join(outputRoot, `${stem}.json`), JSON.stringify({ found, layout }, undefined, 2));
+        writeFileSync(join(outputRoot, `${stem}.png`), await page.screenshot({ animations: 'disabled' }));
+        expectOneThing(
+          `${desktopArrangementSurface.id}/${state.name}`,
+          viewport,
+          layout.saved === layout.seeded ? found : [...found, { kind: 'layout-written', what: 'layout.json' }],
+        );
       } finally {
         await context.close();
       }

@@ -218,6 +218,118 @@ describe('Parameters theme computed styles', () => {
     }
   });
 
+  it('draws a phone info glyph inside the name line and a slider with the text field outline and a neutral fill', async () => {
+    const manifest = {
+      bindings: {
+        '/width': {
+          parameter: { value: 'width', stability: 'stable' },
+          schema: { resource: 'urn:taucad:test:parameters', pointer: '/properties/width' },
+          representation: 'binary64',
+          optional: false,
+          nullable: false,
+          unit: 'mm',
+          sourceUnitCapability: 'change-source-unit:preserve-size:v1',
+          quantityKind: 'http://qudt.org/vocab/quantitykind/Length',
+          space: 'linear',
+          constraints: { minimum: 0, maximum: 200 },
+        },
+      },
+      bindingDeclarations: {
+        '/width': {
+          unit: 'mm',
+          provenance: {
+            unit: {
+              origin: 'inferred',
+              producer: 'test',
+              sourceRevision: 'source',
+              profile: 'tau-educated-defaults-v1',
+              rule: 'name-token-length-v1',
+              evidence: 'width',
+            },
+          },
+        },
+      },
+      provenance: {},
+      source: { id: 'replicad', version: 'test', revision: 'source', capability: 'json-structure' },
+    } as unknown as ParameterManifest;
+    function PhoneDrawer(): React.JSX.Element {
+      const pages = usePushPageHostState();
+      return (
+        <PushPageHostProvider value={pages.host}>
+          <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
+            <TooltipProvider>
+              <Parameters
+                parameters={{}}
+                defaultParameters={{ width: 100, label: 'Hello' }}
+                jsonSchema={{
+                  type: 'object',
+                  properties: {
+                    width: { type: 'number', default: 100, minimum: 0, maximum: 200 },
+                    label: { type: 'string', default: 'Hello' },
+                  },
+                }}
+                units={{ length: { displaySymbol: 'mm' } }}
+                parameterManifest={manifest}
+                parameterEdit={{ kind: 'transient' }}
+                enableSearch={false}
+                onParametersChange={vi.fn()}
+              />
+            </TooltipProvider>
+            <div ref={pages.layerRef} data-slot='push-page-layer' className='contents' />
+          </div>
+        </PushPageHostProvider>
+      );
+    }
+
+    await page.viewport(390, 844);
+    try {
+      render(<PhoneDrawer />);
+      const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+      const title = glyph.closest('[data-slot=row-label-title]') ?? glyph.parentElement!;
+      const glyphBox = glyph.getBoundingClientRect();
+      // Drawn inside the 20px name line, so the row stays the 44px touch row.
+      expect(glyphBox.height).toBe(16);
+      expect(glyphBox.width).toBe(16);
+      expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(20);
+      expect(
+        screen
+          .getByRole('group', { name: 'Parameter: Width' })
+          .closest<HTMLElement>('[data-slot=parameter-field]')!
+          .getBoundingClientRect().height,
+      ).toBe(44);
+
+      // The slider draws the text field's outline: the same edge and fully round ends.
+      const slider = document.querySelector<HTMLElement>('[data-slot=slider-input]')!;
+      const text = screen.getByDisplayValue('Hello');
+      const sliderStyle = getComputedStyle(slider);
+      const textStyle = getComputedStyle(text);
+      expect(sliderStyle.borderTopWidth).toBe('1px');
+      expect(sliderStyle.borderTopWidth).toBe(textStyle.borderTopWidth);
+      expect(sliderStyle.borderTopColor).toBe(textStyle.borderTopColor);
+      expect(Number.parseFloat(sliderStyle.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+        slider.getBoundingClientRect().height / 2,
+      );
+      expect(Number.parseFloat(textStyle.borderTopLeftRadius)).toBeGreaterThanOrEqual(
+        text.getBoundingClientRect().height / 2,
+      );
+
+      // Its filled range is a neutral, never the accent.
+      const fill = getComputedStyle(slider.querySelector('[data-slot=slider-input-fill]')!).backgroundColor;
+      const colourOf = (token: string): string => {
+        const probe = document.createElement('div');
+        probe.style.backgroundColor = `var(${token})`;
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      };
+      expect(fill).toBe(colourOf('--foreground'));
+      expect(fill).not.toBe(colourOf('--primary'));
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  });
+
   // Last: turning touch emulation back off leaves the page without a fine pointer.
   it('gives the label no overlay under a coarse pointer, where the row control replaces the switch', async () => {
     await commands.emulateCoarsePointer(true);

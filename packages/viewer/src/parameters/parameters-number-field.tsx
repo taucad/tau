@@ -151,6 +151,8 @@ export const ParametersNumberField = ({
         className={cn(
           'h-[var(--param-field-h,1.5rem)] w-full rounded-[var(--param-field-radius,var(--radius-md))] bg-muted text-right text-[var(--param-field-color,var(--color-muted-foreground))] text-sm',
           'transition-colors hover:text-[var(--param-field-color-focus,var(--color-foreground))] focus-within:bg-background focus-within:text-[var(--param-field-color-focus,var(--color-foreground))]',
+          /* The text field's edge colours, for the outline a phone draws (`phoneFieldOutlineClass`): no width from `md` up. */
+          'border-border/50 hover:border-border focus-within:border-border',
           trailingAdornment ? 'pl-2' : 'px-2',
           disabled && 'opacity-50',
           className,

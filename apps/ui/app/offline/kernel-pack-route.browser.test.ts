@@ -23,6 +23,7 @@ import {
   kernelRouteFor,
   loadKernelRoutes,
   readKernelBlob,
+  touchFirstUse,
 } from '#offline/kernel-pack-route.js';
 import { fixtureBytes, fixtureUrl } from '#offline/kernel-pack-store.fixture.js';
 
@@ -201,6 +202,53 @@ describe('the service worker’s kernel route (KA5)', () => {
     expect(await blobStored(older)).toBe(false);
     const routes = await loadKernelRoutes({ caches, origin: location.origin });
     expect(firstUseRouteFor(routes, requestFor(older))).toBeUndefined();
+  });
+
+  it('should count a served first-use entry as recently used, at most once an hour', async () => {
+    const run = crypto.randomUUID();
+    const older = await fixtureFile(run, 'older-wasm');
+    const newer = await fixtureFile(run, 'newer-wasm');
+    const state = await caches.open(kernelStateCacheName);
+    const keyOf = (file: KernelPackFile): string =>
+      kernelPackStateKey('first-use', new URL(file.url, location.origin).href, location.origin);
+    const record = async (file: KernelPackFile, name: string, usedAt: string): Promise<void> => {
+      await storeBlob(run, name, file);
+      const entry: FirstUseEntry = {
+        url: new URL(file.url, location.origin).href,
+        integrity: file.integrity,
+        byteLength: file.byteLength,
+        contentType: file.contentType,
+        usedAt,
+      };
+      await state.put(keyOf(file), Response.json(entry));
+    };
+    const usedAt = async (file: KernelPackFile): Promise<string | undefined> => {
+      const entry = await state.match(keyOf(file));
+      return entry === undefined ? undefined : ((await entry.json()) as FirstUseEntry).usedAt;
+    };
+    await record(older, 'older-wasm', '2026-12-01T00:00:00.000Z');
+    await record(newer, 'newer-wasm', '2026-12-10T00:00:00.000Z');
+    const serve = async (file: KernelPackFile, now: string): Promise<void> =>
+      touchFirstUse({
+        caches,
+        url: new URL(file.url, location.origin).href,
+        origin: location.origin,
+        now: () => new Date(now),
+      });
+
+    // Served again within the hour: left as it was.
+    await serve(newer, '2026-12-10T00:30:00.000Z');
+    expect(await usedAt(newer)).toBe('2026-12-10T00:00:00.000Z');
+    // The older entry served now is the more recently used.
+    await serve(older, '2026-12-11T00:00:00.000Z');
+    expect(await usedAt(older)).toBe('2026-12-11T00:00:00.000Z');
+    const store = openKernelPackStore({ index: indexOf(run, []), threads: false, firstUseBudgetBytes: size * 1.5 });
+
+    await store.collectGarbage();
+    store.close();
+
+    expect(await blobStored(older)).toBe(true);
+    expect(await blobStored(newer)).toBe(false);
   });
 
   it('should skip the activation’s collection while an install holds the store lock, and run it later', async () => {

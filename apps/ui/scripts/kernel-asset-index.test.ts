@@ -278,6 +278,58 @@ describe('host bundles', () => {
   });
 });
 
+describe('static chunk imports', () => {
+  /*
+   * The bundler hoists a module only replicad's modules import into its own chunk, which the entry chunk imports
+   * statically because the entry holds replicad's kernel module: every kernel's start loads it, so it is core.
+   */
+  it('should make core a chunk that a chunk of another pack imports statically, keeping the files it names', () => {
+    const hoisted = graph(
+      [
+        {
+          fileName: 'assets/runtime.worker-AAAAAAAA.js',
+          moduleIds: ['apps/ui/app/workers/runtime.worker.ts', 'packages/plugins/replicad/src/replicad.kernel.ts'],
+        },
+        { fileName: 'assets/replicad-session-SSSSSSSS.js', moduleIds: ['node_modules/replicad/session.js'] },
+      ],
+      [
+        {
+          id: 'apps/ui/app/workers/runtime.worker.ts',
+          imports: ['packages/plugins/replicad/src/replicad.kernel.ts'],
+        },
+        { id: 'packages/plugins/replicad/src/replicad.kernel.ts', imports: ['node_modules/replicad/session.js'] },
+        { id: 'node_modules/replicad/session.js', assets: ['assets/replicad_single-FFFFFFFF.wasm'] },
+      ],
+      ['assets/replicad_single-FFFFFFFF.wasm'],
+    );
+    const withImports: ModuleGraphDocument = {
+      ...hoisted,
+      chunks: hoisted.chunks.map((chunk) =>
+        chunk.fileName.startsWith('assets/runtime.worker')
+          ? { ...chunk, imports: ['assets/replicad-session-SSSSSSSS.js'] }
+          : chunk,
+      ),
+    };
+    const files = [
+      'assets/runtime.worker-AAAAAAAA.js',
+      'assets/replicad-session-SSSSSSSS.js',
+      'assets/replicad_single-FFFFFFFF.wasm',
+    ];
+    const index = buildKernelAssetIndex({
+      graphs: [withImports],
+      kernelPlugins: new Set(['replicad']),
+      receipt: new Map(files.map((path) => [path, { bytes: 1, integrity: `sha384-${path}` }])),
+    });
+    expect(urlsOf(index.packs['core']?.variants[0]?.files ?? [])).toEqual([
+      '/assets/replicad-session-SSSSSSSS.js',
+      '/assets/runtime.worker-AAAAAAAA.js',
+    ]);
+    expect(urlsOf(index.packs['replicad']?.variants[0]?.files ?? [])).toEqual([
+      '/assets/replicad_single-FFFFFFFF.wasm',
+    ]);
+  });
+});
+
 describe('nested workers', () => {
   /*
    * Picovoxel's threaded build starts a worker of its own, a separate bundle whose entry chunk the runtime worker's

@@ -85,7 +85,8 @@ export type KernelAssetIndex = Readonly<{
 
 /** A module graph as `vite.config.ts` writes it; `modules` is absent from a graph written before KA1. */
 export type ModuleGraphDocument = Readonly<{
-  chunks: ReadonlyArray<Readonly<{ fileName: string; moduleIds: readonly string[] }>>;
+  /** Each chunk with its modules and the chunks it imports statically (client-relative file names). */
+  chunks: ReadonlyArray<Readonly<{ fileName: string; moduleIds: readonly string[]; imports?: readonly string[] }>>;
   assets?: ReadonlyArray<Readonly<{ fileName: string }>>;
   modules?: readonly ModuleGraphModule[];
 }>;
@@ -320,6 +321,32 @@ const packOf = (verdicts: Verdicts, namedElsewhere: ReadonlySet<string>, path: s
 };
 
 /**
+ * A chunk loads with every chunk that imports it statically, whatever its modules' owners: the bundler hoists a module
+ * shared by a kernel's chunks into a chunk the host's entry imports when one of those modules is in the entry. So a
+ * chunk that a chunk of another pack (core included) imports statically is core. The files its modules name keep
+ * their owners' pack: loading a module names a URL, and only the owning kernel's code requests it. This repeats until
+ * no chunk changes, since a demoted chunk demotes what it imports.
+ */
+const demoteStaticImports = (hosts: readonly ModuleGraphDocument[], verdicts: Verdicts): void => {
+  const none = new Set<string>();
+  const crossing = (): string[] =>
+    hosts.flatMap(({ chunks }) =>
+      chunks.flatMap((chunk) => {
+        const pack = packOf(verdicts, none, chunk.fileName);
+        return (chunk.imports ?? []).filter((imported) => {
+          const importedPack = packOf(verdicts, none, imported);
+          return importedPack !== corePackId && importedPack !== pack;
+        });
+      }),
+    );
+  for (let demoted = crossing(); demoted.length > 0; demoted = crossing()) {
+    for (const imported of demoted) {
+      record(verdicts, imported, undefined);
+    }
+  }
+};
+
+/**
  * Class the bundles a host bundle carries (a worker a kernel or its library starts, such as a pthread pool) where
  * their starters were classed: a carried bundle's chunks and the files its modules name take its starters' pack. A
  * starter is a classed file that carries the bundle's entry as an asset, or a classed chunk whose built text names one
@@ -425,12 +452,14 @@ export const buildKernelAssetIndex = (input: KernelAssetIndexInput): KernelAsset
     (graph.modules ?? []).some(({ id }) => input.kernelPlugins.has(kernelEntry.exec(id)?.[1] ?? ''));
   const verdicts: Verdicts = new Map();
   const classedChunks = new Set<string>();
-  for (const graph of input.graphs.filter((candidate) => isHost(candidate))) {
+  const hosts = input.graphs.filter((candidate) => isHost(candidate));
+  for (const graph of hosts) {
     classHostGraph(graph, input.kernelPlugins, verdicts);
     for (const { fileName } of graph.chunks) {
       classedChunks.add(fileName);
     }
   }
+  demoteStaticImports(hosts, verdicts);
   const surfaces = classCarriedGraphs(
     input.graphs.filter((candidate) => !isHost(candidate)),
     { verdicts, chunks: classedChunks },

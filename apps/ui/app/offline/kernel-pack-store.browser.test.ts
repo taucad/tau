@@ -474,6 +474,7 @@ describe('the browser kernel pack installer (KA4)', () => {
     const index = await fixtureIndex(run);
     await control(run, { hang: ['openscad-wasm'] });
     const refuse = Promise.withResolvers<void>();
+    unblock.push(refuse.resolve);
     const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
     const replicadStore = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) });
 
@@ -500,13 +501,14 @@ describe('the browser kernel pack installer (KA4)', () => {
     const run = crypto.randomUUID();
     const index = await fixtureIndex(run);
     const refuse = Promise.withResolvers<void>();
+    const admitting = Promise.withResolvers<void>();
+    const admitted = Promise.withResolvers<void>();
+    unblock.push(admitted.resolve, refuse.resolve);
     const wasm = blobKey(fileOf(index, 'replicad', 'replicad-wasm').integrity, location.origin);
     const replicad = open({ index, threads: false, caches: refusingPut(wasm, refuse.promise) }).prepare('replicad');
     await expect
       .poll(async () => (await blobStored(index, 'core', 'esbuild')) && blobStored(index, 'core', 'draco'))
       .toBe(true);
-    const admitting = Promise.withResolvers<void>();
-    const admitted = Promise.withResolvers<void>();
     const openscad = open({
       index,
       threads: false,
@@ -519,7 +521,6 @@ describe('the browser kernel pack installer (KA4)', () => {
         persist: async () => true,
       },
     }).prepare('openscad');
-    unblock.push(admitted.resolve, refuse.resolve);
     // The openscad install has counted the core pack present and is admitting the rest, before its pin.
     await admitting.promise;
 
@@ -1297,7 +1298,9 @@ describe('the pack store’s garbage collection (KA4)', () => {
     const store = open({ index, threads: false });
     const abort = new AbortController();
     const interrupted = store.prepare('openscad', { signal: abort.signal });
-    await expect.poll(async () => requestsOf(run, 'openscad-wasm')).toBe(1);
+    await expect
+      .poll(async () => (await requestsOf(run, 'openscad-wasm')) === 1 && blobStored(index, 'openscad', 'openscad-js'))
+      .toBe(true);
     abort.abort();
     expect(await interrupted).toMatchObject({ status: 'failed', code: 'CANCELLED' });
     await release(run);

@@ -68,7 +68,11 @@ const firstPartyHosts: Readonly<Record<ContentSecurityPolicyEnvironment, FirstPa
   development: { img: [], connect: [] },
 };
 
-/** Third parties every environment reaches: GitHub, the Zoo converter API, Sentry ingest and the npm registry. */
+/**
+ * Third parties every environment reaches: GitHub, the Zoo converter API, Sentry ingest, the npm registry and
+ * tscircuit's model CDN, from which the tscircuit kernel downloads each board's 3D models once into the project's asset
+ * store (its declared `permissions.network`).
+ */
 const sharedConnectSources = [
   'https://api.github.com',
   'https://api.zoo.dev',
@@ -76,6 +80,7 @@ const sharedConnectSources = [
   'https://*.ingest.sentry.io',
   'https://*.ingest.us.sentry.io',
   'https://registry.npmjs.org',
+  'https://modelcdn.tscircuit.com',
 ] as const;
 
 /**

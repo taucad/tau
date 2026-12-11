@@ -97,7 +97,8 @@ const fetchGuard = vi.fn((): never => {
 const createRuntime = () =>
   defineRuntime({
     plugins: [middleware()],
-    kernels: [tscircuitKernel()],
+    // The corpus gate runs locked (R8): remote models are placeholders.
+    kernels: [tscircuitKernel({ parts: 'local' })],
     bundlers: [esbuildBundler()],
   });
 

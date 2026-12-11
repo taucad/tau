@@ -40,9 +40,9 @@ Each sheet is rendered through its converter ID. A uniquely named authored sheet
 
 The document client opens synchronously with `client.open({ source })`, selects PCB with `document.view('pcb', { options: { pinNumbers: true } })`, and waits for the result with `await pcb.rendering()`.
 
-## Offline behaviour
+## Network behaviour
 
-The circuit uses the local autorouter and no parts engine. The kernel blocks `fetch` during evaluation and GLB conversion, so `http(s)://` footprint and `cadModel` URLs are never requested; each attempt becomes a `warning` naming the URL. Library references (`kicad:`, `jlcpcb:`) produce a `warning` and an unplaced part. The render completes with local bodies and bounding boxes.
+The circuit uses the local autorouter and no parts engine. The board view downloads each `cadModel` on `modelcdn.tscircuit.com` once, without credentials, into the project's asset store; with `parts: 'local'` (the locked profile) it only reads the store. Other URLs are never requested: each attempt, and each unknown `kicad:` or `jlcpcb:` reference, becomes a `warning`.
 
 ## Install
 

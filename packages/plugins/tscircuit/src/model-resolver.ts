@@ -4,11 +4,10 @@
  * The converter fetches whatever URL a `cad_component` names and, for OBJ, STL and glTF, lets one failed
  * load abort the whole GLB. So the converter only ever sees references that cannot fail on the network:
  * a `tau-models:` URL from Tau's KiCad pack, a project file (`/models/part.step` or `./part.obj`, read from the
- * project filesystem and handed over as a `data:` URL), a stored local copy (a seam that always misses until the
- * asset store lands), a `data:` URL (local bytes, which the fetch guard decodes itself), or, when the
- * host lets parts load online, a URL on a tscircuit part host that the kernel watches and replaces if it
- * fails. Everything else becomes a generic body inside the part's courtyard and exactly one `warning`
- * naming the part, the host and the reason.
+ * project filesystem and handed over as a `data:` URL), a model on an admitted host from the project's asset store
+ * (`asset-store.ts`, which downloads it first when the host allows), also as a `data:` URL, or an authored `data:` URL
+ * (local bytes, which the fetch guard decodes itself). Everything else becomes a generic body inside the part's
+ * courtyard and exactly one `warning` naming the part, the host and the reason.
  *
  * The handle keeps tscircuit's own references, less core's `cachebust_origin` query parameter
  * ({@link canonicalModelReferences}), so exports and caches do not depend on the host's origin.
@@ -37,12 +36,12 @@ export type ModelFormat = ConverterModelFormat | 'wrl';
 /**
  * Why a part shows a placeholder body instead of its authored 3D model.
  *
- * - `offline`: the model is on a tscircuit part host, and this render does not download parts.
- * - `host-not-allowed`: the model is on a host that is not a tscircuit part host.
+ * - `offline`: the model is on an admitted host, is not in the project's asset store, and this host does not download.
+ * - `host-not-allowed`: the model is on a host Tau does not download 3D models from.
  * - `unsupported-format`: the part names only a VRML (`.wrl`) model, which the converter does not read.
  * - `unsupported-reference`: the reference is not a URL the kernel can read (`file:`, `blob:`).
  * - `missing-file`: the reference names a project file (`/models/part.step`, `./part.obj`) the project does not have.
- * - `load-failed`: the model was requested or decoded and did not load.
+ * - `load-failed`: the model was downloaded or decoded and did not load; `cause` names a failed download's reason.
  */
 export type ModelPlaceholderReason =
   | 'offline'
@@ -64,26 +63,29 @@ export type ModelPlaceholderDetails = {
   readonly format: ModelFormat;
   /** The canonical reference, without `cachebust_origin`; a `data:` URL is shortened to its media type. */
   readonly url: string;
+  /** Why a download failed (`timeout`, `too-large`, `redirect`, `network`, `http-<status>`), for `load-failed`. */
+  readonly cause?: string;
 };
 
-/**
- * Supplies a local URL the fetch guard can serve for a remote model reference, or `undefined` on a miss.
- * The seam where the project asset store plugs in; until then {@link noStoredModels} always misses.
- */
+/** The project asset store's answer for a model on an admitted host: its bytes, a miss, or a failed download. */
+export type StoredModel =
+  | { readonly kind: 'stored'; readonly bytes: Uint8Array<ArrayBuffer> }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'failed'; readonly reason: string };
+
+/** Looks a model on an admitted host up in the project's asset store (`asset-store.ts`). */
 export type StoredModelLookup = (reference: {
   readonly url: string;
   readonly format: ConverterModelFormat;
-}) => Promise<string | undefined>;
+}) => Promise<StoredModel>;
 
-/** The stored-model step before an asset store exists: always a miss. */
-export const noStoredModels: StoredModelLookup = async () => undefined;
+/** A store with nothing in it. */
+export const noStoredModels: StoredModelLookup = async () => ({ kind: 'missing' });
 
 /** What {@link resolveModels} may reach, and what an earlier conversion failed to load. */
 export type ResolveModelsOptions = {
-  /** Whether references on a tscircuit part host may pass to the converter. */
-  readonly online: boolean;
-  /** Whether a URL is on a tscircuit part host, over HTTPS. */
-  readonly isPartHostUrl: (url: string) => boolean;
+  /** Whether a URL is on a host Tau downloads 3D models from, over HTTPS. */
+  readonly isAdmittedUrl: (url: string) => boolean;
   /** Fetches the pack's bundled assets. */
   readonly fetchAsset: typeof globalThis.fetch;
   readonly storedModel?: StoredModelLookup;
@@ -100,8 +102,8 @@ export type ResolvedModels = {
   /** One warning per part that shows a placeholder body. */
   readonly issues: KernelIssue[];
   /**
-   * References handed to the converter that may still fail to load (`data:` URLs and online part hosts),
-   * as {@link normalizeModelUrl} spells them. A failure among them is retried as a placeholder.
+   * References handed to the converter that may still fail to load (the `data:` URLs of authored, project and stored
+   * models), as {@link normalizeModelUrl} spells them. A failure among them is retried as a placeholder.
    */
   readonly passThrough: ReadonlySet<string>;
   /** Every remote reference the resolver reported a placeholder for, so the fetch guard does not repeat it. */
@@ -320,10 +322,10 @@ const shownUrl = (url: string): string => (url.startsWith('data:') ? `${url.slic
 const reasonText = (reason: ModelPlaceholderReason, host: string, url: string): string => {
   switch (reason) {
     case 'offline': {
-      return `its 3D model on ${host} is not downloaded, because Tau renders tscircuit boards offline`;
+      return `its 3D model on ${host} is not in the project's asset store, and this host does not download parts`;
     }
     case 'host-not-allowed': {
-      return `its 3D model is on ${host}, which is not a tscircuit part host, so it is not downloaded`;
+      return `its 3D model is on ${host}, which Tau does not download 3D models from`;
     }
     case 'unsupported-format': {
       return `its only 3D model, on ${host}, is VRML (.wrl), which the 3D board does not read`;
@@ -342,9 +344,20 @@ const reasonText = (reason: ModelPlaceholderReason, host: string, url: string): 
   }
 };
 
+const causeText = (cause: string): string =>
+  cause === 'timeout'
+    ? 'the host did not answer in time'
+    : cause === 'too-large'
+      ? 'the file is larger than Tau downloads'
+      : cause === 'redirect'
+        ? 'the host redirected the request'
+        : cause.startsWith('http-')
+          ? `the host answered HTTP ${cause.slice(5)}`
+          : 'the request failed';
+
 const placeholderIssue = (
   part: string,
-  reason: ModelPlaceholderReason,
+  { reason, cause }: { reason: ModelPlaceholderReason; cause?: string | undefined },
   reference: { format: ModelFormat; url: string },
 ): KernelIssue => {
   const host = hostOf(reference.url);
@@ -357,9 +370,11 @@ const placeholderIssue = (
     host,
     format: reference.format,
     url,
+    ...(cause === undefined ? {} : { cause }),
   };
+  const because = cause === undefined ? '' : `: ${causeText(cause)}`;
   return {
-    message: `${part} shows a placeholder body: ${reasonText(reason, host, url)}.`,
+    message: `${part} shows a placeholder body: ${reasonText(reason, host, url)}${because}.`,
     code: 'RUNTIME',
     type: 'runtime',
     severity: 'warning',
@@ -421,14 +436,25 @@ const ownPlacement = (
 type Outcome =
   | { kind: 'keep' }
   | { kind: 'local'; field: string; url: string; passThrough: boolean }
-  | { kind: 'placeholder'; reason: ModelPlaceholderReason };
+  | { kind: 'placeholder'; reason: ModelPlaceholderReason; cause?: string };
 
-// Where a remote reference comes from: the stored-asset step, then the part host when online.
+// Bytes handed to the converter as a `data:` URL, unless an earlier conversion failed to load that URL.
+const localBytes = (
+  { bytes, format, field }: { bytes: Uint8Array<ArrayBuffer>; format: ConverterModelFormat; field: string },
+  failed: ReadonlySet<string> | undefined,
+): Outcome => {
+  const local = encodeDataUrl(bytes, modelMediaTypes[format]);
+  return failed?.has(normalizeModelUrl(local))
+    ? { kind: 'placeholder', reason: 'load-failed' }
+    : { kind: 'local', field, url: local, passThrough: true };
+};
+
+// Where a remote reference comes from: the pack, the project, an inline `data:` URL, or the project's asset store.
 const resolveReference = async (
   reference: { format: ModelFormat; url: string },
   options: ResolveModelsOptions,
 ): Promise<Outcome> => {
-  const { online, isPartHostUrl, storedModel = noStoredModels, failed } = options;
+  const { isAdmittedUrl, storedModel = noStoredModels, failed } = options;
   const { format, url } = reference;
   if (failed?.has(normalizeModelUrl(url))) {
     return { kind: 'placeholder', reason: 'load-failed' };
@@ -442,7 +468,7 @@ const resolveReference = async (
     }
     return {
       kind: 'placeholder',
-      reason: isHttpUrl(url) && !isPartHostUrl(url) ? 'host-not-allowed' : 'unsupported-format',
+      reason: isHttpUrl(url) && !isAdmittedUrl(url) ? 'host-not-allowed' : 'unsupported-format',
     };
   }
   const field = converterModelFields.find(([candidate]) => candidate === format)?.[1] ?? 'model_glb_url';
@@ -456,25 +482,26 @@ const resolveReference = async (
   if (projectPath !== undefined && options.readProjectFile) {
     // The bytes go to the converter as a `data:` URL, never into the handle, which keeps the reference.
     const bytes = await options.readProjectFile(projectPath);
-    if (!bytes) {
-      return { kind: 'placeholder', reason: 'missing-file' };
-    }
-    const local = encodeDataUrl(bytes, modelMediaTypes[format]);
-    return failed?.has(normalizeModelUrl(local))
-      ? { kind: 'placeholder', reason: 'load-failed' }
-      : { kind: 'local', field, url: local, passThrough: true };
+    return bytes ? localBytes({ bytes, format, field }, failed) : { kind: 'placeholder', reason: 'missing-file' };
   }
   if (!isHttpUrl(url)) {
     return { kind: 'placeholder', reason: 'unsupported-reference' };
   }
-  if (!isPartHostUrl(url)) {
+  if (!isAdmittedUrl(url)) {
     return { kind: 'placeholder', reason: 'host-not-allowed' };
   }
   const stored = await storedModel({ url, format });
-  if (stored !== undefined) {
-    return { kind: 'local', field, url: stored, passThrough: false };
+  switch (stored.kind) {
+    case 'stored': {
+      return localBytes({ bytes: stored.bytes, format, field }, failed);
+    }
+    case 'missing': {
+      return { kind: 'placeholder', reason: 'offline' };
+    }
+    case 'failed': {
+      return { kind: 'placeholder', reason: 'load-failed', cause: stored.reason };
+    }
   }
-  return online ? { kind: 'local', field, url, passThrough: true } : { kind: 'placeholder', reason: 'offline' };
 };
 
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
@@ -593,7 +620,7 @@ export const resolveModels = async (
           stringField(sources.get(stringField(element, 'source_component_id')) ?? element, 'name') ??
           stringField(element, 'source_component_id') ??
           'unnamed part';
-        issues[index] = placeholderIssue(part, outcome.reason, reference);
+        issues[index] = placeholderIssue(part, outcome, reference);
         reported.add(normalizeModelUrl(reference.url));
         // With nothing to size a body from, the part keeps no model source rather than one the converter would fetch.
         // A footprinter string that named the model would otherwise draw as a footprinter body.

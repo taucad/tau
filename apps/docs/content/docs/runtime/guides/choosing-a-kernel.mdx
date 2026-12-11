@@ -75,7 +75,7 @@ SMLib claims a `.ts` or `.js` file only when it imports `@classcad/smlibwasm`, s
 
 ## Choose tscircuit for electronics
 
-A `.tsx` or `.jsx` file exports a board component. Rendering is offline: local autorouter, no parts engine; URL footprints and models are never fetched; each attempt or `kicad:`/`jlcpcb:` reference becomes a warning. See [tscircuit](../reference/tscircuit) for the authoring contract and install steps.
+A `.tsx` or `.jsx` file exports a board component. Routing is local. Models on tscircuit's model CDN download once into the project; other URLs are never fetched, and each attempt or `kicad:`/`jlcpcb:` reference becomes a warning. See [tscircuit](../reference/tscircuit) for the authoring contract and install steps.
 
 ## Related
 

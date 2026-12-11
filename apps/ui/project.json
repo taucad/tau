@@ -712,6 +712,25 @@
         "command": "vitest run --config app/offline/precache-cache-lock.vitest.browser.config.ts"
       }
     },
+    "test:e2e:kernel-pack-store": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "Browser kernel pack store and installer acceptance (KA4 of Brain research/kernel-asset-delivery-blueprint.md) in Chromium, Firefox and WebKit: an interrupted install resumes without refetching verified files, a tampered byte is never stored, quota refusal before download, two tabs make one download, eviction is reported, a catalogue file counts as present only by a per-file precache match and a pinned pack missing one is restored, and collection keeps what a pinned pack requires (kernel-pack-store.vitest.browser.config.ts). On probation in test:e2e:shadow.",
+        "browsers": ["chromium", "firefox", "webkit"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config app/offline/kernel-pack-store.vitest.browser.config.ts"
+      }
+    },
+    "test:e2e:shadow": {
+      "executor": "nx:noop",
+      "dependsOn": ["test:e2e:kernel-pack-store"],
+      "metadata": {
+        "description": "The shadow rows of this project (testing policy § 16.6): suites on probation for this project's test:e2e:queue. main-e2e.yml (ring 1) runs each one as its own non-gating row after every push to main whenever this project is affected, and e2e-nightly.yml does not run them. A row joins test:e2e:queue once the flake ledger counts 100 consecutive runs with no failure of its own and it fits ruling 4. They open no chat, so they capture no chat log."
+      }
+    },
     "test:e2e:queue": {
       "executor": "nx:noop",
       "dependsOn": ["test:e2e", "test:e2e:attachment-image-engines"],

@@ -319,6 +319,7 @@ describe('the shadow-row registry', () => {
       'apps/ui-e2e/project.json',
       'packages/viewer/project.json',
       'packages/workbench-panes/project.json',
+      'apps/ui/project.json',
     ];
     const listed = files.map((file) => {
       const config = JSON.parse(readFileSync(resolve(root, file), 'utf8')) as { name: string; targets: Targets };

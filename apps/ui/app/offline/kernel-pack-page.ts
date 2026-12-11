@@ -259,6 +259,8 @@ export const startPageKernelPacks = (
   })();
   /** Set while the update rule runs; `dirty` when another worker installed meanwhile, which runs it again. */
   const update = { running: false, dirty: false };
+  /** Whether a worker installed while the rule ran (read through a call: the loop's await changes it). */
+  const rerun = (): boolean => update.dirty && !life.stopped;
   const runUpdates = async (): Promise<void> => {
     update.running = true;
     try {
@@ -270,7 +272,7 @@ export const startPageKernelPacks = (
         } catch {
           // The next new worker, or the Kernels section, tries again.
         }
-      } while (update.dirty && !life.stopped);
+      } while (rerun());
     } finally {
       update.running = false;
     }

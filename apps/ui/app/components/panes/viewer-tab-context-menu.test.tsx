@@ -2,9 +2,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import type { DockviewGroupPanel, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
+import type { DockviewApi, DockviewGroupPanel, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@taucad/ui/components/context-menu';
 import { DropdownMenu, DropdownMenuContent } from '@taucad/ui/components/dropdown-menu';
-import { ViewerTabContextMenu } from '#components/panes/viewer-tab-context-menu.js';
+import {
+  useViewerTabActions,
+  ViewerTabContextMenu,
+  viewerViewActionItems,
+} from '#components/panes/viewer-tab-context-menu.js';
 
 const actions = vi.hoisted(() => ({ send: vi.fn(), openPanel: vi.fn() }));
 vi.mock('@xstate/react', () => ({ useSelector: () => 'project' }));
@@ -24,11 +29,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const createGroup = () => {
+const createGroup = (ids: readonly string[] = ['left', 'selected', 'right']) => {
   const panels: IDockviewPanel[] = [];
   const group = mock<DockviewGroupPanel>();
   Object.defineProperty(group, 'panels', { get: () => panels });
-  const apis = ['left', 'selected', 'right'].map((id) => {
+  const apis = ids.map((id) => {
     const api = mock<DockviewPanelApi>();
     Object.defineProperties(api, { id: { value: id }, group: { value: group } });
     api.close.mockImplementation(() => {
@@ -45,15 +50,41 @@ const createGroup = () => {
   return { panels, apis };
 };
 
-const menu = (api: DockviewPanelApi, onNavigate = vi.fn()) => (
-  <DropdownMenu open>
-    <DropdownMenuContent>
-      <ViewerTabContextMenu api={api} params={{ entryPath: 'main.ts' }} variant='dropdown' onNavigate={onNavigate} />
-    </DropdownMenuContent>
-  </DropdownMenu>
+/** The desktop strip's menu, opened as a right-click opens it. */
+const desktopMenu = (api: DockviewPanelApi) => (
+  <ContextMenu>
+    <ContextMenuTrigger>Tab</ContextMenuTrigger>
+    <ContextMenuContent>
+      <ViewerTabContextMenu api={api} params={{ entryPath: 'models/main.ts' }} />
+    </ContextMenuContent>
+  </ContextMenu>
 );
 
-describe('touch viewer actions', () => {
+/** The phone's view actions page, from the same actions. */
+function PhonePage({
+  api,
+  containerApi,
+  onNavigate,
+}: {
+  readonly api: DockviewPanelApi;
+  readonly containerApi?: Pick<DockviewApi, 'panels'>;
+  readonly onNavigate?: (surface: 'editor' | 'files') => void;
+}): React.JSX.Element {
+  const actions = useViewerTabActions({ api, params: { entryPath: 'models/main.ts' }, containerApi, onNavigate });
+  return (
+    <DropdownMenu open>
+      <DropdownMenuContent>{viewerViewActionItems(actions)}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const openDesktopMenu = (api: DockviewPanelApi) => {
+  const view = render(desktopMenu(api));
+  fireEvent.contextMenu(screen.getByText('Tab'));
+  return view;
+};
+
+describe('desktop viewer tab menu', () => {
   it.each([
     ['Close', ['left', 'right']],
     ['Close Others', ['selected']],
@@ -63,47 +94,92 @@ describe('touch viewer actions', () => {
   ] as const)('should apply %s only within the selected viewer group', (label, remaining) => {
     const group = createGroup();
     const otherGroup = createGroup();
-    render(menu(group.apis[1]!));
-    expect(screen.queryByRole('menuitem', { name: 'Split Right' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Split Down' })).not.toBeInTheDocument();
+    openDesktopMenu(group.apis[1]!);
     fireEvent.click(screen.getByRole('menuitem', { name: label }));
     expect(group.panels.map((panel) => panel.id)).toEqual(remaining);
     expect(otherGroup.apis.every((api) => api.close.mock.calls.length === 0)).toBe(true);
   });
 
-  it('should recompute disabled group actions when peers close without replacing the panel API', () => {
+  it('should keep its split actions', () => {
     const group = createGroup();
-    const view = render(menu(group.apis[1]!));
-    expect(screen.getByRole('menuitem', { name: 'Close Others' })).not.toHaveAttribute('aria-disabled', 'true');
-    group.apis[0]!.close();
-    group.apis[2]!.close();
-    view.rerender(menu(group.apis[1]!));
-    for (const label of ['Close Others', 'Close to the Right', 'Close to the Left']) {
-      expect(screen.getByRole('menuitem', { name: label })).toHaveAttribute('aria-disabled', 'true');
+    openDesktopMenu(group.apis[1]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Split Right' }));
+    expect(group.apis[1]!.moveTo).toHaveBeenCalledWith({ group: group.apis[1]!.group, position: 'right' });
+  });
+
+  it('should reveal the view file in the workspace Files pane', () => {
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    const group = createGroup();
+    openDesktopMenu(group.apis[1]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in File Tree' }));
+    expect(actions.openPanel).toHaveBeenCalledWith('files');
+    expect(actions.send).toHaveBeenCalledWith({ type: 'revealFileInTree', path: 'models/main.ts' });
+  });
+});
+
+describe('phone view actions page', () => {
+  it('should offer the file’s actions, then closing, with no split or strip-order closes', () => {
+    const group = createGroup();
+    render(<PhonePage api={group.apis[1]!} />);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Open in Editor',
+      'Reveal in Files',
+      'Copy path',
+      'Close view',
+      'Close other views',
+    ]);
+  });
+
+  it('should close the view, or every other view of the dock in any group', () => {
+    const group = createGroup();
+    const otherGroup = createGroup(['split-a', 'split-b']);
+    const containerApi = { panels: [...group.panels, ...otherGroup.panels] };
+    for (const panel of containerApi.panels) {
+      Object.defineProperty(panel, 'params', { value: { viewId: panel.id } });
     }
-    expect(screen.getByRole('menuitem', { name: 'Close' })).not.toHaveAttribute('aria-disabled', 'true');
+    render(<PhonePage api={group.apis[1]!} containerApi={containerApi} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close other views' }));
+    expect(group.panels.map((panel) => panel.id)).toEqual(['selected']);
+    expect(otherGroup.panels).toEqual([]);
   });
 
-  it('should open the selected view file in the phone editor through the existing owner', () => {
+  it('should disable Close other views when the view is the only one, launchers aside', () => {
     const group = createGroup();
-    const onNavigate = vi.fn();
-    render(menu(group.apis[1]!, onNavigate));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in Editor' }));
-    expect(actions.send).toHaveBeenCalledWith({ type: 'openFile', path: 'main.ts', source: 'user' });
-    expect(onNavigate).toHaveBeenCalledWith('editor');
+    const containerApi = { panels: group.panels };
+    Object.defineProperty(group.panels[1]!, 'params', { value: { viewId: 'selected' } });
+    render(<PhonePage api={group.apis[1]!} containerApi={containerApi} />);
+    expect(screen.getByRole('menuitem', { name: 'Close other views' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Close view' }));
+    expect(group.panels.map((panel) => panel.id)).toEqual(['left', 'right']);
   });
 
-  it('should navigate to Files before revealing the selected view file', () => {
+  it('should open the view file in the Editor and reveal it in Files through the page’s navigation', () => {
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
       callback(0);
       return 1;
     });
     const group = createGroup();
     const onNavigate = vi.fn();
-    render(menu(group.apis[1]!, onNavigate));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in File Tree' }));
+    render(<PhonePage api={group.apis[1]!} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in Editor' }));
+    expect(actions.send).toHaveBeenCalledWith({ type: 'openFile', path: 'models/main.ts', source: 'user' });
+    expect(onNavigate).toHaveBeenLastCalledWith('editor');
+  });
+
+  it('should navigate to Files before revealing the view file', () => {
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    const group = createGroup();
+    const onNavigate = vi.fn();
+    render(<PhonePage api={group.apis[1]!} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in Files' }));
     expect(onNavigate).toHaveBeenCalledWith('files');
     expect(actions.openPanel).not.toHaveBeenCalled();
-    expect(actions.send).toHaveBeenCalledWith({ type: 'revealFileInTree', path: 'main.ts' });
+    expect(actions.send).toHaveBeenCalledWith({ type: 'revealFileInTree', path: 'models/main.ts' });
   });
 });

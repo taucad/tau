@@ -22,7 +22,7 @@ import type {
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
 import { withViewField } from '@taucad/workbench';
-import type { ViewFieldPath, WorkbenchView } from '@taucad/workbench';
+import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
@@ -46,6 +46,8 @@ import { useProject } from '#hooks/use-project.js';
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { chooseProjection } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { Dockview } from '#components/panes/dockview.js';
+import { keepPhoneArrangement } from '#components/panes/phone-arrangement.js';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { changeQuietly } from '#components/panes/dockview-announcements.js';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { DockviewEmptyAction, DockviewEmptyCloseAction } from '#components/panes/dockview-empty-action.js';
@@ -242,6 +244,9 @@ function ViewerFrame(): React.JSX.Element {
 }
 
 type ViewerNewTabParameters = { mode: 'launcher' };
+
+/** A view, not a launcher: what a phone's stage may show (Rule 14). */
+const isViewPanel = (panel: Readonly<{ params?: unknown }>): boolean => isViewerPanelParameters(panel.params);
 type ViewerProfile = 'editor' | 'shared';
 
 function getDragDataTransfer(event: DragEvent | PointerEvent): DataTransfer | undefined {
@@ -637,6 +642,8 @@ export function ViewerEmptyFilePicker({
   readonly closeLabel?: string;
 }): React.JSX.Element {
   const isScrollable = (files?.length ?? 0) >= 10;
+  /* A phone's stage has no tabs or splits to close (Rule 14, wording item 13): a view closes from its actions page. */
+  const isMobile = useIsMobile();
 
   return (
     <div className='flex w-full max-w-lg flex-col gap-2'>
@@ -670,7 +677,9 @@ export function ViewerEmptyFilePicker({
           ))}
         </div>
       )}
-      {onClose ? <DockviewEmptyCloseAction onClick={onClose}>{closeLabel}</DockviewEmptyCloseAction> : null}
+      {onClose && !isMobile ? (
+        <DockviewEmptyCloseAction onClick={onClose}>{closeLabel}</DockviewEmptyCloseAction>
+      ) : null}
     </div>
   );
 }
@@ -969,6 +978,14 @@ function useViewerDockRef(
  * @returns The port, stable while the controller is.
  */
 function useViewerLayoutPort(controller: WorkbenchLayoutController | undefined): ViewerAdapterPorts['layout'] {
+  /* A phone never writes the saved arrangement (Rule 14): it writes the views a person opened or closed, with the
+   * desktop arrangement kept around them. One keeper for the dock's life, told as the window crosses `md`, so the port
+   * and the adapter it was handed to stay. */
+  const [arrangement] = useState(() => keepPhoneArrangement<ViewerTab>('views'));
+  const isMobile = useIsMobile();
+  useEffect(() => {
+    arrangement.setPhone(isMobile);
+  }, [arrangement, isMobile]);
   return useMemo(() => {
     const connectViewerIntents = controller?.connectViewerIntents;
     const requestViewerFile = controller?.requestViewerFile;
@@ -976,12 +993,22 @@ function useViewerLayoutPort(controller: WorkbenchLayoutController | undefined):
       return undefined;
     }
     return {
-      registerViewer: controller.registerViewer,
-      personViewerChanged: controller.personViewerChanged,
-      connectViewerIntents,
+      registerViewer: (apply) =>
+        controller.registerViewer((node, applied) => {
+          arrangement.shown(node);
+          apply(node, applied);
+        }),
+      personViewerChanged: (node) => {
+        controller.personViewerChanged(arrangement.report(node));
+      },
+      connectViewerIntents: (open) =>
+        connectViewerIntents((entryPath) => {
+          const node = open(entryPath);
+          return node === undefined ? undefined : arrangement.report(node);
+        }),
       requestViewerFile,
     };
-  }, [controller]);
+  }, [arrangement, controller]);
 }
 
 /**
@@ -1292,7 +1319,8 @@ export const ViewerDockview = memo(function ({
         />
       ) : null}
       <div ref={dockRef} data-slot='viewer-dock' className='relative size-full'>
-        {/* D1: phones keep the mounted viewer and its file state; the shared wrapper hides the tab strip under `md`. */}
+        {/* D1: phones keep the mounted viewer and its file state; under `md` the shared wrapper hides the tab strip and
+            shows one view (Rule 14): a launcher gives way to the most recent view. */}
         <Dockview
           components={components}
           noPanelsOverlay='emptyGroup'
@@ -1300,6 +1328,7 @@ export const ViewerDockview = memo(function ({
           getTabIcon={getViewerTabIcon}
           tabLeadingIcon='viewer'
           watermarkComponent={ViewerWatermark}
+          isShownOnPhones={isViewPanel}
           leftHeaderActionsComponent={ViewerLeftActions}
           prefixHeaderActionsComponent={profile === 'editor' ? ViewerChatLaneToggle : undefined}
           rightHeaderActionsComponent={profile === 'editor' ? ViewerRightActions : undefined}

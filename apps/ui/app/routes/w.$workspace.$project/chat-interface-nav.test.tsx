@@ -2,13 +2,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { createStaticDataSource } from '@taucad/workbench-panes/files/file-selector';
-import type { DockviewApi, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
+import type { DockviewApi, DockviewGroupPanel, DockviewPanelApi, IDockviewPanel } from 'dockview-react';
 import { mock } from 'vitest-mock-extended';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ChatInterfaceNav, chatTabs } from '#routes/w.$workspace.$project/chat-interface-nav.js';
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
+import type * as XstateReact from '@xstate/react';
 
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => true }));
+
+const project = vi.hoisted(() => ({ send: vi.fn(), openPanel: vi.fn() }));
+vi.mock('@xstate/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof XstateReact>()),
+  useSelector: () => 'project',
+}));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ editorRef: { send: project.send }, projectRef: {} }),
+}));
+vi.mock('#hooks/use-native-file-manager.js', () => ({
+  useRevealInFileManager: () => undefined,
+  NativeFileManagerIcon: () => null,
+}));
+vi.mock('#routes/w.$workspace.$project/project-workspace-context.js', () => ({
+  useProjectWorkspace: () => ({ openPanel: project.openPanel }),
+}));
 
 const flags = vi.hoisted(() => ({ machines: false, tauDebug: false }));
 vi.mock('#flags/use-feature.js', () => ({
@@ -319,12 +336,19 @@ describe('Chat cue (I5)', () => {
 it('selects existing same-file views and releases the previous viewer subscriptions', async () => {
   const frontApi = mock<DockviewPanelApi>({ setActive: vi.fn() });
   const rightApi = mock<DockviewPanelApi>({ setActive: vi.fn() });
-  Object.defineProperty(frontApi, 'title', { value: 'main.ts' });
-  Object.defineProperty(rightApi, 'title', { value: 'main.ts' });
+  const group = mock<DockviewGroupPanel>({ panels: [] });
+  Object.defineProperties(frontApi, { title: { value: 'main.ts' }, group: { value: group } });
+  Object.defineProperties(rightApi, { title: { value: 'main.ts' }, group: { value: group } });
   const front = mock<IDockviewPanel>({ id: 'front' });
   const right = mock<IDockviewPanel>({ id: 'right' });
-  Object.defineProperty(front, 'api', { value: frontApi });
-  Object.defineProperty(right, 'api', { value: rightApi });
+  Object.defineProperties(front, {
+    api: { value: frontApi },
+    params: { value: { viewId: 'front', entryPath: 'main.ts' } },
+  });
+  Object.defineProperties(right, {
+    api: { value: rightApi },
+    params: { value: { viewId: 'right', entryPath: 'main.ts' } },
+  });
   const api = mock<DockviewApi>();
   const dispose = vi.fn();
   for (const event of [
@@ -372,9 +396,15 @@ it('selects existing same-file views and releases the previous viewer subscripti
 
 it.each([0, 1])('keeps the real file picker available with %i viewer panels', async (count) => {
   const panelApi = mock<DockviewPanelApi>();
-  Object.defineProperty(panelApi, 'title', { value: 'main.ts' });
+  Object.defineProperties(panelApi, {
+    title: { value: 'main.ts' },
+    group: { value: mock<DockviewGroupPanel>({ panels: [] }) },
+  });
   const panel = mock<IDockviewPanel>({ id: 'existing' });
-  Object.defineProperty(panel, 'api', { value: panelApi });
+  Object.defineProperties(panel, {
+    api: { value: panelApi },
+    params: { value: { viewId: 'existing', entryPath: 'main.ts' } },
+  });
   const api = mock<DockviewApi>();
   for (const event of [
     'onDidAddPanel',
@@ -409,5 +439,114 @@ it.each([0, 1])('keeps the real file picker available with %i viewer panels', as
   });
   await waitFor(() => {
     expect(screen.getByRole('button', { name: 'Model' })).toHaveFocus();
+  });
+});
+
+/** A dock of views split over two groups, and a launcher a phone never lists. */
+const createSplitViewer = () => {
+  const groups = [mock<DockviewGroupPanel>(), mock<DockviewGroupPanel>()];
+  const panels: IDockviewPanel[] = [];
+  const add = (id: string, group: DockviewGroupPanel, params: Record<string, unknown>): IDockviewPanel => {
+    const panelApi = mock<DockviewPanelApi>();
+    const panel = mock<IDockviewPanel>({ id });
+    Object.defineProperties(panelApi, {
+      id: { value: id },
+      title: { value: typeof params['entryPath'] === 'string' ? params['entryPath'].split('/').pop() : 'Viewer' },
+      group: { value: group },
+    });
+    panelApi.close.mockImplementation(() => {
+      panels.splice(
+        panels.findIndex((candidate) => candidate.id === id),
+        1,
+      );
+    });
+    Object.defineProperties(panel, { api: { value: panelApi }, params: { value: params }, group: { value: group } });
+    panels.push(panel);
+    return panel;
+  };
+  add('main', groups[0]!, { viewId: 'main', entryPath: 'models/main.ts' });
+  add('launcher', groups[0]!, { mode: 'launcher' });
+  add('strainer', groups[1]!, { viewId: 'strainer', entryPath: 'models/strainer.js' });
+  for (const group of groups) {
+    Object.defineProperty(group, 'panels', { get: () => panels.filter((panel) => panel.group === group) });
+  }
+  const api = mock<DockviewApi>();
+  for (const event of [
+    'onDidAddPanel',
+    'onDidRemovePanel',
+    'onDidActivePanelChange',
+    'onDidLayoutFromJSON',
+    'onDidLayoutChange',
+  ] as const) {
+    Object.defineProperty(api, event, { value: () => ({ dispose: vi.fn() }) });
+  }
+  Object.defineProperties(api, {
+    panels: { get: () => [...panels] },
+    activePanel: { get: () => panels[0] },
+  });
+  api.getPanel.mockImplementation((id) => panels.find((panel) => panel.id === id));
+  return { api, panels };
+};
+
+describe('a view’s actions page (Mobile UI Policy, Rule 14)', () => {
+  /* The jsdom document has no scrolling; All keeps a focused action in its scrollport. */
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+  const openActions = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+    return screen.findByRole('group', { name: name.split(' · ').pop() });
+  };
+
+  it('lists views only, never a launcher', () => {
+    const { api } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    const views = within(screen.getByRole('region', { name: 'Views' }));
+    expect(views.getAllByRole('button', { name: /^More actions for / }).map((button) => button.ariaLabel)).toEqual([
+      'More actions for main.ts',
+      'More actions for strainer.js',
+    ]);
+  });
+
+  it('is titled with the file name and holds two cards without split or strip-order actions', async () => {
+    const { api } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    const page = await openActions('main.ts');
+
+    const cards = [...page.querySelectorAll('[data-slot=dropdown-menu-drawer-card]')].map((card) =>
+      within(card as HTMLElement)
+        .getAllByRole('button')
+        .map((row) => row.textContent),
+    );
+    expect(cards).toEqual([
+      ['Open in Editor', 'Reveal in Files', 'Copy path'],
+      ['Close view', 'Close other views'],
+    ]);
+    for (const absent of [/split/iu, /to the (left|right)/iu, /close all/iu, /tab/iu]) {
+      expect(within(page).queryByRole('button', { name: absent })).not.toBeInTheDocument();
+    }
+  });
+
+  it('closes the other views in every group, keeping launchers', async () => {
+    const { api, panels } = createSplitViewer();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={vi.fn()} />);
+    const page = await openActions('main.ts');
+    fireEvent.click(within(page).getByRole('button', { name: 'Close other views' }));
+    expect(panels.map((panel) => panel.id)).toEqual(['main', 'launcher']);
+  });
+
+  it('opens the view’s file in the Editor', async () => {
+    const { api } = createSplitViewer();
+    const onTabChange = vi.fn();
+    render(<ChatInterfaceNav activeTab='viewer' viewerApi={api} onTabChange={onTabChange} />);
+    const page = await openActions('strainer.js');
+    fireEvent.click(within(page).getByRole('button', { name: 'Open in Editor' }));
+    expect(project.send).toHaveBeenCalledWith({ type: 'openFile', path: 'models/strainer.js', source: 'user' });
+    expect(onTabChange).toHaveBeenLastCalledWith('editor');
   });
 });

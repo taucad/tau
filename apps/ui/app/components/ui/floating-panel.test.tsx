@@ -570,11 +570,15 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
   });
 
   it('should hold both sides at the wider side’s width, so the title column is the bar’s centre (Rule 6a)', async () => {
-    /* A DOM without layout has no range geometry: each side's content measures 44px per button, 8px between. */
-    const prototype = Range.prototype as Partial<Pick<Range, 'getBoundingClientRect'>>;
-    prototype.getBoundingClientRect = function (this: Range): DOMRect {
-      const count = (this.startContainer as Element).querySelectorAll('button').length;
-      return DOMRect.fromRect({ width: count === 0 ? 0 : count * 44 + (count - 1) * 8 });
+    /* A DOM without layout draws nothing: each side lays its buttons out 44px wide, 8px apart, and nothing else. */
+    const { getBoundingClientRect } = HTMLElement.prototype;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const side = this.closest('[data-slot=header-bar-start], [data-slot=header-bar-end]');
+      if (this.tagName !== 'BUTTON' || side === null) {
+        return DOMRect.fromRect({ width: 0 });
+      }
+      const index = [...side.querySelectorAll('button')].indexOf(this as HTMLButtonElement);
+      return DOMRect.fromRect({ x: index * 52, width: 44 });
     };
     try {
       renderInPanel(
@@ -592,7 +596,7 @@ describe('PaneHeader in a phone drawer (Rule 6a)', () => {
       });
       expect(slot('start').style.minWidth).toBe('96px');
     } finally {
-      delete prototype.getBoundingClientRect;
+      HTMLElement.prototype.getBoundingClientRect = getBoundingClientRect;
     }
   });
 

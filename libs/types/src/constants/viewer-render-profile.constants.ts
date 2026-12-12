@@ -190,8 +190,11 @@ export const viewerRenderProfile = {
   /** Linear exposure applied before tone mapping. */
   exposure: 1,
   lighting: {
-    /** Reflection environment: Three.js's neutral `RoomEnvironment`. Captures follow it, so a change flips both. */
-    environment: 'room' as ViewerDefaultEnvironment,
+    /**
+     * Reflection environment: the softbox studio (`lighting.softbox`). `'room'` is Three.js's neutral `RoomEnvironment`.
+     * Captures follow it, so a change flips both.
+     */
+    environment: 'softbox' as ViewerDefaultEnvironment,
     /** Scene environment intensity. */
     environmentIntensity: 1,
     /** Flat ambient light intensity (Three.js units). */

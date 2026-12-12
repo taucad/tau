@@ -150,9 +150,11 @@ describe('Lights', () => {
 
   afterEach(cleanup);
 
-  it('uses the calibrated room and display energy by default', () => {
+  it('uses the softbox studio and the calibrated display energy by default', () => {
     render(<Lights />);
-    expect(screen.getAllByTestId('environment')).toHaveLength(1);
+    // The softbox is baked and prefiltered in place; the room's drei environment does not mount.
+    expect(screen.queryAllByTestId('environment')).toHaveLength(0);
+    expect(mocks.webglPrefilter).toHaveBeenCalledTimes(1);
     expect(renderer.toneMappingExposure).toBe(1);
     vi.mocked(useFrame).mock.calls.at(-1)?.[0](mock<RootState>(), 0);
     expect(vi.mocked(applyLightingForCamera).mock.calls.at(-1)?.[0].config).toMatchObject({

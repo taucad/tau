@@ -5,8 +5,9 @@
  * Tau ships: the native addon (desktop, the CLI, the MCP host) rendered here, and the WASM build (the web app's image
  * worker) that `viewer-parity.wasm.browser.test.ts` rendered in Chromium just before. Both frames draw the whole scene,
  * backdrop and ground included; model pixels are those either renderer covers in its coverage frame (the viewer's
- * transparent canvas without the ground, nanoraster's transparent render without it). The whole-frame difference, the
- * scene metric, is recorded beside each result and not yet gated: its threshold comes from measured runs.
+ * transparent canvas without the ground, nanoraster's transparent render without it, from the build being scored). The
+ * whole-frame difference, the scene metric, is recorded beside each result and not yet gated: its threshold comes from
+ * measured runs.
  *
  * Run by `pnpm nx run tau-examples:test:viewer-parity` after `export-parity-fixtures.mts` has generated the fixture
  * GLBs and `pnpm nx run viewer:capture:viewer-parity` has written the viewer references from those same files (the
@@ -163,7 +164,10 @@ const measure = async (fixture: ViewerParityFixture): Promise<FixtureResult> => 
     [
       [options, viewerParityRenderName('native', true)],
       [buildViewerParityImageOptions({ camera: off.camera, frame: 'ao-off' }), viewerParityRenderName('native', false)],
-      [buildViewerParityImageOptions({ camera: covered.camera, frame: 'coverage' }), viewerParityCoverageRenderName],
+      [
+        buildViewerParityImageOptions({ camera: covered.camera, frame: 'coverage' }),
+        viewerParityCoverageRenderName('native'),
+      ],
     ].map(async ([imageOptions, name]) => {
       const png = await renderViewerParityImage(renderer.module, glb, imageOptions as ViewerParityImageOptions);
       writeFileSync(join(directory, name as string), png);
@@ -171,21 +175,33 @@ const measure = async (fixture: ViewerParityFixture): Promise<FixtureResult> => 
     }),
   );
   const [wasmOn, wasmOff] = [true, false].map((ao) => join(directory, viewerParityRenderName('wasm', ao)));
+  const wasmCoverage = join(directory, viewerParityCoverageRenderName('wasm'));
   const record = join(directory, viewerParityWasmRecordName);
-  if (!existsSync(wasmOn!) || !existsSync(wasmOff!) || !existsSync(record)) {
+  if (!existsSync(wasmOn!) || !existsSync(wasmOff!) || !existsSync(wasmCoverage) || !existsSync(record)) {
     throw new Error(`${fixture.name}: no WASM render in ${directory}; the wasm project renders it before the gate`);
   }
   wasmRecord ??= JSON.parse(readFileSync(record, 'utf8')) as WasmRecord;
-  // Viewer colour from the scene frames as the page shows them; coverage from each renderer's coverage frame.
-  const [viewerAlpha, renderedAlpha] = await Promise.all([coverage(covered.png), coverage(nativeCoverage!)]);
-  const viewer = {
-    alpha: { viewer: viewerAlpha, rendered: renderedAlpha },
-    viewerOn: on.composited,
-    viewerOff: off.composited,
-  };
+  // Viewer colour from the scene frames as the page shows them; coverage from each renderer's coverage frame, each
+  // build masked with its own so geometry only one build draws counts against that build.
+  const [viewerAlpha, nativeAlpha, wasmAlpha] = await Promise.all([
+    coverage(covered.png),
+    coverage(nativeCoverage!),
+    coverage(new Uint8Array(readFileSync(wasmCoverage))),
+  ]);
+  const viewer = { viewerOn: on.composited, viewerOff: off.composited };
   const [native, wasm] = await Promise.all([
-    score({ ...viewer, renderedOn: nativeOn!, renderedOff: nativeOff! }),
-    score({ ...viewer, renderedOn: wasmOn!, renderedOff: wasmOff! }),
+    score({
+      ...viewer,
+      alpha: { viewer: viewerAlpha, rendered: nativeAlpha },
+      renderedOn: nativeOn!,
+      renderedOff: nativeOff!,
+    }),
+    score({
+      ...viewer,
+      alpha: { viewer: viewerAlpha, rendered: wasmAlpha },
+      renderedOn: wasmOn!,
+      renderedOff: wasmOff!,
+    }),
   ]);
   return {
     fixture: fixture.name,

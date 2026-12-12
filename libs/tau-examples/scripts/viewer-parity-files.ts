@@ -29,8 +29,15 @@ export const viewerParitySceneFrames = ['ao-on', 'ao-off'] as const satisfies re
  */
 export const viewerParityReferenceName = (frame: ViewerParityFrame): string => `viewer.webgpu.${frame}.json`;
 
-/** File name of nanoraster's coverage render (native build, ground and backdrop off) in a fixture's output directory. */
-export const viewerParityCoverageRenderName = 'nanoraster.native.coverage.png';
+/**
+ * File name of a nanoraster coverage render (ground and backdrop off) in a fixture's output directory. Each build's
+ * scores mask with its own coverage, so geometry only one build draws stays in that build's mask.
+ *
+ * @param backend - The nanoraster build.
+ * @returns The PNG file name.
+ */
+export const viewerParityCoverageRenderName = (backend: ViewerParityBackend): string =>
+  `nanoraster.${backend}.coverage.png`;
 
 /**
  * File name of a nanoraster render in a fixture's output directory.

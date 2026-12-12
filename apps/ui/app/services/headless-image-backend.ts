@@ -81,6 +81,8 @@ export const headlessImageBackend: HeadlessImageBackend = {
     });
     /* Runtime observability (FR-14): capture attempts, attached before `connect()`. */
     const stopObserving = observeRuntimeClient(client, 'capture');
+    // M8DIAG: a longer deadline so the diagnostic run measures a capture to its end; removed before merge.
+    client.setTranscodeTimeout(300_000);
     const adapter: Awaited<ReturnType<HeadlessImageBackend['createImageClient']>> = {
       connect: async () => client.connect(),
       terminate: () => {

@@ -204,6 +204,15 @@ const hasAutomaticQueueCapacity = (queue: readonly QueuedJob[], incoming: Headle
  * automatic jobs by project, and releases its image worker after
  * {@link imageWorkerIdleMilliseconds} without work.
  */
+// M8DIAG: capture-time diagnostic, removed before merge.
+const m8diagRecords = (): Array<Record<string, unknown>> => {
+  const state = globalThis as typeof globalThis & { __m8diag?: Array<Record<string, unknown>> };
+  state.__m8diag ??= [];
+  return state.__m8diag;
+};
+const m8diagInfo = (issues: ReadonlyArray<{ readonly message: string; readonly details?: unknown }>): unknown =>
+  issues.find((issue) => issue.message === 'm8diag')?.details;
+
 export class HeadlessImageService {
   // oxlint-disable-next-line typescript/parameter-properties -- UI uses erasableSyntaxOnly, which forbids TypeScript parameter properties.
   private readonly dependencies: HeadlessImageServiceDependencies;
@@ -395,6 +404,15 @@ export class HeadlessImageService {
         queued.active = true;
         this.activeJob = queued;
         const startedAt = performance.now();
+        // M8DIAG
+        const m8record: Record<string, unknown> = {
+          kind: queued.job.kind,
+          id: queued.job.identity.slice(0, 48),
+          wait: Math.round(startedAt - queued.enqueuedAt),
+          at: Math.round(startedAt),
+          depth: queued.queueDepth,
+        };
+        m8diagRecords().push(m8record);
         /* Every statement that touches a dequeued job lives inside this
          * try/catch: anything raised out here would reject `drain()` — whose
          * only caller discards it — and leave `export()` pending forever. */
@@ -405,7 +423,8 @@ export class HeadlessImageService {
             identity: queued.job.identity,
             queueDepth: queued.queueDepth,
           });
-          const files = await this.execute(queued.job);
+          const files = await this.execute(queued.job, m8record);
+          m8record['ms'] = Math.round(performance.now() - startedAt);
           if (queued.settled) {
             continue;
           }
@@ -434,6 +453,8 @@ export class HeadlessImageService {
           queued.cleanupAbort();
           queued.reject(error);
           const code = error instanceof HeadlessImageError ? error.code : 'unknown';
+          m8record['ms'] = Math.round(performance.now() - startedAt);
+          m8record['error'] = error instanceof Error ? error.message : String(error);
           console.warn(
             `Headless image job failed (${queued.job.kind}/${code}): ${error instanceof Error ? error.message : String(error)}`,
           );
@@ -475,7 +496,7 @@ export class HeadlessImageService {
     }
   }
 
-  private async execute(job: HeadlessImageJob): Promise<ExportFile[]> {
+  private async execute(job: HeadlessImageJob, m8record: Record<string, unknown> = {}): Promise<ExportFile[]> {
     job.signal?.throwIfAborted();
     if (job.sourceFormat === 'svg' && this.backend.renderSvg) {
       const { generation } = this;
@@ -525,11 +546,45 @@ export class HeadlessImageService {
     if (this.disposed || generation !== this.generation) {
       throw new Error('Headless image result arrived after its client was disposed');
     }
+    m8record['transcode'] = Math.round(performance.now() - transcodeStartedAt);
     if (!result.success) {
       throw issueToError(result.issues[0]);
     }
+    m8record['info'] = m8diagInfo(result.issues);
     if (job.sourceFormat === 'glb') {
       this.successfulGlbRender = true;
+      // M8DIAG: the same job without the ground, and without any 0.11 scene presentation, timed back to back.
+      const options = job.exportOptions as Record<string, unknown>;
+      if (job.kind === 'capture' && options['ground'] !== undefined) {
+        const { ground: _ground, ...noGround } = options;
+        const { bloom: _bloom, emitters: _emitters, ...plain } = noGround;
+        const variants: Array<[string, Record<string, unknown>]> = [
+          ['same', options],
+          ['noGround', noGround],
+          ['plain', { ...plain, background: '#242424' }],
+        ];
+        for (const [name, variantOptions] of variants) {
+          const variantStartedAt = performance.now();
+          try {
+            // oxlint-disable-next-line no-await-in-loop -- diagnostic
+            const variant = await client.transcode({
+              from: 'glb',
+              to: job.format,
+              files: [source],
+              options: variantOptions as typeof job.exportOptions,
+            } as Parameters<ImageClient['transcode']>[0]);
+            m8record[name] = {
+              ms: Math.round(performance.now() - variantStartedAt),
+              info: variant.success ? m8diagInfo(variant.issues) : variant.issues[0]?.message,
+            };
+          } catch (error) {
+            m8record[name] = {
+              ms: Math.round(performance.now() - variantStartedAt),
+              error: error instanceof Error ? error.message : String(error),
+            };
+          }
+        }
+      }
     }
     return result.data;
   }

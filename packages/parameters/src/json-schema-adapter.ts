@@ -129,10 +129,10 @@ const createProjection = (
   schema: Record<string, unknown>;
   bindings: Readonly<Record<string, NonNullable<ParameterDeclaration['bindings']>[string]>>;
 }> => {
-  const bindings: Record<string, NonNullable<ParameterDeclaration['bindings']>[string]> = {};
+  let bindings: Record<string, NonNullable<ParameterDeclaration['bindings']>[string]> = {};
   const semanticDefinitions = new Set<Record<string, unknown>>();
   const referencedDefinitions = new Set<Record<string, unknown>>();
-  const traversedReferences = new Set<string>();
+  let traversedReferences = new Set<string>();
   const nullableQuantities: Record<string, Record<string, unknown>> = {};
   const formatWidths = root['$schema'] === draft202012;
 
@@ -254,30 +254,15 @@ const createProjection = (
       if (schemaKeywords.has(key)) {
         if (key === 'items') {
           if (Array.isArray(child)) {
-            // A tuple projects to one `items` schema only when its items, and a schema-valued rest
-            // (`additionalItems`), are the same, so its bindings address every element (`/*`).
             const { additionalItems } = value;
-            const elementPointer = mode === 'exact' ? `${instancePointer}/*` : instancePointer;
-            const elementBindings = (): string =>
-              JSON.stringify(
-                Object.entries(bindings).filter(
-                  ([pointer]) => pointer === elementPointer || pointer.startsWith(`${elementPointer}/`),
-                ),
-              );
             const tuple: unknown[] = isRecord(additionalItems) ? [...(child as unknown[]), additionalItems] : child;
-            const itemBindings: string[] = [];
-            const items = tuple.map((schema) => {
-              const item = visit({ value: schema, mode, instancePointer: elementPointer, emit });
-              itemBindings.push(elementBindings());
-              return item;
-            });
-            const homogeneous =
-              items.every((item) => JSON.stringify(item) === JSON.stringify(items[0])) &&
-              itemBindings.every((itemBinding) => itemBinding === itemBindings[0]);
-            if (items.length > 0 && homogeneous) {
-              projected[key] = items[0];
-            } else if (items.length > 0) {
-              throw new TypeError('NATIVE_PROJECTION_UNSUPPORTED: heterogeneous tuple items');
+            if (tuple.length > 0) {
+              projected[key] = visitTuple({
+                schemas: tuple,
+                mode,
+                instancePointer: mode === 'exact' ? `${instancePointer}/*` : instancePointer,
+                emit,
+              });
             }
           } else {
             projected[key] = visit({
@@ -323,6 +308,44 @@ const createProjection = (
     return typeof unit === 'string' && Array.isArray(type) && type.length === 2 && type.includes('null')
       ? nullableQuantity(projected)
       : projected;
+  };
+
+  /* A tuple projects to one `items` schema only when its items, and a schema-valued rest
+   * (`additionalItems`), project and bind the same, so its bindings address every element (`/*`).
+   * Each candidate binds into its own map and traverses references afresh, so one candidate cannot
+   * inherit or suppress another's bindings. */
+  const visitTuple = ({
+    schemas,
+    mode,
+    instancePointer,
+    emit,
+  }: Readonly<Omit<VisitInput, 'value'> & { schemas: readonly unknown[] }>): unknown => {
+    const outerBindings = bindings;
+    const outerReferences = traversedReferences;
+    const candidates = schemas.map((schema) => {
+      bindings = {};
+      traversedReferences = new Set(outerReferences);
+      try {
+        const item = visit({ value: schema, mode, instancePointer, emit });
+        return { item, bindings, traversedReferences };
+      } finally {
+        bindings = outerBindings;
+        traversedReferences = outerReferences;
+      }
+    });
+    const fingerprints = candidates.map(({ item, bindings: itemBindings }) =>
+      JSON.stringify([item, Object.entries(itemBindings).toSorted(([a], [b]) => a.localeCompare(b))]),
+    );
+    if (fingerprints.some((fingerprint) => fingerprint !== fingerprints[0])) {
+      throw new TypeError('NATIVE_PROJECTION_UNSUPPORTED: heterogeneous tuple items');
+    }
+    for (const candidate of candidates) {
+      Object.assign(bindings, candidate.bindings);
+      for (const reference of candidate.traversedReferences) {
+        traversedReferences.add(reference);
+      }
+    }
+    return candidates[0]?.item;
   };
 
   const schema = visit({

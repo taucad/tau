@@ -354,6 +354,44 @@ describe('JSON Schema parameter declaration adapter', () => {
     }
   });
 
+  it('should refuse a tuple whose items project alike but only one carries a binding, in either order', () => {
+    const bound = { type: 'number', 'x-tau-unit': 'deg', 'x-tau-space': 'linear' } as const;
+    const unbound = { type: 'number', 'x-tau-unit': 'deg' } as const;
+    for (const values of [
+      { type: 'array', items: [bound, unbound] },
+      { type: 'array', items: [unbound, bound] },
+      { type: 'array', items: [bound, bound], additionalItems: unbound },
+      { type: 'array', items: [unbound, unbound], additionalItems: bound },
+    ]) {
+      expect(() =>
+        projectJsonSchemaToParameterDeclaration({
+          ...identity,
+          defaults: {},
+          schema: { type: 'object', properties: { values } },
+        }),
+      ).toThrow('NATIVE_PROJECTION_UNSUPPORTED: heterogeneous tuple items');
+    }
+  });
+
+  it('should bind a homogeneous tuple of references at the element pointer', () => {
+    const declaration = projectJsonSchemaToParameterDeclaration({
+      ...identity,
+      defaults: {},
+      schema: {
+        type: 'object',
+        definitions: { angle: { type: 'number', 'x-tau-unit': 'deg', 'x-tau-space': 'linear' } },
+        properties: {
+          values: {
+            type: 'array',
+            items: [{ $ref: '#/definitions/angle' }, { $ref: '#/definitions/angle' }],
+          },
+        },
+      },
+    });
+
+    expect(declaration.bindings).toEqual({ '/values/*': { space: 'linear' } });
+  });
+
   it('should preserve compatible semantics repeated across union branches', () => {
     const length = {
       type: 'number',

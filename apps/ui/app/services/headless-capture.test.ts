@@ -107,6 +107,10 @@ const cameraState = {
   aspect: 16 / 9,
 } as const;
 
+/** The light scheme's softbox environment as captures send it. */
+const softboxStudio = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme: 'light' }).lighting
+  .environment;
+
 describe('headless capture adapter', () => {
   it('captures a chat image from settled GLTF without a viewer camera using bounds framing', async () => {
     vi.mocked(awaitFreshRender).mockResolvedValue(snapshot(gltf, 'other.ts'));
@@ -402,7 +406,8 @@ describe('headless capture adapter', () => {
           lights: [],
           // The light scheme has no ambient boost: Three.js ambient 0.1 over π.
           ambient: 0.1 / Math.PI,
-          environment: { preset: 'room', intensity: 1 },
+          // The viewer's softbox studio at intensity 1, as `viewer-capture-options.test.ts` pins it card for card.
+          environment: softboxStudio,
           space: 'view',
         },
       },

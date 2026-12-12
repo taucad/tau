@@ -5,6 +5,7 @@ import type { JSONSchema7 } from '@taucad/json-schema';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { VirtuosoMockContext } from 'react-virtuoso';
 import { toJSONSchema } from 'zod';
 import type { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,8 @@ const includeEdgesResolved: Parameters<typeof ExportSchemaForm>[0]['resolved'] =
 };
 
 type Resolved = Parameters<typeof ExportSchemaForm>[0]['resolved'];
+
+const allRowsViewport = { viewportHeight: 10_000, itemHeight: 40 };
 
 /** A route schema exactly as the runtime publishes it: Draft-7 input JSON, no dialect, plain own keys. */
 const published = (schema: z.ZodType, defaults: Record<string, unknown>): Resolved => {
@@ -68,10 +71,14 @@ const renderPngForm = async (
       />
     );
   };
+  // A form root with more than 20 fields (the PNG single view) virtualizes its rows; jsdom has no layout, so the mock
+  // viewport is tall enough to mount every row.
   render(
-    <TooltipProvider>
-      <Harness />
-    </TooltipProvider>,
+    <VirtuosoMockContext.Provider value={allRowsViewport}>
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>
+    </VirtuosoMockContext.Provider>,
   );
   await waitFor(() => {
     expect(screen.queryByText('Loading checked settings…')).toBeNull();

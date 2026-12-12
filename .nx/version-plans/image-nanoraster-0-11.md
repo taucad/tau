@@ -1,6 +1,6 @@
 ---
 image: minor
-host: patch
+host: minor
 ---
 
 Renders use nanoraster 0.11, and image exports accept the options it adds to draw the viewer's scene: `emitters` (the light-source threshold and the point and spot lights derived from light sources), `bloom` (the glow of light sources), `ground` (the soft shadow, contact seam, floor light, ground occlusion and "lights on" floor pool under the part) and a linear-gradient `background`. Each is passed to the renderer unchanged, with every value stated or the part switched off with `false`. A light source keeps its emitted light under ambient occlusion, so images of models with one change. The transcoder version is 18.0.0, so cached images are rendered again.

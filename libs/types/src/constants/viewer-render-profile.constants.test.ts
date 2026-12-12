@@ -27,10 +27,10 @@ describe('viewerRenderProfile', () => {
     expect(viewerRenderProfile.exposure).toBe(1);
   });
 
-  it('should light with the room environment, a camera-relative headlamp and a low ambient fill', () => {
+  it('should light with the softbox studio, a camera-relative headlamp and a low ambient fill', () => {
     const { softbox: _softbox, ...lighting } = viewerRenderProfile.lighting;
     expect(lighting).toStrictEqual({
-      environment: 'room',
+      environment: 'softbox',
       environmentIntensity: 1,
       ambientIntensity: 0.1,
       headlamp: { intensity: 1.5, rightOffset: 2, upOffset: 2, targetRightSkew: 0, targetUpSkew: 0, targetDistance: 2 },

@@ -1,13 +1,31 @@
 import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
-import type { ViewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
+import type { ViewerEnvironmentCard, ViewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 import {
   buildViewerCaptureImageOptions,
   resolveViewerCapturePixelRatio,
   viewerCaptureReferenceViewport,
 } from '#capture/viewer-capture-options.js';
+
+/** The profile's softbox studio as nanoraster's analytic environment, card for card, at an intensity. */
+const softboxEnvironment = (intensity: number): unknown => {
+  const { surround, cards, space } = viewerRenderProfile.lighting.softbox;
+  return {
+    surround: { zenith: surround.zenith, horizon: surround.horizon, nadir: surround.nadir },
+    cards: cards.map((card: ViewerEnvironmentCard) => ({
+      direction: [...card.direction],
+      size: [...card.size],
+      radiance: card.radiance,
+      roundness: card.roundness,
+      featherDegrees: card.featherDegrees,
+      rollDegrees: card.rollDegrees ?? 0,
+    })),
+    intensity,
+    space,
+  };
+};
 
 describe('buildViewerCaptureImageOptions', () => {
   it('should reproduce the dark-scheme viewer at the 768×576 reference frame', () => {
@@ -31,8 +49,8 @@ describe('buildViewerCaptureImageOptions', () => {
         lights: [],
         // Three.js ambient 0.1 with the dark boost 1.15, over π for nanoraster's direct diffuse multiplier.
         ambient: (0.1 * 1 * 1.15) / Math.PI,
-        // The viewer's `RoomEnvironment` at intensity 1, named: nanoraster's `'studio'` follows its own default.
-        environment: { preset: 'room', intensity: 1 },
+        // The viewer's softbox studio at intensity 1, card for card.
+        environment: softboxEnvironment(1),
         space: 'view',
         exposure: 1,
       },
@@ -104,10 +122,9 @@ describe('buildViewerCaptureImageOptions', () => {
       const scheme = viewerRenderProfile.colorSchemes[colorScheme];
       const lit = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme, lightsOn: true });
       expect(lit.lighting.headlamp.intensity).toBe(lightsOn.headlampIntensity * scheme.lightIntensityScale);
-      expect(lit.lighting.environment).toStrictEqual({
-        preset: 'room',
-        intensity: lightsOn.environmentIntensity * scheme.lightIntensityScale,
-      });
+      expect(lit.lighting.environment).toStrictEqual(
+        softboxEnvironment(lightsOn.environmentIntensity * scheme.lightIntensityScale),
+      );
       expect(lit.lighting.ambient).toBe(
         (lightsOn.ambientIntensity * scheme.lightIntensityScale * scheme.ambientBoost) / Math.PI,
       );
@@ -178,10 +195,9 @@ describe('buildViewerCaptureImageOptions', () => {
     for (const colorScheme of ['light', 'dark'] as const) {
       const { lighting } = buildViewerCaptureImageOptions({ width: 768, height: 576, colorScheme });
       const scale = viewerRenderProfile.colorSchemes[colorScheme].lightIntensityScale;
-      expect(lighting.environment).toStrictEqual({
-        preset: 'room',
-        intensity: viewerRenderProfile.lighting.environmentIntensity * scale,
-      });
+      expect(lighting.environment).toStrictEqual(
+        softboxEnvironment(viewerRenderProfile.lighting.environmentIntensity * scale),
+      );
       expect(lighting.headlamp.intensity).toBe(viewerRenderProfile.lighting.headlamp.intensity * scale);
     }
   });

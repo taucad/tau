@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.18.0 (2026-12-12)
+
+### Features
+
+- feat(viewer): light models with the softbox studio by default (#3655) (56ceaf45b)
+- feat(image): Map the viewer render profile into captures on nanoraster 0.11.1 (#3653) (47ea0698e)
+- feat(viewer): let lit parts light the floor under Lights on (#3639) (888acad97)
+- feat(viewer): Ground the default scene with a soft overhead shadow and gradient backdrop (#3622) (2340cbf33)
+- feat(viewer): let light sources light the model and add a lights-on presentation (#3627) (469bfb337)
+- feat(viewer): glow lit light sources and keep them bright under AO (#3624) (d8577fb5b)
+- feat(viewer)!: Add the softbox studio, retire the studio environment and fix software-tier reflections (#3616) (365eb74e3)
+- feat(chat): Name each exported file and refuse clashing downloads (#3595) (66663899b)
+- feat(oxlint): Refuse a hand-built Tau Cloud URL outside the cloud-path builder (#3589) (329b87bf0)
+- feat(chat)!: Hand files to the person with send_files and fold every export (#3569) (18fe066cc)
+- feat(chat): Cut the plain-language prose over to every chat and remove the human-prose flag (#3574) (d88873455)
+- feat(tscircuit): render project-file models and .kicad_mod footprints (#3562) (84fbdb43c)
+- feat(agent-host): Send a relaying worker's late subscriber the holder's tail (chat reconnect W3) (#3543) (847b1a8bf)
+- feat(agent-host): Send a late live subscriber the open blocks first (chat reconnect W2) (#3540) (bd6668819)
+- feat(ui): Hold only the turn in the chat session machine and release it from the log and the outbox (turn reduction W6b) (#3524) (d634cf1e8)
+- feat(scripts): open flake owner issues on the private tracker and render INBOX.md (#3499) (9ab36955b)
+- feat(grammars): Highlight C and C++ through the shared grammar registry (#3466) (db2d7ddc1)
+- feat(ui): Close out the tool card audit with one row rhythm and outcome model (#3477) (cef1482e4)
+- feat(tscircuit): Render KiCad parts in their real finishes (#3464) (88ac88cff)
+
+### Fixes
+
+- fix(parameters): Bind each tuple item independently before collapsing to /\* (#3654) (040831ffb)
+- fix(bundler-core): Resolve peers as npm does so a project npm installs installs in Tau (#3596) (943da6c55)
+- fix(ui): Name the cloud project, not the route key, at every Tau Cloud call (#3583) (a6d73e6bf)
+- fix(desktop): Answer desktop ratings, read newer rating records and bound the purposes read (#3578) (4576d8555)
+- fix(filesystem): Keep root compares on the registered index (STO-25 W6) (#3532) (7954a6a09)
+- fix(filesystem): Read a new snapshot of a file a concurrent write invalidated (#3238) (4bb3a5469)
+
+### Performance
+
+- perf(revisions): Faster working-tree comparisons (STO-25 W4) (#3514) (420773d73)
+- perf(revisions): Fetch the render closure first; mark only drawn geometry (E4f) (#3299) (c08e5cf72)
+
+### Other changes
+
+- test(revisions): Quarantine 1 flaky test (#3606) (3ae6f6957)
+- test(root): Point 15 quarantine entries at the flake tracker (#3603) (aa4d0ff9f)
+- refactor(filesystem)!: Delete row ids and the notice version (STO-25 D4) (#3529) (932869374)
+- refactor(filesystem)!: Delete trust from rows (STO-25 D3) (#3517) (5550d6225)
+- refactor(revisions)!: Delete the tree write's entry ids (STO-25 D2) (#3485) (3913ae63c)
+- test(filesystem): Quarantine 1 flaky test (#3508) (61106fe5a)
+
 ## 0.17.0 (2026-12-08)
 
 ### Features

@@ -94,8 +94,6 @@ const captureMessage = (
           }${posed.atLimit.length === 0 ? '' : `; at a limit: ${posed.atLimit.join(', ')}`}.`,
         ]),
   ];
-  // M8DIAG: capture-time diagnostic, removed before merge.
-  sentences.push(`m8diag ${JSON.stringify((globalThis as { __m8diag?: unknown }).__m8diag ?? [])}`);
   return sentences.length === 0 ? {} : { message: sentences.join(' ') };
 };
 
@@ -1239,12 +1237,7 @@ export const createRuntimeAgentClients = (
           view.close();
         }
       } catch (error) {
-        // M8DIAG: capture-time diagnostic, removed before merge.
-        const m8mapped = input.mapRuntimeError(error, targetFile) as { message?: string };
-        return {
-          ...m8mapped,
-          message: `${m8mapped.message ?? ''} m8diag ${JSON.stringify((globalThis as { __m8diag?: unknown }).__m8diag ?? [])}`,
-        } as ReturnType<typeof input.mapRuntimeError>;
+        return input.mapRuntimeError(error, targetFile);
       } finally {
         document?.close();
       }

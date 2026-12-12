@@ -16,7 +16,6 @@ import type { GatewayScriptTurn } from '#support/agent-host-gateway-script.js';
 import { placeChatOnNewBranch } from '#support/chat-branch.js';
 import { readProjectStorageState, readProjectTree } from '#support/project-storage-state.js';
 
-// M8DIAG: capture-time diagnostic run; removed before merge.
 const prompt = 'Create a cube with a centered cylindrical cutout and verify it.';
 const composer = '[aria-label="Ask Tau to build anything..."]';
 const currentRevision = () => selectors.getByText('Current', { exact: true });

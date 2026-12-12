@@ -179,7 +179,6 @@ export const renderTranscoder = defineTranscoder({
     }
 
     const glb = input.files[0]!.bytes;
-    const m8diagStartedAt = performance.now(); // M8DIAG
     let renderSpan: ReturnType<typeof services.tracer.startSpan> | undefined;
     try {
       // The runtime validates each edge payload before invoking its transcoder.
@@ -306,23 +305,7 @@ export const renderTranscoder = defineTranscoder({
       if (options.mode === 'single') {
         data[0] = toExportFile(images[0]!.file, `render.${input.to}`);
       }
-      // M8DIAG: capture-time diagnostic, removed before merge.
-      const m8diag = {
-        code: 'RUNTIME',
-        type: 'runtime',
-        severity: 'info',
-        message: 'm8diag',
-        details: {
-          wallMs: performance.now() - m8diagStartedAt,
-          width: options.width,
-          views: options.mode === 'batch' ? options.views.length : 1,
-          ground: (options as { ground?: unknown }).ground !== undefined,
-          cores: (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency,
-          adapter: context.adapter,
-          timings,
-        },
-      } as const;
-      return { success: true, data, issues: [m8diag] };
+      return { success: true, data, issues: [] };
     } catch (error) {
       const renderError = context.renderer.RenderError.from(error);
       renderSpan?.end({ success: false, errorCode: renderError.code });

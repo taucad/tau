@@ -111,9 +111,17 @@ const radianceSchema = ratio().min(renderImageRadianceRange[0]).max(renderImageR
 const cardSizeSchema = quantity({ unit: 'deg', quantityKind: quantityKinds.planeAngle, space: 'linear' })
   .min(renderImageEnvironmentCardSizeRange[0])
   .max(renderImageEnvironmentCardSizeRange[1]);
+// The renderer (nanoraster) reads a card direction in single precision and normalizes it scale-safely, so, as its
+// validator does, every component must be finite in single precision and only an all-zero vector is refused.
+const cardDirectionSchema = cameraVectorSchema
+  .refine(
+    (value) => value.every((axis) => Number.isFinite(Math.fround(axis))),
+    'Card direction components must be within single precision',
+  )
+  .refine((value) => value.some((axis) => Math.fround(axis) !== 0), 'Card direction must not be zero length');
 const environmentCardSchema = z
   .object({
-    direction: nonZeroCameraVectorSchema.describe("View-space direction of the card's centre"),
+    direction: cardDirectionSchema.describe("View-space direction of the card's centre"),
     size: z.tuple([cardSizeSchema, cardSizeSchema]).describe('Angular width and height on the tangent plane'),
     radiance: radianceSchema.describe('Linear radiance the card adds over the surround and other cards'),
     roundness: ratio()

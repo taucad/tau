@@ -330,6 +330,12 @@ describe('imageEdgeSchemas', () => {
         lights: [],
         environment: studio,
       });
+      // The renderer (nanoraster) normalizes a card direction scale-safely in single precision: a short one is valid.
+      const shortCard = { ...studio.cards[0], direction: [1e-7, 0, 0] };
+      expect(
+        imageEdgeSchemas.png.safeParse({ lighting: { lights: [], environment: { ...studio, cards: [shortCard] } } })
+          .success,
+      ).toBe(true);
       for (const environment of ['room', 'studio', 'none', { preset: 'studio', intensity: 0 }] as const) {
         expect(imageEdgeSchemas.png.parse({ lighting: { lights: [], environment } }).lighting).toStrictEqual({
           lights: [],
@@ -367,6 +373,8 @@ describe('imageEdgeSchemas', () => {
         { lights: [], environment: { cards: [card] } },
         { lights: [], environment: studio(Array.from({ length: 17 }, () => card)) },
         { lights: [], environment: studio([{ ...card, direction: [0, 0, 0] }]) },
+        { lights: [], environment: studio([{ ...card, direction: [1e-50, 0, 0] }]) },
+        { lights: [], environment: studio([{ ...card, direction: [1e100, 0, 1] }]) },
         { lights: [], environment: studio([{ ...card, size: [0, 10] }]) },
         { lights: [], environment: studio([{ ...card, size: [10, 171] }]) },
         { lights: [], environment: studio([{ ...card, radiance: 4097 }]) },

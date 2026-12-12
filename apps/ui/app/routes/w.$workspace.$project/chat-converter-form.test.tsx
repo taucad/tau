@@ -82,6 +82,10 @@ const renderPngForm = async (
   );
   await waitFor(() => {
     expect(screen.queryByText('Loading checked settings…')).toBeNull();
+    // A virtualized root mounts its rows after the list itself.
+    for (const rows of document.querySelectorAll('[data-testid="virtuoso-item-list"]')) {
+      expect(rows.childElementCount).toBeGreaterThan(0);
+    }
   });
   onChange.mockClear();
   return onChange;

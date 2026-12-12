@@ -10,13 +10,34 @@ export type ViewerParityBackend = 'native' | 'wasm';
 export const viewerParityBackends: readonly ViewerParityBackend[] = ['native', 'wasm'];
 
 /**
+ * A viewer reference frame: the scene (backdrop and ground, as the page shows it) with ambient occlusion on or off, or
+ * the coverage frame (ground off, transparent canvas), whose alpha is the model's coverage.
+ *
+ * @public
+ */
+export type ViewerParityFrame = 'ao-on' | 'ao-off' | 'coverage';
+
+/** The scene frames, scored in this order. @public */
+export const viewerParitySceneFrames = ['ao-on', 'ao-off'] as const satisfies readonly ViewerParityFrame[];
+
+/**
  * File name of a viewer reference's metadata (camera, size, backend) in a fixture's reference directory; the frame is
  * the PNG of the same stem.
  *
- * @param ao - Whether the viewer ran its ambient occlusion.
+ * @param frame - The reference frame.
  * @returns The JSON file name.
  */
-export const viewerParityReferenceName = (ao: boolean): string => `viewer.webgpu.${ao ? 'ao-on' : 'ao-off'}.json`;
+export const viewerParityReferenceName = (frame: ViewerParityFrame): string => `viewer.webgpu.${frame}.json`;
+
+/**
+ * File name of a nanoraster coverage render (ground and backdrop off) in a fixture's output directory. Each build's
+ * scores mask with its own coverage, so geometry only one build draws stays in that build's mask.
+ *
+ * @param backend - The nanoraster build.
+ * @returns The PNG file name.
+ */
+export const viewerParityCoverageRenderName = (backend: ViewerParityBackend): string =>
+  `nanoraster.${backend}.coverage.png`;
 
 /**
  * File name of a nanoraster render in a fixture's output directory.

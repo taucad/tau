@@ -1,14 +1,18 @@
 /**
  * Viewer parity gate (Tau Brain `research/nanoraster-viewer-parity-charter.md`, W6, D2): each fixture's nanoraster
  * capture, rendered from the options Tau sends for the viewer's camera, is within 1% mean absolute RGB difference of
- * the production viewer's frame, with ambient occlusion on and off, through both nanoraster builds Tau ships: the
- * native addon (desktop, the CLI, the MCP host) rendered here, and the WASM build (the web app's image worker) that
- * `viewer-parity.wasm.browser.test.ts` rendered in Chromium just before.
+ * the production viewer's frame over model pixels, with ambient occlusion on and off, through both nanoraster builds
+ * Tau ships: the native addon (desktop, the CLI, the MCP host) rendered here, and the WASM build (the web app's image
+ * worker) that `viewer-parity.wasm.browser.test.ts` rendered in Chromium just before. Both frames draw the whole scene,
+ * backdrop and ground included; model pixels are those either renderer covers in its coverage frame (the viewer's
+ * transparent canvas without the ground, nanoraster's transparent render without it, from the build being scored). The
+ * whole-frame difference, the scene metric, is recorded beside each result and not yet gated: its threshold comes from
+ * measured runs.
  *
  * Run by `pnpm nx run tau-examples:test:viewer-parity` after `export-parity-fixtures.mts` has generated the fixture
  * GLBs and `pnpm nx run viewer:capture:viewer-parity` has written the viewer references from those same files (the
  * `viewer-parity` workflow does all three on software GPUs). Each GLB's size and SHA-256 are recorded in results.json,
- * not pinned. Both builds are the installed nanoraster package, 0.9.0 or later. Inputs:
+ * not pinned. Both builds are the installed nanoraster package, 0.11.0 or later. Inputs:
  *   PARITY_VIEWER_OUT      viewer references (default: out/test-results/viewer-parity/viewer)
  *   PARITY_OUT             nanoraster renders and results.json (default: out/test-results/viewer-parity/nanoraster)
  *   PARITY_FIXTURES        comma-separated fixture names (default: every fixture)
@@ -24,6 +28,7 @@ import {
   flattenedRgb,
   loadViewerParityRenderer,
   meanAbsoluteRgbDifference,
+  modelMask,
   readViewerParityManifest,
   readViewerParityReference,
   resolveFixturePath,
@@ -31,9 +36,10 @@ import {
   viewerParityBackendTolerancePoints,
   viewerParityThresholdPercent,
 } from '#scripts/viewer-parity.js';
-import type { ViewerParityDifference, ViewerParityFixture } from '#scripts/viewer-parity.js';
+import type { ViewerParityCoverage, ViewerParityDifference, ViewerParityFixture } from '#scripts/viewer-parity.js';
 import {
   viewerParityBackends,
+  viewerParityCoverageRenderName,
   viewerParityRenderName,
   viewerParityWasmRecordName,
 } from '#scripts/viewer-parity-files.js';
@@ -64,6 +70,8 @@ type BackendResult = Readonly<{
   aoOn: ViewerParityDifference;
   aoOff: ViewerParityDifference;
   aoCorrelation: number;
+  /** The scene metric over every pixel of the frame: recorded, not gated. */
+  frame: Readonly<{ aoOn: ViewerParityDifference; aoOff: ViewerParityDifference }>;
   pass: boolean;
 }>;
 
@@ -90,26 +98,31 @@ let wasmRecord: WasmRecord | undefined;
 
 const score = async (
   frames: Readonly<{
-    /** The viewer's straight-alpha AO-on frame, for its coverage. */
-    coverage: string;
-    /** The viewer's page composites. */
+    /** Both renderers' coverage. */
+    alpha: ViewerParityCoverage;
+    /** The viewer's scene frames as the page shows them. */
     viewerOn: string;
     viewerOff: string;
     renderedOn: Uint8Array<ArrayBuffer> | string;
     renderedOff: Uint8Array<ArrayBuffer> | string;
   }>,
 ): Promise<BackendResult> => {
-  const alpha = await coverage(frames.coverage);
+  const { alpha } = frames;
+  const mask = modelMask(alpha);
   const [viewerOn, viewerOff, renderedOn, renderedOff] = await Promise.all(
     [frames.viewerOn, frames.viewerOff, frames.renderedOn, frames.renderedOff].map(async (image) =>
       flattenedRgb(image),
     ),
   );
-  const aoOn = meanAbsoluteRgbDifference(renderedOn!, viewerOn!, alpha);
-  const aoOff = meanAbsoluteRgbDifference(renderedOff!, viewerOff!, alpha);
+  const aoOn = meanAbsoluteRgbDifference(renderedOn!, viewerOn!, mask);
+  const aoOff = meanAbsoluteRgbDifference(renderedOff!, viewerOff!, mask);
   return {
     aoOn,
     aoOff,
+    frame: {
+      aoOn: meanAbsoluteRgbDifference(renderedOn!, viewerOn!),
+      aoOff: meanAbsoluteRgbDifference(renderedOff!, viewerOff!),
+    },
     aoCorrelation: ambientOcclusionCorrelation({
       viewerOn: viewerOn!,
       viewerOff: viewerOff!,
@@ -129,14 +142,15 @@ const measure = async (fixture: ViewerParityFixture): Promise<FixtureResult> => 
     );
   }
   const glb = new Uint8Array(readFileSync(glbPath));
-  const references = [true, false].map((ao) => readViewerParityReference(viewerDirectory, fixture.name, ao));
-  const [on, off] = references;
-  if (!on || !off) {
+  const [on, off, covered] = (['ao-on', 'ao-off', 'coverage'] as const).map((frame) =>
+    readViewerParityReference(viewerDirectory, fixture.name, frame),
+  );
+  if (!on || !off || !covered) {
     throw new Error(
       `${fixture.name}: no viewer reference in ${viewerDirectory}; run viewer:capture:viewer-parity first`,
     );
   }
-  for (const reference of [on, off]) {
+  for (const reference of [on, off, covered]) {
     expect(reference.size, `${fixture.name}: viewer frame size`).toEqual([
       viewerParitySize.width,
       viewerParitySize.height,
@@ -145,25 +159,49 @@ const measure = async (fixture: ViewerParityFixture): Promise<FixtureResult> => 
   }
   const directory = join(outDirectory, fixture.name);
   mkdirSync(directory, { recursive: true });
-  const options = buildViewerParityImageOptions({ camera: on.camera, ao: true });
-  const [nativeOn, nativeOff] = await Promise.all(
-    [options, buildViewerParityImageOptions({ camera: off.camera, ao: false })].map(async (imageOptions, index) => {
-      const png = await renderViewerParityImage(renderer.module, glb, imageOptions);
-      writeFileSync(join(directory, viewerParityRenderName('native', index === 0)), png);
+  const options = buildViewerParityImageOptions({ camera: on.camera, frame: 'ao-on' });
+  const [nativeOn, nativeOff, nativeCoverage] = await Promise.all(
+    [
+      [options, viewerParityRenderName('native', true)],
+      [buildViewerParityImageOptions({ camera: off.camera, frame: 'ao-off' }), viewerParityRenderName('native', false)],
+      [
+        buildViewerParityImageOptions({ camera: covered.camera, frame: 'coverage' }),
+        viewerParityCoverageRenderName('native'),
+      ],
+    ].map(async ([imageOptions, name]) => {
+      const png = await renderViewerParityImage(renderer.module, glb, imageOptions as ViewerParityImageOptions);
+      writeFileSync(join(directory, name as string), png);
       return png;
     }),
   );
   const [wasmOn, wasmOff] = [true, false].map((ao) => join(directory, viewerParityRenderName('wasm', ao)));
+  const wasmCoverage = join(directory, viewerParityCoverageRenderName('wasm'));
   const record = join(directory, viewerParityWasmRecordName);
-  if (!existsSync(wasmOn!) || !existsSync(wasmOff!) || !existsSync(record)) {
+  if (!existsSync(wasmOn!) || !existsSync(wasmOff!) || !existsSync(wasmCoverage) || !existsSync(record)) {
     throw new Error(`${fixture.name}: no WASM render in ${directory}; the wasm project renders it before the gate`);
   }
   wasmRecord ??= JSON.parse(readFileSync(record, 'utf8')) as WasmRecord;
-  // Viewer colour from the page composite; coverage from the straight-alpha frame.
-  const viewer = { coverage: on.png, viewerOn: on.composited, viewerOff: off.composited };
+  // Viewer colour from the scene frames as the page shows them; coverage from each renderer's coverage frame, each
+  // build masked with its own so geometry only one build draws counts against that build.
+  const [viewerAlpha, nativeAlpha, wasmAlpha] = await Promise.all([
+    coverage(covered.png),
+    coverage(nativeCoverage!),
+    coverage(new Uint8Array(readFileSync(wasmCoverage))),
+  ]);
+  const viewer = { viewerOn: on.composited, viewerOff: off.composited };
   const [native, wasm] = await Promise.all([
-    score({ ...viewer, renderedOn: nativeOn!, renderedOff: nativeOff! }),
-    score({ ...viewer, renderedOn: wasmOn!, renderedOff: wasmOff! }),
+    score({
+      ...viewer,
+      alpha: { viewer: viewerAlpha, rendered: nativeAlpha },
+      renderedOn: nativeOn!,
+      renderedOff: nativeOff!,
+    }),
+    score({
+      ...viewer,
+      alpha: { viewer: viewerAlpha, rendered: wasmAlpha },
+      renderedOn: wasmOn!,
+      renderedOff: wasmOff!,
+    }),
   ]);
   return {
     fixture: fixture.name,
@@ -200,7 +238,8 @@ const describeResult = (result: FixtureResult): string => {
       const scored = result[backend];
       return (
         `${result.fixture.padEnd(32)} ${backend.padEnd(6)} ao-on ${scored.aoOn.percent.toFixed(3)}%  ` +
-        `ao-off ${scored.aoOff.percent.toFixed(3)}%  ao corr ${scored.aoCorrelation.toFixed(3)}  ${verdict(scored)}`
+        `ao-off ${scored.aoOff.percent.toFixed(3)}%  ao corr ${scored.aoCorrelation.toFixed(3)}  ` +
+        `frame ${scored.frame.aoOn.percent.toFixed(3)}%/${scored.frame.aoOff.percent.toFixed(3)}%  ${verdict(scored)}`
       );
     }),
     ...(gap > viewerParityBackendTolerancePoints ? [`${''.padEnd(32)} native/WASM gap ${gap.toFixed(3)} points`] : []),

@@ -248,18 +248,33 @@ const createProjection = (
         projected[key] = child.map((schema) => visit({ value: schema, mode, instancePointer, emit }));
         continue;
       }
+      if (key === 'additionalItems' && Array.isArray(value['items']) && isRecord(child)) {
+        continue;
+      }
       if (schemaKeywords.has(key)) {
         if (key === 'items') {
           if (Array.isArray(child)) {
-            const items = child.map((schema, index) =>
-              visit({
-                value: schema,
-                mode,
-                instancePointer: mode === 'exact' ? `${instancePointer}/${index}` : instancePointer,
-                emit,
-              }),
-            );
-            if (items.length > 0 && items.every((item) => JSON.stringify(item) === JSON.stringify(items[0]))) {
+            // A tuple projects to one `items` schema only when its items, and a schema-valued rest
+            // (`additionalItems`), are the same, so its bindings address every element (`/*`).
+            const { additionalItems } = value;
+            const elementPointer = mode === 'exact' ? `${instancePointer}/*` : instancePointer;
+            const elementBindings = (): string =>
+              JSON.stringify(
+                Object.entries(bindings).filter(
+                  ([pointer]) => pointer === elementPointer || pointer.startsWith(`${elementPointer}/`),
+                ),
+              );
+            const tuple: unknown[] = isRecord(additionalItems) ? [...(child as unknown[]), additionalItems] : child;
+            const itemBindings: string[] = [];
+            const items = tuple.map((schema) => {
+              const item = visit({ value: schema, mode, instancePointer: elementPointer, emit });
+              itemBindings.push(elementBindings());
+              return item;
+            });
+            const homogeneous =
+              items.every((item) => JSON.stringify(item) === JSON.stringify(items[0])) &&
+              itemBindings.every((itemBinding) => itemBinding === itemBindings[0]);
+            if (items.length > 0 && homogeneous) {
               projected[key] = items[0];
             } else if (items.length > 0) {
               throw new TypeError('NATIVE_PROJECTION_UNSUPPORTED: heterogeneous tuple items');

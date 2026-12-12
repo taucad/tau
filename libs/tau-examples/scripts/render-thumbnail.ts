@@ -25,7 +25,7 @@ export const featuredCardDisplayWidth = 1024;
  * Captures use the light scheme's look, chosen by the operator on 2026-11-05 for black edges.
  */
 const cardLook = (displayWidth: number) =>
-  buildViewerCaptureImageOptions({ ...thumbnailOptions, colorScheme: 'light', displayWidth });
+  buildViewerCaptureImageOptions({ ...thumbnailOptions, colorScheme: 'light', displayWidth, backdrop: false });
 
 export const isWebp = (bytes: Uint8Array<ArrayBuffer>): boolean =>
   bytes.byteLength >= 12 &&

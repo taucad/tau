@@ -402,7 +402,7 @@ describe('headless capture adapter', () => {
           lights: [],
           // The light scheme has no ambient boost: Three.js ambient 0.1 over π.
           ambient: 0.1 / Math.PI,
-          environment: { intensity: 1 },
+          environment: { preset: 'room', intensity: 1 },
           space: 'view',
         },
       },

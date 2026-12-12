@@ -742,11 +742,11 @@ catalogs:
       specifier: ^5.1.16
       version: 5.1.16
     nanoraster:
-      specifier: ^0.10.0
-      version: 0.10.0
+      specifier: ^0.11.2
+      version: 0.11.2
     nanoraster-darwin-arm64:
-      specifier: 0.10.0
-      version: 0.10.0
+      specifier: 0.11.2
+      version: 0.11.2
     netlify-cli:
       specifier: ^27.12.0
       version: 27.12.0
@@ -2207,7 +2207,7 @@ importers:
         version: 0.5.0
       nanoraster:
         specifier: 'catalog:'
-        version: 0.10.0
+        version: 0.11.2
       pino-pretty:
         specifier: 'catalog:'
         version: 13.2.0
@@ -7362,7 +7362,7 @@ importers:
         version: 3.4.1(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.0.15))(esbuild-wasm@0.28.2)
       nanoraster:
         specifier: 'catalog:'
-        version: 0.10.0
+        version: 0.11.2
       omggif:
         specifier: 'catalog:'
         version: 1.0.10
@@ -7390,7 +7390,7 @@ importers:
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
       nanoraster-darwin-arm64:
         specifier: 'catalog:'
-        version: 0.10.0
+        version: 0.11.2
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -20304,6 +20304,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -23443,6 +23444,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -24055,110 +24057,110 @@ packages:
     engines: {node: ^18 || >=20}
     hasBin: true
 
-  nanoraster-android-arm-eabi@0.10.0:
-    resolution: {integrity: sha512-QaJobIOnBzHKUEH7qqdfp+2VMcswO38mKS4kku+LU9HM4GGsQGOu4GAh5KYPz9eFOOjewBhhntueaFYp6XFtiw==}
+  nanoraster-android-arm-eabi@0.11.2:
+    resolution: {integrity: sha512-+IDGQcDzdeCGF7DDk2Eq6CR+ERxgrs5xwufcQqeEVve2g2/IBY5Vm2M0k74PhunA1H958RubMTIpqFZQrbloPA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [android]
 
-  nanoraster-android-arm64@0.10.0:
-    resolution: {integrity: sha512-ymLfRFmaILOevZmTcXxww4fXekBc/YQd9kTBJLtqSmEbFDA8/N+LQGmYThg2sKhu6KRlBhG+xnCPrfDLSTkTPw==}
+  nanoraster-android-arm64@0.11.2:
+    resolution: {integrity: sha512-HVET/7ghxZIOzpN7Q9erCywGC/GtVd0MT9e3BdblCqi5/7+NJo3YVyPm0f/oqHm/X5MUT/AbHRfT+/OnIBLt4g==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [android]
 
-  nanoraster-darwin-arm64@0.10.0:
-    resolution: {integrity: sha512-WoVqhFzkKra6bCwcuuIcnWIUN7sMzNAKud0G58YcgB70uJPkvaBhADTHTG70fxkye8/Mi4U6tkS5r/z8VF7ipQ==}
+  nanoraster-darwin-arm64@0.11.2:
+    resolution: {integrity: sha512-oTHQ4dmGdyqK5/eqw2RbecL+MWk4dh44aJCkDStFHCFtduMCCmMD8I66LUdnDVD9mputj9MyfSYLytjZOHzWrQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [darwin]
 
-  nanoraster-darwin-x64@0.10.0:
-    resolution: {integrity: sha512-+cSbzyWy+HVSNgoNgUynlrGmd+aslnmBBDVazfXkveLN35yZIGQrDF+4kBrvsbkSzwvFAylu/ix7qQsqZfM56g==}
+  nanoraster-darwin-x64@0.11.2:
+    resolution: {integrity: sha512-JQhalZGXRgjsstsrmgiETaWC2GtM8guKoeVvYySNYowtdzu/wX63FuDHRM7BauLIiXw3nuUSXCG4BL9APeO2+Q==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [darwin]
 
-  nanoraster-freebsd-x64@0.10.0:
-    resolution: {integrity: sha512-6V7igUtUPAsBVcrPfMV7ryuBjSPotljKXrYCev6az6tEXJJ43FkYWBII3rlZRg9XMG75JEtnhaPFsarUn9K8kA==}
+  nanoraster-freebsd-x64@0.11.2:
+    resolution: {integrity: sha512-ynHH1iOUN+ZgNYBzF4OhKRVCn3KWGrzU1t2ChtnjpO4qm2nL+m85teqcgFiKhklgQLd2rx6BdQ0U6i13FQddew==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [freebsd]
 
-  nanoraster-linux-arm-gnueabihf@0.10.0:
-    resolution: {integrity: sha512-Fh1CvJnFWm1Y1jlhUl5N5sAarBXf4Fx0j8lYVPBfV1ul5TKpNupoaSuRTg0GUwqo2oMX3015EVMzuzy7R6RXUQ==}
+  nanoraster-linux-arm-gnueabihf@0.11.2:
+    resolution: {integrity: sha512-+UUozpLc+y8C5api9Y7WetOpKCdu6oO6pV5tfonGqTplJ8hUdGKnqxyfkLz/y8UgBEAz4quLSPw2I6hf0jZfkQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm-musleabihf@0.10.0:
-    resolution: {integrity: sha512-Dg+8KOjNK4ypK36t4MR1ZsX6Ga2vA4EfwQB3PpmuYQHnC8NG1hqO9y+esqNvnUthcRf85NRtg8ahUep90qFdQw==}
+  nanoraster-linux-arm-musleabihf@0.11.2:
+    resolution: {integrity: sha512-hmUl9KjoFiQISRt5witA8K727N4wsWJktGozVh4VoGEPVS370voXtEbugCHY9EYpWAl9/CSaI8kP2jFhKbJkjg==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm64-gnu@0.10.0:
-    resolution: {integrity: sha512-wZoaPan/FVvkA+hk6K9UocZ+uQqNB8Jtm0sJhgVzDZU4PfYd9RavWM7qJYXBhXP+mvXqgDMQ7Yvcs/W5/niIig==}
+  nanoraster-linux-arm64-gnu@0.11.2:
+    resolution: {integrity: sha512-Gqnjvs6vxCAM9Aj/oON5npdu7ne+flW2Ku2IT8vsmqriylDDpwBleBBsn7ag5SBmWq3kEZRPTCeUcJL0QFtwMw==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-arm64-musl@0.10.0:
-    resolution: {integrity: sha512-xNEzKuSNTBYGTI2mwMoEU1q+vZovLXomPHVQVMXGSO5RoVjXeFYSMnO8vSMEvr9vQSGCPzgE3OJWDoTJZYNTTQ==}
+  nanoraster-linux-arm64-musl@0.11.2:
+    resolution: {integrity: sha512-yFodJLzI2k6ZW3Fw3RXKwss4ntZgs1SDMCNu33IKrPpyOrfVxHed/SWHmZf7iWOXPvfTF8R83WrTRGyWa9MQyw==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-linux-ppc64-gnu@0.10.0:
-    resolution: {integrity: sha512-TjbCAqI4o8Qjj+xjARad8piTEytWt4gr/4yPqNg27qvvZcJbQbad5rR2l8JqC+M5wmOMwcYq40nBp9BgG6yQRQ==}
+  nanoraster-linux-ppc64-gnu@0.11.2:
+    resolution: {integrity: sha512-BS1sdHv9Tr4Dstmazn2pcwzAu2e+5bWgEfTVhDYS3Gr7r4O2b9dP5ZEdiVZ9qpcdjRrkrdH27eOia5E+mGxa/Q==}
     engines: {node: '>=22.13.0'}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-s390x-gnu@0.10.0:
-    resolution: {integrity: sha512-ra8k+Y1k/CBkf7uz/0m74aBLcLkCcQq1ZPbC2G+BSVj4Tq+0XoKiy5d3VRcyYkWjraRv7fPDgwyCaOApyPd28A==}
+  nanoraster-linux-s390x-gnu@0.11.2:
+    resolution: {integrity: sha512-AvzuSZ4MgkI/sDGOFTS8J5XTXR84rd2LMpZ+59qbaYaYR2uKySNAHXUUnkak+H579hI962ogjVvi3SX8vRo4wA==}
     engines: {node: '>=22.13.0'}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-gnu@0.10.0:
-    resolution: {integrity: sha512-2jdvQAm20DbAG4Z83a/em0sDRV0CyI6eiOrpFogcRiwr9EmjuTUKK0EwJYBotC/7gyZQFZ39BEdpt3Xqa+fzLQ==}
+  nanoraster-linux-x64-gnu@0.11.2:
+    resolution: {integrity: sha512-OgXhNBUxBgEnF6ucpXDPAzcoek3hYNKUNPprJiGSB7WE5bVt9OkHnBgNy6AigiU5vPOTrZhdyruv9GC3mvsrCA==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-musl@0.10.0:
-    resolution: {integrity: sha512-N1NCDccnIimBs62wh2n08ZBOCSHPk5CFMy3MJox3dqS0q22rXZLhPlhlMUcRTpwLD/p2vKhvWDi8ioXaIfHmww==}
+  nanoraster-linux-x64-musl@0.11.2:
+    resolution: {integrity: sha512-ur6CI02Brjzlvre/kHY3H/aCAcvLyHseaM7GHakH1oJhZWtTJtLqh/qDOj4/xWtj1FNGe/r3DjEYhLUseNlNSg==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-win32-arm64-msvc@0.10.0:
-    resolution: {integrity: sha512-E9CyIcImrJ9rjFO61Dha5z5nd0yy9FcueK6u+27m6cFcXvUcmWNVqSOffoUU9au1hgc/wzOubGt8OojjBL/rvQ==}
+  nanoraster-win32-arm64-msvc@0.11.2:
+    resolution: {integrity: sha512-0Nt5ExBOptfg4pUSFvfYsuQoILNEVY+QE9OhbFFZVYYvd/RYVTNRY33UDZp7lSdpCM7O6gUhn0zoKwGG+juxVw==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [win32]
 
-  nanoraster-win32-ia32-msvc@0.10.0:
-    resolution: {integrity: sha512-JDOiF6hoOzBS5HMiEr/PbOJpruCSE92bMXvg1VIbAUDAxioJo3DDUxeUicwogQfyzuM25MoDc4bqzoH+7LKlSg==}
+  nanoraster-win32-ia32-msvc@0.11.2:
+    resolution: {integrity: sha512-KldkEJQJ8xUOhmjelb0ntKF9c4d0qaRlaLFpD6nBTrqi/3JQHyn6STRsKb/0Lu8sSWe2Pyp9ZzVGLaDdRvhItQ==}
     engines: {node: '>=22.13.0'}
     cpu: [ia32]
     os: [win32]
 
-  nanoraster-win32-x64-msvc@0.10.0:
-    resolution: {integrity: sha512-1Knj4MkC2eQnfvq3jfwMSNipXmhc1d/phVvsbxECtXLETIVnBMZNHsFRZG3Eb8LHyaCHqG4IT7um1Lq+k7/ROQ==}
+  nanoraster-win32-x64-msvc@0.11.2:
+    resolution: {integrity: sha512-nPmSC99Pz5l+v+2H0oatp54ycqHUklXn4f4G8LQFrV83St9VHVudTqgmkuhj4vJTnJJQq33l4ixg4tzutiWrKA==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [win32]
 
-  nanoraster@0.10.0:
-    resolution: {integrity: sha512-UmXTVz9+7Kz8Ibjl58EVufrHFaHssudPvbtW+2/bHSk8NE2nVhZ2yK7k2r377eUWYz9DGX3JiBLLkRyxH95xQg==}
+  nanoraster@0.11.2:
+    resolution: {integrity: sha512-eN8KNRz0LyKrExktvPbh+yljkTNxcUrQbkuw2pG7mhHQOeiATkHRvFmFIY5CjK5LyssYBAXAx1HQmKvGCqSzkw==}
     engines: {node: '>=22.13.0'}
 
   nanospinner@1.2.2:
@@ -45814,71 +45816,71 @@ snapshots:
 
   nanoid@5.1.16: {}
 
-  nanoraster-android-arm-eabi@0.10.0:
+  nanoraster-android-arm-eabi@0.11.2:
     optional: true
 
-  nanoraster-android-arm64@0.10.0:
+  nanoraster-android-arm64@0.11.2:
     optional: true
 
-  nanoraster-darwin-arm64@0.10.0: {}
+  nanoraster-darwin-arm64@0.11.2: {}
 
-  nanoraster-darwin-x64@0.10.0:
+  nanoraster-darwin-x64@0.11.2:
     optional: true
 
-  nanoraster-freebsd-x64@0.10.0:
+  nanoraster-freebsd-x64@0.11.2:
     optional: true
 
-  nanoraster-linux-arm-gnueabihf@0.10.0:
+  nanoraster-linux-arm-gnueabihf@0.11.2:
     optional: true
 
-  nanoraster-linux-arm-musleabihf@0.10.0:
+  nanoraster-linux-arm-musleabihf@0.11.2:
     optional: true
 
-  nanoraster-linux-arm64-gnu@0.10.0:
+  nanoraster-linux-arm64-gnu@0.11.2:
     optional: true
 
-  nanoraster-linux-arm64-musl@0.10.0:
+  nanoraster-linux-arm64-musl@0.11.2:
     optional: true
 
-  nanoraster-linux-ppc64-gnu@0.10.0:
+  nanoraster-linux-ppc64-gnu@0.11.2:
     optional: true
 
-  nanoraster-linux-s390x-gnu@0.10.0:
+  nanoraster-linux-s390x-gnu@0.11.2:
     optional: true
 
-  nanoraster-linux-x64-gnu@0.10.0:
+  nanoraster-linux-x64-gnu@0.11.2:
     optional: true
 
-  nanoraster-linux-x64-musl@0.10.0:
+  nanoraster-linux-x64-musl@0.11.2:
     optional: true
 
-  nanoraster-win32-arm64-msvc@0.10.0:
+  nanoraster-win32-arm64-msvc@0.11.2:
     optional: true
 
-  nanoraster-win32-ia32-msvc@0.10.0:
+  nanoraster-win32-ia32-msvc@0.11.2:
     optional: true
 
-  nanoraster-win32-x64-msvc@0.10.0:
+  nanoraster-win32-x64-msvc@0.11.2:
     optional: true
 
-  nanoraster@0.10.0:
+  nanoraster@0.11.2:
     optionalDependencies:
-      nanoraster-android-arm-eabi: 0.10.0
-      nanoraster-android-arm64: 0.10.0
-      nanoraster-darwin-arm64: 0.10.0
-      nanoraster-darwin-x64: 0.10.0
-      nanoraster-freebsd-x64: 0.10.0
-      nanoraster-linux-arm-gnueabihf: 0.10.0
-      nanoraster-linux-arm-musleabihf: 0.10.0
-      nanoraster-linux-arm64-gnu: 0.10.0
-      nanoraster-linux-arm64-musl: 0.10.0
-      nanoraster-linux-ppc64-gnu: 0.10.0
-      nanoraster-linux-s390x-gnu: 0.10.0
-      nanoraster-linux-x64-gnu: 0.10.0
-      nanoraster-linux-x64-musl: 0.10.0
-      nanoraster-win32-arm64-msvc: 0.10.0
-      nanoraster-win32-ia32-msvc: 0.10.0
-      nanoraster-win32-x64-msvc: 0.10.0
+      nanoraster-android-arm-eabi: 0.11.2
+      nanoraster-android-arm64: 0.11.2
+      nanoraster-darwin-arm64: 0.11.2
+      nanoraster-darwin-x64: 0.11.2
+      nanoraster-freebsd-x64: 0.11.2
+      nanoraster-linux-arm-gnueabihf: 0.11.2
+      nanoraster-linux-arm-musleabihf: 0.11.2
+      nanoraster-linux-arm64-gnu: 0.11.2
+      nanoraster-linux-arm64-musl: 0.11.2
+      nanoraster-linux-ppc64-gnu: 0.11.2
+      nanoraster-linux-s390x-gnu: 0.11.2
+      nanoraster-linux-x64-gnu: 0.11.2
+      nanoraster-linux-x64-musl: 0.11.2
+      nanoraster-win32-arm64-msvc: 0.11.2
+      nanoraster-win32-ia32-msvc: 0.11.2
+      nanoraster-win32-x64-msvc: 0.11.2
 
   nanospinner@1.2.2:
     dependencies:

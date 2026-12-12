@@ -287,6 +287,73 @@ describe('JSON Schema parameter declaration adapter', () => {
     });
   });
 
+  it('should project a homogeneous tuple, and one with a matching rest, to the same exact binding template', () => {
+    const angle = {
+      type: 'number',
+      'x-tau-unit': 'deg',
+      'x-tau-quantity-kind': 'http://qudt.org/vocab/quantitykind/PlaneAngle',
+      'x-tau-space': 'linear',
+    } as const;
+    const stop = {
+      type: 'object',
+      properties: { offset: { ...angle, 'x-tau-unit': '1' }, color: { type: 'string' } },
+      additionalProperties: false,
+    } as const;
+    const declaration = projectJsonSchemaToParameterDeclaration({
+      ...identity,
+      defaults: {
+        size: [10, 20],
+        stops: [
+          { offset: 0, color: 'a' },
+          { offset: 1, color: 'b' },
+        ],
+      },
+      schema: {
+        type: 'object',
+        properties: {
+          size: { type: 'array', items: [angle, angle], minItems: 2, maxItems: 2 },
+          stops: { type: 'array', items: [stop, stop], additionalItems: stop, minItems: 2 },
+        },
+      },
+    });
+
+    expect(declaration.schema).toMatchObject({
+      properties: {
+        size: { items: { type: 'double', ucumUnit: 'deg' } },
+        stops: { items: { properties: { offset: { ucumUnit: '1' } } } },
+      },
+    });
+    expect(declaration.schema['properties']).not.toHaveProperty(['stops', 'additionalItems']);
+    expect(declaration.bindings).toEqual({
+      '/size/*': { quantityKind: 'http://qudt.org/vocab/quantitykind/PlaneAngle', space: 'linear' },
+      '/stops/*/offset': { quantityKind: 'http://qudt.org/vocab/quantitykind/PlaneAngle', space: 'linear' },
+    });
+  });
+
+  it('should refuse a tuple whose items or rest carry different semantics', () => {
+    const angle = {
+      type: 'number',
+      'x-tau-unit': 'deg',
+      'x-tau-quantity-kind': 'http://qudt.org/vocab/quantitykind/PlaneAngle',
+      'x-tau-space': 'linear',
+    } as const;
+    const length = { ...angle, 'x-tau-unit': 'mm', 'x-tau-quantity-kind': 'http://qudt.org/vocab/quantitykind/Length' };
+    const difference = { ...angle, 'x-tau-space': 'difference' };
+    for (const values of [
+      { type: 'array', items: [angle, length] },
+      { type: 'array', items: [angle, difference] },
+      { type: 'array', items: [angle, angle], additionalItems: length },
+    ]) {
+      expect(() =>
+        projectJsonSchemaToParameterDeclaration({
+          ...identity,
+          defaults: {},
+          schema: { type: 'object', properties: { values } },
+        }),
+      ).toThrow('NATIVE_PROJECTION_UNSUPPORTED: heterogeneous tuple items');
+    }
+  });
+
   it('should preserve compatible semantics repeated across union branches', () => {
     const length = {
       type: 'number',

@@ -73,10 +73,14 @@ const reconnectAndReport = async (client: Pick<RevisionClient, 'reconnectCheckou
     return;
   }
   const { reconnected, remaining } = outcome;
-  if (remaining === 0) {
+  if (reconnected === 0) {
+    /* Nothing left to take back is no success either: the records went before the click (W10 review). */
+    toast.warning(
+      'No branches reconnected',
+      remaining === 0 ? undefined : { description: 'Another copy of this project still uses them.' },
+    );
+  } else if (remaining === 0) {
     toast.success('Branches reconnected');
-  } else if (reconnected === 0) {
-    toast.warning('No branches reconnected', { description: 'Another copy of this project still uses them.' });
   } else {
     toast.warning(`${String(reconnected)} of ${String(reconnected + remaining)} branches reconnected`, {
       description: 'Another copy of this project still uses the rest.',

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,6 +120,22 @@ describe('native project identity', () => {
     await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).rejects.toThrow(/exceeds/u);
     await expect(readFile(join(root, '.tau/project.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
+  /* W9 review: a FIFO at the config opens without waiting for a writer and is refused as not a regular file. */
+  it.skipIf(process.platform === 'win32')(
+    'should refuse a repository config that is a FIFO without waiting for a writer',
+    async () => {
+      const root = await project();
+      await writeFile(join(root, 'tau.json'), serializeProjectManifest(declaration));
+      await mkdir(join(root, '.git'));
+      execFileSync('mkfifo', [join(root, '.git', 'config')]);
+
+      await expect(resolveNodeProjectIdentity({ workspaceRoot: root, bootstrap: true })).rejects.toThrow(
+        /regular file/u,
+      );
+      await expect(readFile(join(root, '.tau/project.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    },
+    2000,
+  );
   /* W9 review: a linked worktree's `commondir` that is there but cannot be read never falls back to the private
    * directory, whose missing config would read as no remote and mint a new id. */
   it('should write no identity when a linked worktree’s commondir exists but cannot be read', async () => {

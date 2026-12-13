@@ -52,8 +52,10 @@ const readBounded = async (path: string, maximum: number): Promise<Uint8Array<Ar
     if (entry.isSymbolicLink()) {
       throw new Error(`Project metadata must not be a symbolic link: ${path}`);
     }
+    /* Non-blocking, so a FIFO opens at once and is refused as not a regular file below instead of waiting for a
+     * writer; a regular file reads the same (W9 review). */
     // oxlint-disable-next-line eslint/no-bitwise -- combine native open flags to refuse symlink races.
-    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return undefined;

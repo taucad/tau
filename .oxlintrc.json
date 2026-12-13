@@ -1553,12 +1553,17 @@
       // `cloudProjectOf`. Row readers: the handle store, the library's stored rows and pending operations, the legacy
       // operation upgrade and the cloud intent's own record. Route keys to their kinds: `routeIdOf` and
       // `routeKeysOf`. Wire parsers: the object-store and file-manager workers' options, a supplied create id, and the
-      // agent host's project storage.
+      // agent host's project storage. Project identity W9: a row's separation mark (`working-copy-row.ts`) and the
+      // project a separation's hold names, as the revision client answers it (`held-copy-commands.ts`,
+      // `use-revision-status.ts`).
       "files": [
         "apps/libs/files-ui/src/filesystem/handle-store.ts",
+        "apps/libs/files-ui/src/filesystem/working-copy-row.ts",
+        "apps/libs/project-library/src/runtime/held-copy-commands.ts",
         "apps/libs/project-library/src/runtime/project-library-commands.ts",
         "apps/libs/project-library/src/runtime/project-library-storage.ts",
         "apps/libs/project-library/src/types/project-library.types.ts",
+        "apps/libs/revisions-ui/src/hooks/use-revision-status.ts",
         "apps/ui/app/db/indexeddb-storage.ts",
         "apps/ui/app/hooks/object-store.worker.ts",
         "apps/ui/app/lib/tau-cloud-intent.ts",

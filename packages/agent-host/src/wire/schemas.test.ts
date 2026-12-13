@@ -79,8 +79,16 @@ describe('the wire module (SC-R1, SC-R2)', () => {
   it.each(['req_0123456789ABCDEFGHijk', 'run-1', 'r'.repeat(94), `run_${'a'.repeat(22)}`])(
     'should refuse a payload whose run id is %s',
     (runId) => {
+      /* Each verb's own payload, valid with a run id, so only the swapped run id can refuse it. */
+      const payloads = {
+        steer: { chatId: 'c', message: 'm' },
+        cancel: { chatId: 'c' },
+        resume: { chatId: 'c' },
+      } as const;
       for (const verb of ['steer', 'cancel', 'resume'] as const) {
-        expect(wire.commandPayloads[verb].safeParse({ chatId: 'c', runId, message: 'm' }).success).toBe(false);
+        const parse = (id: string) => wire.commandPayloads[verb].safeParse({ ...payloads[verb], runId: id }).success;
+        expect(parse(testRunId('r')), verb).toBe(true);
+        expect(parse(runId), verb).toBe(false);
       }
     },
   );

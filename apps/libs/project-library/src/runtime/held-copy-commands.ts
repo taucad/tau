@@ -24,6 +24,7 @@ import {
 } from '@taucad/files-ui/filesystem/held-copy-rows';
 import type { HeldChoice, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import { WorkspaceDirectoryRequiredError } from '@taucad/ui-core/filesystem/workspace-errors';
+import { withNamedLock } from '@taucad/ui-core/lib/named-lock';
 import { generateProjectId, projectIdSchema as projectKeySchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import {
@@ -127,6 +128,52 @@ const namedOnDisk = async (context: HeldCopyContext, key: string): Promise<strin
   }
 };
 
+/**
+ * The lock a separation's identity write and **Keep in sync**'s choice over the mark take, across this origin's tabs
+ * (W9 review): a tab never writes the new identity once another dropped the mark, and Keep in sync never drops the mark
+ * of a separation whose identity is being written.
+ */
+const heldCopyLock = (key: string): string => `tau:held-copy:${key}`;
+
+/**
+ * Undo steps 3 and 4 of a separation whose mark was cleared after its identity was written (W9 review): the
+ * directory's identity, its chats and its library state name the project the row still names, and a library state
+ * written under a migrated row's next key is released. A row marked again meanwhile is left for that separation.
+ */
+const rollBackSeparation = async (
+  context: HeldCopyContext,
+  row: WorkingCopyRow,
+  { becomes, next }: Readonly<{ becomes: ProjectId; next: WorkingCopyId }>,
+): Promise<void> => {
+  const key = row.workingCopyId;
+  await withNamedLock(heldCopyLock(key), async () => {
+    const current = await getProjectFileSystemConfig(key);
+    if (current?.separating?.projectId === becomes) {
+      return;
+    }
+    const fileManager = await context.host.facade();
+    if ((await namedOnDisk(context, key)) === becomes) {
+      await fileManager.recordFiles.writeFile(
+        `/projects/${key}/${projectIdentityPath}`,
+        serializeProjectIdentity({ version: 1, projectId: row.projectId }),
+      );
+    }
+  });
+  const chatStore = context.host.chatStore();
+  for (const chat of (await chatStore?.getChatsForResource(key, { includeDeleted: true })) ?? []) {
+    if (chat.resourceId === becomes) {
+      // oxlint-disable-next-line no-await-in-loop -- one chat record after another, as the store writes them.
+      await chatStore?.updateChat(key, chat.id, { resourceId: row.projectId });
+    }
+  }
+  if (next === key) {
+    const worker = await context.host.readiedWorker();
+    await worker.setProjectLibraryProjectId(key, row.projectId);
+  } else {
+    await context.host.releaseCopyState(next);
+  }
+};
+
 /** Steps 3 to 6 of a separation, from a marked row; see `makeSeparateProject`. `undefined` when it was given up. */
 const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): Promise<WorkingCopyRow | undefined> => {
   const separating = row.separating!;
@@ -146,13 +193,32 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
     /* A memory row is never held (W9 review N7): no discovery pass reads it, so it is never found a byte copy, and
      * `makeSeparateProject` refuses it, so its revisions never write a hold record. A mark on one is never owed and
      * is given up, as one whose record no longer names it is: nothing is written without the H1 check. */
-    const onDisk =
-      row.backend === 'memory' ? undefined : await readSeparationOnDisk(fileManager.scopedStorage, routeLocatorOf(row));
-    if (onDisk === undefined || onDisk.gone || onDisk.separated !== becomes) {
-      await abandonWorkingCopySeparation(key, becomes);
+    /* Under the lock Keep in sync takes, and with the mark read again just before the write (W9 review): a Keep in
+     * sync chosen since this separation started dropped the mark, and nothing is written. */
+    const written = await withNamedLock(heldCopyLock(key), async () => {
+      const onDisk =
+        row.backend === 'memory'
+          ? undefined
+          : await readSeparationOnDisk(fileManager.scopedStorage, routeLocatorOf(row));
+      const current = onDisk === undefined ? undefined : await getProjectFileSystemConfig(key);
+      if (
+        onDisk === undefined ||
+        onDisk.gone ||
+        onDisk.separated !== becomes ||
+        current?.separating?.projectId !== becomes
+      ) {
+        await abandonWorkingCopySeparation(key, becomes);
+        return false;
+      }
+      await fileManager.recordFiles.writeFile(
+        identityPath,
+        serializeProjectIdentity({ version: 1, projectId: becomes }),
+      );
+      return true;
+    });
+    if (!written) {
       return undefined;
     }
-    await fileManager.recordFiles.writeFile(identityPath, serializeProjectIdentity({ version: 1, projectId: becomes }));
   }
   const chatStore = context.host.chatStore();
   for (const chat of (await chatStore?.getChatsForResource(key, { includeDeleted: true })) ?? []) {
@@ -182,8 +248,12 @@ const finishSeparation = async (context: HeldCopyContext, row: WorkingCopyRow): 
     throw new Error(`Project locator not found: ${key}`);
   }
   /* The mark was cleared meanwhile (another tab chose Keep in sync): the row still names the original, so the
-   * separation is not reported done (W9 review). */
+   * separation is not reported done, and what it wrote is undone so the directory, chats and state name the row's
+   * project again; no start would finish a separation whose mark is gone (W9 review). */
   if (separated.projectId !== becomes) {
+    await rollBackSeparation(context, row, { becomes, next }).catch((error: unknown) => {
+      console.warn('[ProjectManager] a separation kept in sync meanwhile could not be undone', error);
+    });
     throw new Error(`This copy was kept in sync while it was being separated; open it again to choose: ${key}`);
   }
   if (next !== key) {
@@ -242,6 +312,8 @@ const releaseSeparatedKey = async (context: HeldCopyContext, from: WorkingCopyId
  * its identity already does): a **Keep in sync** chosen since restored the original's cloud remote, and a directory
  * named for a new project with that remote would sync into the original. Such a separation, or one whose directory
  * is gone, is given up instead: the mark is cleared, and the row keeps its project, its key and its device state.
+ * Step 3's check and write run under a lock Keep in sync's drop of the mark also takes; a mark cleared after the write
+ * anyway (another client's Keep in sync) undoes steps 3 and 4, so no store names a project the row does not.
  *
  * @param context - The commands' host and row note.
  * @param routeKey - The copy's route key.
@@ -392,13 +464,16 @@ export const keepInSync = async (
   releaseHold: () => Promise<void>,
 ): Promise<void> => {
   const { routeId } = await resolveRouteKeys(routeKey);
-  const row = await getProjectFileSystemConfig(routeId);
-  const marked = row?.separating;
   /* A separation whose identity is written already is past the choice: its mark stays for the next start to finish,
-   * and the revision client refuses this release (W9 review). */
-  if (marked !== undefined && (await namedOnDisk(context, routeId)) !== marked.projectId) {
-    await abandonWorkingCopySeparation(routeId, marked.projectId);
-  }
+   * and the revision client refuses this release (W9 review). Read and dropped under the lock a separation's identity
+   * write takes, so the two never interleave. */
+  await withNamedLock(heldCopyLock(routeId), async () => {
+    const current = await getProjectFileSystemConfig(routeId);
+    const marked = current?.separating;
+    if (marked !== undefined && (await namedOnDisk(context, routeId)) !== marked.projectId) {
+      await abandonWorkingCopySeparation(routeId, marked.projectId);
+    }
+  });
   await releaseHold();
   try {
     await keepWorkingCopyInSync(routeId);

@@ -581,6 +581,9 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
           return [];
         },
         readFile: async (path: string) => {
+          if (path === holdPath) {
+            separation.crash('hold read');
+          }
           const text = files.get(path);
           if (text === undefined) {
             throw missing();
@@ -753,18 +756,59 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     expect(copy.registry.sent).toEqual([{ type: 'close', projectId: p1, reason: 'user' }]);
   });
 
-  /* W9 review: another tab chose Keep in sync between the hold check and the row's write; the mark is gone. */
-  it('should not report a separation done when its row was kept in sync meanwhile', async () => {
+  /* W9 review: another tab chose Keep in sync after the identity was written and before the row's write; the mark is
+   * gone, so what the separation wrote is undone and every store names the row's project again. */
+  it.each([
+    ['a minted row', minted, minted],
+    ['a migrated row', migrated, fresh],
+  ])(
+    'should not report a separation done when %s was kept in sync meanwhile, and undo what it wrote',
+    async (_name, routeId, next) => {
+      const copy = separateWith(routeId);
+      separation.meanwhile.set('row', () => {
+        const { separating: _mark, ...kept } = separation.rows.get(routeId)!;
+        separation.rows.set(routeId, kept as ModelRow);
+      });
+
+      await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+
+      expect([...separation.rows.values()]).toEqual([
+        expect.objectContaining({ workingCopyId: routeId, projectId: p1 }),
+      ]);
+      expect(copy.registry.sent).toEqual([]);
+      expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
+      expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+      expect(copy.states.get(routeId)).toMatchObject({ projectId: p1 });
+      if (next === routeId) {
+        expect(copy.released).toEqual([]);
+      } else {
+        /* The state written under the next key goes; the row never moved there. */
+        expect(copy.states.has(next)).toBe(false);
+        expect(copy.released).toEqual([next]);
+      }
+      /* Nothing is left for a start to finish or release. */
+      await copy.commands.resumeSeparations();
+      expect(separation.rows.get(routeId)).toMatchObject({ projectId: p1 });
+      expect(copy.files.get(`/projects/${routeId}/.tau/project.json`)).toBe(identityOf(p1));
+    },
+  );
+
+  /* W9 review: the mark is read again just before the identity's write, after the hold record's check. */
+  it('should write no identity when Keep in sync dropped the mark after the hold record was read', async () => {
     const copy = separateWith(minted);
-    separation.meanwhile.set('row', () => {
+    separation.meanwhile.set('hold read', () => {
       const { separating: _mark, ...kept } = separation.rows.get(minted)!;
       separation.rows.set(minted, kept as ModelRow);
     });
 
-    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow('kept in sync');
+    await expect(copy.commands.makeSeparateProject(p1, copy.holdRevisions)).rejects.toThrow(
+      'no longer being separated',
+    );
 
+    expect(copy.files.get(`/projects/${minted}/.tau/project.json`)).toBe(identityOf(p1));
+    expect([...copy.chats.values()].map((chat) => chat.resourceId)).toEqual([p1, p1]);
+    expect(copy.states.get(minted)).toMatchObject({ projectId: p1 });
     expect(separation.rows.get(minted)).toMatchObject({ projectId: p1 });
-    expect(copy.registry.sent).toEqual([]);
   });
 
   it('should move a migrated copy to a minted key with its library state and layout, and release the old key (I15)', async () => {

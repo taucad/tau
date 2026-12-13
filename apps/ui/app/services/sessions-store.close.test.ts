@@ -11,6 +11,7 @@
  * through the session; and the connector's release on the close and on an eviction.
  */
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -75,7 +76,7 @@ const edited = { kind: 'group', tabs: [{ kind: 'pane', pane: 'details' }] } as c
 const log: string[] = [];
 
 /** One project's runtime: a real `createProjectRuntime` over an in-memory layout record and its watch. */
-const buildRuntime = (projectId: string, clock: StepClock) => {
+const buildRuntime = (projectId: WorkingCopyId, clock: StepClock) => {
   let bytes = encoder.encode(workbenchRecords.layout.serialize(stored));
   const listeners = new Set<(event: WatchEvent) => void>();
   const files = {

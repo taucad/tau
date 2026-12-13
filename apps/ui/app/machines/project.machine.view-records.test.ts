@@ -12,6 +12,7 @@ import { createActor, createCallbackLogic } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import { projectMachine } from '#machines/project.machine.js';
 import type { ProjectContext, ViewRecordSessionActorInput } from '#machines/project.machine.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory } from '#types/runtime-client.alias.js';
 import { readRecordIssues } from '#workbench-records/record-issues.js';
 import { createViewRecordPorts, startViewRecordSession } from '#workbench-records/view-record-session.js';
@@ -77,7 +78,7 @@ function startProject() {
     }),
     {
       input: {
-        routeKey: projectId,
+        routeKey: routeKeyFixture(projectId),
         shouldLoadModelOnStart: false,
         fileManagerRef: mock<ProjectContext['fileManagerRef']>({ send: vi.fn() }),
         fileSystemRoot: `/projects/${projectId}`,

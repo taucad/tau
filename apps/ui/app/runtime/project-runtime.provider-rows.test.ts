@@ -54,6 +54,7 @@ import {
   selectManifestObservationError,
 } from '#runtime/project-runtime.js';
 import type { ProjectChildInput, ProjectRuntimeFileManager } from '#runtime/project-runtime.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
@@ -153,7 +154,7 @@ describe('the manifest observation, as the provider drove it', () => {
           projectId,
           profile: 'shared',
           project: {
-            routeKey: projectId,
+            routeKey: routeIdOf(projectId),
             fileManagerRef: fileManagerOver(content),
             fileSystemRoot: '/',
             kernelOptionsFactory: vi.fn(),

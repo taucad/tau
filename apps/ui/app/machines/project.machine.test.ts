@@ -12,6 +12,8 @@ import {
 } from '@taucad/viewer/machines/model-interaction.machine';
 import type { ProjectContext, ProjectLoadInput, ProjectRetrievedEvent } from '#machines/project.machine.js';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
@@ -51,7 +53,7 @@ function createTestActor(options?: {
   writeResult?: (input: { project: Project; repair?: boolean }) => Promise<void>;
   shouldAutoLoad?: boolean;
   shouldLoadModelOnStart?: boolean;
-  projectId?: string;
+  routeKey?: WorkingCopyId;
   stage?: Record<string, Uint8Array<ArrayBuffer>>;
 }) {
   const loadResult = options?.loadResult ?? stubProject;
@@ -89,7 +91,7 @@ function createTestActor(options?: {
 
   return createActor(machine, {
     input: {
-      routeKey: options?.projectId ?? 'test-project',
+      routeKey: options?.routeKey ?? routeKeyFixture('test-project'),
       shouldLoadModelOnStart: options?.shouldLoadModelOnStart ?? false,
       fileManagerRef,
       fileSystemRoot: '/previews/test-project',
@@ -212,7 +214,7 @@ describe('projectMachine', () => {
 
     it('should await every CAD owner and fence new units without closing a sibling project', async () => {
       const actor = await startAndLoad();
-      const sibling = await startAndLoad({ projectId: 'sibling' });
+      const sibling = await startAndLoad({ routeKey: routeKeyFixture('sibling') });
       const first = createMockRuntimeClient();
       const second = createMockRuntimeClient();
       const firstClosed = Promise.withResolvers<void>();
@@ -361,7 +363,7 @@ describe('projectMachine', () => {
       const kernelOptionsFactory = createKernelOptionsFactory();
       const actor = createActor(machine, {
         input: {
-          routeKey: 'b',
+          routeKey: routeKeyFixture('b'),
           fileManagerRef,
           fileSystemRoot: '/projects/b',
           kernelOptionsFactory,
@@ -1302,7 +1304,7 @@ describe('projectMachine', () => {
       actor.send({ type: 'reloadProject' });
       await waitFor(actor, (s) => s.matches({ ready: {} }));
 
-      expect(actor.getSnapshot().context.routeKey).toBe('test-project');
+      expect(actor.getSnapshot().context.routeKey).toBe(routeKeyFixture('test-project'));
       expect(actor.getSnapshot().context.project?.name).toBe('Reloaded');
       expect(actor.getSnapshot().context.geometryUnits.get('old.ts')).toBe(geometryUnit);
       expect(actor.getSnapshot().context.viewGraphics.get('old-view')).toBe(viewGraphics);
@@ -1357,10 +1359,10 @@ describe('projectMachine', () => {
   // =========================================================================
   describe('context initialization', () => {
     it('should initialize with correct defaults', () => {
-      const actor = createTestActor({ projectId: 'init-test' });
+      const actor = createTestActor({ routeKey: routeKeyFixture('init-test') });
       actor.start();
       const { context } = actor.getSnapshot();
-      expect(context.routeKey).toBe('init-test');
+      expect(context.routeKey).toBe(routeKeyFixture('init-test'));
       expect(context.project).toBeUndefined();
       expect(context.error).toBeUndefined();
       expect(context.isLoading).toBe(true);

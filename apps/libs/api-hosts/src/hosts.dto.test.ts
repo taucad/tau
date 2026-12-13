@@ -19,6 +19,14 @@ describe('cloud host DTOs', () => {
     },
   );
 
+  /* The old `z.string().trim()` was the label fields' pattern, not a contract: no client pads the id it minted, and
+     every other id entry is strict, so a padded id is refused like any other non-canonical spelling (ID1). */
+  it('refuses a project id with surrounding whitespace rather than trimming it', () => {
+    const projectId = generateProjectId();
+
+    expect(createCloudHostSchema.safeParse({ projectId: ` ${projectId} ` }).success).toBe(false);
+  });
+
   it('refuses a run frame that names something other than a project id', () => {
     const frame = {
       v: 1,

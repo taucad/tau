@@ -62,8 +62,8 @@ Manifest exports are available from `@taucad/project-core`. Identity lifecycle A
 
 Private Tau consumers forward these exports to this authority rather than defining another schema.
 Parsing validates the supplied manifest bytes. It does not obtain source files, establish export or
-provider identity, or execute geometry. It mints no ids: a host generates a project id and this package's schema
-validates it.
+provider identity, or execute geometry. Each id kind it declares is minted only by its `generate…` function,
+which parses what it generates.
 
 `@taucad/project-core/project-id` declares a project directory's two keys as id kinds (`@taucad/ids`); `projectIdSchema` is also exported from the root:
 
@@ -73,6 +73,14 @@ validates it.
 | `WorkingCopyId`, `workingCopyIdSchema` | A device's own key for one project directory (`wc_` keys) and its schema, which refuses a project id.       |
 | `migratedWorkingCopyId`                | The one named conversion: a row carried over from before working copies keeps its project id as its key.    |
 | `workingCopyKeysSchema`                | Re-validates a stored row's two keys together: a minted key, or the row's own project id on a migrated row. |
+
+`@taucad/project-core/publication-id` declares the cloud's publication and share kinds, each under its own prefix:
+
+| Exports                                                                              | Purpose                                                    |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `PublicationId`, `publicationIdSchema`, `generatePublicationId`                      | One version of a project shown at its link (`pub_`).       |
+| `ProjectShareId`, `projectShareIdSchema`, `generateProjectShareId`                   | A project's one stable cloud link (`shr_`).                |
+| `ProjectShareAccessId`, `projectShareAccessIdSchema`, `generateProjectShareAccessId` | An exact-email invitation to open a private link (`sga_`). |
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.
 

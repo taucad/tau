@@ -6,6 +6,7 @@ const baseConfig: UserConfig = {
     'src/index.ts',
     'src/identity.ts',
     'src/project-id.ts',
+    'src/publication-id.ts',
     'src/revision-id.ts',
     'src/checkout-id.ts',
     'src/cloud-path.ts',

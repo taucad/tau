@@ -684,9 +684,11 @@ describe('a working copy beside its project', () => {
     const heldNow = vi.fn();
     const opened: WorkingCopyOpened[] = [];
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { files, actors } = open(root, { onCloudHeld: heldNow, onOpened: (facts) => opened.push(facts) });
+    /* Written before the actors exist, so no open they start reads the copy before. */
+    const files = new NodeFsProvider(root);
     await files.writeFile(cloudHoldPath, JSON.stringify({ version: 1 }));
     await files.writeFile('.git/ops-devices.json', '{');
+    const { actors } = open(root, { onCloudHeld: heldNow, onOpened: (facts) => opened.push(facts) });
 
     await run(actors.remote.readRemote, { projectId }).catch(() => undefined);
 

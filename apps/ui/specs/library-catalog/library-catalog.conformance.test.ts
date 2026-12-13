@@ -158,6 +158,8 @@ const listingOf = (roots: readonly string[]): ProjectDiscoveryResult =>
 /** The model's `"create"` and `"delete"` rows, as the journal holds a create and a permanent delete. */
 const rowInput = (operationId: string, name: string, kind: string): RecoveryRowInput => ({
   operationId,
+  /* The model's rows are migrated copies: a row's route is its project id's key. */
+  routeId: keyOf(name),
   projectId: idOf(name),
   kind: kind === 'create' ? 'create' : 'permanent-delete',
   storage: { backend: 'indexeddb', providerBasePath: idOf(name) },
@@ -277,7 +279,7 @@ const start = (initial: SpecState) => {
     access.send(event);
   });
   recovery.on('rowStarted', (event) => {
-    access.send({ type: 'recoveryStarted', projectId: event.projectId });
+    access.send({ type: 'recoveryStarted', routeId: event.routeId });
   });
   recovery.on('rowSettled', () => {
     discovery.send({ type: 'invalidated' });

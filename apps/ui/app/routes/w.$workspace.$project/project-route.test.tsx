@@ -1,5 +1,6 @@
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -79,6 +80,9 @@ const resolveFocusedChat = (projectId: WorkingCopyId, chatId: string): void => {
 
 const projectA = routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa');
 const projectB = routeIdOf('proj_bbbbbbbbbbbbbbbbbbbbb');
+/* The projects the two migrated routes hold: each route's key is its project id's. */
+const projectIdOfA = projectIdSchema.parse(projectA);
+const projectIdOfB = projectIdSchema.parse(projectB);
 const projectC = routeIdOf('proj_ccccccccccccccccccccc');
 
 let currentProjectId: WorkingCopyId = projectA;
@@ -1324,7 +1328,8 @@ describe('project route session identity', () => {
         status: 'recovering',
         recovery: {
           operationId: 'req_recovery',
-          projectId: projectB,
+          routeId: projectB,
+          projectId: projectIdOfB,
           kind: 'create',
           storage: { backend: 'opfs', providerBasePath: '/pending' },
           status: 'recovering',
@@ -1337,7 +1342,8 @@ describe('project route session identity', () => {
         status: 'recovery-failed',
         recovery: {
           operationId: 'req_recovery',
-          projectId: projectB,
+          routeId: projectB,
+          projectId: projectIdOfB,
           kind: 'create',
           storage: { backend: 'opfs', providerBasePath: '/pending' },
           status: 'failed',
@@ -1671,7 +1677,8 @@ describe('A0.2 route gate rows', () => {
           status: 'recovering',
           recovery: {
             operationId: 'req_recovery',
-            projectId: projectA,
+            routeId: projectA,
+            projectId: projectIdOfA,
             kind: 'create',
             storage: { backend: 'opfs', providerBasePath: '/pending' },
             status: 'recovering',
@@ -1688,7 +1695,8 @@ describe('A0.2 route gate rows', () => {
           status: 'recovery-failed',
           recovery: {
             operationId: 'req_recovery',
-            projectId: projectA,
+            routeId: projectA,
+            projectId: projectIdOfA,
             kind: 'create',
             storage: { backend: 'opfs', providerBasePath: '/pending' },
             status: 'failed',

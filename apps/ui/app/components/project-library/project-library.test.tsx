@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { projectIdSchema, projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
+import { migratedWorkingCopyId, projectIdSchema, projectToManifest, projectManifestSchemaUrl } from '@taucad/types';
 import { ProjectLibrary } from '#components/project-library/project-library.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as AlertDialogModule from '@taucad/ui/components/alert-dialog';
@@ -31,6 +31,7 @@ import type {
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
+const recoveryProject = projectIdSchema.parse('proj_recovery000000000000');
 
 const routerContent = createContext<React.ReactNode>(null);
 
@@ -782,7 +783,8 @@ describe('ProjectLibrary', () => {
       recoveries: [
         {
           operationId: 'req_recovery',
-          projectId: 'proj_recovery',
+          routeId: migratedWorkingCopyId(recoveryProject),
+          projectId: recoveryProject,
           kind: 'create',
           storage: { backend: 'opfs', providerBasePath: '/recovery' },
           status: 'recovering',
@@ -1139,7 +1141,8 @@ describe('ProjectLibrary', () => {
       recoveries: [
         {
           operationId: 'req_recovery',
-          projectId: 'proj_recovery',
+          routeId: migratedWorkingCopyId(recoveryProject),
+          projectId: recoveryProject,
           kind: 'create',
           storage: { backend: 'opfs', providerBasePath: '/gearbox-alpha-2' },
           status: 'failed',

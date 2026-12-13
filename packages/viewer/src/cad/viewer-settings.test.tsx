@@ -848,9 +848,9 @@ describe('ViewerSettings on a phone', () => {
     // label; no card holds another.
     const sections = [...drawer.querySelectorAll<HTMLElement>('[data-slot=dropdown-menu-drawer-section]')];
     expect(sections.map((section) => section.querySelector('[data-slot=dropdown-menu-label]')?.textContent)).toEqual([
-      'Model',
       'Viewport',
       'Rendering',
+      'Model',
     ]);
     const cards = sections.map((section) =>
       section.querySelector<HTMLElement>('[data-slot=dropdown-menu-drawer-card]'),
@@ -858,8 +858,9 @@ describe('ViewerSettings on a phone', () => {
     expect(
       drawer.querySelector('[data-slot=dropdown-menu-drawer-card] [data-slot=dropdown-menu-drawer-card]'),
     ).toBeNull();
-    expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
-    expect(cards[2]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
+    expect(cards[0]).toContainElement(within(drawer).getByRole('switch', { name: 'Grid' }));
+    expect(cards[1]).toContainElement(within(drawer).getByRole('button', { name: 'Kernel settings, Defaults' }));
+    expect(cards[2]).toContainElement(within(drawer).getByRole('switch', { name: 'Surfaces' }));
   });
 
   it('should type a field of view and commit it with Enter (OP86)', async () => {

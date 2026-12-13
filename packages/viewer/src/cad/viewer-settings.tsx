@@ -781,49 +781,9 @@ export function ViewerSettings({
           isClosingFromPointerRef.current = false;
         }}
       >
-        {!is2dGeometry &&
-          viewerSettingsSection({
-            isFirst: true,
-            label: 'Model',
-            children: (
-              <>
-                <DropdownMenuSwitchItem
-                  icon={<Box />}
-                  description={sourceLine(marks['display.surfaces'])}
-                  isChecked={enableSurfaces}
-                  onIsCheckedChange={handlers.surfaces}
-                >
-                  Surfaces
-                </DropdownMenuSwitchItem>
-                <DropdownMenuSwitchItem
-                  icon={<Spline />}
-                  description={sourceLine(marks['display.lines'])}
-                  isChecked={enableLines}
-                  onIsCheckedChange={handlers.lines}
-                >
-                  Edges
-                </DropdownMenuSwitchItem>
-                <DropdownMenuSwitchItem
-                  icon={<Sparkles />}
-                  description={sourceLine(
-                    marks['display.matcap'],
-                    `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
-                  )}
-                  isChecked={enableMatcap}
-                  onIsCheckedChange={handlers.matcap}
-                >
-                  Matcap{' '}
-                  <InfoTooltip>
-                    A material that gives models a consistent appearance independent of scene lighting.
-                    <br /> Rendering performance is improved with this enabled.
-                  </InfoTooltip>
-                </DropdownMenuSwitchItem>
-              </>
-            ),
-          })}
         {viewerSettingsSection({
           label: 'Viewport',
-          isFirst: is2dGeometry,
+          isFirst: true,
           children: (
             <>
               {/* A phone's viewer draws no view cube, so it offers no switch for one. */}
@@ -897,6 +857,46 @@ export function ViewerSettings({
             </>
           ),
         })}
+        {/* Model comes last: it is changed rarely, the viewport and rendering often. */}
+        {!is2dGeometry &&
+          viewerSettingsSection({
+            label: 'Model',
+            children: (
+              <>
+                <DropdownMenuSwitchItem
+                  icon={<Box />}
+                  description={sourceLine(marks['display.surfaces'])}
+                  isChecked={enableSurfaces}
+                  onIsCheckedChange={handlers.surfaces}
+                >
+                  Surfaces
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Spline />}
+                  description={sourceLine(marks['display.lines'])}
+                  isChecked={enableLines}
+                  onIsCheckedChange={handlers.lines}
+                >
+                  Edges
+                </DropdownMenuSwitchItem>
+                <DropdownMenuSwitchItem
+                  icon={<Sparkles />}
+                  description={sourceLine(
+                    marks['display.matcap'],
+                    `Lighting effects are ${enableMatcap ? 'inactive' : 'active'}`,
+                  )}
+                  isChecked={enableMatcap}
+                  onIsCheckedChange={handlers.matcap}
+                >
+                  Matcap{' '}
+                  <InfoTooltip>
+                    A material that gives models a consistent appearance independent of scene lighting.
+                    <br /> Rendering performance is improved with this enabled.
+                  </InfoTooltip>
+                </DropdownMenuSwitchItem>
+              </>
+            ),
+          })}
         {isDrawer ? undefined : (
           <ResetViewerSettingsItem isChanged={viewerReset.isChanged} onReset={viewerReset.reset} />
         )}

@@ -29,6 +29,8 @@ import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@ta
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
+import { forgetWorkingCopies, rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
+import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 
 /* Project ids, as the quiescence reads parse them into their copy's key (project identity W3). */
 const p1 = examplePrefixedId(idPrefix.project, 'p1');
@@ -1236,5 +1238,69 @@ describe('ProjectCommands held copies of a copied folder (project identity W9, O
       }),
     ).rejects.toThrow('CLOUD_UNNAMED');
     expect(separation.rows.get(a)?.['heldChoice']).toBe('keep');
+  });
+});
+
+/* W7 review (data loss): with no locator the delete targets the copy the route binds, never another copy in its place. */
+describe('ProjectCommands.permanentlyDeleteProject, by its route', () => {
+  type Host = ProjectCommandsHost<ProjectLibraryWorker, Projection>;
+  const routed = examplePrefixedId(idPrefix.workingCopy, 'routed');
+
+  afterEach(() => {
+    separation.rows = new Map();
+    forgetWorkingCopies([routed]);
+  });
+
+  const commandsOver = (relativeDirectory: string) => {
+    separation.routeId = '';
+    const row = {
+      workingCopyId: routed,
+      projectId: p1,
+      origin: 'discovered',
+      backend: 'opfs',
+      providerBasePath: 'mine',
+    } as const;
+    separation.rows = new Map([[routed, row]]);
+    /* The row as the store's own read remembers it, so the route's keys resolve. */
+    rememberWorkingCopies([row as WorkingCopyRow]);
+    const worker = mock<ProjectLibraryWorker>();
+    const abandon = vi.fn();
+    const host = mock<Host>({
+      services: { ...services },
+      whenDiscoveryReady: async () => undefined,
+      readiedWorker: async () => worker,
+      facade: async () => mock<ProjectLibraryRootFacade>(),
+      beginMutation: async () => mock<Awaited<ReturnType<Host['beginMutation']>>>({ abandon }),
+      /* The pass finds one copy of the project, at `relativeDirectory`. */
+      discover: async () => ({
+        roots: [{ status: 'complete', root: { backend: 'opfs' } }],
+        entries: [
+          {
+            status: 'valid',
+            projectId: projectIdSchema.parse(p1),
+            manifest: {
+              $schema: 'https://tau.new/schemas/tau-v1.json',
+              name: 'Copy',
+              description: '',
+              tags: [],
+              assets: {},
+            },
+            locator: { backend: 'opfs', storageRootKey: 'opfs:origin', relativeDirectory },
+          },
+        ],
+      }),
+    });
+    return { commands: new ProjectCommands(host), worker, abandon };
+  };
+
+  it('should refuse, asking which copy, when the copy the route binds is not found and another copy is', async () => {
+    const { commands, worker, abandon } = commandsOver('another-copy');
+
+    await expect(commands.permanentlyDeleteProject(routed)).rejects.toThrow(
+      'Choose which copy of the project to delete',
+    );
+
+    expect(worker.beginPermanentDeleteProject).not.toHaveBeenCalled();
+    expect(abandon).toHaveBeenCalledOnce();
   });
 });

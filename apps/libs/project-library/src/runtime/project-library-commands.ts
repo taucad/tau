@@ -1143,8 +1143,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
    * Find the one directory a permanent delete removes, and whether another copy proves that it need not be in the
    * Trash (fast-path FW3, steps 2 and 3): target, probe, then a root-status check.
    *
-   * - Target: the copy at `locator`, or with none the copy the route binds, or the only copy, from the current pass
-   *   (`discover` with `reuse`, no scan). The authority checks once more, under the project and physical locks, that it
+   * - Target: the copy at `locator`, or with none the copy the route binds, from the current pass (`discover` with
+   *   `reuse`, no scan); a route that binds no copy found deletes nothing, and the person chooses which copy. The authority checks once more, under the project and physical locks, that it
    *   still carries the id before it removes anything.
    * - Probe: every other known location of the id, the pass's copies and the route's directory together with the
    *   authority's own (`known`), each read now under the project's locks. `survives` is true only when one of them
@@ -1216,7 +1216,8 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
 
   /**
    * The occurrence a permanent delete targets in `discovery`, once its root is observed: the copy at `locator`, the
-   * copy the route binds, or the only copy.
+   * copy the route binds, or, with no route, the only copy. A route whose copy is not found deletes nothing: the
+   * person chooses which copy.
    */
   #permanentDeleteTarget(
     {
@@ -1238,10 +1239,15 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       throw new Error(`Project storage is not completely observable: ${projectId}`);
     }
     const occurrences = projectOccurrences(discovery, projectId);
+    /* With no locator, a configured route deletes only the copy it binds: when that copy is gone, the only other copy
+     * is another working copy, never a stand-in for it (W7 review). The only copy stands in only with no route. */
     const target =
       locator === undefined
-        ? (occurrences.find((occurrence) => routeBindsLocator(configured, occurrence.locator)) ??
-          (occurrences.length === 1 ? occurrences[0] : undefined))
+        ? configured === undefined
+          ? occurrences.length === 1
+            ? occurrences[0]
+            : undefined
+          : occurrences.find((occurrence) => routeBindsLocator(configured, occurrence.locator))
         : occurrences.find(
             (occurrence) =>
               occurrence.locator.storageRootKey === locator.storageRootKey &&

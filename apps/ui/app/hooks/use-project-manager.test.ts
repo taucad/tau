@@ -5405,18 +5405,12 @@ describe('useProjectManager.createProject', () => {
     expect(mockCompletePending).toHaveBeenCalledWith(pendingPermanentDelete.operationId);
   });
 
-  it('journals the freshly discovered locator instead of stale persisted configuration', async () => {
+  /* W7 review (data loss): a route whose directory the pass did not find binds no copy, and the one copy the pass found
+   * may be another working copy, so nothing is deleted until the person chooses which copy. */
+  it('refuses a permanent delete whose route binds no copy the pass found, rather than deleting the only copy found', async () => {
     const movedLocator: ProjectLocator = {
       ...fakeLocator,
       relativeDirectory: 'moved-project',
-    };
-    const movedStorage: PendingProjectStorage = {
-      backend: 'opfs',
-      providerBasePath: movedLocator.relativeDirectory,
-    };
-    const movedPending: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
-      ...pendingPermanentDelete,
-      storage: movedStorage,
     };
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: fakeProjectId,
@@ -5429,26 +5423,15 @@ describe('useProjectManager.createProject', () => {
         { status: 'valid', projectId: fakeProjectId, manifest: projectToManifest(fakeProject), locator: movedLocator },
       ],
     });
-    mockGetPendingProjectOperations
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([movedPending])
-      .mockResolvedValueOnce([movedPending]);
+    mockGetPendingProjectOperations.mockResolvedValue([]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
-    await act(async () => result.current.permanentlyDeleteProject(fakeProject.id));
-
-    expect(mockBeginPermanentDeleteProject).toHaveBeenCalledWith(fakeProject.id, movedStorage, {
-      routeId: fakeProjectId,
-    });
-    expect(mockPermanentlyDeleteProjectDirectory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        routeId: fakeProjectId,
-        projectId: fakeProjectId,
-        providerBasePath: movedLocator.relativeDirectory,
-        scope: { backend: 'opfs' },
-      }),
+    await expect(result.current.permanentlyDeleteProject(fakeProject.id)).rejects.toThrow(
+      'Choose which copy of the project to delete',
     );
+
+    expect(mockBeginPermanentDeleteProject).not.toHaveBeenCalled();
+    expect(mockPermanentlyDeleteProjectDirectory).not.toHaveBeenCalled();
   });
 
   it('refuses permanent-delete admission while discovery is incomplete', async () => {

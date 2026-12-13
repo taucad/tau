@@ -28,7 +28,7 @@ export type MigrationCopy = Readonly<{
   /** The `.tau` entries it holds beside `project.json`. */
   tau: readonly string[];
   chatId: string;
-  /** Its `.git`: record devices, and whether a remote names its project's cloud repository. */
+  /** Its `.git`, a repository on an unborn `main`: record devices, and whether a remote names its project's cloud repository. */
   git?: Readonly<{ current?: readonly string[]; retired?: readonly string[]; cloudRemote?: boolean }>;
   /** In Trash by its own `.tau/library.json`. */
   inTrash?: boolean;
@@ -262,6 +262,10 @@ export const seedPreWorkingCopiesProfile = async (profile: MigrationProfile): Pr
         : write(base, at(`.tau/${entry}/.keep`), ''));
     }
     if (copy.git !== undefined) {
+      /* A repository, as every build and Git itself leave one: `HEAD` names the branch (unborn here). A `.git` with
+       * only a `config` is not one; the store does not re-initialise it, so its line stays unknown and History loads
+       * for as long as the copy is open. */
+      await write(base, at('.git/HEAD'), 'ref: refs/heads/main\n');
       const url = `https://api.example.test/v1/git/${copy.projectId}.git`;
       await write(
         base,

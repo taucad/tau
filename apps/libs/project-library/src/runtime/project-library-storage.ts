@@ -264,10 +264,10 @@ const projectLibraryFilePath = (routeKey: string): string => `/projects/${routeK
 
 const readProjectLibraryFile = async (
   client: ProjectLibraryFileClient,
-  projectId: string,
+  routeKey: WorkingCopyId,
 ): Promise<ProjectLibraryFile> => {
   try {
-    const parsed: unknown = JSON.parse(await client.readFile(projectLibraryFilePath(projectId), 'utf8'));
+    const parsed: unknown = JSON.parse(await client.readFile(projectLibraryFilePath(routeKey), 'utf8'));
     const result = projectLibraryFileSchema.safeParse(parsed);
     return result.success ? result.data : {};
   } catch {
@@ -278,13 +278,13 @@ const readProjectLibraryFile = async (
 /** Best effort: an unwritable workspace must never fail a trash or restore. */
 export const writeProjectLibraryFile = async (
   client: ProjectLibraryFileClient,
-  projectId: string,
+  routeKey: WorkingCopyId,
   content: ProjectLibraryFile,
 ): Promise<void> => {
   try {
-    await client.writeFile(projectLibraryFilePath(projectId), JSON.stringify(content));
+    await client.writeFile(projectLibraryFilePath(routeKey), JSON.stringify(content));
   } catch (error) {
-    console.warn(`[ProjectManager] failed to write ${projectLibraryFilePath(projectId)}`, error);
+    console.warn(`[ProjectManager] failed to write ${projectLibraryFilePath(routeKey)}`, error);
   }
 };
 
@@ -327,7 +327,7 @@ export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
   );
 
 /** The persisted route that binds a project id to exactly this discovered directory. */
-export const routeConfigFor = (projectId: string, locator: ProjectLocator): ProjectFileSystemConfig =>
+export const routeConfigFor = (projectId: ProjectId, locator: ProjectLocator): ProjectFileSystemConfig =>
   locator.backend === 'webaccess'
     ? {
         projectId,
@@ -415,7 +415,7 @@ export const locatorToPendingStorage = (locator: ProjectLocator): PendingProject
 /** The occurrences of a project id a pass found: its valid and route-blocked directories. */
 export type ProjectOccurrence = Extract<LibraryDiscoveryEntry, { status: 'valid' | 'route-blocked' }>;
 
-export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: string): ProjectOccurrence[] =>
+export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId: ProjectId): ProjectOccurrence[] =>
   discovery.entries.filter(
     (entry): entry is ProjectOccurrence =>
       (entry.status === 'valid' || entry.status === 'route-blocked') && entry.projectId === projectId,
@@ -494,13 +494,13 @@ export const composerAttachmentsOf = (
  */
 export const rememberChatPlacement = async (
   recordFiles: ProjectLibraryFileManager['recordFiles'],
-  { projectId, chatId, execution }: Readonly<{ projectId: string; chatId: string; execution?: CadAgentExecution }>,
+  { routeKey, chatId, execution }: Readonly<{ routeKey: WorkingCopyId; chatId: string; execution?: CadAgentExecution }>,
 ): Promise<void> => {
   const placement = chatPlacementOf(execution);
   if (placement === undefined) {
     return;
   }
-  await writeChatPlacement({ client: recordFiles, projectId, chatId, placement });
+  await writeChatPlacement({ client: recordFiles, routeKey, chatId, placement });
 };
 
 /**
@@ -808,8 +808,7 @@ export const commitPendingProjectOperation = async (
         status: 'cancelled',
         cancellation: {
           operationId: operation.operationId,
-          routeId: permanentDeleteRouteKeys(operation).routeId,
-          projectId: operation.projectId,
+          ...permanentDeleteRouteKeys(operation),
           reason: result.reason,
           unavailable: result.unavailable ?? [],
         },

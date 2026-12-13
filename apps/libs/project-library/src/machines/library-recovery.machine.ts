@@ -110,7 +110,7 @@ export type LibraryRecoveryContext = Readonly<{
   /** Mutations admitted and not yet journaled, by request id. */
   admitted: Readonly<Record<string, string>>;
   /** Mutations waiting for the gate, in arrival order. */
-  asked: ReadonlyArray<Readonly<{ requestId: string; projectId: string }>>;
+  asked: ReadonlyArray<Readonly<{ requestId: string; projectId: ProjectId }>>;
   /** The person's replays (`createProject(id)`), waiting for the loop to drain. */
   personReplays: ReadonlyArray<Readonly<{ requestId: string; row: RecoveryRowInput }>>;
   /** Another `retryRequested` arrived while a workspace check ran. */
@@ -134,7 +134,7 @@ export type LibraryRecoveryEvent =
   /** The bootstrap discovery pass failed: the next replay or mutation asks for it again (`discoveryWanted`). */
   | { type: 'discoveryFailed' }
   /** A mutation on `projectId` asks the gate (rule 4); answered `mutationAdmitted`. */
-  | { type: 'mutationAsked'; requestId: string; projectId: string }
+  | { type: 'mutationAsked'; requestId: string; projectId: ProjectId }
   /** The admitted mutation wrote its journal row and starts applying it. */
   | { type: 'mutationJournaled'; requestId: string; row: RecoveryRowInput }
   /** The admitted or waiting mutation wrote no row. */
@@ -174,7 +174,7 @@ export type LibraryRecoveryEmitted =
   | {
       type: 'rowCancelled';
       operationId: string;
-      projectId: string;
+      projectId: ProjectId;
       via: 'journal' | 'mutation' | 'person';
       cancellation: SoleCopyCancellation;
     }
@@ -182,7 +182,7 @@ export type LibraryRecoveryEmitted =
    * A row settled or was discarded: storage may have changed, so the listing owes a pass. A row whose project id does
    * not parse names none.
    */
-  | { type: 'rowSettled'; operationId: string; projectId?: string }
+  | { type: 'rowSettled'; operationId: string; projectId?: ProjectId }
   /** What this tab holds changed: the recovery projection the library shows and route access reads. */
   | { type: 'recoveriesChanged'; recoveries: readonly PendingProjectRecovery[] }
   | { type: 'mutationAdmitted'; requestId: string }
@@ -273,7 +273,7 @@ export const recoveriesOf = (context: Context): PendingProjectRecovery[] =>
  * Rule 4: a mutation on `projectId` waits while an active row or another admitted mutation holds it. A person's replay
  * still queued holds it too: its row may be one this tab has not read yet, and it must not run after a newer mutation.
  */
-const gated = (context: Context, projectId: string): boolean =>
+const gated = (context: Context, projectId: ProjectId): boolean =>
   Object.values(context.rows).some((row) => row.projectId === projectId && isActive(row)) ||
   context.personReplays.some((replay) => replay.row.projectId === projectId) ||
   Object.values(context.admitted).includes(projectId);
@@ -438,7 +438,10 @@ const readJournal = createAsyncLogic<readonly RecoveryRowInput[]>({
   },
 });
 
-const replay = createAsyncLogic<ReplayOutcome, Readonly<{ operationId: string; projectId: string }>>({
+/** A replay's input: the row's operation, and its project id when the row carries one (already parsed). */
+type ReplayInput = Readonly<{ operationId: string; projectId: ProjectId | undefined }>;
+
+const replay = createAsyncLogic<ReplayOutcome, ReplayInput>({
   run: async () => {
     throw new Error('libraryRecovery: the replay port was not provided; createLibraryRecovery provides it.');
   },
@@ -712,8 +715,9 @@ export const libraryRecoveryMachine = setup({
                 src: 'replay',
                 input: ({ context }) => ({
                   operationId: context.replay?.operationId ?? '',
+                  /* A row whose project id does not parse names none: its replay fails on its own. */
                   projectId:
-                    context.replay === undefined ? '' : (context.rows[context.replay.operationId]?.projectId ?? ''),
+                    context.replay === undefined ? undefined : context.rows[context.replay.operationId]?.projectId,
                 }),
                 onDone: settles('ReplaySettled', ({ context, event }: Done<ReplayOutcome>, enq) =>
                   loopSettled(context, event.output, enq),
@@ -927,11 +931,11 @@ export const selectRecoveries = (snapshot: LibraryRecoverySnapshot): PendingProj
   recoveriesOf(snapshot.context);
 
 /** Rule 4: whether a mutation on `projectId` would wait. */
-export const selectMutationGated = (snapshot: LibraryRecoverySnapshot, projectId: string): boolean =>
+export const selectMutationGated = (snapshot: LibraryRecoverySnapshot, projectId: ProjectId): boolean =>
   gated(snapshot.context, projectId);
 
 /** "Recovering" per project: a waiting or replaying row holds it. */
-export const selectProjectRecovering = (snapshot: LibraryRecoverySnapshot, projectId: string): boolean =>
+export const selectProjectRecovering = (snapshot: LibraryRecoverySnapshot, projectId: ProjectId): boolean =>
   Object.values(snapshot.context.rows).some((row) => row.projectId === projectId && isActive(row));
 
 /** The journal has been read. */
@@ -942,8 +946,11 @@ export const selectJournalReady = (snapshot: LibraryRecoverySnapshot): boolean =
 export type LibraryRecoveryPorts = Readonly<{
   /** The journal's rows, in stored order (`getPendingProjectOperations`). */
   readJournal: (signal: AbortSignal) => Promise<readonly RecoveryRowInput[]>;
-  /** Replay one row (`resumePendingProjectOperation` and the chat placement). A rejection is `filesystem-error`. */
-  replay: (input: Readonly<{ operationId: string; projectId: string; signal: AbortSignal }>) => Promise<ReplayOutcome>;
+  /**
+   * Replay one row (`resumePendingProjectOperation` and the chat placement). A rejection is `filesystem-error`. The
+   * row's project id is absent when it does not parse.
+   */
+  replay: (input: ReplayInput & Readonly<{ signal: AbortSignal }>) => Promise<ReplayOutcome>;
   /** The operation ids among `rows` whose workspace is present; a lapsed permission with its handle counts as present. */
   checkWorkspaces: (
     input: Readonly<{ rows: readonly RecoveryRowInput[]; signal: AbortSignal }>,
@@ -968,7 +975,7 @@ export const createLibraryRecovery = (
       readJournal: createAsyncLogic<readonly RecoveryRowInput[]>({
         run: async ({ signal }) => ports.readJournal(signal),
       }),
-      replay: createAsyncLogic<ReplayOutcome, Readonly<{ operationId: string; projectId: string }>>({
+      replay: createAsyncLogic<ReplayOutcome, ReplayInput>({
         run: async ({ input: row, signal }) => ports.replay({ ...row, signal }),
       }),
       checkWorkspaces: createAsyncLogic<readonly string[], Readonly<{ rows: readonly RecoveryRowInput[] }>>({

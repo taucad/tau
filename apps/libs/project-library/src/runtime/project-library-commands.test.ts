@@ -390,6 +390,20 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     expect(leases.released).toBe(1);
   });
 
+  it("should lease a minted copy's chat logs under its route key, as its chat writers lead them", async () => {
+    /* A minted copy of p1: its key is not its project id, and its writers take each chat's lock under the key. */
+    const minted = examplePrefixedId(idPrefix.workingCopy, 'leased');
+    separation.routeId = minted;
+    try {
+      logs.set('c1', logWithRun(true));
+      const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
+      await expect(library.commands.verifyProjectQuiescent(routeIdOf(minted))).resolves.toBeUndefined();
+      expect(leases.taken).toEqual([{ projectId: minted, chatIds: ['c1'] }]);
+    } finally {
+      separation.routeId = '';
+    }
+  });
+
   it('should refuse a project with no live session whose chat log holds a run that has not ended', async () => {
     logs.set('c1', logWithRun(false));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);

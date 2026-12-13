@@ -4,6 +4,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectLocator } from '@taucad/filesystem';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /* A served page: the daemon's node host, whose Home is browser storage. */
 vi.mock('@taucad/files-ui/filesystem/node-host', async (importOriginal) => ({
@@ -21,10 +24,12 @@ const served: ProjectLocator = {
   path: '/tmp',
 };
 
+const projectA = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'a'));
+
 describe('the served root on a served page (served-folder TS-3)', () => {
   it('binds a project under the served root by the root’s path', () => {
-    expect(routeConfigFor('project-a', served)).toEqual({
-      projectId: 'project-a',
+    expect(routeConfigFor(projectA, served)).toEqual({
+      projectId: projectA,
       backend: 'node',
       path: '/tmp',
       providerBasePath: 'tau-av4-ws-a',

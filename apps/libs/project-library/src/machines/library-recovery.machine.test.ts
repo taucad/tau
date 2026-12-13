@@ -69,7 +69,7 @@ const workspaceGone: ReplayOutcome = { status: 'failed', reason: 'workspace-unav
 const start = () => {
   const guard = guardActors({ ignore: { 'library-recovery': libraryRecoveryIgnoredEvents } });
   const readJournal = heldPort<AbortSignal, readonly RecoveryRowInput[]>();
-  const replay = heldPort<{ operationId: string; projectId: string }, ReplayOutcome>();
+  const replay = heldPort<{ operationId: string; projectId: ProjectId | undefined }, ReplayOutcome>();
   const check = heldPort<{ rows: readonly RecoveryRowInput[] }, readonly string[]>();
   const discard = heldPort<{ operationId: string }, void>();
   const actor = createLibraryRecovery({

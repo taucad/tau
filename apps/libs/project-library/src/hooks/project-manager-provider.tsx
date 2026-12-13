@@ -155,9 +155,9 @@ export function ProjectManagerProvider<
   }, [library]);
 
   const invalidateProjectedChats = useCallback(
-    (resourceId: string, chatIds: readonly string[]) => {
+    (routeKey: WorkingCopyId, chatIds: readonly string[]) => {
       for (const chatId of chatIds) {
-        invalidateChatQueries(resourceId, chatId);
+        invalidateChatQueries(routeKey, chatId);
       }
     },
     [invalidateChatQueries],

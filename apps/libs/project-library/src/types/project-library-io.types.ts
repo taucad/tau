@@ -132,7 +132,7 @@ export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'workingCopy
 /** What the object-store worker journals for a create. @public */
 export type ProjectCreationRequest = {
   manifest: ProjectManifest;
-  projectId: string;
+  projectId: ProjectId;
   /** The created copy's key, which its library row and layout are stored under (project identity W5). */
   workingCopyId: WorkingCopyId;
   /** Omitted to create the project and no chat at all (review R5). */
@@ -153,10 +153,10 @@ export type ProjectCreationRequest = {
 
 /** What the object-store worker journals for a duplicate. @public */
 export type ProjectDuplicateRequest = {
-  sourceProjectId: string;
+  sourceProjectId: ProjectId;
   /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
   sourceWorkingCopyId: WorkingCopyId;
-  targetProjectId: string;
+  targetProjectId: ProjectId;
   /** The duplicate's key, which its library row and layout are stored under. */
   targetWorkingCopyId: WorkingCopyId;
   targetManifest: ProjectManifest;
@@ -192,7 +192,7 @@ export type ProjectLibraryWorker = ProjectLibraryObjectStore &
     prepareProjectDuplicate: (request: ProjectDuplicateRequest) => Promise<PendingDuplicateProjectOperation>;
     /** Journal a permanent delete; `routeId` is the route it addresses, beside the project id (project identity W2). */
     beginPermanentDeleteProject: (
-      projectId: string,
+      projectId: ProjectId,
       storage: PendingProjectStorage,
       options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
     ) => Promise<string>;

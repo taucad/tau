@@ -1040,7 +1040,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
       return { leaseSettledChatLogs };
     });
     return leaseSettledChatLogs({
-      projectId: routeKey,
+      routeKey,
       chats,
       readLog: async (chatId) =>
         this.#host.readChats(async (source) => source.readChatLog(routeId, chatId), routeId, { retry: false }),
@@ -1529,7 +1529,7 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     if (operation.chat !== undefined) {
       /* Device state of the working copy, by its row's key. */
       await rememberChatPlacement(fileManager.recordFiles, {
-        projectId: operation.library.workingCopyId,
+        routeKey: operation.library.workingCopyId,
         chatId: operation.chat.id,
         execution: seededActiveExecution,
       });

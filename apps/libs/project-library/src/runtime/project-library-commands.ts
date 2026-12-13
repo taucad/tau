@@ -815,9 +815,14 @@ export class ProjectCommands<ObjectStore extends ProjectLibraryWorker = ProjectL
     return held.makeSeparateProject(this.#heldCopyContext(), routeKey, holdRevisions);
   };
 
-  /** Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`. */
-  public readonly resumeSeparations = async (): Promise<void> => {
+  /**
+   * Finish what a crash left of **Make a separate project** (W9), at the library's start; see `held-copy-commands.ts`.
+   *
+   * @param signal - The library's lifetime: one stopped while the commands load resumes nothing, and the abort is thrown.
+   */
+  public readonly resumeSeparations = async (signal?: AbortSignal): Promise<void> => {
     const held = await this.#heldCopyCommands();
+    signal?.throwIfAborted();
     await held.resumeSeparations(this.#heldCopyContext());
   };
 

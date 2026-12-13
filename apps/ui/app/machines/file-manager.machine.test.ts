@@ -839,7 +839,9 @@ describe('fileManagerMachine', () => {
     });
 
     actor.getSnapshot().context.openFileSystemBridge?.('/projects/project-a', 'working-copy');
-    expect(() => actor.getSnapshot().context.openComputeStorePort?.('workspace-candidate')).toThrow(/authority/);
+    expect(() => actor.getSnapshot().context.openComputeStorePort?.(routeKeyFixture('workspace-candidate'))).toThrow(
+      /authority/,
+    );
     actor.getSnapshot().context.openComputeStorePort?.(routeKeyFixture('project-a'));
 
     /* The envelope always carries the consumer the caller named (W2, CI2). */

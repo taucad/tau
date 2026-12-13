@@ -9,6 +9,7 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { StandaloneProject } from '#runtime/standalone-project-port.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 /* No project route: the owned preview's path (`/w/:workspace/:project/preview`) publishes no route state. */
 vi.mock('#routes/w.$workspace.$project/project-route-state.js', () => ({
@@ -46,7 +47,7 @@ describe('useFocusedProjectSession on the owned preview route (A11)', () => {
 
     /* The shell only hands these on; the hook reads neither. */
     const preview: StandaloneProject = {
-      projectId: 'proj_preview',
+      projectId: routeKeyFixture('preview'),
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the hook hands the file manager on unread, so any started actor stands in
       fileManagerRef: createActor(createMachine({ id: 'preview-files' })).start() as unknown as FileManagerRef,
       runtime: undefined,

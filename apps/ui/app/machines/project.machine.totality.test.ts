@@ -53,6 +53,7 @@ import type { Project } from '@taucad/types';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { projectEventTypes, projectIgnoredEvents, projectMachine } from '#machines/project.machine.js';
 import type { ProjectContext, ProjectEvent } from '#machines/project.machine.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
@@ -184,7 +185,7 @@ const builtInsAt = (snapshot: AnyMachineSnapshot): readonly ProjectEvent[] => {
   ]);
 };
 const input = {
-  routeKey: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  routeKey: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   shouldLoadModelOnStart: false,
   fileManagerRef: mock<ProjectContext['fileManagerRef']>(),
   fileSystemRoot: '/projects/proj_aaaaaaaaaaaaaaaaaaaaa',

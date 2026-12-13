@@ -14,6 +14,7 @@ import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { ObservationService } from '@taucad/fs-client/observation-service';
 import { sha256Bytes } from '@taucad/utils/hash';
@@ -131,6 +132,8 @@ const project = createProjectFixture({
   assets: { main: { entryPath: 'main.ts' } },
 });
 const manifestBytes = serializeProjectManifest(projectToManifest(project));
+/** The project's migrated copy: its route key is its project id (OQ3). */
+const projectRouteKey = routeIdOf(project.id);
 
 const ignore = { project: projectIgnoredEvents, editor: editorIgnoredEvents };
 
@@ -258,7 +261,7 @@ describe('createProjectRuntime', () => {
     const library = createLibrary();
     const noteCreatedEmpty = vi.fn<(routeKey: string, chatId: string) => void>();
     const { actor } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -278,7 +281,7 @@ describe('createProjectRuntime', () => {
   it('should load and start the admission fold only when given its ports, and stop it with the root (E2c)', async () => {
     const start = (admission: Parameters<typeof createProjectRuntime>[0]['admission']) =>
       createProjectRuntime({
-        projectId: project.id,
+        projectId: projectRouteKey,
         fileManager: {
           fileManagerRef: createFileManager(createContent().service),
           parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -313,7 +316,7 @@ describe('createProjectRuntime', () => {
   describe('when the admission chunk does not arrive (E2c)', () => {
     const startWithFold = () =>
       createProjectRuntime({
-        projectId: project.id,
+        projectId: projectRouteKey,
         fileManager: {
           fileManagerRef: createFileManager(createContent().service),
           parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -375,7 +378,7 @@ describe('createProjectRuntime', () => {
       const content = createContent();
       const library = createLibrary();
       const { actor, parameterService } = createProjectRuntime({
-        projectId: project.id,
+        projectId: projectRouteKey,
         fileManager: {
           fileManagerRef: createFileManager(content.service),
           parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -503,7 +506,7 @@ describe('createProjectRuntime', () => {
     const content = createContent();
     const clock = new StepClock();
     const runtime = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -594,7 +597,7 @@ describe('createProjectRuntime', () => {
         return { panelState: saved } as unknown as EditorState;
       });
       const runtime = createProjectRuntime({
-        projectId: project.id,
+        projectId: projectRouteKey,
         fileManager: {
           fileManagerRef: createFileManager(createContent().service),
           parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -704,7 +707,7 @@ describe('createProjectRuntime', () => {
       },
     };
     const runtime = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -746,7 +749,7 @@ describe('createProjectRuntime', () => {
     const viewRecordPorts = mock<ViewRecordPortsHandle>();
     viewRecordPorts.flush.mockResolvedValue(undefined);
     const runtime = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -772,7 +775,7 @@ describe('createProjectRuntime', () => {
     const guard = guardActors({ ignore });
     const content = createContent();
     const { actor } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -805,7 +808,7 @@ describe('createProjectRuntime', () => {
       close: vi.fn(async () => undefined),
     };
     const { actor, parameterService } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -835,7 +838,7 @@ describe('createProjectRuntime', () => {
     second.exists.mockResolvedValue(false);
     const parameterFiles = createPort<ParameterFilesClient>(first);
     const { actor, parameterService } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef: createFileManager(content.service), parameterFiles },
       library: createLibrary(),
       ...profileOptions('editor'),
@@ -873,7 +876,7 @@ describe('createProjectRuntime', () => {
     const content = createContent();
     const parameterFiles = createPort(mock<ParameterFilesClient>());
     const { actor } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef: createFileManager(content.service), parameterFiles },
       library: createLibrary(),
       ...profileOptions('editor'),
@@ -890,7 +893,7 @@ describe('createProjectRuntime', () => {
     const previewParameterService = mock<ParameterSetService>();
     const previewFiles = createPort(mock<ParameterFilesClient>());
     const preview = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef: createFileManager(createContent().service), parameterFiles: previewFiles },
       library: createLibrary(),
       profile: 'shared',
@@ -915,7 +918,7 @@ describe('createProjectRuntime', () => {
     const fileManagerRef = createFileManager(content.service);
     services.built.length = 0;
     const { actor, parameterService } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef, parameterFiles: fixedPort(mock<ParameterFilesClient>()) },
       library: createLibrary(),
       ...profileOptions('editor'),
@@ -951,7 +954,7 @@ describe('createProjectRuntime', () => {
     const fileManagerRef = createFileManager(content.service);
     const commits: Array<{ actor: unknown; event: unknown }> = [];
     const { actor, parameterService } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef, parameterFiles: fixedPort(mock<ParameterFilesClient>()) },
       library: createLibrary(),
       ...profileOptions('editor'),
@@ -1020,7 +1023,7 @@ describe('createProjectRuntime', () => {
     const fileManagerRef = createFileManager(content.service);
     services.built.length = 0;
     const { actor, parameterService } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: { fileManagerRef, parameterFiles: fixedPort(mock<ParameterFilesClient>()) },
       library: createLibrary(),
       profile: 'shared',
@@ -1049,7 +1052,7 @@ describe('createProjectRuntime', () => {
     const clock = new StepClock();
     const content = createContent();
     const { actor } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(content.service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),
@@ -1125,7 +1128,7 @@ describe('createProjectRuntime', () => {
         }),
     };
     const { actor } = createProjectRuntime({
-      projectId: project.id,
+      projectId: projectRouteKey,
       fileManager: {
         fileManagerRef: createFileManager(service),
         parameterFiles: fixedPort(mock<ParameterFilesClient>()),

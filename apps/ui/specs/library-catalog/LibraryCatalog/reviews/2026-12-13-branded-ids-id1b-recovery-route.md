@@ -1,6 +1,6 @@
 Branded ids ID1b review, recovery rows by route. A recovery row now names the route it holds back beside its project:
-`PendingProjectRecovery` carries `routeId: WorkingCopyId` (a delete's journaled route, a pre-W2 delete's project id
-migrated key, a create's or duplicate's library row key) and a `projectId` typed `ProjectId`. `library-recovery.machine.ts`
+`PendingProjectRecovery` carries `routeId?: WorkingCopyId` (a delete's journaled route, a pre-W2 delete's project id
+migrated key, a create's or duplicate's library row key) and a `projectId?` typed `ProjectId`. `library-recovery.machine.ts`
 carries the route on its rows, its projection and its `rowStarted` event; `project-library.ts` relays it as
 `recoveryStarted { routeId }`; `library-access.machine.ts` matches a held row (`heldRow`) and a started row
 (`recoveryStarted`) to a question by route instead of comparing the journal's project id with the question's route key.
@@ -13,8 +13,15 @@ project id's key: for those the new match keys on the same value the old one did
 before, the alphabet and the machines' states are unchanged, and no action, guard, invariant or verdict of
 LibraryCatalog.tla changes.
 
+A journal row whose keys do not parse (a legacy delete whose id is not a project id, or a corrupt route) is read without
+the throw that took the whole journal read down: its `routeId`, and its `projectId` when that does not parse either, are
+absent, so `rowStarted`, `recoveryStarted` and `rowSettled` carry them optionally, `heldRow` and `recoveryStarted` match
+no route for it, and `rowCancelled` names the cancellation's own project id (the same value for every row that can be
+cancelled). Such a row lists, fails its own replay and can be discarded; it is outside the model's `p`, and its absent
+keys equal no question's route or project, so no action, guard or verdict changes.
+
 ```sha256
-4c634f1703f346beacf00ff22bfe7111a75769a1089133d1b006735ca04c2c83  apps/libs/project-library/src/machines/library-access.machine.ts
-21e4e4f2d074ecd50f0fcf58eab27f27875cc6718008f5ff75fbd3e460e4d7a8  apps/libs/project-library/src/machines/library-recovery.machine.ts
+d646f38a6fa7687ee190862d892a81adf4d013b5a789877bd4f0c7322ecee4ca  apps/libs/project-library/src/machines/library-access.machine.ts
+50dd7093b718e0a7299a2e381e9bc2093c7a8d6b8378a605fce3bd5a9583de9c  apps/libs/project-library/src/machines/library-recovery.machine.ts
 a9286f31b05a694978d299fe52d47eb0ed23a30b742a206cb7c0f20f636a2899  apps/libs/project-library/src/runtime/project-library.ts
 ```

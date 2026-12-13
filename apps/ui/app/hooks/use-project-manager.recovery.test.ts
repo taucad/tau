@@ -748,6 +748,45 @@ describe('useProjectManager recovery (I8)', () => {
     });
   });
 
+  describe('a delete row whose keys do not parse', () => {
+    /* Journaled before project ids were prefixed: its id is neither a project id nor a route key. */
+    const legacyDelete: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
+      operationId: 'req_ccccccccccccccccccccc',
+      kind: 'permanent-delete',
+      projectId: 'legacy-id',
+      storage: { backend: 'opfs', providerBasePath: 'legacy-project' },
+    };
+
+    it('should list beside the other rows, fail on its own, and leave the good row holding its route', async () => {
+      mockCommitPendingProjectDirectory.mockRejectedValue(new Error('write failed'));
+      mockListProjectManifests.mockResolvedValue(emptyDiscovery);
+      journal = [pendingCreate, legacyDelete];
+      const { result } = await bootstrap();
+
+      expect(result.current.recoveries).toEqual([
+        expect.objectContaining(failedRecovery('filesystem-error')),
+        expect.objectContaining({
+          operationId: legacyDelete.operationId,
+          kind: 'permanent-delete',
+          status: 'failed',
+          reason: 'filesystem-error',
+        }),
+      ]);
+      /* A row whose keys do not parse names no project and holds no route. */
+      expect(result.current.recoveries[1]?.routeId).toBeUndefined();
+      expect(result.current.recoveries[1]?.projectId).toBeUndefined();
+      await expect(result.current.getProjectRouteAccess(routeIdOf(fakeProject.id))).resolves.toMatchObject({
+        status: 'recovery-failed',
+        recovery: { operationId, reason: 'filesystem-error' },
+      });
+
+      await act(async () => result.current.discardRecovery(legacyDelete.operationId));
+
+      expect(journal).toEqual([pendingCreate]);
+      expect(result.current.recoveries).toEqual([expect.objectContaining(failedRecovery('filesystem-error'))]);
+    });
+  });
+
   // ── RecoveryGatesMutation ─────────────────────────────────────────────────
 
   describe('a mutation issued while recovery is replaying', () => {

@@ -12,6 +12,7 @@ import {
 } from '@taucad/api-database/schema';
 import type { Environment } from '@taucad/api-core';
 import { Span } from '@taucad/api-observability';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { tierAssuranceKey } from '#telemetry-purposes/tier-assurance.js';
 import type { TierAssuranceSource } from '#telemetry-purposes/tier-assurance.js';
 import type {
@@ -62,9 +63,9 @@ export class TelemetryPurposeService {
    * @returns Effective state per purpose, bound to the subject by its epoch.
    */
   @Span()
-  public async getEffectivePurposes(userId: string, projectId?: string): Promise<EffectiveTelemetryPurposes> {
+  public async getEffectivePurposes(userId: string, projectId?: ProjectId): Promise<EffectiveTelemetryPurposes> {
     const { effective, protection } = await this.getAdmissionAuthority(userId, projectId);
-    return { ...effective, protection };
+    return { ...effective, ...(projectId === undefined ? {} : { projectId }), protection };
   }
 
   /**
@@ -75,13 +76,16 @@ export class TelemetryPurposeService {
    *
    * @param userId - The authenticated principal.
    * @param projectId - A project to resolve against, when the question has one.
-   * @returns The effective state and the current source protection.
+   * @returns The effective state and the current source protection. The state names no project: only the account's
+   * own read, whose project id is parsed where it arrives, echoes one.
    */
   @Span()
   public async getAdmissionAuthority(
     userId: string,
     projectId?: string,
-  ): Promise<Readonly<{ effective: EffectiveTelemetryPurposes; protection: 'pro' | 'free' | 'unknown' }>> {
+  ): Promise<
+    Readonly<{ effective: Omit<EffectiveTelemetryPurposes, 'projectId'>; protection: 'pro' | 'free' | 'unknown' }>
+  > {
     const noticeVersion = this.noticeVersion();
     const [decisions, assurance, projectAuthority, improvementDefault] = await Promise.all([
       this.decisionsFor(userId),
@@ -94,7 +98,6 @@ export class TelemetryPurposeService {
       effective: {
         epoch: purposeEpoch({ userId, projectId, noticeVersion, decisions, improvementDefault }),
         ...(noticeVersion === undefined ? {} : { noticeVersion }),
-        ...(projectId === undefined ? {} : { projectId }),
         purposes: resolvePurposeAuthority({
           noticeVersion,
           decisions,

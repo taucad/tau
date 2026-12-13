@@ -202,13 +202,13 @@ export const zodFunctionName = (node, bindings) => {
   if (receiver.type === 'Identifier') {
     return bindings.namespaces.has(receiver.name) ? callee.property.name : undefined;
   }
-  // `v.z.string()`: Zod's namespace reached through a namespace import of a local wrapper (`import * as v from './zod'`).
-  // Any other value's `.z` member is not Zod's.
+  // `v.z.string()`: Zod's namespace reached through a namespace import of a local wrapper (`import * as v from './zod'`)
+  // or of Zod itself (`import * as zod from 'zod'`). Any other value's `.z` member is not Zod's.
   const isWrappedNamespace =
     receiver.type === 'MemberExpression' &&
     !receiver.computed &&
     receiver.object.type === 'Identifier' &&
-    bindings.moduleNamespaces.has(receiver.object.name) &&
+    (bindings.moduleNamespaces.has(receiver.object.name) || bindings.namespaces.has(receiver.object.name)) &&
     receiver.property.type === 'Identifier' &&
     receiver.property.name === 'z';
   return isWrappedNamespace ? callee.property.name : undefined;

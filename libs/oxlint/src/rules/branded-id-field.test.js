@@ -172,6 +172,11 @@ describe('branded-id-field', () => {
           name: 'F4 a namespace import',
         },
         {
+          code: "import * as zod from 'zod'; zod.z.object({ projectId: zod.z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: "F4 Zod's z reached through a namespace import of zod",
+        },
+        {
           code: "import { z, string } from 'zod'; z.object({ dId: string() });",
           errors: [{ messageId: 'inlineId' }],
           name: 'F5 a named function import',

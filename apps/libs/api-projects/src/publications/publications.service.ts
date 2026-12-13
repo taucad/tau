@@ -131,18 +131,28 @@ const splitNamespaceKey = (storedKey: string): { namespace: StorageNamespace; ke
 /** The hydrate-budget caller a publication viewer's derived-state repair is charged as. */
 const publicationRepairCaller = 'publication-repair';
 
+/** A stored publication row with its ids as kinds. */
+type StoredPublication = Omit<PublicationRow, 'id' | 'projectId' | 'parentPublicationId'> & {
+  readonly id: PublicationId;
+  readonly projectId: ProjectId;
+  readonly parentPublicationId: PublicationWireRow['parentPublicationId'];
+};
+
 /**
- * A stored row with its project id re-validated on read by the schema that wrote it (storage policy).
+ * A stored publication row with its ids re-validated on read by the schemas that wrote them (storage policy).
  *
  * @param row - A row read from the database.
- * @returns The row, its project id as a kind.
+ * @returns The row with its ids as kinds, or `undefined` when one is in a format ID1 no longer accepts.
  */
-const storedProject = <Row extends { readonly projectId: string }>(
-  row: Row,
-): Omit<Row, 'projectId'> & { readonly projectId: ProjectId } => ({
-  ...row,
-  projectId: projectIdSchema.parse(row.projectId),
-});
+const parseStoredPublication = (row: PublicationRow): StoredPublication | undefined => {
+  const id = publicationIdSchema.safeParse(row.id);
+  const projectId = projectIdSchema.safeParse(row.projectId);
+  const parent = row.parentPublicationId === null ? undefined : publicationIdSchema.safeParse(row.parentPublicationId);
+  if (!id.success || !projectId.success || parent?.success === false) {
+    return undefined;
+  }
+  return { ...row, id: id.data, projectId: projectId.data, parentPublicationId: parent?.data ?? null };
+};
 
 @Injectable()
 export class PublicationsService {
@@ -446,17 +456,16 @@ export class PublicationsService {
           : this.storage.publicUrl({ namespace: 'blobs', key: servedKeyOf(publication, relativePath, sha256Hex) });
     }
 
-    const ownerSnapshot = await this.resolveOwnerSnapshot(storedProject(publication));
+    const ownerSnapshot = await this.resolveOwnerSnapshot(publication);
 
-    /* A stored row's ids are re-validated on read by the schemas that wrote them (storage policy). */
+    /* The row's ids were re-validated on read by `repairCurrentOrThrow` (storage policy). */
     const publicationDto: PublicationWireRow = {
-      id: publicationIdSchema.parse(publication.id),
-      projectId: projectIdSchema.parse(publication.projectId),
+      id: publication.id,
+      projectId: publication.projectId,
       tag: publication.tag,
       revisionId: publication.revisionId,
       ownerId: publication.ownerId,
-      parentPublicationId:
-        publication.parentPublicationId === null ? null : publicationIdSchema.parse(publication.parentPublicationId),
+      parentPublicationId: publication.parentPublicationId,
       visibility,
       runtimePin: publication.runtimePin,
       kernels: publication.kernels,
@@ -808,7 +817,8 @@ export class PublicationsService {
       .where(eq(schema.publication.id, publicationId))
       .limit(1);
 
-    const publication = rows[0];
+    /* Parsed before anything is counted: a row whose ids do not parse is answered as an unknown one. */
+    const publication = rows[0] === undefined ? undefined : this.storedPublicationOf(rows[0]);
     if (!publication) {
       this.metrics.publicationViewsRejectedTotal.add(1, { reason: 'invalid_publication' });
       throw new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Publication not found' });
@@ -839,7 +849,7 @@ export class PublicationsService {
     }
 
     const limit = await this.publicationRateLimiter.consumePublicationViewSlot({
-      publicationId: publicationIdSchema.parse(publication.id),
+      publicationId: publication.id,
       viewerHash: identity.viewerHash,
     });
     if (!limit.allowed) {
@@ -861,7 +871,7 @@ export class PublicationsService {
     this.metrics.publicationViewsTotal.add(1, { deduped: added === 1 ? 'unique' : 'duplicate' });
 
     if (added === 1) {
-      await this.withActivePublication(storedProject(publication), async (transaction) => {
+      await this.withActivePublication(publication, async (transaction) => {
         await transaction
           .update(schema.publication)
           .set({ viewCount: sql`${schema.publication.viewCount} + 1` })
@@ -1460,15 +1470,17 @@ export class PublicationsService {
     viewerRole: PublicationViewResponse['viewerRole'];
   }): Promise<{
     share: ProjectShareRow;
-    publication: PublicationRow;
+    publication: StoredPublication;
     viewerRole: PublicationViewResponse['viewerRole'];
   }> {
-    const { share, current, viewerUserId, viewerRole } = args;
+    const { share, viewerUserId, viewerRole } = args;
+    /* A version whose ids do not parse is answered as a link with none, before any repair. */
+    const current = args.current === undefined ? undefined : this.storedPublicationOf(args.current);
     if (current === undefined) {
       throw new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Link not found' });
     }
 
-    const repaired = await this.rederivePublications(storedProject(current));
+    const repaired = await this.rederivePublications(current);
     // Repair can swallow a lifecycle refusal; check again before serving an earlier row.
     await this.assertActiveProject(current.projectId);
     if (!repaired) {
@@ -1476,14 +1488,30 @@ export class PublicationsService {
     }
 
     const reread = await this.selectLinkOrThrow(eq(schema.projectShare.id, share.id));
-    if (reread.current?.id !== current.id) {
+    const publication = reread.current?.id === current.id ? this.storedPublicationOf(reread.current) : undefined;
+    if (publication === undefined) {
       throw new NotFoundException({ code: publicationApiCode.NOT_FOUND, message: 'Publication not found' });
     }
     return {
       share: reread.share,
-      publication: reread.current,
+      publication,
       viewerRole: await this.authorizeShareViewer(reread.share, viewerUserId),
     };
+  }
+
+  /**
+   * A stored publication row with its ids as kinds, or `undefined`, warned once, when one is in a format ID1 no longer
+   * accepts: a reader answers such a row as an unknown one, never with a 500.
+   */
+  private storedPublicationOf(row: PublicationRow): StoredPublication | undefined {
+    const stored = parseStoredPublication(row);
+    if (stored === undefined) {
+      this.logger.warn(
+        { publicationId: row.id, projectId: row.projectId },
+        'A stored publication’s ids do not parse; it is answered as unknown',
+      );
+    }
+    return stored;
   }
 
   private async toProjectShareDto(share: ProjectShareRow): Promise<ProjectShare> {

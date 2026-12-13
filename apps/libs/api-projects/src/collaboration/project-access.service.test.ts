@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mock } from 'vitest-mock-extended';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
-import { ForbiddenException, GoneException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, GoneException, Logger, NotFoundException } from '@nestjs/common';
 import type { DatabaseService } from '@taucad/api-database';
 import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
 import { projectCollaborator, projectDeletion, projectInvitation, user } from '@taucad/api-database/schema';
@@ -283,6 +283,23 @@ describe('ProjectAccessService', () => {
 
     await expect(service.accept('raw-token', collaboratorId)).rejects.toThrow(NotFoundException);
     expect(collaboratorWrites).toStrictEqual([]);
+  });
+
+  it('should answer an invitation whose stored project id does not parse as an unknown one, and write nothing (ID1)', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      invitationRow = invitation({ projectId: `proj_${'a'.repeat(32)}` });
+      viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
+
+      await expect(service.accept('raw-token', collaboratorId)).rejects.toMatchObject({
+        response: { code: 'INVITATION_NOT_FOUND', message: 'This invitation is no longer valid' },
+      });
+      expect(collaboratorWrites).toStrictEqual([]);
+      expect(invitationUpdates).toStrictEqual([]);
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('should answer 404 for a token that resolves to nothing', async () => {

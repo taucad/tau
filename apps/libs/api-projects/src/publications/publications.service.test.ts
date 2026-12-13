@@ -10,6 +10,7 @@ import {
   ForbiddenException,
   GoneException,
   HttpException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -474,6 +475,19 @@ function seedLink(
       ],
     ],
   ]);
+}
+
+/** A project id in a format ID1 no longer accepts, as a row stored before it would hold. */
+const olderProjectId = `proj_${'a'.repeat(32)}`;
+
+/** `seedLink` with every row naming the project by {@link olderProjectId}. */
+function seedOlderProject(args: Parameters<typeof seedLink>[0] = {}): TableDatabase {
+  return seedLink({
+    ...args,
+    project: { ...args.project, id: olderProjectId },
+    publication: { ...args.publication, projectId: olderProjectId },
+    link: args.link === false ? false : { ...args.link, projectId: olderProjectId },
+  });
 }
 
 /** `seedLink` with `${publicationIdOf('newer')}` as the version the link shows and `${publicationIdOf('test')}` an earlier one. */
@@ -1215,6 +1229,20 @@ describe('PublicationsService.getShareForViewer', () => {
     expect(() => shareIdPipe.transform(publicationIdOf('test'))).toThrow(NotFoundException);
   });
 
+  it('answers a link whose stored project id does not parse as an unknown link, not a 500 (ID1)', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const service = createLinkService(seedOlderProject({ link: { visibility: 'public' } }));
+
+      await expect(service.getShareForViewer({ shareId: shareIdOf('test') })).rejects.toMatchObject({
+        response: { code: 'NOT_FOUND', message: 'Link not found' },
+      });
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('answers 410 for a stopped link, even for its owner', async () => {
     const service = createLinkService(seedLink({ link: { disabledAt: new Date() } }));
 
@@ -1739,6 +1767,26 @@ describe('PublicationsService.recordView', () => {
     await expect(view(createViewService(seedLink({ link: false })), { viewerHash: 'h1' })).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('answers a publication whose stored project id does not parse as unknown, and counts no view (ID1)', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const database = seedOlderProject({ link: { visibility: 'public' } });
+      const redis = createRedisStub();
+      const rateLimiter = createRateLimiterStub();
+      const service = createViewService(database, { redis, rateLimiter });
+
+      await expect(view(service, { viewerHash: 'h1' })).rejects.toMatchObject({
+        response: { code: 'NOT_FOUND', message: 'Publication not found' },
+      });
+      expect(redis.client.pfadd).not.toHaveBeenCalled();
+      expect(rateLimiter.consumePublicationViewSlot).not.toHaveBeenCalled();
+      expect(database.writes).toEqual([]);
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('throws GoneException when the publication is unpublished or the link is stopped', async () => {

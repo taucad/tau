@@ -1,6 +1,6 @@
 /* oxlint-disable new-cap, @typescript-eslint/consistent-type-imports -- NestJS decorators are factories and DI metadata needs runtime class imports */
 import { createHash, randomBytes } from 'node:crypto';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '@taucad/api-database';
 import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-database/project-lifecycle';
@@ -90,6 +90,8 @@ export class ProjectAccessService {
    * because no id can contain one.
    */
   readonly #cache = new Map<string, { readonly at: number; readonly access: ProjectAccess }>();
+
+  readonly #logger = new Logger(ProjectAccessService.name);
 
   public constructor(private readonly databaseService: DatabaseService) {}
 
@@ -242,6 +244,16 @@ export class ProjectAccessService {
       if (invitation === undefined || invitation.revokedAt !== null || invitation.expiresAt.getTime() <= Date.now()) {
         throw new NotFoundException({ code: 'INVITATION_NOT_FOUND', message: 'This invitation is no longer valid' });
       }
+      /* Re-validated on read (storage policy) before anything is written: an invitation stored under a project id in
+         a format ID1 no longer accepts is answered as an unknown one, never a 500. */
+      const projectId = projectIdSchema.safeParse(invitation.projectId);
+      if (!projectId.success) {
+        this.#logger.warn(
+          { projectId: invitation.projectId },
+          'An invitation’s stored project id does not parse; it is answered as unknown',
+        );
+        throw new NotFoundException({ code: 'INVITATION_NOT_FOUND', message: 'This invitation is no longer valid' });
+      }
 
       const [viewer] = await transaction
         .select({ email: user.email, emailVerified: user.emailVerified })
@@ -273,7 +285,7 @@ export class ProjectAccessService {
         .update(projectInvitation)
         .set({ acceptedAt: new Date(), acceptedBy: userId })
         .where(and(eq(projectInvitation.projectId, invitation.projectId), eq(projectInvitation.tokenHash, tokenHash)));
-      return { projectId: projectIdSchema.parse(invitation.projectId), role } as const;
+      return { projectId: projectId.data, role } as const;
     });
     this.invalidate(accepted.projectId);
     return accepted;

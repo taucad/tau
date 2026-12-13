@@ -348,7 +348,12 @@ export const makeSeparateProject = async (
   }
   context.host.sessions()?.send({ type: 'close', projectId: routeKey, reason: 'user' });
   const fileManager = await context.host.facade();
-  await fileManager.workspace.syncProjectRoots();
+  /* The separation is committed: a root pass that fails now (its provider changed under it) never turns it into a
+   * failed choice that withholds the key the copy moved to. A new provider configures its roots from the rows, the
+   * moved one included (W9 review). */
+  await fileManager.workspace.syncProjectRoots().catch((error: unknown) => {
+    console.warn('[ProjectManager] the separated copy’s roots are configured by the next root pass', error);
+  });
   context.host.noteLibraryChanged();
   context.rowChanged(routeKey);
   return { workingCopyId: row.workingCopyId, projectId: becomes };

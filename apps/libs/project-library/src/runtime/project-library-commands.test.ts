@@ -567,6 +567,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
       gone: false,
       failure: undefined as Error | undefined,
       identityFailure: undefined as Error | undefined,
+      syncFailure: undefined as Error | undefined,
     };
     const missing = (): Error => Object.assign(new Error('missing'), { code: 'ENOENT' });
     const fileManager = {
@@ -607,7 +608,13 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
           files.set(path, new TextDecoder().decode(data));
         },
       },
-      workspace: { syncProjectRoots: async () => undefined },
+      workspace: {
+        syncProjectRoots: async () => {
+          if (disk.syncFailure !== undefined) {
+            throw disk.syncFailure;
+          }
+        },
+      },
     } as unknown as ProjectLibraryRootFacade;
     const chats = new Map([
       ['c1', chatOf('c1')],
@@ -893,6 +900,20 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
 
     expect(copy.files.get(identityPath)).toBe(identityOf(p2));
     expect(separation.rows.get(minted)?.separating?.projectId).toBe(copy.hold.separated);
+  });
+
+  /* W9 review: the separation is committed before the root pass, so a pass that fails never withholds the new key. */
+  it('should hand the copy over under its new key though the root pass after the move fails', async () => {
+    const copy = separateWith(migrated);
+    copy.disk.syncFailure = new Error('Workspace root synchronization provider changed');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const keys = await copy.commands.makeSeparateProject(migrated, copy.holdRevisions);
+
+    expect(keys).toEqual({ workingCopyId: fresh, projectId: copy.hold.separated });
+    expectConverged(copy, fresh, migrated);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('next root pass'), copy.disk.syncFailure);
+    warn.mockRestore();
   });
 
   /* W9 review: the row moved, so the old key's cleanup is a record for the next start, never a failed choice. */

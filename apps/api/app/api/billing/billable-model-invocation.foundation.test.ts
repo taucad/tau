@@ -61,7 +61,10 @@ import { HostsService } from '@taucad/api-hosts';
 import { DatabaseService } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { seedBillingFixturePolicy } from '@taucad/api-billing/testing/billing-policy.fixture';
+import { generateProjectId } from '@taucad/project-core/project-id';
 
+/* The project a name-generator turn belongs to: the chat envelope parses it as a project id. */
+const fixtureProjectId = generateProjectId();
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
   throw new Error('BILLING_TEST_DATABASE_URL is required');
@@ -1079,7 +1082,7 @@ describe('funded invocation HTTP boundary', () => {
           const attempt = `${profile}-${randomUUID()}`;
           const body = JSON.stringify({
             id: `chat-${profile}`,
-            projectId: 'project-fixture',
+            projectId: fixtureProjectId,
             admission: { version: 1, idempotencyKey: attempt },
             messages: [
               {
@@ -1146,7 +1149,7 @@ describe('funded invocation HTTP boundary', () => {
           headers: { ...headers, 'x-tau-attempt-id': disconnectedAttempt },
           body: JSON.stringify({
             id: 'cancel-chat',
-            projectId: 'project-fixture',
+            projectId: fixtureProjectId,
             admission: { version: 1, idempotencyKey: disconnectedAttempt },
             messages: [{ id: 'cancel-message', role: 'user', parts: [{ type: 'text', text: 'name it' }] }],
             agent: { profile: 'project_name' },
@@ -1176,7 +1179,7 @@ describe('funded invocation HTTP boundary', () => {
           headers: { ...headers, 'x-tau-attempt-id': `rejected-http-${randomUUID()}` },
           body: JSON.stringify({
             id: 'reject-chat',
-            projectId: 'project-fixture',
+            projectId: fixtureProjectId,
             admission: { version: 1, idempotencyKey: `rejected-name-${randomUUID()}` },
             messages: [{ id: 'reject-message', role: 'user', parts: [{ type: 'text', text: 'name it' }] }],
             agent: { profile: 'project_name' },
@@ -1194,7 +1197,7 @@ describe('funded invocation HTTP boundary', () => {
           headers,
           body: JSON.stringify({
             id: 'malformed-chat',
-            projectId: 'project-fixture',
+            projectId: fixtureProjectId,
             admission: { version: 1, idempotencyKey: `malformed-name-${randomUUID()}` },
             messages: [{ id: 'malformed-message', role: 'user', parts: [{ type: 'text', text: 'name it' }] }],
             agent: { profile: 'project_name' },

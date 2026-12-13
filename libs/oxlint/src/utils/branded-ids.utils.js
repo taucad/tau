@@ -183,7 +183,17 @@ export const zodFunctionName = (node, bindings) => {
   ) {
     receiver = receiver.object;
   }
-  return receiver.type === 'Identifier' && bindings.namespaces.has(receiver.name) ? callee.property.name : undefined;
+  if (receiver.type === 'Identifier') {
+    return bindings.namespaces.has(receiver.name) ? callee.property.name : undefined;
+  }
+  // `v.z.string()`: Zod's namespace reached through a namespace import of a local wrapper (`import * as v from './zod'`).
+  const isWrappedNamespace =
+    receiver.type === 'MemberExpression' &&
+    !receiver.computed &&
+    receiver.object.type === 'Identifier' &&
+    receiver.property.type === 'Identifier' &&
+    receiver.property.name === 'z';
+  return isWrappedNamespace ? callee.property.name : undefined;
 };
 
 /**

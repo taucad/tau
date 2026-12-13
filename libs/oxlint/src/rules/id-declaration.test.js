@@ -129,7 +129,6 @@ describe('id-declaration', () => {
           filename: test,
           name: 'a cast to a local alias named Id',
         },
-        { code: 'const s = z.string().brand();', filename: test, name: 'only the cast clause applies to tests' },
         {
           code: 'const id = value as ProjectId;',
           filename: 'scripts/src/x.ts',
@@ -491,6 +490,60 @@ describe('id-declaration', () => {
         // oxlint-disable-next-line no-template-curly-in-string -- TypeScript source holding a template literal type
         { code: 'export type SceneDigest = `sha256:${string}`;', filename: owner, errors: [{ messageId: 'kindName' }] },
         { code: 'z.string().brand();', filename: 'apps/ui/app/x.ts', errors: [{ messageId: 'brandOutsideHelper' }] },
+      ],
+    });
+  });
+  it('refuses the forges ID0 did not see: a generic identity cast, and brands and unshaped kind schemas in tests', () => {
+    ruleTester.run('id-declaration', idDeclarationRule, {
+      valid: [
+        {
+          code: 'export const parse = <T,>(text: string): T => JSON.parse(text) as T;',
+          filename: other,
+          name: 'a generic cast of a computed value, not of a parameter',
+        },
+        { code: "const projectId = projectIdSchema.parse('proj_a');", filename: test },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(prefixedIdFormat({ prefix: idPrefix.project, noun: 'project id' }).describe('The project.'));",
+          filename: owner,
+          name: 'a described format',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 }).meta({ title: 'Project' }));",
+          filename: owner,
+          name: 'a format with metadata',
+        },
+      ],
+      invalid: [
+        {
+          code: 'export const forge = <T,>(value: string): T => value as T;',
+          filename: other,
+          errors: [{ messageId: 'genericForge' }],
+          name: 'a generic identity cast, an arrow',
+        },
+        {
+          code: 'export function forge<T>(value: unknown): T { return value as unknown as T; }',
+          filename: other,
+          errors: [{ messageId: 'genericForge' }],
+          name: 'a generic identity cast through unknown, a function',
+        },
+        {
+          code: 'const forge = <T,>(value: string) => <T>value;',
+          filename: test,
+          errors: [{ messageId: 'genericForge' }],
+          name: 'a generic identity cast in a test',
+        },
+        {
+          code: "const schema = z.string().brand<'ProjectId'>();",
+          filename: test,
+          errors: [{ messageId: 'brandOutsideHelper' }],
+          name: '.brand() in a test',
+        },
+        {
+          code: "import { idSchema } from '@taucad/ids'; const schema = idSchema(z.string());",
+          filename: test,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'an unshaped idSchema call in a test',
+        },
       ],
     });
   });

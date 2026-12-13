@@ -59,6 +59,7 @@ const oneOf = <T extends string>(value: unknown, field: string, allowed: readonl
   if (typeof value !== 'string' || !allowed.includes(value as T)) {
     throw new ManifestProblem(field, `must be one of ${allowed.map((item) => `"${item}"`).join(', ')}`);
   }
+  // oxlint-disable-next-line tau-lint/id-declaration -- a checked narrowing: `allowed` holds `value`.
   return value as T;
 };
 

@@ -113,6 +113,21 @@ describe('branded-id-field', () => {
           errors: [{ messageId: 'inlineId' }],
           name: 'D z imported from another module',
         },
+        {
+          code: "import * as v from './my-zod'; v.z.object({ projectId: v.z.string() });",
+          errors: [{ messageId: 'inlineId' }],
+          name: 'F-f a namespace import of a local Zod wrapper',
+        },
+        {
+          code: "import { z as base } from 'zod'; export const z = base;",
+          errors: [{ messageId: 'zodReexport' }],
+          name: 'F-f a wrapper that re-exports Zod through a const',
+        },
+        {
+          code: "import * as zod from 'zod'; export { zod };",
+          errors: [{ messageId: 'zodReexport' }],
+          name: 'F-f a wrapper that re-exports an imported Zod namespace',
+        },
         { code: "export * from 'zod';", errors: [{ messageId: 'zodReexport' }] },
         { code: "export { z as zz } from 'zod/v4';", errors: [{ messageId: 'zodReexport' }] },
         { code: "export * as zz from 'zod';", errors: [{ messageId: 'zodReexport' }] },

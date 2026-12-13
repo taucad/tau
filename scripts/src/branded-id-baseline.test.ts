@@ -17,7 +17,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
  * owns each project, which a `// Debt: branded-ids <owner>` comment on every override repeats. A count may only go
  * down, and one that falls fails until its line is lowered, so the baseline always states the debt.
  * `UPDATE_BRANDED_ID_BASELINE=1` rewrites the counts and keeps the owners; it refuses to raise a count unless
- * `ALLOW_RAISE=1` is set too.
+ * `ALLOW_RAISE=1` is set too. `branded-id-disables.json` lists, per file, every one-off disable of these rules and of
+ * `project-id-signature` and `project-id-parse-owner`; the same switch rewrites it.
  */
 
 const root = resolve(import.meta.dirname, '../..');
@@ -204,6 +205,44 @@ const commentedOwners = (): Array<{ readonly owner: string; readonly files: read
 
 const readBaseline = (): Baseline => JSON.parse(readFileSync(baselinePath, 'utf8')) as Baseline;
 
+const disablesPath = resolve(import.meta.dirname, 'branded-id-disables.json');
+/** The rules whose one-off disables the inventory lists: the three branded-id rules and the two project-id rules. */
+const disabledRules =
+  /tau-lint\/(?:branded-id-field|branded-id-signature|id-declaration|project-id-signature|project-id-parse-owner)\b/u;
+const disableComment = /oxlint-disable(?:-next-line|-line)?\b[^\n]*/gu;
+
+/**
+ * Every `oxlint-disable` comment that names a branded-id or project-id rule, counted per file. The inventory is
+ * `branded-id-disables.json`, so a new disable is a visible line in review rather than a comment lost in a diff.
+ */
+const countDisables = (): Record<string, number> => {
+  const listed = spawnSync('git', ['ls-files', '-z', '--', 'apps', 'libs', 'packages', 'scripts', 'tools'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (listed.error !== undefined) {
+    throw listed.error;
+  }
+  const counts: Record<string, number> = {};
+  for (const file of listed.stdout.split('\0')) {
+    if (!/\.[cm]?[jt]sx?$/u.test(file) || file.startsWith('libs/oxlint/src/rules/')) {
+      continue;
+    }
+    let text: string;
+    try {
+      text = readFileSync(join(root, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const count = (text.match(disableComment) ?? []).filter((comment) => disabledRules.test(comment)).length;
+    if (count > 0) {
+      counts[file] = count;
+    }
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+};
+
 describe('branded-id ratchet (TypeScript policy § 14)', () => {
   /** Nx project roots, read once: the graph read takes seconds and must not race a test's default timeout. */
   let roots: string[] = [];
@@ -236,6 +275,16 @@ describe('branded-id ratchet (TypeScript policy § 14)', () => {
         expect(baseline.owners[project ?? file], `${file} is commented ${owner}`).toBe(owner);
       }
     }
+  });
+
+  it('should list every disable of a branded-id or project-id rule, so a new one shows in review', () => {
+    const counts = countDisables();
+    if (process.env['UPDATE_BRANDED_ID_BASELINE'] === '1') {
+      writeFileSync(disablesPath, `${JSON.stringify(counts, null, 2)}\n`);
+    }
+    // A failure names the file whose disables changed: list it in `branded-id-disables.json` with
+    // `UPDATE_BRANDED_ID_BASELINE=1`, and say in review why the id cannot be parsed instead.
+    expect(counts).toEqual(JSON.parse(readFileSync(disablesPath, 'utf8')) as Record<string, number>);
   });
 
   it('should hold every new project at error', () => {

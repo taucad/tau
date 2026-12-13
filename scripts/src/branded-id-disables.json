@@ -1,0 +1,19 @@
+{
+  "apps/api/app/api/git/git.controller.ts": 3,
+  "apps/api/app/api/git/lfs-orphans.ts": 1,
+  "apps/api/app/api/git/provenance-audit.ts": 3,
+  "apps/libs/chat-ui/src/db/chat-message-queue-store.ts": 1,
+  "apps/libs/ui-kit/src/icons/svg-sprite-loader.tsx": 1,
+  "apps/ui/app/lib/chat-part-reporting.ts": 3,
+  "apps/ui/app/machines/focus.machine.conformance.test.ts": 1,
+  "apps/ui/app/routes/w.$workspace.$project/file-pane-alternate-view.ts": 2,
+  "apps/ui/app/workbench-records/entries-record-session.test.ts": 1,
+  "libs/fs-bridge/src/filesystem-bridge-protocol.ts": 2,
+  "packages/core/project/src/project-id.ts": 2,
+  "packages/filesystem/src/mount-table.ts": 3,
+  "packages/filesystem/src/project-directories.ts": 1,
+  "packages/revisions/src/provenance/types.ts": 10,
+  "packages/runtime/src/preparation/plugin-deployment.ts": 1,
+  "packages/runtime/src/types/runtime-capabilities.schemas.ts": 2,
+  "packages/ui/src/components/combobox-responsive.tsx": 2
+}

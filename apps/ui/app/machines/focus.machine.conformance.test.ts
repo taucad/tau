@@ -315,7 +315,7 @@ const view = (harness: Harness): SpecView => {
  * restate `ProjectFocus.tla`'s variables, so the one place the two meet is this assertion: the replay diverges on any
  * state whose shape it misreads.
  */
-// oxlint-disable-next-line typescript/consistent-type-assertions -- generic TLA values to this file's model types.
+// oxlint-disable-next-line typescript/consistent-type-assertions, tau-lint/id-declaration -- generic TLA values to this file's model types.
 const asModel = <T>(value: unknown): T => value as T;
 
 const project = (spec: SpecView): SpecView => fields(closure(asModel<SpecState>(spec)));

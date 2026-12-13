@@ -178,6 +178,47 @@ export const bundledDeclarationProjects = (
 };
 
 /**
+ * Whether to mirror a bundled library's declarations: yes when it has a `dist`, no when it has no build of its own (the
+ * bundle rule over-approximates), and an error when it builds but has not been built, which would otherwise ship
+ * declarations that import a library missing from the package.
+ *
+ * @param project - The bundled library.
+ * @param hasDistribution - Whether its `dist` exists.
+ * @returns Whether its declarations are mirrored.
+ * @public
+ */
+export const assertBundledMirror = (project: WorkspaceProject, hasDistribution: boolean): boolean => {
+  if (hasDistribution) {
+    return true;
+  }
+  if (project.targets.includes('build')) {
+    throw new Error(
+      `${project.root} has a build target but no dist: build it before the package that bundles it (the build-libraries target).`,
+    );
+  }
+  return false;
+};
+
+/** `undefined<…>`: what a declaration emit writes for a type whose package the emitting project does not declare. */
+const undeclaredGeneric = /\bundefined</u;
+
+/**
+ * Refuse an emitted declaration that names `undefined<…>`: the emit could not resolve a dependency the package does not
+ * declare, and wrote a type no consumer can compile.
+ *
+ * @param source - The declaration's text.
+ * @param file - Its path, for the message.
+ * @public
+ */
+export const assertNamedDependencies = (source: string, file: string): void => {
+  if (undeclaredGeneric.test(source)) {
+    throw new Error(
+      `${file} names \`undefined<\`: its package uses a type from a dependency it does not declare. Declare the dependency.`,
+    );
+  }
+};
+
+/**
  * Mirror a bundle owner's private-library declarations into its `dist/libs`
  * tree, point its declaration imports at them, and prune mirrors no published
  * declaration reaches. Run from the owner's tsdown `build:done` hook with
@@ -203,9 +244,7 @@ export const assembleBundledDeclarations = async (
   await Promise.all(
     bundledDeclarationProjects(workspaceValue, projectName).map(async ({ project }) => {
       const packageDirectory = join(workspaceRoot, project.root);
-      // The bundle rule over-approximates: a candidate that emitted no mirror
-      // is simply not bundled here.
-      if (!existsSync(join(packageDirectory, 'dist'))) {
+      if (!assertBundledMirror(project, existsSync(join(packageDirectory, 'dist')))) {
         return;
       }
 
@@ -232,6 +271,7 @@ export const assembleBundledDeclarations = async (
   const rewrittenFiles = await Promise.all(
     files.map(async (file) => {
       const source = await readFile(file, 'utf8');
+      assertNamedDependencies(source, relative(ownerDirectory, file));
       const rewritten = rewriteDeclarationImports(source, file, targets);
       if (rewritten === source) {
         return false;

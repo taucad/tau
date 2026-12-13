@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readJsonFile } from '@nx/devkit';
 import type { CreateNodesContext, CreateNodes, CreateNodesResult, ProjectConfiguration } from '@nx/devkit';
+import { bundledLibrariesTarget } from './bundled-libraries-target';
 
 type InputDefinition =
   | { input: string; projects: string | string[] }
@@ -51,12 +52,6 @@ const readBuiltPackages = (configFiles: readonly string[]): Map<string, BuiltPac
   }
   return packages;
 };
-
-/**
- * The target that builds the private libraries a build bundles. A plugin or `project.json` that sets the build's own
- * `dependsOn` lists it too, so the build still waits for them.
- */
-export const bundledLibrariesTarget = 'build-libraries';
 
 /** A private `type:lib`: what a publishable package bundles, JavaScript and declarations alike. */
 const isPrivateLibrary = (entry: BuiltPackage | undefined): entry is BuiltPackage =>

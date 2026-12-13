@@ -59,7 +59,8 @@ const walk = async (source: IDBObjectStore, visit: (cursor: IDBCursorWithValue) 
 
 /**
  * Delete the IndexedDB database of a pending store (`indexedDbPendingStore`), when the host it queued for is released
- * for good. A database another connection still holds open is deleted once it closes.
+ * for good. An open {@link indexedDbPendingStore} connection closes on the delete's request, so the delete does not
+ * wait for it.
  *
  * @param name - The database name the store was opened with.
  * @param factory - The IndexedDB factory, injectable for tests.
@@ -88,7 +89,14 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
         const store = request.result.createObjectStore(pendingStoreName, { keyPath: 'order', autoIncrement: true });
         store.createIndex(keyIndexName, 'key', { unique: true });
       });
-      return settle(request);
+      const connection = await settle(request);
+      /* A delete (the copy's key released for good) or an upgrade elsewhere closes this connection rather than waiting
+       * on it; the next call opens the database again (W9 review). */
+      connection.addEventListener('versionchange', () => {
+        connection.close();
+        opened = undefined;
+      });
+      return connection;
     })();
     const opening = opened;
     try {

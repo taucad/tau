@@ -146,6 +146,22 @@ describe('deleteIndexedDbPendingStore', () => {
   });
 });
 
+describe('deleteIndexedDbPendingStore while a store holds its connection', () => {
+  it('closes the store’s connection so the delete lands, and the store opens again after', async () => {
+    const factory = new IDBFactory();
+    const store = indexedDbPendingStore('pending-live', factory);
+    const [held] = await envelopes(1);
+    await store.hold(item(held!));
+
+    deleteIndexedDbPendingStore('pending-live', factory);
+
+    await vi.waitFor(async () => {
+      expect(await factory.databases()).toEqual([]);
+    });
+    expect(await store.size()).toEqual({ items: 0, bytes: 0 });
+  });
+});
+
 describe('file pending store', () => {
   it('survives a restart, and treats an unreadable file as empty rather than trusted', async () => {
     const { files, access } = memoryFiles();

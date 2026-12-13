@@ -368,17 +368,17 @@ export const idDeclarationRule = {
       const holder = returned.parent;
       const isArrowBody = holder?.type === 'ArrowFunctionExpression' && holder.body === returned;
       const statement = holder?.type === 'ReturnStatement' ? holder : undefined;
-      const fn = isArrowBody ? holder : statement?.parent?.parent;
+      const enclosingFunction = isArrowBody ? holder : statement?.parent?.parent;
       if (
-        fn === undefined ||
-        !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(fn.type)
+        enclosingFunction === undefined ||
+        !['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(enclosingFunction.type)
       ) {
         return false;
       }
-      const typeParameters = (fn.typeParameters?.params ?? []).map((/** @type {any} */ parameter) =>
+      const typeParameters = (enclosingFunction.typeParameters?.params ?? []).map((/** @type {any} */ parameter) =>
         typeof parameter.name === 'string' ? parameter.name : parameter.name?.name,
       );
-      const parameterNames = fn.params.map((/** @type {any} */ parameter) =>
+      const parameterNames = enclosingFunction.params.map((/** @type {any} */ parameter) =>
         parameter.type === 'AssignmentPattern' ? parameter.left.name : parameter.name,
       );
       return typeParameters.includes(typeAnnotation.typeName.name) && parameterNames.includes(operand.name);

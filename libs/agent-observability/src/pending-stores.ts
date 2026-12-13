@@ -60,7 +60,7 @@ const walk = async (source: IDBObjectStore, visit: (cursor: IDBCursorWithValue) 
 /**
  * Delete the IndexedDB database of a pending store (`indexedDbPendingStore`), when the host it queued for is released
  * for good. An open {@link indexedDbPendingStore} connection closes on the delete's request, so the delete does not
- * wait for it.
+ * wait for it, and that store never opens (so never creates) the database again: it holds nothing after.
  *
  * @param name - The database name the store was opened with.
  * @param factory - The IndexedDB factory, injectable for tests.
@@ -69,6 +69,16 @@ const walk = async (source: IDBObjectStore, visit: (cursor: IDBCursorWithValue) 
 export const deleteIndexedDbPendingStore = (name: string, factory: IDBFactory = indexedDB): void => {
   factory.deleteDatabase(name);
 };
+
+/* A deleted store holds nothing: an envelope it is asked to hold is refused rather than taken and lost. */
+const refuseDeleted = (): never => {
+  throw new Error('This pending store was deleted; its host was released for good.');
+};
+/* What a deleted store answers to the reads and drops: nothing held, released or purged. */
+const heldNone = (): PendingEvidence[] => [];
+const releasedNone = (): void => undefined;
+const purgedNone = (): number => 0;
+const sizeNone = (): Readonly<{ items: number; bytes: number }> => ({ items: 0, bytes: 0 });
 
 /**
  * A pending store in the browser's IndexedDB, so a reload or a closed tab
@@ -82,6 +92,8 @@ export const deleteIndexedDbPendingStore = (name: string, factory: IDBFactory = 
  */
 export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexedDB): PendingEvidenceStore => {
   let opened: Promise<IDBDatabase> | undefined;
+  /* The database was deleted (its copy's key released for good): it is never opened, so never created, again. */
+  let deleted = false;
   const database = async (): Promise<IDBDatabase> => {
     opened ??= (async () => {
       const request = factory.open(name, databaseVersion);
@@ -91,10 +103,14 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       });
       const connection = await settle(request);
       /* A delete (the copy's key released for good) or an upgrade elsewhere closes this connection rather than waiting
-       * on it; the next call opens the database again (W9 review). */
-      connection.addEventListener('versionchange', () => {
+       * on it (W9 review). After an upgrade the next call opens the database again; after a delete (no new version)
+       * the store holds nothing and refuses to hold, so no later call creates the deleted database again. */
+      connection.addEventListener('versionchange', (event) => {
         connection.close();
         opened = undefined;
+        if (event.newVersion === null) {
+          deleted = true;
+        }
       });
       return connection;
     })();
@@ -109,7 +125,14 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       throw error;
     }
   };
-  const transact = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => Promise<T>): Promise<T> => {
+  const transact = async <T>(
+    mode: IDBTransactionMode,
+    whenDeleted: () => T,
+    work: (store: IDBObjectStore) => Promise<T>,
+  ): Promise<T> => {
+    if (deleted) {
+      return whenDeleted();
+    }
     const connection = await database();
     const transaction = connection.transaction(pendingStoreName, mode);
     /* Awaited together, so a request failure that aborts the transaction is not left unhandled. */
@@ -119,7 +142,7 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
 
   return {
     async hold(item) {
-      return transact('readwrite', async (store) => {
+      return transact('readwrite', refuseDeleted, async (store) => {
         const existing = await settle(store.index(keyIndexName).getKey(item.key));
         if (existing !== undefined) {
           return 'duplicate';
@@ -129,7 +152,7 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       });
     },
     async oldest(limit) {
-      return transact('readonly', async (store) => {
+      return transact('readonly', heldNone, async (store) => {
         const items: PendingEvidence[] = [];
         await walk(store, (cursor) => {
           const record = cursor.value as PendingRecord;
@@ -140,7 +163,7 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       });
     },
     async release(keys) {
-      await transact('readwrite', async (store) => {
+      await transact('readwrite', releasedNone, async (store) => {
         const index = store.index(keyIndexName);
         const orders = await Promise.all(keys.map(async (key) => settle(index.getKey(key))));
         await Promise.all(
@@ -149,7 +172,7 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       });
     },
     async purge(match) {
-      return transact('readwrite', async (store) => {
+      return transact('readwrite', purgedNone, async (store) => {
         let purged = 0;
         await walk(store, (cursor) => {
           if (match((cursor.value as PendingRecord).evidence)) {
@@ -162,7 +185,7 @@ export const indexedDbPendingStore = (name: string, factory: IDBFactory = indexe
       });
     },
     async size() {
-      return transact('readonly', async (store) => {
+      return transact('readonly', sizeNone, async (store) => {
         let items = 0;
         let bytes = 0;
         await walk(store, (cursor) => {

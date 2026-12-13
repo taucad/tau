@@ -51,8 +51,8 @@ export const evidenceDatabaseNames = (workingCopyId: WorkingCopyId): readonly st
 /**
  * Release everything this app keeps by one working copy's key: its GitHub binding, revisions pin and machine selection,
  * and its agent-evidence databases, through the evidence queue's own store module (read only when a key is released).
- * Storage that is absent or refuses releases nothing and rejects nothing; a database a worker still holds open is
- * deleted once it closes.
+ * Storage that is absent or refuses releases nothing and rejects nothing; a worker's store that still holds a database
+ * open closes it on the delete, so the delete lands, and never opens (so never creates) it again.
  *
  * @param workingCopyId - The key.
  * @returns Settles once every release was asked for.

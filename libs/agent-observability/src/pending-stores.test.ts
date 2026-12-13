@@ -147,10 +147,10 @@ describe('deleteIndexedDbPendingStore', () => {
 });
 
 describe('deleteIndexedDbPendingStore while a store holds its connection', () => {
-  it('closes the store’s connection so the delete lands, and the store opens again after', async () => {
+  it('closes the store’s connection so the delete lands, and never creates the database again', async () => {
     const factory = new IDBFactory();
     const store = indexedDbPendingStore('pending-live', factory);
-    const [held] = await envelopes(1);
+    const [held, later] = await envelopes(2);
     await store.hold(item(held!));
 
     deleteIndexedDbPendingStore('pending-live', factory);
@@ -159,6 +159,11 @@ describe('deleteIndexedDbPendingStore while a store holds its connection', () =>
       expect(await factory.databases()).toEqual([]);
     });
     expect(await store.size()).toEqual({ items: 0, bytes: 0 });
+    expect(await store.oldest(10)).toEqual([]);
+    await expect(store.release([item(held!).key])).resolves.toBeUndefined();
+    await expect(store.purge(() => true)).resolves.toBe(0);
+    await expect(store.hold(item(later!))).rejects.toThrow('deleted');
+    expect(await factory.databases()).toEqual([]);
   });
 });
 

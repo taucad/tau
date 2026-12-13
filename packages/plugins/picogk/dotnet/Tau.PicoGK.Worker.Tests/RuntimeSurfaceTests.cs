@@ -274,10 +274,10 @@ public sealed class RuntimeSurfaceTests
     [Fact]
     public void AMissingTypeOrMemberReachesTheGapsItNames()
     {
-        var type = new TypeLoadException("Could not load type 'System.Collections.Frozen.FrozenSet'");
-        // TypeLoadException carries its type name only through its private serialization constructor; one
-        // without a name falls back to every gap, which the type-name case narrows.
-        Assert.Equal(Reachable, Reached(type));
+        Assert.Equal(
+            [Reachable[4]],
+            Reached(new TypeLoadException("Could not resolve type 'System.Collections.Frozen.FrozenSet' in 'System.Collections.Immutable'")));
+        // The runtime's TypeName, set through the private serialization constructor, matches on its own.
         var named = (TypeLoadException)typeof(TypeLoadException).GetConstructor(
             BindingFlags.NonPublic | BindingFlags.Instance, [typeof(string), typeof(string), typeof(string), typeof(int)])!
             .Invoke(["System.Collections.Frozen.FrozenSet", "System.Collections.Immutable", null, 0]);
@@ -285,7 +285,15 @@ public sealed class RuntimeSurfaceTests
         Assert.Equal(
             [Reachable[2]],
             Reached(new MissingMethodException("Method not found: 'System.Text.RegularExpressions.Regex.Matches(System.String, System.String)'.")));
-        Assert.Equal(Reachable, Reached(new MissingFieldException("Field not found: 'Model.Absent'.")));
+    }
+
+    [Fact]
+    public void AMissingTypeOrMemberThatNamesNoGapKeepsItsOwnError()
+    {
+        Assert.Empty(Reached(new TypeLoadException("Could not load type 'Model.Absent'")));
+        Assert.Empty(Reached(new MissingFieldException("Field not found: 'Model.Absent'.")));
+        // A member of the same name on another type is not the gap.
+        Assert.Empty(Reached(new MissingMethodException("Method not found: 'Model.Matches()'.")));
     }
 
     [Fact]

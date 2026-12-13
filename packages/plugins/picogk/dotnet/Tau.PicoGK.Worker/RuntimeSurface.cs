@@ -39,12 +39,15 @@ internal static class RuntimeSurface
                     if (assemblies.Length > 0) return assemblies;
                     break;
                 case TypeLoadException typeLoad:
-                    var types = gaps.Where(gap => gapOf(gap).Type == typeLoad.TypeName).ToArray();
-                    return types.Length > 0 ? types : gaps;
+                    var types = gaps.Where(gap => gapOf(gap).Type == typeLoad.TypeName
+                        || typeLoad.Message.Contains(gapOf(gap).Type.Replace('+', '.'), StringComparison.Ordinal)).ToArray();
+                    if (types.Length > 0) return types;
+                    break;
                 case MissingMemberException missing:
                     var members = gaps.Where(gap => gapOf(gap).Member is { } member
-                        && missing.Message.Contains(member, StringComparison.Ordinal)).ToArray();
-                    return members.Length > 0 ? members : gaps;
+                        && missing.Message.Contains($"{gapOf(gap).Type.Replace('+', '.')}.{member}", StringComparison.Ordinal)).ToArray();
+                    if (members.Length > 0) return members;
+                    break;
             }
         }
         return [];

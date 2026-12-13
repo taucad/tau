@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import {
   clearTurnOutcome,
   isOrdinaryRelease,
@@ -31,7 +32,9 @@ const publish = (event: WorkerRevisionEvent): void => {
   });
 };
 
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
+/* The route this page is mounted on; a minted copy's test points it at a `wc_` key. */
+const route = vi.hoisted(() => ({ key: 'p' }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: route.key }) }));
 
 type RunEntry = { lifecycle: string; failure?: { code: string }; changes?: Record<string, unknown> };
 /** The chat logs this page folds, when a test gives it some. */
@@ -114,6 +117,7 @@ const renderTurnOutcomes = (): ReturnType<typeof render> =>
   );
 
 beforeEach(() => {
+  route.key = 'p';
   sessionsStore = undefined;
   chatLog.runs = {};
   chatLog.listeners.clear();
@@ -357,5 +361,27 @@ describe('RevisionOutcomes', () => {
     expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(['chat', 'unrelated-chat'])?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(['chats', 'other-project', { includeDeleted: false }])?.isInvalidated).toBe(false);
+  });
+
+  it('should refresh a minted copy’s chats when the live projection names the copy’s project id, not its route key', () => {
+    /* A minted copy's route key is not its project id: the worker's live event names the project, and the client
+     * that delivers it is this route's own, so the page keys its refresh by its route. */
+    const mintedRoute = routeKeyFixture('minted');
+    route.key = mintedRoute;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['chats', mintedRoute, { includeDeleted: false }], []);
+    queryClient.setQueryData(['all-chats'], []);
+    queryClient.setQueryData(['chat', 'remote-chat'], { id: 'remote-chat' });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RevisionOutcomes />
+      </QueryClientProvider>,
+    );
+
+    publish({ type: 'chats.projected', projectId: 'proj_minted000000000000000', chatIds: ['remote-chat'] });
+
+    expect(queryClient.getQueryState(['chats', mintedRoute, { includeDeleted: false }])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['all-chats'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['chat', 'remote-chat'])?.isInvalidated).toBe(true);
   });
 });

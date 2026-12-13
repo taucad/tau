@@ -215,9 +215,10 @@ export function RevisionOutcomes(): undefined {
     };
     const unsubscribe = client.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
-        if (event.projectId !== routeKey) {
-          return;
-        }
+        /*
+         * Keyed by this copy's route key, never by the project id the event names: the client is this route's own,
+         * and a minted copy's key is not its project id (two copies of one project share it).
+         */
         void queryClient.invalidateQueries({ queryKey: ['chats', routeKey] });
         void queryClient.invalidateQueries({ queryKey: ['all-chats'] });
         for (const chatId of event.chatIds) {

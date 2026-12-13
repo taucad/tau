@@ -75,6 +75,7 @@ describe('durable chat message queue', () => {
 
     const before = await f.open().read();
     expect(before.items).toEqual([item('one')]);
+    expect(before.setAsideCount).toBe(1);
     await expect(f.open().enqueue(item('two'))).resolves.toMatchObject({ items: [item('one'), item('two')] });
     expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [legacy] });
     expect(warn).toHaveBeenCalledOnce();
@@ -82,6 +83,28 @@ describe('durable chat message queue', () => {
     await f.open().change('one', () => undefined);
     expect(saved()).toEqual({ version: 1, items: [item('two')], setAside: [legacy] });
     expect(warn).toHaveBeenCalledOnce();
+    await expect(f.open().read()).resolves.toEqual({ version: 1, items: [item('two')], setAsideCount: 1 });
+    /* A record read back, count and all, writes no count. */
+    await f.open().update((record) => ({ ...before, items: record.items }));
+    expect(saved()).toEqual({ version: 1, items: [item('two')], setAside: [legacy] });
+    warn.mockRestore();
+  });
+
+  it('should refuse and preserve a file holding a send this version cannot read, rather than set a newer send aside', async () => {
+    const f = fixture();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* A newer build's send: every field this build knows, valid, and one it does not. */
+    const newer = { ...item('newer'), priority: 'high' };
+    const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, items: [newer, item('one')] }));
+    f.files.set(f.path, bytes);
+
+    await expect(f.open().read()).rejects.toThrow(
+      'Queued messages could not be read. The saved file has been preserved.',
+    );
+    await expect(f.open().enqueue(item('two'))).rejects.toThrow('The saved file has been preserved.');
+    expect(f.files.get(f.path)).toEqual(bytes);
+    expect(f.client.writeFile).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 

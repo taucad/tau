@@ -8,6 +8,7 @@ import { cadAgentExecutionSchema, safeValidateUiMessages } from '@taucad/chat';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
 import { commandIdSchema, commandPayloads, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import type { CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import { idPrefix, prefixedIdFormat } from '@taucad/ids';
 import { composerRecordPaths } from '#db/composer-record-store.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
 import { isNotFound } from '#db/attachment-store.js';
@@ -61,6 +62,11 @@ export type ChatMessageQueueRecord = Readonly<{
   afterPlacement?: string;
   /** Explicit destination allowed to continue an older, unqualified receipt. */
   rebasedPlacement?: string;
+  /**
+   * Only on what `read()` returns, never saved: how many sends the file sets aside because an earlier version queued
+   * them and this version cannot send them (OQ-B5). Absent when there are none.
+   */
+  setAsideCount?: number;
 }>;
 export type QueueLock = <T>(name: string, task: () => Promise<T>) => Promise<T>;
 
@@ -153,11 +159,50 @@ const validate = async (input: unknown, source: 'saved' | 'updated'): Promise<Ch
 /** The saved file read: the record of its readable items, and the items it sets aside, as they were written. */
 type SavedQueue = Readonly<{ record: ChatMessageQueueRecord; setAside: readonly unknown[]; newlySetAside: number }>;
 
+/** A run or command key as it was minted before each had its own kind: a request id, `req_` and 21 letters or digits. */
+const legacyKeyFormat = prefixedIdFormat({ prefix: idPrefix.request, noun: 'request id' });
+const isLegacyKey = (value: unknown): boolean => legacyKeyFormat.safeParse(value).success;
+const legacyFieldsSchema = itemSchema
+  .omit({ requestId: true, execution: true, command: true, steer: true })
+  .extend({ execution: z.unknown().optional() });
+const legacyCommandBodySchema = {
+  start: z.strictObject({ type: z.literal('start'), payload: z.unknown() }),
+  cancel: z.strictObject({ type: z.literal('cancel'), payload: z.unknown() }),
+} as const;
+const isLegacyCommand = (value: unknown, type: 'start' | 'cancel'): boolean => {
+  if (value === undefined) {
+    return true;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const { commandId: key, ...body } = value as Readonly<Record<string, unknown>>;
+  return isLegacyKey(key) && legacyCommandBodySchema[type].safeParse(body).success;
+};
 /**
- * Read the saved file one item at a time. An item the item schema refuses, such as a send queued before run and
- * command ids had their own kinds (it holds a request id, refused rather than migrated, OQ-B5), is set aside: it is
- * kept in the file's `setAside` list, never delivered, and no longer blocks the items beside it or a later send. A file
- * that is not a queue record at all is still refused whole and preserved.
+ * Whether a saved item is a send queued before run and command ids had their own kinds: exactly the earlier item's
+ * fields, its run and any command keyed by the request ids that build minted. Nothing else is read as one, so an item
+ * a newer build writes with a field this build does not know is never taken for it.
+ */
+const isLegacyItem = (entry: unknown): boolean => {
+  if (typeof entry !== 'object' || entry === null) {
+    return false;
+  }
+  const { requestId: key, command, steer, ...fields } = entry as Readonly<Record<string, unknown>>;
+  return (
+    isLegacyKey(key) &&
+    isLegacyCommand(command, 'start') &&
+    isLegacyCommand(steer, 'cancel') &&
+    legacyFieldsSchema.safeParse(fields).success
+  );
+};
+
+/**
+ * Read the saved file one item at a time. A send queued before run and command ids had their own kinds (it holds a
+ * request id, refused rather than migrated, OQ-B5) is set aside: it is kept in the file's `setAside` list, never
+ * delivered, and no longer blocks the items beside it or a later send. Any other item this build cannot read, such as
+ * one a newer build wrote, refuses the whole file, which is preserved, so this build never takes that send from it. A
+ * file that is not a queue record at all is refused whole and preserved too.
  */
 const readSaved = async (input: unknown): Promise<SavedQueue> => {
   const parsed = savedRecordSchema.safeParse(input);
@@ -171,8 +216,10 @@ const readSaved = async (input: unknown): Promise<SavedQueue> => {
     const item = itemSchema.safeParse(entry);
     if (item.success) {
       items.push(item.data);
-    } else {
+    } else if (isLegacyItem(entry)) {
       setAside.push(entry);
+    } else {
+      throw new Error(unreadableFile, { cause: item.error });
     }
   }
   return {
@@ -220,18 +267,20 @@ export const createChatMessageQueueStore = (
     return readSaved(JSON.parse(new TextDecoder().decode(bytes)));
   };
   const read = async (): Promise<ChatMessageQueueRecord> => {
-    const { record } = await readFile();
-    return record;
+    const { record, setAside } = await readFile();
+    return setAside.length === 0 ? record : { ...record, setAsideCount: setAside.length };
   };
   const update = async (
     change: (record: ChatMessageQueueRecord) => ChatMessageQueueRecord,
   ): Promise<ChatMessageQueueRecord> =>
     lock(path, async () => {
       const { record: current, setAside, newlySetAside } = await readFile();
-      const next = change(current);
-      if (next === current) {
+      const changed = change(current);
+      if (changed === current) {
         return current;
       }
+      /* A record taken from `read()` may carry its count of items set aside; the file keeps the items, not the count. */
+      const { setAsideCount: _count, ...next } = changed;
       const valid = await validate(next, 'updated');
       /* The items set aside stay in the file, after the queue, so a person or a support export can still read them. */
       const saved = setAside.length === 0 ? valid : { ...valid, setAside };

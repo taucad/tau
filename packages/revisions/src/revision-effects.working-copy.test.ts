@@ -373,7 +373,7 @@ describe('a working copy beside its project', () => {
       ...inner,
       listRemoteRefs: async () => {
         listed();
-        return [{ name: 'refs/heads/main', oid: '0'.repeat(40) }];
+        return [{ name: 'refs/heads/main', head: revisionId('0'.repeat(40)) }];
       },
       fetch: async (input) => {
         fetched(input.remote);

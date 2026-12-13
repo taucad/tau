@@ -2,6 +2,10 @@
  * Route params that hold an id are parsed where they enter (TypeScript policy § 14): a handler receives the kind, and
  * a value that is not one is refused before any lookup. A project id that is not one is a client error; a link or
  * publication id that is not one is answered exactly as an unknown one is, so a malformed address reveals nothing.
+ *
+ * Deletion deliberately does not use `projectIdPipe`: `project-deletion.controller.ts` keeps the lenient repository-id
+ * check so a project stored under an older id format can still be deleted. It is the recovery path for those rows; do
+ * not tighten it in a later sweep.
  */
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { HttpException, PipeTransform } from '@nestjs/common';

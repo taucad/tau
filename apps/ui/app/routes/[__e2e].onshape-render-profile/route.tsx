@@ -17,11 +17,11 @@ import { CalibrationRoomEnvironment } from '@taucad/viewer/graphics/three/react/
 import { ThreeProvider } from '@taucad/viewer/graphics/three/three-context';
 import { defaultStudioLighting } from '@taucad/viewer/graphics/three/utils/lights.utils';
 import type { StudioLightingSettings } from '@taucad/viewer/graphics/three/utils/lights.utils';
-import {
-  defaultPostProcessingSettings,
-  resolveAoRadiusCssPixels,
+import { defaultPostProcessingSettings } from '@taucad/viewer/graphics/three/post-processing-settings';
+import type {
+  PostProcessingSettings,
+  ViewerAoRadiusReport,
 } from '@taucad/viewer/graphics/three/post-processing-settings';
-import type { PostProcessingSettings } from '@taucad/viewer/graphics/three/post-processing-settings';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import {
@@ -312,10 +312,8 @@ function CalibrationProbe({
     const debug = context?.getExtension('WEBGL_debug_renderer_info');
     const nodeRenderer = gl instanceof WebGPURenderer ? gl : undefined;
     const nativeGpu = nodeRenderer?.backend instanceof WebGPUBackend ? nodeRenderer.backend : undefined;
-    const radiusCssPixels = resolveAoRadiusCssPixels(
-      metadata.post.radiusCssPixels ?? defaultPostProcessingSettings.radiusCssPixels,
-      { width: size.width, height: size.height, dpr: gl.getPixelRatio() },
-    );
+    // The radius the AO pass drew with, as it publishes it: world units and CSS pixels at the camera target.
+    const drawnRadius = scene.userData['aoRadius'] as ViewerAoRadiusReport | undefined;
     return {
       ...metadata,
       startup: { ...startup.current },
@@ -342,7 +340,13 @@ function CalibrationProbe({
       screen: { width: screen.width, height: screen.height, devicePixelRatio: globalThis.devicePixelRatio },
       measurementMode,
       pixelRatio: gl.getPixelRatio(),
-      aoRadius: { cssPixels: radiusCssPixels, physicalPixels: radiusCssPixels * gl.getPixelRatio() },
+      aoRadius: drawnRadius
+        ? {
+            world: drawnRadius.world,
+            cssPixels: drawnRadius.cssPixels,
+            physicalPixels: drawnRadius.cssPixels * gl.getPixelRatio(),
+          }
+        : undefined,
       exposure: gl.toneMappingExposure,
       renderer: debug ? context?.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'unavailable',
       effectiveBackend: context ? 'webgl' : nativeGpu ? 'webgpu' : 'webgl2-node',
@@ -1401,16 +1405,18 @@ export function RenderingProfile(): React.JSX.Element {
                 AO radius mode{' '}
                 <select
                   aria-label='AO radius mode'
-                  value={post.radiusCssPixels === 'viewport' ? 'viewport' : 'css'}
+                  value={typeof post.radiusCssPixels === 'number' ? 'css' : post.radiusCssPixels}
                   onChange={(event) => {
+                    const mode = event.target.value;
                     setPost((previous) => ({
                       ...previous,
-                      radiusCssPixels: event.target.value === 'viewport' ? 'viewport' : 12,
+                      radiusCssPixels: mode === 'viewport' || mode === 'model' ? mode : 12,
                     }));
                   }}
                 >
                   <option value='css'>Explicit CSS pixels</option>
                   <option value='viewport'>1% of viewport diagonal</option>
+                  <option value='model'>4% of model radius</option>
                 </select>
               </label>
               <label className='flex justify-between'>
@@ -1420,8 +1426,8 @@ export function RenderingProfile(): React.JSX.Element {
                   type='number'
                   min='0'
                   step='0.1'
-                  disabled={post.radiusCssPixels === 'viewport'}
-                  value={post.radiusCssPixels === 'viewport' ? '' : post.radiusCssPixels}
+                  disabled={typeof post.radiusCssPixels !== 'number'}
+                  value={typeof post.radiusCssPixels === 'number' ? post.radiusCssPixels : ''}
                   onChange={(event) => {
                     setPost((previous) => ({
                       ...previous,
